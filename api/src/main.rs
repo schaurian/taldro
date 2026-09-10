@@ -1,0 +1,59 @@
+use clap::{Parser, Subcommand};
+use std::sync::Arc;
+use taldro::AppState;
+use taldro::config::{Config, LogFormat};
+
+#[derive(Parser)]
+#[command(name = "taldro", version, about = "taldro inventory API")]
+struct Cli {
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Run the HTTP server (default)
+    Serve,
+    /// Apply pending migrations and exit
+    Migrate,
+    /// Print the OpenAPI document to stdout and exit
+    Openapi,
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let _ = dotenvy::dotenv();
+    let cli = Cli::parse();
+    match cli.command.unwrap_or(Command::Serve) {
+        Command::Serve => serve().await,
+        Command::Migrate => anyhow::bail!("migrate is implemented in Task 2"),
+        Command::Openapi => anyhow::bail!("openapi is implemented in Task 11"),
+    }
+}
+
+async fn serve() -> anyhow::Result<()> {
+    let config = Config::from_env()?;
+    init_tracing(config.log_format);
+    let pool = sqlx::PgPool::connect_lazy(&config.database_url)?; // replaced by db::connect in Task 2
+    let bind = config.bind;
+    let state = AppState {
+        pool,
+        config: Arc::new(config),
+    };
+    let listener = tokio::net::TcpListener::bind(bind).await?;
+    tracing::info!(%bind, "listening");
+    axum::serve(listener, taldro::router(state)).await?;
+    Ok(())
+}
+
+fn init_tracing(format: LogFormat) {
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    match format {
+        LogFormat::Json => tracing_subscriber::fmt()
+            .json()
+            .with_env_filter(filter)
+            .init(),
+        LogFormat::Text => tracing_subscriber::fmt().with_env_filter(filter).init(),
+    }
+}
