@@ -251,6 +251,53 @@ pub async fn change_password(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[utoipa::path(delete, path = "/me", tag = "account", security(("bearer" = [])), request_body = DeleteMeRequest,
+    responses((status = 204), (status = 401, body = crate::error::ErrorBody), (status = 409, body = crate::error::ErrorBody)))]
+pub async fn delete_me(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    AppJson(req): AppJson<DeleteMeRequest>,
+) -> AppResult<StatusCode> {
+    let hash = sqlx::query_scalar!("select password_hash from users where id = $1", current.id)
+        .fetch_one(&state.pool)
+        .await?;
+    if !password::verify_async(req.password, hash).await {
+        return Err(AppError::InvalidCredentials);
+    }
+    let mut tx = state.pool.begin().await?;
+    // Lock every inventory this account owns before deciding, the same way `last_owner_guard` does:
+    // an owner leaving one of them in a parallel transaction is invisible to the read below until it
+    // commits, and two accounts deleting themselves on stale reads would leave an inventory
+    // ownerless. Locking in id order keeps two such deletions from deadlocking on each other.
+    sqlx::query_scalar!(
+        r#"select id from inventories
+           where id in (select inventory_id from memberships where user_id = $1 and role = 'owner')
+           order by id for update"#,
+        current.id
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let sole_owner_of = sqlx::query_scalar!(
+        r#"select m.inventory_id from memberships m
+           where m.user_id = $1 and m.role = 'owner'
+             and not exists (select 1 from memberships o where o.inventory_id = m.inventory_id and o.role = 'owner' and o.user_id <> $1)
+           order by m.inventory_id"#,
+        current.id
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    if !sole_owner_of.is_empty() {
+        return Err(AppError::LastOwner {
+            inventory_ids: sole_owner_of,
+        });
+    }
+    sqlx::query!("delete from users where id = $1", current.id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[utoipa::path(get, path = "/me/tokens", tag = "account", security(("bearer" = [])),
     responses((status = 200, body = Vec<TokenDto>)))]
 pub async fn list_tokens(

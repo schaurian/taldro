@@ -4,6 +4,8 @@ use common::*;
 use http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 #[sqlx::test]
@@ -43,10 +45,31 @@ async fn create_makes_the_caller_owner(pool: PgPool) {
         .expect(StatusCode::CREATED);
     assert_eq!(res.json()["name"], "Garage");
     assert_eq!(res.json()["role"], "owner");
+    for name in ["", "  ", &"x".repeat(101)] {
+        let res = app
+            .post("/inventories", &s.token, json!({ "name": name }))
+            .await;
+        assert_eq!(
+            res.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{}",
+            res.text()
+        );
+        assert_eq!(res.json()["error"]["details"][0]["field"], "name");
+    }
+
+    // The same limits apply to a rename.
+    let inv = create_inventory(&app, &s, "Shed").await;
     let res = app
-        .post("/inventories", &s.token, json!({ "name": "" }))
+        .patch(
+            &format!("/inventories/{inv}"),
+            &s.token,
+            json!({ "name": "x".repeat(101) }),
+        )
         .await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(res.code(), "validation_failed");
+    assert_eq!(res.json()["error"]["details"][0]["field"], "name");
 }
 
 #[sqlx::test]
@@ -100,9 +123,11 @@ async fn owner_can_rename_and_delete(pool: PgPool) {
         .await
         .expect(StatusCode::OK);
     assert_eq!(res.json()["name"], "Shed");
-    let updated: String = res.json()["updated_at"].as_str().unwrap().to_owned();
-    let created: String = res.json()["created_at"].as_str().unwrap().to_owned();
-    assert!(updated >= created);
+    let updated =
+        OffsetDateTime::parse(res.json()["updated_at"].as_str().unwrap(), &Rfc3339).unwrap();
+    let created =
+        OffsetDateTime::parse(res.json()["created_at"].as_str().unwrap(), &Rfc3339).unwrap();
+    assert!(updated >= created, "{updated} < {created}");
     // The rename must be committed, not just echoed back out of the writing transaction.
     let stored: String = sqlx::query_scalar("select name from inventories where id = $1")
         .bind(inv)

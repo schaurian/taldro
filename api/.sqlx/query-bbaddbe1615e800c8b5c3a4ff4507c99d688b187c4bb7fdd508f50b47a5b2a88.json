@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "insert into memberships (inventory_id, user_id, role) values ($1, $2, $3) on conflict do nothing",
+  "query": "update memberships set role = $3 where inventory_id = $1 and user_id = $2",
   "describe": {
     "columns": [],
     "parameters": {
@@ -12,5 +12,5 @@
     },
     "nullable": []
   },
-  "hash": "9b982c5402e90dcd613f40f4f8b872af68d72164a195467955527ee09cee30ce"
+  "hash": "bbaddbe1615e800c8b5c3a4ff4507c99d688b187c4bb7fdd508f50b47a5b2a88"
 }

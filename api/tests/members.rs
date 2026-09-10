@@ -1,0 +1,303 @@
+mod common;
+
+use common::*;
+use http::StatusCode;
+use serde_json::json;
+use sqlx::PgPool;
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
+
+#[sqlx::test]
+async fn members_are_listed_with_roles(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let v = direct_member(&pool, inv, "v@example.com", "viewer").await;
+    let list = app
+        .get(&format!("/inventories/{inv}/members"), &v.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let list = list.as_array().unwrap();
+    assert_eq!(list.len(), 2);
+    let owner = list.iter().find(|m| m["role"] == "owner").unwrap();
+    assert_eq!(owner["email"], "owner@example.com");
+    assert_eq!(owner["user_id"], s.user_id.to_string());
+    let viewer = list.iter().find(|m| m["role"] == "viewer").unwrap();
+    assert_eq!(viewer["user_id"], v.user_id.to_string());
+    // Oldest membership first, and both timestamps are RFC 3339.
+    let joined = |m: &serde_json::Value| {
+        OffsetDateTime::parse(m["joined_at"].as_str().expect("joined_at"), &Rfc3339).unwrap()
+    };
+    assert!(joined(owner) <= joined(viewer));
+    assert_eq!(list[0]["user_id"], s.user_id.to_string());
+}
+
+#[sqlx::test]
+async fn owner_changes_roles_and_removes_members(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let v = direct_member(&pool, inv, "v@example.com", "viewer").await;
+    let e = direct_member(&pool, inv, "e@example.com", "editor").await;
+
+    let res = app
+        .patch(
+            &format!("/inventories/{inv}/members/{}", v.user_id),
+            &s.token,
+            json!({ "role": "editor" }),
+        )
+        .await
+        .expect(StatusCode::OK);
+    assert_eq!(res.json()["role"], "editor");
+    assert_eq!(
+        app.patch(
+            &format!("/inventories/{inv}/members/{}", v.user_id),
+            &e.token,
+            json!({ "role": "owner" })
+        )
+        .await
+        .status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        app.patch(
+            &format!("/inventories/{inv}/members/{}", uuid::Uuid::now_v7()),
+            &s.token,
+            json!({ "role": "owner" })
+        )
+        .await
+        .status,
+        StatusCode::NOT_FOUND
+    );
+
+    app.delete(
+        &format!("/inventories/{inv}/members/{}", v.user_id),
+        &s.token,
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
+    assert_eq!(
+        app.get(&format!("/inventories/{inv}"), &v.token)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        app.delete(
+            &format!("/inventories/{inv}/members/{}", s.user_id),
+            &e.token
+        )
+        .await
+        .status,
+        StatusCode::FORBIDDEN
+    );
+}
+
+#[sqlx::test]
+async fn anyone_can_leave_except_the_last_owner(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let e = direct_member(&pool, inv, "e@example.com", "editor").await;
+    app.delete(
+        &format!("/inventories/{inv}/members/{}", e.user_id),
+        &e.token,
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
+
+    let res = app
+        .delete(
+            &format!("/inventories/{inv}/members/{}", s.user_id),
+            &s.token,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CONFLICT);
+    assert_eq!(res.code(), "last_owner");
+    let res = app
+        .patch(
+            &format!("/inventories/{inv}/members/{}", s.user_id),
+            &s.token,
+            json!({ "role": "viewer" }),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CONFLICT);
+
+    let o2 = direct_member(&pool, inv, "o2@example.com", "owner").await;
+    app.delete(
+        &format!("/inventories/{inv}/members/{}", s.user_id),
+        &s.token,
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
+    let res = app
+        .patch(
+            &format!("/inventories/{inv}/members/{}", o2.user_id),
+            &o2.token,
+            json!({ "role": "editor" }),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CONFLICT);
+}
+
+#[sqlx::test]
+async fn delete_me_needs_password_and_refuses_last_owners(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let res = app
+        .delete_with("/me", &s.token, json!({ "password": "wrong" }))
+        .await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    let res = app
+        .delete_with("/me", &s.token, json!({ "password": "correct horse" }))
+        .await;
+    assert_eq!(res.status, StatusCode::CONFLICT);
+    assert_eq!(res.code(), "last_owner");
+    assert_eq!(
+        res.json()["error"]["details"]["inventory_ids"][0],
+        s.inventory_id.to_string()
+    );
+
+    let o2 = direct_member(&pool, s.inventory_id, "o2@example.com", "owner").await;
+    app.delete_with("/me", &s.token, json!({ "password": "correct horse" }))
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    assert_eq!(
+        app.get("/me", &s.token).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let members = app
+        .get(
+            &format!("/inventories/{}/members", s.inventory_id),
+            &o2.token,
+        )
+        .await
+        .json();
+    assert_eq!(members.as_array().unwrap().len(), 1);
+}
+
+/// Owner count after the dust settles: the invariant the last-owner rule exists to protect.
+async fn owner_count(pool: &PgPool, inventory_id: uuid::Uuid) -> i64 {
+    sqlx::query_scalar(
+        "select count(*) from memberships where inventory_id = $1 and role = 'owner'",
+    )
+    .bind(inventory_id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// One owner halfway out of `inventory_id`: the lock the last-owner guard takes and the delete it
+/// makes, in a transaction the caller commits when it wants the other request to see them.
+async fn owner_leaving(
+    pool: &PgPool,
+    inventory_id: uuid::Uuid,
+    user_id: uuid::Uuid,
+) -> sqlx::Transaction<'static, sqlx::Postgres> {
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("select 1 from inventories where id = $1 for update")
+        .bind(inventory_id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("delete from memberships where inventory_id = $1 and user_id = $2")
+        .bind(inventory_id)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx
+}
+
+/// The second of two owners leaving at the same instant has to wait for the first one to commit and
+/// then be refused: an uncommitted departure is invisible to a plain read, so a guard that does not
+/// lock lets both leave and the inventory ends up ownerless.
+#[sqlx::test]
+async fn leaving_waits_for_an_owner_leaving_alongside(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let o2 = direct_member(&pool, inv, "o2@example.com", "owner").await;
+
+    let tx = owner_leaving(&pool, inv, s.user_id).await;
+    let leaving = tokio::spawn({
+        let app = App::new(pool.clone());
+        let path = format!("/inventories/{inv}/members/{}", o2.user_id);
+        let token = o2.token.clone();
+        async move { app.delete(&path, &token).await }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert!(
+        !leaving.is_finished(),
+        "the second owner left without waiting for the first one's transaction"
+    );
+
+    tx.commit().await.unwrap();
+    let res = leaving.await.unwrap();
+    assert_eq!(res.status, StatusCode::CONFLICT, "body: {}", res.text());
+    assert_eq!(res.code(), "last_owner");
+    assert_eq!(owner_count(&pool, inv).await, 1);
+}
+
+/// The same race one step up: demoting yourself while the other owner is leaving.
+#[sqlx::test]
+async fn demotion_waits_for_an_owner_leaving_alongside(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let o2 = direct_member(&pool, inv, "o2@example.com", "owner").await;
+
+    let tx = owner_leaving(&pool, inv, s.user_id).await;
+    let demoting = tokio::spawn({
+        let app = App::new(pool.clone());
+        let path = format!("/inventories/{inv}/members/{}", o2.user_id);
+        let token = o2.token.clone();
+        async move { app.patch(&path, &token, json!({ "role": "viewer" })).await }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert!(
+        !demoting.is_finished(),
+        "the last owner demoted itself without waiting for the other owner's transaction"
+    );
+
+    tx.commit().await.unwrap();
+    let res = demoting.await.unwrap();
+    assert_eq!(res.status, StatusCode::CONFLICT, "body: {}", res.text());
+    assert_eq!(res.code(), "last_owner");
+    assert_eq!(owner_count(&pool, inv).await, 1);
+}
+
+/// And through `DELETE /me`, which decides the same question with its own query.
+#[sqlx::test]
+async fn deleting_an_account_waits_for_an_owner_leaving_alongside(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let o2 = direct_member(&pool, inv, "o2@example.com", "owner").await;
+
+    let tx = owner_leaving(&pool, inv, s.user_id).await;
+    let deleting = tokio::spawn({
+        let app = App::new(pool.clone());
+        let token = o2.token.clone();
+        async move {
+            app.delete_with("/me", &token, json!({ "password": "correct horse" }))
+                .await
+        }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
+    assert!(
+        !deleting.is_finished(),
+        "the account was deleted without waiting for the other owner's transaction"
+    );
+
+    tx.commit().await.unwrap();
+    let res = deleting.await.unwrap();
+    assert_eq!(res.status, StatusCode::CONFLICT, "body: {}", res.text());
+    assert_eq!(res.code(), "last_owner");
+    assert_eq!(
+        res.json()["error"]["details"]["inventory_ids"][0],
+        inv.to_string()
+    );
+    assert_eq!(owner_count(&pool, inv).await, 1);
+}

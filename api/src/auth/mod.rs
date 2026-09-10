@@ -14,7 +14,11 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(handlers::register))
         .routes(routes!(handlers::login))
         .routes(routes!(handlers::logout))
-        .routes(routes!(handlers::me, handlers::update_me))
+        .routes(routes!(
+            handlers::me,
+            handlers::update_me,
+            handlers::delete_me
+        ))
         .routes(routes!(handlers::change_password))
         .routes(routes!(handlers::list_tokens))
         .routes(routes!(handlers::revoke_token))

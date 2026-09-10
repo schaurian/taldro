@@ -7,7 +7,7 @@ use http::{HeaderMap, Method, Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use sqlx::PgPool;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use taldro::config::Config;
 use taldro::{AppState, router};
 use tower::ServiceExt;
@@ -144,11 +144,15 @@ pub async fn bootstrap(app: &App) -> Session {
     }
 }
 
+/// Every test user shares one password, and Argon2 is deliberately slow: hash it once.
+static PASSWORD_HASH: LazyLock<String> =
+    LazyLock::new(|| taldro::auth::password::hash("correct horse").expect("hashing a constant"));
+
 /// Creates a user, a token and a membership directly in the database. Used until the invite
 /// endpoints exist (Task 5) and afterwards wherever a test only needs "a user with role X".
 pub async fn direct_member(pool: &PgPool, inventory_id: Uuid, email: &str, role: &str) -> Session {
     let user_id = Uuid::now_v7();
-    let hash = taldro::auth::password::hash("correct horse").unwrap();
+    let hash = PASSWORD_HASH.clone();
     sqlx::query(
         "insert into users (id, email, password_hash, display_name) values ($1, $2, $3, $4)",
     )
@@ -192,4 +196,38 @@ pub async fn create_inventory(app: &App, s: &Session, name: &str) -> Uuid {
     .await
     .expect(StatusCode::CREATED)
     .id()
+}
+
+/// Creates an invite to `inventory_id` with `role` and returns its code.
+pub async fn invite(app: &App, s: &Session, inventory_id: Uuid, role: &str) -> String {
+    app.post(
+        &format!("/inventories/{inventory_id}/invites"),
+        &s.token,
+        serde_json::json!({ "role": role }),
+    )
+    .await
+    .expect(StatusCode::CREATED)
+    .json()["code"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// Registers a new user against an invite code; the session's inventory is the invite's.
+pub async fn register_with_invite(app: &App, code: &str, email: &str) -> Session {
+    let body = app
+        .post_anon(
+            "/auth/register",
+            serde_json::json!({
+                "email": email, "password": "correct horse", "display_name": email, "invite_code": code
+            }),
+        )
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    Session {
+        token: body["token"].as_str().unwrap().to_owned(),
+        user_id: Uuid::parse_str(body["user"]["id"].as_str().unwrap()).unwrap(),
+        inventory_id: Uuid::parse_str(body["inventory"]["id"].as_str().unwrap()).unwrap(),
+    }
 }

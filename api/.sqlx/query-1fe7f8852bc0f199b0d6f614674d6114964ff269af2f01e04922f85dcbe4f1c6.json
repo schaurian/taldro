@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select u.id as user_id, u.email, u.display_name, m.role as \"role: Role\", m.created_at as joined_at\n           from memberships m join users u on u.id = m.user_id\n           where m.inventory_id = $1 and m.user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "email",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "display_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "role: Role",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "joined_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1fe7f8852bc0f199b0d6f614674d6114964ff269af2f01e04922f85dcbe4f1c6"
+}

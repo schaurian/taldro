@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into memberships (inventory_id, user_id, role) values ($1, $2, $3)\n         on conflict (inventory_id, user_id) do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8ffccb34426a82f8effafc72962e19d5958e67919b86b799c54824a67c4bd7cd"
+}

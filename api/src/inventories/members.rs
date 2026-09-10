@@ -1,0 +1,158 @@
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
+use serde::{Deserialize, Serialize};
+use sqlx::PgTransaction;
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::error::{AppError, AppJson, AppPath, AppResult};
+use crate::inventories::extract::{Member, Owner, Viewer};
+use crate::inventories::model::Role;
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct MemberDto {
+    pub user_id: Uuid,
+    pub email: String,
+    pub display_name: String,
+    pub role: Role,
+    #[serde(with = "time::serde::rfc3339")]
+    pub joined_at: OffsetDateTime,
+}
+
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct RoleWrite {
+    pub role: Role,
+}
+
+#[derive(Deserialize)]
+pub struct MemberPath {
+    pub inv: Uuid,
+    pub user: Uuid,
+}
+
+/// Errors with `LastOwner` if `user_id` is the only owner of `inventory_id`.
+///
+/// Locks the inventory row first, and answers the whole question in one statement afterwards. A
+/// plain read cannot see a departure that has not committed yet, so two owners leaving (or demoting
+/// themselves) at the same instant would each see the other, both pass, and leave an inventory that
+/// nobody can rename, delete, invite to or ever give an owner again. The lock has to be its own
+/// statement: Postgres refuses `for update` on a query with aggregates.
+pub async fn last_owner_guard(
+    tx: &mut PgTransaction<'_>,
+    inventory_id: Uuid,
+    user_id: Uuid,
+) -> AppResult<()> {
+    sqlx::query_scalar!(
+        r#"select 1 as "locked!" from inventories where id = $1 for update"#,
+        inventory_id
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(AppError::NotFound("inventory"))?;
+    let owners = sqlx::query!(
+        r#"select coalesce(bool_or(user_id = $2), false) as "is_owner!",
+                  count(*) filter (where user_id <> $2) as "others!"
+           from memberships where inventory_id = $1 and role = 'owner'"#,
+        inventory_id,
+        user_id
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    if owners.is_owner && owners.others == 0 {
+        return Err(AppError::LastOwner {
+            inventory_ids: vec![inventory_id],
+        });
+    }
+    Ok(())
+}
+
+async fn fetch_member(
+    exec: impl sqlx::PgExecutor<'_>,
+    inventory_id: Uuid,
+    user_id: Uuid,
+) -> AppResult<MemberDto> {
+    sqlx::query_as!(
+        MemberDto,
+        r#"select u.id as user_id, u.email, u.display_name, m.role as "role: Role", m.created_at as joined_at
+           from memberships m join users u on u.id = m.user_id
+           where m.inventory_id = $1 and m.user_id = $2"#,
+        inventory_id,
+        user_id
+    )
+    .fetch_optional(exec)
+    .await?
+    .ok_or(AppError::NotFound("member"))
+}
+
+#[utoipa::path(get, path = "/inventories/{inv}/members", tag = "members", security(("bearer" = [])),
+    params(("inv" = Uuid, Path)), responses((status = 200, body = Vec<MemberDto>)))]
+pub async fn list_members(
+    State(state): State<AppState>,
+    m: Member<Viewer>,
+) -> AppResult<Json<Vec<MemberDto>>> {
+    let rows = sqlx::query_as!(
+        MemberDto,
+        r#"select u.id as user_id, u.email, u.display_name, m.role as "role: Role", m.created_at as joined_at
+           from memberships m join users u on u.id = m.user_id
+           where m.inventory_id = $1 order by m.created_at, u.email"#,
+        m.inventory_id
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(rows))
+}
+
+#[utoipa::path(patch, path = "/inventories/{inv}/members/{user}", tag = "members", security(("bearer" = [])),
+    params(("inv" = Uuid, Path), ("user" = Uuid, Path)), request_body = RoleWrite,
+    responses((status = 200, body = MemberDto), (status = 404, body = crate::error::ErrorBody), (status = 409, body = crate::error::ErrorBody)))]
+pub async fn update_member(
+    State(state): State<AppState>,
+    m: Member<Owner>,
+    AppPath(p): AppPath<MemberPath>,
+    AppJson(req): AppJson<RoleWrite>,
+) -> AppResult<Json<MemberDto>> {
+    let mut tx = state.pool.begin().await?;
+    fetch_member(&mut *tx, m.inventory_id, p.user).await?;
+    if req.role < Role::Owner {
+        last_owner_guard(&mut tx, m.inventory_id, p.user).await?;
+    }
+    sqlx::query!(
+        "update memberships set role = $3 where inventory_id = $1 and user_id = $2",
+        m.inventory_id,
+        p.user,
+        req.role.as_str()
+    )
+    .execute(&mut *tx)
+    .await?;
+    let out = fetch_member(&mut *tx, m.inventory_id, p.user).await?;
+    tx.commit().await?;
+    Ok(Json(out))
+}
+
+#[utoipa::path(delete, path = "/inventories/{inv}/members/{user}", tag = "members", security(("bearer" = [])),
+    params(("inv" = Uuid, Path), ("user" = Uuid, Path)),
+    responses((status = 204), (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody), (status = 409, body = crate::error::ErrorBody)))]
+pub async fn remove_member(
+    State(state): State<AppState>,
+    m: Member<Viewer>,
+    AppPath(p): AppPath<MemberPath>,
+) -> AppResult<StatusCode> {
+    let leaving = p.user == m.user.id;
+    if !leaving && m.role < Role::Owner {
+        return Err(AppError::Forbidden);
+    }
+    let mut tx = state.pool.begin().await?;
+    fetch_member(&mut *tx, m.inventory_id, p.user).await?;
+    last_owner_guard(&mut tx, m.inventory_id, p.user).await?;
+    sqlx::query!(
+        "delete from memberships where inventory_id = $1 and user_id = $2",
+        m.inventory_id,
+        p.user
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
