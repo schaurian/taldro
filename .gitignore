@@ -1,0 +1,18 @@
+# Rust
+/api/target/
+# Gradle / Android
+/app/**/build/
+/app/.gradle/
+/app/local.properties
+*.jks
+*.keystore
+# IDE
+.idea/
+*.iml
+.vscode/
+# Env
+.env
+.env.*
+!.env.example
+# OS
+.DS_Store
