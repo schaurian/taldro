@@ -154,27 +154,9 @@ printf '%s' "$TOKEN" | gh secret set ARGOCD_AUTH_TOKEN --repo schaurian/taldro
 
 The 200 check against `taldro-staging` becomes possible after Task 6; record the 403 result now and the 200 in Task 6's report.
 
-- [ ] **Step 3: Branch protection**
+- [ ] **Step 3: Merge gate**
 
-Requires a PR for every change, including by the owner, with the CI checks green and the branch up to date:
-
-```bash
-gh api -X PUT repos/schaurian/taldro/branches/main/protection --input - <<'EOF'
-{
-  "required_status_checks": { "strict": true, "contexts": ["pr-title", "workflows", "api", "api-fuzz", "chart"] },
-  "enforce_admins": true,
-  "required_pull_request_reviews": { "required_approving_review_count": 0 },
-  "restrictions": null,
-  "required_linear_history": true,
-  "allow_force_pushes": false,
-  "allow_deletions": false,
-  "required_conversation_resolution": false
-}
-EOF
-gh api repos/schaurian/taldro/branches/main/protection --jq '{checks: .required_status_checks.contexts, admins: .enforce_admins.enabled, linear: .required_linear_history.enabled, pr: .required_pull_request_reviews.required_approving_review_count}'
-```
-
-Any PR still open at this point whose head predates `ci.yml` has no check results and cannot be merged until it is rebased onto `main`; list such PRs in the report.
+GitHub refuses branch protection and rulesets on this private repository without a paid plan (`PUT .../branches/main/protection` returns 403 "Upgrade to GitHub Pro or make this repository public"; verified 2026-09-10). The repository stays private. The merge gate is therefore the publish stage of the task workflow: it opens the PR, runs `gh pr checks <url> --watch --fail-fast`, and squash-merges only when every check passed; nothing in the automation pushes to `main` directly. Record this in `CLAUDE.md` under "Working here": "There is no branch protection (private repo, free plan): never push to main; every change goes through a PR whose checks must be green before `gh pr merge --squash`."
 
 - [ ] **Step 4: Verify**
 

@@ -14,7 +14,7 @@
 
 Copied from the spec. Every task inherits these.
 
-- Rust stable, edition 2024, `rust-version = "1.85"`. `cargo clippy --all-targets -- -D warnings` must pass.
+- Rust stable, edition 2024, `rust-version = "1.88"` (raised from 1.85 in Task 3 for the `time` advisory fix). `cargo clippy --all-targets -- -D warnings` must pass.
 - Postgres 18. Migrations are embedded (`sqlx::migrate!`) and run at startup. Migrations are additive only.
 - All paths under `/api/v1` except `/healthz`, `/readyz`, `/metrics`, `/openapi.json`, `/docs`.
 - Ids are UUID v7. Timestamps are RFC 3339 UTC with `Z`. Optional values are `null`, never omitted.

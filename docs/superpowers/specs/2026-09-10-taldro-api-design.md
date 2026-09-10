@@ -134,6 +134,7 @@ create table items (
   check ((deleted_at is null) = (deletion_id is null))
 );
 create index items_inventory_parent_idx on items (inventory_id, parent_id) where deleted_at is null;
+create index items_parent_idx on items (parent_id, inventory_id); -- referencing side of the parent FK, used by every cascade
 create index items_inventory_deleted_idx on items (inventory_id, deleted_at) where deleted_at is not null;
 create index items_properties_idx on items using gin (properties);
 
@@ -570,9 +571,10 @@ missing or the database is unreachable or migrations fail.
 
 The document is generated from the code with utoipa and served at
 `/openapi.json`. The repository also commits `api/openapi.json`, produced by
-`taldro openapi`; CI fails when the committed copy is stale. Every endpoint,
-schema and error code above appears in the document, with the error shape
-declared once and referenced.
+`taldro openapi`; CI fails when the committed copy is stale. Every `/api/v1`
+endpoint, schema and error code above appears in the document, with the error
+shape declared once and referenced. The operational routes (`/healthz`,
+`/readyz`, `/metrics`, `/docs`, `/openapi.json`) are deliberately outside it.
 
 ## 13. Testing
 

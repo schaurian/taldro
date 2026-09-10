@@ -44,6 +44,7 @@ Resolve every SHA with `gh api repos/<owner>/<repo>/git/ref/tags/<tag> --jq '.ob
 |---|---|---|
 | `actions/checkout` | v5 | all |
 | `actions/upload-artifact` | v5 | ci |
+| `actions/setup-node` | v5 | ci |
 | `amannn/action-semantic-pull-request` | v6 | ci |
 | `jdx/mise-action` | v3 | ci (workflows, chart) |
 | `dtolnay/rust-toolchain` | master | ci |

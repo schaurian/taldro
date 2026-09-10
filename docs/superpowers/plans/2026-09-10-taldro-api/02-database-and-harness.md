@@ -121,6 +121,7 @@ create table items (
   check ((deleted_at is null) = (deletion_id is null))
 );
 create index items_inventory_parent_idx on items (inventory_id, parent_id) where deleted_at is null;
+create index items_parent_idx on items (parent_id, inventory_id);
 create index items_inventory_deleted_idx on items (inventory_id, deleted_at) where deleted_at is not null;
 create index items_properties_idx on items using gin (properties);
 
