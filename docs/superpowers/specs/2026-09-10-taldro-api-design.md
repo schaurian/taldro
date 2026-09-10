@@ -517,6 +517,7 @@ One shape everywhere, see section 8. The `request_id` matches the
 | 401 | `invalid_credentials` | Login failed |
 | 403 | `forbidden` | Member, but role too low |
 | 404 | `not_found` | Unknown or invisible inventory, item, member, invite, token, tag; `details.resource` names the kind |
+| 408 | `timeout` | The request exceeded the 30 s handler timeout |
 | 409 | `email_taken` | Register with an existing email |
 | 409 | `tag_taken` | Tag already bound in this inventory |
 | 409 | `cycle` | Move would create a cycle |
