@@ -1,4 +1,5 @@
 use clap::{Parser, Subcommand};
+use sqlx::PgPool;
 use std::sync::Arc;
 use taldro::AppState;
 use taldro::config::{Config, LogFormat};
@@ -31,12 +32,18 @@ async fn main() -> anyhow::Result<()> {
     }
 }
 
-async fn serve() -> anyhow::Result<()> {
+/// Everything both subcommands need: configuration, logging, a pool, an up-to-date schema.
+async fn boot() -> anyhow::Result<(Config, PgPool)> {
     let config = Config::from_env()?;
     init_tracing(config.log_format);
     let pool = taldro::db::connect(&config).await?;
     taldro::db::migrate(&pool).await?;
     tracing::info!("migrations applied");
+    Ok((config, pool))
+}
+
+async fn serve() -> anyhow::Result<()> {
+    let (config, pool) = boot().await?;
     let bind = config.bind;
     let state = AppState {
         pool,
@@ -49,11 +56,7 @@ async fn serve() -> anyhow::Result<()> {
 }
 
 async fn migrate() -> anyhow::Result<()> {
-    let config = Config::from_env()?;
-    init_tracing(config.log_format);
-    let pool = taldro::db::connect(&config).await?;
-    taldro::db::migrate(&pool).await?;
-    tracing::info!("migrations applied");
+    boot().await?;
     Ok(())
 }
 

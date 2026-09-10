@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            with found as (\n                select id, user_id, last_used_at from api_tokens where token_hash = $1\n            ),\n            touched as (\n                update api_tokens set last_used_at = now()\n                where id = (select id from found)\n                  and (last_used_at is null or last_used_at < now() - interval '5 minutes')\n            )\n            select id, user_id from found\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "fdde0a540c1c1362f7df1b2d9aa42977e33f02944e4aacf058a0dd3bc0b865e3"
+}

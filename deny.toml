@@ -5,7 +5,6 @@ targets = [{ triple = "x86_64-unknown-linux-gnu" }]
 version = 2
 ignore = [
   { id = "RUSTSEC-2024-0436", reason = "unmaintained transitive dependency of utoipa-axum 0.2; no replacement; remove when utoipa-axum drops paste" },
-  { id = "RUSTSEC-2026-0009", reason = "fix needs rust-version 1.88; removed by API Task 3, which raises api/Cargo.toml rust-version and runs cargo update -p time" },
 ]
 
 [licenses]

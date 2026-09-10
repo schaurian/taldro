@@ -175,6 +175,168 @@ async fn migrations_create_every_table_and_the_view(pool: sqlx::PgPool) {
     }
 }
 
+const CHECK_VIOLATION: &str = "23514";
+const FOREIGN_KEY_VIOLATION: &str = "23503";
+const UNIQUE_VIOLATION: &str = "23505";
+
+/// The SQLSTATE of a failed statement, so a constraint is asserted by kind rather than by the
+/// wording of a Postgres message.
+fn sqlstate(err: &sqlx::Error) -> String {
+    err.as_database_error()
+        .unwrap_or_else(|| panic!("not a database error: {err}"))
+        .code()
+        .expect("a database error carries a sqlstate")
+        .into_owned()
+}
+
+/// The rules the handlers rely on live in the schema, not only in Rust: a bad role, a half-set
+/// deletion, a parent from another inventory and a reused tag are all rejected by Postgres.
+#[sqlx::test]
+async fn the_schema_enforces_its_own_invariants(pool: sqlx::PgPool) {
+    let user = uuid::Uuid::now_v7();
+    sqlx::query("insert into users (id, email, password_hash, display_name) values ($1, 'a@example.com', 'x', 'A')")
+        .bind(user)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (one, two) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+    for (id, name) in [(one, "One"), (two, "Two")] {
+        sqlx::query("insert into inventories (id, name) values ($1, $2)")
+            .bind(id)
+            .bind(name)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+
+    let err = sqlx::query(
+        "insert into memberships (inventory_id, user_id, role) values ($1, $2, 'admin')",
+    )
+    .bind(one)
+    .bind(user)
+    .execute(&pool)
+    .await
+    .unwrap_err();
+    assert_eq!(sqlstate(&err), CHECK_VIOLATION, "role 'admin': {err}");
+
+    let err = sqlx::query("insert into items (id, inventory_id, name, deleted_at) values ($1, $2, 'Half deleted', now())")
+        .bind(uuid::Uuid::now_v7())
+        .bind(one)
+        .execute(&pool)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        sqlstate(&err),
+        CHECK_VIOLATION,
+        "deleted_at without deletion_id: {err}"
+    );
+
+    let elsewhere = uuid::Uuid::now_v7();
+    sqlx::query("insert into items (id, inventory_id, name) values ($1, $2, 'Elsewhere')")
+        .bind(elsewhere)
+        .bind(two)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let err = sqlx::query(
+        "insert into items (id, inventory_id, parent_id, name) values ($1, $2, $3, 'Child')",
+    )
+    .bind(uuid::Uuid::now_v7())
+    .bind(one)
+    .bind(elsewhere)
+    .execute(&pool)
+    .await
+    .unwrap_err();
+    assert_eq!(
+        sqlstate(&err),
+        FOREIGN_KEY_VIOLATION,
+        "parent in another inventory: {err}"
+    );
+
+    let tagged = uuid::Uuid::now_v7();
+    let other = uuid::Uuid::now_v7();
+    for id in [tagged, other] {
+        sqlx::query("insert into items (id, inventory_id, name) values ($1, $2, 'Tagged')")
+            .bind(id)
+            .bind(one)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    sqlx::query("insert into item_tags (inventory_id, tag, item_id) values ($1, 'nfc-1', $2)")
+        .bind(one)
+        .bind(tagged)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let err =
+        sqlx::query("insert into item_tags (inventory_id, tag, item_id) values ($1, 'nfc-1', $2)")
+            .bind(one)
+            .bind(other)
+            .execute(&pool)
+            .await
+            .unwrap_err();
+    assert_eq!(
+        sqlstate(&err),
+        UNIQUE_VIOLATION,
+        "the same tag twice in one inventory: {err}"
+    );
+}
+
+/// `items_view` is what every listing reads: tags come back sorted and the child count counts
+/// live children only, so a trashed child does not make a leaf look like a container.
+#[sqlx::test]
+async fn items_view_sorts_tags_and_counts_only_live_children(pool: sqlx::PgPool) {
+    let inventory = uuid::Uuid::now_v7();
+    sqlx::query("insert into inventories (id, name) values ($1, 'One')")
+        .bind(inventory)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let parent = uuid::Uuid::now_v7();
+    sqlx::query("insert into items (id, inventory_id, name) values ($1, $2, 'Parent')")
+        .bind(parent)
+        .bind(inventory)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "insert into items (id, inventory_id, parent_id, name) values ($1, $2, $3, 'Live')",
+    )
+    .bind(uuid::Uuid::now_v7())
+    .bind(inventory)
+    .bind(parent)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("insert into items (id, inventory_id, parent_id, name, deleted_at, deletion_id) values ($1, $2, $3, 'Trashed', now(), $4)")
+        .bind(uuid::Uuid::now_v7())
+        .bind(inventory)
+        .bind(parent)
+        .bind(uuid::Uuid::now_v7())
+        .execute(&pool)
+        .await
+        .unwrap();
+    for tag in ["zulu", "alpha", "mike"] {
+        sqlx::query("insert into item_tags (inventory_id, tag, item_id) values ($1, $2, $3)")
+            .bind(inventory)
+            .bind(tag)
+            .bind(parent)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+
+    let (tags, child_count): (Vec<String>, i64) =
+        sqlx::query_as("select tags, child_count from items_view where id = $1")
+            .bind(parent)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(tags, ["alpha", "mike", "zulu"]);
+    assert_eq!(child_count, 1, "a trashed child must not be counted");
+}
+
 /// `items.(parent_id, inventory_id)` is the referencing side of the self-referencing FK that
 /// cascades on delete. Postgres indexes only the referenced side, and the RI trigger's lookup
 /// sees trashed rows too, so the partial `items_inventory_parent_idx` cannot serve it: without a

@@ -1,0 +1,21 @@
+pub mod dto;
+pub mod extract;
+pub mod handlers;
+pub mod password;
+pub mod token;
+
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
+
+use crate::AppState;
+
+pub fn routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(handlers::register))
+        .routes(routes!(handlers::login))
+        .routes(routes!(handlers::logout))
+        .routes(routes!(handlers::me, handlers::update_me))
+        .routes(routes!(handlers::change_password))
+        .routes(routes!(handlers::list_tokens))
+        .routes(routes!(handlers::revoke_token))
+}

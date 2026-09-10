@@ -1,6 +1,8 @@
+pub mod auth;
 pub mod config;
 pub mod db;
 pub mod error;
+pub mod inventories;
 pub mod openapi;
 pub mod validate;
 
@@ -52,6 +54,7 @@ pub fn build(state: AppState) -> (Router, utoipa::openapi::OpenApi) {
                         method = %req.method(),
                         path = %req.uri().path(),
                         request_id = %request_id,
+                        user_id = tracing::field::Empty,
                     )
                 }))
                 .layer(axum::middleware::from_fn(error::error_finalizer)),
@@ -67,6 +70,8 @@ pub fn router(state: AppState) -> Router {
 
 fn api_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
+        .merge(auth::routes())
+        .merge(inventories::routes())
 }
 
 async fn healthz() -> Json<Value> {
@@ -83,7 +88,10 @@ async fn readyz(State(state): State<AppState>) -> Result<Json<Value>, AppError> 
             tracing::warn!(error = %e, "readiness probe failed");
             Err(AppError::Unavailable)
         }
-        Err(_) => Err(AppError::Unavailable),
+        Err(_) => {
+            tracing::warn!("readiness probe timed out");
+            Err(AppError::Unavailable)
+        }
     }
 }
 

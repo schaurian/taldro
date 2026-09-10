@@ -95,11 +95,13 @@ impl Resp {
         serde_json::from_slice(&self.body)
             .unwrap_or_else(|e| panic!("not json ({e}): {}", self.text()))
     }
+    /// The error code. Panics with the whole body when the response is not an error document,
+    /// so an unexpected success shows what actually came back.
     pub fn code(&self) -> String {
-        self.json()["error"]["code"]
-            .as_str()
-            .unwrap_or("")
-            .to_owned()
+        match self.json()["error"]["code"].as_str() {
+            Some(code) => code.to_owned(),
+            None => panic!("not an error document: {}", self.text()),
+        }
     }
     pub fn text(&self) -> String {
         String::from_utf8_lossy(&self.body).into_owned()
@@ -118,4 +120,26 @@ pub struct Session {
     pub token: String,
     pub user_id: Uuid,
     pub inventory_id: Uuid,
+}
+
+/// Registers the first user. The instance must be empty; the user becomes owner of `Home`.
+pub async fn bootstrap(app: &App) -> Session {
+    let res = app
+        .post_anon(
+            "/auth/register",
+            serde_json::json!({
+                "email": "owner@example.com",
+                "password": "correct horse",
+                "display_name": "Owner",
+                "token_name": "test"
+            }),
+        )
+        .await
+        .expect(StatusCode::CREATED);
+    let body = res.json();
+    Session {
+        token: body["token"].as_str().unwrap().to_owned(),
+        user_id: Uuid::parse_str(body["user"]["id"].as_str().unwrap()).unwrap(),
+        inventory_id: Uuid::parse_str(body["inventory"]["id"].as_str().unwrap()).unwrap(),
+    }
 }

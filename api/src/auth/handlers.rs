@@ -1,0 +1,302 @@
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
+use serde::Deserialize;
+use sqlx::{PgExecutor, PgTransaction};
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::auth::dto::*;
+use crate::auth::extract::CurrentUser;
+use crate::auth::{password, token};
+use crate::error::{AppError, AppJson, AppPath, AppResult};
+use crate::inventories::invites;
+use crate::inventories::model::{InventorySummary, Role, summary};
+use crate::validate::{Validator, normalize_email};
+
+const PASSWORD_MIN: usize = 8;
+const PASSWORD_MAX: usize = 128;
+
+fn check_password(v: &mut Validator, field: &str, password: &str) {
+    let n = password.chars().count();
+    if !(PASSWORD_MIN..=PASSWORD_MAX).contains(&n) {
+        v.fail(
+            field,
+            &format!("must be {PASSWORD_MIN} to {PASSWORD_MAX} characters"),
+        );
+    }
+}
+
+pub async fn fetch_user(exec: impl PgExecutor<'_>, user_id: Uuid) -> AppResult<UserDto> {
+    sqlx::query_as!(
+        UserDto,
+        "select id, email, display_name, created_at from users where id = $1",
+        user_id
+    )
+    .fetch_optional(exec)
+    .await?
+    .ok_or(AppError::NotFound("user"))
+}
+
+async fn issue_token(tx: &mut PgTransaction<'_>, user_id: Uuid, name: &str) -> AppResult<String> {
+    let t = token::generate();
+    sqlx::query!(
+        "insert into api_tokens (id, user_id, token_hash, name) values ($1, $2, $3, $4)",
+        Uuid::now_v7(),
+        user_id,
+        t.hash,
+        name
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(t.plain)
+}
+
+async fn create_home(tx: &mut PgTransaction<'_>, user_id: Uuid) -> AppResult<InventorySummary> {
+    let inventory_id = Uuid::now_v7();
+    sqlx::query!(
+        "insert into inventories (id, name) values ($1, 'Home')",
+        inventory_id
+    )
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query!(
+        "insert into memberships (inventory_id, user_id, role) values ($1, $2, $3)",
+        inventory_id,
+        user_id,
+        Role::Owner.as_str()
+    )
+    .execute(&mut **tx)
+    .await?;
+    summary(&mut **tx, inventory_id, user_id).await
+}
+
+#[utoipa::path(post, path = "/auth/register", tag = "auth", request_body = RegisterRequest,
+    responses((status = 201, body = RegisterResponse), (status = 404, body = crate::error::ErrorBody),
+              (status = 409, body = crate::error::ErrorBody), (status = 410, body = crate::error::ErrorBody),
+              (status = 422, body = crate::error::ErrorBody)))]
+pub async fn register(
+    State(state): State<AppState>,
+    AppJson(req): AppJson<RegisterRequest>,
+) -> AppResult<(StatusCode, Json<RegisterResponse>)> {
+    let mut v = Validator::new();
+    let email = match normalize_email(&req.email) {
+        Ok(e) => e,
+        Err(msg) => {
+            v.fail("email", msg);
+            String::new()
+        }
+    };
+    let display_name = v.text("display_name", &req.display_name, 1, 100);
+    check_password(&mut v, "password", &req.password);
+    let token_name = v.text(
+        "token_name",
+        req.token_name.as_deref().unwrap_or("first login"),
+        1,
+        100,
+    );
+    let invite_code = req
+        .invite_code
+        .as_deref()
+        .map(|c| c.trim().to_uppercase())
+        .filter(|c| !c.is_empty());
+    v.finish()?;
+
+    let password_hash = password::hash_async(req.password).await?;
+    let mut tx = state.pool.begin().await?;
+    // Serialises registrations so two first users cannot both bootstrap.
+    sqlx::query!("select pg_advisory_xact_lock(1)")
+        .execute(&mut *tx)
+        .await?;
+    let existing_users = sqlx::query_scalar!(r#"select count(*) as "n!" from users"#)
+        .fetch_one(&mut *tx)
+        .await?;
+    let user_id = Uuid::now_v7();
+    let inserted = sqlx::query!(
+        "insert into users (id, email, password_hash, display_name) values ($1, $2, $3, $4) on conflict (email) do nothing",
+        user_id,
+        email,
+        password_hash,
+        display_name
+    )
+    .execute(&mut *tx)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(AppError::EmailTaken);
+    }
+    let inventory = if existing_users == 0 {
+        create_home(&mut tx, user_id).await?
+    } else {
+        let code = invite_code.ok_or_else(|| AppError::field("invite_code", "is required"))?;
+        invites::redeem(&mut tx, &code, user_id).await?
+    };
+    let plain = issue_token(&mut tx, user_id, &token_name).await?;
+    let user = fetch_user(&mut *tx, user_id).await?;
+    tx.commit().await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(RegisterResponse {
+            token: plain,
+            user,
+            inventory,
+        }),
+    ))
+}
+
+#[utoipa::path(post, path = "/auth/login", tag = "auth", request_body = LoginRequest,
+    responses((status = 200, body = AuthResponse), (status = 401, body = crate::error::ErrorBody),
+              (status = 422, body = crate::error::ErrorBody)))]
+pub async fn login(
+    State(state): State<AppState>,
+    AppJson(req): AppJson<LoginRequest>,
+) -> AppResult<Json<AuthResponse>> {
+    let mut v = Validator::new();
+    let token_name = v.text("token_name", &req.token_name, 1, 100);
+    v.finish()?;
+
+    let email = normalize_email(&req.email).unwrap_or_default();
+    let row = sqlx::query!(
+        "select id, password_hash from users where email = $1",
+        email
+    )
+    .fetch_optional(&state.pool)
+    .await?;
+    let (user_id, hash) = match row {
+        Some(r) => (Some(r.id), r.password_hash),
+        None => (None, password::DUMMY_HASH.clone()),
+    };
+    let ok = password::verify_async(req.password, hash).await;
+    let Some(user_id) = user_id.filter(|_| ok) else {
+        return Err(AppError::InvalidCredentials);
+    };
+
+    let mut tx = state.pool.begin().await?;
+    let plain = issue_token(&mut tx, user_id, &token_name).await?;
+    let user = fetch_user(&mut *tx, user_id).await?;
+    tx.commit().await?;
+    Ok(Json(AuthResponse { token: plain, user }))
+}
+
+#[utoipa::path(post, path = "/auth/logout", tag = "auth", security(("bearer" = [])),
+    responses((status = 204), (status = 401, body = crate::error::ErrorBody)))]
+pub async fn logout(State(state): State<AppState>, current: CurrentUser) -> AppResult<StatusCode> {
+    sqlx::query!("delete from api_tokens where id = $1", current.token_id)
+        .execute(&state.pool)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(get, path = "/me", tag = "account", security(("bearer" = [])),
+    responses((status = 200, body = UserDto), (status = 401, body = crate::error::ErrorBody)))]
+pub async fn me(State(state): State<AppState>, current: CurrentUser) -> AppResult<Json<UserDto>> {
+    Ok(Json(fetch_user(&state.pool, current.id).await?))
+}
+
+#[utoipa::path(patch, path = "/me", tag = "account", security(("bearer" = [])), request_body = UpdateMeRequest,
+    responses((status = 200, body = UserDto), (status = 422, body = crate::error::ErrorBody)))]
+pub async fn update_me(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    AppJson(req): AppJson<UpdateMeRequest>,
+) -> AppResult<Json<UserDto>> {
+    let mut v = Validator::new();
+    let display_name = v.text("display_name", &req.display_name, 1, 100);
+    v.finish()?;
+    let user = sqlx::query_as!(
+        UserDto,
+        "update users set display_name = $2, updated_at = now() where id = $1
+         returning id, email, display_name, created_at",
+        current.id,
+        display_name
+    )
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(AppError::NotFound("user"))?;
+    Ok(Json(user))
+}
+
+#[utoipa::path(post, path = "/me/password", tag = "account", security(("bearer" = [])), request_body = ChangePasswordRequest,
+    responses((status = 204), (status = 401, body = crate::error::ErrorBody), (status = 422, body = crate::error::ErrorBody)))]
+pub async fn change_password(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    AppJson(req): AppJson<ChangePasswordRequest>,
+) -> AppResult<StatusCode> {
+    let mut v = Validator::new();
+    check_password(&mut v, "new_password", &req.new_password);
+    v.finish()?;
+    let hash = sqlx::query_scalar!("select password_hash from users where id = $1", current.id)
+        .fetch_one(&state.pool)
+        .await?;
+    if !password::verify_async(req.current_password, hash).await {
+        return Err(AppError::InvalidCredentials);
+    }
+    let new_hash = password::hash_async(req.new_password).await?;
+    let mut tx = state.pool.begin().await?;
+    sqlx::query!(
+        "update users set password_hash = $2, updated_at = now() where id = $1",
+        current.id,
+        new_hash
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "delete from api_tokens where user_id = $1 and id <> $2",
+        current.id,
+        current.token_id
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(get, path = "/me/tokens", tag = "account", security(("bearer" = [])),
+    responses((status = 200, body = Vec<TokenDto>)))]
+pub async fn list_tokens(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> AppResult<Json<Vec<TokenDto>>> {
+    let rows = sqlx::query!(
+        "select id, name, created_at, last_used_at from api_tokens where user_id = $1 order by created_at",
+        current.id
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|r| TokenDto {
+                current: r.id == current.token_id,
+                id: r.id,
+                name: r.name,
+                created_at: r.created_at,
+                last_used_at: r.last_used_at,
+            })
+            .collect(),
+    ))
+}
+
+#[derive(Deserialize)]
+pub struct TokenPath {
+    pub id: Uuid,
+}
+
+#[utoipa::path(delete, path = "/me/tokens/{id}", tag = "account", security(("bearer" = [])),
+    params(("id" = Uuid, Path)), responses((status = 204), (status = 404, body = crate::error::ErrorBody)))]
+pub async fn revoke_token(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    AppPath(p): AppPath<TokenPath>,
+) -> AppResult<StatusCode> {
+    let deleted = sqlx::query!(
+        "delete from api_tokens where id = $1 and user_id = $2",
+        p.id,
+        current.id
+    )
+    .execute(&state.pool)
+    .await?;
+    if deleted.rows_affected() == 0 {
+        return Err(AppError::NotFound("token"));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
