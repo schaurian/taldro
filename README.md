@@ -8,3 +8,16 @@ Home inventory with NFC and QR tags. A Rust API and a Kotlin Multiplatform app.
 - `docs/` — design specs and implementation plans
 
 See `docs/superpowers/specs/` for the design.
+
+## Development
+
+```sh
+mise install          # toolchains, pinned in .mise.toml
+lefthook install      # rustfmt on commit, clippy and freshness checks on push
+cp .env.example .env  # local settings; the API listens on 127.0.0.1:8090
+mise run db           # Postgres in Docker
+mise run check        # everything CI runs
+```
+
+`CLAUDE.md` has the working agreements: what to regenerate after which change, how a
+change reaches staging and prod, and where secrets live.

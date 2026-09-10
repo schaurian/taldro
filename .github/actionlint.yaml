@@ -1,0 +1,5 @@
+# Without this actionlint rejects every job, because the only runner this
+# repository uses is our own ARC scale set and not a GitHub-hosted label.
+self-hosted-runner:
+  labels:
+    - arc-runner-taldro

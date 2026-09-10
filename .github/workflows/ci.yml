@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-title:
+    if: github.event_name == 'pull_request'
+    runs-on: arc-runner-taldro
+    permissions:
+      pull-requests: read
+    steps:
+      - uses: amannn/action-semantic-pull-request@48f256284bd46cdaab1048c3721360e808335d50 # v6.1.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            perf
+            refactor
+            docs
+            test
+            build
+            ci
+            chore
+          requireScope: false
+
+  workflows:
+    runs-on: arc-runner-taldro
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
+        with:
+          install_args: actionlint pipx:zizmor
+      # --skip-tools: `mise run` auto-installs the whole [tools] table by default
+      # (task.run_auto_install), which would pull rust, node and cargo:sqlx-cli
+      # onto this job just to lint two YAML files.
+      - run: mise run --skip-tools workflows:lint
+
+  api:
+    runs-on: arc-runner-taldro
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2 # 18-alpine
+        env:
+          POSTGRES_USER: taldro
+          POSTGRES_PASSWORD: taldro
+          POSTGRES_DB: taldro
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U taldro -d taldro"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://taldro:taldro@localhost:5432/taldro
+      SQLX_OFFLINE: "true"
+      CARGO_TERM_COLOR: always
+      # Uncomment if the runner is evicted for memory during builds (spec verification item 2).
+      # CARGO_BUILD_JOBS: "2"
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d1031067263f94b142dd6c0ce24c5eb9d02d52a0 # master 2026-09-03
+        with:
+          toolchain: "1.94"
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: api
+      - uses: taiki-e/install-action@fa23953489c080190314742a9b907f8e97c6767c # v2.87.10
+        with:
+          tool: cargo-nextest,cargo-deny,cargo-llvm-cov
+      - name: Install sqlx-cli
+        run: command -v cargo-sqlx >/dev/null || cargo install sqlx-cli --no-default-features --features postgres,rustls --locked
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo deny --config ../deny.toml check
+      - name: Apply migrations for the offline-data check
+        run: ../scripts/migrate-local.sh
+      - run: cargo sqlx prepare --check
+      - name: OpenAPI document is fresh
+        run: ../scripts/check-openapi-fresh.sh
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+      - name: OpenAPI document lints
+        run: test ! -f openapi.json || npx --yes @redocly/cli@2 lint openapi.json
+      - name: Tests with coverage
+        run: cargo llvm-cov --no-report nextest
+      - name: Coverage artifact and summary
+        run: |
+          cargo llvm-cov report --lcov --output-path lcov.info
+          cargo llvm-cov report --summary-only
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: api-coverage
+          path: api/lcov.info
+          if-no-files-found: error

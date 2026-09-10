@@ -1,0 +1,36 @@
+[graph]
+targets = [{ triple = "x86_64-unknown-linux-gnu" }]
+
+[advisories]
+version = 2
+ignore = [
+  { id = "RUSTSEC-2024-0436", reason = "unmaintained transitive dependency of utoipa-axum 0.2; no replacement; remove when utoipa-axum drops paste" },
+  { id = "RUSTSEC-2026-0009", reason = "fix needs rust-version 1.88; removed by API Task 3, which raises api/Cargo.toml rust-version and runs cargo update -p time" },
+]
+
+[licenses]
+version = 2
+allow = [
+  "MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause",
+  "ISC", "Zlib", "MPL-2.0", "CC0-1.0", "BSL-1.0", "Unicode-3.0", "Unicode-DFS-2016", "OpenSSL",
+]
+confidence-threshold = 0.8
+# webpki-roots ships Mozilla's CA root store; the data carries CDLA-Permissive-2.0,
+# which has no copyleft and no attribution requirement, but is a data licence and so
+# is not on the OSI list. Scoped to that crate rather than allowed repository-wide.
+exceptions = [
+  { name = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
+]
+
+[licenses.private]
+# api/ is `publish = false` and carries no `license` field: it is our own binary,
+# not something anyone licenses from us.
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

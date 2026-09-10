@@ -1,0 +1,66 @@
+# Toolchains for everyone working on taldro. `mise install` once, then `mise run check`.
+[tools]
+rust = "1.94.1"
+node = "22.23.2"
+helm = "3.19.0"
+kubeconform = "0.7.0"
+lefthook = "1.13.6"
+uv = "0.9.30"
+actionlint = "1.7.12"
+"cargo:cargo-nextest" = "0.9.143"
+"cargo:cargo-deny" = "0.20.2"
+"cargo:cargo-llvm-cov" = "0.9.1"
+"cargo:sqlx-cli" = "0.8.6"
+"pipx:zizmor" = "1.30.1"
+
+[env]
+_.file = ".env"
+
+[tasks.db]
+description = "Start Postgres for local development"
+run = "docker compose up -d postgres"
+
+[tasks."db:migrate"]
+description = "Apply API migrations to DATABASE_URL"
+run = "scripts/migrate-local.sh"
+
+[tasks.api]
+description = "Run the API against .env"
+dir = "api"
+run = "cargo run -- serve"
+
+[tasks."api:test"]
+dir = "api"
+run = "cargo nextest run"
+
+[tasks."api:lint"]
+depends = ["db:migrate"]
+dir = "api"
+run = [
+  "cargo fmt --check",
+  "cargo clippy --all-targets -- -D warnings",
+  "cargo deny --config ../deny.toml check",
+  "cargo sqlx prepare --check",
+]
+
+[tasks."api:openapi"]
+description = "Regenerate api/openapi.json"
+dir = "api"
+run = "cargo run -q -- openapi > openapi.json"
+
+[tasks."api:openapi:check"]
+run = ["scripts/check-openapi-fresh.sh", "test ! -f api/openapi.json || npx --yes @redocly/cli@2 lint api/openapi.json"]
+
+[tasks."api:fuzz"]
+description = "Schemathesis against a throwaway API from compose.test.yml"
+run = "scripts/fuzz.sh"
+
+[tasks."chart:lint"]
+run = "scripts/chart-lint.sh"
+
+[tasks."workflows:lint"]
+run = ["actionlint", "zizmor --min-severity medium .github/workflows"]
+
+[tasks.check]
+description = "Everything CI runs, except the emulator"
+depends = ["api:lint", "api:openapi:check", "api:test", "api:fuzz", "chart:lint", "workflows:lint"]

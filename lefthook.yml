@@ -1,0 +1,19 @@
+# Fast checks on commit, slow ones on push. `lefthook install` once (mise provides lefthook).
+pre-commit:
+  parallel: true
+  jobs:
+    - name: rustfmt
+      glob: "api/**/*.rs"
+      run: cd api && cargo fmt --check
+
+pre-push:
+  jobs:
+    - name: clippy
+      glob: "api/**"
+      run: cd api && cargo clippy --all-targets -- -D warnings
+    - name: sqlx-offline
+      glob: "api/**"
+      run: scripts/migrate-local.sh && cd api && cargo sqlx prepare --check
+    - name: openapi-fresh
+      glob: "api/**"
+      run: scripts/check-openapi-fresh.sh

@@ -19,3 +19,9 @@
 
 # Claude worktrees
 .claude/worktrees/
+
+# SDD workspaces
+.superpowers/
+# committed example for the end-to-end runner; the real file matches .env.* above
+!.env.e2e.example
+api/lcov.info
