@@ -26,7 +26,7 @@ async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     match cli.command.unwrap_or(Command::Serve) {
         Command::Serve => serve().await,
-        Command::Migrate => anyhow::bail!("migrate is implemented in Task 2"),
+        Command::Migrate => migrate().await,
         Command::Openapi => anyhow::bail!("openapi is implemented in Task 11"),
     }
 }
@@ -34,7 +34,9 @@ async fn main() -> anyhow::Result<()> {
 async fn serve() -> anyhow::Result<()> {
     let config = Config::from_env()?;
     init_tracing(config.log_format);
-    let pool = sqlx::PgPool::connect_lazy(&config.database_url)?; // replaced by db::connect in Task 2
+    let pool = taldro::db::connect(&config).await?;
+    taldro::db::migrate(&pool).await?;
+    tracing::info!("migrations applied");
     let bind = config.bind;
     let state = AppState {
         pool,
@@ -43,6 +45,15 @@ async fn serve() -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!(%bind, "listening");
     axum::serve(listener, taldro::router(state)).await?;
+    Ok(())
+}
+
+async fn migrate() -> anyhow::Result<()> {
+    let config = Config::from_env()?;
+    init_tracing(config.log_format);
+    let pool = taldro::db::connect(&config).await?;
+    taldro::db::migrate(&pool).await?;
+    tracing::info!("migrations applied");
     Ok(())
 }
 

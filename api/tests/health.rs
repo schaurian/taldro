@@ -124,3 +124,82 @@ async fn a_failure_that_carries_a_body_is_left_alone() {
     let bytes = res.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(&bytes[..], b"custom");
 }
+
+#[sqlx::test]
+async fn readyz_is_ready_with_a_live_database(pool: sqlx::PgPool) {
+    let app = router(AppState {
+        pool,
+        config: Arc::new(Config::for_tests()),
+    });
+    let res = app
+        .oneshot(Request::get("/readyz").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(json(res).await["status"], "ready");
+}
+
+#[sqlx::test]
+async fn readyz_is_unavailable_when_the_pool_is_closed(pool: sqlx::PgPool) {
+    let app = router(AppState {
+        pool: pool.clone(),
+        config: Arc::new(Config::for_tests()),
+    });
+    pool.close().await;
+    let res = app
+        .oneshot(Request::get("/readyz").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(json(res).await["error"]["code"], "unavailable");
+}
+
+#[sqlx::test]
+async fn migrations_create_every_table_and_the_view(pool: sqlx::PgPool) {
+    for table in [
+        "users",
+        "api_tokens",
+        "inventories",
+        "memberships",
+        "invites",
+        "items",
+        "item_tags",
+        "item_images",
+        "items_view",
+    ] {
+        let sql = format!("select count(*) from {table}");
+        sqlx::query(&sql)
+            .execute(&pool)
+            .await
+            .unwrap_or_else(|e| panic!("{table}: {e}"));
+    }
+}
+
+/// `items.(parent_id, inventory_id)` is the referencing side of the self-referencing FK that
+/// cascades on delete. Postgres indexes only the referenced side, and the RI trigger's lookup
+/// sees trashed rows too, so the partial `items_inventory_parent_idx` cannot serve it: without a
+/// non-partial index every cascade — purge one, purge all trash, delete an inventory — falls back
+/// to a sequential scan of `items`, once per deleted row.
+#[sqlx::test]
+async fn the_item_parent_cascade_is_backed_by_a_non_partial_index(pool: sqlx::PgPool) {
+    let indexed: bool = sqlx::query_scalar(
+        "select exists (
+           select 1 from pg_index i
+           join pg_class t on t.oid = i.indrelid
+           where t.relname = 'items'
+             and i.indpred is null
+             and (select a.attname from pg_attribute a
+                    where a.attrelid = t.oid and a.attnum = i.indkey[0]) = 'parent_id'
+             and (select a.attname from pg_attribute a
+                    where a.attrelid = t.oid and a.attnum = i.indkey[1]) = 'inventory_id'
+         )",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        indexed,
+        "items needs a non-partial index leading with (parent_id, inventory_id) so the \
+         on delete cascade does not sequentially scan the table"
+    );
+}

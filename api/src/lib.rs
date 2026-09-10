@@ -1,13 +1,15 @@
 pub mod config;
+pub mod db;
 pub mod error;
 pub mod openapi;
 pub mod validate;
 
-use axum::extract::Request;
+use axum::extract::{Request, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use serde_json::{Value, json};
 use std::sync::Arc;
+use std::time::Duration;
 use tower::ServiceBuilder;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
 use tower_http::trace::TraceLayer;
@@ -30,6 +32,7 @@ pub fn build(state: AppState) -> (Router, utoipa::openapi::OpenApi) {
 
     let app = api
         .route("/healthz", get(healthz))
+        .route("/readyz", get(readyz))
         .fallback(fallback)
         // Answers a wrong method like an unknown path: spec section 11 has no 405 row. Keep this
         // after every `route` call — it only reaches the routes registered before it.
@@ -68,6 +71,20 @@ fn api_routes() -> OpenApiRouter<AppState> {
 
 async fn healthz() -> Json<Value> {
     Json(json!({ "status": "ok" }))
+}
+
+/// Liveness says the process is up; readiness says the database answers. A probe that hangs is
+/// as bad as one that fails, so the query is bounded and a timeout is reported as unavailable.
+async fn readyz(State(state): State<AppState>) -> Result<Json<Value>, AppError> {
+    let probe = sqlx::query("select 1").execute(&state.pool);
+    match tokio::time::timeout(Duration::from_secs(2), probe).await {
+        Ok(Ok(_)) => Ok(Json(json!({ "status": "ready" }))),
+        Ok(Err(e)) => {
+            tracing::warn!(error = %e, "readiness probe failed");
+            Err(AppError::Unavailable)
+        }
+        Err(_) => Err(AppError::Unavailable),
+    }
 }
 
 async fn fallback() -> AppError {
