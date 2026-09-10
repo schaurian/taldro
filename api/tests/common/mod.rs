@@ -143,3 +143,53 @@ pub async fn bootstrap(app: &App) -> Session {
         inventory_id: Uuid::parse_str(body["inventory"]["id"].as_str().unwrap()).unwrap(),
     }
 }
+
+/// Creates a user, a token and a membership directly in the database. Used until the invite
+/// endpoints exist (Task 5) and afterwards wherever a test only needs "a user with role X".
+pub async fn direct_member(pool: &PgPool, inventory_id: Uuid, email: &str, role: &str) -> Session {
+    let user_id = Uuid::now_v7();
+    let hash = taldro::auth::password::hash("correct horse").unwrap();
+    sqlx::query(
+        "insert into users (id, email, password_hash, display_name) values ($1, $2, $3, $4)",
+    )
+    .bind(user_id)
+    .bind(email)
+    .bind(hash)
+    .bind(email)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query("insert into memberships (inventory_id, user_id, role) values ($1, $2, $3)")
+        .bind(inventory_id)
+        .bind(user_id)
+        .bind(role)
+        .execute(pool)
+        .await
+        .unwrap();
+    let t = taldro::auth::token::generate();
+    sqlx::query(
+        "insert into api_tokens (id, user_id, token_hash, name) values ($1, $2, $3, 'test')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(user_id)
+    .bind(t.hash)
+    .execute(pool)
+    .await
+    .unwrap();
+    Session {
+        token: t.plain,
+        user_id,
+        inventory_id,
+    }
+}
+
+pub async fn create_inventory(app: &App, s: &Session, name: &str) -> Uuid {
+    app.post(
+        "/inventories",
+        &s.token,
+        serde_json::json!({ "name": name }),
+    )
+    .await
+    .expect(StatusCode::CREATED)
+    .id()
+}

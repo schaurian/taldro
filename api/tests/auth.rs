@@ -25,6 +25,7 @@ async fn first_registration_bootstraps_an_owner_with_a_home_inventory(pool: PgPo
     assert_eq!(body["token"].as_str().unwrap().len(), 47);
     assert_eq!(body["user"]["email"], "first@example.com");
     assert_eq!(body["user"]["display_name"], "First");
+    assert!(body["user"]["created_at"].as_str().unwrap().ends_with('Z'));
     assert_eq!(body["inventory"]["name"], "Home");
     assert_eq!(body["inventory"]["role"], "owner");
     assert_eq!(body["inventory"]["item_count"], 0);

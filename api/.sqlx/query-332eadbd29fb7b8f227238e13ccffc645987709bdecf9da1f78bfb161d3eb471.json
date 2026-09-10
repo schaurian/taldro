@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update inventories set name = $2, updated_at = now() where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "332eadbd29fb7b8f227238e13ccffc645987709bdecf9da1f78bfb161d3eb471"
+}

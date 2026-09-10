@@ -19,7 +19,10 @@ use crate::error::{AppError, AppResult};
     utoipa::ToSchema,
 )]
 #[serde(rename_all = "lowercase")]
-#[sqlx(rename_all = "lowercase")]
+// The column is `text` with a check constraint, not a Postgres enum: without `type_name` the
+// derive would declare the SQL type as `Role` and every checked decode (`query_scalar!`) would
+// fail as incompatible with TEXT.
+#[sqlx(type_name = "text", rename_all = "lowercase")]
 pub enum Role {
     Viewer,
     Editor,
@@ -48,27 +51,46 @@ pub struct InventorySummary {
     pub updated_at: OffsetDateTime,
 }
 
-/// The inventory as seen by one member. `NotFound("inventory")` when the user is not a member.
-pub async fn summary(
+/// The inventories one member can see, name-ordered; `only` narrows the result to a single one.
+///
+/// This is the single home of the `InventorySummary` projection — in particular of what counts as
+/// a live item. Every route that answers with an `InventorySummary` goes through here, so the
+/// list and the detail route can never disagree.
+pub async fn summaries(
     exec: impl PgExecutor<'_>,
-    inventory_id: Uuid,
     user_id: Uuid,
-) -> AppResult<InventorySummary> {
-    sqlx::query_as!(
+    only: Option<Uuid>,
+) -> AppResult<Vec<InventorySummary>> {
+    Ok(sqlx::query_as!(
         InventorySummary,
         r#"
         select i.id, i.name, m.role as "role: Role", i.created_at, i.updated_at,
                (select count(*) from items x where x.inventory_id = i.id and x.deleted_at is null) as "item_count!"
         from inventories i
-        join memberships m on m.inventory_id = i.id and m.user_id = $2
-        where i.id = $1
+        join memberships m on m.inventory_id = i.id and m.user_id = $1
+        where $2::uuid is null or i.id = $2
+        order by i.name, i.id
         "#,
-        inventory_id,
-        user_id
+        user_id,
+        only
     )
-    .fetch_optional(exec)
-    .await?
-    .ok_or(AppError::NotFound("inventory"))
+    .fetch_all(exec)
+    .await?)
+}
+
+/// The inventory as seen by one member. `NotFound("inventory")` when the user is not a member.
+///
+/// `memberships` is keyed on `(inventory_id, user_id)`, so narrowing by id yields at most one row;
+/// the empty result — not `RowNotFound` — is what becomes the 404.
+pub async fn summary(
+    exec: impl PgExecutor<'_>,
+    inventory_id: Uuid,
+    user_id: Uuid,
+) -> AppResult<InventorySummary> {
+    summaries(exec, user_id, Some(inventory_id))
+        .await?
+        .pop()
+        .ok_or(AppError::NotFound("inventory"))
 }
 
 #[cfg(test)]
