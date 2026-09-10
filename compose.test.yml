@@ -1,0 +1,37 @@
+# Throwaway API + database for Schemathesis and for running the app against a local API.
+# Host port 8090 so it never collides with a locally running `cargo run`.
+# The Android emulator reaches it at http://10.0.2.2:8090.
+# Its own project name: without it the project is the directory name, the same one compose.yml uses,
+# so the `docker compose down -v` at the end of scripts/fuzz.sh would tear down the development database.
+name: taldro-test
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: taldro
+      POSTGRES_PASSWORD: taldro
+      POSTGRES_DB: taldro
+    tmpfs:
+      - /var/lib/postgresql:size=1g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taldro -d taldro"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  api:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    environment:
+      DATABASE_URL: postgres://taldro:taldro@postgres:5432/taldro
+      TALDRO_LOG_FORMAT: text
+      TALDRO_DOCS: "true"
+      TALDRO_TRASH_RETENTION_DAYS: "0"
+      RUST_LOG: info
+    ports:
+      - "8090:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy

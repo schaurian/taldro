@@ -1,0 +1,7 @@
+services:
+  api:
+    build:
+      cache_from:
+        - type=gha,scope=taldro-api
+      cache_to:
+        - type=gha,scope=taldro-api,mode=max

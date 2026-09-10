@@ -14,5 +14,20 @@ services:
       interval: 2s
       timeout: 2s
       retries: 30
+
+  api:
+    profiles: [full]
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    environment:
+      DATABASE_URL: postgres://taldro:taldro@postgres:5432/taldro
+      TALDRO_LOG_FORMAT: text
+    ports:
+      - "8090:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   pgdata:

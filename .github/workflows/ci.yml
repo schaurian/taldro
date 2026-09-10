@@ -37,6 +37,8 @@ jobs:
 
   workflows:
     runs-on: arc-runner-taldro
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -53,6 +55,8 @@ jobs:
 
   api:
     runs-on: arc-runner-taldro
+    permissions:
+      contents: read
     services:
       postgres:
         image: postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2 # 18-alpine
@@ -123,3 +127,29 @@ jobs:
           path: api/lcov.info
           if-no-files-found: error
           retention-days: 3
+
+  api-fuzz:
+    runs-on: arc-runner-taldro
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      # scripts/fuzz.sh drives `docker compose`, and the runner image ARC pins
+      # (ghcr.io/actions/actions-runner:2.336.0) ships the docker CLI and the buildx plugin but no
+      # compose plugin -- verified against that exact digest: `docker compose version` answers
+      # "docker: unknown command: docker compose". containerMode dind adds a daemon, not a plugin.
+      - uses: docker/setup-compose-action@4eb059ff7f16592f9c84d5ca339c53cb7c5064e2 # v2.3.0
+      # Re-exports the runner's ACTIONS_* variables into the job environment. buildx fills the `gha`
+      # cache backend's token, url_v2 and API version from ACTIONS_RUNTIME_TOKEN, ACTIONS_RESULTS_URL
+      # and ACTIONS_CACHE_SERVICE_V2; without them it drops the gha entries silently (no error, no import).
+      - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+      - name: Fuzz the API from its OpenAPI document
+        env:
+          COMPOSE_FILE: compose.test.yml:compose.ci.yml
+          COMPOSE_DOCKER_CLI_BUILD: "1"
+          DOCKER_BUILDKIT: "1"
+        run: scripts/fuzz.sh
