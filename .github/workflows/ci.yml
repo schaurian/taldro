@@ -43,7 +43,9 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
         with:
-          install_args: actionlint pipx:zizmor
+          version: 2026.4.1
+          # uv first: mise resolves pipx tools through it
+          install_args: uv actionlint pipx:zizmor
       # --skip-tools: `mise run` auto-installs the whole [tools] table by default
       # (task.run_auto_install), which would pull rust, node and cargo:sqlx-cli
       # onto this job just to lint two YAML files.
@@ -88,8 +90,11 @@ jobs:
       - uses: taiki-e/install-action@fa23953489c080190314742a9b907f8e97c6767c # v2.87.10
         with:
           tool: cargo-nextest,cargo-deny,cargo-llvm-cov
+      # The runner image ships no C toolchain; rustc needs cc to link, and sqlx-cli has no prebuilt binaries.
+      - name: Install C toolchain
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends build-essential pkg-config
       - name: Install sqlx-cli
-        run: command -v cargo-sqlx >/dev/null || cargo install sqlx-cli --no-default-features --features postgres,rustls --locked
+        run: cargo sqlx --version 2>/dev/null | grep -q '0.8.6' || cargo install sqlx-cli@0.8.6 --no-default-features --features postgres,rustls --locked
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo deny --config ../deny.toml check
@@ -109,8 +114,12 @@ jobs:
         run: |
           cargo llvm-cov report --lcov --output-path lcov.info
           cargo llvm-cov report --summary-only
+      # The account-wide artifact quota can be exhausted by other repositories; the coverage
+      # summary above is the gate, the lcov file is a convenience.
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        continue-on-error: true
         with:
           name: api-coverage
           path: api/lcov.info
           if-no-files-found: error
+          retention-days: 3
