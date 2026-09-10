@@ -150,9 +150,11 @@ Runs after `ci.yml` succeeds on that commit (`workflow_run`).
 2. Package the chart as version `0.0.0-main.<run number>` with `appVersion`
    `sha-<short sha>` and push it to `oci://ghcr.io/schaurian/charts` as
    `taldro-staging`.
-3. Ask ArgoCD to refresh `taldro-staging`, from inside the cluster, the way
-   schautrack's notify job does, so staging updates within seconds instead
-   of on the next poll.
+3. Ask ArgoCD to refresh `taldro-staging` through its public API with a
+   token for a dedicated `taldro-ci` account, best-effort. The runner
+   namespace's egress policy blocks in-cluster addresses, so the call goes
+   to `argocd.schauer.to`; if it fails, ArgoCD's own Helm poll picks the
+   chart up within about three minutes.
 
 ### `release.yml`
 
@@ -188,9 +190,10 @@ uninstall and reinstall, so Bitwarden is the source of truth.
 those who want the API in a container too. The usual loop is Postgres in
 compose and `cargo run` on the host.
 
-`compose.test.yml` starts Postgres and the API with a throwaway database on
-port 8080 for Schemathesis and for running the app against a local API. The
-Android emulator reaches it at `10.0.2.2:8080`.
+`compose.test.yml` starts Postgres and the API with a throwaway database,
+published on host port 8090 so it never collides with a locally running
+`cargo run`, for Schemathesis and for running the app against a local API.
+The Android emulator reaches it at `10.0.2.2:8090`.
 
 `.env.example` documents `DATABASE_URL` and the `TALDRO_*` variables. A real
 `.env` is gitignored.
@@ -248,9 +251,12 @@ from `oci://ghcr.io/schaurian/charts`.
 | Docs endpoint | on | on |
 
 Both get: TLS from `letsencrypt-prod` via Traefik, a NetworkPolicy allowing
-ingress from Traefik and the monitoring namespace only, egress to DNS and
-its own Postgres only, a ServiceMonitor for `/metrics`, and the ghcr pull
-secret.
+ingress from Traefik, the monitoring namespace and k8up backup jobs only,
+egress to DNS and its own Postgres only, and the ghcr pull secret. Metrics
+are scraped by the cluster's VictoriaMetrics through a `taldro` scrape job
+in its static `scrape_configs` (nothing on main-ha consumes
+ServiceMonitors); the chart still ships an optional ServiceMonitor, off by
+default, for clusters that do.
 
 DNS: the `taldro.com` zone is managed by the Hetzner DNS Terraform in the
 k8s repository (`dns/main.tf`, `dns/records.tf`), created on 2026-09-10 with
@@ -383,9 +389,15 @@ developer account. None of this is started until Android is done.
 
 ## 8. What the author provides
 
-1. The taldro repository added to the ARC GitHub App installation.
-2. Approval of the ArgoCD, runner, secrets and DNS changes in the k8s
-   repository before they are pushed to `main` there.
+1. The taldro repository added to the ARC GitHub App installation, if the
+   API route in the delivery plan cannot do it.
+2. Delegation of `taldro.com` at the registrar to the Hetzner nameservers.
+
+Changes to the k8s repository for taldro (runner, ArgoCD apps, secrets,
+backups, DNS) may be pushed to its `main` without a separate approval, as
+the author decided on 2026-09-10; each such change is committed locally
+first, reviewed, validated with the repository's own checks, and only then
+pushed, with the diff in the task report.
 
 ## 9. Verification items
 
