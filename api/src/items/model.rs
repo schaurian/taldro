@@ -199,9 +199,76 @@ pub struct ListQuery {
     pub cursor: Option<Uuid>,
 }
 
+/// Distinguishes an absent JSON field from an explicit `null`. Use with `#[serde(default)]`.
+#[derive(Debug, Clone, Default)]
+pub enum Patch<T> {
+    #[default]
+    Absent,
+    Null,
+    Value(T),
+}
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Patch<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Option::<T>::deserialize(d).map(|o| match o {
+            Some(v) => Patch::Value(v),
+            None => Patch::Null,
+        })
+    }
+}
+
+impl<T> Patch<T> {
+    /// `Absent` → `None`, `Null` → `None` plus a validation error on `field`, `Value(v)` → `Some(v)`.
+    pub fn required(self, v: &mut crate::validate::Validator, field: &str) -> Option<T> {
+        match self {
+            Patch::Absent => None,
+            Patch::Null => {
+                v.fail(field, "must not be null");
+                None
+            }
+            Patch::Value(x) => Some(x),
+        }
+    }
+}
+
+/// Every field is optional: absent leaves the column alone. `null` is a 422 on the five
+/// required fields, the same rule `CreateItem` follows, and only `parent_id` takes it as a
+/// value. The schema therefore documents the five as optional but not nullable and
+/// `parent_id` as both, so a generated client cannot send a `null` the API refuses.
+#[derive(Debug, Default, Deserialize, utoipa::ToSchema)]
+pub struct UpdateItem {
+    #[serde(default)]
+    #[schema(value_type = String, required = false)]
+    pub name: Patch<String>,
+    #[serde(default)]
+    #[schema(value_type = String, required = false)]
+    pub description: Patch<String>,
+    #[serde(default)]
+    #[schema(value_type = i32, required = false)]
+    pub quantity: Patch<i32>,
+    /// `null` moves the item to the root.
+    #[serde(default)]
+    #[schema(value_type = Option<Uuid>, nullable, required = false)]
+    pub parent_id: Patch<Uuid>,
+    #[serde(default)]
+    #[schema(value_type = Vec<String>, required = false)]
+    pub tags: Patch<Vec<String>>,
+    #[serde(default)]
+    #[schema(value_type = BTreeMap<String, String>, required = false)]
+    pub properties: Patch<BTreeMap<String, String>>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn patch_distinguishes_absent_null_and_value() {
+        let u: UpdateItem = serde_json::from_str(r#"{"name": null, "quantity": 2}"#).unwrap();
+        assert!(matches!(u.name, Patch::Null));
+        assert!(matches!(u.quantity, Patch::Value(2)));
+        assert!(matches!(u.description, Patch::Absent));
+    }
 
     #[test]
     fn absent_null_and_value_are_three_different_things() {

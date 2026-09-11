@@ -12,5 +12,5 @@ use crate::AppState;
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(handlers::list_items, handlers::create_item))
-        .routes(routes!(handlers::get_item))
+        .routes(routes!(handlers::get_item, handlers::update_item))
 }

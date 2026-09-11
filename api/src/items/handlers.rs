@@ -160,6 +160,82 @@ pub async fn list_items(
     Ok(Json(ItemsPage { items, next_cursor }))
 }
 
+#[utoipa::path(patch, path = "/inventories/{inv}/items/{id}", tag = "items", security(("bearer" = [])),
+    params(("inv" = Uuid, Path), ("id" = Uuid, Path)), request_body = UpdateItem,
+    responses((status = 200, body = ItemDto), (status = 404, body = crate::error::ErrorBody),
+              (status = 409, body = crate::error::ErrorBody), (status = 422, body = crate::error::ErrorBody)))]
+pub async fn update_item(
+    State(state): State<AppState>,
+    m: Member<Editor>,
+    AppPath(p): AppPath<ItemPath>,
+    AppJson(req): AppJson<UpdateItem>,
+) -> AppResult<Json<ItemDto>> {
+    let mut v = Validator::new();
+    let name = req
+        .name
+        .required(&mut v, "name")
+        .map(|s| v.text("name", &s, 1, 200));
+    let description = req
+        .description
+        .required(&mut v, "description")
+        .map(|s| v.long_text("description", &s, 10_000));
+    let quantity = req.quantity.required(&mut v, "quantity");
+    if let Some(q) = quantity {
+        v.range_i32("quantity", q, 0, 1_000_000);
+    }
+    let tag_list = req
+        .tags
+        .required(&mut v, "tags")
+        .map(|t| tags::validate_tags(&mut v, &t));
+    let properties = req
+        .properties
+        .required(&mut v, "properties")
+        .map(|p| queries::validate_properties(&mut v, p));
+    let parent: Option<Option<Uuid>> = match req.parent_id {
+        Patch::Absent => None,
+        Patch::Null => Some(None),
+        Patch::Value(id) => Some(Some(id)),
+    };
+    v.finish()?;
+
+    let mut tx = state.pool.begin().await?;
+    queries::lock_inventory(&mut *tx, m.inventory_id).await?;
+    queries::get_item(&mut *tx, m.inventory_id, p.id, false).await?;
+    if let Some(Some(new_parent)) = parent {
+        queries::ensure_live_parent(&mut *tx, m.inventory_id, new_parent).await?;
+        if tree::is_descendant(&mut *tx, m.inventory_id, p.id, new_parent).await? {
+            return Err(AppError::Cycle);
+        }
+    }
+    let properties_json = properties.map(SqlJson);
+    sqlx::query!(
+        r#"update items
+           set name = coalesce($3, name),
+               description = coalesce($4, description),
+               quantity = coalesce($5, quantity),
+               properties = coalesce($6, properties),
+               parent_id = case when $7 then $8 else parent_id end,
+               updated_at = now()
+           where inventory_id = $1 and id = $2"#,
+        m.inventory_id,
+        p.id,
+        name,
+        description,
+        quantity,
+        properties_json as Option<SqlJson<BTreeMap<String, String>>>,
+        parent.is_some(),
+        parent.flatten()
+    )
+    .execute(&mut *tx)
+    .await?;
+    if let Some(t) = tag_list {
+        tags::replace_tags(&mut tx, m.inventory_id, p.id, &t).await?;
+    }
+    let item = queries::get_item(&mut *tx, m.inventory_id, p.id, false).await?;
+    tx.commit().await?;
+    Ok(Json(item))
+}
+
 #[cfg(test)]
 mod tests {
     use super::escape_like;
