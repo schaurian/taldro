@@ -3,6 +3,7 @@ use argon2::password_hash::rand_core::OsRng;
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use std::sync::LazyLock;
 
+use crate::capacity::{ARGON2_MIB, Budget};
 use crate::error::{AppError, AppResult};
 
 pub fn hash(password: &str) -> AppResult<String> {
@@ -26,22 +27,42 @@ pub fn verify(password: &str, hash: &str) -> bool {
 pub static DUMMY_HASH: LazyLock<String> =
     LazyLock::new(|| hash("dummy-password-for-constant-time").expect("hashing a constant"));
 
-pub async fn hash_async(password: String) -> AppResult<String> {
-    tokio::task::spawn_blocking(move || hash(&password))
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?
+/// Hashes off the async runtime, holding [`ARGON2_MIB`] of the memory budget while it runs, or
+/// answers 503 when that does not come in time.
+pub async fn hash_async(budget: &Budget, password: String) -> AppResult<String> {
+    let permit = budget.acquire(ARGON2_MIB, "argon2 hash").await?;
+    tokio::task::spawn_blocking(move || {
+        // Released when the hash is done, not when the request is: see `capacity::Permit`.
+        let _permit = permit;
+        hash(&password)
+    })
+    .await
+    .map_err(|e| AppError::Internal(e.into()))?
 }
 
+/// Verifies off the async runtime, holding [`ARGON2_MIB`] of the memory budget while it runs.
+///
+/// Every caller asks the budget the same way whatever it verifies against: `login` passes the
+/// dummy hash for an unknown email through this same call, so an unknown email waits for the same
+/// permits and is refused with the same 503 as a known one. A budget check that only one of the
+/// two paths paid would tell a caller which emails exist.
+///
 /// A failed join is not a wrong password: the blocking task panicked or the runtime is shutting
 /// down. The caller has nowhere to put that distinction -- a login either succeeds or does not --
 /// so the answer stays `false`, but it is logged rather than swallowed, because a password that
 /// is silently always wrong looks exactly like a user who forgot it.
-pub async fn verify_async(password: String, hash: String) -> bool {
-    match tokio::task::spawn_blocking(move || verify(&password, &hash)).await {
-        Ok(verified) => verified,
+pub async fn verify_async(budget: &Budget, password: String, hash: String) -> AppResult<bool> {
+    let permit = budget.acquire(ARGON2_MIB, "argon2 verify").await?;
+    match tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        verify(&password, &hash)
+    })
+    .await
+    {
+        Ok(verified) => Ok(verified),
         Err(e) => {
             tracing::error!(error = %e, "password verification task failed; treating as a mismatch");
-            false
+            Ok(false)
         }
     }
 }

@@ -150,7 +150,7 @@ create index item_tags_item_idx on item_tags (item_id);
 
 create table item_images (
   item_id    uuid primary key references items (id) on delete cascade,
-  mime       text not null,                -- sniffed, one of image/jpeg, image/png, image/webp
+  mime       text not null,                -- sniffed, one of image/jpeg or image/png
   bytes      bytea not null,
   thumb      bytea not null,               -- image/jpeg, longest side 256 px
   size       integer not null,             -- byte length of bytes
@@ -211,7 +211,9 @@ Duplicate email fails with 409 `email_taken`.
 - `POST /auth/login` with email, password and a token name. Wrong email or
   password both return 401 `invalid_credentials`. When the email is unknown,
   the server still runs argon2 against a fixed dummy hash so response time
-  does not reveal whether the email exists.
+  does not reveal whether the email exists. The dummy verification draws on
+  the memory budget of section 12 exactly as a real one does, so a 503 from a
+  full budget does not reveal it either.
 - `POST /auth/logout` revokes the token used for the request.
 - `GET /me` returns the user. `PATCH /me` updates `display_name`.
 - `POST /me/password` takes `current_password` and `new_password`, updates the
@@ -480,14 +482,41 @@ deserialise and is a 400.
 
 The write side accepts `{ "base64", "mime" }`. The server decodes the base64,
 rejects a payload over the configured limit with 413 `payload_too_large`,
-sniffs the real format from the bytes and rejects anything other than JPEG,
-PNG or WebP with 415 `unsupported_media_type`. The client's `mime` is
-advisory and never stored.
+sniffs the real format from the bytes and rejects anything other than JPEG or
+PNG with 415 `unsupported_media_type`. The client's `mime` is advisory and
+never stored.
 
-In a blocking thread the server decodes the image, reads EXIF orientation and
-applies it, and produces a JPEG thumbnail with the longest side at 256 px and
-quality 80. The original bytes are stored untouched; the thumbnail, sniffed
-mime, byte size, width and height are stored alongside.
+WebP is sniffed and then refused, even though the decoder can read it. A
+decode's memory is bounded by the pixel budget plus a 1 MiB allocation limit
+on the decoders' working memory, and that pair holds every JPEG and PNG: JPEG
+allocation scales with pixels, and the PNG decoder honours the allocation
+limit. Neither holds a lossless WebP. The `image` crate constructs the WebP
+decoder with no allocation limit, and image-webp's own limit guards only its
+metadata chunks; its lossless path builds one Huffman group per distinct
+meta-code value in the entropy image, a count that is a 16-bit number
+independent of the canvas — up to 65 536 groups of a few kilobytes each. A
+small-canvas crafted WebP would pass the pixel budget, be charged a tiny share
+of the memory budget, then allocate hundreds of megabytes: the one-request OOM
+this design exists to close, reopened for one format. So WebP is not decoded
+at all until the library can bound it. The first-party app uploads JPEG, so no
+real client is affected; section 15 records the decision.
+
+It then reads the image's header, and nothing else, and rejects an image
+whose width times height is over 8 000 000 pixels with 413
+`payload_too_large`. A few hundred kilobytes of PNG can declare a picture
+that decodes into hundreds of megabytes, so the check has to come before the
+decode, not after it; section 12 has the numbers behind the limit. There is
+no limit per side: a panorama wider than any camera's is fine when its area
+is.
+
+Only then, in a blocking thread and holding its share of the memory budget of
+section 12, does the server decode the image, produce a JPEG thumbnail with
+the longest side at 256 px and quality 80, and apply the EXIF orientation to
+the thumbnail and to the stored width and height. The thumbnail is taken
+from the image as decoded and oriented afterwards: the same picture as
+orienting first, without copying every pixel of the full-size image to turn
+it. The original bytes are stored untouched; the thumbnail, sniffed mime,
+byte size, width and height are stored alongside.
 
 The read endpoint sends `Content-Type`, `Content-Length`, an `ETag` derived
 from `updated_at`, and `Cache-Control: private, max-age=31536000, immutable`.
@@ -508,7 +537,7 @@ An `If-None-Match` hit returns 304.
 | tag | see section 9 |
 | tag count | at most 100 per item |
 | property key / value / count | key trimmed, 1 to 64, no control characters / value 0 to 4096, control characters kept / at most 100 |
-| image | at most `TALDRO_MAX_IMAGE_BYTES` decoded, JPEG, PNG or WebP |
+| image | at most `TALDRO_MAX_IMAGE_BYTES` decoded, JPEG or PNG, at most 8 000 000 pixels (width times height, read from the header); 413 `payload_too_large` beyond either |
 | invite `expires_in_hours` | 1 to 8760 when given |
 | invite `max_uses` | 1 to 1000 when given |
 | list `limit` | 1 to 1000 |
@@ -589,11 +618,11 @@ One shape everywhere, see section 8. The `request_id` matches the
 | 409 | `last_owner` | Would leave an inventory without an owner |
 | 409 | `not_trashed` | Restore or purge on a live item |
 | 410 | `invite_expired` | Invite expired or use cap reached |
-| 413 | `payload_too_large` | Body or decoded image over the limit |
-| 415 | `unsupported_media_type` | Image bytes are not JPEG, PNG or WebP |
+| 413 | `payload_too_large` | Body over the limit, image over `TALDRO_MAX_IMAGE_BYTES`, image over 8 000 000 pixels, or an image the decoders refuse for its working memory (section 12) |
+| 415 | `unsupported_media_type` | Image bytes are not JPEG or PNG (WebP is sniffed and refused; see section 9) |
 | 422 | `validation_failed` | One or more fields parsed but break a validation rule; `details` lists them |
 | 500 | `internal` | Unexpected failure; message is generic, request id logged |
-| 503 | `unavailable` | Readiness check failed |
+| 503 | `unavailable` | The server is out of capacity for the moment: the memory budget is exhausted, no pooled database connection came free within 5 s, a database lock or statement ran past its timeout, or the readiness check failed. Always carries `Retry-After: 1` |
 
 ## 12. Operational behaviour
 
@@ -607,7 +636,7 @@ missing or the database is unreachable or migrations fail.
 | `DATABASE_URL` | required | Postgres connection string |
 | `TALDRO_BIND` | `0.0.0.0:8080` | Listen address |
 | `TALDRO_DB_MAX_CONNECTIONS` | `10` | Pool size |
-| `TALDRO_MAX_IMAGE_BYTES` | `10485760` | Decoded image limit, also drives the JSON body limit |
+| `TALDRO_MAX_IMAGE_BYTES` | `10485760` | Decoded image limit, also drives the JSON body limit on the two image routes. At most 12 780 544 (12.2 MiB), or the binary refuses to start: past it the largest image's decode would not fit the memory budget |
 | `TALDRO_TRASH_RETENTION_DAYS` | `30` | Auto-purge age; `0` disables |
 | `TALDRO_DOCS` | `true` | Serve `/openapi.json` and `/docs` |
 | `TALDRO_LOG_FORMAT` | `json` | `json` or `text` |
@@ -625,11 +654,126 @@ missing or the database is unreachable or migrations fail.
 - Per-request: `x-request-id` is taken from the request or generated; a
   tracing span carries method, path template, status, latency, request id and
   user id when authenticated.
-- JSON body limit is `TALDRO_MAX_IMAGE_BYTES * 4 / 3 + 65536`. Request timeout
-  is 30 s. Responses are gzip-compressed when the client accepts it, except
-  image bytes.
+- JSON body limit is 16 KiB on every route, and `TALDRO_MAX_IMAGE_BYTES * 4 /
+  3 + 65536` on the two that carry an image (item create and update); see the
+  Capacity section for why. Request timeout is 30 s. Responses are
+  gzip-compressed when the client accepts it, except image bytes.
 - Metrics: request count and duration histogram by route template, method and
-  status; pool size and idle connections; purge task runs and rows deleted.
+  status; pool size and idle connections; the memory budget's free MiB
+  (`taldro_blocking_budget_available_mib`); purge task runs and rows deleted.
+
+### Capacity
+
+Every limit in section 10 is per request, and the pod has one memory limit
+for all of them together: 256 MiB, one replica. Two kinds of work allocate far
+more than a request body does, both on blocking threads where nothing else
+bounds how many run at once, and each was measured to take the pod down on its
+own. On a release build under a 256 MiB cgroup with swap disabled:
+
+- **Password hashing.** One argon2id hash or verify allocates its `m_cost`,
+  19 MiB. Login pays it for every attempt, known email or not, so no
+  credentials are needed to spend it. Concurrent logins peaked at 158 MiB for
+  8 and 234 MiB for 12; 14 were OOM-killed, known and unknown email alike.
+- **Image decoding.** A decode holds the decoded pixels. A 446 KB PNG of
+  12 000 x 9 000 decoded to 432 MB and OOM-killed the pod in one request,
+  under the old limit of 12 000 px per side. Orienting the full-size image
+  copied it again: a 16-bit PNG with EXIF orientation 5 held 24 bytes a pixel.
+  And a 408 KB PNG whose ICC profile inflated to 400 MiB held all of it.
+
+So the process has one memory budget for blocking work, a weighted semaphore
+of **128 MiB**, half the pod. Every argon2 operation and every image decode
+takes its weight in MiB from it before it allocates and gives it back when the
+blocking thread is done with the memory, which on a timeout or a disconnect
+is later than the request. A request that cannot get its weight within
+**2 seconds** answers 503 `unavailable` with `Retry-After: 1`. The wait
+absorbs a burst: one hash takes tens of milliseconds, so six at a time clear a
+queue of dozens inside it. A flood is refused rather than queued without
+bound, and the process survives either way. The total is not configurable, as
+the request timeout is not: it is a property of the pod.
+
+The weights, from measurement:
+
+- **argon2: 20 MiB**, the 19 MiB of blocks plus one. Measured as the marginal
+  cost of one more concurrent login: 19.2 MiB for a known email, 19.0 MiB for
+  an unknown one. Six run at once.
+- **A decode: its pixels at 14 bytes each**, plus eight rows of 8 bytes a
+  pixel (capped at 1 MiB a row), plus its input, plus 1 MiB. Fourteen bytes a
+  pixel leaves headroom above the worst peak measured over every colour type
+  the two accepted decoders produce, and one figure for all of them because
+  which of these a file is gets decided by the decoder, not by anything the
+  server can read first:
+
+  | Input | Peak, bytes a pixel |
+  |---|---|
+  | Baseline JPEG, RGB or CMYK | 3.0-3.2 |
+  | PNG 8-bit RGBA | 4.0-4.2 |
+  | Progressive JPEG 4:2:0 / 4:4:4 | 6.1 / 9.1 |
+  | PNG 16-bit RGBA, any orientation | 8.1-8.2 |
+  | Progressive CMYK JPEG | 11.1 |
+
+  Fourteen is kept where it was set when WebP was still accepted (an animated
+  lossy WebP with alpha held 13.5); with WebP refused, the highest an accepted
+  decode reaches is 11.1, so every one is over-reserved. The row term is for
+  strips: the PNG decoder buffers six to seven raw rows
+  besides the output, nothing for a photo and most of the memory of an image
+  half a million pixels wide. The decoders may allocate at most 1 MiB for
+  anything but the output, so a wider row, or an ICC profile that inflates
+  past it, is 413 `payload_too_large`. The app's upload, a 2048 x 1536 JPEG of
+  about a megabyte, weighs 45 MiB; two decode at once.
+
+**The pixel budget, 8 000 000**, follows from the weights. The first-party app
+downscales to 2048 px on the long side, 4.2 MP at most, so 8 MP leaves it
+twice that. At 8 MP the heaviest decode weighs 126 MiB with the default
+`TALDRO_MAX_IMAGE_BYTES`, which the 128 MiB budget holds on its own; it
+decodes in about a tenth of a second while everything else waits. That is
+also why the pixel budget stops at 8 MP: at 9 MP the heaviest decode would
+weigh 140 MiB and could never be served. Measured at the budget, no accepted
+image held more than 103 MiB.
+
+What the other 128 MiB is for: the idle process holds 3-4 MiB; every
+in-flight request holds its body; glibc keeps freed small allocations in
+per-thread arenas; and sqlx holds a copy of every bytea it binds or reads.
+
+The memory budget does not count request bodies, and nothing bounds their
+total across concurrent requests — only each body's size, per request, by the
+body limit. That per-request limit is the mitigation. It defaults to 16 KiB,
+`SMALL_BODY_LIMIT`, on every route; only item create and item update, the two
+that carry an image, raise it to `TALDRO_MAX_IMAGE_BYTES * 4 / 3 + 65536`
+(13.4 MiB at the default). Applying the large limit to every route, as an
+earlier revision did, let a handful of concurrent large-body requests buffer
+past the pod before any handler, validation or the memory budget ran, and on
+the anonymous `/auth/login` and `/auth/register` no credentials were needed: a
+dozen 13.4 MiB bodies exceed the whole 256 MiB. The small default closes that
+outright. The two image routes still carry the large limit and their
+concurrent bodies are not bounded process-wide; that residual is authenticated
+(only a member can create or update an item), it is the only large-body
+surface left, and it sits behind Traefik's per-source rate limit — but a
+determined authenticated client uploading many images at once is the one way
+left to pressure memory with request bodies, and a future revision would bound
+in-flight upload bytes to close it.
+
+The budget bounds what blocking work uses, and one allocator setting makes it
+bound what the process holds. glibc serves a large allocation with `mmap`
+only until the first one is freed, then raises its threshold to that size, so
+every later 19 MiB argon2 array came from the arena of the thread that ran
+it, and an arena keeps what is freed into it. Tokio starts a new blocking
+thread whenever none is idle, each with its own arena: with the budget in
+place, ten bursts of 50 logins still held 236-242 MiB between bursts. So
+`main` fixes the threshold at 1 MiB (`mallopt(M_MMAP_THRESHOLD)`, which also
+turns the adjustment off); the same load then peaked at 128 MiB and fell back
+to 7-12 MiB after every burst. Allocations under a MiB are unaffected.
+
+Database waits are bounded the same way. The pool gives a handler 5 s to get
+a connection. Every pooled connection starts with `statement_timeout = 10s`,
+lock waits included, well under the 30 s request timeout: the timeout drops
+the handler but not its query, and Postgres goes on waiting on a lock for a
+client that has left while the connection is unusable. Every transaction that
+takes an inventory lock (the advisory lock of item writes, the row lock of
+the last-owner rule and of account deletion) sets `lock_timeout = 5s` first.
+Running out of any of these is capacity, not a bug, and answers 503
+`unavailable` with `Retry-After` rather than 500 `internal`: a pool that timed
+out, `55P03 lock_not_available` and `57014 query_canceled`. Migrations run on
+a connection of their own with no statement timeout.
 
 ### OpenAPI
 
@@ -657,7 +801,11 @@ shape declared once and referenced. The operational routes (`/healthz`,
   trashed, earlier deletion stays trashed) plus purge and auto-purge; tag
   uniqueness across live and trashed items, both lookups; image sniffing for
   the three accepted formats and two rejected ones, thumbnail orientation,
-  ETag and 304; pagination and cursor; search escaping.
+  ETag and 304; pagination and cursor; search escaping; the pixel budget one
+  pixel over and exactly at it, on create and update; the memory budget
+  refusing with 503 and `Retry-After` when exhausted, identically for a known
+  and an unknown login; pool exhaustion, a lock timeout and a statement
+  timeout each answering 503.
 - **Unit tests** for pure logic: token generation and hashing, validation
   functions, invite code alphabet, EXIF rotation on fixture images.
 - **Contract fuzzing** with Schemathesis in CI, described in the delivery
@@ -701,6 +849,7 @@ No service-layer indirection beyond that.
 | Properties | Fixed columns + JSONB string map | Typed schema; everything key/value |
 | Storage | Hybrid columns + JSONB, tags and images in own tables | Fully normalised; document |
 | Images | One per item, base64 in JSON, bytes in Postgres | Gallery with multipart; raw bytes endpoint |
+| Image formats | JPEG and PNG; WebP sniffed and refused | Accept WebP too (its lossless decoder's memory cannot be bounded with the current library, so a small file could OOM the pod) |
 | Auth | Email + password, opaque non-expiring device tokens | JWT + refresh; OIDC |
 | Token idle expiry | None | 90-day idle expiry |
 | Signup | Invite-only, first user bootstraps | Open registration; admin-created users |
@@ -709,3 +858,5 @@ No service-layer indirection beyond that.
 | Tag lookup | Per inventory and across all memberships | Per inventory only |
 | Framework | axum + sqlx + utoipa | actix-web + diesel; Loco; Poem |
 | Control characters | Rejected in short text, kept in descriptions and property values | Rejected everywhere but newline; accepted everywhere except tags |
+| Capacity | One weighted memory budget (128 MiB) for argon2 and decoding, 503 with `Retry-After` past a 2 s wait; an 8 MP pixel budget from the header | Per-request limits only; a concurrency limit per kind of work; queueing without bound; rate limiting |
+| Request bodies | 16 KiB default, the 13.4 MiB image limit only on the two image routes | The image limit on every route (a handful of concurrent large bodies OOM the pod, no credentials needed on the auth routes); a process-wide in-flight-bytes bound (deferred) |

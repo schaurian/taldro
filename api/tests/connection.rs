@@ -16,7 +16,6 @@ mod common;
 
 use common::*;
 use sqlx::PgPool;
-use std::sync::Arc;
 use taldro::config::Config;
 use taldro::{AppState, router};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -24,10 +23,7 @@ use tokio::net::{TcpListener, TcpStream};
 
 /// Serves the router on an ephemeral port and returns its address.
 async fn serve(pool: PgPool) -> std::net::SocketAddr {
-    let app = router(AppState {
-        pool,
-        config: Arc::new(Config::for_tests()),
-    });
+    let app = router(AppState::new(pool, Config::for_tests()));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -297,8 +293,8 @@ async fn a_body_over_the_extractor_limit_announces_the_close(pool: PgPool) {
     let host = addr.to_string();
     let mut sock = TcpStream::connect(addr).await.unwrap();
 
-    // Over axum's 2 MiB DefaultBodyLimit, shaped as one JSON string so the request is otherwise
-    // well formed and the 413 can only come from the size.
+    // Far over the auth routes' small body limit (`SMALL_BODY_LIMIT`, 16 KiB), shaped as one JSON
+    // string so the request is otherwise well formed and the 413 can only come from the size.
     let body = format!("{{\"email\":\"{}\"}}", "x".repeat(3 * 1024 * 1024));
     let head = format!(
         "POST /api/v1/auth/register HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\n\

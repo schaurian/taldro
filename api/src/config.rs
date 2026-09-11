@@ -19,10 +19,32 @@ pub struct Config {
     /// How long a request may take before the timeout layer answers 408. Not configurable: it is
     /// a backstop against a handler that never returns, not a knob per deployment.
     pub request_timeout: Duration,
+    /// How long a request waits for its share of the memory budget before answering 503. Not
+    /// configurable: `capacity::BLOCKING_WAIT` in every real process; a field only so a test can
+    /// see the 503 without waiting for it.
+    pub blocking_wait: Duration,
+    /// `SET LOCAL lock_timeout` wherever an inventory lock is taken. Not configurable.
+    pub lock_timeout: Duration,
+    /// `statement_timeout` on every pooled connection. Not configurable.
+    pub statement_timeout: Duration,
     /// Mounts the routes that exist only to drive a layer from a test, such as `/__slow`. Never
     /// true outside the test configuration.
     pub test_routes: bool,
 }
+
+/// The backstop against a handler that never returns: the timeout layer answers 408 after it.
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long a writer waits for an inventory's lock before giving up with 503. Every handler that
+/// takes one holds it for the few statements of one write -- images are decoded before the lock --
+/// so a wait of seconds is already a pile-up, not a queue.
+pub const LOCK_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How long any one statement may run, lock waits included. Well under [`REQUEST_TIMEOUT`],
+/// because that timeout drops the handler but not its query: Postgres goes on waiting on a lock
+/// for a client that has left, and the pooled connection is unusable until it stops. This is what
+/// makes it stop. A home inventory's longest statement, a purge cascade, runs in milliseconds.
+pub const STATEMENT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Upper bound on `TALDRO_TRASH_RETENTION_DAYS`, a century.
 ///
@@ -78,6 +100,19 @@ impl Config {
                 ));
             }
         };
+        let max_image_bytes = parse(&get, "TALDRO_MAX_IMAGE_BYTES", 10 * 1024 * 1024)?;
+        let max_decode_mib = crate::images::decode::max_cost_mib(max_image_bytes);
+        if max_decode_mib > crate::capacity::BLOCKING_BUDGET_MIB {
+            // The decode of the largest image this would admit could never get its permits, so
+            // every such upload would wait out the budget and answer 503 forever.
+            return Err(ConfigError::Invalid(
+                "TALDRO_MAX_IMAGE_BYTES",
+                format!(
+                    "the largest image decode would need {max_decode_mib} MiB of the {} MiB memory budget",
+                    crate::capacity::BLOCKING_BUDGET_MIB
+                ),
+            ));
+        }
         let trash_retention_days = parse(&get, "TALDRO_TRASH_RETENTION_DAYS", 30u32)?;
         if trash_retention_days > MAX_TRASH_RETENTION_DAYS {
             return Err(ConfigError::Invalid(
@@ -93,11 +128,14 @@ impl Config {
                 "0.0.0.0:8080".parse().expect("valid default"),
             )?,
             db_max_connections: parse(&get, "TALDRO_DB_MAX_CONNECTIONS", 10)?,
-            max_image_bytes: parse(&get, "TALDRO_MAX_IMAGE_BYTES", 10 * 1024 * 1024)?,
+            max_image_bytes,
             trash_retention_days,
             docs: parse(&get, "TALDRO_DOCS", true)?,
             log_format,
-            request_timeout: Duration::from_secs(30),
+            request_timeout: REQUEST_TIMEOUT,
+            blocking_wait: crate::capacity::BLOCKING_WAIT,
+            lock_timeout: LOCK_TIMEOUT,
+            statement_timeout: STATEMENT_TIMEOUT,
             test_routes: false,
         })
     }
@@ -124,15 +162,31 @@ impl Config {
             // else. Nothing needs the default to fire. A test that wants to *see* the layer
             // fire sets its own: `tests/middleware.rs` builds an app with a 100 ms timeout.
             request_timeout: Duration::from_secs(3600),
+            // The real values: no test waits on the budget or a lock unless it means to, and the
+            // tests that do set their own, shorter ones.
+            blocking_wait: crate::capacity::BLOCKING_WAIT,
+            lock_timeout: LOCK_TIMEOUT,
+            statement_timeout: STATEMENT_TIMEOUT,
             test_routes: true,
         }
     }
 
-    /// JSON body limit: the largest image as base64 plus room for the rest of the document.
+    /// JSON body limit for the two routes that carry an image: the largest image as base64 plus
+    /// room for the rest of the document. Every other route gets [`SMALL_BODY_LIMIT`].
     pub fn body_limit(&self) -> usize {
         self.max_image_bytes * 4 / 3 + 65_536
     }
 }
+
+/// The JSON body limit for every route that does not carry an image. Login, registration, a
+/// password change, an account deletion, an inventory or member or invite write: the largest of
+/// them sends a few hundred bytes, so 16 KiB is generous and anything past it is a client bug or
+/// an attempt to spend memory. Applying [`Config::body_limit`] -- the 13.4 MiB an image needs --
+/// to these routes let a handful of concurrent large-body requests buffer past the pod's 256 MiB
+/// limit and OOM the single replica before any handler, validation, or the memory budget ran, and
+/// on the anonymous auth routes no credentials were needed to do it. Only item create and update
+/// carry the large limit now; see `items::routes`.
+pub const SMALL_BODY_LIMIT: usize = 16 * 1024;
 
 #[cfg(test)]
 mod tests {
@@ -157,9 +211,52 @@ mod tests {
         assert!(c.docs);
         assert_eq!(c.log_format, LogFormat::Json);
         assert_eq!(c.request_timeout, Duration::from_secs(30));
+        assert_eq!(c.blocking_wait, crate::capacity::BLOCKING_WAIT);
+        assert_eq!(c.lock_timeout, LOCK_TIMEOUT);
+        assert_eq!(c.statement_timeout, STATEMENT_TIMEOUT);
         assert!(
             !c.test_routes,
             "the test-only routes never exist in a real process"
+        );
+    }
+
+    /// A lock wait is one statement, so it has to give up before the statement does, and the
+    /// statement before the request: each bound answers for the one outside it. Waiting on the
+    /// memory budget comes before any of them and is shorter still.
+    #[test]
+    fn every_wait_is_bounded_inside_the_request_timeout() {
+        let c = Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x")])).unwrap();
+        assert!(c.lock_timeout < c.statement_timeout);
+        assert!(c.statement_timeout < c.request_timeout);
+        assert!(c.blocking_wait < c.request_timeout);
+    }
+
+    /// The largest image the limit admits has to be decodable inside the memory budget; a limit
+    /// past that would turn every large upload into a 503 that no retry can fix.
+    #[test]
+    fn an_image_limit_the_memory_budget_cannot_decode_is_rejected() {
+        let err = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_MAX_IMAGE_BYTES", "104857600"),
+        ]))
+        .unwrap_err();
+        assert!(matches!(
+            err,
+            ConfigError::Invalid("TALDRO_MAX_IMAGE_BYTES", _)
+        ));
+        // The documented ceiling, spec section 12: 12 780 544 bytes is accepted, one more is not.
+        let c = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_MAX_IMAGE_BYTES", "12780544"),
+        ]))
+        .unwrap();
+        assert_eq!(c.max_image_bytes, 12_780_544);
+        assert!(
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_MAX_IMAGE_BYTES", "12780545"),
+            ]))
+            .is_err()
         );
     }
 

@@ -130,7 +130,7 @@ pub struct ItemsPage {
 /// it is sending and is never stored.
 #[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
 pub struct ImageWrite {
-    /// Standard base64 of the image file. JPEG, PNG or WebP; the format is sniffed from the bytes.
+    /// Standard base64 of the image file. JPEG or PNG; the format is sniffed from the bytes.
     pub base64: String,
     /// Advisory only; the server stores the sniffed type.
     pub mime: Option<String>,

@@ -86,6 +86,10 @@ for env in staging prod; do
   want_in "$env" postgresql-pvc "^ {6}storage: $storage\$" "a $storage Postgres data volume"
   want_in "$env" networkpolicy '^ +- key: k8upjob$' 'the k8up peer in the Postgres NetworkPolicy'
   want_in "$env" deployment '^ {10}startupProbe:$' 'a startupProbe on the API container'
+  # The readiness probe's timeout has to cover the 2 s /readyz gives its database check; the
+  # kubelet's default of 1 s does not. Anchored to the readinessProbe block, not to any probe.
+  grep -A8 -E '^ {10}readinessProbe:$' "$tmp/$env.deployment.yaml" | grep -qE '^ {12}timeoutSeconds: 3$' \
+    || { echo "chart-lint: deployment in the $env render has no readinessProbe timeoutSeconds: 3" >&2; exit 1; }
   want_in "$env" deployment '^ {14}mountPath: /tmp$' 'the writable /tmp emptyDir'
   # Indent 12 is the API container's own securityContext; the pod-level one at indent 8 does not
   # constrain the container, so anchoring the width is what makes these two assertions bite.

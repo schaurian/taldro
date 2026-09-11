@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "taldro",
-    "description": "Home inventory with NFC and QR tags.\n\nEvery failure answers the `ErrorBody` shape, and each operation lists the statuses it can produce. `500 internal` is the exception: an unexpected failure is possible on any operation and is not repeated on each of them.\n\nThe operational routes — `/healthz`, `/readyz`, `/metrics`, `/docs` and `/openapi.json` — are deliberately outside this document.",
+    "description": "Home inventory with NFC and QR tags.\n\nEvery failure answers the `ErrorBody` shape, and each operation lists the statuses it can produce. Two are exceptions, possible on any operation and not repeated on each: `500 internal`, an unexpected failure, and `503 unavailable`, the database at capacity (no pooled connection free, or a lock or statement past its timeout). Operations that hash a password or decode an image list their 503 because they can also meet the server's memory budget. Every 503 carries `Retry-After`.\n\nThe operational routes — `/healthz`, `/readyz`, `/metrics`, `/docs` and `/openapi.json` — are deliberately outside this document.",
     "version": "0.0.0"
   },
   "servers": [
@@ -72,6 +72,26 @@
           },
           "422": {
             "description": "validation_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable: the memory budget for password hashing is exhausted, or the database is at capacity. Answered alike whether or not the email exists",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -192,6 +212,26 @@
           },
           "422": {
             "description": "validation_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable: the memory budget for password hashing is exhausted, or the database is at capacity",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1023,7 +1063,7 @@
             }
           },
           "413": {
-            "description": "payload_too_large: the body or the inline image exceeds the limit",
+            "description": "payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1033,7 +1073,7 @@
             }
           },
           "415": {
-            "description": "unsupported_media_type: the image is not a PNG, JPEG or WebP",
+            "description": "unsupported_media_type: the image is not a PNG or JPEG",
             "content": {
               "application/json": {
                 "schema": {
@@ -1044,6 +1084,26 @@
           },
           "422": {
             "description": "validation_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable: the memory budget for image decoding is exhausted, or the database is at capacity",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1310,7 +1370,7 @@
             }
           },
           "413": {
-            "description": "payload_too_large: the body or the inline image exceeds the limit",
+            "description": "payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1320,7 +1380,7 @@
             }
           },
           "415": {
-            "description": "unsupported_media_type: the image is not a PNG, JPEG or WebP",
+            "description": "unsupported_media_type: the image is not a PNG or JPEG",
             "content": {
               "application/json": {
                 "schema": {
@@ -1331,6 +1391,26 @@
           },
           "422": {
             "description": "validation_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable: the memory budget for image decoding is exhausted, or the database is at capacity",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2408,6 +2488,26 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "unavailable: the memory budget for password hashing is exhausted, or the database is at capacity",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2544,6 +2644,26 @@
           },
           "422": {
             "description": "validation_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable: the memory budget for password hashing is exhausted, or the database is at capacity",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2862,7 +2982,7 @@
         "properties": {
           "base64": {
             "type": "string",
-            "description": "Standard base64 of the image file. JPEG, PNG or WebP; the format is sniffed from the bytes."
+            "description": "Standard base64 of the image file. JPEG or PNG; the format is sniffed from the bytes."
           },
           "mime": {
             "type": [

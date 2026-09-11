@@ -7,8 +7,11 @@ use utoipa::{Modify, OpenApi};
         title = "taldro",
         description = "Home inventory with NFC and QR tags.\n\n\
             Every failure answers the `ErrorBody` shape, and each operation lists the statuses \
-            it can produce. `500 internal` is the exception: an unexpected failure is possible \
-            on any operation and is not repeated on each of them.\n\n\
+            it can produce. Two are exceptions, possible on any operation and not repeated on \
+            each: `500 internal`, an unexpected failure, and `503 unavailable`, the database at \
+            capacity (no pooled connection free, or a lock or statement past its timeout). \
+            Operations that hash a password or decode an image list their 503 because they can \
+            also meet the server's memory budget. Every 503 carries `Retry-After`.\n\n\
             The operational routes — `/healthz`, `/readyz`, `/metrics`, `/docs` and \
             `/openapi.json` — are deliberately outside this document."
     ),

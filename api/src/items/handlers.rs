@@ -21,9 +21,11 @@ use std::collections::BTreeMap;
               (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
               (status = 409, description = "tag_taken: details names the item already holding the tag", body = ErrorBody),
-              (status = 413, description = "payload_too_large: the body or the inline image exceeds the limit", body = ErrorBody),
-              (status = 415, description = "unsupported_media_type: the image is not a PNG, JPEG or WebP", body = ErrorBody),
-              (status = 422, description = "validation_failed", body = ErrorBody)))]
+              (status = 413, description = "payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height)", body = ErrorBody),
+              (status = 415, description = "unsupported_media_type: the image is not a PNG or JPEG", body = ErrorBody),
+              (status = 422, description = "validation_failed", body = ErrorBody),
+              (status = 503, description = "unavailable: the memory budget for image decoding is exhausted, or the database is at capacity", body = ErrorBody,
+               headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]
 pub async fn create_item(
     State(state): State<AppState>,
     m: Member<Editor>,
@@ -60,12 +62,14 @@ pub async fn create_item(
     // holds neither a connection nor the inventory's advisory lock while it runs. A rejected
     // image therefore fails before anything is written.
     let image = match req.image {
-        Some(w) => Some(crate::images::prepare(w, state.config.max_image_bytes).await?),
+        Some(w) => {
+            Some(crate::images::prepare(w, state.config.max_image_bytes, &state.budget).await?)
+        }
         None => None,
     };
 
     let mut tx = state.pool.begin().await?;
-    queries::lock_inventory(&mut *tx, m.inventory_id).await?;
+    queries::lock_inventory(&mut tx, m.inventory_id, state.config.lock_timeout).await?;
     if let Some(parent) = req.parent_id {
         queries::ensure_live_parent(&mut *tx, m.inventory_id, parent).await?;
     }
@@ -198,9 +202,11 @@ pub async fn list_items(
               (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory or item", body = ErrorBody),
               (status = 409, description = "tag_taken, or cycle when the new parent is the item's own descendant", body = ErrorBody),
-              (status = 413, description = "payload_too_large: the body or the inline image exceeds the limit", body = ErrorBody),
-              (status = 415, description = "unsupported_media_type: the image is not a PNG, JPEG or WebP", body = ErrorBody),
-              (status = 422, description = "validation_failed", body = ErrorBody)))]
+              (status = 413, description = "payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height)", body = ErrorBody),
+              (status = 415, description = "unsupported_media_type: the image is not a PNG or JPEG", body = ErrorBody),
+              (status = 422, description = "validation_failed", body = ErrorBody),
+              (status = 503, description = "unavailable: the memory budget for image decoding is exhausted, or the database is at capacity", body = ErrorBody,
+               headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]
 pub async fn update_item(
     State(state): State<AppState>,
     m: Member<Editor>,
@@ -241,12 +247,12 @@ pub async fn update_item(
         Patch::Absent => None,
         Patch::Null => Some(None),
         Patch::Value(w) => Some(Some(
-            crate::images::prepare(w, state.config.max_image_bytes).await?,
+            crate::images::prepare(w, state.config.max_image_bytes, &state.budget).await?,
         )),
     };
 
     let mut tx = state.pool.begin().await?;
-    queries::lock_inventory(&mut *tx, m.inventory_id).await?;
+    queries::lock_inventory(&mut tx, m.inventory_id, state.config.lock_timeout).await?;
     queries::ensure_live_item(&mut *tx, m.inventory_id, p.id).await?;
     if let Some(Some(new_parent)) = parent {
         queries::ensure_live_parent(&mut *tx, m.inventory_id, new_parent).await?;

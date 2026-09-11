@@ -1,6 +1,7 @@
-use sqlx::PgExecutor;
 use sqlx::types::Json;
+use sqlx::{PgConnection, PgExecutor};
 use std::collections::BTreeMap;
+use std::time::Duration;
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
@@ -78,12 +79,22 @@ pub async fn ensure_live_parent(
 
 /// Serialises writers of one inventory for the rest of the transaction: tag uniqueness checks
 /// and tree moves race otherwise.
-pub async fn lock_inventory(exec: impl PgExecutor<'_>, inventory_id: Uuid) -> AppResult<()> {
+///
+/// The wait is bounded by `lock_timeout`, set for the rest of the transaction first: a writer
+/// queued behind a stuck one holds a pooled connection while it waits, so an unbounded wait turns
+/// one slow transaction into an exhausted pool. Past the timeout the statement fails with
+/// `lock_not_available`, which answers 503 `unavailable`.
+pub async fn lock_inventory(
+    conn: &mut PgConnection,
+    inventory_id: Uuid,
+    lock_timeout: Duration,
+) -> AppResult<()> {
+    crate::db::set_lock_timeout(&mut *conn, lock_timeout).await?;
     sqlx::query!(
         "select pg_advisory_xact_lock(hashtext($1::text))",
         inventory_id.to_string()
     )
-    .execute(exec)
+    .execute(&mut *conn)
     .await?;
     Ok(())
 }

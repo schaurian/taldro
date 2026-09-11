@@ -290,7 +290,9 @@ naming: `image.repository`, `image.tag` defaulting to `appVersion`,
 
 The API container runs as a non-root user, read-only root filesystem, no
 capabilities, `RuntimeDefault` seccomp, the same as homebox. Probes:
-liveness on `/healthz`, readiness on `/readyz`.
+liveness on `/healthz`, readiness on `/readyz` with `timeoutSeconds: 3`,
+above the 2 s `/readyz` gives its own database check; the kubelet's default
+of 1 s would fail a database the API still counts as ready.
 
 Rollout strategy is `Recreate` for Postgres and `RollingUpdate` with one
 replica for the API. Migrations run at API startup; the readiness probe holds

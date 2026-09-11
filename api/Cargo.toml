@@ -26,6 +26,8 @@ http-body = "1"
 http-body-util = "0.1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 kamadak-exif = "0.6"
+# `mallopt`, once at startup: see `capacity::return_large_frees_to_the_os`. Already in the lock file.
+libc = "0.2"
 metrics = "0.24"
 metrics-exporter-prometheus = { version = "0.18", default-features = false }
 rand = "0.8"

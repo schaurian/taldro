@@ -151,9 +151,30 @@ impl AppError {
     }
 }
 
+/// SQLSTATE `lock_not_available`: a lock wait ran past `lock_timeout`.
+const LOCK_NOT_AVAILABLE: &str = "55P03";
+/// SQLSTATE `query_canceled`: a statement ran past `statement_timeout`.
+const QUERY_CANCELED: &str = "57014";
+
+/// A database error is a bug unless it is the database saying it is out of capacity for now: no
+/// pooled connection came free within the acquire timeout, or a lock or a statement ran past its
+/// timeout. Those are 503 `unavailable`, and logged as what they are, so a pile-up is not
+/// mistaken for a defect in the logs or by a client that would otherwise never retry.
 impl From<sqlx::Error> for AppError {
     fn from(e: sqlx::Error) -> Self {
-        AppError::Internal(e.into())
+        let reason = match &e {
+            sqlx::Error::PoolTimedOut => "no database connection came free in time",
+            // Only while shutting down: the server is going away, which a retry elsewhere survives.
+            sqlx::Error::PoolClosed => "the database pool is closed",
+            sqlx::Error::Database(db) => match db.code().as_deref() {
+                Some(LOCK_NOT_AVAILABLE) => "a database lock wait timed out",
+                Some(QUERY_CANCELED) => "a database statement timed out",
+                _ => return AppError::Internal(e.into()),
+            },
+            _ => return AppError::Internal(e.into()),
+        };
+        tracing::warn!(error = %e, "{reason}; answering 503");
+        AppError::Unavailable
     }
 }
 
@@ -240,6 +261,15 @@ pub async fn error_finalizer(req: Request, next: Next) -> Response {
     // here deliberately.
     if let Some(value) = connection {
         out.headers_mut().insert(header::CONNECTION, value);
+    }
+    // Every 503 is the server out of capacity for the moment -- the memory budget, the database
+    // pool, a lock, or a readiness check -- so every one says when to come back. Set here rather
+    // than by each producer so that a bare 503 from a layer carries it too.
+    if status == StatusCode::SERVICE_UNAVAILABLE {
+        out.headers_mut().insert(
+            header::RETRY_AFTER,
+            header::HeaderValue::from(crate::capacity::RETRY_AFTER_SECS),
+        );
     }
     out
 }

@@ -7,7 +7,7 @@ use http::{HeaderMap, Method, Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use sqlx::PgPool;
-use std::sync::{Arc, LazyLock};
+use std::sync::LazyLock;
 use taldro::config::Config;
 use taldro::{AppState, router};
 use tower::ServiceExt;
@@ -15,6 +15,9 @@ use uuid::Uuid;
 
 pub struct App {
     pub router: Router,
+    /// The state the router was built with, for the tests that reach past the HTTP surface: the
+    /// capacity tests hold the memory budget through it.
+    pub state: AppState,
 }
 
 impl App {
@@ -22,14 +25,13 @@ impl App {
         App::with_config(pool, Config::for_tests())
     }
 
-    /// For the tests that need one value of the configuration changed -- the request timeout, so
-    /// far. Everything else is `Config::for_tests`.
+    /// For the tests that need one value of the configuration changed -- the request timeout, the
+    /// budget's wait, the lock timeout. Everything else is `Config::for_tests`.
     pub fn with_config(pool: PgPool, config: Config) -> App {
+        let state = AppState::new(pool, config);
         App {
-            router: router(AppState {
-                pool,
-                config: Arc::new(config),
-            }),
+            router: router(state.clone()),
+            state,
         }
     }
 

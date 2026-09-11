@@ -23,14 +23,14 @@ import kotlinx.serialization.encoding.*
 /**
  * An image to store on an item. The bytes decide the format: `mime` is what the client believes it is sending and is never stored.
  *
- * @param base64 Standard base64 of the image file. JPEG, PNG or WebP; the format is sniffed from the bytes.
+ * @param base64 Standard base64 of the image file. JPEG or PNG; the format is sniffed from the bytes.
  * @param mime Advisory only; the server stores the sniffed type.
  */
 @Serializable
 
 data class ImageWrite (
 
-    /* Standard base64 of the image file. JPEG, PNG or WebP; the format is sniffed from the bytes. */
+    /* Standard base64 of the image file. JPEG or PNG; the format is sniffed from the bytes. */
     @SerialName(value = "base64") @Required val base64: kotlin.String,
 
     /* Advisory only; the server stores the sniffed type. */

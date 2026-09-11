@@ -16,25 +16,69 @@ use tower::ServiceExt;
 async fn oversized_body_is_413_in_the_error_shape(pool: PgPool) {
     let app = App::new(pool);
     let s = bootstrap(&app).await;
-    // Config::for_tests: body limit is 1 MiB * 4/3 + 64 KiB; send 2 MiB.
-    let big = "x".repeat(2 * 1024 * 1024);
+
+    // Two body limits are wired. Every route but item create and update gets the small default,
+    // `SMALL_BODY_LIMIT` (16 KiB): a body just over it on an imageless route is 413. This is what
+    // keeps a flood of large bodies -- on the anonymous auth routes especially -- from buffering
+    // past the pod's memory limit.
+    let small = taldro::config::SMALL_BODY_LIMIT;
+    let over_small = "x".repeat(small);
     let res = app
-        .post("/inventories", &s.token, json!({ "name": big }))
+        .post("/inventories", &s.token, json!({ "name": over_small }))
         .await;
-    assert_eq!(res.status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(
+        res.status,
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "body: {}",
+        res.text()
+    );
     assert_eq!(res.code(), "payload_too_large");
 
-    // And it is the configured limit, not axum's 2 MiB default: `for_tests()` puts
-    // `body_limit()` at 1_463_637 bytes, so a document between the two is rejected only because
-    // `DefaultBodyLimit::max(config.body_limit())` is wired.
-    let limit = Config::for_tests().body_limit();
-    assert!(
-        limit < 2 * 1024 * 1024,
-        "the test limit is the lower of the two"
-    );
-    let over = "x".repeat(limit);
+    // The anonymous auth routes carry the same small limit, so no credentials are needed to be
+    // refused rather than to buffer.
     let res = app
-        .post("/inventories", &s.token, json!({ "name": over }))
+        .post_anon(
+            "/auth/login",
+            json!({ "email": over_small, "password": "x", "token_name": "p" }),
+        )
+        .await;
+    assert_eq!(
+        res.status,
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "body: {}",
+        res.text()
+    );
+    assert_eq!(res.code(), "payload_too_large");
+
+    // Item create and update raise the limit to `body_limit()` for themselves: a body far over
+    // the small cap but under `body_limit()` reaches the handler (here it is a name too long, a
+    // 422 -- the point is that the body limit did not reject it). This is the inner per-route
+    // override winning over the small outer default.
+    let inv = s.inventory_id;
+    let mid = "x".repeat(64 * 1024);
+    assert!(mid.len() > small && mid.len() + 64 < Config::for_tests().body_limit());
+    let res = app
+        .post(
+            &format!("/inventories/{inv}/items"),
+            &s.token,
+            json!({ "name": mid }),
+        )
+        .await;
+    assert_eq!(
+        res.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "the large limit lets the body through to validation: {}",
+        res.text()
+    );
+
+    // And that route still enforces `body_limit()` at its own ceiling.
+    let over_large = "x".repeat(Config::for_tests().body_limit());
+    let res = app
+        .post(
+            &format!("/inventories/{inv}/items"),
+            &s.token,
+            json!({ "name": over_large }),
+        )
         .await;
     assert_eq!(
         res.status,

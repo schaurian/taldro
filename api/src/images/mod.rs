@@ -7,6 +7,7 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::capacity::Budget;
 use crate::error::{AppError, AppResult};
 use crate::items::model::ImageWrite;
 pub use decode::DecodedImage;
@@ -19,10 +20,33 @@ pub fn routes() -> OpenApiRouter<AppState> {
 /// transaction. Takes the write by value so the base64 string can move into the blocking task:
 /// decoding megabytes of base64 is CPU-bound too, and doing it on the runtime stalls every other
 /// request sharing that worker thread.
-pub async fn prepare(write: ImageWrite, max_bytes: usize) -> AppResult<DecodedImage> {
-    tokio::task::spawn_blocking(move || {
+///
+/// Three steps, and the memory budget sits between the cheap ones and the expensive one:
+/// base64 and the header first (415 for a format the API does not take, 413 for an image over
+/// the pixel budget, neither of which decodes a pixel); then the budget's permits for this
+/// image's estimated peak, or 503 when they do not come in time; then the decode, holding them.
+pub async fn prepare(
+    write: ImageWrite,
+    max_bytes: usize,
+    budget: &Budget,
+) -> AppResult<DecodedImage> {
+    let (bytes, probe) = tokio::task::spawn_blocking(move || {
         let bytes = decode::decode_base64(&write.base64, max_bytes)?;
-        decode::process(bytes)
+        // The base64 is a third larger than the bytes it held, and nothing reads it again.
+        drop(write);
+        let probe = decode::probe(&bytes)?;
+        Ok::<_, AppError>((bytes, probe))
+    })
+    .await
+    .map_err(|e| AppError::Internal(e.into()))??;
+    let permit = budget
+        .acquire(probe.cost_mib(bytes.len()), "image decode")
+        .await?;
+    tokio::task::spawn_blocking(move || {
+        // Moved in, so the permits go back when this thread is done with the pixels -- not when
+        // the request is, which on a timeout or a disconnect is while the decode still runs.
+        let _permit = permit;
+        decode::decode(bytes, &probe)
     })
     .await
     .map_err(|e| AppError::Internal(e.into()))?

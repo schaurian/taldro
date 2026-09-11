@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod capacity;
 pub mod config;
 pub mod db;
 pub mod error;
@@ -42,6 +43,20 @@ use crate::error::AppError;
 pub struct AppState {
     pub pool: sqlx::PgPool,
     pub config: Arc<config::Config>,
+    /// The process-wide memory budget every argon2 operation and image decode draws from. One per
+    /// process: every clone of the state shares it.
+    pub budget: capacity::Budget,
+}
+
+impl AppState {
+    pub fn new(pool: sqlx::PgPool, config: config::Config) -> AppState {
+        let budget = capacity::Budget::new(capacity::BLOCKING_BUDGET_MIB, config.blocking_wait);
+        AppState {
+            pool,
+            config: Arc::new(config),
+            budget,
+        }
+    }
 }
 
 /// Builds the application router and the OpenAPI document that describes it.
@@ -54,7 +69,7 @@ pub fn build(state: AppState) -> (Router, utoipa::openapi::OpenApi) {
     // anything, and every metric emitted before it is installed is dropped.
     metrics::install();
     let (api, openapi) = OpenApiRouter::with_openapi(openapi::ApiDoc::openapi())
-        .nest("/api/v1", api_routes())
+        .nest("/api/v1", api_routes(state.config.body_limit()))
         .split_for_parts();
 
     let docs_enabled = state.config.docs;
@@ -119,10 +134,14 @@ pub fn build(state: AppState) -> (Router, utoipa::openapi::OpenApi) {
                     state.clone(),
                     timeout_layer,
                 ))
-                // The request limit. Nothing enforces it by itself: it puts the limit in the
-                // request extensions and the body extractors apply it, which is what turns an
-                // oversized body into the `BytesRejection` mapped to 413.
-                .layer(DefaultBodyLimit::max(state.config.body_limit()))
+                // The default request limit, small: nothing enforces it by itself, it puts the
+                // limit in the request extensions and the body extractors apply it, which is what
+                // turns an oversized body into the `BytesRejection` mapped to 413. The two routes
+                // that carry an image raise it to `body_limit()` for themselves (see
+                // `items::routes`); every other route keeps this small cap, so a flood of
+                // large-body requests -- anonymous on the auth routes especially -- cannot buffer
+                // past the pod's memory limit. An inner per-route limit overrides this outer one.
+                .layer(DefaultBodyLimit::max(config::SMALL_BODY_LIMIT))
                 // Innermost, so the body it hands down is the one every route and extractor sees
                 // and the flag it reads afterwards reflects what they did with it. Below the body
                 // limit in particular: a body the limit cut short was not read to the end, and
@@ -268,11 +287,11 @@ pub fn router(state: AppState) -> Router {
     build(state).0
 }
 
-fn api_routes() -> OpenApiRouter<AppState> {
+fn api_routes(image_body_limit: usize) -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .merge(auth::routes())
         .merge(inventories::routes())
-        .merge(items::routes())
+        .merge(items::routes(image_body_limit))
         .merge(images::routes())
         .merge(items::user_routes())
 }

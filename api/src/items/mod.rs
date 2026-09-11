@@ -6,19 +6,28 @@ pub mod tags;
 pub mod trash;
 pub mod tree;
 
+use axum::extract::DefaultBodyLimit;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::AppState;
 
-pub fn routes() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new()
+/// `image_body_limit` is `Config::body_limit()`, the 13.4 MiB an image upload needs. Only item
+/// create and update carry an image, so only they get it; every other route -- here and across
+/// the API -- keeps the small default from `lib::build`, which is what stops a flood of large
+/// bodies from buffering past the pod's memory limit. GET and DELETE on these two paths carry no
+/// body, so the large limit never applies to them; it is set on the whole group because a body
+/// limit gates the extractors, and only create and update run one.
+pub fn routes(image_body_limit: usize) -> OpenApiRouter<AppState> {
+    let with_image = OpenApiRouter::new()
         .routes(routes!(handlers::list_items, handlers::create_item))
         .routes(routes!(
             handlers::get_item,
             handlers::update_item,
             trash::delete_item
         ))
+        .layer(DefaultBodyLimit::max(image_body_limit));
+    with_image
         .routes(routes!(trash::restore_item))
         .routes(routes!(trash::list_trash, trash::purge_all))
         .routes(routes!(trash::purge_item))

@@ -35,7 +35,7 @@ pub async fn delete_item(
     AppPath(p): AppPath<ItemPath>,
 ) -> AppResult<StatusCode> {
     let mut tx = state.pool.begin().await?;
-    queries::lock_inventory(&mut *tx, m.inventory_id).await?;
+    queries::lock_inventory(&mut tx, m.inventory_id, state.config.lock_timeout).await?;
     queries::ensure_live_item(&mut *tx, m.inventory_id, p.id).await?;
     let deletion_id = Uuid::now_v7();
     sqlx::query!(
@@ -71,7 +71,7 @@ pub async fn restore_item(
     AppPath(p): AppPath<ItemPath>,
 ) -> AppResult<Json<ItemDto>> {
     let mut tx = state.pool.begin().await?;
-    queries::lock_inventory(&mut *tx, m.inventory_id).await?;
+    queries::lock_inventory(&mut tx, m.inventory_id, state.config.lock_timeout).await?;
     let row = sqlx::query!(
         "select deletion_id from items where id = $2 and inventory_id = $1",
         m.inventory_id,
@@ -191,7 +191,7 @@ pub async fn purge_item(
     AppPath(p): AppPath<ItemPath>,
 ) -> AppResult<StatusCode> {
     let mut tx = state.pool.begin().await?;
-    queries::lock_inventory(&mut *tx, m.inventory_id).await?;
+    queries::lock_inventory(&mut tx, m.inventory_id, state.config.lock_timeout).await?;
     // The whole `ItemDto` would be thrown away: the purge needs the row's existence and whether
     // it is trashed, nothing else. Absent is a 404, present but live a 409.
     let deleted_at = sqlx::query_scalar!(
@@ -226,7 +226,7 @@ pub async fn purge_item(
               (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody)))]
 pub async fn purge_all(State(state): State<AppState>, m: Member<Editor>) -> AppResult<StatusCode> {
     let mut tx = state.pool.begin().await?;
-    queries::lock_inventory(&mut *tx, m.inventory_id).await?;
+    queries::lock_inventory(&mut tx, m.inventory_id, state.config.lock_timeout).await?;
     sqlx::query!(
         "delete from items where inventory_id = $1 and deleted_at is not null",
         m.inventory_id

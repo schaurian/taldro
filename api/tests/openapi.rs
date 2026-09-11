@@ -3,9 +3,7 @@ mod common;
 use common::*;
 use http::StatusCode;
 use sqlx::PgPool;
-use std::sync::Arc;
 use taldro::config::Config;
-use taldro::{AppState, router};
 
 #[sqlx::test]
 async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
@@ -250,11 +248,7 @@ async fn swagger_ui_is_served_and_can_be_disabled(pool: PgPool) {
 
     let mut config = Config::for_tests();
     config.docs = false;
-    let off = router(AppState {
-        pool,
-        config: Arc::new(config),
-    });
-    let app_off = App { router: off };
+    let app_off = App::with_config(pool, config);
     assert_eq!(
         app_off.req("GET", "/openapi.json", None, None).await.status,
         StatusCode::NOT_FOUND
@@ -282,4 +276,48 @@ async fn metrics_endpoint_renders_prometheus_text(pool: PgPool) {
     assert!(text.contains("taldro_db_pool_size"), "{text}");
     assert!(text.contains("method=\"other\""), "{text}");
     assert!(!text.contains("ZZZZZ1"), "{text}");
+}
+
+/// Every operation that hashes a password or decodes an image can meet the memory budget, so
+/// each documents the 503 and the `Retry-After` it carries; the two that take an image document
+/// the pixel budget's 413. A generated client reads its retry policy from exactly these rows.
+#[sqlx::test]
+async fn capacity_statuses_are_documented_where_they_are_reachable(pool: PgPool) {
+    let app = App::new(pool);
+    let doc = app
+        .req("GET", "/openapi.json", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let budgeted = [
+        ("post", "/api/v1/auth/register"),
+        ("post", "/api/v1/auth/login"),
+        ("post", "/api/v1/me/password"),
+        ("delete", "/api/v1/me"),
+        ("post", "/api/v1/inventories/{inv}/items"),
+        ("patch", "/api/v1/inventories/{inv}/items/{id}"),
+    ];
+    for (method, path) in budgeted {
+        let responses = &doc["paths"][path][method]["responses"];
+        let unavailable = &responses["503"];
+        assert!(
+            unavailable["description"]
+                .as_str()
+                .is_some_and(|d| d.starts_with("unavailable")),
+            "{method} {path} does not document 503 unavailable"
+        );
+        assert!(
+            unavailable["headers"]["Retry-After"].is_object(),
+            "{method} {path}: the 503 must document Retry-After"
+        );
+    }
+    for (method, path) in &budgeted[4..] {
+        let too_large = doc["paths"][path][method]["responses"]["413"]["description"]
+            .as_str()
+            .unwrap_or_default();
+        assert!(
+            too_large.contains("8 000 000 pixels"),
+            "{method} {path}: the 413 must name the pixel budget, not only the byte limit: {too_large}"
+        );
+    }
 }

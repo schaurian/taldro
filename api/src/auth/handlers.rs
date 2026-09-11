@@ -79,7 +79,9 @@ async fn create_home(tx: &mut PgTransaction<'_>, user_id: Uuid) -> AppResult<Inv
               (status = 409, description = "email_taken", body = ErrorBody),
               (status = 410, description = "invite_expired", body = ErrorBody),
               (status = 413, description = "payload_too_large", body = ErrorBody),
-              (status = 422, description = "validation_failed", body = ErrorBody)))]
+              (status = 422, description = "validation_failed", body = ErrorBody),
+              (status = 503, description = "unavailable: the memory budget for password hashing is exhausted, or the database is at capacity", body = ErrorBody,
+               headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]
 pub async fn register(
     State(state): State<AppState>,
     AppJson(req): AppJson<RegisterRequest>,
@@ -107,7 +109,7 @@ pub async fn register(
         .filter(|c| !c.is_empty());
     v.finish()?;
 
-    let password_hash = password::hash_async(req.password).await?;
+    let password_hash = password::hash_async(&state.budget, req.password).await?;
     let mut tx = state.pool.begin().await?;
     // Serialises registrations so two first users cannot both bootstrap.
     sqlx::query!("select pg_advisory_xact_lock(1)")
@@ -154,7 +156,9 @@ pub async fn register(
               (status = 400, description = "bad_request: the body is not valid JSON", body = ErrorBody),
               (status = 401, description = "invalid_credentials", body = ErrorBody),
               (status = 413, description = "payload_too_large", body = ErrorBody),
-              (status = 422, description = "validation_failed", body = ErrorBody)))]
+              (status = 422, description = "validation_failed", body = ErrorBody),
+              (status = 503, description = "unavailable: the memory budget for password hashing is exhausted, or the database is at capacity. Answered alike whether or not the email exists", body = ErrorBody,
+               headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]
 pub async fn login(
     State(state): State<AppState>,
     AppJson(req): AppJson<LoginRequest>,
@@ -174,7 +178,8 @@ pub async fn login(
         Some(r) => (Some(r.id), r.password_hash),
         None => (None, password::DUMMY_HASH.clone()),
     };
-    let ok = password::verify_async(req.password, hash).await;
+    // One call for both branches: see `verify_async` on why the unknown email must pay the same.
+    let ok = password::verify_async(&state.budget, req.password, hash).await?;
     let Some(user_id) = user_id.filter(|_| ok) else {
         return Err(AppError::InvalidCredentials);
     };
@@ -239,7 +244,9 @@ pub async fn update_me(
               (status = 400, description = "bad_request: the body is not valid JSON", body = ErrorBody),
               (status = 401, description = "unauthorized, or invalid_credentials when the current password is wrong", body = ErrorBody),
               (status = 413, description = "payload_too_large", body = ErrorBody),
-              (status = 422, description = "validation_failed", body = ErrorBody)))]
+              (status = 422, description = "validation_failed", body = ErrorBody),
+              (status = 503, description = "unavailable: the memory budget for password hashing is exhausted, or the database is at capacity", body = ErrorBody,
+               headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]
 pub async fn change_password(
     State(state): State<AppState>,
     current: CurrentUser,
@@ -251,10 +258,10 @@ pub async fn change_password(
     let hash = sqlx::query_scalar!("select password_hash from users where id = $1", current.id)
         .fetch_one(&state.pool)
         .await?;
-    if !password::verify_async(req.current_password, hash).await {
+    if !password::verify_async(&state.budget, req.current_password, hash).await? {
         return Err(AppError::InvalidCredentials);
     }
-    let new_hash = password::hash_async(req.new_password).await?;
+    let new_hash = password::hash_async(&state.budget, req.new_password).await?;
     let mut tx = state.pool.begin().await?;
     sqlx::query!(
         "update users set password_hash = $2, updated_at = now() where id = $1",
@@ -280,7 +287,9 @@ pub async fn change_password(
               (status = 400, description = "bad_request: the body is not valid JSON", body = ErrorBody),
               (status = 401, description = "unauthorized, or invalid_credentials when the password is wrong", body = ErrorBody),
               (status = 409, description = "last_owner: details lists the inventories that would be left without an owner", body = ErrorBody),
-              (status = 413, description = "payload_too_large", body = ErrorBody)))]
+              (status = 413, description = "payload_too_large", body = ErrorBody),
+              (status = 503, description = "unavailable: the memory budget for password hashing is exhausted, or the database is at capacity", body = ErrorBody,
+               headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]
 pub async fn delete_me(
     State(state): State<AppState>,
     current: CurrentUser,
@@ -289,10 +298,11 @@ pub async fn delete_me(
     let hash = sqlx::query_scalar!("select password_hash from users where id = $1", current.id)
         .fetch_one(&state.pool)
         .await?;
-    if !password::verify_async(req.password, hash).await {
+    if !password::verify_async(&state.budget, req.password, hash).await? {
         return Err(AppError::InvalidCredentials);
     }
     let mut tx = state.pool.begin().await?;
+    crate::db::set_lock_timeout(&mut tx, state.config.lock_timeout).await?;
     // Lock every inventory this account owns before deciding, the same way `last_owner_guard` does:
     // an owner leaving one of them in a parallel transaction is invisible to the read below until it
     // commits, and two accounts deleting themselves on stale reads would leave an inventory

@@ -1,6 +1,6 @@
 use clap::{Parser, Subcommand};
 use sqlx::PgPool;
-use std::sync::{Arc, LazyLock};
+use std::sync::LazyLock;
 use taldro::AppState;
 use taldro::auth::password;
 use taldro::config::{Config, LogFormat};
@@ -24,6 +24,8 @@ enum Command {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    // Before anything allocates a hash array or a picture: see its doc comment.
+    taldro::capacity::return_large_frees_to_the_os();
     let _ = dotenvy::dotenv();
     let cli = Cli::parse();
     match cli.command.unwrap_or(Command::Serve) {
@@ -52,10 +54,7 @@ async fn serve() -> anyhow::Result<()> {
     let (config, pool) = boot().await?;
     let bind = config.bind;
     let purge = taldro::tasks::spawn_purge_loop(pool.clone(), config.trash_retention_days);
-    let state = AppState {
-        pool,
-        config: Arc::new(config),
-    };
+    let state = AppState::new(pool, config);
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!(%bind, "listening");
     // Shutdown in two halves, from one signal. The server stops accepting and waits for the
@@ -119,10 +118,7 @@ async fn migrate() -> anyhow::Result<()> {
 async fn openapi() -> anyhow::Result<()> {
     let config = Config::for_tests();
     let pool = sqlx::PgPool::connect_lazy(&config.database_url)?;
-    let (_, doc) = taldro::build(AppState {
-        pool,
-        config: Arc::new(config),
-    });
+    let (_, doc) = taldro::build(AppState::new(pool, config));
     println!("{}", doc.to_pretty_json()?);
     Ok(())
 }

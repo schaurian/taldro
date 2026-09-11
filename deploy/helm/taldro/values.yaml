@@ -85,6 +85,10 @@ readinessProbe:
     path: /readyz
     port: http
   periodSeconds: 10
+  # Above the 2 s the API gives its own database check (API spec section 7): at the kubelet's
+  # default of 1 s, a database answering in 1.5 s -- ready, by the API's own budget -- fails the
+  # probe and takes the only replica out of the Service.
+  timeoutSeconds: 3
 
 nodeSelector: {}
 tolerations: []

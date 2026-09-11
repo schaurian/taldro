@@ -3,6 +3,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use sqlx::PgTransaction;
+use std::time::Duration;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -39,11 +40,16 @@ pub struct MemberPath {
 /// themselves) at the same instant would each see the other, both pass, and leave an inventory that
 /// nobody can rename, delete, invite to or ever give an owner again. The lock has to be its own
 /// statement: Postgres refuses `for update` on a query with aggregates.
+///
+/// The row lock's wait is bounded by `lock_timeout`, as every inventory lock is: see
+/// `items::queries::lock_inventory`.
 pub async fn last_owner_guard(
     tx: &mut PgTransaction<'_>,
     inventory_id: Uuid,
     user_id: Uuid,
+    lock_timeout: Duration,
 ) -> AppResult<()> {
+    crate::db::set_lock_timeout(tx, lock_timeout).await?;
     sqlx::query_scalar!(
         r#"select 1 as "locked!" from inventories where id = $1 for update"#,
         inventory_id
@@ -128,7 +134,7 @@ pub async fn update_member(
     let mut tx = state.pool.begin().await?;
     fetch_member(&mut *tx, m.inventory_id, p.user).await?;
     if req.role < Role::Owner {
-        last_owner_guard(&mut tx, m.inventory_id, p.user).await?;
+        last_owner_guard(&mut tx, m.inventory_id, p.user, state.config.lock_timeout).await?;
     }
     sqlx::query!(
         "update memberships set role = $3 where inventory_id = $1 and user_id = $2",
@@ -163,7 +169,7 @@ pub async fn remove_member(
     }
     let mut tx = state.pool.begin().await?;
     fetch_member(&mut *tx, m.inventory_id, p.user).await?;
-    last_owner_guard(&mut tx, m.inventory_id, p.user).await?;
+    last_owner_guard(&mut tx, m.inventory_id, p.user, state.config.lock_timeout).await?;
     sqlx::query!(
         "delete from memberships where inventory_id = $1 and user_id = $2",
         m.inventory_id,

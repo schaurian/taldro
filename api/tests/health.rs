@@ -1,7 +1,6 @@
 use axum::body::Body;
 use http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use std::sync::Arc;
 use taldro::config::Config;
 use taldro::{AppState, router};
 use tower::ServiceExt;
@@ -9,10 +8,7 @@ use tower::ServiceExt;
 fn app() -> axum::Router {
     let config = Config::for_tests();
     let pool = sqlx::PgPool::connect_lazy(&config.database_url).unwrap();
-    router(AppState {
-        pool,
-        config: Arc::new(config),
-    })
+    router(AppState::new(pool, config))
 }
 
 async fn json(res: axum::response::Response) -> serde_json::Value {
@@ -127,10 +123,7 @@ async fn a_failure_that_carries_a_body_is_left_alone() {
 
 #[sqlx::test]
 async fn readyz_is_ready_with_a_live_database(pool: sqlx::PgPool) {
-    let app = router(AppState {
-        pool,
-        config: Arc::new(Config::for_tests()),
-    });
+    let app = router(AppState::new(pool, Config::for_tests()));
     let res = app
         .oneshot(Request::get("/readyz").body(Body::empty()).unwrap())
         .await
@@ -141,16 +134,16 @@ async fn readyz_is_ready_with_a_live_database(pool: sqlx::PgPool) {
 
 #[sqlx::test]
 async fn readyz_is_unavailable_when_the_pool_is_closed(pool: sqlx::PgPool) {
-    let app = router(AppState {
-        pool: pool.clone(),
-        config: Arc::new(Config::for_tests()),
-    });
+    let app = router(AppState::new(pool.clone(), Config::for_tests()));
     pool.close().await;
     let res = app
         .oneshot(Request::get("/readyz").body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::SERVICE_UNAVAILABLE);
+    // Every 503 carries Retry-After, the readiness one included: `error_finalizer` adds it to the
+    // status, not to the producers, so no 503 can forget it.
+    assert_eq!(res.headers()["retry-after"], "1");
     assert_eq!(json(res).await["error"]["code"], "unavailable");
 }
 

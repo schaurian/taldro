@@ -74,6 +74,8 @@ pub async fn track(req: Request, next: Next) -> Response {
 pub async fn render(State(state): State<AppState>) -> String {
     metrics::gauge!("taldro_db_pool_size").set(state.pool.size() as f64);
     metrics::gauge!("taldro_db_pool_idle").set(state.pool.num_idle() as f64);
+    metrics::gauge!("taldro_blocking_budget_available_mib")
+        .set(state.budget.available_mib() as f64);
     install().render()
 }
 
