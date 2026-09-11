@@ -34,16 +34,21 @@ pub async fn create_item(
 ) -> AppResult<(StatusCode, Json<ItemDto>)> {
     let mut v = Validator::new();
     let name = match &req.name {
-        Some(name) => v.text("name", name, 1, 200),
+        Some(name) => v.text("name", name, queries::NAME_MIN, queries::NAME_MAX),
         None => {
             v.fail("name", "must not be null");
             String::new()
         }
     };
     let description = reject_null(&mut v, "description", req.description).unwrap_or_default();
-    let description = v.long_text("description", &description, 10_000);
+    let description = v.long_text("description", &description, queries::DESCRIPTION_MAX);
     let quantity = reject_null(&mut v, "quantity", req.quantity).unwrap_or(1);
-    v.range_i32("quantity", quantity, 0, 1_000_000);
+    v.range_i32(
+        "quantity",
+        quantity,
+        queries::QUANTITY_MIN,
+        queries::QUANTITY_MAX,
+    );
     let tags_in = reject_null(&mut v, "tags", req.tags).unwrap_or_default();
     let tag_list = tags::validate_tags(&mut v, &tags_in);
     let properties = reject_null(&mut v, "properties", req.properties).unwrap_or_default();
@@ -174,14 +179,14 @@ pub async fn update_item(
     let name = req
         .name
         .required(&mut v, "name")
-        .map(|s| v.text("name", &s, 1, 200));
+        .map(|s| v.text("name", &s, queries::NAME_MIN, queries::NAME_MAX));
     let description = req
         .description
         .required(&mut v, "description")
-        .map(|s| v.long_text("description", &s, 10_000));
+        .map(|s| v.long_text("description", &s, queries::DESCRIPTION_MAX));
     let quantity = req.quantity.required(&mut v, "quantity");
     if let Some(q) = quantity {
-        v.range_i32("quantity", q, 0, 1_000_000);
+        v.range_i32("quantity", q, queries::QUANTITY_MIN, queries::QUANTITY_MAX);
     }
     let tag_list = req
         .tags
@@ -200,7 +205,7 @@ pub async fn update_item(
 
     let mut tx = state.pool.begin().await?;
     queries::lock_inventory(&mut *tx, m.inventory_id).await?;
-    queries::get_item(&mut *tx, m.inventory_id, p.id, false).await?;
+    queries::ensure_live_item(&mut *tx, m.inventory_id, p.id).await?;
     if let Some(Some(new_parent)) = parent {
         queries::ensure_live_parent(&mut *tx, m.inventory_id, new_parent).await?;
         if tree::is_descendant(&mut *tx, m.inventory_id, p.id, new_parent).await? {

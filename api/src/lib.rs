@@ -5,6 +5,7 @@ pub mod error;
 pub mod inventories;
 pub mod items;
 pub mod openapi;
+pub mod tasks;
 pub mod validate;
 
 use axum::extract::{Request, State};

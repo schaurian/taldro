@@ -31,6 +31,28 @@ pub async fn get_item(
     .ok_or(AppError::NotFound("item"))
 }
 
+/// 404 unless `item_id` names a live item of this inventory. For handlers that only need to know
+/// the item is there — building and dropping a whole `ItemDto` for that costs the view's tag
+/// aggregation and child count for nothing.
+pub async fn ensure_live_item(
+    exec: impl PgExecutor<'_>,
+    inventory_id: Uuid,
+    item_id: Uuid,
+) -> AppResult<()> {
+    let ok = sqlx::query_scalar!(
+        r#"select exists(select 1 from items where id = $2 and inventory_id = $1 and deleted_at is null) as "ok!""#,
+        inventory_id,
+        item_id
+    )
+    .fetch_one(exec)
+    .await?;
+    if ok {
+        Ok(())
+    } else {
+        Err(AppError::NotFound("item"))
+    }
+}
+
 /// 422 on `parent_id` unless it names a live item of this inventory.
 pub async fn ensure_live_parent(
     exec: impl PgExecutor<'_>,
@@ -66,6 +88,13 @@ pub async fn lock_inventory(exec: impl PgExecutor<'_>, inventory_id: Uuid) -> Ap
     Ok(())
 }
 
+// Validation limits from spec section 10. `create_item` and `update_item` enforce the same
+// bounds, so they live here rather than as literals repeated in both handlers.
+pub const NAME_MIN: usize = 1;
+pub const NAME_MAX: usize = 200;
+pub const DESCRIPTION_MAX: usize = 10_000;
+pub const QUANTITY_MIN: i32 = 0;
+pub const QUANTITY_MAX: i32 = 1_000_000;
 pub const MAX_PROPERTIES: usize = 100;
 
 pub fn validate_properties(

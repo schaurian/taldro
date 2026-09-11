@@ -1,0 +1,335 @@
+mod common;
+
+use common::*;
+use http::StatusCode;
+use serde_json::json;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+async fn tree(app: &App, s: &Session) -> (Uuid, Uuid, Uuid, Uuid) {
+    let inv = s.inventory_id;
+    let box_id = create_item(app, s, inv, json!({ "name": "Box", "tags": ["box"] })).await;
+    let inner = create_item(
+        app,
+        s,
+        inv,
+        json!({ "name": "Inner", "parent_id": box_id, "tags": ["inner"] }),
+    )
+    .await;
+    let leaf = create_item(app, s, inv, json!({ "name": "Leaf", "parent_id": inner })).await;
+    let loose = create_item(app, s, inv, json!({ "name": "Loose" })).await;
+    (box_id, inner, leaf, loose)
+}
+
+async fn get_item(app: &App, s: &Session, id: Uuid) -> Resp {
+    app.get(
+        &format!("/inventories/{}/items/{id}", s.inventory_id),
+        &s.token,
+    )
+    .await
+}
+
+/// Asserts the item is live and visible.
+async fn assert_visible(app: &App, s: &Session, id: Uuid, why: &str) {
+    assert_eq!(get_item(app, s, id).await.status, StatusCode::OK, "{why}");
+}
+
+/// Asserts the item is hidden, with the 404 naming its code and the resource it could not find.
+async fn assert_hidden(app: &App, s: &Session, id: Uuid, why: &str) {
+    let res = get_item(app, s, id).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{why}");
+    assert_eq!(res.code(), "not_found", "{why}");
+    assert_eq!(res.json()["error"]["details"]["resource"], "item", "{why}");
+}
+
+#[sqlx::test]
+async fn delete_trashes_the_subtree_and_hides_it(pool: PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let (box_id, inner, leaf, loose) = tree(&app, &s).await;
+    app.delete(&format!("/inventories/{inv}/items/{box_id}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    for id in [box_id, inner, leaf] {
+        assert_hidden(&app, &s, id, "the whole subtree is trashed").await;
+    }
+    assert_visible(&app, &s, loose, "a sibling outside the subtree stays live").await;
+    let list = app
+        .get(&format!("/inventories/{inv}/items"), &s.token)
+        .await
+        .json();
+    assert_eq!(list["items"].as_array().unwrap().len(), 1);
+    let res = app
+        .delete(&format!("/inventories/{inv}/items/{box_id}"), &s.token)
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    assert_eq!(res.code(), "not_found", "deleting a trashed item again");
+    assert_eq!(res.json()["error"]["details"]["resource"], "item");
+
+    let trash = app
+        .get(&format!("/inventories/{inv}/trash"), &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let entries = trash.as_array().unwrap();
+    assert_eq!(entries.len(), 1, "only the root of the deletion is listed");
+    assert_eq!(entries[0]["item"]["id"], box_id.to_string());
+    assert_eq!(entries[0]["contains"], 2);
+    assert!(entries[0]["item"]["deleted_at"].is_string());
+    assert_eq!(
+        entries[0]["item"]["tags"],
+        json!(["box"]),
+        "trashed items keep their tags"
+    );
+}
+
+#[sqlx::test]
+async fn restore_root_brings_back_exactly_that_deletion(pool: PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let (box_id, inner, leaf, _) = tree(&app, &s).await;
+    // earlier, separate deletion of the leaf
+    app.delete(&format!("/inventories/{inv}/items/{leaf}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    app.delete(&format!("/inventories/{inv}/items/{box_id}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    let trash = app
+        .get(&format!("/inventories/{inv}/trash"), &s.token)
+        .await
+        .json();
+    assert_eq!(trash.as_array().unwrap().len(), 2);
+
+    let restored = app
+        .post(
+            &format!("/inventories/{inv}/items/{box_id}/restore"),
+            &s.token,
+            json!({}),
+        )
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert!(restored["deleted_at"].is_null());
+    assert_visible(&app, &s, box_id, "the restored root is live").await;
+    assert_visible(&app, &s, inner, "its descendant came back with it").await;
+    assert_hidden(&app, &s, leaf, "earlier deletion stays trashed").await;
+    let trash = app
+        .get(&format!("/inventories/{inv}/trash"), &s.token)
+        .await
+        .json();
+    assert_eq!(trash.as_array().unwrap().len(), 1);
+    assert_eq!(trash[0]["item"]["id"], leaf.to_string());
+
+    let res = app
+        .post(
+            &format!("/inventories/{inv}/items/{box_id}/restore"),
+            &s.token,
+            json!({}),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CONFLICT);
+    assert_eq!(res.code(), "not_trashed");
+}
+
+#[sqlx::test]
+async fn restore_nested_item_whose_parent_is_still_trashed_reparents_it(pool: PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let room = create_item(&app, &s, inv, json!({ "name": "Room" })).await;
+    let (box_id, inner, leaf, _) = {
+        let box_id = create_item(&app, &s, inv, json!({ "name": "Box", "parent_id": room })).await;
+        let inner = create_item(
+            &app,
+            &s,
+            inv,
+            json!({ "name": "Inner", "parent_id": box_id }),
+        )
+        .await;
+        let leaf = create_item(&app, &s, inv, json!({ "name": "Leaf", "parent_id": inner })).await;
+        (box_id, inner, leaf, ())
+    };
+    app.delete(&format!("/inventories/{inv}/items/{inner}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    app.delete(&format!("/inventories/{inv}/items/{box_id}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+
+    // Inner was trashed on its own; its parent Box is trashed by a later operation.
+    let restored = app
+        .post(
+            &format!("/inventories/{inv}/items/{inner}/restore"),
+            &s.token,
+            json!({}),
+        )
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(
+        restored["parent_id"],
+        room.to_string(),
+        "re-parented to the nearest live ancestor"
+    );
+    assert_visible(&app, &s, leaf, "Leaf shared Inner's deletion").await;
+    assert_hidden(&app, &s, box_id, "the later deletion is untouched").await;
+
+    // Now trash Room too and restore Box: no live ancestor at all → root.
+    app.delete(&format!("/inventories/{inv}/items/{room}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    let restored = app
+        .post(
+            &format!("/inventories/{inv}/items/{box_id}/restore"),
+            &s.token,
+            json!({}),
+        )
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert!(restored["parent_id"].is_null());
+}
+
+#[sqlx::test]
+async fn moving_under_a_trashed_parent_is_refused(pool: PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let (box_id, _, _, loose) = tree(&app, &s).await;
+    app.delete(&format!("/inventories/{inv}/items/{box_id}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    let res = app
+        .patch(
+            &format!("/inventories/{inv}/items/{loose}"),
+            &s.token,
+            json!({ "parent_id": box_id }),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(res.code(), "validation_failed");
+    assert_eq!(res.json()["error"]["details"][0]["field"], "parent_id");
+    let res = app
+        .post(
+            &format!("/inventories/{inv}/items"),
+            &s.token,
+            json!({ "name": "New", "parent_id": box_id }),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(res.code(), "validation_failed");
+    assert_eq!(res.json()["error"]["details"][0]["field"], "parent_id");
+}
+
+#[sqlx::test]
+async fn purge_one_and_purge_all(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let (box_id, _, _, loose) = tree(&app, &s).await;
+    app.delete(&format!("/inventories/{inv}/items/{box_id}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    app.delete(&format!("/inventories/{inv}/items/{loose}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+
+    let live = create_item(&app, &s, inv, json!({ "name": "Live" })).await;
+    let res = app
+        .delete(&format!("/inventories/{inv}/trash/{live}"), &s.token)
+        .await;
+    assert_eq!(res.status, StatusCode::CONFLICT);
+    assert_eq!(res.code(), "not_trashed");
+    let res = app
+        .delete(
+            &format!("/inventories/{inv}/trash/{}", Uuid::now_v7()),
+            &s.token,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    assert_eq!(res.code(), "not_found", "purging an id that does not exist");
+    assert_eq!(res.json()["error"]["details"]["resource"], "item");
+
+    app.delete(&format!("/inventories/{inv}/trash/{box_id}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    let n: i64 = sqlx::query_scalar("select count(*) from items where inventory_id = $1")
+        .bind(inv)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 2, "box subtree hard-deleted, loose and live remain");
+    let tags: i64 = sqlx::query_scalar("select count(*) from item_tags where inventory_id = $1")
+        .bind(inv)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(tags, 0);
+
+    app.delete(&format!("/inventories/{inv}/trash"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    let n: i64 = sqlx::query_scalar("select count(*) from items where inventory_id = $1")
+        .bind(inv)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+
+    let viewer = direct_member(&pool, inv, "v@example.com", "viewer").await;
+    app.get(&format!("/inventories/{inv}/trash"), &viewer.token)
+        .await
+        .expect(StatusCode::OK);
+    let res = app
+        .delete(&format!("/inventories/{inv}/trash"), &viewer.token)
+        .await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
+    assert_eq!(res.code(), "forbidden", "a viewer may not purge the trash");
+    let res = app
+        .delete(&format!("/inventories/{inv}/items/{live}"), &viewer.token)
+        .await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
+    assert_eq!(res.code(), "forbidden", "a viewer may not trash an item");
+}
+
+#[sqlx::test]
+async fn purge_older_than_removes_only_old_trash(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let (box_id, _, _, loose) = tree(&app, &s).await;
+    app.delete(&format!("/inventories/{inv}/items/{box_id}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    app.delete(&format!("/inventories/{inv}/items/{loose}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    sqlx::query("update items set deleted_at = now() - interval '31 days' where id = $1")
+        .bind(box_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let removed = taldro::items::trash::purge_older_than(&pool, 30)
+        .await
+        .unwrap();
+    assert_eq!(
+        removed, 1,
+        "one root row deleted directly; children go by cascade"
+    );
+    let n: i64 = sqlx::query_scalar("select count(*) from items where inventory_id = $1")
+        .bind(inv)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+    assert_eq!(
+        taldro::items::trash::purge_older_than(&pool, 30)
+            .await
+            .unwrap(),
+        0
+    );
+}

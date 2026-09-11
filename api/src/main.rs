@@ -45,6 +45,7 @@ async fn boot() -> anyhow::Result<(Config, PgPool)> {
 async fn serve() -> anyhow::Result<()> {
     let (config, pool) = boot().await?;
     let bind = config.bind;
+    let purge = taldro::tasks::spawn_purge_loop(pool.clone(), config.trash_retention_days);
     let state = AppState {
         pool,
         config: Arc::new(config),
@@ -52,6 +53,9 @@ async fn serve() -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!(%bind, "listening");
     axum::serve(listener, taldro::router(state)).await?;
+    if let Some(h) = purge {
+        h.abort();
+    }
     Ok(())
 }
 

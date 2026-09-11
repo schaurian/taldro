@@ -147,6 +147,7 @@ async fn cycles_are_refused(pool: PgPool) {
         )
         .await;
     assert_eq!(res.status, StatusCode::CONFLICT);
+    assert_eq!(res.code(), "cycle");
     // moving C under A (its grandparent) is fine
     app.patch(
         &format!("/inventories/{inv}/items/{c}"),

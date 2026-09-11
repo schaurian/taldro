@@ -235,7 +235,7 @@ impl<T> Patch<T> {
 /// required fields, the same rule `CreateItem` follows, and only `parent_id` takes it as a
 /// value. The schema therefore documents the five as optional but not nullable and
 /// `parent_id` as both, so a generated client cannot send a `null` the API refuses.
-#[derive(Debug, Default, Deserialize, utoipa::ToSchema)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct UpdateItem {
     #[serde(default)]
     #[schema(value_type = String, required = false)]

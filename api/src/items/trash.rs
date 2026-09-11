@@ -1,0 +1,206 @@
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
+use serde::Serialize;
+use sqlx::PgPool;
+use sqlx::types::Json as SqlJson;
+use std::collections::{BTreeMap, HashMap};
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::error::{AppError, AppPath, AppResult};
+use crate::inventories::extract::{Editor, Member, Viewer};
+use crate::items::model::{ItemDto, ItemPath, ItemRow};
+use crate::items::{queries, tree};
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct TrashEntry {
+    pub item: ItemDto,
+    /// Descendants trashed by the same operation.
+    pub contains: i64,
+}
+
+#[utoipa::path(delete, path = "/inventories/{inv}/items/{id}", tag = "items", security(("bearer" = [])),
+    params(("inv" = Uuid, Path), ("id" = Uuid, Path)), responses((status = 204), (status = 404, body = crate::error::ErrorBody)))]
+pub async fn delete_item(
+    State(state): State<AppState>,
+    m: Member<Editor>,
+    AppPath(p): AppPath<ItemPath>,
+) -> AppResult<StatusCode> {
+    let mut tx = state.pool.begin().await?;
+    queries::lock_inventory(&mut *tx, m.inventory_id).await?;
+    queries::ensure_live_item(&mut *tx, m.inventory_id, p.id).await?;
+    let deletion_id = Uuid::now_v7();
+    sqlx::query!(
+        r#"with recursive sub as (
+               select id from items where id = $2 and inventory_id = $1 and deleted_at is null
+               union all
+               select c.id from items c join sub on c.parent_id = sub.id where c.deleted_at is null
+           )
+           update items set deleted_at = now(), deletion_id = $3, updated_at = now()
+           where id in (select id from sub)"#,
+        m.inventory_id,
+        p.id,
+        deletion_id
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(post, path = "/inventories/{inv}/items/{id}/restore", tag = "items", security(("bearer" = [])),
+    params(("inv" = Uuid, Path), ("id" = Uuid, Path)),
+    responses((status = 200, body = ItemDto), (status = 404, body = crate::error::ErrorBody), (status = 409, body = crate::error::ErrorBody)))]
+pub async fn restore_item(
+    State(state): State<AppState>,
+    m: Member<Editor>,
+    AppPath(p): AppPath<ItemPath>,
+) -> AppResult<Json<ItemDto>> {
+    let mut tx = state.pool.begin().await?;
+    queries::lock_inventory(&mut *tx, m.inventory_id).await?;
+    let row = sqlx::query!(
+        "select deletion_id from items where id = $2 and inventory_id = $1",
+        m.inventory_id,
+        p.id
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AppError::NotFound("item"))?;
+    let Some(deletion_id) = row.deletion_id else {
+        return Err(AppError::NotTrashed);
+    };
+    sqlx::query!(
+        r#"with recursive sub as (
+               select id from items where id = $2 and inventory_id = $1
+               union all
+               select c.id from items c join sub on c.parent_id = sub.id where c.deletion_id = $3
+           )
+           update items set deleted_at = null, deletion_id = null, updated_at = now()
+           where id in (select id from sub) and deletion_id = $3"#,
+        m.inventory_id,
+        p.id,
+        deletion_id
+    )
+    .execute(&mut *tx)
+    .await?;
+    // The parent may still be trashed under a different deletion, or gone entirely. The nearest
+    // live ancestor is the parent itself whenever the parent is live (`nearest_live_ancestor`
+    // starts at depth 1, so it never returns the restored row), and `null` when no ancestor
+    // survives — so one unconditional lookup covers every case without a separate probe that
+    // could find nothing. `is distinct from` keeps an unchanged parent from writing a row version.
+    let new_parent = tree::nearest_live_ancestor(&mut *tx, m.inventory_id, p.id).await?;
+    sqlx::query!(
+        "update items set parent_id = $3 where inventory_id = $1 and id = $2 and parent_id is distinct from $3",
+        m.inventory_id,
+        p.id,
+        new_parent
+    )
+    .execute(&mut *tx)
+    .await?;
+    let item = queries::get_item(&mut *tx, m.inventory_id, p.id, false).await?;
+    tx.commit().await?;
+    Ok(Json(item))
+}
+
+#[utoipa::path(get, path = "/inventories/{inv}/trash", tag = "trash", security(("bearer" = [])),
+    params(("inv" = Uuid, Path)), responses((status = 200, body = Vec<TrashEntry>)))]
+pub async fn list_trash(
+    State(state): State<AppState>,
+    m: Member<Viewer>,
+) -> AppResult<Json<Vec<TrashEntry>>> {
+    let roots = sqlx::query_as!(
+        ItemRow,
+        r#"select v.id as "id!", v.inventory_id as "inventory_id!", v.parent_id, v.name as "name!", v.description as "description!",
+                  v.quantity as "quantity!", v.properties as "properties!: SqlJson<BTreeMap<String, String>>",
+                  v.deleted_at, v.deletion_id, v.created_at as "created_at!", v.updated_at as "updated_at!",
+                  v.tags as "tags!", v.child_count as "child_count!",
+                  v.image_mime, v.image_size, v.image_width, v.image_height, v.image_updated_at
+           from items_view v
+           where v.inventory_id = $1 and v.deleted_at is not null
+             and (v.parent_id is null or exists (
+                   select 1 from items p where p.id = v.parent_id
+                     and (p.deleted_at is null or p.deletion_id is distinct from v.deletion_id)))
+           order by v.deleted_at desc, v.id
+           limit 1000"#,
+        m.inventory_id
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    let sizes = sqlx::query!(
+        r#"select deletion_id as "deletion_id!", count(*) as "n!" from items
+           where inventory_id = $1 and deletion_id is not null group by deletion_id"#,
+        m.inventory_id
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    let sizes: HashMap<Uuid, i64> = sizes.into_iter().map(|r| (r.deletion_id, r.n)).collect();
+    let entries = roots
+        .into_iter()
+        .map(|row| {
+            let contains = row
+                .deletion_id
+                .and_then(|d| sizes.get(&d))
+                .map(|n| n - 1)
+                .unwrap_or(0);
+            TrashEntry {
+                item: ItemDto::from(row),
+                contains,
+            }
+        })
+        .collect();
+    Ok(Json(entries))
+}
+
+#[utoipa::path(delete, path = "/inventories/{inv}/trash/{id}", tag = "trash", security(("bearer" = [])),
+    params(("inv" = Uuid, Path), ("id" = Uuid, Path)),
+    responses((status = 204), (status = 404, body = crate::error::ErrorBody), (status = 409, body = crate::error::ErrorBody)))]
+pub async fn purge_item(
+    State(state): State<AppState>,
+    m: Member<Editor>,
+    AppPath(p): AppPath<ItemPath>,
+) -> AppResult<StatusCode> {
+    let mut tx = state.pool.begin().await?;
+    queries::lock_inventory(&mut *tx, m.inventory_id).await?;
+    let item = queries::get_item(&mut *tx, m.inventory_id, p.id, true).await?;
+    if item.deleted_at.is_none() {
+        return Err(AppError::NotTrashed);
+    }
+    sqlx::query!(
+        "delete from items where inventory_id = $1 and id = $2",
+        m.inventory_id,
+        p.id
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(delete, path = "/inventories/{inv}/trash", tag = "trash", security(("bearer" = [])),
+    params(("inv" = Uuid, Path)), responses((status = 204)))]
+pub async fn purge_all(State(state): State<AppState>, m: Member<Editor>) -> AppResult<StatusCode> {
+    let mut tx = state.pool.begin().await?;
+    queries::lock_inventory(&mut *tx, m.inventory_id).await?;
+    sqlx::query!(
+        "delete from items where inventory_id = $1 and deleted_at is not null",
+        m.inventory_id
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Hard-deletes trashed items older than `days`. Returns rows deleted directly; descendants go by
+/// cascade. Cross-inventory, so — unlike every handler in this module — it cannot hold one
+/// inventory's advisory lock and may commit between two statements of a handler that does.
+pub async fn purge_older_than(pool: &PgPool, days: u32) -> AppResult<u64> {
+    let done = sqlx::query!(
+        "delete from items where deleted_at is not null and deleted_at < now() - make_interval(days => $1)",
+        days as i32
+    )
+    .execute(pool)
+    .await?;
+    Ok(done.rows_affected())
+}
