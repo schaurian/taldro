@@ -86,6 +86,14 @@ jobs:
       DATABASE_URL: postgres://taldro:taldro@localhost:5432/taldro
       SQLX_OFFLINE: "true"
       CARGO_TERM_COLOR: always
+      # Line tables only, not full debuginfo. Measured on this crate: the debug build plus its test
+      # binaries is 11 GiB with full debuginfo and 2.6 GiB with line tables, and this job builds it
+      # more than once -- plain, instrumented for coverage, and again with TALDRO_VERSION set. At
+      # full size that came to roughly 12 GiB of node disk, and a runner was evicted for it: the
+      # kubelet's hard threshold is 15% of a 72 GiB node, and the node had 22.7 GiB free when the
+      # job started. Line tables still give file and line in a panic backtrace, which is all a CI
+      # failure needs; nobody attaches a debugger here. Local builds keep the default.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
       # Uncomment if the runner is evicted for memory during builds (spec verification item 2).
       # CARGO_BUILD_JOBS: "2"
     defaults:
