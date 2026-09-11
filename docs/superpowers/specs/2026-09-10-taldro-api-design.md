@@ -396,7 +396,7 @@ and the same with `&size=thumb`.
 
 Order is ascending by id, which is creation order because ids are UUID v7.
 The page carries `next_cursor` when more items exist. Clients sort locally.
-`child_count` counts live children.
+`child_count` counts live children only.
 
 ### Create and update
 
@@ -438,6 +438,10 @@ The trash listing returns only the root of each trashed subtree: trashed items
 whose parent is null, live, or trashed with a different `deletion_id`. Each
 entry carries `contains`, the number of descendants sharing the root's
 `deletion_id`. The listing is not paginated; it is capped at 1000 entries.
+The entry's item carries `child_count` as everywhere else, counting live
+children only, so a trashed root whose whole subtree is trashed reports
+`child_count: 0` next to `contains: 2`. The two count different things; the
+disagreement is correct, not a bug.
 
 Purging one entry hard-deletes the item; the cascade on `parent_id` removes
 the subtree. Purging the trash hard-deletes every trashed root in the
@@ -531,7 +535,7 @@ One shape everywhere, see section 8. The `request_id` matches the
 | 410 | `invite_expired` | Invite expired or use cap reached |
 | 413 | `payload_too_large` | Body or decoded image over the limit |
 | 415 | `unsupported_media_type` | Image bytes are not JPEG, PNG or WebP |
-| 422 | `validation_failed` | One or more fields invalid; `details` lists them |
+| 422 | `validation_failed` | One or more fields parsed but break a validation rule; `details` lists them |
 | 500 | `internal` | Unexpected failure; message is generic, request id logged |
 | 503 | `unavailable` | Readiness check failed |
 

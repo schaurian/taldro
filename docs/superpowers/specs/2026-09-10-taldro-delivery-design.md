@@ -63,10 +63,21 @@ release-please runs on every push to `main`, keeps a release PR open with
 the changelog assembled from conventional commit titles, and on merge creates
 tag `vX.Y.Z` and a GitHub release. The first release is `0.1.0`.
 
-Files bumped by release-please: `api/Cargo.toml` (`version`),
-`deploy/helm/taldro/Chart.yaml` (`version` and `appVersion`),
-`app/gradle/libs.versions.toml` (`taldro` version), all via `extra-files`
-with `x-release-please-version` markers.
+Files bumped by release-please: `version.txt` and
+`.release-please-manifest.json`, which the `simple` release type owns, plus
+`deploy/helm/taldro/Chart.yaml`'s `version`, the single `extra-files` entry,
+rewritten on the line carrying the `x-release-please-version` marker.
+`api/Cargo.toml` stays at `0.0.0` because a bump would invalidate
+`Cargo.lock` under `--locked`; the released version reaches the binary through
+the `TALDRO_VERSION` build argument.
+
+`appVersion` is not committed by release-please. Whichever pipeline packages
+the chart passes `--app-version` with the exact tag of the image it just
+pushed: `vX.Y.Z` on a release, `sha-<short sha>` on `main`. The committed
+value is therefore a bare `X.Y.Z` placeholder (`0.0.0`) while every published
+image tag is `v`-prefixed, so a `helm install` straight from a repository
+checkout, without `--app-version` or an explicit `image.tag`, would reference
+an image tag that does not exist.
 
 PR titles are checked for the conventional commits format
 (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`, `ci:`, `build:`,
@@ -91,7 +102,7 @@ linear history, no force pushes.
 | Git hooks | lefthook | developer machine |
 | Rust formatting, lints | rustfmt, clippy with `-D warnings` | hook and CI |
 | Rust tests | cargo-nextest | CI and local |
-| Rust coverage | cargo-llvm-cov, summary in the job log, no threshold; the lcov artifact upload is best-effort because the account's artifact storage quota is shared and often full | CI |
+| Rust coverage | cargo-llvm-cov, summary in the job log, no threshold; that summary is the gate, and the lcov artifact upload is best-effort (`continue-on-error: true`, `retention-days: 3`) because the account-wide artifact quota can be exhausted by other repositories and must not fail an otherwise green job | CI |
 | Rust supply chain | cargo-deny: advisories, licenses, duplicate versions, sources | CI |
 | SQL query cache | sqlx offline mode, `.sqlx/` committed, `cargo sqlx prepare --check` | hook and CI |
 | OpenAPI document | `taldro openapi` freshness check against the committed `api/openapi.json`; `redocly lint` | CI |
@@ -300,6 +311,21 @@ The read:packages token already exists: it is the classic PAT inside
 phenoform. It is a user-level token without expiry, so it covers every
 package the account owns, including the taldro ones. It is copied from there
 and re-encrypted into the main-ha secrets. It is also stored in Bitwarden.
+
+A new environment's namespace must exist before the shared `secrets`
+application can put anything in it: neither it nor `k8up-schedules` creates
+namespaces, and an environment's own Application creates its own through
+`CreateNamespace=true` only once it can resolve its chart. Pushing the
+Application first and the secrets afterwards is the order that works; the
+reverse strands the secrets. Even that order is not enough when the
+Application cannot sync at all, which is what the production rollout on
+2026-09-11 hit: `taldro-prod` had no chart to resolve until the first release
+published `taldro`, both shared applications spent their five retries on
+`namespaces "taldro-prod" not found`, and ArgoCD declines to retry the same
+revision, so they stayed OutOfSync until a forced sync. Both namespaces are
+therefore declared as plain manifests in the root app-of-apps
+(`clusters/main-ha/apps/taldro-namespaces.yaml`), rendered in the same pass as
+the child Applications, so the namespace is there whichever child syncs first.
 
 ### First deploy and seed account
 
