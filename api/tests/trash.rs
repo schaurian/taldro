@@ -295,6 +295,80 @@ async fn purge_one_and_purge_all(pool: PgPool) {
     assert_eq!(res.code(), "forbidden", "a viewer may not trash an item");
 }
 
+/// Restoring and purging one entry are editor work (spec section 6): a viewer may read the trash
+/// but not change it, and each refusal leaves the entry where it was. An editor may do both.
+#[sqlx::test]
+async fn a_viewer_can_neither_restore_nor_purge(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let (box_id, _, _, loose) = tree(&app, &s).await;
+    for id in [box_id, loose] {
+        app.delete(&format!("/inventories/{inv}/items/{id}"), &s.token)
+            .await
+            .expect(StatusCode::NO_CONTENT);
+    }
+    let viewer = direct_member(&pool, inv, "v@example.com", "viewer").await;
+    let trashed = |trash: serde_json::Value| -> Vec<String> {
+        let mut ids: Vec<String> = trash
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["item"]["id"].as_str().unwrap().to_owned())
+            .collect();
+        ids.sort();
+        ids
+    };
+    let both = {
+        let mut ids = vec![box_id.to_string(), loose.to_string()];
+        ids.sort();
+        ids
+    };
+
+    let res = app
+        .post(
+            &format!("/inventories/{inv}/items/{box_id}/restore"),
+            &viewer.token,
+            json!({}),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN, "restore: {}", res.text());
+    assert_eq!(res.code(), "forbidden", "a viewer may not restore");
+    let res = app
+        .delete(&format!("/inventories/{inv}/trash/{loose}"), &viewer.token)
+        .await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN, "purge: {}", res.text());
+    assert_eq!(res.code(), "forbidden", "a viewer may not purge");
+    let trash = app
+        .get(&format!("/inventories/{inv}/trash"), &viewer.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(
+        trashed(trash),
+        both,
+        "both refusals left the trash as it was"
+    );
+
+    let editor = direct_member(&pool, inv, "e@example.com", "editor").await;
+    app.post(
+        &format!("/inventories/{inv}/items/{box_id}/restore"),
+        &editor.token,
+        json!({}),
+    )
+    .await
+    .expect(StatusCode::OK);
+    app.delete(&format!("/inventories/{inv}/trash/{loose}"), &editor.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    let trash = app
+        .get(&format!("/inventories/{inv}/trash"), &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(trashed(trash), Vec::<String>::new());
+}
+
 #[sqlx::test]
 async fn purge_older_than_removes_only_old_trash(pool: PgPool) {
     let app = App::new(pool.clone());

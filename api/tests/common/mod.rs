@@ -120,6 +120,28 @@ impl Resp {
         assert_eq!(self.status, status, "body: {}", self.text());
         self
     }
+    /// Asserts the answer spec section 10 gives a value past a limit: 422 `validation_failed`
+    /// whose `details` name `field` and no other. The body in the message is cut short, because
+    /// the value that was wrongly accepted can be ten thousand characters long.
+    #[track_caller]
+    pub fn expect_invalid(&self, field: &str) {
+        let shown: String = self.text().chars().take(300).collect();
+        assert_eq!(
+            self.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{field}: {shown}"
+        );
+        assert_eq!(self.code(), "validation_failed", "{field}: {shown}");
+        let named: Vec<String> = self.json()["error"]["details"]
+            .as_array()
+            .map(|d| {
+                d.iter()
+                    .filter_map(|e| e["field"].as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert_eq!(named, [field], "{field}: {shown}");
+    }
 }
 
 /// Asserts the documented 422: `validation_failed` whose `details` names `field`.

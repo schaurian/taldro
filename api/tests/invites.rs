@@ -72,6 +72,42 @@ async fn owner_creates_lists_and_revokes_invites(pool: PgPool) {
     );
 }
 
+/// Revoking an invite is owner work (spec section 6), like listing and creating them: an editor
+/// and a viewer are both refused, and the invite survives both refusals for its owner to revoke.
+#[sqlx::test]
+async fn only_an_owner_revokes_an_invite(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let created = app
+        .post(
+            &format!("/inventories/{inv}/invites"),
+            &s.token,
+            json!({ "role": "viewer" }),
+        )
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    let id = created["id"].as_str().unwrap();
+    let code = created["code"].as_str().unwrap();
+
+    for role in ["editor", "viewer"] {
+        let member = direct_member(&pool, inv, &format!("{role}@example.com"), role).await;
+        let res = app
+            .delete(&format!("/inventories/{inv}/invites/{id}"), &member.token)
+            .await;
+        assert_eq!(res.status, StatusCode::FORBIDDEN, "{role}: {}", res.text());
+        assert_eq!(res.code(), "forbidden", "{role}");
+    }
+    app.req("GET", &format!("/api/v1/invites/{code}"), None, None)
+        .await
+        .expect(StatusCode::OK);
+
+    app.delete(&format!("/inventories/{inv}/invites/{id}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+}
+
 #[sqlx::test]
 async fn invite_validation(pool: PgPool) {
     let app = App::new(pool);

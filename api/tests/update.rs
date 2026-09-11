@@ -118,6 +118,44 @@ async fn moves_reparent_and_null_moves_to_root(pool: PgPool) {
     assert_eq!(res.json()["error"]["details"][0]["field"], "parent_id");
 }
 
+/// Spec section 9: a field that is absent is left alone, and `parent_id` is the one field where
+/// absent and `null` differ -- `null` moves the item to the root. So a PATCH that does not mention
+/// `parent_id` must leave a nested item where it is, whatever else it changes.
+#[sqlx::test]
+async fn a_patch_without_parent_id_leaves_the_item_where_it_is(pool: PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let shelf = create_item(&app, &s, inv, json!({ "name": "Shelf" })).await;
+    let bin = create_item(&app, &s, inv, json!({ "name": "Bin", "parent_id": shelf })).await;
+    let path = format!("/inventories/{inv}/items/{bin}");
+
+    for body in [
+        json!({ "name": "Blue bin" }),
+        json!({ "quantity": 4, "tags": ["bin"], "properties": { "colour": "blue" } }),
+        json!({}),
+    ] {
+        let item = app
+            .patch(&path, &s.token, body.clone())
+            .await
+            .expect(StatusCode::OK)
+            .json();
+        assert_eq!(
+            item["parent_id"],
+            shelf.to_string(),
+            "{body} moved the item"
+        );
+    }
+    let detail = app.get(&path, &s.token).await.expect(StatusCode::OK).json();
+    assert_eq!(detail["path"], json!([{ "id": shelf, "name": "Shelf" }]));
+    let shelf_dto = app
+        .get(&format!("/inventories/{inv}/items/{shelf}"), &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(shelf_dto["child_count"], 1);
+}
+
 #[sqlx::test]
 async fn cycles_are_refused(pool: PgPool) {
     let app = App::new(pool);

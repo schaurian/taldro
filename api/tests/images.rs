@@ -305,3 +305,51 @@ async fn bad_images_are_rejected_with_the_right_codes(pool: PgPool) {
         .len();
     assert_eq!(n, 0, "a rejected image must not leave an item behind");
 }
+
+/// The image route is scoped to the inventory in its path, like every other item route. A member
+/// of one inventory who puts its own inventory id in front of another inventory's item gets the
+/// 404 an item without an image gets, never the bytes, for the thumbnail as for the original.
+#[sqlx::test]
+async fn an_image_is_not_served_through_another_inventory(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let home = s.inventory_id;
+    let item = app
+        .post(
+            &format!("/inventories/{home}/items"),
+            &s.token,
+            json!({ "name": "Pic", "image": { "base64": png_base64(), "mime": "image/png" } }),
+        )
+        .await
+        .expect(StatusCode::CREATED)
+        .id();
+    let elsewhere = create_inventory(&app, &s, "Elsewhere").await;
+    let outsider = direct_member(&pool, elsewhere, "outsider@example.com", "viewer").await;
+
+    for query in ["", "?size=thumb"] {
+        let res = app
+            .get(
+                &format!("/inventories/{elsewhere}/items/{item}/image{query}"),
+                &outsider.token,
+            )
+            .await;
+        assert_eq!(
+            res.status,
+            StatusCode::NOT_FOUND,
+            "image{query}: {} bytes of {:?} came back",
+            res.body.len(),
+            res.headers.get("content-type")
+        );
+        assert_eq!(res.code(), "not_found", "image{query}");
+        assert_eq!(
+            res.json()["error"]["details"]["resource"],
+            "image",
+            "image{query}"
+        );
+    }
+
+    // The image is there to be had through the inventory that holds it.
+    app.get(&format!("/inventories/{home}/items/{item}/image"), &s.token)
+        .await
+        .expect(StatusCode::OK);
+}

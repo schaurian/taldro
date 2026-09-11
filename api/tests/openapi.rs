@@ -61,27 +61,83 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
     assert!(doc["components"]["schemas"]["ErrorBody"].is_object());
 }
 
-/// Spec section 11's code table: the set a generated client branches on, so every one of them
-/// has to be readable from the document alone.
-const ERROR_CODES: [&str; 17] = [
-    "bad_request",
-    "unauthorized",
-    "invalid_credentials",
-    "forbidden",
-    "not_found",
-    "email_taken",
-    "tag_taken",
-    "cycle",
-    "last_owner",
-    "not_trashed",
-    "invite_expired",
-    "payload_too_large",
-    "unsupported_media_type",
-    "validation_failed",
-    "timeout",
-    "unavailable",
-    "internal",
+/// Spec section 11's code table, each code with the status it is sent with: the set a generated
+/// client branches on, so every one of them has to be readable from the document alone.
+const ERROR_CODES: [(&str, &str); 17] = [
+    ("bad_request", "400"),
+    ("unauthorized", "401"),
+    ("invalid_credentials", "401"),
+    ("forbidden", "403"),
+    ("not_found", "404"),
+    ("timeout", "408"),
+    ("email_taken", "409"),
+    ("tag_taken", "409"),
+    ("cycle", "409"),
+    ("last_owner", "409"),
+    ("not_trashed", "409"),
+    ("invite_expired", "410"),
+    ("payload_too_large", "413"),
+    ("unsupported_media_type", "415"),
+    ("validation_failed", "422"),
+    ("internal", "500"),
+    ("unavailable", "503"),
 ];
+
+/// Possible on any operation, so the document names them once, on `ErrorDetail.code`, rather
+/// than on every response of every operation.
+const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
+
+/// Which operation can answer which code: method, path under `/api/v1`, then the codes. Taken
+/// from the spec -- the roles of section 7, the failures of sections 5 and 9, the table of
+/// section 11 -- rather than from the handlers or the document, which are what it checks.
+///
+/// One omission, deliberately visible: `GET /invites/{code}`, `POST /invites/{code}/accept` and
+/// `GET /lookup/{tag}` also answer 400 `bad_request` when the path segment percent-decodes to
+/// something that is not UTF-8 (`/lookup/%FF`), and the document does not list a 400 on any of
+/// the three yet. Add `bad_request` to their rows once it does.
+const RETURNS: [&str; 34] = [
+    "POST   /auth/register                        bad_request not_found email_taken invite_expired payload_too_large validation_failed",
+    "POST   /auth/login                           bad_request invalid_credentials payload_too_large validation_failed",
+    "POST   /auth/logout                          unauthorized",
+    "GET    /me                                   unauthorized",
+    "PATCH  /me                                   bad_request unauthorized payload_too_large validation_failed",
+    "POST   /me/password                          bad_request unauthorized invalid_credentials payload_too_large validation_failed",
+    "DELETE /me                                   bad_request unauthorized invalid_credentials last_owner payload_too_large",
+    "GET    /me/tokens                            unauthorized",
+    "DELETE /me/tokens/{id}                       bad_request unauthorized not_found",
+    "GET    /lookup/{tag}                         unauthorized validation_failed",
+    "GET    /inventories                          unauthorized",
+    "POST   /inventories                          bad_request unauthorized payload_too_large validation_failed",
+    "GET    /inventories/{inv}                    bad_request unauthorized not_found",
+    "PATCH  /inventories/{inv}                    bad_request unauthorized forbidden not_found payload_too_large validation_failed",
+    "DELETE /inventories/{inv}                    bad_request unauthorized forbidden not_found",
+    "GET    /inventories/{inv}/members            bad_request unauthorized not_found",
+    "PATCH  /inventories/{inv}/members/{user}     bad_request unauthorized forbidden not_found last_owner payload_too_large",
+    "DELETE /inventories/{inv}/members/{user}     bad_request unauthorized forbidden not_found last_owner",
+    "GET    /inventories/{inv}/invites            bad_request unauthorized forbidden not_found",
+    "POST   /inventories/{inv}/invites            bad_request unauthorized forbidden not_found payload_too_large validation_failed",
+    "DELETE /inventories/{inv}/invites/{id}       bad_request unauthorized forbidden not_found",
+    "GET    /invites/{code}                       not_found invite_expired validation_failed",
+    "POST   /invites/{code}/accept                unauthorized not_found invite_expired validation_failed",
+    "GET    /inventories/{inv}/items              bad_request unauthorized not_found validation_failed",
+    "POST   /inventories/{inv}/items              bad_request unauthorized forbidden not_found tag_taken payload_too_large unsupported_media_type validation_failed",
+    "GET    /inventories/{inv}/items/{id}         bad_request unauthorized not_found",
+    "PATCH  /inventories/{inv}/items/{id}         bad_request unauthorized forbidden not_found tag_taken cycle payload_too_large unsupported_media_type validation_failed",
+    "DELETE /inventories/{inv}/items/{id}         bad_request unauthorized forbidden not_found",
+    "POST   /inventories/{inv}/items/{id}/restore bad_request unauthorized forbidden not_found not_trashed",
+    "GET    /inventories/{inv}/items/{id}/image   bad_request unauthorized not_found",
+    "GET    /inventories/{inv}/trash              bad_request unauthorized not_found",
+    "DELETE /inventories/{inv}/trash              bad_request unauthorized forbidden not_found",
+    "DELETE /inventories/{inv}/trash/{id}         bad_request unauthorized forbidden not_found not_trashed",
+    "GET    /inventories/{inv}/lookup/{tag}       bad_request unauthorized not_found validation_failed",
+];
+
+/// True when `text` carries `code` as a word of its own, not merely inside a longer one. The codes
+/// are snake_case identifiers, so anything other than a letter, a digit or `_` separates them.
+fn names(text: &str, code: &str) -> bool {
+    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .any(|word| word == code)
+}
 
 #[sqlx::test]
 async fn every_response_is_described_and_every_error_code_is_named(pool: PgPool) {
@@ -113,12 +169,75 @@ async fn every_response_is_described_and_every_error_code_is_named(pool: PgPool)
             }
         }
     }
-    let text = serde_json::to_string(&doc).unwrap();
-    for code in ERROR_CODES {
-        assert!(
-            text.contains(code),
-            "error code {code} is nowhere in the document"
-        );
+
+    // Every code is named on the response of every operation that can answer it, under the status
+    // it is sent with. A search of the whole document would not do: `ErrorDetail.code` lists all
+    // seventeen, so that one description would satisfy every code whatever the operations said.
+    let rows: Vec<(String, String, Vec<&str>)> = RETURNS
+        .iter()
+        .map(|row| {
+            let mut words = row.split_whitespace();
+            let method = words.next().unwrap().to_lowercase();
+            let path = format!("/api/v1{}", words.next().unwrap());
+            (method, path, words.collect())
+        })
+        .collect();
+    let mut tabled: Vec<(String, String)> = rows
+        .iter()
+        .map(|(method, path, _)| (method.clone(), path.clone()))
+        .collect();
+    let mut documented: Vec<(String, String)> = doc["paths"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .flat_map(|(path, item)| {
+            let methods = item.as_object().unwrap().keys();
+            methods.map(move |method| (method.clone(), path.clone()))
+        })
+        .collect();
+    tabled.sort();
+    documented.sort();
+    assert_eq!(
+        tabled, documented,
+        "RETURNS has to list exactly the document's operations"
+    );
+    let status_of = |code: &str| {
+        ERROR_CODES
+            .iter()
+            .find(|(c, _)| *c == code)
+            .map(|(_, status)| *status)
+            .unwrap_or_else(|| panic!("{code} is not a code of spec section 11"))
+    };
+    for (method, path, codes) in &rows {
+        let responses = &doc["paths"][path][method]["responses"];
+        for code in codes {
+            let status = status_of(code);
+            let description = responses[status]["description"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{method} {path} can answer {code} but has no {status}"));
+            assert!(
+                names(description, code),
+                "{method} {path} can answer {code}, but its {status} does not name it: {description:?}"
+            );
+        }
+    }
+    // Every code of section 11 is checked somewhere: on the operations that answer it, or, for the
+    // three possible anywhere, on `ErrorDetail.code`, the one place the document names them.
+    let anywhere = doc["components"]["schemas"]["ErrorDetail"]["properties"]["code"]["description"]
+        .as_str()
+        .unwrap_or_default();
+    for (code, _) in ERROR_CODES {
+        if ON_ANY_OPERATION.contains(&code) {
+            assert!(
+                names(anywhere, code),
+                "{code} is possible on any operation, but ErrorDetail.code does not say so: {anywhere:?}"
+            );
+        } else {
+            assert!(
+                rows.iter().any(|(_, _, codes)| codes.contains(&code)),
+                "no operation in RETURNS answers {code}"
+            );
+        }
     }
 }
 

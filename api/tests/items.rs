@@ -155,6 +155,96 @@ async fn explicit_nulls_are_rejected(pool: PgPool) {
     assert!(item["parent_id"].is_null());
 }
 
+/// Spec section 10's item limits at both edges: the maximum is accepted and stored whole, and one
+/// more is a 422 naming the field, on create and update alike. The numbers are the spec's,
+/// written out here rather than read from `items::queries`, which is what this checks.
+#[sqlx::test]
+async fn item_limits_accept_the_maximum_and_refuse_one_more(pool: PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let target = create_item(&app, &s, inv, json!({ "name": "Target" })).await;
+    let properties = |n: usize| -> Value {
+        (0..n)
+            .map(|i| (format!("k{i}"), json!("v")))
+            .collect::<serde_json::Map<_, _>>()
+            .into()
+    };
+    let (key_at_max, key_over) = ("k".repeat(64), "k".repeat(65));
+
+    // (field sent, value at the maximum, value one past it, field the 422 names)
+    for (sent, at_max, over, named) in [
+        (
+            "name",
+            json!("n".repeat(200)),
+            json!("n".repeat(201)),
+            "name".to_owned(),
+        ),
+        (
+            "description",
+            json!("d".repeat(10_000)),
+            json!("d".repeat(10_001)),
+            "description".to_owned(),
+        ),
+        (
+            "quantity",
+            json!(1_000_000),
+            json!(1_000_001),
+            "quantity".to_owned(),
+        ),
+        (
+            "properties",
+            properties(100),
+            properties(101),
+            "properties".to_owned(),
+        ),
+        (
+            "properties",
+            json!({ key_at_max: "v" }),
+            json!({ &key_over: "v" }),
+            format!("properties.{key_over}"),
+        ),
+        (
+            "properties",
+            json!({ "k": "v".repeat(4096) }),
+            json!({ "k": "v".repeat(4097) }),
+            "properties.k".to_owned(),
+        ),
+    ] {
+        let mut body = json!({ "name": "Bounded" });
+        body[sent] = at_max.clone();
+        let created = app
+            .post(&format!("/inventories/{inv}/items"), &s.token, body)
+            .await
+            .expect(StatusCode::CREATED)
+            .json();
+        assert_eq!(created[sent], at_max, "{named}: created");
+        let updated = app
+            .patch(
+                &format!("/inventories/{inv}/items/{target}"),
+                &s.token,
+                json!({ sent: at_max }),
+            )
+            .await
+            .expect(StatusCode::OK)
+            .json();
+        assert_eq!(updated[sent], at_max, "{named}: updated");
+
+        let mut body = json!({ "name": "Bounded" });
+        body[sent] = over.clone();
+        app.post(&format!("/inventories/{inv}/items"), &s.token, body)
+            .await
+            .expect_invalid(&named);
+        app.patch(
+            &format!("/inventories/{inv}/items/{target}"),
+            &s.token,
+            json!({ sent: over }),
+        )
+        .await
+        .expect_invalid(&named);
+    }
+}
+
 #[sqlx::test]
 async fn nesting_builds_path_and_child_count(pool: PgPool) {
     let app = App::new(pool);
@@ -221,6 +311,61 @@ async fn tags_are_unique_per_inventory(pool: PgPool) {
     );
     let other = create_inventory(&app, &s, "Other").await;
     create_item(&app, &s, other, json!({ "name": "B", "tags": ["nfc1"] })).await;
+}
+
+/// Spec section 9: uniqueness is per inventory across live *and* trashed items. A trashed item
+/// keeps its tags, so that restoring it can never conflict, which leaves them taken: assigning one
+/// elsewhere is the same 409 naming the trashed holder, on create and on update alike -- not the
+/// unique index's violation surfacing as a 500.
+#[sqlx::test]
+async fn a_tag_held_by_a_trashed_item_is_still_taken(pool: PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let holder = create_item(&app, &s, inv, json!({ "name": "Holder", "tags": ["nfc1"] })).await;
+    let other = create_item(&app, &s, inv, json!({ "name": "Other" })).await;
+    app.delete(&format!("/inventories/{inv}/items/{holder}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+
+    let created = app
+        .post(
+            &format!("/inventories/{inv}/items"),
+            &s.token,
+            json!({ "name": "Taker", "tags": ["nfc1"] }),
+        )
+        .await;
+    let updated = app
+        .patch(
+            &format!("/inventories/{inv}/items/{other}"),
+            &s.token,
+            json!({ "tags": ["nfc1"] }),
+        )
+        .await;
+    for (route, res) in [("create", created), ("update", updated)] {
+        assert_eq!(res.status, StatusCode::CONFLICT, "{route}: {}", res.text());
+        assert_eq!(res.code(), "tag_taken", "{route}");
+        assert_eq!(
+            res.json()["error"]["details"],
+            json!({ "tag": "nfc1", "item_id": holder }),
+            "{route}"
+        );
+    }
+
+    let restored = app
+        .post(
+            &format!("/inventories/{inv}/items/{holder}/restore"),
+            &s.token,
+            json!({}),
+        )
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(
+        restored["tags"],
+        json!(["nfc1"]),
+        "the holder comes back with its tag"
+    );
 }
 
 /// The tag list is capped, so one request can neither pin a worker in validation nor write an

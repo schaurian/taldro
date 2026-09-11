@@ -123,6 +123,92 @@ async fn registration_validates_every_field_at_once(pool: PgPool) {
     assert_eq!(fields, ["email", "display_name", "password"]);
 }
 
+/// Spec section 10's account limits at both edges: the maximum is accepted, and one character
+/// more is a 422 naming the field, on every route that takes it. The numbers are the spec's,
+/// written out here rather than read from the handlers, which are what this checks.
+#[sqlx::test]
+async fn account_limits_accept_the_maximum_and_refuse_one_more(pool: PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let code = invite(&app, &s, s.inventory_id, "viewer").await;
+    // "@example.com" is 12 of the 254 characters an email may have.
+    let email = |n: usize| format!("{}@example.com", "e".repeat(n - 12));
+
+    // Registration: (field, value at the maximum, value one past it).
+    for (i, (field, at_max, over)) in [
+        ("email", email(254), email(255)),
+        ("password", "p".repeat(128), "p".repeat(129)),
+        ("display_name", "d".repeat(100), "d".repeat(101)),
+        ("token_name", "t".repeat(100), "t".repeat(101)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut body = json!({
+            "email": format!("bound{i}@example.com"), "password": "correct horse",
+            "display_name": "Bound", "token_name": "phone", "invite_code": code
+        });
+        body[field] = json!(at_max);
+        let created = app
+            .post_anon("/auth/register", body.clone())
+            .await
+            .expect(StatusCode::CREATED)
+            .json();
+        if field == "email" || field == "display_name" {
+            assert_eq!(
+                created["user"][field],
+                at_max.as_str(),
+                "{field} stored whole"
+            );
+        }
+        body["email"] = json!(format!("over{i}@example.com"));
+        body[field] = json!(over);
+        app.post_anon("/auth/register", body)
+            .await
+            .expect_invalid(field);
+    }
+
+    // Login names its token too.
+    let login = |token_name: String| {
+        json!({
+            "email": "owner@example.com", "password": "correct horse", "token_name": token_name
+        })
+    };
+    app.post_anon("/auth/login", login("t".repeat(100)))
+        .await
+        .expect(StatusCode::OK);
+    app.post_anon("/auth/login", login("t".repeat(101)))
+        .await
+        .expect_invalid("token_name");
+
+    // Renaming the account.
+    let me = app
+        .patch("/me", &s.token, json!({ "display_name": "d".repeat(100) }))
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(me["display_name"], "d".repeat(100));
+    app.patch("/me", &s.token, json!({ "display_name": "d".repeat(101) }))
+        .await
+        .expect_invalid("display_name");
+
+    // Changing the password: last, because it replaces the one the logins above use.
+    app.post(
+        "/me/password",
+        &s.token,
+        json!({ "current_password": "correct horse", "new_password": "p".repeat(128) }),
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
+    app.post(
+        "/me/password",
+        &s.token,
+        json!({ "current_password": "p".repeat(128), "new_password": "p".repeat(129) }),
+    )
+    .await
+    .expect_invalid("new_password");
+}
+
 #[sqlx::test]
 async fn duplicate_email_conflicts(pool: PgPool) {
     let app = App::new(pool.clone());
@@ -333,6 +419,41 @@ async fn tokens_can_be_listed_and_revoked(pool: PgPool) {
     assert_eq!(res.status, StatusCode::NOT_FOUND);
     let res = app.delete("/me/tokens/not-a-uuid", &s.token).await;
     assert_eq!(res.status, StatusCode::BAD_REQUEST);
+}
+
+/// `DELETE /me/tokens/{id}` revokes the caller's own tokens and nobody else's. A token id is not a
+/// capability: another account's id gets the 404 an id that never existed gets, and the token it
+/// names keeps working.
+#[sqlx::test]
+async fn another_accounts_token_cannot_be_revoked(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let other = direct_member(&pool, s.inventory_id, "other@example.com", "viewer").await;
+    let theirs = app
+        .get("/me/tokens", &other.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let their_id = theirs[0]["id"].as_str().unwrap().to_owned();
+
+    let res = app
+        .delete(&format!("/me/tokens/{their_id}"), &s.token)
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "body: {}", res.text());
+    assert_eq!(res.code(), "not_found");
+    assert_eq!(res.json()["error"]["details"]["resource"], "token");
+
+    app.get("/me", &other.token).await.expect(StatusCode::OK);
+    let theirs = app
+        .get("/me/tokens", &other.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(
+        theirs[0]["id"],
+        their_id.as_str(),
+        "the token is still listed"
+    );
 }
 
 /// Two tokens minted in the same instant share a `created_at`, and `order by created_at` alone
