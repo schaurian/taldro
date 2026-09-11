@@ -1,0 +1,123 @@
+name: Release
+
+# release-please keeps one release PR up to date for every commit that lands on main; merging that
+# PR is what tags the release. A release created with GITHUB_TOKEN does not trigger another
+# workflow, so the publishing steps cannot live behind a `release:` trigger -- they run in this
+# same workflow, gated on release-please's own outputs.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+# Never cancel: a cancelled run either leaves the release PR half-updated or drops the publish of a
+# tag that already exists.
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+# The runner is a self-hosted Linux scale set, so nothing here tells zizmor which shell the `run:`
+# steps get; being explicit silences a warning on every one of them and buys pipefail.
+defaults:
+  run:
+    shell: bash
+
+env:
+  IMAGE: ghcr.io/schaurian/taldro-api
+  CHARTS: oci://ghcr.io/schaurian/charts
+
+jobs:
+  release-please:
+    runs-on: arc-runner-taldro
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+      version: ${{ steps.rp.outputs.version }}
+    steps:
+      # Works through the API, so it needs no checkout: it reads the config and the manifest from
+      # the commit that triggered this run.
+      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
+        id: rp
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # Runs only on the push that merged a release PR, which is the push release-please answers with
+  # release_created; every other commit on main only refreshes the release PR.
+  publish:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: arc-runner-taldro
+    # ~6 minutes with a warm buildx cache; the headroom is for a cold one.
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          # The tag, not the branch: main can have moved on between the merge and this job.
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # TALDRO_VERSION is what `taldro::version()` and the OpenAPI document report; the image is
+      # tagged with the same string, so a running container names the image it came from.
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: deploy/Dockerfile
+          push: true
+          platforms: linux/amd64
+          tags: ${{ env.IMAGE }}:${{ needs.release-please.outputs.tag_name }}
+          build-args: TALDRO_VERSION=${{ needs.release-please.outputs.tag_name }}
+          cache-from: type=gha,scope=taldro-api
+          cache-to: type=gha,scope=taldro-api,mode=max
+          provenance: false
+      # Pulls back the image that was just pushed and asks it what it is. Everything before this
+      # runs against source: the unit test in api/src/openapi.rs compares two expressions that
+      # agree trivially unless TALDRO_VERSION is baked in, and the released image is the first
+      # artifact where it is. If the build arg stops reaching the binary -- a Dockerfile ARG
+      # dropped, `version()` hardcoded, clap's attribute reverted -- the release fails here
+      # instead of shipping an image that lies about its own version.
+      - name: Smoke-test the published image
+        run: |
+          docker run --rm "${IMAGE}:${TAG}" --version | grep -Fqx "taldro ${TAG}"
+          echo "published image reports ${TAG}"
+          # Once API Task 11 lands the `openapi` subcommand, assert the document too:
+          #   test "$(docker run --rm "${IMAGE}:${TAG}" openapi | jq -r .info.version)" = "${TAG}"
+        env:
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+      # The chart version is the bare X.Y.Z release-please wrote into Chart.yaml; appVersion is the
+      # `v`-prefixed tag, because the chart uses it as the image tag when values set none. Both are
+      # passed here rather than read from the committed Chart.yaml, whose appVersion is a
+      # placeholder (see the comment in that file).
+      - name: Package and push the release chart
+        run: |
+          echo "$GITHUB_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          helm package deploy/helm/taldro --version "$VERSION" --app-version "$TAG" -d dist
+          helm push "dist/taldro-${VERSION}.tgz" "$CHARTS"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          VERSION: ${{ needs.release-please.outputs.version }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+      # Best-effort, exactly as in build.yml: the runner namespace reaches ArgoCD only through the
+      # public endpoint, and ArgoCD's own Helm poll picks the new chart up within ~3 minutes anyway.
+      - name: Refresh ArgoCD prod (best-effort)
+        continue-on-error: true
+        run: |
+          curl -sSf -X GET "${ARGOCD_SERVER}/api/v1/applications/taldro-prod?refresh=normal" \
+            -H "Authorization: Bearer ${ARGOCD_AUTH_TOKEN}" -o /dev/null -w "ArgoCD refresh: HTTP %{http_code}\n"
+        env:
+          ARGOCD_SERVER: ${{ secrets.ARGOCD_SERVER }}
+          ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_AUTH_TOKEN }}

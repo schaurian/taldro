@@ -49,6 +49,23 @@ deny() { # env regex description
   esac
 }
 
+# The only place the render says which SOPS-managed Secret an environment reads its DATABASE_URL
+# from. The whole env entry is matched, so the assertion names the variable and the Secret key
+# instead of resting on indent width alone: `name: taldro-staging` at indent 18 is satisfied by
+# any secretKeyRef the template might grow, and says nothing about which key is read.
+want_secret_ref() { # env
+  local env=$1 name="taldro-$1" block
+  block=$(grep -E -A4 '^ {12}- name: DATABASE_URL$' "$tmp/$env.deployment.yaml") || true
+  if grep -qE '^ {14}valueFrom:$' <<<"$block" \
+    && grep -qE '^ {16}secretKeyRef:$' <<<"$block" \
+    && grep -qE "^ {18}name: $name\$" <<<"$block" \
+    && grep -qE '^ {18}key: DATABASE_URL$' <<<"$block"; then
+    return
+  fi
+  echo "chart-lint: deployment in the $env render does not read DATABASE_URL from key DATABASE_URL of the $name Secret" >&2
+  exit 1
+}
+
 for env in staging prod; do
   name="taldro-$env"
   case "$env" in
@@ -61,11 +78,11 @@ for env in staging prod; do
   want_in "$env" deployment "^  name: $name\$" "the API Deployment named $name"
   want_in "$env" postgresql-service "^  name: $name-postgresql\$" "the Postgres Service named $name-postgresql"
   want_in "$env" postgresql-deployment "^  name: $name-postgresql\$" "the Postgres Deployment named $name-postgresql"
-  want_in "$env" ingress "^ {4}- host: \"$host\"\$" "the $host rule"
+  # `$host` is a hostname interpolated into an ERE, so its dots have to be escaped or they match
+  # any character: the unescaped pattern accepted `stagingXapiXtaldroXcom` as the staging rule.
+  want_in "$env" ingress "^ {4}- host: \"${host//./\\.}\"\$" "the $host rule"
   want_in "$env" ingress "^ {16}name: $name\$" 'an ingress backend pointing at the API Service'
-  # Indent 18 is the secretKeyRef's name; the configMapRef's sits at 16. This is the only place
-  # the render says which SOPS-managed Secret the environment reads its DATABASE_URL from.
-  want_in "$env" deployment "^ {18}name: $name\$" "DATABASE_URL taken from the $name Secret"
+  want_secret_ref "$env"
   want_in "$env" postgresql-pvc "^ {6}storage: $storage\$" "a $storage Postgres data volume"
   want_in "$env" networkpolicy '^ +- key: k8upjob$' 'the k8up peer in the Postgres NetworkPolicy'
   want_in "$env" deployment '^ {10}startupProbe:$' 'a startupProbe on the API container'

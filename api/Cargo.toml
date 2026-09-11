@@ -1,6 +1,8 @@
 [package]
 name = "taldro"
-version = "0.0.0" # x-release-please-version
+# Stays 0.0.0: release-please does not bump it, because a bump would invalidate Cargo.lock under
+# `--locked`. The released version reaches the binary through the TALDRO_VERSION build arg.
+version = "0.0.0"
 edition = "2024"
 rust-version = "1.88"
 publish = false

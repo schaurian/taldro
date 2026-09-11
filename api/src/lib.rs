@@ -101,3 +101,16 @@ async fn readyz(State(state): State<AppState>) -> Result<Json<Value>, AppError> 
 async fn fallback() -> AppError {
     AppError::NotFound("route")
 }
+
+/// The version the binary reports: `TALDRO_VERSION` set at build time by CI, else the crate version.
+pub fn version() -> &'static str {
+    option_env!("TALDRO_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
+#[cfg(test)]
+mod version_tests {
+    #[test]
+    fn version_is_never_empty() {
+        assert!(!super::version().is_empty());
+    }
+}

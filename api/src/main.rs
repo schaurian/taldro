@@ -5,7 +5,7 @@ use taldro::AppState;
 use taldro::config::{Config, LogFormat};
 
 #[derive(Parser)]
-#[command(name = "taldro", version, about = "taldro inventory API")]
+#[command(name = "taldro", version = taldro::version(), about = "taldro inventory API")]
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,

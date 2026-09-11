@@ -48,8 +48,11 @@ jobs:
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
         with:
           version: 2026.4.1
-          # uv first: mise resolves pipx tools through it
-          install_args: uv actionlint pipx:zizmor
+          # uv first: mise resolves pipx tools through it. shellcheck is load-bearing, not extra:
+          # actionlint shells out to it for every `run:` block when it finds it on PATH and
+          # silently reports nothing when it does not, so leaving it out makes this job lint
+          # strictly less than the local `mise run workflows:lint` does.
+          install_args: uv actionlint shellcheck pipx:zizmor
       # --skip-tools: `mise run` auto-installs the whole [tools] table by default
       # (task.run_auto_install), which would pull rust, node and cargo:sqlx-cli
       # onto this job just to lint two YAML files.
@@ -122,6 +125,17 @@ jobs:
         run: |
           cargo llvm-cov report --lcov --output-path lcov.info
           cargo llvm-cov report --summary-only
+      # The OpenAPI document's info.version and `taldro::version()` are the same expression, so the
+      # assertion that ties them together can only fail when the test binary is compiled with
+      # TALDRO_VERSION set -- which is how the release image is built and never how CI builds.
+      # Recompiling the lib with the variable set is what makes that test able to go red on a PR:
+      # drop the `openapi.info.version = ...` line and this step fails with left: "0.0.0".
+      # nextest, not `cargo test`: a filter that matches nothing is an error here (exit 4), so
+      # renaming or deleting the test fails this step instead of passing it with 0 tests run.
+      - name: OpenAPI version follows the binary
+        env:
+          TALDRO_VERSION: v9.9.9
+        run: cargo nextest run --lib -E 'test(=openapi::tests::document_version_follows_the_binary)'
       # The account-wide artifact quota can be exhausted by other repositories; the coverage
       # summary above is the gate, the lcov file is a convenience.
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
