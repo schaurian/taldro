@@ -65,6 +65,14 @@ run = ["scripts/check-openapi-fresh.sh", "npx --yes @redocly/cli@2 lint api/open
 description = "Schemathesis against a throwaway API from compose.test.yml"
 run = "scripts/fuzz.sh"
 
+[tasks."app:client"]
+description = "Regenerate the committed Kotlin client from api/openapi.json (spec 6.1)"
+run = "scripts/app-client.sh generate"
+
+[tasks."app:client:check"]
+description = "Fail when the committed Kotlin client has drifted from api/openapi.json"
+run = "scripts/app-client.sh check"
+
 [tasks."app:build"]
 description = "Assemble the debug APK"
 dir = "app"
@@ -73,7 +81,7 @@ run = "./gradlew --no-daemon :androidApp:assembleDebug"
 [tasks."app:test"]
 description = "App unit tests: commonTest and Robolectric run as Android local unit tests"
 dir = "app"
-run = "./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest"
+run = "./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:testReleaseUnitTest"
 
 [tasks."app:lint"]
 description = "ktlint, detekt, the release manifest guard and the iOS compile of commonMain"
@@ -105,4 +113,7 @@ run = ["actionlint", "zizmor --min-severity medium .github/workflows"]
 
 [tasks.check]
 description = "Everything CI runs, except the emulator"
-depends = ["api:lint", "api:openapi:check", "api:test", "api:fuzz", "chart:lint", "workflows:lint", "app:check"]
+depends = [
+  "api:lint", "api:openapi:check", "api:test", "api:fuzz", "chart:lint", "workflows:lint",
+  "app:client:check", "app:check",
+]

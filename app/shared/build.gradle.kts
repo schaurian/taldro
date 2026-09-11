@@ -9,6 +9,14 @@ plugins {
 }
 
 kotlin {
+    // The generated models type every timestamp as `kotlinx.datetime.Instant`, which kotlinx-datetime 0.7 turned
+    // into a typealias for the still-experimental `kotlin.time.Instant` (stable in Kotlin 2.3). Without this the
+    // generated client does not compile at all; the alternative, generating timestamps as `String`, would push the
+    // parsing into every caller. Task 2 spike finding, spec 11.6.
+    compilerOptions {
+        optIn.add("kotlin.time.ExperimentalTime")
+    }
+
     androidTarget {
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_17)
@@ -27,11 +35,18 @@ kotlin {
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.kotlinx.datetime)
+            // ktor-client-core, content-negotiation, serialization-kotlinx-json, logging: the generated client
+            // and TaldroClient both need them, and androidApp names HttpClientEngine.
+            api(libs.bundles.ktor.client)
+        }
+        androidMain.dependencies {
+            implementation(libs.ktor.client.okhttp)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.turbine)
+            implementation(libs.ktor.client.mock)
         }
         androidUnitTest.dependencies {
             implementation(libs.junit)

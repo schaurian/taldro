@@ -1,0 +1,26 @@
+package com.taldro.app.net
+
+import com.taldro.app.api.generated.models.UpdateItem
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
+
+/** The fields of the item write model whose JSON null is a write, not an omission (API section 9). */
+enum class NullableField(
+    val json: String,
+) {
+    PARENT_ID("parent_id"),
+    IMAGE("image"),
+}
+
+/**
+ * `write` encoded with unset fields omitted (the client's `Json` has `explicitNulls = false`), plus `nulls` written
+ * as JSON null. `null` for `name`, `description`, `quantity`, `tags` or `properties` is a 422 and is never sent.
+ */
+fun patchBody(
+    json: Json,
+    write: UpdateItem,
+    nulls: Set<NullableField> = emptySet(),
+): JsonObject = JsonObject(json.encodeToJsonElement(write).jsonObject + nulls.associate { it.json to JsonNull })

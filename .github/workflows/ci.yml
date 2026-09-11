@@ -236,10 +236,26 @@ jobs:
           key: konan-${{ runner.os }}-${{ hashFiles('app/gradle/libs.versions.toml') }}
       - name: ktlint and detekt
         run: ./gradlew --no-daemon ktlintCheck detekt
+      # working-directory overrides the job's `app`: the script resolves everything from the repository root.
+      - name: Generated client is fresh
+        working-directory: ${{ github.workspace }}
+        run: scripts/app-client.sh check
       - name: Unit tests
         run: ./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:testReleaseUnitTest
+      # Two different gates, and the second is the one with teeth. Metadata compilation proves
+      # commonMain uses only the common stdlib. Compiling the Apple targets proves the iosMain
+      # actuals exist and type-check, which nothing else here does.
+      #
+      # The plan said this step needs macOS. It does not: Kotlin/Native ships Linux-hosted
+      # prebuilt platform libraries for ios_arm64, ios_simulator_arm64 and ios_x64, so producing
+      # a klib for an Apple target works on this runner. macOS is needed to *link* a framework or
+      # binary and to run a simulator, neither of which happens here. Verified by adding
+      # `java.io.File` to an iosMain file on Linux and watching this fail with "Unresolved
+      # reference 'java'".
       - name: commonMain compiles for iOS (spec 7.5)
         run: ./gradlew --no-daemon :shared:compileCommonMainKotlinMetadata
+      - name: iosMain compiles for the Apple targets
+        run: ./gradlew --no-daemon :shared:compileKotlinIosArm64 :shared:compileKotlinIosSimulatorArm64
       - name: Debug APK and release manifest guard
         run: ./gradlew --no-daemon :androidApp:assembleDebug :androidApp:verifyReleaseManifest
       # Same quota caveat as api-coverage: the build is the gate, the APK a convenience.

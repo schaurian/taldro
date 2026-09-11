@@ -25,3 +25,6 @@ pre-push:
     - name: openapi-fresh
       glob: "api/**"
       run: scripts/check-openapi-fresh.sh
+    - name: app-client-fresh
+      glob: "{api/openapi.json,app/shared/**}"
+      run: scripts/app-client.sh check

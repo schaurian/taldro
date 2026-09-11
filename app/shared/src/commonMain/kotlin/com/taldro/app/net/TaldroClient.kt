@@ -1,0 +1,228 @@
+package com.taldro.app.net
+
+import com.taldro.app.api.generated.apis.AccountApi
+import com.taldro.app.api.generated.apis.AuthApi
+import com.taldro.app.api.generated.apis.InventoriesApi
+import com.taldro.app.api.generated.apis.InvitesApi
+import com.taldro.app.api.generated.apis.ItemsApi
+import com.taldro.app.api.generated.apis.LookupApi
+import com.taldro.app.api.generated.apis.MembersApi
+import com.taldro.app.api.generated.apis.TrashApi
+import com.taldro.app.api.generated.infrastructure.HttpResponse
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.plugins.HttpRequestRetry
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.plugins.logging.LogLevel
+import io.ktor.client.plugins.logging.Logging
+import io.ktor.client.request.accept
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.url
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.isSuccess
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.Json
+
+/**
+ * The one HTTP client (spec 6.1) — one engine, one configuration, one connection pool. It carries two Ktor clients
+ * over that single engine because a `defaultRequest` header cannot be removed per request: `http` attaches the
+ * bearer token, `anonymousHttp` never does, and `auth = false` picks the second. `baseUrl` holds an origin; this
+ * class appends `/api/v1/`, so every path the specs write ("inventories/{inv}/items") is used relative and
+ * unchanged. `http` is shared with Coil from task 6.
+ */
+class TaldroClient(
+    private val baseUrl: StateFlow<String>,
+    private val token: () -> String?,
+    engine: HttpClientEngine,
+    debug: Boolean,
+) {
+    /** The one Json instance; `patchBody` and every decode below use it. */
+    val json: Json =
+        Json {
+            ignoreUnknownKeys = true
+            explicitNulls = false
+        }
+
+    /** The authenticated client, shared with Coil from task 6. Every request carries the bearer token, if any. */
+    val http: HttpClient = client(engine, debug, token)
+
+    /**
+     * The same configuration over the same engine with the token hard-wired to `null`, so an `auth = false` call
+     * carries no `Authorization` header at all. A defaulted header cannot be unset per request — `defaultRequest`
+     * runs for every request on its client — and sending a stale token to `POST /auth/login` would answer 401
+     * `unauthorized`, fire `onUnauthorized()` and sign the user out in the middle of signing in.
+     */
+    private val anonymousHttp: HttpClient = client(engine, debug) { null }
+
+    // The origin, not apiRoot(): every generated operation's path literal already starts with /api/v1 (step 3).
+    val apis: GeneratedApis = GeneratedApis(http) { origin() }
+
+    private val anonymousApis: GeneratedApis = GeneratedApis(anonymousHttp) { origin() }
+
+    private fun client(
+        engine: HttpClientEngine,
+        debug: Boolean,
+        token: () -> String?,
+    ): HttpClient =
+        HttpClient(engine) {
+            expectSuccess = false
+            install(ContentNegotiation) { json(this@TaldroClient.json) }
+            install(HttpTimeout) {
+                requestTimeoutMillis = REQUEST_TIMEOUT_MS
+                connectTimeoutMillis = CONNECT_TIMEOUT_MS
+            }
+            // GET only, one retry, no back-off: every write goes through the serial pipeline and must not double.
+            install(HttpRequestRetry) {
+                maxRetries = 1
+                // The plugin's own defaults retry 5xx as well. A server error is an answer — it carries the
+                // envelope and the request id the user is shown — so only a transport failure is retried.
+                retryIf { _, _ -> false }
+                retryOnExceptionIf { request, _ -> request.method == HttpMethod.Get }
+                delayMillis { 0 }
+            }
+            defaultRequest {
+                url(apiRoot() + "/")
+                accept(ContentType.Application.Json)
+                token()?.let { bearerAuth(it) }
+            }
+            if (debug) {
+                install(Logging) {
+                    level = LogLevel.INFO
+                    sanitizeHeader { header -> header.equals(HttpHeaders.Authorization, ignoreCase = true) }
+                }
+            }
+        }
+
+    /** Assigned by `AppGraph` once `Session` exists; breaks the Session ↔ client cycle (spec 11.4). */
+    var onUnauthorized: () -> Unit = {}
+
+    /**
+     * One generated operation, mapped to `ApiResult`. `auth = false` runs it on the anonymous client, so no
+     * `Authorization` header goes out at all: login, register and the invite preview.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    suspend fun <T : Any> call(
+        auth: Boolean = true,
+        block: suspend GeneratedApis.() -> HttpResponse<T>,
+    ): ApiResult<T> {
+        if (auth && token() == null) return signedOut()
+        return try {
+            val response = (if (auth) apis else anonymousApis).block()
+            val requestId = response.response.headers[REQUEST_ID]
+            if (response.success) {
+                ApiResult.Ok(response.body(), requestId)
+            } else {
+                failed(response.response.status.value, response.response.bodyAsText(), requestId)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            ApiResult.Err(ErrorParser.fromThrowable(failure))
+        }
+    }
+
+    /**
+     * One hand-built request, for the `JsonObject` patch bodies of spec 6.1, for the two lookup endpoints (see
+     * `GeneratedApis.lookup`) and for whatever else the generator cannot say. `auth = false` as in `call {}`.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    suspend fun <T> raw(
+        block: suspend HttpClient.() -> io.ktor.client.statement.HttpResponse,
+        decode: KSerializer<T>,
+        auth: Boolean = true,
+    ): ApiResult<T> {
+        if (auth && token() == null) return signedOut()
+        return try {
+            val response = (if (auth) http else anonymousHttp).block()
+            val requestId = response.headers[REQUEST_ID]
+            val body = response.bodyAsText()
+            if (response.status.isSuccess()) {
+                // A 204 has no body; `Unit.serializer()` reads the empty object.
+                ApiResult.Ok(json.decodeFromString(decode, body.ifBlank { "{}" }), requestId)
+            } else {
+                failed(response.status.value, body, requestId)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            ApiResult.Err(ErrorParser.fromThrowable(failure))
+        }
+    }
+
+    /** `https://host`, read on every request so a change at sign-in takes effect immediately. */
+    private fun origin(): String = baseUrl.value.trimEnd('/')
+
+    /**
+     * `https://host/api/v1`, the base of `raw {}`'s relative paths. The generated apis do **not** get this: their
+     * operation paths come from `api/openapi.json`, whose keys already carry the prefix, so they take `origin()`.
+     */
+    private fun apiRoot(): String = origin() + API_PREFIX
+
+    private fun failed(
+        status: Int,
+        body: String?,
+        requestId: String?,
+    ): ApiResult.Err {
+        val error = ErrorParser.parse(status, body, requestId)
+        if (error is TaldroError.Unauthorized) onUnauthorized()
+        return ApiResult.Err(error)
+    }
+
+    /** A call racing a sign-out never leaves the device and never re-enters the hook (spec 6.1). */
+    private fun signedOut(): ApiResult.Err = ApiResult.Err(TaldroError.Unauthorized(null, "Signed out", null))
+
+    companion object {
+        const val API_PREFIX = "/api/v1"
+        private const val REQUEST_ID = "x-request-id"
+        private const val REQUEST_TIMEOUT_MS = 30_000L
+        private const val CONNECT_TIMEOUT_MS = 10_000L
+    }
+}
+
+/**
+ * One property per OpenAPI tag, each built on access so a base-URL change reaches the next call. `baseUrl` is the
+ * **origin** (`https://host`): the generated operations' paths come straight from `api/openapi.json`, whose keys
+ * already carry `/api/v1`, so a prefixed base would request `…/api/v1/api/v1/…`. The class names are the
+ * generator's, recorded in this task; where they differ from these eight, the generator is right. The `/me` routes
+ * are tagged `account`, so the class is `AccountApi` with `me()` and the property is `account`, not `me: MeApi`.
+ */
+class GeneratedApis(
+    private val http: HttpClient,
+    private val baseUrl: () -> String,
+) {
+    val auth: AuthApi get() = AuthApi(baseUrl(), http)
+    val account: AccountApi get() = AccountApi(baseUrl(), http)
+    val inventories: InventoriesApi get() = InventoriesApi(baseUrl(), http)
+    val members: MembersApi get() = MembersApi(baseUrl(), http)
+    val invites: InvitesApi get() = InvitesApi(baseUrl(), http)
+    val items: ItemsApi get() = ItemsApi(baseUrl(), http)
+    val trash: TrashApi get() = TrashApi(baseUrl(), http)
+
+    /**
+     * **Do not use for a scanned payload.** `LookupApi` substitutes the tag into `"/api/v1/lookup/{tag}"` with a
+     * plain `replace`, and the generated `ApiClient.appendPath` then splits that whole path on `/` before it
+     * percent-encodes each piece. A tag holding `/` becomes two path segments, and one holding `?` or `#` loses
+     * everything after it to the query or the fragment — silently, with a 404 as the only symptom. Hex NFC tags
+     * are unaffected; QR payloads (spec 11.6 item 3) are exactly the case that breaks.
+     *
+     * Reach `GET /lookup/{tag}` and `GET /inventories/{inv}/lookup/{tag}` through `TaldroClient.raw {}` with
+     * `io.ktor.http.encodeURLPathPart()` on the tag instead — the scan resolver (task 6) and the QR flows
+     * (task 12) own that path. `TaldroClientTest` pins the broken behaviour, so a generator bump that fixes the
+     * encoding turns that test red: drop the workaround and this deprecation together.
+     */
+    @Deprecated(
+        message =
+            "The generated lookup operations corrupt any tag containing '/', '?' or '#'. " +
+                "Use TaldroClient.raw {} with encodeURLPathPart() on the tag.",
+        level = DeprecationLevel.WARNING,
+    )
+    val lookup: LookupApi get() = LookupApi(baseUrl(), http)
+}

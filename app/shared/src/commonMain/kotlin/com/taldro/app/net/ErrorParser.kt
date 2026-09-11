@@ -1,0 +1,108 @@
+package com.taldro.app.net
+
+import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.network.sockets.SocketTimeoutException
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/**
+ * The `{ "error": { code, message, details, request_id } }` envelope of API section 8 turned into a `TaldroError`
+ * (spec 6.7). An unparsable body is `Server(status)`; a timeout anywhere in the cause chain is `Timeout`; anything
+ * else thrown by the engine is `Network`. `call {}` and `raw {}` rethrow `CancellationException` before they get here.
+ */
+object ErrorParser {
+    /** The `details.resource` value `api/openapi.json` enumerates for an inventory; read in this task (spec 6.8). */
+    const val RESOURCE_INVENTORY: String = "inventory"
+
+    private const val GENERIC = "Something went wrong"
+    private const val TIMED_OUT = "The server took too long"
+    private const val MAX_CAUSE_DEPTH = 8
+
+    private val reader =
+        Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+        }
+
+    @Suppress("CyclomaticComplexMethod")
+    fun parse(
+        status: Int,
+        body: String?,
+        requestId: String?,
+    ): TaldroError {
+        val envelope =
+            body
+                ?.takeIf { it.isNotBlank() }
+                ?.let { runCatching { reader.parseToJsonElement(it) }.getOrNull() }
+                ?.let { it as? JsonObject }
+                ?.get("error") as? JsonObject
+        val code = envelope?.string("code") ?: return TaldroError.Server(status, GENERIC, requestId)
+        val message = envelope.string("message") ?: code
+        val id = envelope.string("request_id") ?: requestId
+        val details = envelope["details"]
+        return when (code) {
+            "unauthorized" -> TaldroError.Unauthorized(status, message, id)
+            "invalid_credentials" -> TaldroError.InvalidCredentials(status, message, id)
+            "forbidden" -> TaldroError.Forbidden(status, message, id)
+            "not_found" -> TaldroError.NotFound(details.string("resource"), status, message, id)
+            "timeout" -> TaldroError.Timeout(status, message, id)
+            "email_taken" -> TaldroError.EmailTaken(status, message, id)
+            "tag_taken" ->
+                TaldroError.TagTaken(
+                    tag = details.string("tag").orEmpty(),
+                    itemId = details.string("item_id").orEmpty(),
+                    status = status,
+                    message = message,
+                    requestId = id,
+                )
+            "cycle" -> TaldroError.Cycle(status, message, id)
+            "last_owner" -> TaldroError.LastOwner(details.strings("inventory_ids"), status, message, id)
+            "not_trashed" -> TaldroError.NotTrashed(status, message, id)
+            "invite_expired" -> TaldroError.InviteExpired(status, message, id)
+            "payload_too_large" -> TaldroError.PayloadTooLarge(status, message, id)
+            "unsupported_media_type" -> TaldroError.UnsupportedMedia(status, message, id)
+            "validation_failed" -> TaldroError.Validation(details.fieldErrors(), status, message, id)
+            "bad_request" -> TaldroError.BadRequest(status, message, id)
+            else -> TaldroError.Server(status, message, id)
+        }
+    }
+
+    fun fromThrowable(t: Throwable): TaldroError =
+        if (t.isTimeout()) TaldroError.Timeout(null, t.message ?: TIMED_OUT, null) else TaldroError.Network(t)
+
+    private fun Throwable.isTimeout(): Boolean {
+        var cause: Throwable? = this
+        var depth = 0
+        while (cause != null && depth < MAX_CAUSE_DEPTH) {
+            if (cause is HttpRequestTimeoutException ||
+                cause is SocketTimeoutException ||
+                cause is ConnectTimeoutException
+            ) {
+                return true
+            }
+            cause = cause.cause
+            depth += 1
+        }
+        return false
+    }
+
+    private fun JsonElement?.string(name: String): String? =
+        ((this as? JsonObject)?.get(name) as? JsonPrimitive)?.contentOrNull
+
+    private fun JsonElement?.strings(name: String): List<String> =
+        ((this as? JsonObject)?.get(name) as? JsonArray)
+            ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            .orEmpty()
+
+    private fun JsonElement?.fieldErrors(): List<FieldError> =
+        (this as? JsonArray)
+            ?.mapNotNull { entry ->
+                val field = entry.string("field") ?: return@mapNotNull null
+                FieldError(field, entry.string("message").orEmpty())
+            }.orEmpty()
+}

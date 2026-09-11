@@ -1860,8 +1860,14 @@ set exists before the port begins. The guard against a JVM-only API leaking
 into `commonMain` is `:shared:compileCommonMainKotlinMetadata`, which compiles
 `commonMain` against the common stdlib alone and runs on any host; that is the
 task every gate, the `app:lint` task and the CI `app` job run. Compiling the
-Apple targets themselves (`:shared:compileKotlinIosArm64`) needs macOS and an
-Apple SDK, so it happens on a Mac when the port starts, not in this CI.
+Apple targets themselves (`:shared:compileKotlinIosArm64`,
+`:shared:compileKotlinIosSimulatorArm64`) is also a CI gate, and is the only
+thing that type-checks the `iosMain` actuals. This section said until task 2
+that it needs macOS; it does not. Kotlin/Native ships Linux-hosted prebuilt
+platform libraries for `ios_arm64`, `ios_simulator_arm64` and `ios_x64`, so
+producing a klib for an Apple target works on any host. macOS is needed to
+*link* a framework or an app binary and to run a simulator, which is where the
+port begins, not where it is checked.
 
 ## 8. Module and package layout
 
