@@ -1,0 +1,97 @@
+name: APK
+
+# Builds the signed release APK for a tag and attaches it to that tag's GitHub release.
+#
+# Called by release.yml when release-please creates a release, and runnable by hand for any existing
+# tag -- which is how a release gets its APK when this job failed the first time round, without
+# cutting another release.
+#
+# The upload goes through the REST API with curl and python3 because the runner image ships both
+# and does not ship the GitHub CLI: the first real run of this job built and signed the APK and
+# then died on `gh: command not found`. GitHub-hosted runners have gh; our own runners do not.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    # Only the signing secrets, named: a called workflow gets nothing it is not handed, and
+    # `secrets: inherit` would hand it every secret in the repository.
+    secrets:
+      ANDROID_KEYSTORE_B64:
+        required: true
+      ANDROID_KEYSTORE_PASS:
+        required: true
+      ANDROID_KEY_ALIAS:
+        required: true
+      ANDROID_KEY_PASS:
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build and attach, e.g. v0.2.0
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  apk:
+    runs-on: arc-runner-taldro
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: app
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      # The tag reaches a shell below, so it is checked before anything else uses it: a dispatch
+      # input is whatever someone typed.
+      - name: Check the tag is a release tag
+        working-directory: .
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@40fd30fb8d7440372e1316f5d1809ec01dcd3699 # v4.0.1
+        with:
+          packages: "platforms;android-36 build-tools;36.0.0 platform-tools"
+          log-accepted-android-sdk-licenses: false
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+        with:
+          cache-read-only: true
+      - name: Build the signed release APK
+        run: ./gradlew --no-daemon :androidApp:assembleRelease
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          name="taldro-${TAG#v}.apk"
+          cp androidApp/build/outputs/apk/release/androidApp-release.apk "$name"
+          api=(-sSf -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
+          release=$(curl "${api[@]}" "https://api.github.com/repos/$REPO/releases/tags/$TAG")
+          id=$(printf '%s' "$release" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          # Replace rather than fail when this runs again for the same tag.
+          old=$(printf '%s' "$release" | python3 -c 'import json,sys; n=sys.argv[1]; print(next((str(a["id"]) for a in json.load(sys.stdin)["assets"] if a["name"]==n), ""))' "$name")
+          if [ -n "$old" ]; then
+            curl "${api[@]}" -X DELETE "https://api.github.com/repos/$REPO/releases/assets/$old" -o /dev/null
+          fi
+          curl "${api[@]}" -X POST -H "Content-Type: application/vnd.android.package-archive" \
+            --data-binary "@$name" "https://uploads.github.com/repos/$REPO/releases/$id/assets?name=$name" \
+            | python3 -c 'import json,sys; a=json.load(sys.stdin); print("attached", a["name"], a["size"], "bytes:", a["browser_download_url"])'
