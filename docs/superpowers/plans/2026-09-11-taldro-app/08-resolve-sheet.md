@@ -1,0 +1,2552 @@
+# Task 8: ResolveSheet and one-shot controllers
+
+**Files:**
+- Create: `app/shared/src/commonMain/kotlin/com/taldro/app/job/MoveController.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/job/RestoreController.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/job/CreateController.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/job/QuantityController.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/job/LinkTagController.kt`
+- Create: `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/ResolveSheet.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/ui/components/QuantityStepper.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/ui/components/HoldToConfirm.kt`
+- Create: `app/e2e/flows/06-link-unknown-tag.yaml`
+- Modify: `app/shared/src/commonMain/kotlin/com/taldro/app/job/ControllerFactory.kt` (the five one-shot arms of the `open class` task 7 shipped, plus the outcome helpers every controller shares), `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanMachine.kt` (only the four sheet-row amendments task 7 left open: `TrashedHere × Open`, the `Create` trim and blank guard, the `Unknown → Here` tag check, `Unknown × ContextChanged`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt` (the `resolve.*` constants and `resolveMatch`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TaldroApp.kt` (the body and parameters of task 7's `ResolveSheetHost`, and the scan navigation collector)
+- Verify only, no edit: `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanPipeline.kt` (task 7 already runs `Perform`, `FetchPath` and `SendCommand`; step 10 checks them and changes nothing)
+- Test: `app/shared/src/commonTest/kotlin/com/taldro/app/job/ControllerMatrixTest.kt` (new), `app/shared/src/commonTest/kotlin/com/taldro/app/job/LinkTagControllerTest.kt` (new); append `class ScanMachineSheetTest` to `app/shared/src/commonTest/kotlin/com/taldro/app/scan/ScanMachineTest.kt`, `class ScanPipelineSheetTest` to `app/shared/src/commonTest/kotlin/com/taldro/app/scan/ScanPipelineTest.kt`, one case to `app/shared/src/commonTest/kotlin/com/taldro/app/ui/TagsTest.kt`, three assertions to `app/androidApp/src/androidTest/kotlin/com/taldro/app/android/SmokeTest.kt`
+
+**Interfaces:**
+- Consumes (names exactly as the README's Shared interfaces and Test harness interface give them; where task 2's generated client differs from a model name below, the generated name wins and this file is corrected):
+  - `scan` (tasks 5–7): `Resolution.Here(tag, item, inventory, elsewhere)`, `TrashedHere(tag, item, inventory)`, `Elsewhere(tag, match)`, `Several(tag, matches)`, `Unknown(tag)`, `Failed(tag, error, guess)`, `val Resolution.variantName`; `ScannedTag(value, source, at)`, `ScanSource`; `ScanState.Idle / Resolving / Provisional(seq, tag, guess, silent) / Resolved(tag, resolution, pendingQuantity) / Failed(tag, error, guess)`; `ScanInput.Open / CheckOut / PutInBox / StowInto / Quantity(delta) / QuantityFlush / Restore / Switch / Pick(n) / Create(name) / Attach / Retry / Dismiss / Performed(row, outcome) / ItemRefreshed(item, inventory: InventorySummary?) / ContextChanged(context)` — `ItemRefreshed` carries the active inventory because task 7 added it (its "Deviations" line); there is no default, so both arguments are always passed; `ScanEffect.Perform(ref, resolution, row) / FetchPath(itemId) / SendCommand(command) / OpenItem(itemId) / PickMoveTarget(itemId) / PickAttachTarget(tag) / StartAutoDismiss / CancelAutoDismiss / StartQuantityTimer / Haptic(feedback)`; `Transition(state, effects)`; `ScanMachine.reduce(state, input)`; `ScanPipeline.state`, `status`, `submit`, `input`, `perform`, `navigation: SharedFlow<ScanEffect>`; `ScanContext(host, itemOnTop, dirty, pickMoveOf, pickAttachTag)`, `ScanHost`.
+  - `tape` / `job` (task 7): `JobController { val ref; suspend fun onResolution(r): RowOutcome }`, `open class ControllerFactory(protected val items, protected val index, protected val active) { open fun from(ref): JobController }` — `open`, `protected` and the `open fun` are load-bearing: task 7's `ScanPipelineTest.TestControllers` subclasses it and reads `items`, so this task keeps all three; `JobKind`, `RefusalReason.Self / AlreadyThere / Cycle / Foreign(matches) / Viewer / TagTaken(holderId)`, `RowOutcome(status, effects, label, itemId, thumbUrl)`, `RowStatus.Pending / Done / Failed(error, retryable) / Refused(reason) / Undoing / UndoFailed / Undone`, `RowEffect.Moved / Created / Restored / Linked / Quantity`, `JobRef.Move(itemId, targetParentId) / Restore(itemId) / Link(itemId) / Create(name, parentId) / Quantity(itemId, from, to) / Stow(box)`, `RowId`, `Tape.rows`.
+  - `repo` / `index` / `cache` (task 6): `ItemRepository.get(id)`, `move(id, parentId)`, `create(body: CreateItem)`, `setQuantity(id, quantity)`, `addTag(id, tag)`, `restore(id)`; `TagIndex.byId(itemId): IndexEntry?`, `isDescendant(itemId, ofId): Boolean`; `ItemDto.thumbRef(): ImageRef?`, `ImageRef(path)`.
+  - `auth` (tasks 3, 4): `ActiveInventory.current: StateFlow<InventorySummary?>`; `val InventorySummary?.canEdit: Boolean`; `SessionCommand.SwitchInventory(inventoryId, resubmit: ScannedTag?)`.
+  - `net` (task 2): `ApiResult.Ok(value, requestId)` / `Err(error)`; `TaldroError.Cycle / TagTaken(tag, itemId, …) / NotTrashed / NotFound(resource, …) / Validation(fields, …) / Timeout / Network / Server / Overflow`, `TaldroError.code`.
+  - `ui` (tasks 1, 4, 7): `Tags` with `all`; `Typography.itemName`, `.body`, `.tagMono`; `MaterialTheme.extended` (`live`, `trashed`, `unknown`, `refused`, and their containers); `@Composable fun ErrorBanner(message: String, code: String, tag: String, codeTag: String, modifier: Modifier = Modifier, retryTag: String? = null, onRetry: (() -> Unit)? = null)` — **no** `error` parameter: the caller passes `error.message` and `error.code`; `@Composable fun ProgressHairline(modifier: Modifier = Modifier)` — **no** `visible` parameter: the caller composes it or does not; `ScanViewModel.sheet: StateFlow<SheetModel?>` and `SheetModel(state, path, writesEnabled, viewer, error)`, `ScanViewModel.input(i)`; `class EditState { val dirty: MutableStateFlow<Boolean> }` and `val LocalEditState` (the seam `ScanContextProvider` reads to build `ScanContext.dirty`); `@Composable fun ResolveSheetHost(sheet: SheetModel?, vm: ScanViewModel)` in `com.taldro.app.ui` (`TaldroApp.kt`), whose empty body this task replaces; `AppGraph.scanViewModel`, `.pipeline`, `.images`, `.scanContext`; `Navigator.openItemFromScan(id)`, `openBrowse(route)`; `BrowseRoute(parentId, pickMoveOf, pickAttachTag)`.
+  - Generated models (task 2): `ItemDto` (`id`, `name`, `parentId`, `quantity`, `tags`, `deletedAt`), `ItemDetail` (`ItemDto`'s fields flattened plus `path`, what `ItemRepository.get` answers), `CreateItem(name, parentId, tags)` (POST) and `UpdateItem(name, parentId, tags, quantity)` (PATCH) — there is no `ItemWrite`, `InventorySummary` (`id`, `name`, `role`), `LookupMatch(inventory, item)`.
+  - Test harness (tasks 2–6): `TestGraph(scheduler, forceNoIndex)` with `server`, `clock`, `items`, `index`, `active`, `pipeline`, `tape`, `signedIn(user, inventoryId)`, `scanContext(ctx)`; `FakeTaldroServer.addUser`, `addInventory`, `addMember`, `addItem`, `trashItem`, `item`, `requests`, `clearRequests`, `fail`, `failNetwork`; `FakeTaldroServer.seedInventory(owner): Seeded` (`inventory`, `boxA`, `boxB`, `itemInB`, `itemA`, `itemC`, `itemD`, `trashed`); `FakeHaptics.playedFeedback()`; `FakeClock`.
+  - Runner (tasks 1, 3, 4): `app/e2e/run.sh --flows 06`, `flows/subflows/sign-in.yaml`, the exports `BASE_URL`, `FORCE_NO_INDEX`, `E2E_EMAIL`, `E2E_PASSWORD`, `E2E_INVENTORY_ID`.
+- **Generated model names are pinned, not guessed.** The README's Global Constraints now fix them from the API plan's handlers: `ItemDto` (list / lookup / write responses), `ItemDetail` (`ItemDto` + `path`, the separate schema `GET …/items/{id}` answers), `ItemsPage`, `CreateItem` (POST body), `UpdateItem` (PATCH body), `PathEntry`, `InventorySummary`, `MemberDto`, `InviteDto`, `InvitePreview`, `LookupMatch`, `LookupResponse`, `TrashEntry`, `UserDto`, `TokenDto`, `AuthResponse`, `RegisterResponse`, `ErrorBody`; apis `AuthApi`, `AccountApi`, `InventoriesApi`, `MembersApi`, `InvitesApi`, `ItemsApi`, `TrashApi`, `LookupApi`; models in `com.taldro.app.api.generated.models`. Every Kotlin block below is written with these names; where a value came from `ItemRepository.get` it is an `ItemDetail` (`detail.path`, `detail.toItem(json)` for the cache and the index — task 6). Step 1 greps the committed client and the PR records any name that still differs.
+
+- Produces:
+  - `package com.taldro.app.job`: `class MoveController(val itemId: String, val targetParentId: String?, items: ItemRepository, index: TagIndex, active: ActiveInventory) : JobController`; `class RestoreController(val itemId: String, items, index, active) : JobController`; `class CreateController(val name: String, val parentId: String?, items, index, active) : JobController`; `class QuantityController(val itemId: String, val from: Int, val to: Int, items, index, active) : JobController` with `companion object { const val MIN = 0; const val MAX = 1_000_000 }`; `class LinkTagController(val itemId: String, items, index, active) : JobController`; `ControllerFactory.from(ref)` total over every `JobRef` but `JobRef.Stow` (task 9); the shared helpers `internal fun TaldroError.isRetryable(): Boolean`, `internal fun TagIndex.labelFor(itemId: String?, tag: String): String`, `internal fun ActiveInventory.canWrite(): Boolean`, `internal fun doneOutcome(item: ItemDto, effects: List<RowEffect>): RowOutcome`, `internal fun refusedOutcome(reason: RefusalReason, label: String, itemId: String?): RowOutcome`, `internal fun failedOutcome(error: TaldroError, label: String, itemId: String?, retryable: Boolean = error.isRetryable()): RowOutcome`.
+  - `package com.taldro.app.scan`: **no new class and no new constructor parameter** — `ScanMachine(clock: AppClock)` stays as task 7 declared it (see Plan defects 1). Task 7 already ships every sheet row of 5.9 (`Provisional × Open`, `Resolved.Here × Open / CheckOut / PutInBox / StowInto / Quantity(δ) / QuantityFlush`, `TrashedHere × Restore`, `Elsewhere × Switch`, `Several × Pick(n)`, `Unknown × Create / Attach`, `Resolved.* × Performed`, `× ItemRefreshed`); this task amends exactly four of them, in place, inside task 7's own `resolved()` and `refreshed()`: (1) `Resolved.TrashedHere × Open → Idle + [CancelAutoDismiss, OpenItem(item.id)]` (task 7 handles `Here` only); (2) `Resolved.Unknown × Create(name)` trims the name and, when the trim is empty, returns the state with **no** effects (API section 10 rejects a blank name); (3) `refreshed()` flips `Unknown → Here` only when the refreshed item actually carries the scanned tag; (4) `Resolved.Unknown × ContextChanged` emits `[CancelAutoDismiss]` while `context.dirty` and `[StartAutoDismiss]` when it clears (spec 4.4). Everything else in the reducer is left byte-for-byte alone.
+  - `package com.taldro.app.ui.components`: `@Composable fun QuantityStepper(value: Int, onDelta: (Int) -> Unit, minusTag: String, plusTag: String, valueTag: String, modifier: Modifier = Modifier, enabled: Boolean = true)` with `const val MIN_QUANTITY = 0`, `const val MAX_QUANTITY = 1_000_000`; `@Composable fun HoldToConfirm(onConfirmed: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, holdMillis: Long = 600L, content: @Composable RowScope.() -> Unit)` and the convenience overload `@Composable fun HoldToConfirm(label: String, onConfirm: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true)` (both forms, because tasks 9 and 10 assume different ones — Plan defects 2).
+  - `package com.taldro.app.ui.screens`: `@Composable fun ResolveSheet(model: SheetModel, images: ImageLoader?, onInput: (ScanInput) -> Unit, onDirtyChanged: (Boolean) -> Unit, modifier: Modifier = Modifier)` — the sheet **body** only. There is no `ResolveSheetHost` in this package: the host is task 7's, and creating a second one in a package `TaldroApp.kt` already imports from would shadow it (see Plan defects 4).
+  - `package com.taldro.app.ui` (both in `TaldroApp.kt`, the file task 7 declared them in): the filled-in body of `@Composable fun ResolveSheetHost(sheet: SheetModel?, vm: ScanViewModel, images: ImageLoader?)` — task 7's signature plus the one parameter the sheet cannot get otherwise, with its single call site updated in the same file; and `@Composable fun ScanNavigationCollector(navigation: SharedFlow<ScanEffect>, navigator: Navigator)`, composed beside the host rather than inside it, because `OpenItem` arrives in the same transition that closes the sheet.
+  - `Tags`: `RESOLVE_SHEET`, `RESOLVE_VARIANT`, `RESOLVE_NAME`, `RESOLVE_PATH`, `RESOLVE_THUMB`, `RESOLVE_QTY_MINUS`, `RESOLVE_QTY_PLUS`, `RESOLVE_QTY_VALUE`, `RESOLVE_PRIMARY`, `RESOLVE_OPEN`, `RESOLVE_CHECK_OUT`, `RESOLVE_PUT_IN_BOX`, `RESOLVE_STOW_INTO`, `RESOLVE_RESTORE`, `RESOLVE_SWITCH`, `RESOLVE_ELSEWHERE_CHIP`, `RESOLVE_CREATE_NAME`, `RESOLVE_CREATE`, `RESOLVE_ATTACH`, `RESOLVE_RETRY`, `RESOLVE_DISMISS`, `RESOLVE_VIEWER_NOTE`, `RESOLVE_PROGRESS`, `RESOLVE_ERROR`, `RESOLVE_ERROR_CODE`; the builder `fun resolveMatch(n: Int)`.
+  - `app/e2e/flows/06-link-unknown-tag.yaml`.
+
+- [ ] **Step 1: Worktree, SDK location, and what task 7 left**
+
+Task 7 must be on `main`: this task's reducer rows, sheet model and pipeline effects all sit on it.
+
+```bash
+cd ~/Sync/code/taldro
+git fetch origin
+git worktree add .claude/worktrees/app-08-resolve-sheet -b app-08-resolve-sheet origin/main
+cd .claude/worktrees/app-08-resolve-sheet
+```
+
+`app/local.properties` is gitignored, so every fresh worktree needs its own before Gradle can configure the Android plugin (`ANDROID_HOME` is not exported by any shell profile on this machine):
+
+```bash
+printf 'sdk.dir=%s/Android/Sdk\n' "$HOME" > app/local.properties
+ls "$HOME/Android/Sdk/platform-tools/adb" "$HOME/Android/Sdk/build-tools/36.0.0/aapt2"
+```
+
+Expected: both paths print. Then read what task 7 actually left open. Every line below is a *contract check*: this
+task amends task 7's code and must not re-declare any of it, so a mismatch here means the snippets in the later
+steps need adjusting, not that task 7 is wrong.
+
+```bash
+ls app/shared/src/commonMain/kotlin/com/taldro/app/job/
+grep -n 'open class ControllerFactory\|protected val\|open fun from\|unbuilt' \
+  app/shared/src/commonMain/kotlin/com/taldro/app/job/ControllerFactory.kt
+grep -n 'TestControllers' app/shared/src/commonTest/kotlin/com/taldro/app/scan/ScanPipelineTest.kt
+grep -n 'ScanEffect\.Perform ->\|ScanEffect\.FetchPath ->\|ScanEffect\.SendCommand ->\|fun runRow\|fun feedbackFor' \
+  app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanPipeline.kt
+grep -n 'class ScanMachine\|fun resolved\|fun refreshed\|ScanInput.Open ->\|is ScanInput.Create ->' \
+  app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanMachine.kt
+grep -n 'data class ItemRefreshed' app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanInput.kt
+grep -n 'fun ResolveSheetHost\|LocalEditState\|class EditState\|ScanContextProvider' \
+  app/shared/src/commonMain/kotlin/com/taldro/app/ui/TaldroApp.kt
+grep -n 'fun ErrorBanner' -A 9 app/shared/src/commonMain/kotlin/com/taldro/app/ui/components/ErrorBanner.kt
+grep -n 'fun ProgressHairline' app/shared/src/commonMain/kotlin/com/taldro/app/ui/components/ProgressHairline.kt
+```
+
+Expected, and each one matters for a later step:
+
+- `job/` holds `ControllerFactory.kt`, `JobController.kt`, `JobKind.kt`, `RefusalReason.kt`, `RowOutcome.kt` and no
+  controller implementation.
+- `ControllerFactory` is `open class ControllerFactory(protected val items…, protected val index…, protected val
+  active…)` with `open fun from(ref: JobRef)` whose six arms all call `unbuilt(ref)`. `ScanPipelineTest` declares
+  `private class TestControllers(…) : ControllerFactory(items, index, active)` and reads the `items` field — so
+  step 5 fills the arms and touches nothing else about the declaration.
+- `ScanPipeline` already runs all three of `ScanEffect.Perform`, `ScanEffect.FetchPath` and
+  `ScanEffect.SendCommand`, and already has `runRow(...)` and `feedbackFor(...)`. Step 10 only verifies this.
+- `ScanMachine` is `class ScanMachine(private val clock: AppClock)` and already has `resolved()`, `refreshed()`,
+  `perform()`, `quantity()`, `quantityFlush()`, `switchTo()`, `stowInto()` and `performed()`. Step 9 edits four
+  lines inside two of them; it adds no constructor parameter and no second reducer.
+- `ItemRefreshed` is `data class ItemRefreshed(val item: ItemDto, val inventory: InventorySummary?)` — two
+  parameters, no default. Every call site in this task passes both.
+- `TaldroApp.kt` declares `ResolveSheetHost(sheet: SheetModel?, vm: ScanViewModel)` with an empty body, plus
+  `class EditState`, `LocalEditState` and `ScanContextProvider`. Step 14 fills that body in place.
+- `ErrorBanner(message, code, tag, codeTag, modifier, retryTag, onRetry)` and `ProgressHairline(modifier)` — no
+  `error` parameter and no `visible` parameter anywhere.
+
+- [ ] **Step 2: Failing tests — the one-shot controllers**
+
+Create `app/shared/src/commonTest/kotlin/com/taldro/app/job/ControllerMatrixTest.kt`. Every case runs the real `ItemRepository` and `TagIndex` over `FakeTaldroServer` with the e2e shelf of spec 9.5 (`seedInventory`), and builds the resolutions by hand exactly as `ScanResolver` hands them to a controller.
+
+```kotlin
+package com.taldro.app.job
+
+import com.taldro.app.api.generated.models.ItemDto
+import com.taldro.app.api.generated.models.LookupMatch
+import com.taldro.app.fake.FakeTaldroServer
+import com.taldro.app.fake.Seeded
+import com.taldro.app.fake.TestGraph
+import com.taldro.app.fake.seedInventory
+import com.taldro.app.net.TaldroError
+import com.taldro.app.scan.Resolution
+import com.taldro.app.tape.JobRef
+import com.taldro.app.tape.RowEffect
+import com.taldro.app.tape.RowStatus
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Spec 5.7, the five one-shot controllers: the matrix (every `Resolution` × every controller answers with a
+ * finished row and never throws) plus one case per behaviour row of Move, Restore, Create and Quantity.
+ * `LinkTagController` has its own file.
+ */
+class ControllerMatrixTest {
+    private class Ctx(val g: TestGraph, val s: Seeded, val owner: FakeTaldroServer.FakeUser) {
+        val inventory get() = g.active.current.value!!
+
+        fun here(item: ItemDto) = Resolution.Here(item.tags.first(), item, inventory, elsewhere = emptyList())
+
+        fun trashedHere(item: ItemDto) = Resolution.TrashedHere(item.tags.first(), item, inventory)
+
+        fun requests(method: String) = g.server.requests.filter { it.method == method }
+    }
+
+    private suspend fun TestScope.ctx(forceNoIndex: Boolean = false): Ctx {
+        val g = TestGraph(scheduler = testScheduler, forceNoIndex = forceNoIndex)
+        val owner = g.server.addUser("owner@example.com")
+        val s = g.server.seedInventory(owner)
+        g.signedIn(owner, s.inventory.id)
+        g.server.clearRequests()
+        return Ctx(g, s, owner)
+    }
+
+    /** One entry per one-shot controller; task 9 appends the Stow entry to this list. */
+    private val controllers: List<(TestGraph, Seeded) -> JobController> =
+        listOf(
+            { g, s -> MoveController(s.itemD.id, s.boxA.id, g.items, g.index, g.active) },
+            { g, s -> MoveController(s.itemC.id, null, g.items, g.index, g.active) },
+            { g, s -> RestoreController(s.trashed.id, g.items, g.index, g.active) },
+            { g, s -> LinkTagController(s.itemD.id, g.items, g.index, g.active) },
+            { g, s -> CreateController("matrix item", null, g.items, g.index, g.active) },
+            { g, s -> QuantityController(s.itemD.id, 1, 4, g.items, g.index, g.active) },
+        )
+
+    @Test
+    fun everyControllerAnswersEveryResolutionWithAFinishedRow() =
+        runTest {
+            for (build in controllers) {
+                val c = ctx()
+                val other = c.g.server.addInventory("other", c.owner)
+                val foreign = c.g.server.addItem(other.id, "e2e other", tags = listOf("e2e-item-other"))
+                val match = LookupMatch(inventory = other, item = foreign)
+                val error = TaldroError.Server(status = 500, message = "internal", requestId = "r1")
+                val resolutions =
+                    listOf(
+                        c.here(c.s.itemA),
+                        c.trashedHere(c.s.trashed),
+                        Resolution.Elsewhere("e2e-item-other", match),
+                        Resolution.Several("e2e-item-other", listOf(match, match)),
+                        Resolution.Unknown("t-matrix"),
+                        Resolution.Failed("t-failed", error, guess = null),
+                    )
+                for (r in resolutions) {
+                    val controller = build(c.g, c.s)
+                    val name = "${controller::class.simpleName} × ${r::class.simpleName}"
+                    val out = controller.onResolution(r)
+                    assertTrue(
+                        out.status is RowStatus.Done || out.status is RowStatus.Failed ||
+                            out.status is RowStatus.Refused,
+                        "$name left the row unfinished: ${out.status}",
+                    )
+                    assertTrue(out.label.isNotBlank(), "$name produced a blank label")
+                    assertEquals(controller.ref, c.g.graph.controllers.from(controller.ref).ref, name)
+                }
+            }
+        }
+
+    @Test
+    fun moveSendsOnlyParentIdAndRecordsThePreviousParent() =
+        runTest {
+            val c = ctx()
+            val out = MoveController(c.s.itemD.id, c.s.boxA.id, c.g.items, c.g.index, c.g.active)
+                .onResolution(c.here(c.s.itemD))
+            assertEquals(RowStatus.Done, out.status)
+            assertEquals(listOf(RowEffect.Moved(c.s.itemD.id, null, c.s.boxA.id)), out.effects)
+            val patch = c.requests("PATCH").single()
+            assertEquals(setOf("parent_id"), patch.body!!.jsonObject.keys)
+            assertEquals(c.s.boxA.id, patch.body!!.jsonObject["parent_id"]!!.jsonPrimitive.content)
+            assertEquals(c.s.boxA.id, c.g.server.item(c.s.inventory.id, c.s.itemD.id)!!.parentId)
+        }
+
+    @Test
+    fun checkOutSendsAnExplicitNullParent() =
+        runTest {
+            val c = ctx()
+            val out = MoveController(c.s.itemC.id, null, c.g.items, c.g.index, c.g.active)
+                .onResolution(c.here(c.s.itemC))
+            assertEquals(RowStatus.Done, out.status)
+            assertEquals(listOf(RowEffect.Moved(c.s.itemC.id, c.s.boxA.id, null)), out.effects)
+            assertEquals(JsonNull, c.requests("PATCH").single().body!!.jsonObject["parent_id"])
+            assertNull(c.g.server.item(c.s.inventory.id, c.s.itemC.id)!!.parentId)
+        }
+
+    @Test
+    fun movingIntoItselfIsRefusedSelfWithoutACall() =
+        runTest {
+            val c = ctx()
+            val out = MoveController(c.s.boxA.id, c.s.boxA.id, c.g.items, c.g.index, c.g.active)
+                .onResolution(c.here(c.s.boxA))
+            assertEquals(RowStatus.Refused(RefusalReason.Self), out.status)
+            assertTrue(c.g.server.requests.isEmpty())
+        }
+
+    @Test
+    fun movingIntoItsOwnDescendantIsRefusedCycleFromTheIndex() =
+        runTest {
+            val c = ctx()
+            val out = MoveController(c.s.boxA.id, c.s.boxB.id, c.g.items, c.g.index, c.g.active)
+                .onResolution(c.here(c.s.boxA))
+            assertEquals(RowStatus.Refused(RefusalReason.Cycle), out.status)
+            assertTrue(c.g.server.requests.isEmpty(), "the index guard saves the round trip")
+        }
+
+    @Test
+    fun aServerCycleIsRefusedCycle() =
+        runTest {
+            val c = ctx(forceNoIndex = true)
+            val out = MoveController(c.s.boxA.id, c.s.boxB.id, c.g.items, c.g.index, c.g.active)
+                .onResolution(c.here(c.s.boxA))
+            assertEquals(RowStatus.Refused(RefusalReason.Cycle), out.status)
+            assertEquals(1, c.requests("PATCH").size, "a disabled index cannot guard; the server answers 409")
+        }
+
+    @Test
+    fun checkOutOfAnItemAlreadyAtTheRootIsRefusedAlreadyThere() =
+        runTest {
+            val c = ctx()
+            val out = MoveController(c.s.itemD.id, null, c.g.items, c.g.index, c.g.active)
+                .onResolution(c.here(c.s.itemD))
+            assertEquals(RowStatus.Refused(RefusalReason.AlreadyThere), out.status)
+            assertTrue(c.g.server.requests.isEmpty())
+        }
+
+    @Test
+    fun aTransportFailureIsRetryableAndAValidationFailureIsNot() =
+        runTest {
+            val c = ctx()
+            c.g.server.failNetwork("PATCH", "/inventories/${c.s.inventory.id}/items/")
+            val first = MoveController(c.s.itemD.id, c.s.boxA.id, c.g.items, c.g.index, c.g.active)
+                .onResolution(c.here(c.s.itemD))
+            val failed = assertIs<RowStatus.Failed>(first.status)
+            assertIs<TaldroError.Network>(failed.error)
+            assertTrue(failed.retryable)
+            assertTrue(first.effects.isEmpty())
+
+            c.g.server.fail("PATCH", "/inventories/${c.s.inventory.id}/items/", 422, "validation_failed")
+            val second = MoveController(c.s.itemD.id, c.s.boxA.id, c.g.items, c.g.index, c.g.active)
+                .onResolution(c.here(c.s.itemD))
+            assertTrue(!assertIs<RowStatus.Failed>(second.status).retryable)
+        }
+
+    @Test
+    fun restoreRecordsTheParentTheServerGaveBack() =
+        runTest {
+            val c = ctx()
+            val out = RestoreController(c.s.trashed.id, c.g.items, c.g.index, c.g.active)
+                .onResolution(c.trashedHere(c.s.trashed))
+            assertEquals(RowStatus.Done, out.status)
+            val restored = assertIs<RowEffect.Restored>(out.effects.single())
+            assertEquals(c.s.trashed.id, restored.itemId)
+            assertEquals(c.g.server.item(c.s.inventory.id, c.s.trashed.id)!!.parentId, restored.parentAfterRestore)
+            assertNull(c.g.server.item(c.s.inventory.id, c.s.trashed.id)!!.deletedAt)
+            assertEquals(listOf("POST"), c.g.server.requests.map { it.method })
+        }
+
+    @Test
+    fun notTrashedIsDoneWithNoEffectsAndASilentRefresh() =
+        runTest {
+            val c = ctx()
+            c.g.server.fail(
+                "POST",
+                "/inventories/${c.s.inventory.id}/items/${c.s.itemD.id}/restore",
+                409,
+                "not_trashed",
+            )
+            val out = RestoreController(c.s.itemD.id, c.g.items, c.g.index, c.g.active)
+                .onResolution(c.trashedHere(c.s.itemD))
+            assertEquals(RowStatus.Done, out.status)
+            assertTrue(out.effects.isEmpty(), "someone restored it first (5.7)")
+            assertEquals(listOf("POST", "GET"), c.g.server.requests.map { it.method })
+            assertEquals(c.s.itemD.name, out.label)
+        }
+
+    @Test
+    fun createSendsNameParentAndTheScannedTag() =
+        runTest {
+            val c = ctx()
+            val out = CreateController("Drill", c.s.boxA.id, c.g.items, c.g.index, c.g.active)
+                .onResolution(Resolution.Unknown("e2e-new-8"))
+            assertEquals(RowStatus.Done, out.status)
+            val created = assertIs<RowEffect.Created>(out.effects.single())
+            assertEquals("Drill", out.label)
+            assertEquals(created.itemId, out.itemId)
+            val body = c.requests("POST").single().body!!.jsonObject
+            assertEquals("Drill", body["name"]!!.jsonPrimitive.content)
+            assertEquals(c.s.boxA.id, body["parent_id"]!!.jsonPrimitive.content)
+            assertEquals(listOf("e2e-new-8"), body["tags"]!!.jsonArray.map { it.jsonPrimitive.content })
+            assertEquals(listOf("e2e-new-8"), c.g.server.item(c.s.inventory.id, created.itemId)!!.tags)
+        }
+
+    @Test
+    fun createOnATagThisInventoryAlreadyHoldsIsRefusedWithoutACall() =
+        runTest {
+            val c = ctx()
+            val out = CreateController("Drill", null, c.g.items, c.g.index, c.g.active)
+                .onResolution(c.here(c.s.itemA))
+            assertEquals(RowStatus.Refused(RefusalReason.TagTaken(c.s.itemA.id)), out.status)
+            assertEquals(c.s.itemA.id, out.itemId, "Open on the row opens the holder")
+            assertTrue(c.g.server.requests.isEmpty())
+        }
+
+    @Test
+    fun createRefusedByTheServerCarriesDetailsItemId() =
+        runTest {
+            val c = ctx()
+            val out = CreateController("Drill", null, c.g.items, c.g.index, c.g.active)
+                .onResolution(Resolution.Unknown(c.s.itemA.tags.first()))
+            assertEquals(RowStatus.Refused(RefusalReason.TagTaken(c.s.itemA.id)), out.status)
+            assertEquals(c.s.itemA.name, out.label, "the holder's name comes from the index")
+            assertEquals(1, c.requests("POST").size)
+        }
+
+    @Test
+    fun createRefusedByValidationIsNotRetryable() =
+        runTest {
+            val c = ctx()
+            c.g.server.fail("POST", "/inventories/${c.s.inventory.id}/items", 422, "validation_failed")
+            val out = CreateController("Drill", null, c.g.items, c.g.index, c.g.active)
+                .onResolution(Resolution.Unknown("e2e-new-9"))
+            val failed = assertIs<RowStatus.Failed>(out.status)
+            assertIs<TaldroError.Validation>(failed.error)
+            assertTrue(!failed.retryable)
+            assertNull(out.itemId)
+        }
+
+    @Test
+    fun quantityClampsToTheApiLimitAndKeepsFromForUndo() =
+        runTest {
+            val c = ctx()
+            val out =
+                QuantityController(c.s.itemD.id, from = 1, to = 1_000_005, c.g.items, c.g.index, c.g.active)
+                    .onResolution(c.here(c.s.itemD))
+            assertEquals(RowStatus.Done, out.status)
+            assertEquals(listOf(RowEffect.Quantity(c.s.itemD.id, 1, 1_000_000)), out.effects)
+            val body = c.requests("PATCH").single().body!!.jsonObject
+            assertEquals(setOf("quantity"), body.keys)
+            assertEquals("1000000", body["quantity"]!!.jsonPrimitive.content)
+        }
+
+    @Test
+    fun quantityWithNothingToChangeMakesNoCall() =
+        runTest {
+            val c = ctx()
+            val out =
+                QuantityController(c.s.itemD.id, from = 3, to = 3, c.g.items, c.g.index, c.g.active)
+                    .onResolution(c.here(c.s.itemD))
+            assertEquals(RowStatus.Done, out.status)
+            assertTrue(out.effects.isEmpty())
+            assertTrue(c.g.server.requests.isEmpty())
+        }
+
+    @Test
+    fun aViewerIsRefusedByEveryOneShotControllerWithoutACall() =
+        runTest {
+            val c = ctx()
+            val viewer = c.g.server.addUser("viewer@example.com")
+            c.g.server.addMember(c.s.inventory.id, viewer, "viewer")
+            c.g.signedIn(viewer, c.s.inventory.id)
+            c.g.server.clearRequests()
+            for (build in controllers) {
+                val out = build(c.g, c.s).onResolution(c.here(c.s.itemA))
+                assertEquals(RowStatus.Refused(RefusalReason.Viewer), out.status)
+            }
+            assertTrue(c.g.server.requests.isEmpty(), "403 is unreachable by design (6.7)")
+        }
+
+    @Test
+    fun theFactoryRebuildsEveryOneShotControllerFromItsRef() =
+        runTest {
+            val c = ctx()
+            val refs =
+                listOf(
+                    JobRef.Move("i1", "p1"),
+                    JobRef.Move("i1", null),
+                    JobRef.Restore("i1"),
+                    JobRef.Link("i1"),
+                    JobRef.Create("n", null),
+                    JobRef.Quantity("i1", 1, 2),
+                )
+            for (ref in refs) {
+                assertEquals(ref, c.g.graph.controllers.from(ref).ref, ref.toString())
+            }
+        }
+}
+```
+
+Create `app/shared/src/commonTest/kotlin/com/taldro/app/job/LinkTagControllerTest.kt`:
+
+```kotlin
+package com.taldro.app.job
+
+import com.taldro.app.api.generated.models.ItemDto
+import com.taldro.app.api.generated.models.LookupMatch
+import com.taldro.app.fake.FakeTaldroServer
+import com.taldro.app.fake.Seeded
+import com.taldro.app.fake.TestGraph
+import com.taldro.app.fake.seedInventory
+import com.taldro.app.net.TaldroError
+import com.taldro.app.scan.Resolution
+import com.taldro.app.tape.RowEffect
+import com.taldro.app.tape.RowStatus
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+/** Spec 5.7 LinkTagController and the read-modify-write rule of 5.8. */
+class LinkTagControllerTest {
+    private class Ctx(val g: TestGraph, val s: Seeded, val owner: FakeTaldroServer.FakeUser) {
+        val inventory get() = g.active.current.value!!
+
+        fun here(item: ItemDto) = Resolution.Here(item.tags.first(), item, inventory, elsewhere = emptyList())
+
+        fun controller(itemId: String) = LinkTagController(itemId, g.items, g.index, g.active)
+    }
+
+    private suspend fun TestScope.ctx(): Ctx {
+        val g = TestGraph(scheduler = testScheduler)
+        val owner = g.server.addUser("owner@example.com")
+        val s = g.server.seedInventory(owner)
+        g.signedIn(owner, s.inventory.id)
+        g.server.clearRequests()
+        return Ctx(g, s, owner)
+    }
+
+    @Test
+    fun linkingReadsTheItemImmediatelyBeforeItWritesTheTags() =
+        runTest {
+            val c = ctx()
+            val out = c.controller(c.s.itemD.id).onResolution(Resolution.Unknown("e2e-new-link"))
+            assertEquals(RowStatus.Done, out.status)
+            assertEquals(listOf(RowEffect.Linked(c.s.itemD.id, "e2e-new-link")), out.effects)
+            assertEquals(listOf("GET", "PATCH"), c.g.server.requests.map { it.method })
+            val patch = c.g.server.requests.last()
+            assertEquals(setOf("tags"), patch.body!!.jsonObject.keys, "only tags; 5.8 forbids anything else")
+            val sent = patch.body!!.jsonObject["tags"]!!.jsonArray.map { it.jsonPrimitive.content }
+            assertEquals(c.s.itemD.tags + "e2e-new-link", sent, "the union of the freshly fetched tags")
+            assertTrue(c.g.server.item(c.s.inventory.id, c.s.itemD.id)!!.tags.contains("e2e-new-link"))
+        }
+
+    @Test
+    fun aTagHeldByAnotherLiveItemIsRefusedLocallyWithTheHolder() =
+        runTest {
+            val c = ctx()
+            val out = c.controller(c.s.itemD.id).onResolution(c.here(c.s.itemA))
+            assertEquals(RowStatus.Refused(RefusalReason.TagTaken(c.s.itemA.id)), out.status)
+            assertEquals(c.s.itemA.id, out.itemId, "Open goes to the holder")
+            assertTrue(c.g.server.requests.isEmpty(), "no call for a locally known conflict")
+        }
+
+    @Test
+    fun aTagAlreadyOnThisItemIsRefusedAlreadyThere() =
+        runTest {
+            val c = ctx()
+            val out = c.controller(c.s.itemD.id).onResolution(c.here(c.s.itemD))
+            assertEquals(RowStatus.Refused(RefusalReason.AlreadyThere), out.status)
+            assertEquals(c.s.itemD.id, out.itemId)
+            assertTrue(c.g.server.requests.isEmpty())
+        }
+
+    @Test
+    fun aTrashedHolderIsRefusedTagTaken() =
+        runTest {
+            val c = ctx()
+            val trashed = c.s.trashed
+            val r = Resolution.TrashedHere(trashed.tags.first(), trashed, c.inventory)
+            val out = c.controller(c.s.itemD.id).onResolution(r)
+            assertEquals(RowStatus.Refused(RefusalReason.TagTaken(trashed.id)), out.status)
+            assertTrue(c.g.server.requests.isEmpty(), "uniqueness holds across live and trashed rows")
+        }
+
+    @Test
+    fun aTagHeldInAnotherInventoryIsLinkedAnyway() =
+        runTest {
+            val c = ctx()
+            val other = c.g.server.addInventory("other", c.owner)
+            val foreign = c.g.server.addItem(other.id, "e2e other", tags = listOf("e2e-item-other"))
+            val match = LookupMatch(inventory = other, item = foreign)
+
+            val one = c.controller(c.s.itemD.id).onResolution(Resolution.Elsewhere("e2e-item-other", match))
+            assertEquals(RowStatus.Done, one.status)
+            assertEquals(listOf(RowEffect.Linked(c.s.itemD.id, "e2e-item-other")), one.effects)
+
+            val several = c.controller(c.s.itemC.id)
+                .onResolution(Resolution.Several("e2e-item-other", listOf(match, match)))
+            assertEquals(RowStatus.Done, several.status, "tag uniqueness is per inventory (5.7)")
+        }
+
+    @Test
+    fun serverTagTakenIsRefusedWithDetailsItemId() =
+        runTest {
+            val c = ctx()
+            c.g.server.fail(
+                method = "PATCH",
+                pathPrefix = "/inventories/${c.s.inventory.id}/items/",
+                status = 409,
+                code = "tag_taken",
+                details =
+                    buildJsonObject {
+                        put("tag", "e2e-race")
+                        put("item_id", c.s.itemA.id)
+                    },
+            )
+            val out = c.controller(c.s.itemD.id).onResolution(Resolution.Unknown("e2e-race"))
+            assertEquals(RowStatus.Refused(RefusalReason.TagTaken(c.s.itemA.id)), out.status)
+            assertEquals(c.s.itemA.id, out.itemId)
+            assertEquals(listOf("GET", "PATCH"), c.g.server.requests.map { it.method })
+        }
+
+    @Test
+    fun aViewerIsRefusedWithoutACall() =
+        runTest {
+            val c = ctx()
+            val viewer = c.g.server.addUser("viewer@example.com")
+            c.g.server.addMember(c.s.inventory.id, viewer, "viewer")
+            c.g.signedIn(viewer, c.s.inventory.id)
+            c.g.server.clearRequests()
+            val out = c.controller(c.s.itemD.id).onResolution(Resolution.Unknown("e2e-viewer"))
+            assertEquals(RowStatus.Refused(RefusalReason.Viewer), out.status)
+            assertTrue(c.g.server.requests.isEmpty())
+        }
+
+    @Test
+    fun aTransportFailureOnTheWriteIsRetryable() =
+        runTest {
+            val c = ctx()
+            c.g.server.failNetwork("PATCH", "/inventories/${c.s.inventory.id}/items/")
+            val out = c.controller(c.s.itemD.id).onResolution(Resolution.Unknown("e2e-net"))
+            val failed = assertIs<RowStatus.Failed>(out.status)
+            assertIs<TaldroError.Network>(failed.error)
+            assertTrue(failed.retryable)
+            assertTrue(out.effects.isEmpty())
+            assertEquals(c.s.itemD.name, out.label, "the index name survives a failure")
+        }
+
+    @Test
+    fun aFailedResolutionFailsTheRowWithoutACall() =
+        runTest {
+            val c = ctx()
+            val error = TaldroError.Timeout(status = 408, message = "timed out", requestId = "r2")
+            val out = c.controller(c.s.itemD.id).onResolution(Resolution.Failed("e2e-x", error, guess = null))
+            assertEquals(RowStatus.Failed(error, retryable = true), out.status)
+            assertTrue(c.g.server.requests.isEmpty())
+        }
+}
+```
+
+- [ ] **Step 3: Run to verify failure**
+
+```bash
+cd app
+./gradlew --no-daemon :shared:testDebugUnitTest --tests 'com.taldro.app.job.*'
+```
+
+Expected: `BUILD FAILED` on `:shared:compileDebugUnitTestKotlinAndroid` with `e: … ControllerMatrixTest.kt:… Unresolved reference 'MoveController'` (and `RestoreController`, `CreateController`, `QuantityController`, `LinkTagController`). Nothing runs yet.
+
+- [ ] **Step 4: testTags for the sheet**
+
+Append to `object Tags` in `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt`, and add every constant to `all` (the builder is not listed, per the file's own rule):
+
+```kotlin
+    // --- ResolveSheet (task 8; spec 4.4) ---
+
+    const val RESOLVE_SHEET = "resolve.sheet"
+
+    /** Renders the `Resolution` class name verbatim (spec 3.2); `Provisional` renders `Here`. */
+    const val RESOLVE_VARIANT = "resolve.variant"
+    const val RESOLVE_NAME = "resolve.name"
+    const val RESOLVE_PATH = "resolve.path"
+    const val RESOLVE_THUMB = "resolve.thumb"
+    const val RESOLVE_QTY_MINUS = "resolve.qtyMinus"
+    const val RESOLVE_QTY_PLUS = "resolve.qtyPlus"
+    const val RESOLVE_QTY_VALUE = "resolve.qtyValue"
+
+    /** The slot that holds the variant's primary action; the button inside it carries its own tag. */
+    const val RESOLVE_PRIMARY = "resolve.primary"
+    const val RESOLVE_OPEN = "resolve.open"
+    const val RESOLVE_CHECK_OUT = "resolve.checkOut"
+    const val RESOLVE_PUT_IN_BOX = "resolve.putInBox"
+    const val RESOLVE_STOW_INTO = "resolve.stowInto"
+    const val RESOLVE_RESTORE = "resolve.restore"
+    const val RESOLVE_SWITCH = "resolve.switch"
+    const val RESOLVE_ELSEWHERE_CHIP = "resolve.elsewhereChip"
+    const val RESOLVE_CREATE_NAME = "resolve.createName"
+    const val RESOLVE_CREATE = "resolve.create"
+    const val RESOLVE_ATTACH = "resolve.attach"
+    const val RESOLVE_RETRY = "resolve.retry"
+    const val RESOLVE_DISMISS = "resolve.dismiss"
+    const val RESOLVE_VIEWER_NOTE = "resolve.viewerNote"
+    const val RESOLVE_PROGRESS = "resolve.progress"
+    const val RESOLVE_ERROR = "resolve.error"
+    const val RESOLVE_ERROR_CODE = "resolve.errorCode"
+
+    /** One row per `Resolution.Several` match, zero-based in the order the lookup returned them. */
+    fun resolveMatch(n: Int) = "resolve.match.$n"
+```
+
+Append one case to `app/shared/src/commonTest/kotlin/com/taldro/app/ui/TagsTest.kt`:
+
+```kotlin
+    @Test
+    fun taskEightComposesTheResolveSheet() {
+        assertEquals("resolve.sheet", Tags.RESOLVE_SHEET)
+        assertEquals("resolve.createName", Tags.RESOLVE_CREATE_NAME)
+        assertEquals("resolve.match.2", Tags.resolveMatch(2))
+        assertTrue(
+            Tags.all.containsAll(
+                listOf(Tags.RESOLVE_SHEET, Tags.RESOLVE_VARIANT, Tags.RESOLVE_PRIMARY, Tags.RESOLVE_ERROR_CODE),
+            ),
+        )
+    }
+```
+
+- [ ] **Step 5: The five one-shot controllers and the factory**
+
+Replace `app/shared/src/commonMain/kotlin/com/taldro/app/job/ControllerFactory.kt` with the complete file below.
+It keeps task 7's declaration **exactly** — `open class`, three `protected val`s, `open fun from` — because task 7's
+`ScanPipelineTest` subclasses the factory and reads `items`; only the five one-shot arms change, plus the helpers
+every controller (including task 9's `StowController`) shares. The `JobRef.Stow` arm stays loud until task 9
+replaces it.
+
+```kotlin
+package com.taldro.app.job
+
+import com.taldro.app.api.generated.models.ItemDto
+import com.taldro.app.auth.ActiveInventory
+import com.taldro.app.auth.canEdit
+import com.taldro.app.images.thumbRef
+import com.taldro.app.index.TagIndex
+import com.taldro.app.net.TaldroError
+import com.taldro.app.repo.ItemRepository
+import com.taldro.app.tape.JobRef
+import com.taldro.app.tape.RowEffect
+import com.taldro.app.tape.RowStatus
+
+/**
+ * Rebuilds a controller from the `JobRef` a Tape row carries (5.6, 5.7), for Retry and for a row-carrying
+ * `Scanned` event. Total over `JobRef` once task 9 lands `StowController`. `open`, `protected` and the
+ * `open fun` are task 7's and stay: `ScanPipelineTest.TestControllers` subclasses this and reads `items`.
+ */
+open class ControllerFactory(
+    protected val items: ItemRepository,
+    protected val index: TagIndex,
+    protected val active: ActiveInventory,
+) {
+    open fun from(ref: JobRef): JobController =
+        when (ref) {
+            is JobRef.Move -> MoveController(ref.itemId, ref.targetParentId, items, index, active)
+            is JobRef.Restore -> RestoreController(ref.itemId, items, index, active)
+            is JobRef.Link -> LinkTagController(ref.itemId, items, index, active)
+            is JobRef.Create -> CreateController(ref.name, ref.parentId, items, index, active)
+            is JobRef.Quantity -> QuantityController(ref.itemId, ref.from, ref.to, items, index, active)
+            is JobRef.Stow -> error("StowController lands with task 9; nothing enters Stowing before it")
+        }
+}
+
+/** Transport and 5xx failures are worth a **Retry**; a refused body would be refused again (5.6, 6.7). */
+internal fun TaldroError.isRetryable(): Boolean =
+    this is TaldroError.Network ||
+        this is TaldroError.Timeout ||
+        this is TaldroError.Server ||
+        this === TaldroError.Overflow
+
+/** The label a refused or failed row keeps: the index name of the item the job addresses, else the raw tag. */
+internal fun TagIndex.labelFor(
+    itemId: String?,
+    tag: String,
+): String = itemId?.let { byId(it)?.name } ?: tag
+
+/** Mutating controls are hidden for viewers (6.7); a controller that is reached anyway refuses locally. */
+internal fun ActiveInventory.canWrite(): Boolean = current.value.canEdit
+
+internal fun doneOutcome(
+    item: ItemDto,
+    effects: List<RowEffect>,
+): RowOutcome = RowOutcome(RowStatus.Done, effects, item.name, item.id, item.thumbRef()?.path)
+
+internal fun refusedOutcome(
+    reason: RefusalReason,
+    label: String,
+    itemId: String?,
+): RowOutcome = RowOutcome(RowStatus.Refused(reason), emptyList(), label, itemId, null)
+
+internal fun failedOutcome(
+    error: TaldroError,
+    label: String,
+    itemId: String?,
+    retryable: Boolean = error.isRetryable(),
+): RowOutcome = RowOutcome(RowStatus.Failed(error, retryable), emptyList(), label, itemId, null)
+```
+
+Create `app/shared/src/commonMain/kotlin/com/taldro/app/job/MoveController.kt`:
+
+```kotlin
+package com.taldro.app.job
+
+import com.taldro.app.auth.ActiveInventory
+import com.taldro.app.index.TagIndex
+import com.taldro.app.net.ApiResult
+import com.taldro.app.net.TaldroError
+import com.taldro.app.repo.ItemRepository
+import com.taldro.app.scan.Resolution
+import com.taldro.app.tape.JobRef
+import com.taldro.app.tape.RowEffect
+
+/**
+ * Spec 5.7. One-shot: *Put in box…*, *Item › Move…* and *Take out of box* (`targetParentId == null`, which
+ * `JobRef.Move` reports as `JobKind.CheckOut`). Guards `Self` and `Cycle` from the index, then one PATCH
+ * carrying `parent_id` only — the explicit-null body of 6.1 when the target is the root.
+ */
+class MoveController(
+    val itemId: String,
+    val targetParentId: String?,
+    private val items: ItemRepository,
+    private val index: TagIndex,
+    private val active: ActiveInventory,
+) : JobController {
+    override val ref: JobRef = JobRef.Move(itemId, targetParentId)
+
+    override suspend fun onResolution(r: Resolution): RowOutcome {
+        val scanned = (r as? Resolution.Here)?.item?.takeIf { it.id == itemId }
+        val label = scanned?.name ?: index.labelFor(itemId, r.tag)
+        if (r is Resolution.Failed) return failedOutcome(r.error, label, itemId, retryable = true)
+        if (!active.canWrite()) return refusedOutcome(RefusalReason.Viewer, label, itemId)
+        if (targetParentId == itemId) return refusedOutcome(RefusalReason.Self, label, itemId)
+        if (targetParentId != null && index.isDescendant(targetParentId, ofId = itemId)) {
+            return refusedOutcome(RefusalReason.Cycle, label, itemId)
+        }
+        val entry = index.byId(itemId)
+        val previous = scanned?.parentId ?: entry?.parentId
+        if ((scanned != null || entry != null) && previous == targetParentId) {
+            return refusedOutcome(RefusalReason.AlreadyThere, label, itemId)
+        }
+        return when (val res = items.move(itemId, targetParentId)) {
+            is ApiResult.Ok -> doneOutcome(res.value, listOf(RowEffect.Moved(itemId, previous, targetParentId)))
+            is ApiResult.Err ->
+                when (val e = res.error) {
+                    is TaldroError.Cycle -> refusedOutcome(RefusalReason.Cycle, label, itemId)
+                    is TaldroError.Validation -> failedOutcome(e, label, itemId, retryable = false)
+                    is TaldroError.NotFound -> failedOutcome(e, label, itemId, retryable = false)
+                    else -> failedOutcome(e, label, itemId)
+                }
+        }
+    }
+}
+```
+
+Create `app/shared/src/commonMain/kotlin/com/taldro/app/job/RestoreController.kt`:
+
+```kotlin
+package com.taldro.app.job
+
+import com.taldro.app.auth.ActiveInventory
+import com.taldro.app.index.TagIndex
+import com.taldro.app.net.ApiResult
+import com.taldro.app.net.TaldroError
+import com.taldro.app.repo.ItemRepository
+import com.taldro.app.scan.Resolution
+import com.taldro.app.tape.JobRef
+import com.taldro.app.tape.RowEffect
+
+/**
+ * Spec 5.7. `POST …/items/{id}/restore`; the effect records the parent the server gave back, because restore
+ * re-parents to the nearest live ancestor (API section 9). 409 `not_trashed` means someone restored it first:
+ * `Done` with no effects and a silent refresh, per 6.7.
+ */
+class RestoreController(
+    val itemId: String,
+    private val items: ItemRepository,
+    private val index: TagIndex,
+    private val active: ActiveInventory,
+) : JobController {
+    override val ref: JobRef = JobRef.Restore(itemId)
+
+    override suspend fun onResolution(r: Resolution): RowOutcome {
+        val scanned = (r as? Resolution.TrashedHere)?.item?.takeIf { it.id == itemId }
+        val label = scanned?.name ?: index.labelFor(itemId, r.tag)
+        if (r is Resolution.Failed) return failedOutcome(r.error, label, itemId, retryable = true)
+        if (!active.canWrite()) return refusedOutcome(RefusalReason.Viewer, label, itemId)
+        return when (val res = items.restore(itemId)) {
+            is ApiResult.Ok ->
+                doneOutcome(res.value, listOf(RowEffect.Restored(itemId, res.value.parentId)))
+            is ApiResult.Err ->
+                when (val e = res.error) {
+                    is TaldroError.NotTrashed -> {
+                        when (val fresh = items.get(itemId)) {
+                            is ApiResult.Ok -> doneOutcome(fresh.value, emptyList())
+                            is ApiResult.Err -> failedOutcome(fresh.error, label, itemId)
+                        }
+                    }
+                    is TaldroError.NotFound -> failedOutcome(e, label, itemId, retryable = false)
+                    else -> failedOutcome(e, label, itemId)
+                }
+        }
+    }
+}
+```
+
+Create `app/shared/src/commonMain/kotlin/com/taldro/app/job/CreateController.kt`:
+
+```kotlin
+package com.taldro.app.job
+
+import com.taldro.app.api.generated.models.CreateItem
+import com.taldro.app.auth.ActiveInventory
+import com.taldro.app.index.TagIndex
+import com.taldro.app.net.ApiResult
+import com.taldro.app.net.TaldroError
+import com.taldro.app.repo.ItemRepository
+import com.taldro.app.scan.Resolution
+import com.taldro.app.tape.JobRef
+import com.taldro.app.tape.RowEffect
+
+/**
+ * Spec 5.7, the `Unknown` variant's *Create*: `POST …/items` with the name, the parent and the scanned tag.
+ * A resolution that already names a holder in this inventory is refused without a call; the server's 409
+ * `tag_taken` is the guard for the race, and a 422 is not retryable (the same body would be refused again).
+ */
+class CreateController(
+    val name: String,
+    val parentId: String?,
+    private val items: ItemRepository,
+    private val index: TagIndex,
+    private val active: ActiveInventory,
+) : JobController {
+    override val ref: JobRef = JobRef.Create(name, parentId)
+
+    override suspend fun onResolution(r: Resolution): RowOutcome {
+        val label = name.ifBlank { r.tag }
+        if (r is Resolution.Failed) return failedOutcome(r.error, label, null, retryable = true)
+        if (!active.canWrite()) return refusedOutcome(RefusalReason.Viewer, label, null)
+        val holder =
+            when (r) {
+                is Resolution.Here -> r.item
+                is Resolution.TrashedHere -> r.item
+                else -> null
+            }
+        if (holder != null) return refusedOutcome(RefusalReason.TagTaken(holder.id), holder.name, holder.id)
+        val body = CreateItem(name = name, parentId = parentId, tags = listOf(r.tag))
+        return when (val res = items.create(body)) {
+            is ApiResult.Ok -> doneOutcome(res.value, listOf(RowEffect.Created(res.value.id)))
+            is ApiResult.Err ->
+                when (val e = res.error) {
+                    is TaldroError.TagTaken ->
+                        refusedOutcome(RefusalReason.TagTaken(e.itemId), index.labelFor(e.itemId, label), e.itemId)
+                    is TaldroError.Validation -> failedOutcome(e, label, null, retryable = false)
+                    else -> failedOutcome(e, label, null)
+                }
+        }
+    }
+}
+```
+
+Create `app/shared/src/commonMain/kotlin/com/taldro/app/job/QuantityController.kt`:
+
+```kotlin
+package com.taldro.app.job
+
+import com.taldro.app.auth.ActiveInventory
+import com.taldro.app.index.TagIndex
+import com.taldro.app.net.ApiResult
+import com.taldro.app.net.TaldroError
+import com.taldro.app.repo.ItemRepository
+import com.taldro.app.scan.Resolution
+import com.taldro.app.tape.JobRef
+import com.taldro.app.tape.RowEffect
+import com.taldro.app.tape.RowStatus
+
+/**
+ * Spec 5.7. The stepper's 400 ms coalescing happens in the reducer; this controller sends the one PATCH.
+ * `from` is what the sheet showed before the first step, so Undo restores it and a Retry rebuilt from
+ * `JobRef.Quantity(itemId, from, to)` sends the same target again.
+ */
+class QuantityController(
+    val itemId: String,
+    val from: Int,
+    val to: Int,
+    private val items: ItemRepository,
+    private val index: TagIndex,
+    private val active: ActiveInventory,
+) : JobController {
+    override val ref: JobRef = JobRef.Quantity(itemId, from, to)
+
+    override suspend fun onResolution(r: Resolution): RowOutcome {
+        val scanned = (r as? Resolution.Here)?.item?.takeIf { it.id == itemId }
+        val label = scanned?.name ?: index.labelFor(itemId, r.tag)
+        if (r is Resolution.Failed) return failedOutcome(r.error, label, itemId, retryable = true)
+        if (!active.canWrite()) return refusedOutcome(RefusalReason.Viewer, label, itemId)
+        val target = to.coerceIn(MIN, MAX)
+        // Nothing to write: the stepper landed back where it started, or the clamp swallowed the last step.
+        if (target == from) return RowOutcome(RowStatus.Done, emptyList(), label, itemId, null)
+        return when (val res = items.setQuantity(itemId, target)) {
+            is ApiResult.Ok -> doneOutcome(res.value, listOf(RowEffect.Quantity(itemId, from, target)))
+            is ApiResult.Err ->
+                when (val e = res.error) {
+                    is TaldroError.Validation -> failedOutcome(e, label, itemId, retryable = false)
+                    is TaldroError.NotFound -> failedOutcome(e, label, itemId, retryable = false)
+                    else -> failedOutcome(e, label, itemId)
+                }
+        }
+    }
+
+    companion object {
+        /** API section 10. */
+        const val MIN = 0
+
+        const val MAX = 1_000_000
+    }
+}
+```
+
+Create `app/shared/src/commonMain/kotlin/com/taldro/app/job/LinkTagController.kt`:
+
+```kotlin
+package com.taldro.app.job
+
+import com.taldro.app.auth.ActiveInventory
+import com.taldro.app.index.TagIndex
+import com.taldro.app.net.ApiResult
+import com.taldro.app.net.TaldroError
+import com.taldro.app.repo.ItemRepository
+import com.taldro.app.scan.Resolution
+import com.taldro.app.tape.JobRef
+import com.taldro.app.tape.RowEffect
+
+/**
+ * Spec 5.7 and the read-modify-write rule of 5.8: `ItemRepository.addTag` GETs the item and PATCHes the union,
+ * so nothing but a freshly fetched list is ever sent. A holder in this inventory refuses locally; a holder in
+ * another one does not, because tag uniqueness is per inventory.
+ */
+class LinkTagController(
+    val itemId: String,
+    private val items: ItemRepository,
+    private val index: TagIndex,
+    private val active: ActiveInventory,
+) : JobController {
+    override val ref: JobRef = JobRef.Link(itemId)
+
+    override suspend fun onResolution(r: Resolution): RowOutcome {
+        val label = index.labelFor(itemId, r.tag)
+        if (r is Resolution.Failed) return failedOutcome(r.error, label, itemId, retryable = true)
+        if (!active.canWrite()) return refusedOutcome(RefusalReason.Viewer, label, itemId)
+        when (r) {
+            is Resolution.Here ->
+                return if (r.item.id == itemId) {
+                    refusedOutcome(RefusalReason.AlreadyThere, r.item.name, itemId)
+                } else {
+                    refusedOutcome(RefusalReason.TagTaken(r.item.id), r.item.name, r.item.id)
+                }
+            is Resolution.TrashedHere ->
+                return refusedOutcome(RefusalReason.TagTaken(r.item.id), r.item.name, r.item.id)
+            else -> Unit
+        }
+        return when (val res = items.addTag(itemId, r.tag)) {
+            is ApiResult.Ok -> doneOutcome(res.value, listOf(RowEffect.Linked(itemId, r.tag)))
+            is ApiResult.Err ->
+                when (val e = res.error) {
+                    is TaldroError.TagTaken ->
+                        refusedOutcome(RefusalReason.TagTaken(e.itemId), index.labelFor(e.itemId, label), e.itemId)
+                    is TaldroError.Validation -> failedOutcome(e, label, itemId, retryable = false)
+                    is TaldroError.NotFound -> failedOutcome(e, label, itemId, retryable = false)
+                    else -> failedOutcome(e, label, itemId)
+                }
+        }
+    }
+}
+```
+
+- [ ] **Step 6: Run the controller tests until green**
+
+```bash
+cd app
+./gradlew --no-daemon :shared:testDebugUnitTest --tests 'com.taldro.app.job.*' --tests 'com.taldro.app.ui.TagsTest'
+```
+
+Expected: `BUILD SUCCESSFUL`, `26 tests completed, 0 failed` (17 in `ControllerMatrixTest`, 9 in `LinkTagControllerTest`) plus the four `TagsTest` cases. If `everyControllerAnswersEveryResolutionWithAFinishedRow` reports `Unresolved reference 'controllers'` on `g.graph.controllers`, task 7 named the `AppGraph` property differently — use the name it has and record it in the PR.
+
+- [ ] **Step 7: Failing tests — the four sheet-row amendments, over task 7's rows as regression cover**
+
+Append to `app/shared/src/commonTest/kotlin/com/taldro/app/scan/ScanMachineTest.kt` (a second class in the same file, as task 9 does for Stow):
+
+```kotlin
+/**
+ * Spec 5.9, the rows the sheet drives (task 8). The reducer is pure: every case is one `reduce` call on a state
+ * built by hand, and the inventory the create and restore flips need arrives on `ItemRefreshed.inventory`,
+ * which task 7 added for exactly this. Eleven of these cases already pass against task 7's reducer and are
+ * regression cover; the four this task turns green are named in step 8.
+ */
+class ScanMachineSheetTest {
+    private class Fx(val server: FakeTaldroServer, val s: Seeded) {
+        val clock = FakeClock()
+        val inventory get() = s.inventory
+        val machine = ScanMachine(clock)
+
+        fun tag(value: String) = ScannedTag(value, ScanSource.NFC, clock.now())
+
+        fun here(item: ItemDto) =
+            ScanState.Resolved(
+                tag(item.tags.first()),
+                Resolution.Here(item.tags.first(), item, inventory, elsewhere = emptyList()),
+            )
+
+        fun trashed(item: ItemDto) =
+            ScanState.Resolved(
+                tag(item.tags.first()),
+                Resolution.TrashedHere(item.tags.first(), item, inventory),
+            )
+
+        fun unknown(value: String) = ScanState.Resolved(tag(value), Resolution.Unknown(value))
+    }
+
+    private fun fx(): Fx {
+        val server = FakeTaldroServer()
+        val owner = server.addUser("owner@example.com")
+        return Fx(server, server.seedInventory(owner))
+    }
+
+    @Test
+    fun openOnHereOpensTheItemAndClosesTheSheet() {
+        val f = fx()
+        val t = f.machine.reduce(f.here(f.s.itemA), ScanInput.Open)
+        assertEquals(ScanState.Idle, t.state)
+        assertTrue(ScanEffect.OpenItem(f.s.itemA.id) in t.effects)
+        assertTrue(ScanEffect.CancelAutoDismiss in t.effects)
+    }
+
+    @Test
+    fun openOnAProvisionalGuessOpensTheGuessedItem() {
+        val f = fx()
+        val guess =
+            IndexEntry(
+                itemId = f.s.itemA.id,
+                name = f.s.itemA.name,
+                parentId = null,
+                thumbUrl = null,
+                childCount = 0,
+                tags = f.s.itemA.tags,
+                updatedAt = f.clock.now(),
+            )
+        val state = ScanState.Provisional(seq = 1, tag = f.tag(f.s.itemA.tags.first()), guess = guess, silent = false)
+        val t = f.machine.reduce(state, ScanInput.Open)
+        assertEquals(ScanState.Idle, t.state)
+        assertTrue(ScanEffect.OpenItem(f.s.itemA.id) in t.effects, "Open is a read, allowed on a guess (5.4)")
+    }
+
+    @Test
+    fun checkOutPerformsAMoveToTheRootAndPausesTheTimer() {
+        val f = fx()
+        val state = f.here(f.s.itemC)
+        val t = f.machine.reduce(state, ScanInput.CheckOut)
+        assertEquals(state, t.state, "the sheet stays open until the item comes back")
+        assertTrue(ScanEffect.CancelAutoDismiss in t.effects)
+        val perform = t.effects.filterIsInstance<ScanEffect.Perform>().single()
+        assertEquals(JobRef.Move(f.s.itemC.id, null), perform.ref)
+        assertNull(perform.row, "the sheet's own row is begun by the pipeline")
+    }
+
+    @Test
+    fun putInBoxNavigatesToTheMovePicker() {
+        val f = fx()
+        val t = f.machine.reduce(f.here(f.s.itemC), ScanInput.PutInBox)
+        assertEquals(ScanState.Idle, t.state)
+        assertTrue(ScanEffect.PickMoveTarget(f.s.itemC.id) in t.effects)
+    }
+
+    @Test
+    fun quantityStepsCoalesceIntoOnePerformAndAreClamped() {
+        val f = fx()
+        val start = f.here(f.s.itemD)
+        val quantity = f.s.itemD.quantity
+        val one = f.machine.reduce(start, ScanInput.Quantity(1))
+        val two = f.machine.reduce(one.state, ScanInput.Quantity(1))
+        assertEquals(quantity + 2, (two.state as ScanState.Resolved).pendingQuantity)
+        assertTrue(ScanEffect.StartQuantityTimer in two.effects)
+        assertTrue(two.effects.none { it is ScanEffect.Perform }, "nothing is sent before the 400 ms flush")
+
+        val flushed = f.machine.reduce(two.state, ScanInput.QuantityFlush)
+        assertNull((flushed.state as ScanState.Resolved).pendingQuantity)
+        val perform = flushed.effects.filterIsInstance<ScanEffect.Perform>().single()
+        assertEquals(JobRef.Quantity(f.s.itemD.id, quantity, quantity + 2), perform.ref)
+
+        var down = f.machine.reduce(start, ScanInput.Quantity(-1))
+        repeat(quantity + 3) { down = f.machine.reduce(down.state, ScanInput.Quantity(-1)) }
+        assertEquals(0, (down.state as ScanState.Resolved).pendingQuantity, "clamped at 0 (API section 10)")
+    }
+
+    @Test
+    fun restorePerformsARestoreAndTheFreshItemFlipsTheVariantToHere() {
+        val f = fx()
+        val state = f.trashed(f.s.trashed)
+        val started = f.machine.reduce(state, ScanInput.Restore)
+        val perform = started.effects.filterIsInstance<ScanEffect.Perform>().single()
+        assertEquals(JobRef.Restore(f.s.trashed.id), perform.ref)
+
+        val trashedItem = f.s.trashed
+        val outcome =
+            RowOutcome(
+                status = RowStatus.Done,
+                effects = listOf(RowEffect.Restored(trashedItem.id, null)),
+                label = trashedItem.name,
+                itemId = trashedItem.id,
+                thumbUrl = null,
+            )
+        val performed = f.machine.reduce(started.state, ScanInput.Performed(RowId(1), outcome))
+        assertTrue(ScanEffect.FetchPath(f.s.trashed.id) in performed.effects)
+        assertTrue(
+            ScanEffect.StartAutoDismiss in performed.effects,
+            "the 8 s timer restarts when the write answers, not when the refresh lands",
+        )
+
+        val live = f.server.item(f.s.inventory.id, f.s.trashed.id)!!.copy(deletedAt = null)
+        val refreshed = f.machine.reduce(performed.state, ScanInput.ItemRefreshed(live, f.inventory))
+        val resolution = (refreshed.state as ScanState.Resolved).resolution
+        assertEquals("Here", resolution.variantName)
+        assertTrue(refreshed.effects.isEmpty(), "a refresh only re-renders; it starts no timer")
+    }
+
+    @Test
+    fun openOnATrashedItemOpensItWithoutRestoringIt() {
+        val f = fx()
+        val t = f.machine.reduce(f.trashed(f.s.trashed), ScanInput.Open)
+        assertEquals(ScanState.Idle, t.state)
+        assertTrue(ScanEffect.OpenItem(f.s.trashed.id) in t.effects, "TrashedHere × Open is a row of 5.9")
+        assertTrue(ScanEffect.CancelAutoDismiss in t.effects)
+        assertTrue(t.effects.none { it is ScanEffect.Perform })
+    }
+
+    @Test
+    fun createPerformsWithTheTypedNameAndABlankNameIsIgnored() {
+        val f = fx()
+        val state = f.unknown("e2e-new-06")
+        val t = f.machine.reduce(state, ScanInput.Create("  Drill  "))
+        assertEquals(state, t.state)
+        val perform = t.effects.filterIsInstance<ScanEffect.Perform>().single()
+        assertEquals(JobRef.Create("Drill", null), perform.ref)
+        assertEquals(Resolution.Unknown("e2e-new-06"), perform.resolution)
+
+        // API section 10 rejects a blank name with 422, so nothing may be sent — not even a row.
+        val blank = f.machine.reduce(state, ScanInput.Create("   "))
+        assertEquals(state, blank.state)
+        assertTrue(blank.effects.isEmpty())
+    }
+
+    @Test
+    fun aFinishedCreateFlipsUnknownToHere() {
+        val f = fx()
+        val created = f.server.addItem(f.s.inventory.id, "Drill", tags = listOf("e2e-new-06"))
+        val state = f.unknown("e2e-new-06")
+        val outcome = RowOutcome(RowStatus.Done, listOf(RowEffect.Created(created.id)), "Drill", created.id, null)
+        val performed = f.machine.reduce(state, ScanInput.Performed(RowId(2), outcome))
+        assertTrue(ScanEffect.FetchPath(created.id) in performed.effects)
+
+        val refreshed = f.machine.reduce(performed.state, ScanInput.ItemRefreshed(created, f.inventory))
+        val resolution = (refreshed.state as ScanState.Resolved).resolution
+        assertEquals("Here", resolution.variantName)
+        assertEquals(created.id, (resolution as Resolution.Here).item.id)
+
+        // The flip is the scanned tag arriving on an item, not any refresh that happens to land (5.9).
+        val other = f.server.addItem(f.s.inventory.id, "unrelated", tags = listOf("e2e-other-06"))
+        val ignored = f.machine.reduce(state, ScanInput.ItemRefreshed(other, f.inventory))
+        assertEquals(state, ignored.state)
+    }
+
+    @Test
+    fun attachNavigatesToTheAttachPicker() {
+        val f = fx()
+        val t = f.machine.reduce(f.unknown("e2e-new-06"), ScanInput.Attach)
+        assertEquals(ScanState.Idle, t.state)
+        assertTrue(ScanEffect.PickAttachTarget("e2e-new-06") in t.effects)
+    }
+
+    @Test
+    fun switchSendsSwitchInventoryWithTheScannedTagAndReturnsToIdle() {
+        val f = fx()
+        val owner = f.server.addUser("second@example.com")
+        val other = f.server.addInventory("other", owner)
+        val foreign = f.server.addItem(other.id, "e2e other", tags = listOf("e2e-item-other"))
+        val tag = f.tag("e2e-item-other")
+        val state = ScanState.Resolved(tag, Resolution.Elsewhere(tag.value, LookupMatch(other, foreign)))
+        val t = f.machine.reduce(state, ScanInput.Switch)
+        assertEquals(ScanState.Idle, t.state)
+        val command = t.effects.filterIsInstance<ScanEffect.SendCommand>().single().command
+        assertEquals(SessionCommand.SwitchInventory(other.id, resubmit = tag), command)
+    }
+
+    @Test
+    fun pickSendsTheChosenInventoryAndAnOutOfRangeIndexIsIgnored() {
+        val f = fx()
+        val owner = f.server.addUser("third@example.com")
+        val a = f.server.addInventory("a", owner)
+        val b = f.server.addInventory("b", owner)
+        val matches =
+            listOf(
+                LookupMatch(a, f.server.addItem(a.id, "in a", tags = listOf("e2e-shared"))),
+                LookupMatch(b, f.server.addItem(b.id, "in b", tags = listOf("e2e-shared"))),
+            )
+        val tag = f.tag("e2e-shared")
+        val state = ScanState.Resolved(tag, Resolution.Several(tag.value, matches))
+
+        val picked = f.machine.reduce(state, ScanInput.Pick(1))
+        assertEquals(ScanState.Idle, picked.state)
+        val command = picked.effects.filterIsInstance<ScanEffect.SendCommand>().single().command
+        assertEquals(SessionCommand.SwitchInventory(b.id, resubmit = tag), command)
+
+        val out = f.machine.reduce(state, ScanInput.Pick(9))
+        assertEquals(state, out.state)
+        assertTrue(out.effects.none { it is ScanEffect.SendCommand })
+    }
+
+    @Test
+    fun typingInTheUnknownNameFieldPausesAndResumesTheAutoDismiss() {
+        val f = fx()
+        val state = f.unknown("e2e-new-06")
+        val dirty = ScanContext(ScanHost.Scan, itemOnTop = null, dirty = true, pickMoveOf = null, pickAttachTag = null)
+        val paused = f.machine.reduce(state, ScanInput.ContextChanged(dirty))
+        assertEquals(state, paused.state)
+        assertEquals(listOf(ScanEffect.CancelAutoDismiss), paused.effects)
+
+        val resumed = f.machine.reduce(state, ScanInput.ContextChanged(dirty.copy(dirty = false)))
+        assertEquals(listOf(ScanEffect.StartAutoDismiss), resumed.effects)
+    }
+
+    @Test
+    fun aRefusedPerformKeepsTheSheetAndRestartsTheTimer() {
+        val f = fx()
+        val state = f.here(f.s.itemD)
+        val outcome =
+            RowOutcome(RowStatus.Refused(RefusalReason.AlreadyThere), emptyList(), f.s.itemD.name, f.s.itemD.id, null)
+        val t = f.machine.reduce(state, ScanInput.Performed(RowId(3), outcome))
+        assertEquals(state, t.state)
+        assertEquals(listOf(ScanEffect.StartAutoDismiss), t.effects)
+    }
+}
+```
+
+Add the imports the new class needs at the top of `ScanMachineTest.kt` (the file already imports the machine's own types):
+
+```kotlin
+import com.taldro.app.api.generated.models.ItemDto
+import com.taldro.app.api.generated.models.LookupMatch
+import com.taldro.app.auth.SessionCommand
+import com.taldro.app.fake.FakeClock
+import com.taldro.app.fake.FakeTaldroServer
+import com.taldro.app.fake.Seeded
+import com.taldro.app.fake.seedInventory
+import com.taldro.app.index.IndexEntry
+import com.taldro.app.job.RefusalReason
+import com.taldro.app.job.RowOutcome
+import com.taldro.app.tape.JobRef
+import com.taldro.app.tape.RowEffect
+import com.taldro.app.tape.RowId
+import com.taldro.app.tape.RowStatus
+import kotlin.test.assertNull
+```
+
+Append to `app/shared/src/commonTest/kotlin/com/taldro/app/scan/ScanPipelineTest.kt`:
+
+```kotlin
+/**
+ * Spec 5.9 through the real pipeline: the sheet's two writing paths. `Switch` must reach `Session` only through
+ * the command channel — the pipeline never holds it — and a `Create` must leave exactly one POST behind.
+ */
+class ScanPipelineSheetTest {
+    private fun scanOnScan() =
+        ScanContext(ScanHost.Scan, itemOnTop = null, dirty = false, pickMoveOf = null, pickAttachTag = null)
+
+    @Test
+    fun switchFromTheSheetSwitchesTheInventoryAndResubmitsTheTag() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@example.com")
+            val home = g.server.seedInventory(owner)
+            val other = g.server.addInventory("e2e-other", owner)
+            val foreign = g.server.addItem(other.id, "e2e other", tags = listOf("e2e-item-other"))
+            g.signedIn(owner, home.inventory.id)
+            g.scanContext(scanOnScan())
+            g.server.clearRequests()
+
+            g.pipeline.submit(ScannedTag("e2e-item-other", ScanSource.NFC, g.clock.now()))
+            advanceUntilIdle()
+            assertEquals("Elsewhere", (g.pipeline.state.value as ScanState.Resolved).resolution.variantName)
+
+            g.pipeline.input(ScanInput.Switch)
+            advanceUntilIdle()
+            assertEquals(other.id, g.active.current.value!!.id, "Session ran the command off the channel")
+            val resolved = assertIs<ScanState.Resolved>(g.pipeline.state.value)
+            assertEquals("Here", resolved.resolution.variantName, "the tag was resubmitted on the new inventory")
+            assertEquals(foreign.id, (resolved.resolution as Resolution.Here).item.id)
+            assertTrue(g.tape.rows.value.isEmpty(), "switching clears the Tape (6.2)")
+        }
+
+    @Test
+    fun createFromTheSheetWritesOneItemAndLeavesTheSheetOnHere() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@example.com")
+            val home = g.server.seedInventory(owner)
+            g.signedIn(owner, home.inventory.id)
+            g.scanContext(scanOnScan())
+            g.server.clearRequests()
+
+            g.pipeline.submit(ScannedTag("e2e-new-06", ScanSource.NFC, g.clock.now()))
+            advanceUntilIdle()
+            assertEquals("Unknown", (g.pipeline.state.value as ScanState.Resolved).resolution.variantName)
+
+            g.pipeline.input(ScanInput.Create("Drill"))
+            advanceUntilIdle()
+            assertEquals(1, g.server.requests.count { it.method == "POST" }, "exactly one write")
+            val row = g.tape.rows.value.single()
+            assertEquals(RowStatus.Done, row.status)
+            assertIs<RowEffect.Created>(row.effects.single())
+            val resolved = assertIs<ScanState.Resolved>(g.pipeline.state.value)
+            assertEquals("Here", resolved.resolution.variantName)
+            assertEquals("Drill", (resolved.resolution as Resolution.Here).item.name)
+            assertTrue(Feedback.ADDED in g.haptics.playedFeedback())
+        }
+}
+```
+
+Add to `ScanPipelineTest.kt`'s imports what the new class needs:
+
+```kotlin
+import com.taldro.app.platform.Feedback
+import com.taldro.app.tape.RowEffect
+import com.taldro.app.tape.RowStatus
+import kotlin.test.assertIs
+```
+
+- [ ] **Step 8: Run to verify failure**
+
+```bash
+cd app
+./gradlew --no-daemon :shared:testDebugUnitTest --tests 'com.taldro.app.scan.ScanMachineSheetTest' \
+  --tests 'com.taldro.app.scan.ScanPipelineSheetTest'
+```
+
+Expected: the suites **compile** — every type they touch is task 7's — and `BUILD FAILED` with
+`16 tests completed, 4 failed`:
+
+- `openOnATrashedItemOpensItWithoutRestoringIt` — `expected:<Idle> but was:<Resolved(…TrashedHere…)>`; task 7's
+  `Open` arm answers for `Here` only.
+- `createPerformsWithTheTypedNameAndABlankNameIsIgnored` — the trimmed case passes, the blank case fails with a
+  `Perform(Create("   ", null))` in `effects`.
+- `aFinishedCreateFlipsUnknownToHere` — the final assertion fails: today any refreshed item flips `Unknown`.
+- `typingInTheUnknownNameFieldPausesAndResumesTheAutoDismiss` — `expected:<[CancelAutoDismiss]> but was:<[]>`.
+
+The other ten `ScanMachineSheetTest` cases and both `ScanPipelineSheetTest` cases pass on the first run. That is
+the point: they cover rows task 7 already owns and this task must not break, and they are the reason step 9 is
+four small edits rather than a second reducer. If any of them is red, stop — something in task 7 regressed.
+
+- [ ] **Step 9: The four sheet-row amendments in `ScanMachine`**
+
+Task 7 owns the transition table of 5.9 and already ships every sheet row: `resolved()` handles `Open`,
+`CheckOut`, `PutInBox`, `StowInto`, `Quantity`, `QuantityFlush`, `Restore`, `Switch`, `Pick`, `Create`,
+`Attach`, `ItemRefreshed`, `Performed` and `Dismiss / Back / AutoDismissElapsed`, `provisional()` handles
+`Open`, and `refreshed()` already flips `TrashedHere → Here`. **Do not add a second reducer, a `sheetAction`
+helper, a `?:` fall-through or a constructor parameter** — a parallel arm placed in front of task 7's would
+shadow rows that already work (`Provisional × Open` would gain a `CancelAutoDismiss`, `Performed` would lose
+its `StartAutoDismiss`, and `StowInto`, which task 7 implements as `here?.let { stowInto(it) }`, would go dead
+before task 9 ever touched it).
+
+Four edits, all inside `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanMachine.kt`. Nothing else in
+the file changes, and the class header stays `class ScanMachine(private val clock: AppClock)`.
+
+**9a. `Resolved.TrashedHere × Open`.** 5.9 gives **Open** to the trashed variant too — the sheet composes
+`resolve.open` for it and flow `11a` (task 10) taps it. In `resolved()`, replace
+
+```kotlin
+            ScanInput.Open ->
+                here?.let {
+                    Transition(
+                        ScanState.Idle,
+                        listOf(ScanEffect.CancelAutoDismiss, ScanEffect.OpenItem(it.item.id)),
+                    )
+                } ?: Transition(state)
+```
+
+with
+
+```kotlin
+            // Open is a read: `Here` and `TrashedHere` both have an item to open (5.9).
+            ScanInput.Open ->
+                openable(resolution)?.let { id ->
+                    Transition(
+                        ScanState.Idle,
+                        listOf(ScanEffect.CancelAutoDismiss, ScanEffect.OpenItem(id)),
+                    )
+                } ?: Transition(state)
+```
+
+and add beside `perform()`:
+
+```kotlin
+    private fun openable(resolution: Resolution): String? =
+        when (resolution) {
+            is Resolution.Here -> resolution.item.id
+            is Resolution.TrashedHere -> resolution.item.id
+            else -> null
+        }
+```
+
+**9b. `Resolved.Unknown × Create(name)` trims, and a blank name does nothing.** The sheet disables its
+**Create** button on a blank field, but a paste of whitespace and `submitManual`-style callers reach the
+reducer, and API section 10 (`name`: trimmed, 1–200) answers 422. Replace
+
+```kotlin
+            is ScanInput.Create ->
+                (resolution as? Resolution.Unknown)
+                    ?.let { perform(state, JobRef.Create(input.name, null), resolution) } ?: Transition(state)
+```
+
+with
+
+```kotlin
+            is ScanInput.Create -> create(state, resolution, input.name)
+```
+
+and add:
+
+```kotlin
+    /** API section 10 rejects a blank name; nothing is sent and no Tape row is begun (5.7). */
+    private fun create(
+        state: ScanState.Resolved,
+        resolution: Resolution,
+        typed: String,
+    ): Transition {
+        if (resolution !is Resolution.Unknown) return Transition(state)
+        val name = typed.trim()
+        if (name.isEmpty()) return Transition(state)
+        return perform(state, JobRef.Create(name, null), resolution)
+    }
+```
+
+**9c. `Unknown → Here` only on the scanned tag.** Task 7's `refreshed()` lets any `ItemRefreshed` turn an
+`Unknown` sheet into `Here`, so an unrelated `FetchPath` answer arriving while the sheet is open would
+re-label it. Guard it: in `refreshed()`, directly under the existing `if (current != null && current !=
+input.item.id) return Transition(state)`, add
+
+```kotlin
+        // `Unknown` has no item yet: only the item that now carries the scanned tag may flip it (5.9).
+        if (current == null && state.tag.value !in input.item.tags) return Transition(state)
+```
+
+**9d. `Resolved.Unknown × ContextChanged` pauses and resumes the auto-dismiss.** Spec 4.4: while a name is
+being typed into an `Unknown` sheet the 8 s timer is held. `ScanContext.dirty` is the flag (the same one that
+makes a scan arriving mid-typing `Queued`, 5.9), and `ScanContextProvider` already feeds every change in as
+`ContextChanged`. Add this arm to `resolved()`, above the final `else`:
+
+```kotlin
+            // 4.4: the Unknown sheet's name field holds the 8 s timer open while it has text.
+            is ScanInput.ContextChanged ->
+                if (resolution !is Resolution.Unknown) {
+                    Transition(state)
+                } else if (input.context.dirty) {
+                    Transition(state, listOf(ScanEffect.CancelAutoDismiss))
+                } else {
+                    Transition(state, listOf(ScanEffect.StartAutoDismiss))
+                }
+```
+
+`resolved()` already carries `@Suppress("CyclomaticComplexMethod", "LongMethod")`; these edits add one branch
+and two small private functions, so detekt stays quiet. `ScanMachine.kt`'s imports do not change: `JobRef`,
+`RowStatus` and `SessionCommand` are already there, and no new type is referenced.
+
+**Not in this task:** `Resolved.Here × StowInto` builds `ScanState.Stowing` today — task 7's row — but the
+`StowController` it eventually needs lands in task 9, so `ControllerFactory` still throws for `JobRef.Stow`.
+Nothing in this task enters `Stowing`: the sheet composes `resolve.stowInto` and flow 06 never taps it.
+
+- [ ] **Step 10: Verify the pipeline arms (no edit)**
+
+Task 7's `ScanPipeline` already runs all three effects the sheet produces, and runs them better than a
+hand-rolled arm would: `Perform` goes through the single `events` channel, which is what enforces "no two
+writes in flight" (Global Constraints, One writer); `FetchPath` feeds back an `ItemRefreshed` carrying both the
+item and `active.current.value`; `SendCommand` is a `trySend` on the session channel. `runRow`, `feedbackFor` (with the
+`AlreadyThere → NEUTRAL` rule of 3.4) and `intensityFor` exist. **Write nothing here** — a second `feedbackFor`
+is a redeclaration, and a `Perform` arm that calls the controller inline breaks the one-writer rule.
+
+```bash
+grep -n 'is ScanEffect.Perform ->' -A 12 app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanPipeline.kt
+grep -n 'is ScanEffect.FetchPath ->' -A 4 app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanPipeline.kt
+grep -n 'is ScanEffect.SendCommand ->' app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanPipeline.kt
+grep -c 'private fun feedbackFor' app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanPipeline.kt
+```
+
+Expected: the `Perform` arm builds `controllers.from(effect.ref)`, begins the row when `effect.row` is null and
+`events.send(ScanEvent.Perform(...))`s it; the `FetchPath` arm calls `items.get` and reduces
+`ScanInput.ItemRefreshed(answer.value, active.current.value)`; the `SendCommand` arm is a single
+`sessionCommands.trySend`; `feedbackFor` is declared exactly once. Every one of these was dead before this task only because
+`ControllerFactory.from` threw — step 5 is what brings them to life, which is what `ScanPipelineSheetTest`
+proves. If an arm is genuinely missing, add it in the shape above (through `events`, never inline) and say so
+in the PR.
+
+- [ ] **Step 11: Run the machine and pipeline tests until green**
+
+```bash
+cd app
+./gradlew --no-daemon :shared:testDebugUnitTest --tests 'com.taldro.app.scan.*' --tests 'com.taldro.app.job.*'
+```
+
+Expected: `BUILD SUCCESSFUL`, `0 failed`, with the 14 `ScanMachineSheetTest` cases and the 2 `ScanPipelineSheetTest` cases listed beside task 7's own classes — `ScanMachineTest` and `ScanPipelineTest` included, which is the check that the four amendments changed no row task 7 owns. If `switchFromTheSheetSwitchesTheInventoryAndResubmitsTheTag` hangs to the `runTest` timeout, `Session`'s `SwitchInventory` handler (task 4) is taking `sessionMutex` inside `selectInventory` twice — fix it there, not here.
+
+- [ ] **Step 12: `QuantityStepper` and `HoldToConfirm`**
+
+Create `app/shared/src/commonMain/kotlin/com/taldro/app/ui/components/QuantityStepper.kt`:
+
+```kotlin
+package com.taldro.app.ui.components
+
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.taldro.app.ui.theme.itemName
+
+/** API section 10: a quantity never leaves 0…1 000 000, so neither does the stepper. */
+const val MIN_QUANTITY = 0
+
+const val MAX_QUANTITY = 1_000_000
+
+/**
+ * The ± stepper of spec 4.4 and 4.5. The caller passes the three testTags because the sheet and `Item` compose
+ * the same control under different names (`resolve.qty*`, `item.qty*`), and a node carries exactly one tag.
+ */
+@Composable
+fun QuantityStepper(
+    value: Int,
+    onDelta: (Int) -> Unit,
+    minusTag: String,
+    plusTag: String,
+    valueTag: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        FilledTonalButton(
+            onClick = { onDelta(-1) },
+            enabled = enabled && value > MIN_QUANTITY,
+            modifier =
+                Modifier
+                    .size(48.dp)
+                    .semantics { contentDescription = "One fewer" }
+                    .testTag(minusTag),
+        ) {
+            Text("−")
+        }
+        Text(
+            text = value.toString(),
+            style = MaterialTheme.typography.itemName,
+            modifier = Modifier.padding(horizontal = 16.dp).testTag(valueTag),
+        )
+        FilledTonalButton(
+            onClick = { onDelta(1) },
+            enabled = enabled && value < MAX_QUANTITY,
+            modifier =
+                Modifier
+                    .size(48.dp)
+                    .semantics { contentDescription = "One more" }
+                    .testTag(plusTag),
+        ) {
+            Text("+")
+        }
+    }
+}
+```
+
+Create `app/shared/src/commonMain/kotlin/com/taldro/app/ui/components/HoldToConfirm.kt`. Spec 3.3 and section 10: 600 ms with a progress ring, no dialogs, and a double tap instead of a hold while touch exploration is on — `AccessibilityManager.calculateRecommendedTimeoutMillis` is the one commonMain-safe signal that a screen reader is running (it extends the timeout it is given).
+
+```kotlin
+package com.taldro.app.ui.components
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+
+private const val HOLD_PROBE_MS = 1_000L
+
+/**
+ * A destructive action (spec 3.3): press and hold for [holdMillis] while a ring fills. There are no confirmation
+ * dialogs anywhere in this app. With touch exploration on, a double tap confirms instead, because a screen
+ * reader consumes the long press.
+ */
+@Composable
+fun HoldToConfirm(
+    onConfirmed: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    holdMillis: Long = 600L,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val manager = LocalAccessibilityManager.current
+    val exploring =
+        (
+            manager?.calculateRecommendedTimeoutMillis(
+                originalTimeoutMillis = HOLD_PROBE_MS,
+                containsIcons = true,
+                containsText = true,
+                containsControls = true,
+            ) ?: HOLD_PROBE_MS
+        ) > HOLD_PROBE_MS
+    val progress = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    Box(
+        modifier =
+            modifier
+                .heightIn(min = 56.dp)
+                .semantics(mergeDescendants = true) {
+                    onClick(label = if (exploring) "Double tap to confirm" else "Hold to confirm") { false }
+                }
+                .pointerInput(enabled, exploring, holdMillis) {
+                    if (!enabled) return@pointerInput
+                    detectTapGestures(
+                        onDoubleTap = { if (exploring) onConfirmed() },
+                        onPress = {
+                            if (exploring) {
+                                tryAwaitRelease()
+                            } else {
+                                val fill =
+                                    scope.launch {
+                                        progress.animateTo(
+                                            targetValue = 1f,
+                                            animationSpec = tween(holdMillis.toInt(), easing = LinearEasing),
+                                        )
+                                    }
+                                tryAwaitRelease()
+                                fill.cancel()
+                                val reached = progress.value >= 1f
+                                scope.launch { progress.snapTo(0f) }
+                                if (reached) onConfirmed()
+                            }
+                        },
+                    )
+                },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+        if (progress.value > 0f) {
+            CircularProgressIndicator(
+                progress = { progress.value },
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(end = 16.dp).align(Alignment.CenterEnd),
+            )
+        }
+    }
+}
+
+/** The label-only form, for a bar button whose whole body is one word (task 9's Stow banner uses it). */
+@Composable
+fun HoldToConfirm(
+    label: String,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    HoldToConfirm(onConfirmed = onConfirm, modifier = modifier, enabled = enabled) {
+        OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
+            Text(label)
+        }
+    }
+}
+```
+
+- [ ] **Step 13: `ResolveSheet`**
+
+Create `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/ResolveSheet.kt`. Six variants plus the
+skeleton, the provisional rendering with every mutating control disabled, and the dismiss handle; the sheet body
+is the thumb zone itself, so it holds its own actions rather than nesting a screen-level `ThumbBar`.
+
+**The body only.** The host is task 7's `com.taldro.app.ui.ResolveSheetHost`, whose body step 14 fills in; this
+file declares no host, because a second `ResolveSheetHost` in `com.taldro.app.ui.screens` — a package
+`TaldroApp.kt` already imports from — would shadow it at the one call site. `ResolveSheet` is a plain `Column`:
+it is not a `ModalBottomSheet` and opens no window of its own (step 14 and Plan defects 3 say why), so it also
+takes no `SheetState` and collects no navigation flow.
+
+```kotlin
+package com.taldro.app.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import com.taldro.app.images.ImageRef
+import com.taldro.app.images.thumbRef
+import com.taldro.app.scan.Resolution
+import com.taldro.app.scan.ScanInput
+import com.taldro.app.scan.ScanState
+import com.taldro.app.scan.variantName
+import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.ErrorBanner
+import com.taldro.app.ui.components.ProgressHairline
+import com.taldro.app.ui.components.QuantityStepper
+import com.taldro.app.ui.theme.body
+import com.taldro.app.ui.theme.extended
+import com.taldro.app.ui.theme.itemName
+import com.taldro.app.ui.theme.tagMono
+import com.taldro.app.vm.SheetModel
+
+/** The sheet body. Pure rendering of [SheetModel]: every action is one [ScanInput]. */
+@Composable
+fun ResolveSheet(
+    model: SheetModel,
+    images: ImageLoader?,
+    onInput: (ScanInput) -> Unit,
+    onDirtyChanged: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val writes = model.writesEnabled && !model.viewer
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .testTag(Tags.RESOLVE_SHEET)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SheetTopRow(model, onInput)
+        if (model.viewer) {
+            Text(
+                text = "Viewer in this inventory",
+                style = MaterialTheme.typography.body,
+                modifier = Modifier.testTag(Tags.RESOLVE_VIEWER_NOTE),
+            )
+        }
+        model.error?.let { error ->
+            ErrorBanner(
+                message = error.message,
+                code = error.code,
+                tag = Tags.RESOLVE_ERROR,
+                codeTag = Tags.RESOLVE_ERROR_CODE,
+            )
+        }
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            when (val state = model.state) {
+                is ScanState.Resolving -> ProgressHairline(Modifier.testTag(Tags.RESOLVE_PROGRESS))
+                is ScanState.Provisional -> ProvisionalBody(state, model, images, onInput)
+                is ScanState.Resolved -> ResolvedBody(state, model, images, writes, onInput, onDirtyChanged)
+                is ScanState.Failed -> FailedBody(state, onInput)
+                else -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetTopRow(
+    model: SheetModel,
+    onInput: (ScanInput) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val variant = variantOf(model.state)
+        if (variant != null) {
+            Text(
+                text = variant,
+                style = MaterialTheme.typography.labelLarge,
+                color = variantColor(model.state),
+                modifier = Modifier.testTag(Tags.RESOLVE_VARIANT),
+            )
+        } else {
+            Text(text = "Reading…", style = MaterialTheme.typography.labelLarge)
+        }
+        TextButton(
+            onClick = { onInput(ScanInput.Dismiss) },
+            modifier = Modifier.testTag(Tags.RESOLVE_DISMISS),
+        ) {
+            Text("Dismiss")
+        }
+    }
+}
+
+/** `resolve.variant` renders the `Resolution` class name verbatim (spec 3.2); a provisional sheet is a `Here`. */
+private fun variantOf(state: ScanState): String? =
+    when (state) {
+        is ScanState.Provisional -> "Here"
+        is ScanState.Resolved -> state.resolution.variantName
+        is ScanState.Failed -> "Failed"
+        else -> null
+    }
+
+@Composable
+private fun variantColor(state: ScanState): Color =
+    when (state) {
+        is ScanState.Provisional -> MaterialTheme.extended.live
+        is ScanState.Failed -> MaterialTheme.extended.refused
+        is ScanState.Resolved ->
+            when (state.resolution) {
+                is Resolution.Here -> MaterialTheme.extended.live
+                is Resolution.TrashedHere -> MaterialTheme.extended.trashed
+                is Resolution.Failed -> MaterialTheme.extended.refused
+                else -> MaterialTheme.extended.unknown
+            }
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+
+@Composable
+private fun SheetHeader(
+    name: String,
+    path: List<String>?,
+    thumb: Any?,
+    images: ImageLoader?,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        AsyncImage(
+            model = thumb,
+            imageLoader = images ?: SingletonImageLoader.get(LocalPlatformContext.current),
+            contentDescription = null,
+            modifier = Modifier.size(64.dp).testTag(Tags.RESOLVE_THUMB),
+        )
+        Column {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.itemName,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag(Tags.RESOLVE_NAME),
+            )
+            Text(
+                text = path.orEmpty().joinToString(" › "),
+                style = MaterialTheme.typography.body,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag(Tags.RESOLVE_PATH),
+            )
+        }
+    }
+}
+
+/** The slot every variant's primary action sits in, so a flow can tap `resolve.primary` whatever the variant. */
+@Composable
+private fun PrimarySlot(content: @Composable () -> Unit) {
+    Box(modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_PRIMARY)) { content() }
+}
+
+@Composable
+private fun ProvisionalBody(
+    state: ScanState.Provisional,
+    model: SheetModel,
+    images: ImageLoader?,
+    onInput: (ScanInput) -> Unit,
+) {
+    SheetHeader(state.guess.name, model.path, state.guess.thumbUrl?.let { ImageRef(it) }, images)
+    ProgressHairline(Modifier.testTag(Tags.RESOLVE_PROGRESS))
+    PrimarySlot {
+        Button(
+            onClick = { onInput(ScanInput.Open) },
+            modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_OPEN),
+        ) {
+            Text("Open")
+        }
+    }
+    // No mutating control on an unconfirmed guess (5.4): the writing buttons arrive with the confirmation.
+}
+
+@Composable
+private fun ResolvedBody(
+    state: ScanState.Resolved,
+    model: SheetModel,
+    images: ImageLoader?,
+    writes: Boolean,
+    onInput: (ScanInput) -> Unit,
+    onDirtyChanged: (Boolean) -> Unit,
+) {
+    when (val r = state.resolution) {
+        is Resolution.Here -> HereBody(state, r, model, images, writes, onInput)
+        is Resolution.TrashedHere -> TrashedBody(r, model, images, writes, onInput)
+        is Resolution.Elsewhere -> ElsewhereBody(r, onInput)
+        is Resolution.Several -> SeveralBody(r, onInput)
+        is Resolution.Unknown -> UnknownBody(r, writes, onInput, onDirtyChanged)
+        is Resolution.Failed -> FailedBody(ScanState.Failed(state.tag, r.error, r.guess), onInput)
+    }
+}
+
+@Composable
+private fun HereBody(
+    state: ScanState.Resolved,
+    r: Resolution.Here,
+    model: SheetModel,
+    images: ImageLoader?,
+    writes: Boolean,
+    onInput: (ScanInput) -> Unit,
+) {
+    SheetHeader(r.item.name, model.path, r.item.thumbRef(), images)
+    QuantityStepper(
+        value = state.pendingQuantity ?: r.item.quantity,
+        onDelta = { onInput(ScanInput.Quantity(it)) },
+        minusTag = Tags.RESOLVE_QTY_MINUS,
+        plusTag = Tags.RESOLVE_QTY_PLUS,
+        valueTag = Tags.RESOLVE_QTY_VALUE,
+        enabled = writes,
+    )
+    PrimarySlot {
+        Button(
+            onClick = { onInput(ScanInput.Open) },
+            modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_OPEN),
+        ) {
+            Text("Open")
+        }
+    }
+    if (writes) {
+        if (r.item.parentId != null) {
+            OutlinedButton(
+                onClick = { onInput(ScanInput.CheckOut) },
+                modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_CHECK_OUT),
+            ) {
+                Text("Take out of box")
+            }
+        }
+        OutlinedButton(
+            onClick = { onInput(ScanInput.PutInBox) },
+            modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_PUT_IN_BOX),
+        ) {
+            Text("Put in box…")
+        }
+        OutlinedButton(
+            onClick = { onInput(ScanInput.StowInto) },
+            modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_STOW_INTO),
+        ) {
+            Text("Put things in this")
+        }
+    }
+    if (r.elsewhere.isNotEmpty()) {
+        AssistChip(
+            onClick = { },
+            label = { Text("Also in ${r.elsewhere.first().inventory.name}") },
+            modifier = Modifier.testTag(Tags.RESOLVE_ELSEWHERE_CHIP),
+        )
+    }
+}
+
+@Composable
+private fun TrashedBody(
+    r: Resolution.TrashedHere,
+    model: SheetModel,
+    images: ImageLoader?,
+    writes: Boolean,
+    onInput: (ScanInput) -> Unit,
+) {
+    SheetHeader(r.item.name, model.path, r.item.thumbRef(), images)
+    Text(text = "In trash", style = MaterialTheme.typography.body, color = MaterialTheme.extended.trashed)
+    if (writes) {
+        PrimarySlot {
+            Button(
+                onClick = { onInput(ScanInput.Restore) },
+                modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_RESTORE),
+            ) {
+                Text("Restore")
+            }
+        }
+    }
+    OutlinedButton(
+        onClick = { onInput(ScanInput.Open) },
+        modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_OPEN),
+    ) {
+        Text("Open")
+    }
+}
+
+@Composable
+private fun ElsewhereBody(
+    r: Resolution.Elsewhere,
+    onInput: (ScanInput) -> Unit,
+) {
+    Text(
+        text = r.match.item.name,
+        style = MaterialTheme.typography.itemName,
+        modifier = Modifier.testTag(Tags.RESOLVE_NAME),
+    )
+    PrimarySlot {
+        Button(
+            onClick = { onInput(ScanInput.Switch) },
+            modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_SWITCH),
+        ) {
+            Text("Switch to ${r.match.inventory.name}")
+        }
+    }
+}
+
+@Composable
+private fun SeveralBody(
+    r: Resolution.Several,
+    onInput: (ScanInput) -> Unit,
+) {
+    Text(
+        text = "Found in ${r.matches.size} inventories",
+        style = MaterialTheme.typography.itemName,
+        modifier = Modifier.testTag(Tags.RESOLVE_NAME),
+    )
+    r.matches.forEachIndexed { n, match ->
+        OutlinedButton(
+            onClick = { onInput(ScanInput.Pick(n)) },
+            modifier = Modifier.fillMaxWidth().testTag(Tags.resolveMatch(n)),
+        ) {
+            Text("${match.inventory.name} › ${match.item.name}")
+        }
+    }
+}
+
+@Composable
+private fun UnknownBody(
+    r: Resolution.Unknown,
+    writes: Boolean,
+    onInput: (ScanInput) -> Unit,
+    onDirtyChanged: (Boolean) -> Unit,
+) {
+    var name by remember(r.tag) { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(r.tag) { focus.requestFocus() }
+    DisposableEffect(r.tag) { onDispose { onDirtyChanged(false) } }
+    Text(
+        text = "New tag",
+        style = MaterialTheme.typography.itemName,
+        modifier = Modifier.testTag(Tags.RESOLVE_NAME),
+    )
+    Text(text = r.tag, style = MaterialTheme.typography.tagMono)
+    if (writes) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = {
+                name = it
+                onDirtyChanged(it.isNotBlank())
+            },
+            singleLine = true,
+            label = { Text("Name") },
+            modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag(Tags.RESOLVE_CREATE_NAME),
+        )
+        PrimarySlot {
+            Button(
+                onClick = {
+                    onDirtyChanged(false)
+                    onInput(ScanInput.Create(name))
+                },
+                enabled = name.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_CREATE),
+            ) {
+                Text("Create item")
+            }
+        }
+        OutlinedButton(
+            onClick = { onInput(ScanInput.Attach) },
+            modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_ATTACH),
+        ) {
+            Text("Attach to an existing item…")
+        }
+    }
+}
+
+@Composable
+private fun FailedBody(
+    state: ScanState.Failed,
+    onInput: (ScanInput) -> Unit,
+) {
+    Text(
+        text = state.guess?.name ?: "Could not read that tag",
+        style = MaterialTheme.typography.itemName,
+        modifier = Modifier.testTag(Tags.RESOLVE_NAME),
+    )
+    ErrorBanner(
+        message = state.error.message,
+        code = state.error.code,
+        tag = Tags.RESOLVE_ERROR,
+        codeTag = Tags.RESOLVE_ERROR_CODE,
+    )
+    PrimarySlot {
+        Button(
+            onClick = { onInput(ScanInput.Retry) },
+            modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_RETRY),
+        ) {
+            Text("Retry")
+        }
+    }
+}
+```
+
+- [ ] **Step 14: Fill in task 7's `ResolveSheetHost`, in `TaldroApp.kt`**
+
+Task 7 declared the host and its call site; this step replaces the body, adds the one parameter the body needs,
+and adds the navigation collector beside it. Everything happens in
+`app/shared/src/commonMain/kotlin/com/taldro/app/ui/TaldroApp.kt`, package `com.taldro.app.ui` — **no second
+`ResolveSheetHost` is created anywhere**, because `TaldroApp.kt` would then hold a same-package declaration and
+an import of another one with the same name.
+
+Two decisions this step makes, both verified in step 15:
+
+1. **The sheet is composed in the tree, not in a popup.** `ModalBottomSheet` hosts its content in a window of
+   its own — a second Compose root — which does not inherit the root semantics `Box` in `MainActivity`, where
+   the Global Constraints set `testTagsAsResourceId = true` exactly once. No `resource-id` would then be emitted
+   for `resolve.sheet`, `resolve.variant`, `resolve.createName`, `resolve.create` or `resolve.dismiss`, and
+   Maestro selects by `id:` only, so every assertion in flow 06 (step 16) and every `resolve.*` row of the
+   testTag catalogue would fail to resolve. An in-tree scrim plus a bottom-aligned `Surface` gives the same
+   modal behaviour — 45 % height, tap-outside to dismiss, content above the `NavHost` on `Scan`, `Item` and
+   `Browse` alike — inside the one semantics tree the constraint names. This is a deliberate deviation from the
+   README's "the sheet is a `ModalBottomSheet`"; see Plan defects 3.
+2. **Dirty goes through `LocalEditState`, not through `AppGraph.scanContext`.** Writing `graph.scanContext`
+   directly sends no `ContextChanged` to the pipeline (task 7's `ScanContextProvider` is what does that) and is
+   overwritten by that provider's next run. `LocalEditState.current.dirty` is the seam task 7 built for exactly
+   this: `ScanContextProvider` collects it, rebuilds the `ScanContext` and feeds `ContextChanged` in, which is
+   what step 9d's arm pauses the 8 s auto-dismiss on and what makes a scan arriving mid-typing `Queued` (5.9) —
+   one flag, both behaviours.
+
+Replace task 7's empty host with:
+
+```kotlin
+/** Spec 3.3: the sheet occupies 45 % of the screen, and the thumb zone is its own body. */
+private const val SHEET_FRACTION = 0.45f
+
+/**
+ * The sheet slot, composed above the `NavHost` so it opens over `Scan`, `Item` and `Browse` alike (section 4).
+ * It is a scrim and a `Surface` in this composition, not a `ModalBottomSheet`: a popup would open a second
+ * Compose root, which `MainActivity`'s `testTagsAsResourceId` node does not reach, and Maestro selects by
+ * `id:` only (9.3, and the testTag Global Constraint).
+ */
+@Composable
+fun ResolveSheetHost(
+    sheet: SheetModel?,
+    vm: ScanViewModel,
+    images: ImageLoader?,
+) {
+    val model = sheet ?: return
+    val editState = LocalEditState.current
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { vm.input(ScanInput.Dismiss) },
+        )
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            tonalElevation = 3.dp,
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .fillMaxHeight(SHEET_FRACTION),
+        ) {
+            ResolveSheet(
+                model = model,
+                images = images,
+                onInput = vm::input,
+                // 4.4: the name field's dirty flag reaches the reducer through ScanContextProvider.
+                onDirtyChanged = { dirty -> editState.dirty.value = dirty },
+            )
+        }
+    }
+}
+
+/**
+ * The pipeline's navigation effects as `Navigator` calls. Composed beside the host, never inside it: `OpenItem`
+ * arrives in the same transition that closes the sheet, so a collector that lived in the host would be gone
+ * before the effect landed. `openItemFromScan` pops to `Scan` first, so sheet-opened items never stack.
+ */
+@Composable
+fun ScanNavigationCollector(
+    navigation: SharedFlow<ScanEffect>,
+    navigator: Navigator,
+) {
+    LaunchedEffect(navigation, navigator) {
+        navigation.collect { effect ->
+            when (effect) {
+                is ScanEffect.OpenItem -> navigator.openItemFromScan(effect.itemId)
+                is ScanEffect.PickMoveTarget -> navigator.openBrowse(BrowseRoute(pickMoveOf = effect.itemId))
+                is ScanEffect.PickAttachTarget -> navigator.openBrowse(BrowseRoute(pickAttachTag = effect.tag))
+                else -> Unit
+            }
+        }
+    }
+}
+```
+
+and update the two lines of task 7's `Main` branch — the collector beside the host, `images` passed in:
+
+```kotlin
+            Box(modifier = Modifier.fillMaxSize()) {
+                MainNavHost(graph, nav, navigator)
+                ScanNavigationCollector(graph.pipeline.navigation, navigator)
+                val sheet by graph.scanViewModel.sheet.collectAsStateWithLifecycle()
+                ResolveSheetHost(sheet, graph.scanViewModel, graph.images)
+            }
+```
+
+`navigator` and `nav` are the locals task 7's branch already holds; `LocalEditState` and `ScanContextProvider`
+are already in this file. `TaldroApp.kt`'s imports grow by `androidx.compose.foundation.background`,
+`androidx.compose.foundation.clickable`, `androidx.compose.foundation.interaction.MutableInteractionSource`,
+`androidx.compose.foundation.layout.fillMaxHeight`, `androidx.compose.material3.Surface`,
+`androidx.compose.ui.Alignment`, `androidx.compose.ui.unit.dp`, `coil3.ImageLoader`,
+`com.taldro.app.scan.ScanEffect`, `com.taldro.app.ui.nav.BrowseRoute` and
+`com.taldro.app.ui.screens.ResolveSheet`. Nothing imports `kotlinx.coroutines.flow.update`, and
+`graph.scanContext` is not written here — `ScanContextProvider` owns it.
+
+```bash
+cd app
+./gradlew --no-daemon :shared:compileDebugKotlinAndroid :shared:compileCommonMainKotlinMetadata
+grep -rn 'fun ResolveSheetHost' shared/src/commonMain/kotlin/
+```
+
+Expected: `BUILD SUCCESSFUL` twice — the iOS compile proves the sheet uses nothing JVM-only — and exactly one
+`fun ResolveSheetHost`, in `ui/TaldroApp.kt`.
+
+**Left out on purpose:** drag-to-expand and swipe-to-dismiss gestures, and a back-button dismissal (there is no
+`commonMain` back handler in this plan's stack). The sheet dismisses by `resolve.dismiss`, by a tap on the
+scrim, and by the 8 s auto-dismiss.
+
+- [ ] **Step 15: `SmokeTest` v3 on the emulator**
+
+In `app/androidApp/src/androidTest/kotlin/com/taldro/app/android/SmokeTest.kt`, task 7's test broadcasts one tag and asserts `scan.state`. Add three assertions right after its
+`compose.onNodeWithTag(Tags.SCAN_STATE).assertTextEquals("Resolved.Unknown")` line:
+
+```kotlin
+        compose.onNodeWithTag(Tags.RESOLVE_SHEET).assertIsDisplayed()
+        compose.onNodeWithTag(Tags.RESOLVE_VARIANT).assertTextEquals("Unknown")
+        compose.onNodeWithTag(Tags.RESOLVE_CREATE_NAME).assertIsDisplayed()
+```
+
+Boot the AVD (the SDK is not on `PATH`; address every tool through its root) and run the instrumented suite:
+
+```bash
+"$HOME/Android/Sdk/emulator/emulator" -avd taldro-e2e -no-window -no-audio -no-boot-anim \
+  -gpu swiftshader_indirect -camera-back virtualscene > /tmp/taldro-emulator.log 2>&1 &
+"$HOME/Android/Sdk/platform-tools/adb" wait-for-device
+"$HOME/Android/Sdk/platform-tools/adb" shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 1; done'
+cd app
+./gradlew --no-daemon :androidApp:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.taldro.app.android.SmokeTest
+```
+
+Expected: `BUILD SUCCESSFUL`, and the connected report under `app/androidApp/build/outputs/androidTest-results/connected/` carries `tests="1" failures="0"` for `SmokeTest`.
+
+Then the check the whole gate depends on: **a `resource-id` really is emitted for the sheet's nodes.** Compose
+writes one only for nodes under a semantics node carrying `testTagsAsResourceId`, which `MainActivity` sets once
+on the root `Box` (Global Constraints); a sheet rendered in a popup window would be a second Compose root and
+carry none, and Maestro selects by `id:` only. Step 14 made the sheet in-tree; prove it from the device, with
+the app installed by the run above:
+
+```bash
+SDK="$HOME/Android/Sdk"
+"$SDK/platform-tools/adb" shell am force-stop com.taldro.app.debug
+"$SDK/platform-tools/adb" shell am start -n com.taldro.app.debug/com.taldro.app.android.MainActivity
+"$SDK/platform-tools/adb" shell am broadcast -a com.taldro.app.debug.SCAN --es tag e2e-hierarchy-08 \
+  -p com.taldro.app.debug
+"$SDK/platform-tools/adb" shell uiautomator dump /sdcard/taldro-sheet.xml
+"$SDK/platform-tools/adb" shell cat /sdcard/taldro-sheet.xml | tr '>' '\n' | grep -o 'resource-id="resolve[^"]*"'
+```
+
+Expected: `resource-id="resolve.sheet"`, `resource-id="resolve.variant"`, `resource-id="resolve.createName"`,
+`resource-id="resolve.create"` and `resource-id="resolve.dismiss"` all print (the debug build signs in against
+whatever session is stored; an unsigned-in device shows `signin.root` instead — sign in through the runner's
+sign-in subflow first, or run this after step 16's flow has signed in and left the app installed). If the dump
+holds the sheet's text but no `resolve.*` `resource-id`, the sheet is rendering in its own window again — do
+**not** weaken flow 06 to text selectors; go back to step 14 and keep it in the tree.
+
+- [ ] **Step 16: `flows/06-link-unknown-tag.yaml`**
+
+Create `app/e2e/flows/06-link-unknown-tag.yaml`. The flow needs a tag no earlier run bound, and the runner exports none for it (flow `04` consumes `E2E_TAG_NEW` by creating that item), so it makes its own from the clock. The second scan is injected with `delay_ms=2000`, which puts it outside the 1500 ms dedupe window without a sleep step.
+
+```yaml
+appId: com.taldro.app.debug
+env:
+  FORCE_NO_INDEX: "false"
+---
+- runFlow: subflows/sign-in.yaml
+- evalScript: ${output.tag = 'e2e-06-' + Date.now()}
+
+# An unknown tag opens the sheet on the Unknown variant.
+- openLink: "taldro-debug://scan?tag=${output.tag}"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.sheet"
+    timeout: 10000
+- assertVisible:
+    id: "resolve.variant"
+    text: "Unknown"
+
+# Create the item from the sheet; the create response turns the same sheet into the Here variant.
+- tapOn:
+    id: "resolve.createName"
+- inputText: "e2e link ${output.tag}"
+- tapOn:
+    id: "resolve.create"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "Here"
+    timeout: 15000
+- assertVisible:
+    id: "resolve.name"
+- assertVisible:
+    id: "resolve.open"
+
+# Dismiss, then scan the same tag again: it now resolves as a live item in this inventory.
+- tapOn:
+    id: "resolve.dismiss"
+- assertNotVisible:
+    id: "resolve.sheet"
+- assertVisible:
+    id: "scan.root"
+- openLink: "taldro-debug://scan?tag=${output.tag}&delay_ms=2000"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "Here"
+    timeout: 15000
+- assertVisible:
+    id: "resolve.name"
+```
+
+Run it against staging (source `.env.e2e` first; the runner boots the AVD if it is not already up):
+
+```bash
+cd ~/Sync/code/taldro/.claude/worktrees/app-08-resolve-sheet
+set -a && . ./.env.e2e && set +a
+app/e2e/run.sh --flows 06
+```
+
+Expected: `[e2e] run <RUN_ID>: OK`, with `06-link-unknown-tag` passing in the Maestro report and screenshots under `app/e2e/out/<RUN_ID>/`. A failure on the second `Here` with the sheet showing `Unknown` means the injected scan landed inside the dedupe window — raise `delay_ms`, do not weaken the assertion.
+
+- [ ] **Step 17: Lints and commits**
+
+```bash
+cd app
+./gradlew --no-daemon ktlintFormat
+./gradlew --no-daemon ktlintCheck detekt
+```
+
+Expected: `BUILD SUCCESSFUL` for both (no line over 120 characters, in `.kt` or `.kts`).
+
+```bash
+cd ~/Sync/code/taldro/.claude/worktrees/app-08-resolve-sheet
+git add app/shared app/androidApp
+git commit -m "feat(app): resolve sheet, quantity stepper, hold-to-confirm and the one-shot job controllers"
+git add app/e2e/flows/06-link-unknown-tag.yaml
+git commit -m "test(app): flow 06 — create an item from the sheet and re-scan its tag"
+```
+
+- [ ] **Step 18: Gate**
+
+The gate of the task index, executed and pasted into the PR description:
+
+```bash
+cd app
+./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest
+./gradlew --no-daemon ktlintCheck detekt :shared:compileCommonMainKotlinMetadata :androidApp:verifyReleaseManifest
+./gradlew --no-daemon :androidApp:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.taldro.app.android.SmokeTest
+cd ..
+set -a && . ./.env.e2e && set +a
+app/e2e/run.sh --flows 06
+```
+
+Expected, in order: `BUILD SUCCESSFUL` with `0 failed` across `ControllerMatrixTest` (17), `LinkTagControllerTest` (9), `ScanMachineSheetTest` (14), `ScanPipelineSheetTest` (2) and every class tasks 1–7 left green — `ScanMachineTest`, `ScanPipelineTest` and `TapeUndoTest` included, which is what proves the four reducer amendments and the filled-in `ControllerFactory` arms broke none of task 7's rows; `BUILD SUCCESSFUL` with `verifyReleaseManifest: AndroidManifest.xml is clean`; `SmokeTest` `tests="1" failures="0"` asserting `resolve.sheet`; step 15's `uiautomator dump` printing a `resource-id` for every `resolve.*` node the flow selects; `[e2e] run <RUN_ID>: OK` for `06-link-unknown-tag` against `https://staging.api.taldro.com`.
+
+```bash
+git push -u origin app-08-resolve-sheet
+RUN_ID_DONE="$(ls app/e2e/out | tail -1)"
+gh pr create --title "feat(app): resolve sheet and one-shot controllers" --body-file - <<EOF
+## What
+Task 8 of docs/superpowers/plans/2026-09-11-taldro-app: \`ResolveSheet\` in all six variants with the provisional
+rendering and the paused auto-dismiss, \`QuantityStepper\` (clamped 0…1 000 000) and \`HoldToConfirm\`
+(600 ms hold, double tap under TalkBack); the one-shot controllers \`MoveController\`, \`RestoreController\`,
+\`CreateController\`, \`QuantityController\` and \`LinkTagController\` with \`ControllerFactory\` total over every
+\`JobRef\` but \`Stow\`; four amendments to task 7's reducer rows of 5.9 (\`TrashedHere × Open\`, the \`Create\`
+trim and blank guard, the \`Unknown → Here\` tag check, \`Unknown × ContextChanged\` pausing the auto-dismiss),
+with task 7's \`ScanMachineTest\` and \`ScanPipelineTest\` re-run unchanged as proof nothing else moved;
+\`Navigator.openItemFromScan\` and the two pickers wired from the pipeline's navigation flow;
+\`flows/06-link-unknown-tag.yaml\`. The sheet is an in-tree scrim and \`Surface\`, not a \`ModalBottomSheet\`, so
+its \`resolve.*\` nodes carry a \`resource-id\` (Plan defects 3).
+
+## Verified
+- \`:shared:testDebugUnitTest\` — ControllerMatrixTest 17, LinkTagControllerTest 9, ScanMachineSheetTest 13, ScanPipelineSheetTest 2, 0 failures
+- \`ktlintCheck\`, \`detekt\`, \`:shared:compileCommonMainKotlinMetadata\`, \`:androidApp:verifyReleaseManifest\` — BUILD SUCCESSFUL
+- \`SmokeTest\` on \`taldro-e2e\`: \`scan.state\` = \`Resolved.Unknown\` and \`resolve.sheet\` / \`resolve.variant\` = \`Unknown\` — 1 test, 0 failures
+- \`uiautomator dump\` on the booted AVD: a \`resource-id\` for \`resolve.sheet\`, \`resolve.variant\`, \`resolve.createName\`, \`resolve.create\` and \`resolve.dismiss\` — the sheet is in the root semantics tree, so Maestro's \`id:\` selectors resolve
+- \`app/e2e/run.sh --flows 06\` against staging, RUN_ID ${RUN_ID_DONE}: 06-link-unknown-tag passed; screenshots attached from app/e2e/out/${RUN_ID_DONE}/
+
+## Left out
+\`StowController\` and the Stow panel (task 9). Task 7's reducer already answers \`Resolved.Here × StowInto\`
+with \`ScanState.Stowing\`, so the sheet composes \`resolve.stowInto\` and nothing in this task taps it:
+\`ControllerFactory\` still throws for \`JobRef.Stow\` until task 9. \`BrowseScreen\`, so \`resolve.putInBox\` and
+\`resolve.attach\` navigate to a route that only becomes useful in task 10. The physical NFC read path is
+untested (no phone); the flow drives the debug injector.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+EOF
+gh pr checks --watch
+```
+
+Expected: the `app` job green on the PR. The task is done when it is.
+
+## Plan defects found
+
+1. **The reducer already gets its `InventorySummary`, so this task adds no constructor parameter.** 5.9's
+   `Resolved.Unknown × Create(name) → Resolved.Here (from the create response)` needs an `InventorySummary` to
+   build `Resolution.Here`, and an earlier draft of this task gave `ScanMachine` a trailing
+   `activeInventory: () -> InventorySummary? = { null }` for it. That was both unnecessary and dangerous:
+   unnecessary because task 7 already extended the input to `ItemRefreshed(item, inventory: InventorySummary?)`
+   and the pipeline already fills it with `active.current.value`; dangerous because the trailing default meant a
+   graph that never passed the lambda would ship `{ null }` and silently stop flipping `Unknown → Here` — the
+   exact assertion flow 06 makes — while every reducer unit test passed. The README's `scan` block still shows
+   `ItemRefreshed(item)` and `ScanMachine(clock)` without the `inventory` parameter; it should record task 7's
+   two-parameter `ItemRefreshed`, which is what makes the snapshot reach the reducer.
+
+2. **`HoldToConfirm` has two incompatible signatures in the plan.** `09-stow.md` calls `HoldToConfirm(label, onConfirm, modifier, enabled)`; `10-browse.md` calls `HoldToConfirm(onConfirmed, modifier, enabled, content)`. This task ships both (the content form is primary, the label form delegates to it) so neither sibling task has to change, but the README's Shared interfaces should fix one signature — it names neither today, and the same gap exists for `ThumbBar`, `ErrorBanner`, `ProgressHairline`, `TapeRowView` and `ScanScreen`, which three task files now each assume independently.
+3. **The sheet cannot be a `ModalBottomSheet` and still be Maestro-addressable.** Two Global Constraints
+   collide: "the sheet is a `ModalBottomSheet` hosted in `TaldroApp`" (Navigation) and "`testTagsAsResourceId =
+   true` is set **once**, in `androidApp`'s `MainActivity`, on a root semantics `Box` … no `expect` seam exists
+   for it" (testTags). A `ModalBottomSheet` renders in a window of its own — a second Compose root — which that
+   single semantics node cannot reach, so no `resource-id` is emitted for any `resolve.*` node, and Maestro
+   selects by `id:` only. Every assertion in flow 06 and every `resolve.*` row of the testTag catalogue would
+   fail to resolve. This task resolves it by composing the sheet in the tree (scrim plus a bottom-aligned
+   `Surface` at 45 %, step 14) and verifying a real `resource-id` on the device before the flow runs (step 15).
+   The README's Navigation constraint should say "an in-tree modal sheet above the `NavHost`", or the testTag
+   constraint should gain a second semantics node for popup windows — one or the other, not both as written.
+   Tasks 9–13 inherit whichever wins for every dialog-like surface they add.
+4. **`ResolveSheetHost` has an owner but not a signature.** Task 7 declares
+   `ResolveSheetHost(sheet: SheetModel?, vm: ScanViewModel)` in `com.taldro.app.ui` with an empty body and says
+   task 8 "replaces the body" and "adds no parameter" — but the body needs the `ImageLoader` for the thumb, so
+   one parameter is unavoidable. An earlier draft of this task instead created a six-parameter
+   `ResolveSheetHost` in `com.taldro.app.ui.screens`, a package `TaldroApp.kt` imports from, leaving two
+   same-named composables and one dead declaration. This task keeps task 7's function, in task 7's file, and
+   adds exactly `images`. The README's Shared interfaces name neither host nor body; they should name both, with
+   `ResolveSheet` as the body and the host as the only composable that touches `ScanViewModel` — the same gap
+   Plan defect 2 records for `HoldToConfirm`, `ThumbBar`, `ErrorBanner` and `ProgressHairline`, whose real
+   task-7 signatures (`ErrorBanner(message, code, …)`, `ProgressHairline(modifier)`) differ from what two later
+   task files assumed.
+5. **Ownership of the `ScanMachine` rows and the `ControllerFactory` arms is stated twice and differently.** The
+   task index gives task 7 "`ScanMachineTest` (every row of 5.9)" and task 8 "`ScanMachineTest` extended (sheet
+   actions)", while this file's own Delivers line reads "`ResolveSheet` … the sheet rows of 5.9" — which an
+   earlier draft took literally and re-implemented rows task 7 had already shipped, in a parallel arm that
+   shadowed them. The same double statement covers `ControllerFactory.from`: the README's `job` block calls it
+   "total over `JobRef`" in task 7, though five of its six arms land here and the sixth in task 9, and task 7
+   fills them with a throwing `unbuilt(ref)`. The rule that resolves both, and that this file now follows: the
+   task that ships a *file* owns its shape; a later task *amends named rows or arms inside it* and re-runs the
+   earlier task's suite unchanged as proof. The README should split the ownership per row and per arm, so
+   "extended" is never read as "re-implemented".
+6. **The auto-dismiss pause has no input in the README's `ScanInput` union.** Spec 4.4 pauses the 8 s timer while an `Unknown` sheet has text typed, and the union has no "typing" input. This task routes it through `ScanContext.dirty` / `ContextChanged`, which is the same flag that makes a scan during typing `Queued` (5.9) — one mechanism, both behaviours — so no input is added. The README should say that the sheet's name field participates in `ScanContext.dirty`.
+7. **Flow 06 has no tag exported for it.** Spec 9.4 says flow 06 opens "a random tag", and the runner's variable table exports only `E2E_TAG_NEW`, which flow 04 turns into a live item, so a shared value would make 06 fail whenever 04 ran first in the same inventory. This flow generates `e2e-06-<epoch>` with `evalScript`; alternatively `seed.sh` could export an `E2E_TAG_06`. The README's variable table should name whichever is chosen.
+8. **`resolve.primary` and the variant-specific primary tags collide under the one-tag rule.** The catalogue lists `resolve.primary` beside `resolve.open`, `resolve.restore`, `resolve.switch`, `resolve.create` and `resolve.retry`, each of which *is* the primary action of its variant, while the Global Constraints say a node carries exactly one testTag and no screen repeats one. This task makes `resolve.primary` the slot that wraps the variant's primary button, so both selectors resolve and neither node carries two tags; the catalogue should say so, and `TestTagAuditTest` (task 14) should expect the nesting.
+9. **`SheetModel.error` has no stated source.** The README gives `ScanViewModel.sheet: StateFlow<SheetModel?>` with an `error` field to task 7, but nothing says where the error comes from once the sheet's own write fails — the reducer keeps the state and the outcome lives on the Tape row the pipeline just finished. This task renders `model.error` and expects task 7 to fill it from the newest row of the sheet's job; if task 7 left it always null, the sheet still works and the failure shows only as a Tape row, which flow 06 does not exercise.
+10. **`RestoreController`'s `not_trashed` fallback feeds an `ItemDetail` into `doneOutcome(item: ItemDto, …)`.** `doneOutcome` was defaulted to `ItemDto` because four of its five call sites pass a write response; the fifth passes `items.get(itemId)`, which answers `ItemDetail` (task 6). It needs `detail.toItem(json)`, and the controller holds no `Json` — either `JobHelpers` should read the flattened `id` / `name` / `thumbRef()` off both shapes, or the five controllers need the client's `json`. A naming pass cannot decide that.

@@ -362,7 +362,8 @@ tag. Maestro flows select by `id:` only.
   **Undo** / **Retry** / **Open**, and for rows that created an item an inline
   rename field; a persistent "Scanning into *box*" banner; **Done**; refusal
   banner slot with **Switch** (`HoldToConfirm`) for foreign matches.
-- testTags: `scan.root`, `scan.state`, `scan.status`, `scan.inventoryChip`,
+- testTags: `scan.root`, `scan.state`, `scan.status`, `scan.notice`,
+  `scan.inventoryChip`,
   `scan.camera`, `scan.cameraClose`, `scan.torch`, `scan.cameraPermission`,
   `scan.cameraSettings`, `scan.browse`, `scan.settings`, `scan.manualEntry`,
   `scan.manualSubmit`, `scan.banner`, `scan.bannerCode`, `scan.bannerRetry`,
@@ -453,7 +454,8 @@ tag. Maestro flows select by `id:` only.
   by `GET .../items/{id}` so the screen re-renders in place as the trashed
   variant with **Restore** one tap away; tag and property changes follow the
   read-modify-write rule (section 5.8).
-- testTags: `item.root`, `item.image`, `item.addPhoto`, `item.name`,
+- testTags: `item.root`, `item.goneBack`, `item.image`, `item.addPhoto`,
+  `item.name`,
   `item.nameField`, `item.description`, `item.descriptionField`,
   `item.quantity`, `item.qtyMinus`, `item.qtyPlus`, `item.save`,
   `item.cancel`, `item.crumb.<itemId>`, `item.prop.<n>`,
@@ -781,7 +783,8 @@ class TagIndex(private val api: TaldroClient, private val active: ActiveInventor
     suspend fun rebuild()                                    // full build for active.current; coalesced
     fun refresh()                                            // requests a rebuild; a request during a rebuild marks it dirty and one more run follows
     suspend fun apply(item: Item)                            // write-through, guarded by updated_at
-    suspend fun remove(itemId: String)
+    suspend fun remove(itemId: String)                       // one entry
+    suspend fun removeSubtree(rootId: String)                // the entry and every descendant, for a trashed subtree
     suspend fun clear()
 }
 ```
@@ -1729,8 +1732,11 @@ class InjectedTagScanner : TagScanner {
 /** Merges delegates; `state` is `Armed` if any delegate is armed, so an emulator with no NFC radio still reports a working scanner when the injector is present. */
 class CompositeTagScanner(private val delegates: List<TagScanner>) : TagScanner
 
-expect fun openNfcSystemSettings()
 ```
+
+`openNfcSystemSettings()` is **not** part of this package: it is declared in
+`com.taldro.app.platform` beside `haptics()` and `KeepScreenOn` (7.3), because
+it opens a system settings screen rather than scanning anything.
 
 `tags` is a hot `SharedFlow(replay = 0, extraBufferCapacity = 8,
 onBufferOverflow = DROP_OLDEST)` in every implementation.
@@ -1849,9 +1855,13 @@ pipeline calls `arm()` again after each finished row so rapid add becomes
 tap-scan-tap-scan. Every scan-reachable destination is also reachable through
 `Browse`, so nothing in the design depends on ambient scanning being
 available. The iOS targets (`iosArm64`, `iosSimulatorArm64`) are declared in
-`shared/build.gradle.kts` from task 1 with an empty `iosMain`, so a JVM-only
-API leaking into `commonMain` fails compilation now rather than during the
-port.
+`shared/build.gradle.kts` from task 1 with an empty `iosMain`, so the source
+set exists before the port begins. The guard against a JVM-only API leaking
+into `commonMain` is `:shared:compileCommonMainKotlinMetadata`, which compiles
+`commonMain` against the common stdlib alone and runs on any host; that is the
+task every gate, the `app:lint` task and the CI `app` job run. Compiling the
+Apple targets themselves (`:shared:compileKotlinIosArm64`) needs macOS and an
+Apple SDK, so it happens on a Mac when the port starts, not in this CI.
 
 ## 8. Module and package layout
 
@@ -2456,10 +2466,12 @@ with `run.sh --flows`.
 
 ## 13. Task breakdown
 
-Fourteen tasks, each one PR. Dependencies: 1 → 2 → 3 → 4; 5 needs 1; 6 needs
-2 and 4; 7 needs 5 and 6; 8 needs 7; 9 needs 8; 10 needs 8; 11 needs 8 and
-10; 12 needs 5 and 11; 13 needs 7 (its screens are reached through `Scan`'s
-`ThumbBar`); 14 needs everything. 5 can run beside 2–4, and 13 beside 8–12.
+Fourteen tasks, each one PR. Dependencies: 1 → 2 → 3 → 4; 5 needs 3 (it
+fills `SessionParts.scanner` and uses the `AppGraph` and clock that task 3
+defines); 6 needs 2 and 4; 7 needs 5 and 6; 8 needs 7; 9 needs 8; 10 needs 8;
+11 needs 8 and 10; 12 needs 5 and 11; 13 needs 10 (its screens are reached
+through `Scan`'s `ThumbBar` and it uses the composable signatures task 10
+fixes); 14 needs everything. 5 can run beside 4, and 13 beside 11 and 12.
 The e2e harness is built early so that every later gate is runnable: task 1
 delivers the runner skeleton, task 2 the encoding check, task 3 the seeding
 and the one flow its own screens can satisfy, task 4 the sign-in subflow;
