@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.2.0](https://github.com/schaurian/taldro/compare/v0.1.0...v0.2.0) (2026-09-11)
+
+
+### Features
+
+* **api:** item images with sniffing, orientation, thumbnails and ETags ([29ec720](https://github.com/schaurian/taldro/commit/29ec72080068fbd8f7bf410b858e25ecdf7c3817))
+* **api:** OpenAPI document, Swagger UI, Prometheus metrics ([#28](https://github.com/schaurian/taldro/issues/28)) ([a64b33c](https://github.com/schaurian/taldro/commit/a64b33cb3b70aee7e4a02704b2312621b123a1d3))
+* **api:** tag lookup per inventory and across memberships ([#23](https://github.com/schaurian/taldro/issues/23)) ([743afca](https://github.com/schaurian/taldro/commit/743afcaca9fa56de237ed654c9b655e3cb951983))
+* **api:** timeouts, compression, body limit, graceful shutdown ([#35](https://github.com/schaurian/taldro/issues/35)) ([1b9c66a](https://github.com/schaurian/taldro/commit/1b9c66a363785818fe6a2352312c366892443a75))
+* **app:** generated client, TaldroClient and patch bodies ([#36](https://github.com/schaurian/taldro/issues/36)) ([b7c267b](https://github.com/schaurian/taldro/commit/b7c267b4d7ea06599ce6e5c08668d4ec769e9d79))
+* **app:** Gradle skeleton, app shell and end-to-end runner skeleton ([#31](https://github.com/schaurian/taldro/issues/31)) ([67e7f2d](https://github.com/schaurian/taldro/commit/67e7f2d2b7489d16edf61c22a6e3b31f0c6f9478))
+
+
+### Bug Fixes
+
+* **api:** bound memory so no login flood or image can OOM the pod ([#41](https://github.com/schaurian/taldro/issues/41)) ([5838773](https://github.com/schaurian/taldro/commit/5838773ecfbc7593e1009780d488ac344831fe25))
+* **api:** reject control characters in short text fields ([#37](https://github.com/schaurian/taldro/issues/37)) ([9e6f89b](https://github.com/schaurian/taldro/commit/9e6f89b5d3740f36ee7f802064606e2f9accd1d2))
+
 ## 0.1.0 (2026-09-11)
 
 
