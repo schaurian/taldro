@@ -2341,6 +2341,7 @@ dependencies = [
  "clap",
  "dotenvy",
  "http",
+ "http-body",
  "http-body-util",
  "image",
  "kamadak-exif",

@@ -1,9 +1,28 @@
 mod common;
 
 use common::*;
-use http::StatusCode;
+use http::{HeaderMap, StatusCode};
 use serde_json::json;
 use sqlx::PgPool;
+
+/// A conditional GET. The shared harness sends no `if-none-match`, so this one builds the
+/// request itself and answers with the status and the headers, never the bytes.
+async fn conditional_get(
+    app: &App,
+    url: &str,
+    token: &str,
+    if_none_match: &str,
+) -> (StatusCode, HeaderMap) {
+    let req = http::Request::get(url)
+        .header("authorization", format!("Bearer {token}"))
+        .header("if-none-match", if_none_match)
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let res = tower::ServiceExt::oneshot(app.router.clone(), req)
+        .await
+        .unwrap();
+    (res.status(), res.headers().clone())
+}
 
 #[sqlx::test]
 async fn create_with_image_stores_it_and_serves_full_and_thumb(pool: PgPool) {
@@ -58,15 +77,64 @@ async fn create_with_image_stores_it_and_serves_full_and_thumb(pool: PgPool) {
     assert_eq!(&thumb.body[..2], &[0xFF, 0xD8]);
     assert_ne!(thumb.headers["etag"], full.headers["etag"]);
 
-    let req = http::Request::get(&url)
-        .header("authorization", format!("Bearer {}", s.token))
-        .header("if-none-match", etag)
-        .body(axum::body::Body::empty())
-        .unwrap();
-    let res = tower::ServiceExt::oneshot(app.router.clone(), req)
+    let (status, _) = conditional_get(&app, &url, &s.token, &etag).await;
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
+}
+
+/// `If-None-Match` is a list, not one opaque string: every entry is compared, `W/` is stripped
+/// before comparing, and a bare `*` matches whatever the server holds. A 304 repeats the
+/// validators the 200 sent, so the next revalidation can use the same ones.
+#[sqlx::test]
+async fn not_modified_repeats_the_validators_and_matches_any_list_entry(pool: PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let item = app
+        .post(
+            &format!("/inventories/{inv}/items"),
+            &s.token,
+            json!({ "name": "Pic", "image": { "base64": png_base64(), "mime": "image/png" } }),
+        )
         .await
-        .unwrap();
-    assert_eq!(res.status(), StatusCode::NOT_MODIFIED);
+        .expect(StatusCode::CREATED)
+        .json();
+    let url = item["image"]["url"].as_str().unwrap().to_owned();
+    let thumb_url = item["image"]["thumb_url"].as_str().unwrap().to_owned();
+    let full = app
+        .req("GET", &url, Some(&s.token), None)
+        .await
+        .expect(StatusCode::OK);
+    let etag = full.headers["etag"].to_str().unwrap().to_owned();
+
+    for header in [
+        etag.clone(),
+        format!("W/{etag}"),
+        format!("\"other\", {etag}"),
+        format!("W/\"other\",{etag} , \"third\""),
+        "*".to_owned(),
+    ] {
+        let (status, headers) = conditional_get(&app, &url, &s.token, &header).await;
+        assert_eq!(status, StatusCode::NOT_MODIFIED, "{header}");
+        assert_eq!(headers["etag"], full.headers["etag"], "{header}");
+        assert_eq!(
+            headers["cache-control"], full.headers["cache-control"],
+            "{header}"
+        );
+    }
+
+    let (status, _) = conditional_get(&app, &url, &s.token, "\"other\", W/\"third\"").await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "no entry matches, so the bytes come"
+    );
+
+    let (status, _) = conditional_get(&app, &thumb_url, &s.token, &etag).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "the thumbnail has its own ETag, so the full-size one must not match it"
+    );
 }
 
 #[sqlx::test]

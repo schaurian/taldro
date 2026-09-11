@@ -1,7 +1,7 @@
 use axum::body::HttpBody;
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{FromRequest, FromRequestParts, Request};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
@@ -55,7 +55,8 @@ pub enum AppError {
 
 pub type AppResult<T> = Result<T, AppError>;
 
-/// The error document shared by every failure response. Referenced from the OpenAPI document.
+/// The error document shared by every failure response: the shape `error_finalizer` serialises
+/// and the one the OpenAPI document references from every error response.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct ErrorBody {
     pub error: ErrorDetail,
@@ -63,10 +64,20 @@ pub struct ErrorBody {
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct ErrorDetail {
+    /// The machine-readable failure, the value a client branches on. One of `bad_request`,
+    /// `unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,
+    /// `tag_taken`, `cycle`, `last_owner`, `not_trashed`, `invite_expired`, `payload_too_large`,
+    /// `unsupported_media_type`, `validation_failed`, `timeout`, `unavailable`, `internal`. Each
+    /// operation names the ones it can produce in its response descriptions; `internal`,
+    /// `timeout` and `unavailable` are possible on any of them.
+    #[schema(example = "not_found")]
     pub code: String,
     pub message: String,
-    #[schema(value_type = Option<Object>)]
+    /// Whatever the code carries, `null` when it carries nothing: an object for `not_found`,
+    /// `tag_taken` and `last_owner`, an array of `FieldError` for `validation_failed`. Free-form
+    /// on purpose -- a schema that pinned it to an object would make the 422 body invalid.
     pub details: Value,
+    /// Matches the `x-request-id` response header and the log line.
     pub request_id: String,
 }
 
@@ -203,15 +214,32 @@ pub async fn error_finalizer(req: Request, next: Next) -> Response {
         None => return res,
     };
     let status = res.status();
-    let body = json!({
-        "error": {
-            "code": payload.code,
-            "message": payload.message,
-            "details": payload.details,
-            "request_id": request_id,
-        }
-    });
-    (status, Json(body)).into_response()
+    let connection = res.headers().get(header::CONNECTION).cloned();
+    // Serialised from the documented types, so the wire body and the OpenAPI schema cannot drift.
+    let body = ErrorBody {
+        error: ErrorDetail {
+            code: payload.code.to_owned(),
+            message: payload.message,
+            details: payload.details,
+            request_id,
+        },
+    };
+    let mut out = (status, Json(body)).into_response();
+    // Rebuilding the response above discards every header the inner layers set, and exactly one
+    // of them has to survive: `Connection: close`, which `close_on_unread_body` sets on any
+    // response to a request whose body went unread. In practice that is a 4xx, which is what this
+    // function rebuilds, so losing it here would lose the signal. On a non-error response the
+    // early return above preserves it untouched.
+    //
+    // An allowlist of one, not a denylist, because carrying the rest would be a bug rather than a
+    // convenience. A `content-encoding` from a compression layer would describe the body that was
+    // just thrown away, not this uncompressed JSON; and `insert` collapses a multi-valued header
+    // such as a second `www-authenticate` to whichever value came back first. Any header a future
+    // layer needs on an error response has to be added here deliberately.
+    if let Some(value) = connection {
+        out.headers_mut().insert(header::CONNECTION, value);
+    }
+    out
 }
 
 /// A failure carrying neither an `ErrorPayload` nor a body of its own: tower layers such as the

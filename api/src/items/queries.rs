@@ -110,6 +110,21 @@ pub fn validate_properties(
     let mut out = BTreeMap::new();
     for (key, value) in props {
         let k = key.trim().to_owned();
+        // U+0000 before the length limits, on the key and then the value. `properties` is the one
+        // `jsonb` column, and jsonb refuses U+0000 with its own error (22P05) rather than the
+        // 22021 every `text` column raises — so a fix traced from a single `text` failure misses
+        // it. The key needs its own call: the loop skips to the next entry after a bad key, so a
+        // check bolted onto the value alone would leave the key open.
+        //
+        // Two scalar calls suffice only because the field is `BTreeMap<String, String>` — the flat
+        // object of strings spec section 9 specifies, so nothing nested survives deserialisation.
+        // Were `properties` ever widened to free-form JSON, these would have to become a recursive
+        // walk over every object key and string value, because jsonb rejects U+0000 at any depth.
+        if !v.no_nul(&format!("properties.{key}"), &k)
+            || !v.no_nul(&format!("properties.{k}"), &value)
+        {
+            continue;
+        }
         let n = k.chars().count();
         if !(1..=64).contains(&n) {
             v.fail(
@@ -147,5 +162,25 @@ mod tests {
         assert_eq!(out.get("a").map(String::as_str), Some("1"));
         assert_eq!(out.get("b").map(String::as_str), Some("ok"));
         assert!(v.finish().is_err());
+    }
+
+    #[test]
+    fn a_nul_in_a_key_or_a_value_is_reported_and_dropped() {
+        let mut v = Validator::new();
+        let input: BTreeMap<String, String> =
+            [("co\u{0}lour", "red"), ("size", "4\u{0}"), ("ok", "fine")]
+                .into_iter()
+                .map(|(k, val)| (k.to_owned(), val.to_owned()))
+                .collect();
+        let out = validate_properties(&mut v, input);
+        // Only the clean entry survives; neither offender is passed on to the jsonb bind.
+        assert_eq!(out.len(), 1);
+        assert_eq!(out.get("ok").map(String::as_str), Some("fine"));
+        let crate::error::AppError::Validation(errs) = v.finish().unwrap_err() else {
+            panic!()
+        };
+        let fields: Vec<&str> = errs.iter().map(|e| e.field.as_str()).collect();
+        assert_eq!(fields, ["properties.co\u{0}lour", "properties.size"]);
+        assert!(errs.iter().all(|e| e.message == crate::validate::NO_NUL));
     }
 }

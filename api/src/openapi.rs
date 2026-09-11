@@ -3,7 +3,16 @@ use utoipa::{Modify, OpenApi};
 
 #[derive(OpenApi)]
 #[openapi(
-    info(title = "taldro", description = "Home inventory with NFC and QR tags"),
+    info(
+        title = "taldro",
+        description = "Home inventory with NFC and QR tags.\n\n\
+            Every failure answers the `ErrorBody` shape, and each operation lists the statuses \
+            it can produce. `500 internal` is the exception: an unexpected failure is possible \
+            on any operation and is not repeated on each of them.\n\n\
+            The operational routes — `/healthz`, `/readyz`, `/metrics`, `/docs` and \
+            `/openapi.json` — are deliberately outside this document."
+    ),
+    servers((url = "/", description = "The host this document was served from")),
     modifiers(&BearerScheme),
     components(schemas(crate::error::ErrorBody, crate::error::FieldError))
 )]
@@ -16,6 +25,13 @@ impl Modify for BearerScheme {
         // utoipa defaults this to CARGO_PKG_VERSION, which stays 0.0.0 on purpose; the release
         // version reaches the binary through TALDRO_VERSION instead.
         openapi.info.version = crate::version().to_owned();
+        // utoipa fills the license from CARGO_PKG_LICENSE, which an unpublished crate leaves
+        // empty; a license object whose name is the empty string says less than none at all.
+        openapi.info.license = None;
+        // No requirement by default: the three public operations declare no security of their
+        // own, every other one declares bearer. An empty list states that, and it is what a
+        // linter asking for security to be defined somewhere looks for.
+        openapi.security = Some(Vec::new());
         let components = openapi.components.get_or_insert_with(Default::default);
         components.add_security_scheme(
             "bearer",

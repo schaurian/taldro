@@ -7,7 +7,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::error::{AppError, AppJson, AppPath, AppResult};
+use crate::error::{AppError, AppJson, AppPath, AppResult, ErrorBody};
 use crate::inventories::extract::{Member, Owner, Viewer};
 use crate::inventories::model::Role;
 
@@ -86,8 +86,13 @@ async fn fetch_member(
     .ok_or(AppError::NotFound("member"))
 }
 
+/// The inventory's members with their roles.
 #[utoipa::path(get, path = "/inventories/{inv}/members", tag = "members", security(("bearer" = [])),
-    params(("inv" = Uuid, Path)), responses((status = 200, body = Vec<MemberDto>)))]
+    params(("inv" = Uuid, Path)),
+    responses((status = 200, description = "The inventory's members", body = Vec<MemberDto>),
+              (status = 400, description = "bad_request: the inventory id is not a UUID", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody)))]
 pub async fn list_members(
     State(state): State<AppState>,
     m: Member<Viewer>,
@@ -104,9 +109,16 @@ pub async fn list_members(
     Ok(Json(rows))
 }
 
+/// Change a member's role.
 #[utoipa::path(patch, path = "/inventories/{inv}/members/{user}", tag = "members", security(("bearer" = [])),
     params(("inv" = Uuid, Path), ("user" = Uuid, Path)), request_body = RoleWrite,
-    responses((status = 200, body = MemberDto), (status = 404, body = crate::error::ErrorBody), (status = 409, body = crate::error::ErrorBody)))]
+    responses((status = 200, description = "The updated membership", body = MemberDto),
+              (status = 400, description = "bad_request: a path segment is not a UUID, or the body is not valid JSON", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 403, description = "forbidden: owner required", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory or member", body = ErrorBody),
+              (status = 409, description = "last_owner: details lists the inventory that would be left without an owner", body = ErrorBody),
+              (status = 413, description = "payload_too_large", body = ErrorBody)))]
 pub async fn update_member(
     State(state): State<AppState>,
     m: Member<Owner>,
@@ -131,9 +143,15 @@ pub async fn update_member(
     Ok(Json(out))
 }
 
+/// Remove a member, or leave the inventory.
 #[utoipa::path(delete, path = "/inventories/{inv}/members/{user}", tag = "members", security(("bearer" = [])),
     params(("inv" = Uuid, Path), ("user" = Uuid, Path)),
-    responses((status = 204), (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody), (status = 409, body = crate::error::ErrorBody)))]
+    responses((status = 204, description = "Membership removed"),
+              (status = 400, description = "bad_request: a path segment is not a UUID", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 403, description = "forbidden: only an owner can remove another member", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory or member", body = ErrorBody),
+              (status = 409, description = "last_owner: details lists the inventory that would be left without an owner", body = ErrorBody)))]
 pub async fn remove_member(
     State(state): State<AppState>,
     m: Member<Viewer>,

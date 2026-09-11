@@ -4,7 +4,7 @@ use axum::http::StatusCode;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::error::{AppError, AppJson, AppPath, AppQuery, AppResult};
+use crate::error::{AppError, AppJson, AppPath, AppQuery, AppResult, ErrorBody};
 use crate::inventories::extract::{Editor, Member, Viewer};
 use crate::items::model::*;
 use crate::items::{queries, tags, tree};
@@ -12,9 +12,18 @@ use crate::validate::Validator;
 use sqlx::types::Json as SqlJson;
 use std::collections::BTreeMap;
 
+/// Create an item.
 #[utoipa::path(post, path = "/inventories/{inv}/items", tag = "items", security(("bearer" = [])),
     params(("inv" = Uuid, Path)), request_body = CreateItem,
-    responses((status = 201, body = ItemDto), (status = 409, body = crate::error::ErrorBody), (status = 422, body = crate::error::ErrorBody)))]
+    responses((status = 201, description = "The created item", body = ItemDto),
+              (status = 400, description = "bad_request: the inventory id is not a UUID, or the body is not valid JSON", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
+              (status = 409, description = "tag_taken: details names the item already holding the tag", body = ErrorBody),
+              (status = 413, description = "payload_too_large: the body or the inline image exceeds the limit", body = ErrorBody),
+              (status = 415, description = "unsupported_media_type: the image is not a PNG, JPEG or WebP", body = ErrorBody),
+              (status = 422, description = "validation_failed", body = ErrorBody)))]
 pub async fn create_item(
     State(state): State<AppState>,
     m: Member<Editor>,
@@ -50,7 +59,7 @@ pub async fn create_item(
     // Decoding and thumbnailing before `begin()`: it is the expensive part of the request and
     // holds neither a connection nor the inventory's advisory lock while it runs. A rejected
     // image therefore fails before anything is written.
-    let image = match &req.image {
+    let image = match req.image {
         Some(w) => Some(crate::images::prepare(w, state.config.max_image_bytes).await?),
         None => None,
     };
@@ -82,9 +91,13 @@ pub async fn create_item(
     Ok((StatusCode::CREATED, Json(item)))
 }
 
+/// One item with its ancestor path.
 #[utoipa::path(get, path = "/inventories/{inv}/items/{id}", tag = "items", security(("bearer" = [])),
     params(("inv" = Uuid, Path), ("id" = Uuid, Path)),
-    responses((status = 200, body = ItemDetail), (status = 404, body = crate::error::ErrorBody)))]
+    responses((status = 200, description = "The item and its path from the root", body = ItemDetail),
+              (status = 400, description = "bad_request: a path segment is not a UUID", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory or item", body = ErrorBody)))]
 pub async fn get_item(
     State(state): State<AppState>,
     m: Member<Viewer>,
@@ -103,9 +116,14 @@ fn escape_like(q: &str) -> String {
     format!("%{escaped}%")
 }
 
+/// List live items, filtered by parent or search term.
 #[utoipa::path(get, path = "/inventories/{inv}/items", tag = "items", security(("bearer" = [])),
     params(("inv" = Uuid, Path), ListQuery),
-    responses((status = 200, body = ItemsPage), (status = 422, body = crate::error::ErrorBody)))]
+    responses((status = 200, description = "One page of live items", body = ItemsPage),
+              (status = 400, description = "bad_request: the inventory id is not a UUID, or the query is malformed", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
+              (status = 422, description = "validation_failed", body = ErrorBody)))]
 pub async fn list_items(
     State(state): State<AppState>,
     m: Member<Viewer>,
@@ -127,11 +145,14 @@ pub async fn list_items(
             }
         },
     };
-    let pattern =
-        q.q.as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(escape_like);
+    // The search term is bound as `$4::text` against `name ilike $4`; `escape_like` escapes
+    // `\ % _` and nothing else, which is a LIKE-pattern concern rather than a validity one, so
+    // U+0000 is refused here instead. The bind fails during Bind, so a read is hit exactly as
+    // hard as a write.
+    let pattern = match q.q.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(term) => Some(escape_like(crate::validate::no_nul_field("q", term)?)),
+        None => None,
+    };
 
     let rows = sqlx::query_as!(
         ItemRow,
@@ -168,10 +189,18 @@ pub async fn list_items(
     Ok(Json(ItemsPage { items, next_cursor }))
 }
 
+/// Partially update an item, including moving it.
 #[utoipa::path(patch, path = "/inventories/{inv}/items/{id}", tag = "items", security(("bearer" = [])),
     params(("inv" = Uuid, Path), ("id" = Uuid, Path)), request_body = UpdateItem,
-    responses((status = 200, body = ItemDto), (status = 404, body = crate::error::ErrorBody),
-              (status = 409, body = crate::error::ErrorBody), (status = 422, body = crate::error::ErrorBody)))]
+    responses((status = 200, description = "The updated item", body = ItemDto),
+              (status = 400, description = "bad_request: a path segment is not a UUID, or the body is not valid JSON", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory or item", body = ErrorBody),
+              (status = 409, description = "tag_taken, or cycle when the new parent is the item's own descendant", body = ErrorBody),
+              (status = 413, description = "payload_too_large: the body or the inline image exceeds the limit", body = ErrorBody),
+              (status = 415, description = "unsupported_media_type: the image is not a PNG, JPEG or WebP", body = ErrorBody),
+              (status = 422, description = "validation_failed", body = ErrorBody)))]
 pub async fn update_item(
     State(state): State<AppState>,
     m: Member<Editor>,
@@ -208,7 +237,7 @@ pub async fn update_item(
 
     // Absent leaves the image alone, `null` removes it, a value replaces it. Prepared before
     // `begin()` for the same reason as in `create_item`.
-    let image: Option<Option<crate::images::DecodedImage>> = match &req.image {
+    let image: Option<Option<crate::images::DecodedImage>> = match req.image {
         Patch::Absent => None,
         Patch::Null => Some(None),
         Patch::Value(w) => Some(Some(

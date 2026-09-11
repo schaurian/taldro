@@ -92,8 +92,14 @@ jobs:
         run: |
           docker run --rm "${IMAGE}:${TAG}" --version | grep -Fqx "taldro ${TAG}"
           echo "published image reports ${TAG}"
-          # Once API Task 11 lands the `openapi` subcommand, assert the document too:
-          #   test "$(docker run --rm "${IMAGE}:${TAG}" openapi | jq -r .info.version)" = "${TAG}"
+          # The document carries the same version, from the same build arg by a different route:
+          # `--version` reads clap's, `info.version` reads what utoipa baked into the document.
+          # python3, not jq: the runner image ships python3 (scripts/fuzz.sh preflights it) and
+          # has no jq.
+          got=$(docker run --rm "${IMAGE}:${TAG}" openapi \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["info"]["version"])')
+          test "$got" = "${TAG}" || { echo "openapi info.version is $got, expected ${TAG}" >&2; exit 1; }
+          echo "published document reports ${TAG}"
         env:
           TAG: ${{ needs.release-please.outputs.tag_name }}
       - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1

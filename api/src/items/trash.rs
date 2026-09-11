@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::db::begin_snapshot_read;
-use crate::error::{AppError, AppPath, AppResult};
+use crate::error::{AppError, AppPath, AppResult, ErrorBody};
 use crate::inventories::extract::{Editor, Member, Viewer};
 use crate::items::model::{ItemDto, ItemPath, ItemRow};
 use crate::items::{queries, tree};
@@ -21,8 +21,14 @@ pub struct TrashEntry {
     pub contains: i64,
 }
 
+/// Trash an item and its live descendants.
 #[utoipa::path(delete, path = "/inventories/{inv}/items/{id}", tag = "items", security(("bearer" = [])),
-    params(("inv" = Uuid, Path), ("id" = Uuid, Path)), responses((status = 204), (status = 404, body = crate::error::ErrorBody)))]
+    params(("inv" = Uuid, Path), ("id" = Uuid, Path)),
+    responses((status = 204, description = "The item and its subtree are in the trash"),
+              (status = 400, description = "bad_request: a path segment is not a UUID", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory or item", body = ErrorBody)))]
 pub async fn delete_item(
     State(state): State<AppState>,
     m: Member<Editor>,
@@ -50,9 +56,15 @@ pub async fn delete_item(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Restore an item from the trash.
 #[utoipa::path(post, path = "/inventories/{inv}/items/{id}/restore", tag = "items", security(("bearer" = [])),
     params(("inv" = Uuid, Path), ("id" = Uuid, Path)),
-    responses((status = 200, body = ItemDto), (status = 404, body = crate::error::ErrorBody), (status = 409, body = crate::error::ErrorBody)))]
+    responses((status = 200, description = "The restored item, reattached to its nearest live ancestor", body = ItemDto),
+              (status = 400, description = "bad_request: a path segment is not a UUID", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory or item", body = ErrorBody),
+              (status = 409, description = "not_trashed", body = ErrorBody)))]
 pub async fn restore_item(
     State(state): State<AppState>,
     m: Member<Editor>,
@@ -104,8 +116,13 @@ pub async fn restore_item(
     Ok(Json(item))
 }
 
+/// The roots of the trashed subtrees.
 #[utoipa::path(get, path = "/inventories/{inv}/trash", tag = "trash", security(("bearer" = [])),
-    params(("inv" = Uuid, Path)), responses((status = 200, body = Vec<TrashEntry>)))]
+    params(("inv" = Uuid, Path)),
+    responses((status = 200, description = "The roots of the trashed subtrees", body = Vec<TrashEntry>),
+              (status = 400, description = "bad_request: the inventory id is not a UUID", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody)))]
 pub async fn list_trash(
     State(state): State<AppState>,
     m: Member<Viewer>,
@@ -159,9 +176,15 @@ pub async fn list_trash(
     Ok(Json(entries))
 }
 
+/// Purge one trashed subtree.
 #[utoipa::path(delete, path = "/inventories/{inv}/trash/{id}", tag = "trash", security(("bearer" = [])),
     params(("inv" = Uuid, Path), ("id" = Uuid, Path)),
-    responses((status = 204), (status = 404, body = crate::error::ErrorBody), (status = 409, body = crate::error::ErrorBody)))]
+    responses((status = 204, description = "The trashed subtree is gone for good"),
+              (status = 400, description = "bad_request: a path segment is not a UUID", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory or item", body = ErrorBody),
+              (status = 409, description = "not_trashed", body = ErrorBody)))]
 pub async fn purge_item(
     State(state): State<AppState>,
     m: Member<Editor>,
@@ -193,8 +216,14 @@ pub async fn purge_item(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Purge everything in the trash.
 #[utoipa::path(delete, path = "/inventories/{inv}/trash", tag = "trash", security(("bearer" = [])),
-    params(("inv" = Uuid, Path)), responses((status = 204)))]
+    params(("inv" = Uuid, Path)),
+    responses((status = 204, description = "The trash is empty"),
+              (status = 400, description = "bad_request: the inventory id is not a UUID", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody)))]
 pub async fn purge_all(State(state): State<AppState>, m: Member<Editor>) -> AppResult<StatusCode> {
     let mut tx = state.pool.begin().await?;
     queries::lock_inventory(&mut *tx, m.inventory_id).await?;

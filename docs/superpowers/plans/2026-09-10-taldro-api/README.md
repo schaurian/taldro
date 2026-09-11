@@ -185,7 +185,7 @@ pub async fn trash::purge_older_than(pool: &PgPool, days: u32) -> AppResult<u64>
 pub struct DecodedImage { pub mime: &'static str, pub bytes: Vec<u8>, pub thumb: Vec<u8>, pub width: u32, pub height: u32 }
 pub fn decode::decode_base64(s: &str, max_bytes: usize) -> AppResult<Vec<u8>>;
 pub fn decode::process(bytes: Vec<u8>) -> AppResult<DecodedImage>;   // blocking; call inside spawn_blocking
-pub async fn images::prepare(write: &ImageWrite, max_bytes: usize) -> AppResult<DecodedImage>;
+pub async fn images::prepare(write: ImageWrite, max_bytes: usize) -> AppResult<DecodedImage>;   // by value: the base64 moves into spawn_blocking
 pub async fn images::store(tx: &mut PgTransaction<'_>, item_id, img: &DecodedImage) -> AppResult<()>;
 pub async fn images::remove(tx: &mut PgTransaction<'_>, item_id) -> AppResult<()>;
 ```

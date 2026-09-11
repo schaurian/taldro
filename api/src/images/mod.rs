@@ -15,12 +15,17 @@ pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new().routes(routes!(handlers::get_image))
 }
 
-/// Decodes and processes an uploaded image off the async runtime. Call before opening a transaction.
-pub async fn prepare(write: &ImageWrite, max_bytes: usize) -> AppResult<DecodedImage> {
-    let bytes = decode::decode_base64(&write.base64, max_bytes)?;
-    tokio::task::spawn_blocking(move || decode::process(bytes))
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?
+/// Decodes and processes an uploaded image off the async runtime. Call before opening a
+/// transaction. Takes the write by value so the base64 string can move into the blocking task:
+/// decoding megabytes of base64 is CPU-bound too, and doing it on the runtime stalls every other
+/// request sharing that worker thread.
+pub async fn prepare(write: ImageWrite, max_bytes: usize) -> AppResult<DecodedImage> {
+    tokio::task::spawn_blocking(move || {
+        let bytes = decode::decode_base64(&write.base64, max_bytes)?;
+        decode::process(bytes)
+    })
+    .await
+    .map_err(|e| AppError::Internal(e.into()))?
 }
 
 pub async fn store(tx: &mut PgTransaction<'_>, item_id: Uuid, img: &DecodedImage) -> AppResult<()> {

@@ -28,7 +28,7 @@ async fn main() -> anyhow::Result<()> {
     match cli.command.unwrap_or(Command::Serve) {
         Command::Serve => serve().await,
         Command::Migrate => migrate().await,
-        Command::Openapi => anyhow::bail!("openapi is implemented in Task 11"),
+        Command::Openapi => openapi().await,
     }
 }
 
@@ -61,6 +61,22 @@ async fn serve() -> anyhow::Result<()> {
 
 async fn migrate() -> anyhow::Result<()> {
     boot().await?;
+    Ok(())
+}
+
+/// Prints the document `build()` produces. The routes describe themselves, so nothing here needs
+/// a database or the real configuration: the pool is lazy and is never dialled, which is what
+/// lets CI regenerate the document without a server. `Config::for_tests` is the one ready-made
+/// configuration that needs no environment at all -- the document does not depend on any of its
+/// values.
+async fn openapi() -> anyhow::Result<()> {
+    let config = Config::for_tests();
+    let pool = sqlx::PgPool::connect_lazy(&config.database_url)?;
+    let (_, doc) = taldro::build(AppState {
+        pool,
+        config: Arc::new(config),
+    });
+    println!("{}", doc.to_pretty_json()?);
     Ok(())
 }
 

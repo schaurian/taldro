@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::auth::extract::CurrentUser;
-use crate::error::{AppJson, AppResult};
+use crate::error::{AppJson, AppResult, ErrorBody};
 use crate::inventories::extract::{Member, Owner, Viewer};
 use crate::inventories::model::{InventorySummary, Role, summaries, summary};
 use crate::validate::Validator;
@@ -16,8 +16,10 @@ pub struct InventoryWrite {
     pub name: String,
 }
 
+/// The caller's inventories, each with their role and live item count.
 #[utoipa::path(get, path = "/inventories", tag = "inventories", security(("bearer" = [])),
-    responses((status = 200, body = Vec<InventorySummary>)))]
+    responses((status = 200, description = "The inventories the caller is a member of", body = Vec<InventorySummary>),
+              (status = 401, description = "unauthorized", body = ErrorBody)))]
 pub async fn list_inventories(
     State(state): State<AppState>,
     current: CurrentUser,
@@ -25,8 +27,13 @@ pub async fn list_inventories(
     Ok(Json(summaries(&state.pool, current.id, None).await?))
 }
 
+/// Create an inventory; the caller becomes its owner.
 #[utoipa::path(post, path = "/inventories", tag = "inventories", security(("bearer" = [])), request_body = InventoryWrite,
-    responses((status = 201, body = InventorySummary), (status = 422, body = crate::error::ErrorBody)))]
+    responses((status = 201, description = "The created inventory, owned by the caller", body = InventorySummary),
+              (status = 400, description = "bad_request: the body is not valid JSON", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 413, description = "payload_too_large", body = ErrorBody),
+              (status = 422, description = "validation_failed", body = ErrorBody)))]
 pub async fn create_inventory(
     State(state): State<AppState>,
     current: CurrentUser,
@@ -57,8 +64,13 @@ pub async fn create_inventory(
     Ok((StatusCode::CREATED, Json(out)))
 }
 
+/// One inventory with the caller's role.
 #[utoipa::path(get, path = "/inventories/{inv}", tag = "inventories", security(("bearer" = [])),
-    params(("inv" = Uuid, Path)), responses((status = 200, body = InventorySummary), (status = 404, body = crate::error::ErrorBody)))]
+    params(("inv" = Uuid, Path)),
+    responses((status = 200, description = "The inventory", body = InventorySummary),
+              (status = 400, description = "bad_request: the inventory id is not a UUID", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody)))]
 pub async fn get_inventory(
     State(state): State<AppState>,
     m: Member<Viewer>,
@@ -66,9 +78,16 @@ pub async fn get_inventory(
     Ok(Json(summary(&state.pool, m.inventory_id, m.user.id).await?))
 }
 
+/// Rename an inventory.
 #[utoipa::path(patch, path = "/inventories/{inv}", tag = "inventories", security(("bearer" = [])),
     params(("inv" = Uuid, Path)), request_body = InventoryWrite,
-    responses((status = 200, body = InventorySummary), (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody)))]
+    responses((status = 200, description = "The updated inventory", body = InventorySummary),
+              (status = 400, description = "bad_request: the inventory id is not a UUID, or the body is not valid JSON", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 403, description = "forbidden: owner required", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
+              (status = 413, description = "payload_too_large", body = ErrorBody),
+              (status = 422, description = "validation_failed", body = ErrorBody)))]
 pub async fn update_inventory(
     State(state): State<AppState>,
     m: Member<Owner>,
@@ -93,8 +112,14 @@ pub async fn update_inventory(
     Ok(Json(out))
 }
 
+/// Delete an inventory and everything in it.
 #[utoipa::path(delete, path = "/inventories/{inv}", tag = "inventories", security(("bearer" = [])),
-    params(("inv" = Uuid, Path)), responses((status = 204), (status = 403, body = crate::error::ErrorBody), (status = 404, body = crate::error::ErrorBody)))]
+    params(("inv" = Uuid, Path)),
+    responses((status = 204, description = "Inventory deleted with everything in it"),
+              (status = 400, description = "bad_request: the inventory id is not a UUID", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 403, description = "forbidden: owner required", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody)))]
 pub async fn delete_inventory(
     State(state): State<AppState>,
     m: Member<Owner>,

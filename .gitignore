@@ -26,3 +26,5 @@
 # committed example for the end-to-end runner; the real file matches .env.* above
 !.env.e2e.example
 api/lcov.info
+# schemathesis cache, written by scripts/fuzz.sh
+.schemathesis/

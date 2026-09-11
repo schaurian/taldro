@@ -60,8 +60,10 @@ jobs:
 
   api:
     runs-on: arc-runner-taldro
-    # ~3 minutes with a warm rust-cache; the headroom is for a cold one.
-    timeout-minutes: 15
+    # Roughly 3 minutes with a warm rust-cache and a working apt mirror. The two runs that were
+    # cancelled at 15 and 30 minutes both spent all of it in the toolchain install, which the
+    # mirror step below fixes; 30 is headroom for a cold cache, not a target.
+    timeout-minutes: 30
     permissions:
       contents: read
     services:
@@ -101,6 +103,25 @@ jobs:
       - uses: taiki-e/install-action@fa23953489c080190314742a9b907f8e97c6767c # v2.87.10
         with:
           tool: cargo-nextest,cargo-deny,cargo-llvm-cov
+      # Measured from a pod in the runner's own namespace: archive.ubuntu.com answers this cluster
+      # at 8 kB/s and security.ubuntu.com does not answer at all (40 s, no response), which is why
+      # installing the toolchain took 9 minutes on one run and 28.5 on the next. Hetzner's mirror
+      # sits on the same network as these nodes and answers at 28 MB/s; de.archive.ubuntu.com
+      # answers at 2.3 MB/s and, unlike the Hetzner one, is reachable from anywhere.
+      # Canonical's own hosts are REMOVED rather than demoted. apt treats several URIs in one
+      # deb822 stanza as mirrors to spread requests across, not as an ordered fallback: a first
+      # attempt kept both and `apt-get update` still sat on an established connection to
+      # 91.189.92.22 for 17 minutes. A slow mirror in the list is a slow update.
+      # Best-effort: once the arc-runners ConfigMap is mounted over this file it is read-only, and
+      # a cluster that already has the right sources must not fail the job for refusing the edit.
+      - name: Point apt at mirrors that answer this cluster
+        run: |
+          sudo sed -i \
+            -e 's|^URIs: http://archive.ubuntu.com/ubuntu/$|URIs: http://mirror.hetzner.com/ubuntu/packages/ http://de.archive.ubuntu.com/ubuntu/|' \
+            -e 's|^URIs: http://security.ubuntu.com/ubuntu/$|URIs: http://mirror.hetzner.com/ubuntu/security/ http://de.archive.ubuntu.com/ubuntu/|' \
+            /etc/apt/sources.list.d/ubuntu.sources \
+            || echo "sources.list.d is not writable; using whatever the runner image or the cluster provides"
+          grep '^URIs:' /etc/apt/sources.list.d/ubuntu.sources
       # The runner image ships no C toolchain; rustc needs cc to link, and sqlx-cli has no prebuilt binaries.
       - name: Install C toolchain
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends build-essential pkg-config
@@ -118,7 +139,7 @@ jobs:
         with:
           node-version: "22"
       - name: OpenAPI document lints
-        run: test ! -f openapi.json || npx --yes @redocly/cli@2 lint openapi.json
+        run: npx --yes @redocly/cli@2 lint openapi.json
       - name: Tests with coverage
         run: cargo llvm-cov --no-report nextest
       - name: Coverage artifact and summary

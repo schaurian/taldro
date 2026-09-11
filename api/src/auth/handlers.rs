@@ -9,7 +9,7 @@ use crate::AppState;
 use crate::auth::dto::*;
 use crate::auth::extract::CurrentUser;
 use crate::auth::{password, token};
-use crate::error::{AppError, AppJson, AppPath, AppResult};
+use crate::error::{AppError, AppJson, AppPath, AppResult, ErrorBody};
 use crate::inventories::invites;
 use crate::inventories::model::{InventorySummary, Role, summary};
 use crate::validate::{Validator, normalize_email};
@@ -71,10 +71,15 @@ async fn create_home(tx: &mut PgTransaction<'_>, user_id: Uuid) -> AppResult<Inv
     summary(&mut **tx, inventory_id, user_id).await
 }
 
+/// Register from an invite, or bootstrap the first user of an empty instance.
 #[utoipa::path(post, path = "/auth/register", tag = "auth", request_body = RegisterRequest,
-    responses((status = 201, body = RegisterResponse), (status = 404, body = crate::error::ErrorBody),
-              (status = 409, body = crate::error::ErrorBody), (status = 410, body = crate::error::ErrorBody),
-              (status = 422, body = crate::error::ErrorBody)))]
+    responses((status = 201, description = "The account and its first token", body = RegisterResponse),
+              (status = 400, description = "bad_request: the body is not valid JSON", body = ErrorBody),
+              (status = 404, description = "not_found: no invite with that code", body = ErrorBody),
+              (status = 409, description = "email_taken", body = ErrorBody),
+              (status = 410, description = "invite_expired", body = ErrorBody),
+              (status = 413, description = "payload_too_large", body = ErrorBody),
+              (status = 422, description = "validation_failed", body = ErrorBody)))]
 pub async fn register(
     State(state): State<AppState>,
     AppJson(req): AppJson<RegisterRequest>,
@@ -98,7 +103,7 @@ pub async fn register(
     let invite_code = req
         .invite_code
         .as_deref()
-        .map(|c| c.trim().to_uppercase())
+        .map(|c| invites::normalize_code(&mut v, "invite_code", c))
         .filter(|c| !c.is_empty());
     v.finish()?;
 
@@ -143,9 +148,13 @@ pub async fn register(
     ))
 }
 
+/// Exchange credentials for a token.
 #[utoipa::path(post, path = "/auth/login", tag = "auth", request_body = LoginRequest,
-    responses((status = 200, body = AuthResponse), (status = 401, body = crate::error::ErrorBody),
-              (status = 422, body = crate::error::ErrorBody)))]
+    responses((status = 200, description = "The account and a new token", body = AuthResponse),
+              (status = 400, description = "bad_request: the body is not valid JSON", body = ErrorBody),
+              (status = 401, description = "invalid_credentials", body = ErrorBody),
+              (status = 413, description = "payload_too_large", body = ErrorBody),
+              (status = 422, description = "validation_failed", body = ErrorBody)))]
 pub async fn login(
     State(state): State<AppState>,
     AppJson(req): AppJson<LoginRequest>,
@@ -177,8 +186,10 @@ pub async fn login(
     Ok(Json(AuthResponse { token: plain, user }))
 }
 
+/// Revoke the token this request was made with.
 #[utoipa::path(post, path = "/auth/logout", tag = "auth", security(("bearer" = [])),
-    responses((status = 204), (status = 401, body = crate::error::ErrorBody)))]
+    responses((status = 204, description = "The token this call authenticated with is revoked"),
+              (status = 401, description = "unauthorized", body = ErrorBody)))]
 pub async fn logout(State(state): State<AppState>, current: CurrentUser) -> AppResult<StatusCode> {
     sqlx::query!("delete from api_tokens where id = $1", current.token_id)
         .execute(&state.pool)
@@ -186,14 +197,21 @@ pub async fn logout(State(state): State<AppState>, current: CurrentUser) -> AppR
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The current user.
 #[utoipa::path(get, path = "/me", tag = "account", security(("bearer" = [])),
-    responses((status = 200, body = UserDto), (status = 401, body = crate::error::ErrorBody)))]
+    responses((status = 200, description = "The authenticated account", body = UserDto),
+              (status = 401, description = "unauthorized", body = ErrorBody)))]
 pub async fn me(State(state): State<AppState>, current: CurrentUser) -> AppResult<Json<UserDto>> {
     Ok(Json(fetch_user(&state.pool, current.id).await?))
 }
 
+/// Update the display name.
 #[utoipa::path(patch, path = "/me", tag = "account", security(("bearer" = [])), request_body = UpdateMeRequest,
-    responses((status = 200, body = UserDto), (status = 422, body = crate::error::ErrorBody)))]
+    responses((status = 200, description = "The updated account", body = UserDto),
+              (status = 400, description = "bad_request: the body is not valid JSON", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 413, description = "payload_too_large", body = ErrorBody),
+              (status = 422, description = "validation_failed", body = ErrorBody)))]
 pub async fn update_me(
     State(state): State<AppState>,
     current: CurrentUser,
@@ -215,8 +233,13 @@ pub async fn update_me(
     Ok(Json(user))
 }
 
+/// Change the password and revoke every other token.
 #[utoipa::path(post, path = "/me/password", tag = "account", security(("bearer" = [])), request_body = ChangePasswordRequest,
-    responses((status = 204), (status = 401, body = crate::error::ErrorBody), (status = 422, body = crate::error::ErrorBody)))]
+    responses((status = 204, description = "Password changed, every other token revoked"),
+              (status = 400, description = "bad_request: the body is not valid JSON", body = ErrorBody),
+              (status = 401, description = "unauthorized, or invalid_credentials when the current password is wrong", body = ErrorBody),
+              (status = 413, description = "payload_too_large", body = ErrorBody),
+              (status = 422, description = "validation_failed", body = ErrorBody)))]
 pub async fn change_password(
     State(state): State<AppState>,
     current: CurrentUser,
@@ -251,8 +274,13 @@ pub async fn change_password(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Delete the account.
 #[utoipa::path(delete, path = "/me", tag = "account", security(("bearer" = [])), request_body = DeleteMeRequest,
-    responses((status = 204), (status = 401, body = crate::error::ErrorBody), (status = 409, body = crate::error::ErrorBody)))]
+    responses((status = 204, description = "Account deleted"),
+              (status = 400, description = "bad_request: the body is not valid JSON", body = ErrorBody),
+              (status = 401, description = "unauthorized, or invalid_credentials when the password is wrong", body = ErrorBody),
+              (status = 409, description = "last_owner: details lists the inventories that would be left without an owner", body = ErrorBody),
+              (status = 413, description = "payload_too_large", body = ErrorBody)))]
 pub async fn delete_me(
     State(state): State<AppState>,
     current: CurrentUser,
@@ -298,8 +326,10 @@ pub async fn delete_me(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// List the caller's tokens.
 #[utoipa::path(get, path = "/me/tokens", tag = "account", security(("bearer" = [])),
-    responses((status = 200, body = Vec<TokenDto>)))]
+    responses((status = 200, description = "The account's tokens", body = Vec<TokenDto>),
+              (status = 401, description = "unauthorized", body = ErrorBody)))]
 pub async fn list_tokens(
     State(state): State<AppState>,
     current: CurrentUser,
@@ -328,8 +358,13 @@ pub struct TokenPath {
     pub id: Uuid,
 }
 
+/// Revoke one token.
 #[utoipa::path(delete, path = "/me/tokens/{id}", tag = "account", security(("bearer" = [])),
-    params(("id" = Uuid, Path)), responses((status = 204), (status = 404, body = crate::error::ErrorBody)))]
+    params(("id" = Uuid, Path)),
+    responses((status = 204, description = "Token revoked"),
+              (status = 400, description = "bad_request: the token id is not a UUID", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 404, description = "not_found: no such token on this account", body = ErrorBody)))]
 pub async fn revoke_token(
     State(state): State<AppState>,
     current: CurrentUser,

@@ -37,18 +37,13 @@ for _ in $(seq 1 90); do
 done
 curl -sf "$BASE/readyz" >/dev/null || { docker compose logs api; echo "API did not become ready" >&2; exit 1; }
 
-# Skip with a notice while the API catches up, the way scripts/check-openapi-fresh.sh and
-# scripts/migrate-local.sh do: api:fuzz is part of `mise run check`, which has to stay green.
-# From API Task 11 on the document is served and the run below happens on every change.
-# Only 404 means "the route does not exist yet". Anything else -- a 5xx, a TALDRO_DOCS that fell
-# out of compose.test.yml, a dropped connection, an unwritable $SCHEMA (curl exits non-zero, so
-# `code` becomes 000) -- is a real failure and has to fail the job: api-fuzz becomes a required
-# status check in Task 4, and a required check that cannot go red is worse than no check.
+# The document is served as of API Task 11, so anything but 200 is a real failure -- a 404 from a
+# route that went missing, a 5xx, a TALDRO_DOCS that fell out of compose.test.yml, a dropped
+# connection, an unwritable $SCHEMA (curl exits non-zero, so `code` becomes 000). The 404 used to
+# skip the whole run with an exit 0; that was the one path by which this required check could go
+# green having tested nothing, and a required check that cannot go red is worse than no check.
 code=$(curl -s -o "$SCHEMA" -w '%{http_code}' "$BASE/openapi.json") || code=000
-if [ "$code" = 404 ]; then
-  echo "/openapi.json is not served yet (API Task 11); skipping the fuzz run"
-  exit 0
-elif [ "$code" != 200 ]; then
+if [ "$code" != 200 ]; then
   echo "/openapi.json returned $code" >&2
   docker compose logs api || true
   exit 1
@@ -72,10 +67,46 @@ for op in logout change_password delete_me revoke_token; do
   EXCLUDE+=(--exclude-operation-id "$op")
 done
 
-uvx --from schemathesis schemathesis run "$BASE/openapi.json" \
+# Every check except the two that contradict a decision the API made on purpose. Both were found
+# by the first real run, on API Task 11, which is when a served document turned this job from a
+# skip into a check:
+#   unsupported_method wants 405 plus an Allow header for a method a path does not have. This API
+#     answers a wrong method the way it answers an unknown path, because spec section 11 has no
+#     405 row -- see the `method_not_allowed_fallback` in api/src/lib.rs.
+#   positive_data_acceptance wants every schema-compliant body accepted. It cannot hold here: the
+#     schemas carry no section-10 limits, so `{"name": ""}` is schema-compliant and a 422, and
+#     rules like "a registration that is not the first needs an invite code" are not expressible
+#     in a schema at all. The missing limits are issue #30 -- they are why the run warns that most
+#     operations rejected the generated data, and why this job proves less than green suggests.
+#     The exclusion stays once they land; the coverage it costs does not.
+# Everything that guards the contract stays on: 5xx, status-code and response-schema conformance,
+# content type, response headers, negative-data rejection, resource lifecycle and ignored_auth.
+# The exit code is captured rather than left to `set -e` because the EXIT trap tears the project
+# down with `down -v`: once that has run the container logs are gone, so anything the API said
+# about a failure has to be printed before the script exits. A Schemathesis "Network Error" names
+# the request that got no answer but says nothing about why, and the answer -- a panic, an OOM
+# kill, a connection closed with the request body undrained -- is only ever in the API's own log.
+# Pinned, not floating: `uvx --from schemathesis` resolves the newest release at job time, so an
+# upstream release that adds a check -- or changes which test phases run -- turns a required job
+# red with no change in this repository. It already diverged once: the first CI run of this job
+# reported "Coverage DISABLED" where the same command locally ran the coverage phase and generated
+# 183 more cases. Renovate bumps the pin like any other dependency.
+set +e
+uvx --from schemathesis==4.26.1 schemathesis run "$BASE/openapi.json" \
   --url "$BASE" \
   --header "Authorization: Bearer $TOKEN" \
   --checks all \
+  --exclude-checks unsupported_method,positive_data_acceptance \
   --max-examples 60 \
   --workers 4 \
   "${EXCLUDE[@]}"
+status=$?
+set -e
+
+if [ "$status" -ne 0 ]; then
+  echo "--- api container logs ---" >&2
+  docker compose logs --no-color --timestamps api >&2 || true
+  echo "--- api container state ---" >&2
+  docker compose ps -a api >&2 || true
+fi
+exit "$status"

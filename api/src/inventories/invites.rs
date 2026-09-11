@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::auth::extract::CurrentUser;
-use crate::error::{AppError, AppJson, AppPath, AppResult};
+use crate::error::{AppError, AppJson, AppPath, AppResult, ErrorBody};
 use crate::inventories::extract::{Member, Owner};
 use crate::inventories::model::{InventorySummary, Role, summaries, summary};
 use crate::validate::Validator;
@@ -23,6 +23,18 @@ pub fn generate_code() -> String {
     (0..CODE_LEN)
         .map(|_| ALPHABET[rng.gen_range(0..ALPHABET.len())] as char)
         .collect()
+}
+
+/// The one normalisation of a client-supplied invite code, and so the one place U+0000 is refused
+/// in it. Codes arrive from three places — the `register` body, and the path parameter of the two
+/// public invite routes — and `trim().to_uppercase()` neither removes a NUL nor stops one reaching
+/// `where code = $1`, where the bind fails before the comparison. Written out three times it is
+/// three chances for a fourth caller to forget the rule; the same argument `is_gone` already makes.
+/// `field` names the caller's own field so the 422 points at it.
+pub fn normalize_code(v: &mut Validator, field: &str, raw: &str) -> String {
+    let code = raw.trim().to_uppercase();
+    v.no_nul(field, &code);
+    code
 }
 
 /// An invite is gone once it has expired or run out of uses. `redeem` and `preview_invite` both
@@ -123,8 +135,14 @@ pub struct CodePath {
     pub code: String,
 }
 
+/// The inventory's invites.
 #[utoipa::path(get, path = "/inventories/{inv}/invites", tag = "invites", security(("bearer" = [])),
-    params(("inv" = Uuid, Path)), responses((status = 200, body = Vec<InviteDto>)))]
+    params(("inv" = Uuid, Path)),
+    responses((status = 200, description = "The inventory's invites", body = Vec<InviteDto>),
+              (status = 400, description = "bad_request: the inventory id is not a UUID", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 403, description = "forbidden: owner required", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody)))]
 pub async fn list_invites(
     State(state): State<AppState>,
     m: Member<Owner>,
@@ -140,9 +158,16 @@ pub async fn list_invites(
     Ok(Json(rows))
 }
 
+/// Create an invite.
 #[utoipa::path(post, path = "/inventories/{inv}/invites", tag = "invites", security(("bearer" = [])),
     params(("inv" = Uuid, Path)), request_body = InviteWrite,
-    responses((status = 201, body = InviteDto), (status = 422, body = crate::error::ErrorBody)))]
+    responses((status = 201, description = "The created invite, with the code to share", body = InviteDto),
+              (status = 400, description = "bad_request: the inventory id is not a UUID, or the body is not valid JSON", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 403, description = "forbidden: owner required", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
+              (status = 413, description = "payload_too_large", body = ErrorBody),
+              (status = 422, description = "validation_failed", body = ErrorBody)))]
 pub async fn create_invite(
     State(state): State<AppState>,
     m: Member<Owner>,
@@ -181,8 +206,14 @@ pub async fn create_invite(
     Ok((StatusCode::CREATED, Json(row)))
 }
 
+/// Revoke an invite.
 #[utoipa::path(delete, path = "/inventories/{inv}/invites/{id}", tag = "invites", security(("bearer" = [])),
-    params(("inv" = Uuid, Path), ("id" = Uuid, Path)), responses((status = 204), (status = 404, body = crate::error::ErrorBody)))]
+    params(("inv" = Uuid, Path), ("id" = Uuid, Path)),
+    responses((status = 204, description = "Invite revoked"),
+              (status = 400, description = "bad_request: a path segment is not a UUID", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 403, description = "forbidden: owner required", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory or invite", body = ErrorBody)))]
 pub async fn revoke_invite(
     State(state): State<AppState>,
     m: Member<Owner>,
@@ -201,13 +232,19 @@ pub async fn revoke_invite(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Preview an invite: the inventory name and the role it grants.
 #[utoipa::path(get, path = "/invites/{code}", tag = "invites", params(("code" = String, Path)),
-    responses((status = 200, body = InvitePreview), (status = 404, body = crate::error::ErrorBody), (status = 410, body = crate::error::ErrorBody)))]
+    responses((status = 200, description = "What the code invites the caller to", body = InvitePreview),
+              (status = 404, description = "not_found: no invite with that code", body = ErrorBody),
+              (status = 410, description = "invite_expired", body = ErrorBody),
+              (status = 422, description = "validation_failed: the code carries a character no code can hold", body = ErrorBody)))]
 pub async fn preview_invite(
     State(state): State<AppState>,
     AppPath(p): AppPath<CodePath>,
 ) -> AppResult<Json<InvitePreview>> {
-    let code = p.code.trim().to_uppercase();
+    let mut v = Validator::new();
+    let code = normalize_code(&mut v, "code", &p.code);
+    v.finish()?;
     let row = sqlx::query!(
         r#"select i.name as inventory_name, v.role as "role: Role", v.expires_at, v.max_uses, v.uses
            from invites v join inventories i on i.id = v.inventory_id where v.code = $1"#,
@@ -225,14 +262,21 @@ pub async fn preview_invite(
     }))
 }
 
+/// Join the invite's inventory; idempotent once a member.
 #[utoipa::path(post, path = "/invites/{code}/accept", tag = "invites", security(("bearer" = [])), params(("code" = String, Path)),
-    responses((status = 200, body = InventorySummary), (status = 404, body = crate::error::ErrorBody), (status = 410, body = crate::error::ErrorBody)))]
+    responses((status = 200, description = "The inventory the caller just joined", body = InventorySummary),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 404, description = "not_found: no invite with that code", body = ErrorBody),
+              (status = 410, description = "invite_expired", body = ErrorBody),
+              (status = 422, description = "validation_failed: the code carries a character no code can hold", body = ErrorBody)))]
 pub async fn accept_invite(
     State(state): State<AppState>,
     current: CurrentUser,
     AppPath(p): AppPath<CodePath>,
 ) -> AppResult<Json<InventorySummary>> {
-    let code = p.code.trim().to_uppercase();
+    let mut v = Validator::new();
+    let code = normalize_code(&mut v, "code", &p.code);
+    v.finish()?;
     let mut tx = state.pool.begin().await?;
     let out = redeem(&mut tx, &code, current.id).await?;
     tx.commit().await?;
@@ -253,6 +297,23 @@ mod tests {
         assert!(!is_gone(None, Some(2), 1));
         assert!(is_gone(None, Some(2), 2));
         assert!(is_gone(None, Some(2), 3));
+    }
+
+    #[test]
+    fn normalising_a_code_upper_cases_it_and_refuses_a_nul() {
+        let mut v = Validator::new();
+        assert_eq!(normalize_code(&mut v, "code", "  abc23  "), "ABC23");
+        assert!(v.finish().is_ok());
+
+        let mut v = Validator::new();
+        // `to_uppercase` leaves U+0000 where it is, so the code would reach `where code = $1`.
+        assert_eq!(normalize_code(&mut v, "code", "ab\u{0}c"), "AB\u{0}C");
+        let AppError::Validation(errs) = v.finish().unwrap_err() else {
+            panic!()
+        };
+        assert_eq!(errs.len(), 1);
+        assert_eq!(errs[0].field, "code");
+        assert_eq!(errs[0].message, crate::validate::NO_NUL);
     }
 
     #[test]

@@ -59,7 +59,7 @@ dir = "api"
 run = "cargo run -q -- openapi > openapi.json"
 
 [tasks."api:openapi:check"]
-run = ["scripts/check-openapi-fresh.sh", "test ! -f api/openapi.json || npx --yes @redocly/cli@2 lint api/openapi.json"]
+run = ["scripts/check-openapi-fresh.sh", "npx --yes @redocly/cli@2 lint api/openapi.json"]
 
 [tasks."api:fuzz"]
 description = "Schemathesis against a throwaway API from compose.test.yml"
