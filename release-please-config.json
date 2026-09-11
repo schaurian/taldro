@@ -19,7 +19,8 @@
   "packages": {
     ".": {
       "extra-files": [
-        { "type": "generic", "path": "deploy/helm/taldro/Chart.yaml" }
+        { "type": "generic", "path": "deploy/helm/taldro/Chart.yaml" },
+        { "type": "generic", "path": "app/gradle/libs.versions.toml" }
       ]
     }
   }

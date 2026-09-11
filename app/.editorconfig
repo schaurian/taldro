@@ -1,0 +1,10 @@
+[*.{kt,kts}]
+indent_size = 4
+max_line_length = 120
+ktlint_code_style = ktlint_official
+ktlint_function_naming_ignore_when_annotated_with = Composable
+# Compose names CompositionLocals, colour schemes and typography objects in PascalCase.
+ktlint_standard_property-naming = disabled
+
+[*.xml]
+indent_size = 4

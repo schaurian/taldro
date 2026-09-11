@@ -4,6 +4,7 @@
 /app/**/build/
 /app/.gradle/
 /app/local.properties
+/app/.kotlin/
 *.jks
 *.keystore
 # IDE

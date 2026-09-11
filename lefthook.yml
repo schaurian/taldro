@@ -5,6 +5,14 @@ pre-commit:
     - name: rustfmt
       glob: "api/**/*.rs"
       run: cd api && cargo fmt --check
+    - name: ktlint
+      # Two patterns: `app/**/*` needs a second separator, so it misses app/build.gradle.kts
+      # and app/settings.gradle.kts, the two scripts the 120-column rule most often catches.
+      glob:
+        - "app/*.{kt,kts}"
+        - "app/**/*.{kt,kts}"
+      exclude: "app/shared/src/commonMain/kotlin/com/taldro/app/api/generated/"
+      run: ktlint {staged_files}
 
 pre-push:
   jobs:

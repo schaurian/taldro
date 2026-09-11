@@ -16,9 +16,15 @@ shellcheck = "0.10.0"
 "cargo:cargo-llvm-cov" = "0.9.1"
 "cargo:sqlx-cli" = "0.8.6"
 "pipx:zizmor" = "1.30.1"
+java = "temurin-21.0.12+8.0.LTS"
+ktlint = "1.7.1"
+maestro = "cli-1.41.0"
 
 [env]
 _.file = ".env"
+# The Android SDK root for every `mise run app:*`. The `default` filter leaves an already-exported
+# value alone, so a CI runner that sets its own ANDROID_HOME keeps it.
+ANDROID_HOME = "{{ env.ANDROID_HOME | default(value=env.HOME ~ '/Android/Sdk') }}"
 
 [tasks.db]
 description = "Start Postgres for local development"
@@ -59,6 +65,38 @@ run = ["scripts/check-openapi-fresh.sh", "test ! -f api/openapi.json || npx --ye
 description = "Schemathesis against a throwaway API from compose.test.yml"
 run = "scripts/fuzz.sh"
 
+[tasks."app:build"]
+description = "Assemble the debug APK"
+dir = "app"
+run = "./gradlew --no-daemon :androidApp:assembleDebug"
+
+[tasks."app:test"]
+description = "App unit tests: commonTest and Robolectric run as Android local unit tests"
+dir = "app"
+run = "./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest"
+
+[tasks."app:lint"]
+description = "ktlint, detekt, the release manifest guard and the iOS compile of commonMain"
+dir = "app"
+run = "./gradlew --no-daemon ktlintCheck detekt :androidApp:verifyReleaseManifest :shared:compileCommonMainKotlinMetadata"
+
+[tasks."app:e2e"]
+description = "Emulator runner: boot taldro-e2e, install, instrumented tests, Maestro flows (app/e2e/run.sh --help)"
+run = "app/e2e/run.sh"
+
+# Everything the CI `app` job runs, in ONE Gradle invocation. `check` depends on this alone and never
+# on app:lint/app:test/app:build: mise runs `depends` in parallel, and two `./gradlew` builds of the
+# same project directory either serialize on Gradle's file-lock or fail with "Timeout waiting to lock".
+# app:build, app:test and app:lint stay for humans who want one slice.
+[tasks."app:check"]
+description = "One Gradle build: ktlint, detekt, unit tests, the iOS compile, the debug APK and the manifest guard"
+dir = "app"
+run = '''
+./gradlew --no-daemon ktlintCheck detekt \
+  :shared:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:testReleaseUnitTest \
+  :shared:compileCommonMainKotlinMetadata :androidApp:assembleDebug :androidApp:verifyReleaseManifest
+'''
+
 [tasks."chart:lint"]
 run = "scripts/chart-lint.sh"
 
@@ -67,4 +105,4 @@ run = ["actionlint", "zizmor --min-severity medium .github/workflows"]
 
 [tasks.check]
 description = "Everything CI runs, except the emulator"
-depends = ["api:lint", "api:openapi:check", "api:test", "api:fuzz", "chart:lint", "workflows:lint"]
+depends = ["api:lint", "api:openapi:check", "api:test", "api:fuzz", "chart:lint", "workflows:lint", "app:check"]
