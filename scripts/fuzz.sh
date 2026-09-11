@@ -4,9 +4,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Preflight: uvx is only reached at the very end, after the image is built and the API is up, so a
+# missing one would throw away the whole build to tell you something knowable now.
+for cmd in docker curl python3 uvx; do
+  command -v "$cmd" >/dev/null || { echo "$cmd is required but not on PATH" >&2; exit 1; }
+done
+
 export COMPOSE_FILE=${COMPOSE_FILE:-compose.test.yml}
 BASE=${TALDRO_FUZZ_URL:-http://localhost:8090}
-SCHEMA=/tmp/taldro-openapi.json
+SCHEMA=$(mktemp)
 
 # Armed before the stack starts: `up` brings postgres up first, so a failure creating the api
 # container must still tear the project down, and `set -e` would otherwise exit past a trap

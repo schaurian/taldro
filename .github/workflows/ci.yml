@@ -37,6 +37,7 @@ jobs:
 
   workflows:
     runs-on: arc-runner-taldro
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -55,6 +56,8 @@ jobs:
 
   api:
     runs-on: arc-runner-taldro
+    # ~3 minutes with a warm rust-cache; the headroom is for a cold one.
+    timeout-minutes: 15
     permissions:
       contents: read
     services:
@@ -130,6 +133,8 @@ jobs:
 
   api-fuzz:
     runs-on: arc-runner-taldro
+    # ~12 minutes: the job builds the API image before it can fuzz it.
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -153,3 +158,20 @@ jobs:
           COMPOSE_DOCKER_CLI_BUILD: "1"
           DOCKER_BUILDKIT: "1"
         run: scripts/fuzz.sh
+
+  chart:
+    runs-on: arc-runner-taldro
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
+        with:
+          version: 2026.4.1
+          install_args: helm kubeconform
+      # --skip-tools for the same reason as the workflows job: `mise run` would otherwise install
+      # the whole [tools] table, rust and sqlx-cli included, to render a chart.
+      - run: mise run --skip-tools chart:lint

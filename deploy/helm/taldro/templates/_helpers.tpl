@@ -1,0 +1,63 @@
+{{- define "taldro.name" -}}
+{{- default "taldro" .Values.nameOverride | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{- define "taldro.fullname" -}}
+{{- if .Values.fullnameOverride }}
+{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- $name := include "taldro.name" . }}
+{{- if contains $name .Release.Name }}
+{{- .Release.Name | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- define "taldro.chart" -}}
+{{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{- define "taldro.imageTag" -}}
+{{- .Values.image.tag | default .Chart.AppVersion }}
+{{- end }}
+
+{{- define "taldro.labels" -}}
+helm.sh/chart: {{ include "taldro.chart" . }}
+{{ include "taldro.selectorLabels" . }}
+app.kubernetes.io/version: {{ include "taldro.imageTag" . | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end }}
+
+{{- define "taldro.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "taldro.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: api
+{{- end }}
+
+{{- define "taldro.postgresql.fullname" -}}
+{{- printf "%s-postgresql" (include "taldro.fullname" .) | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{- define "taldro.postgresql.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "taldro.name" . }}-postgresql
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: database
+{{- end }}
+
+{{- define "taldro.secretName" -}}
+{{- .Values.existingSecret | default (include "taldro.fullname" .) }}
+{{- end }}
+
+{{- define "taldro.serviceAccountName" -}}
+{{- if .Values.serviceAccount.create }}
+{{- default (include "taldro.fullname" .) .Values.serviceAccount.name }}
+{{- else }}
+{{- default "default" .Values.serviceAccount.name }}
+{{- end }}
+{{- end }}
+
+{{- define "taldro.httpPort" -}}
+{{- (splitList ":" .Values.config.bind) | last }}
+{{- end }}

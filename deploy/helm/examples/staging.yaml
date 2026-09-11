@@ -1,0 +1,31 @@
+image:
+  repository: ghcr.io/schaurian/taldro-api
+imagePullSecrets:
+  - name: ghcr-pull
+existingSecret: taldro-staging
+config:
+  trashRetentionDays: 7
+  rustLog: "info,taldro=debug"
+ingress:
+  enabled: true
+  className: traefik
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+  hosts:
+    - host: staging.api.taldro.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - hosts: [staging.api.taldro.com]
+      secretName: taldro-staging-tls
+postgresql:
+  persistence:
+    size: 5Gi
+    storageClass: longhorn
+    annotations:
+      k8up.io/backup: "false"
+  podAnnotations:
+    k8up.io/backupcommand: pg_dump -U taldro -d taldro
+    k8up.io/file-extension: .sql

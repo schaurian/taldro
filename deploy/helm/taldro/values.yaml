@@ -1,0 +1,146 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/schaurian/taldro-api
+  pullPolicy: IfNotPresent
+  # Defaults to the chart's appVersion, which the pipelines set to the exact image tag.
+  tag: ""
+
+imagePullSecrets: []
+# Resource names and selector labels derive from this, never from the chart name, so the
+# taldro-staging package renders the same objects as taldro.
+nameOverride: taldro
+fullnameOverride: ""
+
+# Existing Secret with keys DATABASE_URL and POSTGRES_PASSWORD. When empty, the chart
+# renders its own Secret from postgresql.auth.password (development only).
+existingSecret: ""
+
+config:
+  bind: "0.0.0.0:8080"
+  dbMaxConnections: 10
+  maxImageBytes: 10485760
+  trashRetentionDays: 30
+  docs: true
+  logFormat: json
+  rustLog: info
+
+serviceAccount:
+  create: true
+  automount: false
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 65532
+  capabilities:
+    drop: [ALL]
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts: []
+  tls: []
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+# Migrations run before the listener opens, so startup waits generously before liveness applies.
+startupProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  periodSeconds: 5
+  failureThreshold: 60
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  periodSeconds: 30
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: http
+  periodSeconds: 10
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+postgresql:
+  enabled: true
+  image:
+    repository: postgres
+    tag: 18-alpine
+    pullPolicy: IfNotPresent
+  auth:
+    username: taldro
+    database: taldro
+    # Only used when existingSecret is empty.
+    password: ""
+  persistence:
+    enabled: true
+    size: 5Gi
+    storageClass: ""
+    existingClaim: ""
+    annotations: {}
+  podAnnotations: {}
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 70
+    runAsGroup: 70
+    fsGroup: 70
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: [ALL]
+  resources:
+    requests:
+      cpu: 25m
+      memory: 96Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+networkPolicy:
+  enabled: true
+  # Namespace that may reach the API on its http port (the ingress controller).
+  ingressNamespace: traefik
+  # Namespace whose pods may scrape /metrics.
+  monitoringNamespace: monitoring
+  # k8up backup jobs run in this namespace and reach the Postgres pod; they carry the k8upjob label.
+  k8up: true
+  # Extra ingress peers for the Postgres pod, e.g. an sql-exporter pod selector.
+  postgresExtraFrom: []
+
+metrics:
+  # Off by default: main-ha scrapes through VictoriaMetrics static config (Task 6), not the operator.
+  serviceMonitor:
+    enabled: false
+    labels: {}
+    interval: 30s

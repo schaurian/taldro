@@ -1,0 +1,6 @@
+taldro API deployed as release {{ .Release.Name }}.
+Service: {{ include "taldro.fullname" . }}:{{ .Values.service.port }}
+{{- if .Values.ingress.enabled }}
+Hosts: {{ range .Values.ingress.hosts }}{{ .host }} {{ end }}
+{{- end }}
+Readiness: GET /readyz   Docs: GET /docs   Metrics: GET /metrics
