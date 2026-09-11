@@ -16,6 +16,7 @@ jobs:
   pr-title:
     if: github.event_name == 'pull_request'
     runs-on: arc-runner-taldro
+    timeout-minutes: 5
     permissions:
       pull-requests: read
     steps:

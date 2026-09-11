@@ -1,50 +1,97 @@
 #!/usr/bin/env bash
 # Lints the chart, validates both example renders against the Kubernetes schemas, asserts the
-# properties the deployment depends on, and proves that the taldro-staging package renders the
-# same objects as taldro.
+# properties the deployment depends on in both environments, and proves that the taldro-staging
+# package renders the same objects as taldro.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CHART=deploy/helm/taldro
 CRDS='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+# The cluster these renders are destined for. Without it kubeconform validates against master,
+# whose schemas drift away from what main-ha actually admits.
+KUBE_VERSION=1.36.3
+
 helm lint "$CHART" --set postgresql.auth.password=devpw
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+
+render() { # env [extra helm flags...]
+  local env=$1; shift
+  helm template "taldro-$env" "$CHART" -f "deploy/helm/examples/$env.yaml" --namespace "taldro-$env" "$@"
+}
+
+# The whole render goes to kubeconform; every template that carries a property kubeconform cannot
+# see -- each one is a schema-valid string -- is also rendered on its own, so the assertions below
+# are anchored to the object that has to hold them. A grep over the flattened render is satisfied
+# by any object in it, so `name: taldro-staging` would still match the ConfigMap after both
+# Services had been renamed.
+ANCHORED=(service deployment postgresql-service postgresql-deployment postgresql-pvc ingress networkpolicy configmap)
 for env in staging prod; do
-  helm template "taldro-$env" "$CHART" -f "deploy/helm/examples/$env.yaml" --namespace "taldro-$env" \
-    | tee "$tmp/$env.yaml" \
-    | kubeconform -strict -summary -schema-location default -schema-location "$CRDS"
+  render "$env" | tee "$tmp/$env.yaml" \
+    | kubeconform -strict -summary -kubernetes-version "$KUBE_VERSION" \
+      -schema-location default -schema-location "$CRDS"
+  for t in "${ANCHORED[@]}"; do
+    render "$env" --show-only "templates/$t.yaml" > "$tmp/$env.$t.yaml"
+  done
 done
 
-# Properties kubeconform cannot see, because every one of them is a schema-valid string. Each one
-# is asserted inside the template that has to carry it: a grep over the flattened render is
-# satisfied by any object in it, so `name: taldro-staging` still matches the ConfigMap after both
-# Services have been renamed. `block` slices the render on helm's `# Source:` provenance comments.
-block() { awk -v want="# Source: taldro/templates/$1" '/^# Source: /{keep = ($0 == want)} keep' "$tmp/staging.yaml"; }
-# A here-string rather than a pipe into `grep -q`: under `pipefail` an early-exiting grep can leave
-# the producer killed by SIGPIPE and turn a match into a failure.
-want_in() { grep -qE "$2" <<<"$(block "$1")" || { echo "chart-lint: $1 in the staging render is missing: $3" >&2; exit 1; }; }
-deny() { grep -qE "$1" "$tmp/staging.yaml" && { echo "chart-lint: staging render must not contain: $2" >&2; exit 1; }; true; }
-# The Service names are the contract the chart package and the cluster manifests are written
-# against, and the Ingress backend has to keep pointing at the API one.
-want_in service.yaml '^  name: taldro-staging$' 'the API Service named taldro-staging'
-want_in deployment.yaml '^  name: taldro-staging$' 'the API Deployment named taldro-staging'
-want_in postgresql-service.yaml '^  name: taldro-staging-postgresql$' 'the Postgres Service named taldro-staging-postgresql'
-want_in postgresql-deployment.yaml '^  name: taldro-staging-postgresql$' 'the Postgres Deployment named taldro-staging-postgresql'
-want_in ingress.yaml '^ {16}name: taldro-staging$' 'an ingress backend pointing at the API Service'
-want_in networkpolicy.yaml '^ +- key: k8upjob$' 'the k8up peer in the Postgres NetworkPolicy'
-want_in deployment.yaml '^ {10}startupProbe:$' 'a startupProbe on the API container'
-want_in deployment.yaml '^ {14}mountPath: /tmp$' 'the writable /tmp emptyDir'
-# Indent 12 is the API container's own securityContext; the pod-level one at indent 8 does not
-# constrain the container, so anchoring the width is what makes these two assertions bite.
-want_in deployment.yaml '^ {12}readOnlyRootFilesystem: true$' 'a read-only root filesystem on the API container'
-want_in deployment.yaml '^ {12}runAsUser: 65532$' 'the API container running as uid 65532'
-deny '^kind: ServiceMonitor$' 'a ServiceMonitor (main-ha scrapes through static config)'
-[ "$(grep -c '^kind: NetworkPolicy$' "$tmp/staging.yaml")" = 3 ] \
-  || { echo "chart-lint: expected 3 NetworkPolicies (default-deny, api, postgresql)" >&2; exit 1; }
-# Helm renders numbers from a values file as float64, so a large one reaches the ConfigMap in
-# scientific notation and the binary's usize parse rejects it at startup. `int64` in the template
-# is what keeps these literal digits.
-want_in configmap.yaml '^  TALDRO_MAX_IMAGE_BYTES: "10485760"$' 'a literal TALDRO_MAX_IMAGE_BYTES'
-deny '^  [A-Z_]+: "[0-9.]+e[+-][0-9]+"$' 'a ConfigMap value in scientific notation'
+want_in() { # env template regex description
+  grep -qE "$3" "$tmp/$1.$2.yaml" \
+    || { echo "chart-lint: $2 in the $1 render is missing: $4" >&2; exit 1; }
+}
+# grep answers 1 for "no match" and 2 for a real failure (unreadable file, bad pattern); only 1
+# means the denied pattern is genuinely absent.
+deny() { # env regex description
+  local status=0
+  grep -qE "$2" "$tmp/$1.yaml" || status=$?
+  case "$status" in
+    0) echo "chart-lint: the $1 render must not contain: $3" >&2; exit 1 ;;
+    1) ;;
+    *) echo "chart-lint: grep failed with $status while checking the $1 render for: $3" >&2; exit 1 ;;
+  esac
+}
+
+for env in staging prod; do
+  name="taldro-$env"
+  case "$env" in
+    staging) host=staging.api.taldro.com; storage=5Gi ;;
+    prod) host=api.taldro.com; storage=10Gi ;;
+  esac
+  # The Service names are the contract the chart package and the cluster manifests are written
+  # against, and the Ingress backend has to keep pointing at the API one.
+  want_in "$env" service "^  name: $name\$" "the API Service named $name"
+  want_in "$env" deployment "^  name: $name\$" "the API Deployment named $name"
+  want_in "$env" postgresql-service "^  name: $name-postgresql\$" "the Postgres Service named $name-postgresql"
+  want_in "$env" postgresql-deployment "^  name: $name-postgresql\$" "the Postgres Deployment named $name-postgresql"
+  want_in "$env" ingress "^ {4}- host: \"$host\"\$" "the $host rule"
+  want_in "$env" ingress "^ {16}name: $name\$" 'an ingress backend pointing at the API Service'
+  # Indent 18 is the secretKeyRef's name; the configMapRef's sits at 16. This is the only place
+  # the render says which SOPS-managed Secret the environment reads its DATABASE_URL from.
+  want_in "$env" deployment "^ {18}name: $name\$" "DATABASE_URL taken from the $name Secret"
+  want_in "$env" postgresql-pvc "^ {6}storage: $storage\$" "a $storage Postgres data volume"
+  want_in "$env" networkpolicy '^ +- key: k8upjob$' 'the k8up peer in the Postgres NetworkPolicy'
+  want_in "$env" deployment '^ {10}startupProbe:$' 'a startupProbe on the API container'
+  want_in "$env" deployment '^ {14}mountPath: /tmp$' 'the writable /tmp emptyDir'
+  # Indent 12 is the API container's own securityContext; the pod-level one at indent 8 does not
+  # constrain the container, so anchoring the width is what makes these two assertions bite.
+  want_in "$env" deployment '^ {12}readOnlyRootFilesystem: true$' 'a read-only root filesystem on the API container'
+  want_in "$env" deployment '^ {12}runAsUser: 65532$' 'the API container running as uid 65532'
+  # Helm renders numbers from a values file as float64, so a large one reaches the ConfigMap in
+  # scientific notation and the binary's usize parse rejects it at startup. `int64` in the template
+  # is what keeps these literal digits.
+  want_in "$env" configmap '^  TALDRO_MAX_IMAGE_BYTES: "10485760"$' 'a literal TALDRO_MAX_IMAGE_BYTES'
+  deny "$env" '^kind: ServiceMonitor$' 'a ServiceMonitor (main-ha scrapes through static config)'
+  deny "$env" '^  [A-Z_]+: "[0-9.]+e[+-][0-9]+"$' 'a ConfigMap value in scientific notation'
+  [ "$(grep -c '^kind: NetworkPolicy$' "$tmp/$env.yaml")" = 3 ] \
+    || { echo "chart-lint: $env: expected 3 NetworkPolicies (default-deny, api, postgresql)" >&2; exit 1; }
+done
+
+# Neither an existingSecret nor a development password: the chart must refuse outright rather than
+# render a Deployment that reads a Secret nobody creates.
+if err=$(helm template taldro "$CHART" 2>&1); then
+  echo "chart-lint: rendering without existingSecret or postgresql.auth.password must fail" >&2
+  exit 1
+fi
+grep -q 'set existingSecret, or postgresql.auth.password' <<<"$err" \
+  || { echo "chart-lint: rendering without credentials failed for the wrong reason: $err" >&2; exit 1; }
 
 # staging supplies an existingSecret, so only a development install renders the Secret. Its
 # DATABASE_URL host is the Postgres Service name, and nothing else in the render checks that link.
@@ -62,4 +109,4 @@ without_chart_name() { grep -vE '^# Source: |^ *(helm\.sh/chart|checksum/config)
 helm template taldro-staging "$tmp/renamed" -f deploy/helm/examples/staging.yaml --namespace taldro-staging \
   | without_chart_name > "$tmp/renamed.yaml"
 without_chart_name < "$tmp/staging.yaml" | diff - "$tmp/renamed.yaml"
-echo "chart ok (taldro and taldro-staging render identically apart from helm.sh/chart)"
+echo "chart ok (staging and prod assertions pass; taldro and taldro-staging render identically apart from helm.sh/chart)"

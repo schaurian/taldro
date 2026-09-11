@@ -1,0 +1,122 @@
+name: Build
+
+# workflow_run is what lets this run only after CI went green on the very commit it builds.
+# zizmor flags the trigger by default because it runs with the privileges of the base repository
+# and can be pointed at code that never passed review. `branches: [main]` alone does NOT prevent
+# that: the filter matches the *triggering run's* head_branch, and a pull request from a fork whose
+# branch is itself named `main` produces head_branch == 'main' with a head_sha that exists only in
+# the fork. What makes the suppression sound is the `if:` on the `image` job below, which additively
+# requires the triggering run to have been a `push` in this very repository before anything is
+# checked out; `chart` inherits the same gate through `needs: image`. With that, head_sha is a
+# commit that reached `main` here. The checkouts also keep no credentials and no job gets more
+# than `packages: write`.
+on: # zizmor: ignore[dangerous-triggers]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: build-main
+  cancel-in-progress: false
+
+# The runner is a self-hosted Linux scale set, so nothing in the workflow tells zizmor which shell
+# the `run:` steps get; being explicit silences a warning on every one of them and buys pipefail.
+defaults:
+  run:
+    shell: bash
+
+env:
+  IMAGE: ghcr.io/schaurian/taldro-api
+  CHARTS: oci://ghcr.io/schaurian/charts
+
+jobs:
+  image:
+    # The trust boundary for the whole workflow, in three parts: CI actually passed; the run that
+    # triggered us belongs to this repository and not to a fork; and it was a push, not a pull
+    # request. Drop any one of them and `head_sha` can be an unreviewed commit from a fork.
+    if: >-
+      github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && github.event.workflow_run.event == 'push'
+    runs-on: arc-runner-taldro
+    # The scale set allows one runner at a time, so a hung build starves every other job.
+    # ~6 minutes with a warm buildx cache; the headroom is for a cold one.
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Compute tag
+        id: meta
+        run: echo "tag=sha-${HEAD_SHA::7}" >> "$GITHUB_OUTPUT"
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        id: build
+        with:
+          context: .
+          file: deploy/Dockerfile
+          push: true
+          platforms: linux/amd64
+          tags: ${{ env.IMAGE }}:${{ steps.meta.outputs.tag }}
+          build-args: TALDRO_VERSION=${{ steps.meta.outputs.tag }}
+          cache-from: type=gha,scope=taldro-api
+          cache-to: type=gha,scope=taldro-api,mode=max
+          provenance: false
+
+  chart:
+    needs: image
+    runs-on: arc-runner-taldro
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+      - name: Login to the chart registry
+        run: echo "$GITHUB_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+      - name: Package as taldro-staging
+        run: |
+          sed -i 's/^name: taldro$/name: taldro-staging/' deploy/helm/taldro/Chart.yaml
+          helm package deploy/helm/taldro --version "0.0.0-main.${RUN_NUMBER}" --app-version "$TAG" -d dist
+          ls dist
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          TAG: ${{ needs.image.outputs.tag }}
+      - name: Push chart
+        run: helm push "dist/taldro-staging-0.0.0-main.${RUN_NUMBER}.tgz" "$CHARTS"
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+      # Best-effort. The runner namespace cannot reach in-cluster addresses, so this goes through the
+      # public endpoint; if it fails, ArgoCD's own Helm poll picks the chart up within ~3 minutes.
+      - name: Refresh ArgoCD staging (best-effort)
+        continue-on-error: true
+        run: |
+          curl -sSf -X GET "${ARGOCD_SERVER}/api/v1/applications/taldro-staging?refresh=normal" \
+            -H "Authorization: Bearer ${ARGOCD_AUTH_TOKEN}" -o /dev/null -w "ArgoCD refresh: HTTP %{http_code}\n"
+        env:
+          ARGOCD_SERVER: ${{ secrets.ARGOCD_SERVER }}
+          ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_AUTH_TOKEN }}

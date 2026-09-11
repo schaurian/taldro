@@ -9,6 +9,9 @@ Home inventory with NFC and QR tags: a Rust API (`api/`), a Kotlin Multiplatform
 ## Working here
 - `mise install` once; `mise run check` runs what CI runs. `mise run db` starts Postgres; `cp .env.example .env`.
 - Trunk-based. Every change is a PR against `main` with a conventional title (`feat(api): ...`); squash merge. release-please cuts releases from `main`.
+- There is no branch protection (private repo, free plan: the GitHub API answers 403 "Upgrade to GitHub Pro"):
+  never push to `main`; every change goes through a PR whose checks must be green before `gh pr merge --squash`.
+  Wait for them with `gh pr checks <url> --watch --fail-fast` — that command is the merge gate.
 - Never commit secrets. Local secrets live in `.env` / `.env.e2e` (gitignored); shared ones in Bitwarden and the k8s repo (SOPS).
 - API: `cargo sqlx prepare` after changing any `sqlx::query!` (with migrations applied: `mise run db:migrate`) and commit `.sqlx/`. `mise run api:openapi` after changing any handler or DTO and commit `api/openapi.json`. CI fails on either being stale.
 - Tests need `DATABASE_URL`; `#[sqlx::test]` creates a database per test.
