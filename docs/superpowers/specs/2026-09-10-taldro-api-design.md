@@ -218,8 +218,9 @@ Duplicate email fails with 409 `email_taken`.
   hash and revokes every token except the current one.
 - `GET /me/tokens` lists the user's tokens with `current: true` on the one
   making the request. `DELETE /me/tokens/{id}` revokes one.
-- `DELETE /me` takes `password` and deletes the account, its tokens and its
-  memberships. It is refused with 409 `last_owner` if the user is the only
+- `DELETE /me` takes `password` and deletes the account, its tokens, its
+  memberships and the invites it created, including invites to inventories
+  that survive. It is refused with 409 `last_owner` if the user is the only
   owner of any inventory; `details.inventory_ids` lists them.
 
 ## 6. Permissions
@@ -403,7 +404,8 @@ The page carries `next_cursor` when more items exist. Clients sort locally.
 partial: a field that is absent is left alone; `parent_id: null` moves the
 item to the root; `image: null` removes the image; `tags` and `properties`
 replace the previous set wholesale. Sending `null` for `name`, `description`,
-`quantity`, `tags` or `properties` is a 422.
+`quantity`, `tags` or `properties` is a 422 naming the field, on `POST` and
+`PATCH` alike; only `parent_id` and `image` accept `null` as a value.
 
 ### Moves
 
@@ -464,7 +466,8 @@ verbatim. The API does not normalise.
 
 A flat JSON object of string keys to string values. Keys are trimmed, 1 to 64
 characters. Values are up to 4096 characters and may be empty. At most 100
-keys. Any other shape is a 422.
+keys. A value that breaks a limit is a 422 naming the key; a body whose
+`properties` is not an object of strings fails to deserialise and is a 400.
 
 ### Images
 
@@ -496,6 +499,7 @@ An `If-None-Match` hit returns 304.
 | item description | 0 to 10 000 |
 | quantity | 0 to 1 000 000 |
 | tag | see section 9 |
+| tag count | at most 100 per item |
 | property key / value / count | 1 to 64 / 0 to 4096 / at most 100 |
 | image | at most `TALDRO_MAX_IMAGE_BYTES` decoded, JPEG, PNG or WebP |
 | invite `expires_in_hours` | 1 to 8760 when given |
@@ -513,7 +517,7 @@ One shape everywhere, see section 8. The `request_id` matches the
 
 | Status | Code | When |
 |---|---|---|
-| 400 | `bad_request` | Malformed JSON, invalid base64, unparsable path or query value |
+| 400 | `bad_request` | Malformed JSON, a body that fails to deserialise (wrong JSON type for a field, unknown enum value), invalid base64, unparsable path or query value |
 | 401 | `unauthorized` | Missing or unknown bearer token |
 | 401 | `invalid_credentials` | Login failed |
 | 403 | `forbidden` | Member, but role too low |

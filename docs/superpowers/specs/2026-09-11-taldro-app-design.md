@@ -1404,7 +1404,8 @@ class Session(
     suspend fun refreshInventories()                  // GET /inventories, never under sessionMutex; on 2xx replaces `inventories` and the `inventories` ListCache entry
     suspend fun selectInventory(id: String)           // `id` looked up in `inventories`; absent → refreshInventories() before the mutex is taken; still absent →
                                                       // throw InventoryGone(id). Then under sessionMutex: 1 parts.pipeline?.reset(); 2 parts.tape?.clear();
-                                                      // 3 itemCache/listCache clear; 4 store + activeInventory; 5 parts.index?.clear(), then
+                                                      // 3 itemCache clear and listCache clear except the `inventories` key, which is
+                                                      //   per-account, not per-inventory (and Join has just refreshed it); 4 store + activeInventory; 5 parts.index?.clear(), then
                                                       // indexRebuild = scope.launch { parts.index?.rebuild() }
     suspend fun selectInventory(summary: InventorySummary)   // under sessionMutex: steps 1–3, then `summary` inserted into or replacing its id in
                                                       // `inventories`, then 4–5 with `summary` as the active one; no network call — Join (4.2) hands it

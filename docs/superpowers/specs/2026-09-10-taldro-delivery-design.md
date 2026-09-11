@@ -91,7 +91,7 @@ linear history, no force pushes.
 | Git hooks | lefthook | developer machine |
 | Rust formatting, lints | rustfmt, clippy with `-D warnings` | hook and CI |
 | Rust tests | cargo-nextest | CI and local |
-| Rust coverage | cargo-llvm-cov, lcov artifact and summary in the job log, no threshold | CI |
+| Rust coverage | cargo-llvm-cov, summary in the job log, no threshold; the lcov artifact upload is best-effort because the account's artifact storage quota is shared and often full | CI |
 | Rust supply chain | cargo-deny: advisories, licenses, duplicate versions, sources | CI |
 | SQL query cache | sqlx offline mode, `.sqlx/` committed, `cargo sqlx prepare --check` | hook and CI |
 | OpenAPI document | `taldro openapi` freshness check against the committed `api/openapi.json`; `redocly lint` | CI |
