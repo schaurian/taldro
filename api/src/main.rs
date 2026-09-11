@@ -1,7 +1,8 @@
 use clap::{Parser, Subcommand};
 use sqlx::PgPool;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use taldro::AppState;
+use taldro::auth::password;
 use taldro::config::{Config, LogFormat};
 
 #[derive(Parser)]
@@ -39,6 +40,11 @@ async fn boot() -> anyhow::Result<(Config, PgPool)> {
     let pool = taldro::db::connect(&config).await?;
     taldro::db::migrate(&pool).await?;
     tracing::info!("migrations applied");
+    // `login` verifies an unknown email against this hash so the answer takes the same time as a
+    // known one. It is computed on first use, so without this the *first* unknown-email login
+    // pays an argon2id hash that no later one does -- the exact timing signal it exists to
+    // remove. Pay it here, before the listener is up.
+    LazyLock::force(&password::DUMMY_HASH);
     Ok((config, pool))
 }
 
@@ -52,11 +58,52 @@ async fn serve() -> anyhow::Result<()> {
     };
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!(%bind, "listening");
-    axum::serve(listener, taldro::router(state)).await?;
+    // Shutdown in two halves, from one signal. The server stops accepting and waits for the
+    // requests already in flight; the second arm caps that wait, because a connection that never
+    // finishes must not hold the pod past its termination grace period.
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+    tokio::spawn(async move {
+        shutdown_signal().await;
+        tracing::info!("shutdown signal received");
+        let _ = shutdown_tx.send(true);
+    });
+    let mut serve_rx = shutdown_rx.clone();
+    let server = axum::serve(listener, taldro::router(state)).with_graceful_shutdown(async move {
+        let _ = serve_rx.wait_for(|v| *v).await;
+    });
+    let mut grace_rx = shutdown_rx;
+    tokio::select! {
+        result = server => result?,
+        _ = async {
+            let _ = grace_rx.wait_for(|v| *v).await;
+            tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+        } => tracing::warn!("grace period elapsed with requests in flight; exiting"),
+    }
     if let Some(h) = purge {
         h.abort();
     }
+    tracing::info!("stopped");
     Ok(())
+}
+
+/// Resolves on the first SIGTERM or Ctrl-C. SIGTERM is the one that matters: it is what a
+/// container runtime sends before the kill, and a process that ignores it is killed with
+/// connections open.
+async fn shutdown_signal() {
+    let ctrl_c = async { tokio::signal::ctrl_c().await.expect("ctrl_c handler") };
+    #[cfg(unix)]
+    let terminate = async {
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("sigterm handler")
+            .recv()
+            .await;
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = terminate => {},
+    }
 }
 
 async fn migrate() -> anyhow::Result<()> {

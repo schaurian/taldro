@@ -19,10 +19,16 @@ pub struct App {
 
 impl App {
     pub fn new(pool: PgPool) -> App {
+        App::with_config(pool, Config::for_tests())
+    }
+
+    /// For the tests that need one value of the configuration changed -- the request timeout, so
+    /// far. Everything else is `Config::for_tests`.
+    pub fn with_config(pool: PgPool, config: Config) -> App {
         App {
             router: router(AppState {
                 pool,
-                config: Arc::new(Config::for_tests()),
+                config: Arc::new(config),
             }),
         }
     }

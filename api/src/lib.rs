@@ -15,10 +15,10 @@ pub mod validate;
 pub use image;
 
 use axum::body::{Body, Bytes, HttpBody};
-use axum::extract::{Request, State};
+use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::header;
 use axum::middleware::Next;
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use http_body::{Frame, SizeHint};
@@ -29,6 +29,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
 use std::time::Duration;
 use tower::ServiceBuilder;
+use tower_http::compression::CompressionLayer;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
 use tower_http::trace::TraceLayer;
 use utoipa::OpenApi;
@@ -61,6 +62,9 @@ pub fn build(state: AppState) -> (Router, utoipa::openapi::OpenApi) {
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
         .route("/metrics", get(metrics::render));
+    if state.config.test_routes {
+        app = app.route("/__slow", get(slow));
+    }
     if docs_enabled {
         app = app.merge(SwaggerUi::new("/docs").url("/openapi.json", openapi.clone()));
     }
@@ -79,19 +83,50 @@ pub fn build(state: AppState) -> (Router, utoipa::openapi::OpenApi) {
                         .get("x-request-id")
                         .and_then(|v| v.to_str().ok())
                         .unwrap_or_default();
+                    // The route template, not the path: `/api/v1/items/{id}` is one series in a
+                    // log aggregator, while the path makes one per item.
+                    let route = req
+                        .extensions()
+                        .get::<axum::extract::MatchedPath>()
+                        .map(|p| p.as_str().to_owned())
+                        .unwrap_or_else(|| req.uri().path().to_owned());
                     tracing::info_span!(
                         "request",
                         method = %req.method(),
-                        path = %req.uri().path(),
+                        route = %route,
                         request_id = %request_id,
                         user_id = tracing::field::Empty,
                     )
                 }))
+                // Compresses responses only. Its default predicate skips anything under 32 bytes
+                // and every `image/*` body, which is why an item photo is served as it is stored.
+                //
+                // Above `error_finalizer`, deliberately. Spec section 12 compresses every response
+                // the client accepts it on except image bytes, and an error document is not that
+                // exception -- but below the finalizer this layer would never see one: a failure
+                // arrives there as an empty body plus an `ErrorPayload` extension, which the size
+                // predicate skips, and the JSON the finalizer builds from that extension is above
+                // it. The finalizer's header allowlist is what makes this order safe: a
+                // `content-encoding` set below it would describe the body it threw away, and the
+                // allowlist drops it. Set above, it describes the body that is actually sent.
+                .layer(CompressionLayer::new())
                 .layer(axum::middleware::from_fn(error::error_finalizer))
                 // Below the finalizer, so the status it counts is the one the client sees.
                 .layer(axum::middleware::from_fn(metrics::track))
+                // Below both, so a timed-out request is counted as the 408 it answers and that
+                // 408 is rendered in the shared error shape.
+                .layer(axum::middleware::from_fn_with_state(
+                    state.clone(),
+                    timeout_layer,
+                ))
+                // The request limit. Nothing enforces it by itself: it puts the limit in the
+                // request extensions and the body extractors apply it, which is what turns an
+                // oversized body into the `BytesRejection` mapped to 413.
+                .layer(DefaultBodyLimit::max(state.config.body_limit()))
                 // Innermost, so the body it hands down is the one every route and extractor sees
-                // and the flag it reads afterwards reflects what they did with it.
+                // and the flag it reads afterwards reflects what they did with it. Below the body
+                // limit in particular: a body the limit cut short was not read to the end, and
+                // this is what says so on the response.
                 .layer(axum::middleware::from_fn(close_on_unread_body)),
         )
         .with_state(state);
@@ -179,6 +214,54 @@ impl HttpBody for WatchedBody {
     fn size_hint(&self) -> SizeHint {
         self.inner.size_hint()
     }
+}
+
+/// Answers 408 rather than letting a request hang forever. Inside `error_finalizer`, so the
+/// `AppError::Timeout` it produces is rendered in the shared error shape; the handler's future is
+/// dropped, which cancels it and releases whatever it held.
+///
+/// The 408 announces the close, as RFC 9110 section 15.5.9 asks it to. It has to: dropping the
+/// handler abandons whatever it was reading, so the rest of the request body is left in the
+/// socket and hyper cannot reuse the connection -- the failure mode `close_on_unread_body`
+/// exists for. That layer cannot report it here, because it runs below this one and is dropped
+/// along with the handler, so this is the only place that can. `error_finalizer` carries the
+/// header across the body it builds.
+///
+/// Hand-rolled rather than `tower_http::timeout::TimeoutLayer` (whose feature is therefore not
+/// enabled) because that layer takes its `Duration` when the router is built and answers a bare
+/// 408 with no body: this one reads the duration from `AppState`, so a test can vary it, and it
+/// sets the `Connection: close` header above, which a `Layer` cannot do.
+async fn timeout_layer(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    match tokio::time::timeout(state.config.request_timeout, next.run(req)).await {
+        Ok(res) => res,
+        Err(_) => {
+            // The only line that says a request was cut off. `AppError::into_response` logs the
+            // `Internal` variant and nothing else, and `TraceLayer`'s response hook emits at
+            // DEBUG while the deployed filter is `info`, so without this the backstop against a
+            // hung handler fires in silence: the Prometheus counter ticks and no log says which
+            // route hung. Route, method and request id are already fields of the surrounding
+            // span, so only the deadline is added here.
+            tracing::warn!(
+                timeout_ms = state.config.request_timeout.as_millis(),
+                "request timed out; the handler was dropped"
+            );
+            let mut res = AppError::Timeout.into_response();
+            res.headers_mut().insert(
+                header::CONNECTION,
+                header::HeaderValue::from_static("close"),
+            );
+            res
+        }
+    }
+}
+
+/// Mounted only when `Config::test_routes` is set, which is only in `Config::for_tests`. It
+/// sleeps past the configured timeout whatever that timeout is, so a test can assert what the
+/// timeout layer answers without a handler that is slow by accident. The sleep never finishes:
+/// the layer drops this future at the deadline, so the test costs the timeout, not the sleep.
+async fn slow(State(state): State<AppState>) -> &'static str {
+    tokio::time::sleep(state.config.request_timeout * 2).await;
+    "done"
 }
 
 pub fn router(state: AppState) -> Router {

@@ -335,7 +335,9 @@ pub async fn list_tokens(
     current: CurrentUser,
 ) -> AppResult<Json<Vec<TokenDto>>> {
     let rows = sqlx::query!(
-        "select id, name, created_at, last_used_at from api_tokens where user_id = $1 order by created_at",
+        // The id breaks ties: two tokens minted in the same instant share a `created_at`, and
+        // sorting on that alone leaves their order up to the plan.
+        "select id, name, created_at, last_used_at from api_tokens where user_id = $1 order by created_at, id",
         current.id
     )
     .fetch_all(&state.pool)

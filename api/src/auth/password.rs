@@ -32,10 +32,18 @@ pub async fn hash_async(password: String) -> AppResult<String> {
         .map_err(|e| AppError::Internal(e.into()))?
 }
 
+/// A failed join is not a wrong password: the blocking task panicked or the runtime is shutting
+/// down. The caller has nowhere to put that distinction -- a login either succeeds or does not --
+/// so the answer stays `false`, but it is logged rather than swallowed, because a password that
+/// is silently always wrong looks exactly like a user who forgot it.
 pub async fn verify_async(password: String, hash: String) -> bool {
-    tokio::task::spawn_blocking(move || verify(&password, &hash))
-        .await
-        .unwrap_or(false)
+    match tokio::task::spawn_blocking(move || verify(&password, &hash)).await {
+        Ok(verified) => verified,
+        Err(e) => {
+            tracing::error!(error = %e, "password verification task failed; treating as a mismatch");
+            false
+        }
+    }
 }
 
 #[cfg(test)]

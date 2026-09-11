@@ -232,10 +232,12 @@ pub async fn error_finalizer(req: Request, next: Next) -> Response {
     // early return above preserves it untouched.
     //
     // An allowlist of one, not a denylist, because carrying the rest would be a bug rather than a
-    // convenience. A `content-encoding` from a compression layer would describe the body that was
-    // just thrown away, not this uncompressed JSON; and `insert` collapses a multi-valued header
-    // such as a second `www-authenticate` to whichever value came back first. Any header a future
-    // layer needs on an error response has to be added here deliberately.
+    // convenience. A `content-encoding` from a compression layer below this one would describe the
+    // body that was just thrown away, not this uncompressed JSON -- which is exactly why the
+    // compression layer sits *above* this one, where it compresses the document built here; and
+    // `insert` collapses a multi-valued header such as a second `www-authenticate` to whichever
+    // value came back first. Any header a future layer needs on an error response has to be added
+    // here deliberately.
     if let Some(value) = connection {
         out.headers_mut().insert(header::CONNECTION, value);
     }

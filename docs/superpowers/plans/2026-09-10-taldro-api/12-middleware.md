@@ -129,7 +129,7 @@ async fn slow() -> &'static str {
 In `build()`:
 
 - when `state.config.test_routes` is true, add `.route("/__slow", get(slow))` next to `/healthz`;
-- extend the `ServiceBuilder` chain so the order, outermost first, is: `SetRequestIdLayer`, `PropagateRequestIdLayer`, `TraceLayer`, `error_finalizer`, `metrics::track`, `from_fn_with_state(state.clone(), timeout_layer)`, `CompressionLayer::new()`, `DefaultBodyLimit::max(state.config.body_limit())`.
+- extend the `ServiceBuilder` chain so the order, outermost first, is: `SetRequestIdLayer`, `PropagateRequestIdLayer`, `TraceLayer`, `CompressionLayer::new()`, `error_finalizer`, `metrics::track`, `from_fn_with_state(state.clone(), timeout_layer)`, `DefaultBodyLimit::max(state.config.body_limit())`. `CompressionLayer` sits *above* `error_finalizer` rather than below `timeout_layer` because below the finalizer no error document could ever be compressed: a failure arrives at that depth as an empty body plus an `ErrorPayload` extension, which the size predicate skips, and the JSON the finalizer builds from that extension is further out.
 
 `CompressionLayer`'s default predicate already skips `image/*` responses, which is what the test checks. `DefaultBodyLimit` makes `AppJson` reject with `BytesRejection`, which Task 1 mapped to `PayloadTooLarge`. The timeout layer sits inside `error_finalizer` so its `AppError::Timeout` is rendered in the shared shape.
 

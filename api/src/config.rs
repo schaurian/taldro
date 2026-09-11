@@ -1,4 +1,5 @@
 use std::net::SocketAddr;
+use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LogFormat {
@@ -15,6 +16,12 @@ pub struct Config {
     pub trash_retention_days: u32,
     pub docs: bool,
     pub log_format: LogFormat,
+    /// How long a request may take before the timeout layer answers 408. Not configurable: it is
+    /// a backstop against a handler that never returns, not a knob per deployment.
+    pub request_timeout: Duration,
+    /// Mounts the routes that exist only to drive a layer from a test, such as `/__slow`. Never
+    /// true outside the test configuration.
+    pub test_routes: bool,
 }
 
 /// Upper bound on `TALDRO_TRASH_RETENTION_DAYS`, a century.
@@ -90,6 +97,8 @@ impl Config {
             trash_retention_days,
             docs: parse(&get, "TALDRO_DOCS", true)?,
             log_format,
+            request_timeout: Duration::from_secs(30),
+            test_routes: false,
         })
     }
 
@@ -104,6 +113,18 @@ impl Config {
             trash_retention_days: 30,
             docs: true,
             log_format: LogFormat::Text,
+            // An hour, and absurd on purpose: under tests this layer must never fire by
+            // accident, so the default is put where no honest request can reach it. The plan
+            // asked for 1 s and that timed out nine auth tests -- one argon2id hash costs
+            // ~0.4 s in an unoptimized build, and a registration under a parallel run costs
+            // several times that. Any finite replacement is a calibration against one machine:
+            // the slowest test observed here took 3.7 s, in a debug build, at 12-way
+            // parallelism, on a shared CI runner, and a number a small multiple above that
+            // turns a loaded runner into a confusing 408 in a test that is about something
+            // else. Nothing needs the default to fire. A test that wants to *see* the layer
+            // fire sets its own: `tests/middleware.rs` builds an app with a 100 ms timeout.
+            request_timeout: Duration::from_secs(3600),
+            test_routes: true,
         }
     }
 
@@ -135,6 +156,11 @@ mod tests {
         assert_eq!(c.trash_retention_days, 30);
         assert!(c.docs);
         assert_eq!(c.log_format, LogFormat::Json);
+        assert_eq!(c.request_timeout, Duration::from_secs(30));
+        assert!(
+            !c.test_routes,
+            "the test-only routes never exist in a real process"
+        );
     }
 
     #[test]

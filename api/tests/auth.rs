@@ -188,6 +188,45 @@ async fn me_requires_a_valid_bearer_token(pool: PgPool) {
     assert_eq!(res.status, StatusCode::UNAUTHORIZED);
 }
 
+/// RFC 9110 section 11.1: the authentication scheme is case-insensitive, so a client that sends
+/// `bearer` -- several HTTP libraries lowercase it -- has to authenticate like one sending `Bearer`.
+#[sqlx::test]
+async fn the_bearer_scheme_is_case_insensitive(pool: PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    for scheme in ["Bearer", "bearer", "BEARER", "BeArEr"] {
+        let req = http::Request::get("/api/v1/me")
+            .header("authorization", format!("{scheme} {}", s.token))
+            .body(axum::body::Body::empty())
+            .unwrap();
+        let res = tower::ServiceExt::oneshot(app.router.clone(), req)
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "scheme {scheme}");
+    }
+    // Case-insensitive is not prefix-insensitive: a scheme that merely starts with the letters
+    // of `Bearer` is a different scheme and carries no credential this API accepts. Each of these
+    // names its code as well as its status: the extractor has two other 401s to give
+    // (`invalid_credentials` among them), and a rejection that started returning one of those
+    // would still be a 401.
+    for scheme in ["Bearerish", "Basic", "Bear"] {
+        let req = http::Request::get("/api/v1/me")
+            .header("authorization", format!("{scheme} {}", s.token))
+            .body(axum::body::Body::empty())
+            .unwrap();
+        let res = tower::ServiceExt::oneshot(app.router.clone(), req)
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::UNAUTHORIZED, "scheme {scheme}");
+        let body = http_body_util::BodyExt::collect(res.into_body())
+            .await
+            .unwrap()
+            .to_bytes();
+        let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(v["error"]["code"], "unauthorized", "scheme {scheme}");
+    }
+}
+
 #[sqlx::test]
 async fn patch_me_changes_display_name(pool: PgPool) {
     let app = App::new(pool);
@@ -294,6 +333,46 @@ async fn tokens_can_be_listed_and_revoked(pool: PgPool) {
     assert_eq!(res.status, StatusCode::NOT_FOUND);
     let res = app.delete("/me/tokens/not-a-uuid", &s.token).await;
     assert_eq!(res.status, StatusCode::BAD_REQUEST);
+}
+
+/// Two tokens minted in the same instant share a `created_at`, and `order by created_at` alone
+/// leaves their relative order up to the plan: the list can come back in one order now and the
+/// other after a vacuum. The id breaks the tie, so a client paging or diffing the list sees the
+/// same sequence every time.
+#[sqlx::test]
+async fn tokens_sharing_a_created_at_list_in_a_stable_order(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+
+    let mut ids: Vec<Uuid> = (0..4).map(|_| Uuid::now_v7()).collect();
+    ids.sort();
+    // Inserted largest id first so an unordered scan returns them backwards.
+    for id in ids.iter().rev() {
+        sqlx::query(
+            "insert into api_tokens (id, user_id, token_hash, name, created_at)
+             values ($1, $2, $3, 'tied', timestamptz '2020-01-01 00:00:00+00')",
+        )
+        .bind(id)
+        .bind(s.user_id)
+        .bind(taldro::auth::token::generate().hash)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let list = app
+        .get("/me/tokens", &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let listed: Vec<Uuid> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|t| t["name"] == "tied")
+        .map(|t| Uuid::parse_str(t["id"].as_str().unwrap()).unwrap())
+        .collect();
+    assert_eq!(listed, ids, "tied timestamps must be ordered by id");
 }
 
 #[sqlx::test]

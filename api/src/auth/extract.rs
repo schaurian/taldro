@@ -25,9 +25,13 @@ impl FromRequestParts<AppState> for CurrentUser {
             .get(AUTHORIZATION)
             .and_then(|v| v.to_str().ok())
             .ok_or(AppError::Unauthorized)?;
+        // RFC 9110 section 11.1: the scheme is case-insensitive, so `bearer` -- which several
+        // client libraries send -- is the same credential as `Bearer`. Only the scheme is; the
+        // token after it is compared byte for byte.
         let plain = header
-            .strip_prefix("Bearer ")
-            .map(str::trim)
+            .split_once(' ')
+            .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("Bearer"))
+            .map(|(_, token)| token.trim())
             .ok_or(AppError::Unauthorized)?;
         if !plain.starts_with(token::PREFIX) {
             return Err(AppError::Unauthorized);

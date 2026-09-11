@@ -277,18 +277,25 @@ async fn bad_images_are_rejected_with_the_right_codes(pool: PgPool) {
     assert_eq!(res.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
     assert_eq!(res.code(), "unsupported_media_type");
 
-    // Config::for_tests caps images at 1 MiB; 1.2 MiB of zeros decodes past the limit.
+    // The 413 under test is the image decoder's, so the payload has to fit between two limits:
+    // over `max_image_bytes` (1 MiB) once decoded, and under `body_limit()` as base64 inside the
+    // JSON document, or `DefaultBodyLimit` rejects it in the extractor and the decoder never runs.
+    // 1_080_000 zero bytes are 1_440_000 base64 characters, ~23 KiB below the 1_463_637 byte
+    // limit; the assertion below fails loudly if either limit moves.
     let big = base64::Engine::encode(
         &base64::engine::general_purpose::STANDARD,
-        vec![0u8; 1_200_000],
+        vec![0u8; 1_080_000],
     );
-    let res = app
-        .post(
-            &path,
-            &s.token,
-            json!({ "name": "X", "image": { "base64": big, "mime": "image/png" } }),
-        )
-        .await;
+    let payload = json!({ "name": "X", "image": { "base64": big, "mime": "image/png" } });
+    let limits = taldro::config::Config::for_tests();
+    let sent = serde_json::to_vec(&payload).unwrap().len();
+    assert!(
+        sent < limits.body_limit(),
+        "the payload must reach the decoder, but {sent} bytes is over the {} byte body limit",
+        limits.body_limit()
+    );
+    assert!(1_080_000 > limits.max_image_bytes, "and still be oversized");
+    let res = app.post(&path, &s.token, payload).await;
     assert_eq!(res.status, StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(res.code(), "payload_too_large");
 
