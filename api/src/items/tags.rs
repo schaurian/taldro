@@ -31,8 +31,9 @@ pub fn validate_tags(v: &mut Validator, tags: &[String]) -> Vec<String> {
             );
             continue;
         }
-        if tag.chars().any(char::is_control) {
-            v.fail(&format!("tags[{i}]"), "must not contain control characters");
+        // The rule tags have always had, now shared with the other short text fields of spec
+        // section 10 rather than spelled out here: same message, one place to read it.
+        if !v.no_control(&format!("tags[{i}]"), &tag) {
             continue;
         }
         if seen.insert(tag.clone()) {
@@ -152,6 +153,24 @@ mod tests {
         };
         let fields: Vec<&str> = errs.iter().map(|e| e.field.as_str()).collect();
         assert_eq!(fields, ["tags[2]", "tags[3]", "tags[4]"]);
+    }
+
+    #[test]
+    fn a_c1_control_character_is_refused_like_a_c0_one() {
+        // The rule section 9 has given tags since the first draft is "no control characters", and
+        // `Cc` is two ranges. A tag carrying CSI (U+009B) is not merely odd: it opens an ANSI
+        // escape sequence on any terminal that prints the tag, and it is invisible in the body
+        // that stored it. Asserted here rather than only through a route, so the tags path is
+        // pinned whatever the shared helper is later rewritten to.
+        let mut v = Validator::new();
+        let out = validate_tags(&mut v, &["sh\u{9b}elf".into(), "shelf".into()]);
+        assert_eq!(out, vec!["shelf".to_owned()]);
+        let crate::error::AppError::Validation(errs) = v.finish().unwrap_err() else {
+            panic!()
+        };
+        assert_eq!(errs.len(), 1);
+        assert_eq!(errs[0].field, "tags[0]");
+        assert_eq!(errs[0].message, crate::validate::NO_CONTROL);
     }
 
     #[test]

@@ -18,31 +18,6 @@ use http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
 
-/// Asserts the documented 422: `validation_failed` whose `details` names `field`.
-#[track_caller]
-fn expect_field(res: &Resp, field: &str) {
-    assert_eq!(
-        res.status,
-        StatusCode::UNPROCESSABLE_ENTITY,
-        "body: {}",
-        res.text()
-    );
-    assert_eq!(res.code(), "validation_failed", "body: {}", res.text());
-    let named: Vec<String> = res.json()["error"]["details"]
-        .as_array()
-        .map(|d| {
-            d.iter()
-                .filter_map(|e| e["field"].as_str().map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default();
-    assert!(
-        named.iter().any(|f| f == field),
-        "details named {named:?}, not {field:?}: {}",
-        res.text()
-    );
-}
-
 /// The request Schemathesis reduced to a 500, cut to its essentials: `POST /inventories` with a
 /// `name` carrying U+0000. This is the reported defect and the reason for everything below.
 #[sqlx::test]

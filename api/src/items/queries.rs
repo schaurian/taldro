@@ -120,7 +120,12 @@ pub fn validate_properties(
         // object of strings spec section 9 specifies, so nothing nested survives deserialisation.
         // Were `properties` ever widened to free-form JSON, these would have to become a recursive
         // walk over every object key and string value, because jsonb rejects U+0000 at any depth.
+        //
+        // The key is short text and takes the control-character rule of spec section 10 with it;
+        // the value is the lenient half, and keeps every control character but U+0000, because a
+        // property value is as likely to be pasted as a description is.
         if !v.no_nul(&format!("properties.{key}"), &k)
+            || !v.no_control(&format!("properties.{key}"), &k)
             || !v.no_nul(&format!("properties.{k}"), &value)
         {
             continue;

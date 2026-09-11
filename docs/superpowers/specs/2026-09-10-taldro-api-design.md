@@ -452,9 +452,10 @@ disables the task.
 ### Tags
 
 Tags are trimmed and stored exactly as sent, case-preserved, 1 to 128
-characters, no control characters. Uniqueness is per inventory across live
-and trashed items. Assigning a tag another item holds returns 409 `tag_taken`
-with `details: { "tag", "item_id" }`. The conflict check runs inside the write
+characters, no control characters — the rule section 10 applies to every short
+text field. Uniqueness is per inventory across live and trashed items.
+Assigning a tag another item holds returns 409 `tag_taken` with
+`details: { "tag", "item_id" }`. The conflict check runs inside the write
 transaction before the insert so the details can name the holder; a unique
 violation that still slips through is mapped to the same error.
 
@@ -469,9 +470,11 @@ verbatim. The API does not normalise.
 ### Properties
 
 A flat JSON object of string keys to string values. Keys are trimmed, 1 to 64
-characters. Values are up to 4096 characters and may be empty. At most 100
-keys. A value that breaks a limit is a 422 naming the key; a body whose
-`properties` is not an object of strings fails to deserialise and is a 400.
+characters, and reject control characters; values are up to 4096 characters,
+may be empty, and keep the control characters they are sent — the split of
+section 10. At most 100 keys. A value that breaks a limit is a 422 naming the
+key; a body whose `properties` is not an object of strings fails to
+deserialise and is a 400.
 
 ### Images
 
@@ -496,15 +499,15 @@ An `If-None-Match` hit returns 304.
 |---|---|
 | email | trimmed, lowercased, 3 to 254 chars, contains `@` with a non-empty local part and a dot in the domain |
 | password | 8 to 128 characters |
-| display_name | trimmed, 1 to 100 |
-| token name | trimmed, 1 to 100 |
-| inventory name | trimmed, 1 to 100 |
-| item name | trimmed, 1 to 200 |
-| item description | 0 to 10 000 |
+| display_name | trimmed, 1 to 100, no control characters |
+| token name | trimmed, 1 to 100, no control characters |
+| inventory name | trimmed, 1 to 100, no control characters |
+| item name | trimmed, 1 to 200, no control characters |
+| item description | 0 to 10 000, control characters kept |
 | quantity | 0 to 1 000 000 |
 | tag | see section 9 |
 | tag count | at most 100 per item |
-| property key / value / count | 1 to 64 / 0 to 4096 / at most 100 |
+| property key / value / count | key trimmed, 1 to 64, no control characters / value 0 to 4096, control characters kept / at most 100 |
 | image | at most `TALDRO_MAX_IMAGE_BYTES` decoded, JPEG, PNG or WebP |
 | invite `expires_in_hours` | 1 to 8760 when given |
 | invite `max_uses` | 1 to 1000 when given |
@@ -513,6 +516,59 @@ An `If-None-Match` hit returns 304.
 Validation failures return 422 `validation_failed` with
 `details: [ { "field", "message" } ]` listing every failing field, not only
 the first.
+
+### Control characters
+
+Client text is split in two, and the split is a decision, not an accident.
+
+**Short text is strict.** `display_name`, token names, inventory and item
+names, property keys, tags and email addresses reject every Unicode control
+character (`Cc`) with 422 naming the field. These are labels, printed on a screen, a shelf card
+or a log line, and a label carrying a control character renders wrong wherever
+it is shown. Tags have always had this rule, see section 9; the other short
+text fields now agree with them.
+
+An address is the one strict field whose rule is not only about rendering.
+`normalize_email` already refused U+0000 and every whitespace character, so a
+TAB was a 422 while a bell was accepted and stored — an address nobody can
+type and a login nobody can repeat. Login keeps its own answer: it maps every
+address error onto a 401, so an unauthenticated caller still cannot tell a
+malformed address from a wrong password.
+
+`Cc` means both of its ranges: C0, U+0000–U+001F and U+007F, the familiar TAB,
+bell and ESC; and C1, U+0080–U+009F, which carries CSI (U+009B) — an ANSI
+escape introducer that is invisible in the JSON that stored it and active on
+any terminal that later prints it. An ASCII-only reading of the rule would
+take that one, so it is not an ASCII-only rule.
+
+The check runs *before* the length bounds, and the message it produces is the
+only one the field gets. Two cases need it. A name that is nothing but a bell
+survives `trim` — trimming removes whitespace, and a bell is not whitespace —
+and satisfies "at least 1 character", so the bounds would say nothing at all.
+A name that is both over-long and control-bearing is worse: the bounds would
+say something, and a client that believes it truncates, resubmits and is
+refused again for the reason it was never given. Neither field hears a length
+complaint about a value whose real fault is a control character.
+
+**Long text is lenient, deliberately.** An item `description` and a property
+*value* keep every control character they are sent. That is where a client
+pastes what it has out of a PDF or a terminal, and tabs, newlines and the odd
+escape sequence come with it; a description that silently loses its tabs is a
+worse API than one that stores an ESC. The stricter rule — reject everything
+but a newline, everywhere — was considered and rejected. Anything rendered as
+a label is strict; anything rendered as a body is not.
+
+**U+0000 is refused everywhere regardless**, on the lenient fields as much as
+the strict ones, and in path and query parameters as much as in bodies. It is
+not a product limit but a property of the storage: Postgres cannot hold it in
+`text` or `jsonb`, and the bind fails before the statement runs, so an
+unrejected NUL is a 500 out of ordinary input rather than a stored oddity. Its
+422 names the field and says specifically that the null character is the
+problem.
+
+`email` belongs to neither half: it has its own address rule above, which
+already refuses U+0000 and every whitespace character. Whether an address may
+carry a bell has not been asked, and this section does not answer it.
 
 ## 11. Errors
 
@@ -652,3 +708,4 @@ No service-layer indirection beyond that.
 | Core fields | name, description, quantity | archived flag, purchase info, notes as columns |
 | Tag lookup | Per inventory and across all memberships | Per inventory only |
 | Framework | axum + sqlx + utoipa | actix-web + diesel; Loco; Poem |
+| Control characters | Rejected in short text, kept in descriptions and property values | Rejected everywhere but newline; accepted everywhere except tags |

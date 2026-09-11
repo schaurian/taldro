@@ -122,6 +122,55 @@ impl Resp {
     }
 }
 
+/// Asserts the documented 422: `validation_failed` whose `details` names `field`.
+#[track_caller]
+pub fn expect_field(res: &Resp, field: &str) {
+    assert_eq!(
+        res.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "body: {}",
+        res.text()
+    );
+    assert_eq!(res.code(), "validation_failed", "body: {}", res.text());
+    assert!(
+        field_messages(res).iter().any(|(f, _)| f == field),
+        "details named {:?}, not {field:?}: {}",
+        field_messages(res),
+        res.text()
+    );
+}
+
+/// As [`expect_field`], and the message on that field must be `message` too. For a value whose
+/// only fault is the one being tested, where another rule reporting on the same field would look
+/// like a pass — a name that is nothing but a control character satisfies `min = 1`, so "must be
+/// at least 1 characters" would name `name` just as truthfully and mean something else entirely.
+#[track_caller]
+pub fn expect_field_message(res: &Resp, field: &str, message: &str) {
+    expect_field(res, field);
+    let named = field_messages(res);
+    assert!(
+        named.iter().any(|(f, m)| f == field && m == message),
+        "details were {named:?}, wanted {field:?}: {message:?}"
+    );
+}
+
+/// The `(field, message)` pairs of a 422 body, in order.
+pub fn field_messages(res: &Resp) -> Vec<(String, String)> {
+    res.json()["error"]["details"]
+        .as_array()
+        .map(|d| {
+            d.iter()
+                .filter_map(|e| {
+                    Some((
+                        e["field"].as_str()?.to_owned(),
+                        e["message"].as_str()?.to_owned(),
+                    ))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 pub struct Session {
     pub token: String,
     pub user_id: Uuid,

@@ -20,6 +20,27 @@ pub fn has_nul(value: &str) -> bool {
     value.contains('\0')
 }
 
+/// The message for a control character, stated once because three call sites enforce the rule —
+/// [`Validator::text`], `validate_properties` and `validate_tags` — and their tests assert it.
+///
+/// Spec section 10 divides client text in two. **Short text** is a label — a display name, a token
+/// name, an inventory or item name, a property key, a tag — and a label carrying a TAB, a bell or
+/// an ESC is a label that renders wrong wherever it is shown; every one of those fields refuses
+/// every control character. **Long text** is a description or a property value, where a client
+/// pastes what it has out of a PDF or a terminal, and those keep every control character but
+/// U+0000. The split is a decision, not an accident: the stricter reading, refusing everything but
+/// a newline everywhere, was offered and declined.
+pub const NO_CONTROL: &str = "must not contain control characters";
+
+/// True when `value` carries any control character (Unicode `Cc`), U+0000 among them.
+///
+/// The NUL check stays separate rather than being folded in here: it says the more useful thing to
+/// a client, it applies to the lenient fields too, and it is a correctness rule of the `text` type
+/// rather than the product limit this one is.
+pub fn has_control(value: &str) -> bool {
+    value.chars().any(char::is_control)
+}
+
 /// The one-shot form of [`Validator::no_nul`], for a handler with no other field errors to
 /// accumulate — a path or query parameter. Returns the value so it can be bound directly.
 pub fn no_nul_field<'a>(field: &str, value: &'a str) -> AppResult<&'a str> {
@@ -57,13 +78,31 @@ impl Validator {
         true
     }
 
-    /// Trims, then checks the character count is within `min..=max`. Returns the trimmed value.
+    /// Reports [`NO_CONTROL`] on `field` when `value` carries a control character. Returns false
+    /// when it fired, so a caller with further checks can stop. Call it after
+    /// [`Validator::no_nul`], which owns the one control character no column can store and says so.
+    pub fn no_control(&mut self, field: &str, value: &str) -> bool {
+        if has_control(value) {
+            self.fail(field, NO_CONTROL);
+            return false;
+        }
+        true
+    }
+
+    /// Trims, rejects control characters, then checks the character count is within `min..=max`.
+    /// Returns the trimmed value.
+    ///
+    /// This is the chokepoint for every short text field of spec section 10 — display and token
+    /// names, inventory and item names — and section 10 makes all of them strict. A field routed
+    /// through here later inherits the rule; a lenient field belongs in [`Validator::long_text`].
     pub fn text(&mut self, field: &str, value: &str, min: usize, max: usize) -> String {
         let trimmed = value.trim().to_owned();
-        // Ahead of the bounds, and in place of them. A value of one NUL passes `min = 1`, so the
-        // length check cannot be relied on to catch it; and a second message about the length
-        // would not help a client whose value is unstorable either way.
-        if !self.no_nul(field, &trimmed) {
+        // Both character rules ahead of the bounds, and in place of them. `trim` removes
+        // White_Space only, so a value of a single bell or ESC — or a NUL, which is not
+        // White_Space at all — survives the trim and counts as one character, passing `min = 1`.
+        // Checked after the bounds it would be a second message behind a wrong first one; checked
+        // before them it is the only message, and it is the true one.
+        if !self.no_nul(field, &trimmed) || !self.no_control(field, &trimmed) {
             return trimmed;
         }
         let n = trimmed.chars().count();
@@ -76,6 +115,11 @@ impl Validator {
     }
 
     /// No trimming; checks the character count is at most `max`.
+    ///
+    /// The lenient half of spec section 10, and deliberately so: this validates a description,
+    /// which is where a client pastes text out of a PDF or a terminal, so a TAB, a newline or a
+    /// stray ESC in it is kept. Only U+0000 is refused, because the column cannot hold it. Do not
+    /// add [`Validator::no_control`] here — that is the decision that was declined.
     pub fn long_text(&mut self, field: &str, value: &str, max: usize) -> String {
         if !self.no_nul(field, value) {
             return value.to_owned();
@@ -107,9 +151,12 @@ pub fn normalize_email(raw: &str) -> Result<String, &'static str> {
     // Here rather than at the two call sites: `login` maps every `Err` onto an empty address and
     // a 401, which is the behaviour it should keep, and `register` maps it onto a 422 naming
     // `email`. Fixing the shared function gives each the right answer without touching either.
-    // The whitespace test below does not cover it — U+0000 is `Cc`, not White_Space.
-    if has_nul(&email) {
-        return Err(NO_NUL);
+    // The whitespace test below covers neither: U+0000 is `Cc` rather than White_Space, and so
+    // are a bell and an ESC. An address is short text by any reading, so it takes the same
+    // strict rule the names take, and `has_control` subsumes the NUL case rather than adding a
+    // second check beside it.
+    if has_control(&email) {
+        return Err(NO_CONTROL);
     }
     let n = email.chars().count();
     if !(3..=254).contains(&n) {
@@ -179,6 +226,48 @@ mod tests {
     }
 
     #[test]
+    fn a_control_character_outranks_the_length_bound() {
+        let mut v = Validator::new();
+        // Breaks both rules at once, which is the only shape that can pin the order: a value that
+        // is *nothing* but a bell satisfies `min = 1`, so the bound emits nothing to compete with
+        // and either ordering would answer NO_CONTROL. Here the bound has something to say, and
+        // must not be the one that says it — a client obeying "at most 10 characters" truncates,
+        // resubmits and is refused again for the reason it was never given.
+        v.text("long", &format!("{}\u{7}", "x".repeat(11)), 1, 10);
+        let AppError::Validation(fields) = v.finish().unwrap_err() else {
+            panic!()
+        };
+        assert_eq!(
+            fields.len(),
+            1,
+            "the length bound also reported: {fields:?}"
+        );
+        assert_eq!(fields[0].field, "long");
+        assert_eq!(fields[0].message, NO_CONTROL);
+    }
+
+    #[test]
+    fn control_detection_spans_both_control_ranges() {
+        // `Cc` is two ranges, and the spec says both. C0 is the familiar half; C1 (U+0080–U+009F)
+        // carries CSI, which introduces an ANSI escape sequence wherever the label is printed —
+        // exactly the "renders wrong wherever it is shown" case, and exactly what narrowing this
+        // to `char::is_ascii_control` would wave through.
+        assert!(!'\u{9b}'.is_ascii_control());
+        assert!(has_control("a\u{7}b"));
+        assert!(has_control("Gar\u{9b}age"));
+        assert!(!has_control("Garage"));
+
+        let mut v = Validator::new();
+        v.text("name", "Gar\u{9b}age", 1, 100);
+        let AppError::Validation(fields) = v.finish().unwrap_err() else {
+            panic!()
+        };
+        assert_eq!(fields.len(), 1);
+        assert_eq!(fields[0].field, "name");
+        assert_eq!(fields[0].message, NO_CONTROL);
+    }
+
+    #[test]
     fn no_nul_field_names_the_parameter_it_was_given() {
         assert_eq!(no_nul_field("tag", "shelf").unwrap(), "shelf");
         let AppError::Validation(fields) = no_nul_field("tag", "sh\u{0}elf").unwrap_err() else {
@@ -200,6 +289,19 @@ mod tests {
         assert!(normalize_email("a@localhost").is_err());
         assert!(normalize_email("a b@example.com").is_err());
         assert!(normalize_email("a@.com").is_err());
-        assert_eq!(normalize_email(" A\u{0}@Example.com "), Err(NO_NUL));
+        // A NUL used to be the only control character an address could not carry. It is now
+        // one of a class, and the message says so: `has_control` subsumes `has_nul`.
+        assert_eq!(normalize_email(" A\u{0}@Example.com "), Err(NO_CONTROL));
+        assert_eq!(normalize_email("a\u{7}b@example.com"), Err(NO_CONTROL));
+        assert_eq!(normalize_email("a\u{9b}b@example.com"), Err(NO_CONTROL));
+        // A TAB is both, and the control check runs first, so it answers as a control
+        // character rather than as whitespace.
+        assert_eq!(normalize_email("a\tb@example.com"), Err(NO_CONTROL));
+        // A space is whitespace and not `Cc`, so it falls through to the shape check and keeps
+        // the message it always had.
+        assert_eq!(
+            normalize_email("a b@example.com"),
+            Err("is not a valid email address")
+        );
     }
 }
