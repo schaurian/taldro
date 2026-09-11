@@ -242,11 +242,11 @@ from `oci://ghcr.io/schaurian/charts`.
 |---|---|---|
 | Path | `clusters/main-ha/apps/taldro-staging/` | `clusters/main-ha/apps/taldro-prod/` |
 | Namespace | `taldro-staging` | `taldro-prod` |
-| Chart | `taldro-staging`, constraint `>=0.0.0-0` | `taldro`, constraint `>=0.1.0 <100.0.0` |
+| Chart | `taldro-staging`, constraint `>=0.0.0-0` | `taldro`, constraint `>=0.1.0 <1.0.0` |
 | Host | `staging.api.taldro.com` | `api.taldro.com` |
 | Updates | every merge to `main` | every release |
 | Postgres | `postgres:18`, Longhorn 5Gi | `postgres:18`, Longhorn 10Gi |
-| Backups | k8up hourly pg_dump, keep 24 hourly and 7 daily | k8up hourly pg_dump, keep 24 hourly, 7 daily, 4 weekly, 12 monthly, same as schautrack-prod |
+| Backups | k8up hourly pg_dump, keep 24 hourly, 7 daily, 4 weekly, 12 monthly | the same, matching schautrack-prod |
 | Trash retention | 7 days | 30 days |
 | Docs endpoint | on | on |
 
@@ -291,7 +291,7 @@ SOPS-encrypted under `clusters/main-ha/apps/secrets/`:
 
 | Secret | Namespace | Keys |
 |---|---|---|
-| `taldro-staging`, `taldro-prod` | each env | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DATABASE_URL` |
+| `taldro-staging`, `taldro-prod` | each env | `POSTGRES_PASSWORD`, `DATABASE_URL` (the user and database name come from chart values, so only these two are secret) |
 | `ghcr-pull` | each env | `.dockerconfigjson` with a read:packages token |
 | `taldro-charts` | `argocd` | Helm OCI repository credential for `ghcr.io/schaurian/charts`, same token |
 
@@ -406,7 +406,7 @@ each with its fallback:
 
 | Assumption | Fallback if wrong |
 |---|---|
-| ArgoCD 3.3 resolves `>=0.0.0-0` to the newest prerelease in an OCI chart repository | `build.yml` writes the exact version into the k8s repository instead |
+| ArgoCD 3.3 resolves `>=0.0.0-0` to the newest prerelease in an OCI chart repository | **Resolved 2026-09-11: it does.** Staging followed the chart unattended from `0.0.0-main.2` to `0.0.0-main.7`, so the write-back fallback is not needed and its task is dropped. |
 | A 3 CPU / 4Gi runner compiles the API and runs Gradle without eviction | `CARGO_BUILD_JOBS=2`, Gradle heap cap, then a dedicated bigger node |
 | GitHub's cache service works from the dind runners | Persistent volume cache on the runner |
 | The emulator's virtual scene accepts a custom poster image | v4l2loopback with ffmpeg |

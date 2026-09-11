@@ -1,6 +1,10 @@
 # Task 8 (conditional): Write the staging chart version into the k8s repository
 
-Execute only if Task 6 Step 6 showed that ArgoCD does not resolve `targetRevision: ">=0.0.0-0"` to the newest `0.0.0-main.N` (spec verification item 1). Otherwise this task is skipped and the report says so.
+**This task is skipped. It is kept as a record of the decision and of the fallback, should the assumption ever break.**
+
+The condition it waited on did not occur. ArgoCD 3.3 resolves `targetRevision: ">=0.0.0-0"` against the private OCI chart repository correctly: on 2026-09-11 the `taldro-staging` Application followed the chart from `0.0.0-main.2` to `0.0.0-main.7` with no intervention, which closes spec verification item 1 and removes the reason for a write-back. Nothing below was implemented, and no `K8S_REPO_TOKEN` was created.
+
+The original text follows, unchanged, so the fallback is on record if a future ArgoCD version regresses.
 
 **Files:**
 - Modify: `.github/workflows/build.yml` (write-back step), `k8s: clusters/main-ha/apps/taldro-staging/application.yaml` (exact `targetRevision`)

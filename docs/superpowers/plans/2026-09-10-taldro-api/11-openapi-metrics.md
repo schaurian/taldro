@@ -199,7 +199,18 @@ Expected: a few thousand lines. Skim it: every path from the test list is presen
 
 Freshness check that CI will run: `diff <(cargo run -q -- openapi) openapi.json && echo fresh`.
 
-- [ ] **Step 7: Lint and commit**
+- [ ] **Step 7: Confirm the cluster scrape target comes up**
+
+The cluster's VictoriaMetrics has a `taldro` scrape job over both namespaces (k8s repo, `clusters/main-ha/apps/victoria-metrics/values.yaml`), and it has been reporting two DOWN targets since the environments came up, because `/metrics` did not exist. This task ships it. After the PR merges and staging has rolled out the new image, check the targets are up:
+
+```bash
+kubectl --context admin@k8s -n monitoring port-forward svc/victoria-metrics-victoria-metrics-single-server 8428 &
+curl -s 'localhost:8428/api/v1/query?query=up%7Bjob%3D%22taldro%22%7D' | python3 -m json.tool | grep -E '"value"|namespace'
+```
+
+Expected: two results with value `1`, one per namespace. Record the outcome in the report; if they are still down, the cause is the scrape job or the NetworkPolicy, not this task, and it is reported rather than worked around.
+
+- [ ] **Step 8: Lint and commit**
 
 Run: `cargo fmt --check && cargo clippy --all-targets -- -D warnings`
 
