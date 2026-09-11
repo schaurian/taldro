@@ -75,6 +75,7 @@ fn api_routes() -> OpenApiRouter<AppState> {
         .merge(auth::routes())
         .merge(inventories::routes())
         .merge(items::routes())
+        .merge(items::user_routes())
 }
 
 async fn healthz() -> Json<Value> {

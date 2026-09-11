@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::db::begin_snapshot_read;
 use crate::error::{AppError, AppPath, AppResult};
 use crate::inventories::extract::{Editor, Member, Viewer};
 use crate::items::model::{ItemDto, ItemPath, ItemRow};
@@ -109,6 +110,11 @@ pub async fn list_trash(
     State(state): State<AppState>,
     m: Member<Viewer>,
 ) -> AppResult<Json<Vec<TrashEntry>>> {
+    // Roots and sizes are two reads of the same rows: on one snapshot, a purge committing between
+    // them cannot leave a root whose `contains` counts a subtree that is already gone. A plain
+    // `begin()` would not do — see `begin_snapshot_read`, each READ COMMITTED statement would take
+    // its own snapshot.
+    let mut tx = begin_snapshot_read(&state.pool).await?;
     let roots = sqlx::query_as!(
         ItemRow,
         r#"select v.id as "id!", v.inventory_id as "inventory_id!", v.parent_id, v.name as "name!", v.description as "description!",
@@ -125,15 +131,16 @@ pub async fn list_trash(
            limit 1000"#,
         m.inventory_id
     )
-    .fetch_all(&state.pool)
+    .fetch_all(&mut *tx)
     .await?;
     let sizes = sqlx::query!(
         r#"select deletion_id as "deletion_id!", count(*) as "n!" from items
            where inventory_id = $1 and deletion_id is not null group by deletion_id"#,
         m.inventory_id
     )
-    .fetch_all(&state.pool)
+    .fetch_all(&mut *tx)
     .await?;
+    tx.commit().await?;
     let sizes: HashMap<Uuid, i64> = sizes.into_iter().map(|r| (r.deletion_id, r.n)).collect();
     let entries = roots
         .into_iter()
@@ -162,8 +169,17 @@ pub async fn purge_item(
 ) -> AppResult<StatusCode> {
     let mut tx = state.pool.begin().await?;
     queries::lock_inventory(&mut *tx, m.inventory_id).await?;
-    let item = queries::get_item(&mut *tx, m.inventory_id, p.id, true).await?;
-    if item.deleted_at.is_none() {
+    // The whole `ItemDto` would be thrown away: the purge needs the row's existence and whether
+    // it is trashed, nothing else. Absent is a 404, present but live a 409.
+    let deleted_at = sqlx::query_scalar!(
+        "select deleted_at from items where inventory_id = $1 and id = $2",
+        m.inventory_id,
+        p.id
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AppError::NotFound("item"))?;
+    if deleted_at.is_none() {
         return Err(AppError::NotTrashed);
     }
     sqlx::query!(
@@ -192,9 +208,13 @@ pub async fn purge_all(State(state): State<AppState>, m: Member<Editor>) -> AppR
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Hard-deletes trashed items older than `days`. Returns rows deleted directly; descendants go by
-/// cascade. Cross-inventory, so — unlike every handler in this module — it cannot hold one
-/// inventory's advisory lock and may commit between two statements of a handler that does.
+/// Hard-deletes trashed items whose `deleted_at` is older than `days`, and returns how many rows
+/// the statement itself deleted. Every row of one delete operation carries that operation's
+/// `deleted_at`, and no descendant is trashed later than its ancestor, so an expiring subtree is
+/// matched row by row: the count is the whole subtree, not just its root, and the
+/// self-referencing cascade finds nothing left to remove. Cross-inventory, so — unlike every
+/// handler in this module — it cannot hold one inventory's advisory lock and may commit between
+/// two statements of a handler that does.
 pub async fn purge_older_than(pool: &PgPool, days: u32) -> AppResult<u64> {
     let done = sqlx::query!(
         "delete from items where deleted_at is not null and deleted_at < now() - make_interval(days => $1)",

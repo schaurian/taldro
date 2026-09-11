@@ -1,4 +1,5 @@
 pub mod handlers;
+pub mod lookup;
 pub mod model;
 pub mod queries;
 pub mod tags;
@@ -21,4 +22,10 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(trash::restore_item))
         .routes(routes!(trash::list_trash, trash::purge_all))
         .routes(routes!(trash::purge_item))
+        .routes(routes!(lookup::lookup_in_inventory))
+}
+
+/// Routes that are not scoped to one inventory.
+pub fn user_routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new().routes(routes!(lookup::lookup_everywhere))
 }

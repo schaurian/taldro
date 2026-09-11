@@ -17,6 +17,11 @@ pub struct Config {
     pub log_format: LogFormat,
 }
 
+/// `trash::purge_older_than` casts the retention to `i32` for `make_interval`, so a larger value
+/// would wrap negative and turn the hourly sweep into "delete the whole trash". Rejecting it at
+/// startup is the only place that can still be loud about it.
+pub const MAX_TRASH_RETENTION_DAYS: u32 = i32::MAX as u32;
+
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     #[error("{0} is required")]
@@ -62,6 +67,13 @@ impl Config {
                 ));
             }
         };
+        let trash_retention_days = parse(&get, "TALDRO_TRASH_RETENTION_DAYS", 30u32)?;
+        if trash_retention_days > MAX_TRASH_RETENTION_DAYS {
+            return Err(ConfigError::Invalid(
+                "TALDRO_TRASH_RETENTION_DAYS",
+                format!("must be at most {MAX_TRASH_RETENTION_DAYS}"),
+            ));
+        }
         Ok(Config {
             database_url,
             bind: parse(
@@ -71,7 +83,7 @@ impl Config {
             )?,
             db_max_connections: parse(&get, "TALDRO_DB_MAX_CONNECTIONS", 10)?,
             max_image_bytes: parse(&get, "TALDRO_MAX_IMAGE_BYTES", 10 * 1024 * 1024)?,
-            trash_retention_days: parse(&get, "TALDRO_TRASH_RETENTION_DAYS", 30)?,
+            trash_retention_days,
             docs: parse(&get, "TALDRO_DOCS", true)?,
             log_format,
         })
@@ -138,6 +150,29 @@ mod tests {
             err,
             ConfigError::Invalid("TALDRO_MAX_IMAGE_BYTES", _)
         ));
+    }
+
+    #[test]
+    fn retention_past_the_interval_range_is_rejected() {
+        let over = (u64::from(MAX_TRASH_RETENTION_DAYS) + 1).to_string();
+        let err = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_TRASH_RETENTION_DAYS", &over),
+        ]))
+        .unwrap_err();
+        assert!(matches!(
+            err,
+            ConfigError::Invalid("TALDRO_TRASH_RETENTION_DAYS", _)
+        ));
+
+        let at_limit = MAX_TRASH_RETENTION_DAYS.to_string();
+        let c = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_TRASH_RETENTION_DAYS", &at_limit),
+        ]))
+        .unwrap();
+        assert_eq!(c.trash_retention_days, MAX_TRASH_RETENTION_DAYS);
+        assert_eq!(c.trash_retention_days as i32, i32::MAX, "no negative wrap");
     }
 
     #[test]

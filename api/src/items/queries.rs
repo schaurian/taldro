@@ -31,25 +31,33 @@ pub async fn get_item(
     .ok_or(AppError::NotFound("item"))
 }
 
-/// 404 unless `item_id` names a live item of this inventory. For handlers that only need to know
+/// True when `item_id` names a live item of this inventory. For handlers that only need to know
 /// the item is there — building and dropping a whole `ItemDto` for that costs the view's tag
-/// aggregation and child count for nothing.
-pub async fn ensure_live_item(
+/// aggregation and child count for nothing. The two wrappers below differ only in the error they
+/// raise, so the query itself lives here once.
+pub async fn item_is_live(
     exec: impl PgExecutor<'_>,
     inventory_id: Uuid,
     item_id: Uuid,
-) -> AppResult<()> {
-    let ok = sqlx::query_scalar!(
+) -> AppResult<bool> {
+    Ok(sqlx::query_scalar!(
         r#"select exists(select 1 from items where id = $2 and inventory_id = $1 and deleted_at is null) as "ok!""#,
         inventory_id,
         item_id
     )
     .fetch_one(exec)
-    .await?;
-    if ok {
-        Ok(())
-    } else {
-        Err(AppError::NotFound("item"))
+    .await?)
+}
+
+/// 404 unless `item_id` names a live item of this inventory.
+pub async fn ensure_live_item(
+    exec: impl PgExecutor<'_>,
+    inventory_id: Uuid,
+    item_id: Uuid,
+) -> AppResult<()> {
+    match item_is_live(exec, inventory_id, item_id).await? {
+        true => Ok(()),
+        false => Err(AppError::NotFound("item")),
     }
 }
 
@@ -59,20 +67,12 @@ pub async fn ensure_live_parent(
     inventory_id: Uuid,
     parent_id: Uuid,
 ) -> AppResult<()> {
-    let ok = sqlx::query_scalar!(
-        r#"select exists(select 1 from items where id = $2 and inventory_id = $1 and deleted_at is null) as "ok!""#,
-        inventory_id,
-        parent_id
-    )
-    .fetch_one(exec)
-    .await?;
-    if ok {
-        Ok(())
-    } else {
-        Err(AppError::field(
+    match item_is_live(exec, inventory_id, parent_id).await? {
+        true => Ok(()),
+        false => Err(AppError::field(
             "parent_id",
             "must be a live item in this inventory",
-        ))
+        )),
     }
 }
 

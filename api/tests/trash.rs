@@ -307,25 +307,36 @@ async fn purge_older_than_removes_only_old_trash(pool: PgPool) {
     app.delete(&format!("/inventories/{inv}/items/{loose}"), &s.token)
         .await
         .expect(StatusCode::NO_CONTENT);
-    sqlx::query("update items set deleted_at = now() - interval '31 days' where id = $1")
-        .bind(box_id)
-        .execute(&pool)
-        .await
-        .unwrap();
+    // Age the trash the way the API writes it: one delete stamps the same `deleted_at` on every
+    // row of the subtree, so the whole deletion expires at once, never a root on its own.
+    let backdated = sqlx::query(
+        "update items set deleted_at = now() - interval '31 days'
+         where deletion_id = (select deletion_id from items where id = $1)",
+    )
+    .bind(box_id)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .rows_affected();
+    assert_eq!(backdated, 3, "Box, Inner and Leaf share one deletion");
 
     let removed = taldro::items::trash::purge_older_than(&pool, 30)
         .await
         .unwrap();
     assert_eq!(
-        removed, 1,
-        "one root row deleted directly; children go by cascade"
+        removed, 3,
+        "every row of the expired deletion is matched by the statement itself"
     );
-    let n: i64 = sqlx::query_scalar("select count(*) from items where inventory_id = $1")
+    let survivors: Vec<Uuid> = sqlx::query_scalar("select id from items where inventory_id = $1")
         .bind(inv)
-        .fetch_one(&pool)
+        .fetch_all(&pool)
         .await
         .unwrap();
-    assert_eq!(n, 1);
+    assert_eq!(
+        survivors,
+        vec![loose],
+        "the younger deletion is still inside its retention window"
+    );
     assert_eq!(
         taldro::items::trash::purge_older_than(&pool, 30)
             .await

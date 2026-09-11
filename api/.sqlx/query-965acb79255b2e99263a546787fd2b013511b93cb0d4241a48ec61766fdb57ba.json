@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select t.inventory_id, t.item_id from item_tags t\n           join memberships m on m.inventory_id = t.inventory_id and m.user_id = $1\n           where t.tag = $2 order by t.inventory_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "inventory_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "item_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "965acb79255b2e99263a546787fd2b013511b93cb0d4241a48ec61766fdb57ba"
+}
