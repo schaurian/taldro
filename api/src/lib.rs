@@ -3,6 +3,7 @@ pub mod config;
 pub mod db;
 pub mod error;
 pub mod inventories;
+pub mod items;
 pub mod openapi;
 pub mod validate;
 
@@ -72,6 +73,7 @@ fn api_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .merge(auth::routes())
         .merge(inventories::routes())
+        .merge(items::routes())
 }
 
 async fn healthz() -> Json<Value> {

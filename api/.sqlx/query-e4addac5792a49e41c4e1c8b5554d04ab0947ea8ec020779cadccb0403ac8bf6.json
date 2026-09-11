@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with recursive up as (\n               select id, parent_id, name, 0 as depth from items where id = $2 and inventory_id = $1\n               union all\n               select p.id, p.parent_id, p.name, up.depth + 1 from items p join up on p.id = up.parent_id\n           )\n           select id as \"id!\", name as \"name!\" from up where depth > 0 order by depth desc",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "e4addac5792a49e41c4e1c8b5554d04ab0947ea8ec020779cadccb0403ac8bf6"
+}

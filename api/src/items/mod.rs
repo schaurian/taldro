@@ -1,0 +1,16 @@
+pub mod handlers;
+pub mod model;
+pub mod queries;
+pub mod tags;
+pub mod tree;
+
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
+
+use crate::AppState;
+
+pub fn routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(handlers::list_items, handlers::create_item))
+        .routes(routes!(handlers::get_item))
+}

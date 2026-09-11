@@ -104,6 +104,32 @@ async fn invite_validation(pool: PgPool) {
         );
         assert_eq!(res.json()["error"]["details"][0]["field"], field, "{body}");
     }
+    // Every failing field is reported, not only the first one.
+    let res = app
+        .post(
+            &format!("/inventories/{inv}/invites"),
+            &s.token,
+            json!({ "role": "viewer", "expires_in_hours": 0, "max_uses": 1001 }),
+        )
+        .await;
+    assert_eq!(
+        res.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        res.text()
+    );
+    let fields: Vec<String> = res.json()["error"]["details"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["field"].as_str().unwrap().to_owned())
+        .collect();
+    assert!(
+        fields.contains(&"expires_in_hours".to_owned()),
+        "{fields:?}"
+    );
+    assert!(fields.contains(&"max_uses".to_owned()), "{fields:?}");
+
     // An unknown role never reaches the validator: the body does not deserialise.
     let res = app
         .post(
@@ -221,4 +247,55 @@ async fn an_exhausted_invite_is_gone(pool: PgPool) {
         .await;
     assert_eq!(res.status, StatusCode::GONE);
     assert_eq!(res.code(), "invite_expired");
+}
+
+/// A member who already joined keeps getting 200 from `accept`, even once the invite itself is
+/// gone: the second call changes nothing, so there is nothing left to be expired or exhausted.
+#[sqlx::test]
+async fn accepting_again_is_idempotent_for_a_member_of_a_spent_invite(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = create_inventory(&app, &s, "Garage").await;
+    let code = app
+        .post(
+            &format!("/inventories/{inv}/invites"),
+            &s.token,
+            json!({ "role": "viewer", "max_uses": 1 }),
+        )
+        .await
+        .expect(StatusCode::CREATED)
+        .json()["code"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let joiner = direct_member(&pool, s.inventory_id, "j@example.com", "viewer").await;
+    app.post(&format!("/invites/{code}/accept"), &joiner.token, json!({}))
+        .await
+        .expect(StatusCode::OK);
+
+    // The single use is spent, so the invite is gone for anybody else.
+    let res = app
+        .post(&format!("/invites/{code}/accept"), &joiner.token, json!({}))
+        .await
+        .expect(StatusCode::OK);
+    assert_eq!(res.json()["id"], inv.to_string());
+    assert_eq!(res.json()["role"], "viewer");
+
+    // Expiry is no different for a member who is already in.
+    sqlx::query("update invites set expires_at = now() - interval '1 minute' where code = $1")
+        .bind(&code)
+        .execute(&pool)
+        .await
+        .unwrap();
+    app.post(&format!("/invites/{code}/accept"), &joiner.token, json!({}))
+        .await
+        .expect(StatusCode::OK);
+
+    let uses: i32 = sqlx::query_scalar("select uses from invites where code = $1")
+        .bind(&code)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(uses, 1);
 }

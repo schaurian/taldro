@@ -11,7 +11,7 @@ use crate::AppState;
 use crate::auth::extract::CurrentUser;
 use crate::error::{AppError, AppJson, AppPath, AppResult};
 use crate::inventories::extract::{Member, Owner};
-use crate::inventories::model::{InventorySummary, Role, summary};
+use crate::inventories::model::{InventorySummary, Role, summaries, summary};
 use crate::validate::Validator;
 
 /// No I, O, 0, 1: codes are read aloud and typed.
@@ -33,8 +33,9 @@ fn is_gone(expires_at: Option<OffsetDateTime>, max_uses: Option<i32>, uses: i32)
         || max_uses.is_some_and(|m| uses >= m)
 }
 
-/// Joins `user_id` to the invite's inventory. Idempotent: an existing member keeps their role and
-/// the use counter is not incremented. Locks the invite row so a use cap cannot be overrun.
+/// Joins `user_id` to the invite's inventory. Idempotent: an existing member keeps their role, the
+/// use counter is not incremented, and an expired or exhausted invite still answers rather than
+/// 410. Locks the invite row so a use cap cannot be overrun.
 pub async fn redeem(
     tx: &mut PgTransaction<'_>,
     code: &str,
@@ -48,6 +49,16 @@ pub async fn redeem(
     .fetch_optional(&mut **tx)
     .await?
     .ok_or(AppError::NotFound("invite"))?;
+
+    // Already a member: the join this invite offered has happened, so a repeat is a no-op that
+    // answers with the membership as it stands — expiry and the use cap only gate a real join.
+    // A registration cannot take this path: the user row is created in the same transaction.
+    if let Some(joined) = summaries(&mut **tx, user_id, Some(invite.inventory_id))
+        .await?
+        .pop()
+    {
+        return Ok(joined);
+    }
 
     if is_gone(invite.expires_at, invite.max_uses, invite.uses) {
         return Err(AppError::InviteExpired);

@@ -231,3 +231,14 @@ pub async fn register_with_invite(app: &App, code: &str, email: &str) -> Session
         inventory_id: Uuid::parse_str(body["inventory"]["id"].as_str().unwrap()).unwrap(),
     }
 }
+
+pub async fn create_item(app: &App, s: &Session, inventory_id: Uuid, body: Value) -> Uuid {
+    app.post(
+        &format!("/inventories/{inventory_id}/items"),
+        &s.token,
+        body,
+    )
+    .await
+    .expect(StatusCode::CREATED)
+    .id()
+}

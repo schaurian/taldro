@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with recursive down as (\n               select id from items where id = $2 and inventory_id = $1\n               union all\n               select c.id from items c join down on c.parent_id = down.id\n           )\n           select exists(select 1 from down where id = $3) as \"found!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "found!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f3ecc5835d8cd2f7c1093a52b2851c4234560a46fd44b3a1c973543c3ba37be4"
+}

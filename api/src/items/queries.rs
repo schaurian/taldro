@@ -1,0 +1,122 @@
+use sqlx::PgExecutor;
+use sqlx::types::Json;
+use std::collections::BTreeMap;
+use uuid::Uuid;
+
+use crate::error::{AppError, AppResult};
+use crate::items::model::{ItemDto, ItemRow};
+use crate::validate::Validator;
+
+pub async fn get_item(
+    exec: impl PgExecutor<'_>,
+    inventory_id: Uuid,
+    item_id: Uuid,
+    include_trashed: bool,
+) -> AppResult<ItemDto> {
+    sqlx::query_as!(
+        ItemRow,
+        r#"select id as "id!", inventory_id as "inventory_id!", parent_id, name as "name!", description as "description!",
+                  quantity as "quantity!", properties as "properties!: Json<BTreeMap<String, String>>",
+                  deleted_at, deletion_id, created_at as "created_at!", updated_at as "updated_at!",
+                  tags as "tags!", child_count as "child_count!",
+                  image_mime, image_size, image_width, image_height, image_updated_at
+           from items_view where inventory_id = $1 and id = $2 and ($3 or deleted_at is null)"#,
+        inventory_id,
+        item_id,
+        include_trashed
+    )
+    .fetch_optional(exec)
+    .await?
+    .map(ItemDto::from)
+    .ok_or(AppError::NotFound("item"))
+}
+
+/// 422 on `parent_id` unless it names a live item of this inventory.
+pub async fn ensure_live_parent(
+    exec: impl PgExecutor<'_>,
+    inventory_id: Uuid,
+    parent_id: Uuid,
+) -> AppResult<()> {
+    let ok = sqlx::query_scalar!(
+        r#"select exists(select 1 from items where id = $2 and inventory_id = $1 and deleted_at is null) as "ok!""#,
+        inventory_id,
+        parent_id
+    )
+    .fetch_one(exec)
+    .await?;
+    if ok {
+        Ok(())
+    } else {
+        Err(AppError::field(
+            "parent_id",
+            "must be a live item in this inventory",
+        ))
+    }
+}
+
+/// Serialises writers of one inventory for the rest of the transaction: tag uniqueness checks
+/// and tree moves race otherwise.
+pub async fn lock_inventory(exec: impl PgExecutor<'_>, inventory_id: Uuid) -> AppResult<()> {
+    sqlx::query!(
+        "select pg_advisory_xact_lock(hashtext($1::text))",
+        inventory_id.to_string()
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
+pub const MAX_PROPERTIES: usize = 100;
+
+pub fn validate_properties(
+    v: &mut Validator,
+    props: BTreeMap<String, String>,
+) -> BTreeMap<String, String> {
+    if props.len() > MAX_PROPERTIES {
+        v.fail(
+            "properties",
+            &format!("must have at most {MAX_PROPERTIES} keys"),
+        );
+    }
+    let mut out = BTreeMap::new();
+    for (key, value) in props {
+        let k = key.trim().to_owned();
+        let n = k.chars().count();
+        if !(1..=64).contains(&n) {
+            v.fail(
+                &format!("properties.{key}"),
+                "key must be 1 to 64 characters",
+            );
+            continue;
+        }
+        if value.chars().count() > 4096 {
+            v.fail(
+                &format!("properties.{k}"),
+                "value must be at most 4096 characters",
+            );
+            continue;
+        }
+        if out.insert(k.clone(), value).is_some() {
+            v.fail(&format!("properties.{k}"), "duplicate key after trimming");
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn properties_trim_keys_and_report_bad_ones() {
+        let mut v = Validator::new();
+        let input: BTreeMap<String, String> = [(" a ", "1"), ("", "x"), ("b", "ok")]
+            .into_iter()
+            .map(|(k, val)| (k.to_owned(), val.to_owned()))
+            .collect();
+        let out = validate_properties(&mut v, input);
+        assert_eq!(out.get("a").map(String::as_str), Some("1"));
+        assert_eq!(out.get("b").map(String::as_str), Some("ok"));
+        assert!(v.finish().is_err());
+    }
+}

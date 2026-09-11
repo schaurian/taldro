@@ -1,0 +1,171 @@
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::error::{AppError, AppJson, AppPath, AppQuery, AppResult};
+use crate::inventories::extract::{Editor, Member, Viewer};
+use crate::items::model::*;
+use crate::items::{queries, tags, tree};
+use crate::validate::Validator;
+use sqlx::types::Json as SqlJson;
+use std::collections::BTreeMap;
+
+/// Spec section 9: an absent optional field takes its default, an explicit `null` is a 422
+/// naming that field. `CreateItem` keeps the two apart as `None` and `Some(None)`.
+fn reject_null<T>(v: &mut Validator, field: &str, value: Option<Option<T>>) -> Option<T> {
+    match value {
+        Some(None) => {
+            v.fail(field, "must not be null");
+            None
+        }
+        absent_or_value => absent_or_value.flatten(),
+    }
+}
+
+#[utoipa::path(post, path = "/inventories/{inv}/items", tag = "items", security(("bearer" = [])),
+    params(("inv" = Uuid, Path)), request_body = CreateItem,
+    responses((status = 201, body = ItemDto), (status = 409, body = crate::error::ErrorBody), (status = 422, body = crate::error::ErrorBody)))]
+pub async fn create_item(
+    State(state): State<AppState>,
+    m: Member<Editor>,
+    AppJson(req): AppJson<CreateItem>,
+) -> AppResult<(StatusCode, Json<ItemDto>)> {
+    let mut v = Validator::new();
+    let name = match &req.name {
+        Some(name) => v.text("name", name, 1, 200),
+        None => {
+            v.fail("name", "must not be null");
+            String::new()
+        }
+    };
+    let description = reject_null(&mut v, "description", req.description).unwrap_or_default();
+    let description = v.long_text("description", &description, 10_000);
+    let quantity = reject_null(&mut v, "quantity", req.quantity).unwrap_or(1);
+    v.range_i32("quantity", quantity, 0, 1_000_000);
+    let tags_in = reject_null(&mut v, "tags", req.tags).unwrap_or_default();
+    let tag_list = tags::validate_tags(&mut v, &tags_in);
+    let properties = reject_null(&mut v, "properties", req.properties).unwrap_or_default();
+    let properties = queries::validate_properties(&mut v, properties);
+    v.finish()?;
+
+    let mut tx = state.pool.begin().await?;
+    queries::lock_inventory(&mut *tx, m.inventory_id).await?;
+    if let Some(parent) = req.parent_id {
+        queries::ensure_live_parent(&mut *tx, m.inventory_id, parent).await?;
+    }
+    let id = Uuid::now_v7();
+    sqlx::query!(
+        "insert into items (id, inventory_id, parent_id, name, description, quantity, properties) values ($1, $2, $3, $4, $5, $6, $7)",
+        id,
+        m.inventory_id,
+        req.parent_id,
+        name,
+        description,
+        quantity,
+        SqlJson(properties) as SqlJson<BTreeMap<String, String>>
+    )
+    .execute(&mut *tx)
+    .await?;
+    tags::replace_tags(&mut tx, m.inventory_id, id, &tag_list).await?;
+    let item = queries::get_item(&mut *tx, m.inventory_id, id, false).await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(item)))
+}
+
+#[utoipa::path(get, path = "/inventories/{inv}/items/{id}", tag = "items", security(("bearer" = [])),
+    params(("inv" = Uuid, Path), ("id" = Uuid, Path)),
+    responses((status = 200, body = ItemDetail), (status = 404, body = crate::error::ErrorBody)))]
+pub async fn get_item(
+    State(state): State<AppState>,
+    m: Member<Viewer>,
+    AppPath(p): AppPath<ItemPath>,
+) -> AppResult<Json<ItemDetail>> {
+    let item = queries::get_item(&state.pool, m.inventory_id, p.id, false).await?;
+    let path = tree::ancestors(&state.pool, m.inventory_id, p.id).await?;
+    Ok(Json(ItemDetail { item, path }))
+}
+
+fn escape_like(q: &str) -> String {
+    let escaped = q
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    format!("%{escaped}%")
+}
+
+#[utoipa::path(get, path = "/inventories/{inv}/items", tag = "items", security(("bearer" = [])),
+    params(("inv" = Uuid, Path), ListQuery),
+    responses((status = 200, body = ItemsPage), (status = 422, body = crate::error::ErrorBody)))]
+pub async fn list_items(
+    State(state): State<AppState>,
+    m: Member<Viewer>,
+    AppQuery(q): AppQuery<ListQuery>,
+) -> AppResult<Json<ItemsPage>> {
+    let limit = q.limit.unwrap_or(100);
+    if !(1..=1000).contains(&limit) {
+        return Err(AppError::field("limit", "must be between 1 and 1000"));
+    }
+    let (root_only, parent) = match q.parent.as_deref() {
+        None => (false, None),
+        Some("root") => (true, None),
+        Some(raw) => match Uuid::parse_str(raw) {
+            Ok(id) => (false, Some(id)),
+            Err(_) => {
+                return Err(AppError::BadRequest(
+                    "parent must be 'root' or an item id".into(),
+                ));
+            }
+        },
+    };
+    let pattern =
+        q.q.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(escape_like);
+
+    let rows = sqlx::query_as!(
+        ItemRow,
+        r#"select id as "id!", inventory_id as "inventory_id!", parent_id, name as "name!", description as "description!",
+                  quantity as "quantity!", properties as "properties!: SqlJson<BTreeMap<String, String>>",
+                  deleted_at, deletion_id, created_at as "created_at!", updated_at as "updated_at!",
+                  tags as "tags!", child_count as "child_count!",
+                  image_mime, image_size, image_width, image_height, image_updated_at
+           from items_view
+           where inventory_id = $1 and deleted_at is null
+             and (not $2 or parent_id is null)
+             and ($3::uuid is null or parent_id = $3)
+             and ($4::text is null or name ilike $4 escape '\' or description ilike $4 escape '\')
+             and ($5::uuid is null or id > $5)
+           order by id
+           limit $6"#,
+        m.inventory_id,
+        root_only,
+        parent,
+        pattern,
+        q.cursor,
+        limit + 1
+    )
+    .fetch_all(&state.pool)
+    .await?;
+
+    let mut items: Vec<ItemDto> = rows.into_iter().map(ItemDto::from).collect();
+    let next_cursor = if items.len() as i64 > limit {
+        items.truncate(limit as usize);
+        items.last().map(|i| i.id)
+    } else {
+        None
+    };
+    Ok(Json(ItemsPage { items, next_cursor }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::escape_like;
+
+    #[test]
+    fn like_escaping() {
+        assert_eq!(escape_like("50% off_sale\\"), "%50\\% off\\_sale\\\\%");
+    }
+}

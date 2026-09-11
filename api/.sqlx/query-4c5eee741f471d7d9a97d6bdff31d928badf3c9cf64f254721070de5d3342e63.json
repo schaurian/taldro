@@ -1,0 +1,126 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select id as \"id!\", inventory_id as \"inventory_id!\", parent_id, name as \"name!\", description as \"description!\",\n                  quantity as \"quantity!\", properties as \"properties!: Json<BTreeMap<String, String>>\",\n                  deleted_at, deletion_id, created_at as \"created_at!\", updated_at as \"updated_at!\",\n                  tags as \"tags!\", child_count as \"child_count!\",\n                  image_mime, image_size, image_width, image_height, image_updated_at\n           from items_view where inventory_id = $1 and id = $2 and ($3 or deleted_at is null)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "inventory_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "parent_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "description!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "quantity!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "properties!: Json<BTreeMap<String, String>>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 7,
+        "name": "deleted_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "deletion_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 9,
+        "name": "created_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 10,
+        "name": "updated_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 11,
+        "name": "tags!",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 12,
+        "name": "child_count!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 13,
+        "name": "image_mime",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 14,
+        "name": "image_size",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 15,
+        "name": "image_width",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 16,
+        "name": "image_height",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 17,
+        "name": "image_updated_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "4c5eee741f471d7d9a97d6bdff31d928badf3c9cf64f254721070de5d3342e63"
+}
