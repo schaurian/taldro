@@ -12,18 +12,6 @@ use crate::validate::Validator;
 use sqlx::types::Json as SqlJson;
 use std::collections::BTreeMap;
 
-/// Spec section 9: an absent optional field takes its default, an explicit `null` is a 422
-/// naming that field. `CreateItem` keeps the two apart as `None` and `Some(None)`.
-fn reject_null<T>(v: &mut Validator, field: &str, value: Option<Option<T>>) -> Option<T> {
-    match value {
-        Some(None) => {
-            v.fail(field, "must not be null");
-            None
-        }
-        absent_or_value => absent_or_value.flatten(),
-    }
-}
-
 #[utoipa::path(post, path = "/inventories/{inv}/items", tag = "items", security(("bearer" = [])),
     params(("inv" = Uuid, Path)), request_body = CreateItem,
     responses((status = 201, body = ItemDto), (status = 409, body = crate::error::ErrorBody), (status = 422, body = crate::error::ErrorBody)))]
@@ -33,27 +21,39 @@ pub async fn create_item(
     AppJson(req): AppJson<CreateItem>,
 ) -> AppResult<(StatusCode, Json<ItemDto>)> {
     let mut v = Validator::new();
-    let name = match &req.name {
-        Some(name) => v.text("name", name, queries::NAME_MIN, queries::NAME_MAX),
-        None => {
-            v.fail("name", "must not be null");
-            String::new()
-        }
-    };
-    let description = reject_null(&mut v, "description", req.description).unwrap_or_default();
+    let name = req
+        .name
+        .required(&mut v, "name")
+        .map(|n| v.text("name", &n, queries::NAME_MIN, queries::NAME_MAX))
+        .unwrap_or_default();
+    let description = req
+        .description
+        .required(&mut v, "description")
+        .unwrap_or_default();
     let description = v.long_text("description", &description, queries::DESCRIPTION_MAX);
-    let quantity = reject_null(&mut v, "quantity", req.quantity).unwrap_or(1);
+    let quantity = req.quantity.required(&mut v, "quantity").unwrap_or(1);
     v.range_i32(
         "quantity",
         quantity,
         queries::QUANTITY_MIN,
         queries::QUANTITY_MAX,
     );
-    let tags_in = reject_null(&mut v, "tags", req.tags).unwrap_or_default();
+    let tags_in = req.tags.required(&mut v, "tags").unwrap_or_default();
     let tag_list = tags::validate_tags(&mut v, &tags_in);
-    let properties = reject_null(&mut v, "properties", req.properties).unwrap_or_default();
+    let properties = req
+        .properties
+        .required(&mut v, "properties")
+        .unwrap_or_default();
     let properties = queries::validate_properties(&mut v, properties);
     v.finish()?;
+
+    // Decoding and thumbnailing before `begin()`: it is the expensive part of the request and
+    // holds neither a connection nor the inventory's advisory lock while it runs. A rejected
+    // image therefore fails before anything is written.
+    let image = match &req.image {
+        Some(w) => Some(crate::images::prepare(w, state.config.max_image_bytes).await?),
+        None => None,
+    };
 
     let mut tx = state.pool.begin().await?;
     queries::lock_inventory(&mut *tx, m.inventory_id).await?;
@@ -74,6 +74,9 @@ pub async fn create_item(
     .execute(&mut *tx)
     .await?;
     tags::replace_tags(&mut tx, m.inventory_id, id, &tag_list).await?;
+    if let Some(img) = &image {
+        crate::images::store(&mut tx, id, img).await?;
+    }
     let item = queries::get_item(&mut *tx, m.inventory_id, id, false).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(item)))
@@ -203,6 +206,16 @@ pub async fn update_item(
     };
     v.finish()?;
 
+    // Absent leaves the image alone, `null` removes it, a value replaces it. Prepared before
+    // `begin()` for the same reason as in `create_item`.
+    let image: Option<Option<crate::images::DecodedImage>> = match &req.image {
+        Patch::Absent => None,
+        Patch::Null => Some(None),
+        Patch::Value(w) => Some(Some(
+            crate::images::prepare(w, state.config.max_image_bytes).await?,
+        )),
+    };
+
     let mut tx = state.pool.begin().await?;
     queries::lock_inventory(&mut *tx, m.inventory_id).await?;
     queries::ensure_live_item(&mut *tx, m.inventory_id, p.id).await?;
@@ -235,6 +248,11 @@ pub async fn update_item(
     .await?;
     if let Some(t) = tag_list {
         tags::replace_tags(&mut tx, m.inventory_id, p.id, &t).await?;
+    }
+    match &image {
+        None => {}
+        Some(None) => crate::images::remove(&mut tx, p.id).await?,
+        Some(Some(img)) => crate::images::store(&mut tx, p.id, img).await?,
     }
     let item = queries::get_item(&mut *tx, m.inventory_id, p.id, false).await?;
     tx.commit().await?;

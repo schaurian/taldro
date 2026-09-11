@@ -17,10 +17,14 @@ pub struct Config {
     pub log_format: LogFormat,
 }
 
-/// `trash::purge_older_than` casts the retention to `i32` for `make_interval`, so a larger value
-/// would wrap negative and turn the hourly sweep into "delete the whole trash". Rejecting it at
-/// startup is the only place that can still be loud about it.
-pub const MAX_TRASH_RETENTION_DAYS: u32 = i32::MAX as u32;
+/// Upper bound on `TALDRO_TRASH_RETENTION_DAYS`, a century.
+///
+/// The bound is what Postgres can subtract from `now()`, not what fits in the `i32`
+/// `trash::purge_older_than` casts to: `now() - make_interval(days => 2147483647)` is `ERROR:
+/// timestamp out of range`, so every value from roughly 2.4 million days upwards makes the hourly
+/// sweep fail rather than delete anything. Values that large are configuration mistakes either
+/// way, and rejecting them at startup is the only place that can still be loud about it.
+pub const MAX_TRASH_RETENTION_DAYS: u32 = 36_500;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
@@ -172,7 +176,13 @@ mod tests {
         ]))
         .unwrap();
         assert_eq!(c.trash_retention_days, MAX_TRASH_RETENTION_DAYS);
-        assert_eq!(c.trash_retention_days as i32, i32::MAX, "no negative wrap");
+        // The accepted maximum has to be one the sweep can actually hand to Postgres; that it is
+        // subtractable from `now()` is asserted against a real server in
+        // `tests/trash.rs::the_largest_accepted_retention_is_one_postgres_can_subtract`.
+        assert!(
+            c.trash_retention_days < 2_400_000,
+            "past roughly 2.4 million days `now() - make_interval(days => …)` is out of range"
+        );
     }
 
     #[test]

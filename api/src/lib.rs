@@ -2,11 +2,16 @@ pub mod auth;
 pub mod config;
 pub mod db;
 pub mod error;
+pub mod images;
 pub mod inventories;
 pub mod items;
 pub mod openapi;
 pub mod tasks;
 pub mod validate;
+
+/// Re-exported so the integration tests, a separate crate, can build image fixtures against the
+/// exact version the API decodes with.
+pub use image;
 
 use axum::extract::{Request, State};
 use axum::routing::get;
@@ -75,6 +80,7 @@ fn api_routes() -> OpenApiRouter<AppState> {
         .merge(auth::routes())
         .merge(inventories::routes())
         .merge(items::routes())
+        .merge(images::routes())
         .merge(items::user_routes())
 }
 

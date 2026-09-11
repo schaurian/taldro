@@ -68,11 +68,13 @@ impl From<ItemRow> for ItemDto {
             r.image_updated_at,
         ) {
             (Some(mime), Some(size), Some(width), Some(height), Some(updated_at)) => {
+                // Nanoseconds, so that two writes inside the same second do not produce the
+                // same cache-busted URL for different bytes (the ETag matches this resolution).
                 let base = format!(
                     "/api/v1/inventories/{}/items/{}/image?v={}",
                     r.inventory_id,
                     r.id,
-                    updated_at.unix_timestamp()
+                    updated_at.unix_timestamp_nanos()
                 );
                 Some(ImageInfo {
                     thumb_url: format!("{base}&size=thumb"),
@@ -124,60 +126,67 @@ pub struct ItemsPage {
     pub next_cursor: Option<Uuid>,
 }
 
+/// An image to store on an item. The bytes decide the format: `mime` is what the client believes
+/// it is sending and is never stored.
+#[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
+pub struct ImageWrite {
+    /// Standard base64 of the image file. JPEG, PNG or WebP; the format is sniffed from the bytes.
+    pub base64: String,
+    /// Advisory only; the server stores the sniffed type.
+    pub mime: Option<String>,
+}
+
 /// Spec section 9: "Sending `null` for `name`, `description`, `quantity`, `tags` or `properties`
-/// is a 422." An `Option<T>` cannot tell an absent field from an explicit `null`, so the four
-/// optional fields are `Option<Option<T>>` — absent is `None`, `null` is `Some(None)` — and
-/// `name` is an `Option` only `null` can empty, because a `deserialize_with` field is never
-/// implicitly defaulted and a missing `name` therefore stays a deserialisation failure, hence a
-/// 400. Task 7's `Patch<T>` draws the same distinction for `PATCH`, where absent also means
-/// "leave alone" rather than "take the default".
+/// is a 422." An `Option<T>` cannot tell an absent field from an explicit `null`, so those five
+/// use the same `Patch<T>` as `UpdateItem` and the same `Patch::required` to answer the rule —
+/// one encoding for both DTOs. What differs is the meaning of `Absent`: here it takes the
+/// documented default, in `UpdateItem` it leaves the column alone.
+///
+/// `name` is the exception that needs a `deserialize_with`. Serde offers a missing field to
+/// `Patch`'s `Option`-based impl, which answers `visit_none` and would make an absent `name`
+/// indistinguishable from `"name": null`; a field carrying a `deserialize_with` is never
+/// implicitly defaulted, so a missing `name` stays a deserialisation failure, hence a 400.
+///
+/// `parent_id` and `image` are outside the rule: `null` is a value for both, meaning the root and
+/// no image, so a plain `Option` says everything they need.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CreateItem {
     /// Required. `null` is a 422 on `name`, an absent field a 400.
-    #[serde(deserialize_with = "null_is_none")]
+    #[serde(deserialize_with = "patch_of_a_required_field")]
     #[schema(value_type = String)]
-    pub name: Option<String>,
+    pub name: Patch<String>,
     /// Defaults to `""` when absent; `null` is a 422.
-    #[serde(default, deserialize_with = "present_even_if_null")]
+    #[serde(default)]
     #[schema(value_type = String, required = false)]
-    pub description: Option<Option<String>>,
+    pub description: Patch<String>,
     /// Defaults to 1 when absent; `null` is a 422.
-    #[serde(default, deserialize_with = "present_even_if_null")]
+    #[serde(default)]
     #[schema(value_type = i32, required = false)]
-    pub quantity: Option<Option<i32>>,
+    pub quantity: Patch<i32>,
     /// Absent or `null` both mean the root.
     pub parent_id: Option<Uuid>,
     /// Defaults to the empty set when absent; `null` is a 422.
-    #[serde(default, deserialize_with = "present_even_if_null")]
+    #[serde(default)]
     #[schema(value_type = Vec<String>, required = false)]
-    pub tags: Option<Option<Vec<String>>>,
+    pub tags: Patch<Vec<String>>,
     /// Defaults to the empty map when absent; `null` is a 422.
-    #[serde(default, deserialize_with = "present_even_if_null")]
+    #[serde(default)]
     #[schema(value_type = BTreeMap<String, String>, required = false)]
-    pub properties: Option<Option<BTreeMap<String, String>>>,
+    pub properties: Patch<BTreeMap<String, String>>,
+    /// Absent or `null` both mean no image.
+    pub image: Option<ImageWrite>,
 }
 
-/// `null` becomes `None` instead of failing deserialisation, so the handler can answer 422 and
-/// name the field. Absence is still a `missing_field` error: serde drops its implicit default
-/// for `Option` fields that carry a `deserialize_with`.
-fn null_is_none<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
+/// `Patch<T>` for a field serde must refuse to default. `Patch`'s own impl reads a missing field
+/// as `Null` — serde hands one to `deserialize_option`, which `Option<T>` answers with `None` —
+/// and a required field has to fail instead. Naming a `deserialize_with` is what turns that off;
+/// the body is the derived impl.
+fn patch_of_a_required_field<'de, D, T>(d: D) -> Result<Patch<T>, D::Error>
 where
     D: Deserializer<'de>,
     T: Deserialize<'de>,
 {
-    Option::<T>::deserialize(d)
-}
-
-/// A field that is there at all becomes `Some`, so `null` is `Some(None)` and a value is
-/// `Some(Some(v))`; `#[serde(default)]` leaves an absent field `None`. Serde's own `Option`
-/// handling collapses `null` and absent into the same `None`, which is the distinction the
-/// 422 rule needs.
-fn present_even_if_null<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
-where
-    D: Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    Ok(Some(Option::<T>::deserialize(d)?))
+    Patch::deserialize(d)
 }
 
 #[derive(Deserialize)]
@@ -199,7 +208,10 @@ pub struct ListQuery {
     pub cursor: Option<Uuid>,
 }
 
-/// Distinguishes an absent JSON field from an explicit `null`. Use with `#[serde(default)]`.
+/// Distinguishes an absent JSON field from an explicit `null`. Use with `#[serde(default)]`:
+/// without one serde still offers a missing field to this impl, which reads it as `Null`. A field
+/// that must be present therefore needs a `deserialize_with` to fail instead — see
+/// `CreateItem::name`.
 #[derive(Debug, Clone, Default)]
 pub enum Patch<T> {
     #[default]
@@ -256,6 +268,10 @@ pub struct UpdateItem {
     #[serde(default)]
     #[schema(value_type = BTreeMap<String, String>, required = false)]
     pub properties: Patch<BTreeMap<String, String>>,
+    /// `null` removes the image.
+    #[serde(default)]
+    #[schema(value_type = Option<ImageWrite>, nullable, required = false)]
+    pub image: Patch<ImageWrite>,
 }
 
 #[cfg(test)]
@@ -268,33 +284,44 @@ mod tests {
         assert!(matches!(u.name, Patch::Null));
         assert!(matches!(u.quantity, Patch::Value(2)));
         assert!(matches!(u.description, Patch::Absent));
+        assert!(matches!(u.image, Patch::Absent));
+
+        let u: UpdateItem = serde_json::from_str(r#"{"image": null}"#).unwrap();
+        assert!(
+            matches!(u.image, Patch::Null),
+            "an explicit null removes it"
+        );
+        let u: UpdateItem = serde_json::from_str(r#"{"image": {"base64": "AA=="}}"#).unwrap();
+        assert!(matches!(&u.image, Patch::Value(w) if w.base64 == "AA==" && w.mime.is_none()));
     }
 
     #[test]
     fn absent_null_and_value_are_three_different_things() {
         let absent: CreateItem = serde_json::from_str(r#"{"name": "X"}"#).unwrap();
-        assert_eq!(absent.name.as_deref(), Some("X"));
-        assert_eq!(absent.description, None);
-        assert_eq!(absent.quantity, None);
-        assert_eq!(absent.tags, None);
-        assert_eq!(absent.properties, None);
+        assert!(matches!(&absent.name, Patch::Value(n) if n == "X"));
+        assert!(matches!(absent.description, Patch::Absent));
+        assert!(matches!(absent.quantity, Patch::Absent));
+        assert!(matches!(absent.tags, Patch::Absent));
+        assert!(matches!(absent.properties, Patch::Absent));
+        assert!(absent.image.is_none());
 
         let nulled: CreateItem = serde_json::from_str(
             r#"{"name": null, "description": null, "quantity": null, "tags": null,
-                "properties": null, "parent_id": null}"#,
+                "properties": null, "parent_id": null, "image": null}"#,
         )
         .unwrap();
-        assert_eq!(nulled.name, None);
-        assert_eq!(nulled.description, Some(None));
-        assert_eq!(nulled.quantity, Some(None));
-        assert_eq!(nulled.tags, Some(None));
-        assert_eq!(nulled.properties, Some(None));
+        assert!(matches!(nulled.name, Patch::Null));
+        assert!(matches!(nulled.description, Patch::Null));
+        assert!(matches!(nulled.quantity, Patch::Null));
+        assert!(matches!(nulled.tags, Patch::Null));
+        assert!(matches!(nulled.properties, Patch::Null));
         assert_eq!(nulled.parent_id, None);
+        assert!(nulled.image.is_none(), "a null image is simply no image");
 
         let given: CreateItem =
             serde_json::from_str(r#"{"name": "X", "quantity": 2, "tags": []}"#).unwrap();
-        assert_eq!(given.quantity, Some(Some(2)));
-        assert_eq!(given.tags, Some(Some(vec![])));
+        assert!(matches!(given.quantity, Patch::Value(2)));
+        assert!(matches!(&given.tags, Patch::Value(t) if t.is_empty()));
 
         // A missing `name` is a malformed body, not a validation failure.
         assert!(serde_json::from_str::<CreateItem>(r#"{"description": "x"}"#).is_err());

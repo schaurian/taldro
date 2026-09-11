@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select i.mime, case when $3 then i.thumb else i.bytes end as \"body!\", i.updated_at\n           from item_images i\n           join items it on it.id = i.item_id\n           where it.inventory_id = $1 and it.id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "mime",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "body!",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 2,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false
+    ]
+  },
+  "hash": "9c9dca33b2acdfb2e1804271b75a65ff478ae90f2df6c596a81cb802bf6e859a"
+}

@@ -242,3 +242,46 @@ pub async fn create_item(app: &App, s: &Session, inventory_id: Uuid, body: Value
     .expect(StatusCode::CREATED)
     .id()
 }
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use taldro::image::{ImageBuffer, Rgb, RgbImage};
+
+fn red_4x2() -> RgbImage {
+    ImageBuffer::from_fn(4, 2, |_, _| Rgb([255u8, 0, 0]))
+}
+
+/// 4x2 red PNG.
+pub fn png_base64() -> String {
+    let mut buf = std::io::Cursor::new(Vec::new());
+    red_4x2()
+        .write_to(&mut buf, taldro::image::ImageFormat::Png)
+        .unwrap();
+    STANDARD.encode(buf.into_inner())
+}
+
+/// 4x2 red baseline JPEG with a minimal EXIF APP1 segment declaring orientation 6 (rotate 90° CW).
+/// After orientation the image is 2x4.
+pub fn jpeg_orientation6_base64() -> String {
+    let mut buf = std::io::Cursor::new(Vec::new());
+    red_4x2()
+        .write_to(&mut buf, taldro::image::ImageFormat::Jpeg)
+        .unwrap();
+    let jpeg = buf.into_inner();
+    assert_eq!(&jpeg[..2], &[0xFF, 0xD8]);
+    // APP1: marker, length (34), "Exif\0\0", TIFF header (II, 42, IFD at 8), 1 entry:
+    // tag 0x0112 Orientation, type SHORT, count 1, value 6, then next-IFD 0.
+    #[rustfmt::skip]
+    let app1: [u8; 36] = [
+        0xFF, 0xE1, 0x00, 0x22, b'E', b'x', b'i', b'f', 0x00, 0x00,
+        b'I', b'I', 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00,
+        0x01, 0x00,
+        0x12, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+    ];
+    let mut out = Vec::with_capacity(jpeg.len() + app1.len());
+    out.extend_from_slice(&jpeg[..2]);
+    out.extend_from_slice(&app1);
+    out.extend_from_slice(&jpeg[2..]);
+    STANDARD.encode(out)
+}

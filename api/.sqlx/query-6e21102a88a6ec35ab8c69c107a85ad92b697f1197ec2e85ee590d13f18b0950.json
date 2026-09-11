@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into item_images (item_id, mime, bytes, thumb, size, width, height, updated_at)\n           values ($1, $2, $3, $4, $5, $6, $7, now())\n           on conflict (item_id) do update\n             set mime = excluded.mime, bytes = excluded.bytes, thumb = excluded.thumb,\n                 size = excluded.size, width = excluded.width, height = excluded.height, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bytea",
+        "Bytea",
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6e21102a88a6ec35ab8c69c107a85ad92b697f1197ec2e85ee590d13f18b0950"
+}

@@ -344,3 +344,35 @@ async fn purge_older_than_removes_only_old_trash(pool: PgPool) {
         0
     );
 }
+
+/// Task 8 finding 10: restoring an item this inventory has never held is a 404 naming `item`,
+/// not a 409. The item row is what is missing, so `details.resource` has to say so.
+#[sqlx::test]
+async fn restoring_an_unknown_item_is_a_404_naming_the_item(pool: PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let unknown = Uuid::now_v7();
+    let res = app
+        .post(
+            &format!("/inventories/{inv}/items/{unknown}/restore"),
+            &s.token,
+            json!({}),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    assert_eq!(res.code(), "not_found");
+    assert_eq!(res.json()["error"]["details"]["resource"], "item");
+}
+
+/// `Config` accepts every retention up to `MAX_TRASH_RETENTION_DAYS`, so the sweep has to survive
+/// the largest one. Postgres answers `now() - make_interval(days => $1)` with `timestamp out of
+/// range` long before `i32::MAX` days, which would make the hourly purge an hourly error.
+#[sqlx::test]
+async fn the_largest_accepted_retention_is_one_postgres_can_subtract(pool: PgPool) {
+    let removed =
+        taldro::items::trash::purge_older_than(&pool, taldro::config::MAX_TRASH_RETENTION_DAYS)
+            .await
+            .expect("the largest configurable retention must reach Postgres intact");
+    assert_eq!(removed, 0, "nothing in a fresh database is a century old");
+}
