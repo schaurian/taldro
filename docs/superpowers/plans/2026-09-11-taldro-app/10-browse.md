@@ -2,7 +2,7 @@
 
 **Files:**
 - Create: `app/shared/src/commonMain/kotlin/com/taldro/app/vm/BrowseViewModel.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/BrowseScreen.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/ui/components/ItemRow.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/ui/components/Breadcrumb.kt`
-- Create: `app/e2e/flows/11a-restore.yaml`
+- Create: `app/e2e/flows/11a-restore.yaml` (this task's only flow file: `13-create-and-tag.yaml`, which proves **New item** end to end, belongs to task 11, because `ItemRoute` has no destination until then)
 - Modify: `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt` (the Browse constants and builders, appended to `all`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt` (the `BrowseRoute` destination composes `BrowseScreen`; the `ScanRoute` destination passes `ScanScreen` its `onBrowse`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TaldroApp.kt` (the `ScanNavigationCollector` call in the `Main` branch passes the sheet's pickers their way into Browse), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/Navigator.kt` (`popBrowseTo` takes the whole `BrowseRoute`), `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt` (`fun browseViewModel(route: BrowseRoute)`)
 - Test: `app/shared/src/commonTest/kotlin/com/taldro/app/vm/BrowseViewModelTest.kt`
 
@@ -10,7 +10,7 @@
 - Consumes (every name as the README's Shared interfaces and Test harness interface give it, corrected to what tasks 6–8 actually merged — the merged code wins, Global Constraints):
   - `ui/nav` (tasks 3, 7): `BrowseRoute(parentId, pickMoveOf, pickAttachTag)`, `ItemRoute(id)`; `Navigator.openBrowse(route: BrowseRoute)`, `popBrowseTo(parentId: String?)` (its only caller is this screen, and step 9 changes it to take the whole route — Plan defects, item 3), `back(): Boolean`, and `pushItem(id)`, which a row body reaches only from task 11 on (below); `MainNavHost(graph, nav, navigator)`, whose `composable<ScanRoute>` calls `ScanScreen(vm, navigator, debug, notice, onDismissNotice)` and leaves `onBrowse: () -> Unit = {}` at task 7's default — the wiring point this task fills, so that `scan.browse` reaches this screen. `MainNavHost` declares no `composable<ItemRoute>` until task 11, and `NavHostController.navigate` throws for a route without a destination, so nothing on `main` may navigate to one before then (Plan defects, item 6).
   - `ui` (task 8), in `TaldroApp.kt`: `@Composable fun ScanNavigationCollector(navigation: SharedFlow<ScanEffect>, onOpenItem: (String) -> Unit = {}, onOpenBrowse: (BrowseRoute) -> Unit = {})`, composed in `TaldroApp`'s `Main` branch beside `MainNavHost` as `ScanNavigationCollector(graph.pipeline.navigation)`. It turns the sheet's `ScanEffect.PickMoveTarget(itemId)` (**Put in box…**) and `ScanEffect.PickAttachTarget(tag)` (**Attach to an existing item…**) into `BrowseRoute(pickMoveOf = itemId)` / `BrowseRoute(pickAttachTag = tag)` and hands each to `onOpenBrowse`, which task 8 leaves at its `{}` default because `BrowseRoute` has no destination before this task — the wiring point this task fills in the same step as the destination. `onOpenItem` stays at its default for task 11.
-  - `repo` (task 6): `ItemRepository.children(parentId: String?, limit: Int = 1000): ApiResult<ItemsPage>` (stores the page under `ListKeys.children(parentId)`), `search(q: String, limit: Int = 50): ApiResult<ItemsPage>`, `get(id): ApiResult<ItemDetail>` (the body is `ItemDto` flattened plus `path: List<PathEntry>`), `restore(id): ApiResult<ItemDto>`; `fun ItemDetail.toItem(): ItemDto` in `com.taldro.app.repo` (the field-by-field copy into `ItemDto`; it takes no argument); `TrashRepository.list(): ApiResult<List<TrashEntry>>`, `purge(id): ApiResult<Unit>`, `purgeAll(): ApiResult<Unit>`.
+  - `repo` (task 6): `ItemRepository.children(parentId: String?, limit: Int = 1000): ApiResult<ItemsPage>` (stores the page under `ListKeys.children(parentId)`), `create(body: CreateItem): ApiResult<ItemDto>` (it applies the returned `ItemDto` and invalidates `ListKeys.children(parentId)` itself), `search(q: String, limit: Int = 50): ApiResult<ItemsPage>`, `get(id): ApiResult<ItemDetail>` (the body is `ItemDto` flattened plus `path: List<PathEntry>`), `restore(id): ApiResult<ItemDto>`; `fun ItemDetail.toItem(): ItemDto` in `com.taldro.app.repo` (the field-by-field copy into `ItemDto`; it takes no argument); `TrashRepository.list(): ApiResult<List<TrashEntry>>`, `purge(id): ApiResult<Unit>`, `purgeAll(): ApiResult<Unit>`.
   - `cache` (tasks 4, 6): `ItemCache.get(id): ItemDto?`; `ListCache.peek<T>(key): Cached<T>?` (`Cached(value, fetchedAt, stale)`), `ListCache.put<T>(key, value, ttl = ListKeys.ttlOf(key))`; `ListKeys.CHILDREN`, `ListKeys.children(parentId)`.
   - `index` (task 6): `TagIndex.isDescendant(itemId, ofId): Boolean`, `byId(itemId): IndexEntry?`.
   - `auth` (tasks 3, 4): `ActiveInventory.current: StateFlow<InventorySummary?>`; `InventorySummary.role(): Role`, `Role.canEdit`.
@@ -18,18 +18,18 @@
   - `job` / `tape` (tasks 7, 8): `ControllerFactory.from(ref: JobRef): JobController`; `JobRef.Move(itemId, targetParentId)`, `JobRef.Link(itemId)`; `Tape.rows: StateFlow<List<TapeRow>>`; `RowStatus`, `RefusalReason`.
   - `images` (task 6): `fun ItemDto.thumbRef(): ImageRef?`; Coil's singleton loader, installed by `TaldroApplication` from `AppGraph.images` (`SingletonImageLoader.setSafe`), which is what `TapeRowView` (task 7) already draws through — `AppGraph.images` is `ImageLoader?`, so no screen of this task takes a loader parameter (the README's rule under its `ui.components` block).
   - `ui` (tasks 1, 7, 8), the composables this task calls: `@Composable fun ThumbBar(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit)` (sizes itself to the bottom 40 %); `@Composable fun ErrorBanner(error: TaldroError, tag: String, codeTag: String, modifier: Modifier = Modifier, retryTag: String? = null, onRetry: (() -> Unit)? = null)` (it renders the code on the `codeTag` node and composes **Retry** only when both `retryTag` and `onRetry` are given); `@Composable fun ProgressHairline(visible: Boolean, modifier: Modifier = Modifier)`; `@Composable fun HoldToConfirm(onConfirmed: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, holdMillis: Long = 600L, content: @Composable RowScope.() -> Unit)` (task 8's slot form; every call below names its arguments); `Typography.itemName`, `Typography.body`; `@Composable fun ScanContextProvider(graph, nav)` (task 7: it derives `ScanHost.Browse`, `pickMoveOf` and `pickAttachTag` from the `BrowseRoute` entry itself); the README's rule for reporting `ScanContext.dirty` — a screen with unsaved text input writes `AppGraph.scanContext` itself and sends `FieldSettled`, and a screen with none reports nothing.
-  - Generated models (task 6 records the names the generator emits; the API's struct names win over the README's): `ItemDto` (`id`, `name`, `parentId`, `childCount: Long`, `tags`, `deletedAt`, `image?.thumbUrl`), `ItemDetail` (`ItemDto`'s fields flattened plus `path: List<PathEntry>`), `ItemsPage` (`items`, `nextCursor`), `TrashEntry` (`item`, `contains: Long`), `PathEntry` (`id`, `name`), `InventorySummary`, all in `com.taldro.app.api.generated.models`.
+  - Generated models (task 6 records the names the generator emits; the API's struct names win over the README's): `ItemDto` (`id`, `name`, `parentId`, `childCount: Long`, `tags`, `deletedAt`, `image?.thumbUrl`), `ItemDetail` (`ItemDto`'s fields flattened plus `path: List<PathEntry>`), `ItemsPage` (`items`, `nextCursor`), `TrashEntry` (`item`, `contains: Long`), `PathEntry` (`id`, `name`), `CreateItem` (the `POST` body; `name` is required and `tags` optional, so a create with `tags` absent is the tagless one of 4.7), `InventorySummary`, all in `com.taldro.app.api.generated.models`.
   - Test harness: `TestGraph(scheduler, forceNoIndex)` with `graph`, `server`, `clock`, `scanner`, `haptics`, `pipeline`, `tape`, `index`, `items`, `cache`, `lists`, `active`, `signedIn`, `scanContext` (`forceNoIndex` defaults to `true`, task 3, so the tag index stays empty in tests that are not about it; the pickers here read the index — the descendant guard of 4.7, in this view model and in `ScanPipeline.pick` — so every `TestGraph` of this task passes `forceNoIndex = false`); `FakeTaldroServer` (`addUser`, `addItem`, `trashItem`, `addMember`, `item`, `requests` — each `Recorded.path` drops `/api/v1` and keeps its leading slash, `/inventories/{inv}/items` — `clearRequests`, `fail`, `failNetwork`, `gate(method, pathPrefix, exact = false): Gate` with `arrived` / `release`), `FakeTaldroServer.seedInventory(owner, name): Seeded` (`inventory`, `boxA`, `boxB`, `itemInB`, `itemA`, `itemC`, `itemD`, `trashed`), `FakeTagScanner.emit`, `FakeHaptics.playedFeedback()` / `clear()`, `FakeClock.advance`. The fake's `MockEngine` answers on `Dispatchers.Unconfined` (task 3 set it, task 6's replacement keeps it), so `advanceUntilIdle()` is a barrier for a request the fake answers; a request a `Gate` holds stays out until the test completes `release`.
   - Runner (tasks 1, 3, 4): `app/e2e/run.sh --flows 11a`, `subflows/sign-in.yaml`, the exports `E2E_TRASHED_BROWSE_ID`, `E2E_TAG_TRASHED`.
 - Produces:
-  - `package com.taldro.app.vm`: `enum class BrowseTab { Items, Trash }`; `sealed interface PickMode { MoveTarget(itemId); AttachTarget(tag) }`; `sealed interface PickSelection { None; Root; Target(id) }`; `data class BrowseRow(item: ItemDto, enterable: Boolean, disabled: Boolean, selected: Boolean)`; `data class BrowseUiState(tab, parentId, pickMode, inventoryName, query, crumbs: List<PathEntry>, rows: List<BrowseRow>, capped: Int?, trash: List<TrashEntry>, trashCapped, loading, selection, targetName: String?, movedItem: ItemDto?, busy, error: TaldroError?, canEdit) { val searching; val canPickHere }`; `sealed interface BrowseEvent { OpenItem(id); EnterLevel(route: BrowseRoute); PopToLevel(route: BrowseRoute); PopBack }`; `class BrowseViewModel(route: BrowseRoute, items: ItemRepository, trashRepo: TrashRepository, cache: ItemCache, index: TagIndex, lists: ListCache, active: ActiveInventory, pipeline: ScanPipeline, controllers: ControllerFactory, tape: Tape) : ViewModel { val state: StateFlow<BrowseUiState>; val events: SharedFlow<BrowseEvent>; fun setQuery(q: String); fun setTab(tab: BrowseTab); fun retry(); fun open(id: String); fun enter(id: String); fun up(); fun crumb(id: String?); fun select(id: String); fun selectRoot(); fun pickHere(); fun cancelPick(); fun restore(id: String); fun purge(id: String); fun emptyTrash() }`, with `companion object { SEARCH_DEBOUNCE_MS; SEARCH_LIMIT; LEVEL_LIMIT; TRASH_CAP; TOP_LEVEL; PATH }`.
+  - `package com.taldro.app.vm`: `enum class BrowseTab { Items, Trash }`; `sealed interface PickMode { MoveTarget(itemId); AttachTarget(tag) }`; `sealed interface PickSelection { None; Root; Target(id) }`; `data class BrowseRow(item: ItemDto, enterable: Boolean, disabled: Boolean, selected: Boolean)`; `data class BrowseUiState(tab, parentId, pickMode, inventoryName, query, crumbs: List<PathEntry>, rows: List<BrowseRow>, capped: Int?, trash: List<TrashEntry>, trashCapped, loading, selection, targetName: String?, movedItem: ItemDto?, busy, creating: Boolean, createName: String, error: TaldroError?, canEdit) { val searching; val canPickHere; val canShowCreate; val canCreate }`; `sealed interface BrowseEvent { OpenItem(id); EnterLevel(route: BrowseRoute); PopToLevel(route: BrowseRoute); PopBack }`; `class BrowseViewModel(route: BrowseRoute, items: ItemRepository, trashRepo: TrashRepository, cache: ItemCache, index: TagIndex, lists: ListCache, active: ActiveInventory, pipeline: ScanPipeline, controllers: ControllerFactory, tape: Tape) : ViewModel { val state: StateFlow<BrowseUiState>; val events: SharedFlow<BrowseEvent>; fun setQuery(q: String); fun setTab(tab: BrowseTab); fun retry(); fun open(id: String); fun enter(id: String); fun up(); fun crumb(id: String?); fun select(id: String); fun selectRoot(); fun pickHere(); fun cancelPick(); fun restore(id: String); fun purge(id: String); fun emptyTrash(); fun toggleCreate(); fun setCreateName(name: String); fun create() }`, with `companion object { SEARCH_DEBOUNCE_MS; SEARCH_LIMIT; LEVEL_LIMIT; TRASH_CAP; TOP_LEVEL; PATH }`.
   - The `ListCache` key `children:path:<itemId>` holding the crumb list of one level (this task owns it; it shares the `children:` prefix so 6.4's `ListCache.invalidate("children:")` and its 30 s TTL both apply — Plan defects, item 1).
   - `package com.taldro.app.ui.components`: `@Composable fun ItemRow(item: ItemDto, rowTag: String, enterTag: String, onOpen: () -> Unit, onEnter: (() -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true, selected: Boolean = false, subtitle: String? = null, trailing: (@Composable RowScope.() -> Unit)? = null)`; `@Composable fun Breadcrumb(root: String?, rootTag: String?, crumbs: List<PathEntry>, tagFor: (String) -> String, onRoot: () -> Unit, onCrumb: (String) -> Unit, modifier: Modifier = Modifier)` (task 11's `Item` reuses it with `root = null`).
   - `package com.taldro.app.ui.screens`: `@Composable fun BrowseScreen(vm: BrowseViewModel, navigator: Navigator, modifier: Modifier = Modifier, onOpenItem: (String) -> Unit = {})` — `onOpenItem` is where a row body and a trash row's body go (spec 4.7's `Navigator.pushItem(id)`). This task's destination leaves it at its `{}` default, because `ItemRoute` has no destination yet; task 11 passes `onOpenItem = navigator::pushItem` when it declares one, exactly as it passes `ScanScreen`'s `onOpenItem`.
   - `package com.taldro.app.ui.nav`: `Navigator.popBrowseTo(route: BrowseRoute)`, replacing task 3's `popBrowseTo(parentId: String?)`; the `composable<BrowseRoute>` destination, and `onBrowse = { navigator.openBrowse(BrowseRoute()) }` on the `composable<ScanRoute>` destination's `ScanScreen` call.
   - `package com.taldro.app.ui` (`TaldroApp.kt`): `onOpenBrowse = navigator::openBrowse` on the `ScanNavigationCollector` call, so the sheet's **Put in box…** and **Attach to an existing item…** open the two pickers.
   - `package com.taldro.app.di`: `AppGraph.browseViewModel(route: BrowseRoute): BrowseViewModel`.
-  - `Tags`: `BROWSE_ROOT`, `BROWSE_SEARCH`, `BROWSE_TAB_ITEMS`, `BROWSE_TAB_TRASH`, `BROWSE_UP`, `BROWSE_CRUMB_ROOT`, `BROWSE_EMPTY_TRASH`, `BROWSE_EMPTY`, `BROWSE_PICK_HERE`, `BROWSE_PICK_ROOT`, `BROWSE_PICK_CANCEL`, `BROWSE_ERROR`, `BROWSE_ERROR_CODE`, `BROWSE_ERROR_RETRY`; builders `browseCrumb(itemId)`, `browseRow(itemId)`, `browseEnter(itemId)`, `browseRestore(itemId)`, `browsePurge(itemId)`.
+  - `Tags`: `BROWSE_ROOT`, `BROWSE_SEARCH`, `BROWSE_TAB_ITEMS`, `BROWSE_TAB_TRASH`, `BROWSE_CREATE`, `BROWSE_CREATE_NAME`, `BROWSE_CREATE_CONFIRM`, `BROWSE_UP`, `BROWSE_CRUMB_ROOT`, `BROWSE_EMPTY_TRASH`, `BROWSE_EMPTY`, `BROWSE_PICK_HERE`, `BROWSE_PICK_ROOT`, `BROWSE_PICK_CANCEL`, `BROWSE_ERROR`, `BROWSE_ERROR_CODE`, `BROWSE_ERROR_RETRY`; builders `browseCrumb(itemId)`, `browseRow(itemId)`, `browseEnter(itemId)`, `browseRestore(itemId)`, `browsePurge(itemId)`.
   - `app/e2e/flows/11a-restore.yaml`.
 
 - [ ] **Step 1: Worktree, SDK location, and the names this task compiles against**
@@ -108,6 +108,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -440,6 +441,15 @@ class BrowseViewModelTest {
         g.signedIn(viewer, seeded.inventory.id)
         val vm = Shelf(g, seeded).browse()
         assertFalse(settle(vm).canEdit)
+        assertFalse(vm.state.value.canShowCreate)
+        // Drive the panel, do not merely read the flag: `creating` is false by default, so a case that only
+        // asserts `canShowCreate` passes even if `create()` forgot its guard.
+        g.server.clearRequests()
+        vm.toggleCreate()
+        vm.setCreateName("x")
+        vm.create()
+        advanceUntilIdle()
+        assertTrue(g.server.requests.none { it.method == "POST" }, "a viewer writes nothing")
     }
 
     // --- MoveTarget ---
@@ -598,10 +608,111 @@ class BrowseViewModelTest {
         val st = settle(vm) { it.selection == PickSelection.Target(sh.s.itemD.id) }
         assertEquals("e2e item D", st.targetName)
     }
+
+    // --- new item (4.7) ---
+
+    @Test
+    fun a_new_item_is_created_in_the_open_level_with_no_tags() = runTest(dispatcher) {
+        val sh = shelf()
+        val vm = sh.browse(BrowseRoute(parentId = sh.s.boxB.id))
+        settle(vm)
+        val events = record(vm)
+        sh.g.server.clearRequests()
+        vm.toggleCreate()
+        vm.setCreateName(" lamp ")
+        vm.create()
+        val st = settle(vm) { !it.creating }
+        val post = sh.g.server.requests.single { it.method == "POST" && it.path.endsWith("/items") }
+        assertEquals(JsonPrimitive("lamp"), post.body!!.jsonObject["name"], "the name is trimmed")
+        assertEquals(JsonPrimitive(sh.s.boxB.id), post.body!!.jsonObject["parent_id"])
+        assertFalse("tags" in post.body!!.jsonObject, "a tagless create sends no tags key at all")
+        val opened = assertIs<BrowseEvent.OpenItem>(events.single())
+        // The level refetched (items.create invalidated children:<parentId>), so the new row is here to
+        // compare the pushed id against.
+        val created = st.rows.single { it.item.name == "lamp" }
+        assertEquals(created.item.id, opened.id, "the app pushes the item it just created")
+        assertEquals("", st.createName)
+        assertFalse(st.busy)
+    }
+
+    @Test
+    fun a_new_item_at_the_top_level_carries_a_null_parent() = runTest(dispatcher) {
+        val sh = shelf()
+        val vm = sh.browse()
+        settle(vm)
+        sh.g.server.clearRequests()
+        vm.toggleCreate()
+        vm.setCreateName("lamp")
+        vm.create()
+        settle(vm) { !it.creating }
+        val post = sh.g.server.requests.single { it.method == "POST" && it.path.endsWith("/items") }
+        assertFalse("parent_id" in post.body!!.jsonObject, "explicitNulls = false omits the root parent")
+    }
+
+    @Test
+    fun a_blank_name_creates_nothing() = runTest(dispatcher) {
+        val sh = shelf()
+        val vm = sh.browse()
+        settle(vm)
+        sh.g.server.clearRequests()
+        vm.toggleCreate()
+        vm.setCreateName("  ")
+        assertFalse(vm.state.value.canCreate)
+        vm.create()
+        advanceUntilIdle()
+        assertTrue(sh.g.server.requests.none { it.method == "POST" })
+        assertTrue(vm.state.value.creating, "the panel stays open")
+    }
+
+    @Test
+    fun a_failed_create_keeps_the_panel_and_its_text() = runTest(dispatcher) {
+        val sh = shelf()
+        val vm = sh.browse()
+        settle(vm)
+        sh.g.server.fail("POST", "/inventories/${sh.inv}/items", 500, "internal")
+        val events = record(vm)
+        vm.toggleCreate()
+        vm.setCreateName("lamp")
+        vm.create()
+        val st = settle(vm)
+        assertTrue(st.creating, "the panel is still open")
+        assertEquals("lamp", st.createName, "the typed name survives")
+        assertIs<TaldroError.Server>(st.error)
+        assertFalse(st.busy)
+        assertTrue(events.isEmpty(), "nothing is pushed when nothing was created")
+    }
+
+    @Test
+    fun a_create_while_searching_resets_the_search_so_the_same_term_searches_again() = runTest(dispatcher) {
+        val sh = shelf()
+        val vm = sh.browse()
+        settle(vm)
+        vm.setQuery("zzz")
+        advanceTimeBy(300)
+        settle(vm) { it.searching }
+        sh.g.server.clearRequests()
+        vm.toggleCreate()
+        vm.setCreateName("lamp")
+        vm.create()
+        val st = settle(vm) { !it.creating }
+        assertEquals("", st.query, "setQuery(\"\") reset the state, the private query flow and the results")
+        assertFalse(st.searching)
+        // The identical term again: a state-only reset would be swallowed by the collector's distinctUntilChanged.
+        sh.g.server.clearRequests()
+        vm.setQuery("zzz")
+        advanceTimeBy(300)
+        settle(vm) { it.searching }
+        assertTrue(
+            sh.listings().any { it.query["q"] == "zzz" },
+            "the same term searches again after a create",
+        )
+    }
 }
 ```
 
 Four harness facts these cases rest on, all already true on `main`. The fake's `MockEngine` answers on `Dispatchers.Unconfined`, so an answer lands within the scheduler's own run; every case still waits for a fetch or a write through `settle` — the state the answer lands in, which also covers the one fetch a `Gate` holds — and pumps the scheduler directly only for the 250 ms debounce, `ListCache`'s writer and the event collector. `TestGraph` defaults `forceNoIndex` to `true`; `shelf()` and the viewer case pass `false`, because `BrowseViewModel` greys out descendants through `TagIndex.isDescendant` and `ScanPipeline.pick` refuses one through the same call — with the index off, `move_target_disables…` finds the rows inside the moved box enabled and the descendant scan is picked with `RESOLVED`. `TestGraph` builds the app-scoped `ScanViewModel`, which is what collects `TagScanner.tags` and calls `ScanPipeline.submit` (task 7) — without that collector `scanner.emit` reaches nothing and both scan-to-pick cases wait in `settle` until `runTest` times out. And `FakeHaptics.playedFeedback()` records every `play()` in order, so `clear()` before the last two scans is what makes the `[NEUTRAL, RESOLVED]` assertion exact.
+
+The five **New item** cases use the same harness and nothing new: `shelf()`, `Shelf.browse(route)`, `Shelf.calls()`, `Shelf.listings()`, `record(vm)` and `settle(vm) { … }`. Two of them are written against a specific defect rather than the happy path. `a_create_while_searching_resets_the_search_so_the_same_term_searches_again` re-issues the **identical** term, which is what catches a reset that touched `_state.query` only: the private `query` flow would still hold `"zzz"` and the collector's `.distinctUntilChanged()` would swallow the second `setQuery`, leaving the stale pre-create page on screen. And the viewer case drives the panel — `toggleCreate()`, `setCreateName`, `create()` — instead of reading `canShowCreate`, because `creating` is false by default, so a flag-only assertion passes even when `create()` has no role guard at all. `FakeTaldroServer.fail` takes `code` with no default (06-index-cache-repos.md), which is why the failing create registers `fail("POST", "/inventories/${sh.inv}/items", 500, "internal")` and not a three-argument call.
 
 - [ ] **Step 3: Run to verify failure**
 
@@ -623,6 +734,9 @@ In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt`, inside `obj
     const val BROWSE_SEARCH = "browse.search"
     const val BROWSE_TAB_ITEMS = "browse.tabItems"
     const val BROWSE_TAB_TRASH = "browse.tabTrash"
+    const val BROWSE_CREATE = "browse.create"
+    const val BROWSE_CREATE_NAME = "browse.createName"
+    const val BROWSE_CREATE_CONFIRM = "browse.createConfirm"
     const val BROWSE_UP = "browse.up"
     const val BROWSE_CRUMB_ROOT = "browse.crumbRoot"
     const val BROWSE_EMPTY_TRASH = "browse.emptyTrash"
@@ -645,15 +759,16 @@ In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt`, inside `obj
     fun browsePurge(itemId: String): String = "browse.purge.$itemId"
 ```
 
-and append these fourteen elements to the `listOf(...)` of `val all`, after the last element it already has:
+and append these seventeen elements to the `listOf(...)` of `val all`, after the last element it already has:
 
 ```kotlin
-        BROWSE_ROOT, BROWSE_SEARCH, BROWSE_TAB_ITEMS, BROWSE_TAB_TRASH, BROWSE_UP, BROWSE_CRUMB_ROOT,
+        BROWSE_ROOT, BROWSE_SEARCH, BROWSE_TAB_ITEMS, BROWSE_TAB_TRASH, BROWSE_CREATE, BROWSE_CREATE_NAME,
+        BROWSE_CREATE_CONFIRM, BROWSE_UP, BROWSE_CRUMB_ROOT,
         BROWSE_EMPTY_TRASH, BROWSE_EMPTY, BROWSE_PICK_HERE, BROWSE_PICK_ROOT, BROWSE_PICK_CANCEL,
         BROWSE_ERROR, BROWSE_ERROR_CODE, BROWSE_ERROR_RETRY,
 ```
 
-`browse.errorRetry` is the `retryTag` of the Browse banner: `ErrorBanner` composes **Retry** only when it gets one, so without it `BrowseViewModel.retry()` is unreachable from the screen.
+`browse.errorRetry` is the `retryTag` of the Browse banner: `ErrorBanner` composes **Retry** only when it gets one, so without it `BrowseViewModel.retry()` is unreachable from the screen. `browse.create` is the toggle and stays composed while the panel is open, so there is no `browse.createCancel`; the three names mirror `inventories.create` / `createName` / `createConfirm` (task 4) so the audit and the flows read one pattern.
 
 The test source set already holds step 2's `BrowseViewModelTest`, which cannot compile before step 5, and `--tests` filters what runs, not what compiles — so compile the main source set only here:
 
@@ -673,6 +788,7 @@ package com.taldro.app.vm
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.taldro.app.api.generated.models.CreateItem
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.ItemsPage
 import com.taldro.app.api.generated.models.PathEntry
@@ -758,10 +874,18 @@ data class BrowseUiState(
     val movedItem: ItemDto? = null,
     /** A write is in flight (restore, purge, empty trash, a pick). */
     val busy: Boolean = false,
+    /** 4.7: the **New item** panel is open, holding [createName] instead of the search field. */
+    val creating: Boolean = false,
+    val createName: String = "",
     val error: TaldroError? = null,
     val canEdit: Boolean = false,
 ) {
     val searching: Boolean get() = query.isNotBlank()
+
+    /** 4.7: the create control is an Items-mode affordance, hidden for viewers and while a pick is running. */
+    val canShowCreate: Boolean get() = canEdit && pickMode == null && tab == BrowseTab.Items
+
+    val canCreate: Boolean get() = creating && canEdit && !busy && createName.isNotBlank()
 
     val canPickHere: Boolean
         get() = !busy &&
@@ -864,11 +988,14 @@ class BrowseViewModel(
 
     // --- loading ---
 
-    private fun loadLevel() {
+    // `Job`, so `create()` can join the reload it starts. The `lists.peek` prelude, `levelLoading` and `render()`
+    // stay outside the launch: an expression body would move the cache peek inside the coroutine and change when
+    // the cached page first renders, which `a_stale_cached_level_renders_before_the_refetch_lands` asserts.
+    private fun loadLevel(): Job {
         lists.peek<ItemsPage>(ListKeys.children(route.parentId))?.let { level = it.value }
         levelLoading = true
         render()
-        viewModelScope.launch {
+        return viewModelScope.launch {
             when (val r = items.children(route.parentId, LEVEL_LIMIT)) {
                 is ApiResult.Ok -> {
                     level = r.value
@@ -1199,6 +1326,44 @@ class BrowseViewModel(
 
     fun emptyTrash() = trashWrite { trashRepo.purgeAll() }
 
+    // --- new item (4.7): the one create that needs no tag. A plain repository call, like every other write
+    // this screen starts: no JobRef, no controller, no Tape row — Browse composes no Tape strip.
+
+    fun toggleCreate() {
+        _state.update { it.copy(creating = !it.creating, createName = "", error = null) }
+        // Opening the panel takes the search field away, so clear the search too: the list behind the panel is
+        // then the level the item will land in, and there is no second destination to name (4.7).
+        if (_state.value.creating) setQuery("")
+    }
+
+    fun setCreateName(name: String) = _state.update { it.copy(createName = name) }
+
+    fun create() {
+        val st = _state.value
+        // The guard trashWrite opens with: canEdit is recomputed continuously from active.current, so a role
+        // downgrade with the panel open must not be able to POST.
+        if (st.busy || !st.canEdit || !st.canCreate) return
+        // Before the launch, as trashWrite and pickHere do: two taps in one frame must not both write.
+        _state.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            when (val r = items.create(CreateItem(name = st.createName.trim(), parentId = route.parentId))) {
+                is ApiResult.Ok -> {
+                    _state.update { it.copy(creating = false, createName = "") }
+                    // Not copy(query = ""): the private `query` flow and `results` must be reset too, and
+                    // setQuery is the only thing that does all three.
+                    setQuery("")
+                    // Push before the reload so the screen changes at once; the entry stays on the stack, so the
+                    // refetch below still completes and Back returns to a level that holds the new row.
+                    _events.tryEmit(BrowseEvent.OpenItem(r.value.id))
+                    // items.create invalidated children:<parentId>, so this misses the cache and refetches.
+                    loadLevel().join()
+                    _state.update { it.copy(busy = false) }
+                }
+                is ApiResult.Err -> _state.update { it.copy(busy = false, error = r.error) }
+            }
+        }
+    }
+
     /** The crumb memo of one level. Under the `children:` prefix on purpose — see [loadCrumbs]. */
     private fun pathKey(id: String): String = ListKeys.CHILDREN + PATH + id
 
@@ -1222,8 +1387,8 @@ grep -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' \
   shared/build/test-results/testDebugUnitTest/TEST-com.taldro.app.vm.BrowseViewModelTest.xml
 ```
 
-Expected: `BUILD SUCCESSFUL` (the view model needs no screen) and `tests="20" skipped="0" failures="0" errors="0"` —
-Gradle prints a test count only when something fails, so the report is where a green run shows its twenty cases.
+Expected: `BUILD SUCCESSFUL` (the view model needs no screen) and `tests="25" skipped="0" failures="0" errors="0"` —
+Gradle prints a test count only when something fails, so the report is where a green run shows its twenty-five cases.
 If `move_target_disables_the_moved_item_and_its_descendants_and_selects_a_row` finds the rows inside the moved box
 enabled, or the descendant scan comes back `RESOLVED`, a `TestGraph` of this file was built without
 `forceNoIndex = false`. Two failures that mean a sibling task, not this one:
@@ -1666,11 +1831,43 @@ private fun BrowseBar(state: BrowseUiState, vm: BrowseViewModel) {
             )
         }
         when {
+            // The pick and Trash arms keep precedence, so neither mode ever shows the create control.
             state.pickMode != null -> PickBar(state, vm)
             state.tab == BrowseTab.Trash -> EmptyTrashBar(state, vm)
-            else -> SearchField(state, vm)
+            state.creating -> CreatePanel(state, vm)
+            else -> {
+                if (state.canShowCreate) {
+                    TextButton(
+                        onClick = { vm.toggleCreate() },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = SECONDARY_DP).testTag(Tags.BROWSE_CREATE),
+                    ) { Text("New item") }
+                }
+                SearchField(state, vm)
+            }
         }
     }
+}
+
+/** 4.7: a name and **Add**. The search field steps aside while it is open — the ThumbBar is 40 % of one screen. */
+@Composable
+private fun CreatePanel(state: BrowseUiState, vm: BrowseViewModel) {
+    // The same node and the same tag as the closed state: one node, one tag, so the panel adds no cancel node.
+    TextButton(
+        onClick = { vm.toggleCreate() },
+        modifier = Modifier.fillMaxWidth().heightIn(min = SECONDARY_DP).testTag(Tags.BROWSE_CREATE),
+    ) { Text("Cancel") }
+    OutlinedTextField(
+        value = state.createName,
+        onValueChange = { vm.setCreateName(it) },
+        singleLine = true,
+        label = { Text("Name") },
+        modifier = Modifier.fillMaxWidth().heightIn(min = SECONDARY_DP).testTag(Tags.BROWSE_CREATE_NAME),
+    )
+    Button(
+        onClick = { vm.create() },
+        enabled = state.canCreate,
+        modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_DP).testTag(Tags.BROWSE_CREATE_CONFIRM),
+    ) { Text("Add") }
 }
 
 @Composable
@@ -1740,6 +1937,13 @@ box has none: it applies as you type (debounced 250 ms), a sheet opening over Br
 it would make every scan `Queued` (section 4's routing table) exactly when the user is filtering the list to find
 something to pick (the README's rule for reporting `ScanContext.dirty` names this screen as one that reports
 nothing).
+
+The **New item** name field reports nothing either, for the second of those reasons: it lives in the retained
+`BrowseViewModel`, so a sheet opening over the panel covers it and Back returns to it with the text intact,
+whereas reporting `dirty` would hold the scan silently — `scan.queuedChip` is composed by `ScanIdleContent`, by
+the sheet, by the Stow panel and by `ItemThumbBar` (task 11), none of which is on screen over `Browse`. The
+README's rule is amended to say so. If that ever changes the seam is `AppGraph.scanContext` plus
+`ScanInput.FieldSettled`, exactly as `ItemViewModel.setDirty` uses them.
 
 - [ ] **Step 9: The `BrowseRoute` destination, the ways in from Scan and from the sheet, the crumb pop and the graph factory**
 
@@ -1949,9 +2153,10 @@ set -a && . ./.env.e2e && set +a
 app/e2e/run.sh --flows 11a
 ```
 
-Expected, in order: `BrowseViewModelTest` green with `tests="20" skipped="0" failures="0" errors="0"` — the
+Expected, in order: `BrowseViewModelTest` green with `tests="25" skipped="0" failures="0" errors="0"` — the
 debounce, the levels and crumbs (a picker's crumbs keeping its mode), open versus enter, the trash refresh, the
-descendant exclusion, `AttachTarget` with `Unknown(tag)`, `not_trashed` and both scan-to-pick cases; the whole
+descendant exclusion, `AttachTarget` with `Unknown(tag)`, `not_trashed` and both scan-to-pick cases, the tagless
+create in a level and at the top, the blank name, the failed create and the create while searching; the whole
 suite green; `BUILD SUCCESSFUL` with `verifyReleaseManifest: AndroidManifest.xml is clean`; and, in
 `app/e2e/out/<RUN_ID>/`, `11a-restore` passing against staging with both screenshots and `[e2e] run <RUN_ID>: OK`.
 
@@ -1963,14 +2168,16 @@ gh pr create --title "feat(app): browse" --body-file - <<EOF
 Task 10 of docs/superpowers/plans/2026-09-11-taldro-app: \`BrowseViewModel\` (levels through
 \`ItemRepository.children\` and the \`children:\` cache keys, crumbs from the level box's \`path\`, search
 debounced 250 ms and capped at 50, the Items / Trash tabs with restore, purge and empty trash, and both
-pickers with selection, **Top level**, the no-selection default and the descendant guard); \`BrowseScreen\`,
+pickers with selection, **Top level**, the no-selection default and the descendant guard, and **New item** —
+a name field in the \`ThumbBar\` posting \`CreateItem(name, parentId)\` with \`tags\` absent and pushing the created
+item); \`BrowseScreen\`,
 \`ItemRow\` and \`Breadcrumb\`; the \`browse.*\` testTags; the \`BrowseRoute\` destination, the Scan screen's
 \`onBrowse\`, the sheet's **Put in box…** and **Attach to an existing item…** reaching the pickers through
 \`ScanNavigationCollector\`, and \`AppGraph.browseViewModel\`; \`Navigator.popBrowseTo\` taking the whole route, so
 a crumb pops within a picker; \`app/e2e/flows/11a-restore.yaml\`.
 
 ## Verified
-- \`:shared:testDebugUnitTest --tests BrowseViewModelTest\` — 20 tests, 0 failures; whole suite green
+- \`:shared:testDebugUnitTest --tests BrowseViewModelTest\` — 25 tests, 0 failures; whole suite green
 - \`ktlintCheck\`, \`detekt\`, \`:shared:compileCommonMainKotlinMetadata\`, \`:androidApp:verifyReleaseManifest\` — BUILD SUCCESSFUL
 - \`app/e2e/run.sh --flows 11a\` against staging, RUN_ID ${RUN_ID_DONE}: 11a-restore passed; screenshots attached from app/e2e/out/${RUN_ID_DONE}/
 
@@ -1978,7 +2185,13 @@ a crumb pops within a picker; \`app/e2e/flows/11a-restore.yaml\`.
 \`ItemScreen\` (task 11). Until it declares \`ItemRoute\`, a row body and a trash row's body do nothing:
 \`BrowseScreen\`'s \`onOpenItem\` stays at its \`{}\` default, because navigating to a route without a destination
 throws. Flows \`10\` and \`11b\` wait for it too. The \`AttachTarget\` picker is covered by
-\`BrowseViewModelTest\` only — spec 9.4 gives it no flow in v1. The physical NFC read path is untested: every
+\`BrowseViewModelTest\` only — spec 9.4 gives it no flow in v1. A tag field on the create panel: **New item**
+pushes the created \`Item\`, where the tag list, the **Tag** field, the hygiene check and the 409 handling all
+already are (4.5), so a second tag surface here would duplicate four things and cram a third control into a bar
+that is 40 % of the screen; the one-tap create with a tag already in hand stays the \`Unknown\` sheet's. This
+task's e2e gate is unchanged at \`--flows 11a\`: \`ItemRoute\` gets its destination in task 11, so the create's
+end-to-end proof is flow \`13-create-and-tag.yaml\` at task 11's gate, and here it is covered by
+\`BrowseViewModelTest\` alone, as \`AttachTarget\` already is. The physical NFC read path is untested: every
 scan here comes through the debug injector.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

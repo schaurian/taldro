@@ -15,12 +15,16 @@ the API design.
 
 taldro's app is a scanner with an inventory attached. It opens into an armed
 scan surface: NFC reader mode is on, the camera is one thumb-press away, and
-every task starts by holding a tag to the phone or pointing it at a code. A
-bottom sheet resolves what was scanned and offers the two or three actions
-that matter; a rapid-add mode files every further scan into a box; a browser
-exists one level below for the two things scanning cannot do (find an untagged
-item, pick a target for a link or a move). The whole layout assumes one hand
-on the phone and the other on a thing at a shelf.
+the fast path for every task is holding a tag to the phone or pointing it at a
+code. A bottom sheet resolves what was scanned and offers the two or three
+actions that matter; a rapid-add mode files every further scan into a box; a
+browser exists one level below for the three things scanning cannot do (find an
+untagged item, create one, pick a target for a link or a move). The whole
+layout assumes one hand on the phone and the other on a thing at a shelf.
+
+A tag is an ordinary optional field of an item, never the way in: an item is
+created with none and given one later — typed, pasted, read from NFC or read
+from a QR code — and may hold several.
 
 The app is Kotlin Multiplatform with Compose Multiplatform. Android is built
 now; iOS later reuses everything in `commonMain` behind the platform seams of
@@ -128,6 +132,12 @@ One sheet, six variants, named after the `Resolution` that selects them. The
 | `Several` | blue | one row per match: *inventory* › *item*, tap switches | — |
 | `Unknown` | blue | Create item *(name field pre-focused)* | Attach to an existing item… |
 | `Failed` | error | Retry | Dismiss; shows the provisional name as a hint when there was one |
+
+The `Unknown` variant is the fast path to a create, not the only one. An item
+with no tag is created from `Browse` (4.7) and given a tag afterwards on `Item`
+(4.5); `Unknown`'s **Create item** keeps its body
+`{"name", "parent_id", "tags": [tag]}` because a scan is exactly the case where
+the tag is already in hand.
 
 The `Here` variant renders twice for an index hit: first **provisional** (from
 the local index, in under a frame, every mutating control disabled and a
@@ -397,10 +407,11 @@ tag. Maestro flows select by `id:` only.
   NFC — use the camera", "Tap to scan" on gesture platforms); inventory chip
   top-left (name + role, tap → `Inventories`); session Tape strip ("3 changes
   this session", tap expands the whole Tape with per-row Undo / Retry / Open);
-  `ThumbBar` with **Camera** (56 dp, primary), **Browse** (left), **Settings**
-  (right); a manual-entry field behind a long-press on the status line; error
-  banner slot. In debug builds a caption node with testTag `scan.state`
-  renders `ScanState.name` verbatim.
+  `ThumbBar` with **Camera** (56 dp, primary), **Browse & add** (left),
+  **Settings** (right); a manual-entry field behind a long-press on the status
+  line, which looks a code up and never creates: creating without a tag is
+  `Browse`'s **New item** (4.7); error banner slot. In debug builds a caption
+  node with testTag `scan.state` renders `ScanState.name` verbatim.
 - Elements, Camera: preview, torch toggle, close; the permission rationale
   state with **Allow camera** and **Open settings**.
 - Elements, Stow: box name and ancestor path in a sticky header; a large
@@ -525,15 +536,36 @@ tag. Maestro flows select by `id:` only.
   never pushes, section 4); properties list with add and remove rows and
   inline key/value editing (each save goes through
   `ItemRepository.setProperty` / `removeProperty`, the read-modify-write rule
-  of section 5.8); tags list with per-tag remove (`removeTag`) and **Add tag by
-  scan** (enters `Linking(itemId)`, section 5.7; the screen shows a blue
-  banner "Hold the new tag to the phone" with **Cancel**, and on gesture
-  platforms the button itself calls `TagScanner.arm()`); children list from
+  of section 5.8); tags list with per-tag remove (`removeTag`) and one **Tag**
+  field with three ways to fill it, all writing the same thing: typing or
+  pasting into the field itself (`TagHygiene` locally, then
+  `ItemRepository.addTag`), **Scan NFC tag** (enters `Linking(itemId)`,
+  section 5.7; the screen shows a blue banner "Hold the new tag to the phone"
+  with **Cancel**, and on gesture platforms the button itself calls
+  `TagScanner.arm()`) and **Scan QR code** (the camera panel of 4.3, whose
+  payload fills the same field; task 12). Exactly one of three arrangements is
+  composed at a time — the empty field with **Scan NFC tag** and **Scan QR
+  code** under it, the filled field with **Scan QR code** still under it and
+  the `ThumbBar`'s **Save** / **Cancel**, or the `Linking` banner — so a typed
+  value and an armed NFC read can never contend, while the camera, which
+  reaches no part of the scan pipeline, stays one tap away at every point in
+  the typing. Opening another editor (name, description, quantity, a property)
+  discards a tag being typed, exactly as switching between those editors
+  already discards each other's draft. A tag being typed is unsaved input and
+  counts towards `ScanContext.dirty`; a scan arriving meanwhile shows
+  `scan.queuedChip` in the `ThumbBar` and lands on the next save or cancel
+  (section 4); children list from
   `GET /inventories/{inv}/items?parent={id}&limit=1000` through
   `ItemRepository.children(id)` and the `children:<id>` `ListCache` key
   (section 6.3), rendered from the page with name and `child_count` (tap →
   `Navigator.pushItem(childId)`; a box with more than 1000 live children shows
-  a "first 1000" footer, as search does); `ThumbBar`: **Move…** (→ `Browse` in
+  a "first 1000" footer, as search does); **Browse & add inside** under that
+  list (`Navigator.openBrowse(BrowseRoute(parentId = itemId))`, composed for
+  every role because opening a level is a read), which is the only way into
+  this item's own level: `Browse` composes an **Enter** chevron only on rows
+  with `child_count > 0` (4.7), so without it the level of an empty box could
+  never be opened and **New item** could never create anything inside one;
+  `ThumbBar`: **Move…** (→ `Browse` in
   `MoveTarget` mode), **Put things in this** (→ `Scan` in Stow), **Trash**
   (`HoldToConfirm` when `child_count > 0`).
 - Refresh on return: `ItemScreen` observes the lifecycle of its
@@ -571,25 +603,33 @@ tag. Maestro flows select by `id:` only.
   `PATCH .../items/{id}` per save; `DELETE .../items/{id}` for trash, followed
   by the same `GET`, whose 404 goes through the trash listing, so the screen
   re-renders in place as the trashed variant with **Restore** one tap away;
-  tag and property changes follow the read-modify-write rule (section 5.8).
+  tag and property changes follow the read-modify-write rule (section 5.8). A
+  typed tag, a pasted one and one filled in from a QR payload are the same
+  read-modify-write `addTag` a tag held to the phone takes (5.8); a 409
+  `tag_taken` renders on `item.fieldError.tags`.
 - testTags: `item.root`, `item.goneBack`, `item.image`, `item.addPhoto`,
   `item.name`,
   `item.nameField`, `item.description`, `item.descriptionField`,
   `item.quantity`, `item.qtyMinus`, `item.qtyPlus`, `item.save`,
   `item.cancel`, `item.crumb.<itemId>`, `item.prop.<n>`,
   `item.propKey.<n>`, `item.propValue.<n>`, `item.propRemove.<n>`,
-  `item.propAdd`, `item.tag.<n>`, `item.tagRemove.<n>`, `item.tagAddByScan`,
+  `item.propAdd`, `item.tag.<n>`, `item.tagRemove.<n>`, `item.tagField`,
+  `item.tagAddByScan`, `item.tagCamera`,
   `item.linkingBanner`, `item.linkingCancel`, `item.child.<itemId>`,
+  `item.browseChildren`,
   `item.move`, `item.stowInto`, `item.trash`, `item.trashedBanner`,
   `item.restore`, `item.fieldError.<field>`, `item.error`, `item.errorCode`,
-  `item.errorRetry`, `item.gone`, `item.flash`.
+  `item.errorRetry`, `item.gone`, `item.flash`, and `scan.queuedChip` — Scan's
+  own constant, reused by this screen's `ThumbBar` while a read waits behind a
+  dirty field, so the one-tag-per-node rule of 9.3 still reads.
 - Trashed variant: amber banner "In trash since *date*", edits hidden,
   **Restore** in the `ThumbBar`. Viewer variant: edits hidden, caption
   "Viewer in *inventory*". `item.flash` is a node that exists for 600 ms after
   `ItemViewModel.flash()`, so a flow can assert the double-read rule.
 - Back: pops to whatever opened it (`Scan`, `Browse`, another `Item`). A dirty
-  field prompts nothing: Back cancels the edit first, then pops. Back in
-  `Linking` cancels the link first.
+  field prompts nothing: Back cancels the edit first, then pops. A tag being
+  typed is a dirty field like any other — Back clears it first, then pops. Back
+  in `Linking` cancels the link first.
 
 ### 4.6 Photo
 
@@ -609,9 +649,17 @@ tag. Maestro flows select by `id:` only.
 
 ### 4.7 Browse
 
-- Purpose: the two things scanning cannot do (find an untagged item; see what
-  is in a box you are not holding), and the two pickers.
-- Elements: search field pinned at the bottom of the `ThumbBar` (Items mode
+- Purpose: the three things scanning cannot do (find an untagged item; create
+  one; see what is in a box you are not holding), and the two pickers.
+- Elements: **New item** above the search field in the `ThumbBar` (Items mode
+  only, not in a pick mode, hidden for viewers): a 48 dp toggle that replaces
+  the search field with a name field and an **Add** button, creating into the
+  level on screen — `parent_id` is the level's box, null at the top — with no
+  tags and no Tape row. Opening it clears the search, so the list behind the
+  panel is the level the item will land in; there is no second destination to
+  name. On success the app pushes the created `Item` (4.5), where the tag field
+  is; the level behind it has refetched when Back returns to it. Then: search
+  field pinned at the bottom of the `ThumbBar` (Items mode
   only; hidden in Trash mode, whose listing accepts no `q`), results above it;
   segmented control **Items / Trash**; breadcrumb when drilled into a box;
   **Up**; rows with 44 dp thumbnail, name, `child_count` chip, tag glyph when
@@ -654,7 +702,9 @@ tag. Maestro flows select by `id:` only.
 `Item`, when it is the caller, refreshes itself on return (4.5); **Cancel**
 pops without a call.
 - testTags: `browse.root`, `browse.search`, `browse.tabItems`,
-  `browse.tabTrash`, `browse.up`, `browse.crumbRoot`, `browse.crumb.<itemId>`,
+  `browse.tabTrash`, `browse.create`, `browse.createName`,
+  `browse.createConfirm`, `browse.up`, `browse.crumbRoot`,
+  `browse.crumb.<itemId>`,
   `browse.row.<itemId>`, `browse.enter.<itemId>`, `browse.restore.<itemId>`,
   `browse.purge.<itemId>`, `browse.emptyTrash`, `browse.empty`,
   `browse.pickHere`, `browse.pickRoot`, `browse.pickCancel`, `browse.error`,
@@ -667,25 +717,46 @@ pops without a call.
 ### 4.8 Settings
 
 - Purpose: everything that is not scanning, kept short.
-- Elements: active inventory card (name, role; **Members & invites** →
-  `Members`; **Leave inventory**, `HoldToConfirm`, then the inventory-gone
-  rule of section 6.8; **Switch** → `Inventories`); account (display name
+- Elements: active inventory card (name, role; for an owner the name is an
+  inline edit with its own **Save inventory name** in the `ThumbBar` →
+  `PATCH /inventories/{inv}` with `{"name"}`, whose `InventorySummary` refreshes
+  `Session.inventories` so the chip on `Scan` renames too; **Members &
+  invites** → `Members`; **Leave inventory**, `HoldToConfirm`, then the
+  inventory-gone rule of section 6.8; **Delete inventory** for an owner,
+  `HoldToConfirm` → `DELETE /inventories/{inv}`, which deletes everything in
+  it and goes through the same inventory-gone rule; **Switch** →
+  `Inventories`); account (display name
   inline edit → `PATCH /me`; **Change password** with current and new fields →
   `POST /me/password`, after which the token list is refetched because the
-  server revoked every other token); this account's tokens from
+  server revoked every other token; **Delete account**, `HoldToConfirm`, with
+  the current password beside it → `DELETE /me` with `{"password"}`: a 401
+  `invalid_credentials` renders on that field, a 409 `last_owner` renders the
+  inventories that would be left without an owner and says to hand them over or
+  delete them first, and a 204 wipes the session exactly as a sign-out does);
+  this account's tokens from
   `GET /me/tokens` with the current one marked and per-row **Revoke**
   (`HoldToConfirm`, `DELETE /me/tokens/{id}`; on the row marked `current` the
   action is labelled **Sign out** and behaves as the sign-out below); scanner
   preferences (haptics, keep screen on); server URL read-only; **Sign out**
   (`POST /auth/logout` best effort, then wipe); version.
 - API: `PATCH /me`; `POST /me/password`; `GET /me/tokens`;
-  `DELETE /me/tokens/{id}`; `DELETE /inventories/{inv}/members/{user}` with
-  the caller's own id for leave; `POST /auth/logout`.
+  `DELETE /me/tokens/{id}`; `DELETE /me`; `PATCH /inventories/{inv}`;
+  `DELETE /inventories/{inv}`; `DELETE /inventories/{inv}/members/{user}` with
+  the caller's own id for leave; `POST /auth/logout`. The two inventory writes
+  are owner-only: hidden, not disabled, for anyone whose
+  `InventorySummary.role` is not `owner`, like every other role-gated control
+  (3.2), and refused by the view model anyway. Deleting the account is not
+  role-gated — a `last_owner` 409 is the server's answer for the one case it
+  cannot allow.
 - testTags: `settings.root`, `settings.inventoryName`,
+  `settings.inventoryNameField`, `settings.inventoryNameSave`,
   `settings.inventoryRole`, `settings.members`, `settings.leave`,
+  `settings.deleteInventory`,
   `settings.switch`, `settings.displayName`, `settings.displayNameField`,
   `settings.displayNameSave`, `settings.passwordCurrent`,
-  `settings.passwordNew`, `settings.passwordSave`, `settings.token.<tokenId>`,
+  `settings.passwordNew`, `settings.passwordSave`,
+  `settings.deleteAccountPassword`, `settings.deleteAccount`,
+  `settings.token.<tokenId>`,
   `settings.tokenRevoke.<tokenId>`, `settings.haptics`,
   `settings.keepAwake`, `settings.baseUrl`, `settings.signOut`,
   `settings.version`, `settings.error`, `settings.errorCode`,
@@ -724,7 +795,7 @@ pops without a call.
 | `GET /inventories/{inv}/invites`, `POST …/invites`, `DELETE …/invites/{id}` | Members |
 | `GET /invites/{code}`, `POST /invites/{code}/accept` | SignIn preview, Inventories join |
 | `GET /inventories/{inv}/items` | tag index (flat, paged), Browse levels and search, `Item`'s children list (`?parent={id}`) |
-| `POST /inventories/{inv}/items` | Unknown create, Stow quick-create |
+| `POST /inventories/{inv}/items` | Unknown create, Stow quick-create, Browse **New item** (no tags) |
 | `GET /inventories/{inv}/items/{id}` | Item, sheet path, read-modify-write rule |
 | `PATCH /inventories/{inv}/items/{id}` | every move, quantity, tag, property, field, image write |
 | `DELETE /inventories/{inv}/items/{id}` | trash from `Item`, undo of a create or a restore |
@@ -732,7 +803,13 @@ pops without a call.
 | `GET /inventories/{inv}/items/{id}/image` | Coil loader |
 | `GET /inventories/{inv}/trash`, `DELETE …/trash/{id}`, `DELETE …/trash` | Browse trash tab |
 | `GET /inventories/{inv}/lookup/{tag}` | ScanResolver (index hit confirmation) |
-| `GET /inventories/{inv}`, `PATCH /inventories/{inv}`, `DELETE /inventories/{inv}`, `DELETE /me` | not used by the app |
+| `PATCH /inventories/{inv}` | Settings, rename the active inventory (owner only) |
+| `DELETE /inventories/{inv}` | Settings, delete the active inventory (owner only) |
+| `DELETE /me` | Settings, delete the account |
+| `GET /inventories/{inv}` | not used by the app: `GET /inventories` carries the same `InventorySummary` for every inventory the caller is in, and that list is what `Session` holds |
+
+Every other endpoint of the API design is reachable from a screen; the app has
+no operation it can only perform by talking to the API directly.
 
 ## 5. Scan state machine
 
@@ -775,7 +852,7 @@ cycle.
 | `Resolved(tag, resolution)` | `Resolved.Here`, `Resolved.TrashedHere`, `Resolved.Elsewhere`, `Resolved.Several`, `Resolved.Unknown` | Confirmed | sheet variant |
 | `Failed(tag, error, guess?)` | `Failed` | Lookup failed | sheet `Failed` |
 | `Stowing(box: BoxRef, session: SessionId, activeRow: RowId?)` | `Stowing` | Rapid add; every scan goes to `StowController`; ends when the Stow panel leaves the top (5.9) | Scan stow |
-| `Linking(itemId, activeRow: RowId?)` | `Linking` | `Item › Add tag by scan` armed; next scan goes to `LinkTagController` | Item with banner |
+| `Linking(itemId, activeRow: RowId?)` | `Linking` | `Item › Scan NFC tag` armed; next scan goes to `LinkTagController` | Item with banner |
 | `Queued(tag, resume: ScanState)` | `Queued` | A scan arrived while a text field was dirty; resolved when that field settles | chip "1 scan waiting" on the surface the scan interrupted, which stays up and is the only surface that draws the chip: the Stow panel when `resume` is `Stowing`, the sheet when `resume` is any `Resolved.*` — with its typed name on `Unknown` (5.9) |
 
 `seq` is a monotonically increasing scan generation assigned by the pipeline;
@@ -2003,7 +2080,7 @@ routing by `ScanContext` (section 4), not the hardware, that decides what a
 scan does. `ScanViewModel` collects `TagScanner.tags` once for the life of
 `AppGraph` and feeds `ScanPipeline.submit`. In `Stowing` on a gesture
 platform the pipeline calls `arm()` again after each finished row, and
-`Item › Add tag by scan` calls `arm()` on tap.
+`Item › Scan NFC tag` calls `arm()` on tap.
 
 Android: `NfcTagScanner(activityProvider: () -> ComponentActivity?)` in
 `androidMain` calls `NfcAdapter.enableReaderMode(activity, callback,
@@ -2111,7 +2188,7 @@ is therefore `RequiresGesture` while idle and `Reading` while a session is
 open; `arm()` starts a session and `disarm()` invalidates it; the app-scoped
 `ON_RESUME` arming of 7.1 is a no-op on this platform. `ScanScreen` renders a
 56 dp **Tap to scan** primary control whenever `state` is `RequiresGesture`,
-`Item › Add tag by scan` starts the session itself, and in `Stowing` the
+`Item › Scan NFC tag` starts the session itself, and in `Stowing` the
 pipeline calls `arm()` again after each finished row so rapid add becomes
 tap-scan-tap-scan. Every scan-reachable destination is also reachable through
 `Browse`, so nothing in the design depends on ambient scanning being
@@ -2353,11 +2430,15 @@ failure. The runner exports the variables in 9.5.
 | `11a-restore.yaml` | Scan → Browse trash → sheet | sign-in; `scan.browse`, `browse.tabTrash`, `browse.restore.${E2E_TRASHED_BROWSE_ID}`; back; then `openLink …tag=${E2E_TAG_TRASHED}`, `resolve.variant` = `TrashedHere`, `resolve.restore` | `browse.restore.${E2E_TRASHED_BROWSE_ID}` gone; `resolve.variant` = `Here`; needs Browse and the sheet only (task 10's gate) |
 | `11b-trash-item.yaml` | Scan → sheet → Item → Browse trash | sign-in; `openLink …tag=${E2E_TAG_ITEM_C}`; `resolve.open`; `item.trash`; `item.restore`; back; `scan.browse`, `browse.tabTrash` | `item.trashedBanner` visible after trash and gone after restore; no `browse.restore.${E2E_ITEM_C_ID}` in the trash tab (task 11's gate) |
 | `12-logout.yaml` | Scan → Settings → SignIn | sign-in; `scan.settings`, `settings.signOut` | `signin.root` |
+| `13-create-and-tag.yaml` | Scan → Browse → Item → sheet | sign-in; `scan.browse`; `browse.create`, `browse.createName` = `e2e untagged ${RUN_ID}`, `browse.createConfirm`; then on the pushed `Item`: `item.tagField` = `e2e-typed-${RUN_ID}`, `item.save`; back; `openLink taldro-debug://scan?tag=e2e-typed-${RUN_ID}` | `item.root` and `item.name` after the create (the app pushes it, so the flow never needs the server-assigned id); `item.tag.0` after the save; `resolve.variant` = `Here` and `resolve.name` for the typed tag (task 11's gate) |
 
 The delivery design's eleven flows are thirteen files: login / register and
 trash / restore are each split in two so that every file needs only the
 screens of the task that delivers it (section 13), and a task's gate never
-waits on a later task. Flows `07` and `08` run a second time with
+waits on a later task. A fourteenth, `13-create-and-tag.yaml`, corresponds to
+no delivery-design flow: it covers the two things a scan cannot start —
+creating an item with no tag (4.7) and giving one a tag by typing it (4.5) —
+in one file, because the create pushes straight onto `Item`. Flows `07` and `08` run a second time with
 `FORCE_NO_INDEX=true` against a freshly seeded inventory so the provisional
 path and the pure network path are both exercised on every run and neither
 pass depends on the other's leftovers. `09` is the only flow that touches the
@@ -2590,7 +2671,7 @@ wipe cannot re-enter `signOut`. `invalid_credentials` never signs out.
 |---|---|---|
 | no NFC hardware | `ScannerState.Unavailable` | status line "This phone has no NFC — use the camera"; Camera becomes the 56 dp primary; nothing else changes |
 | NFC off | `ScannerState.Disabled` | status line "NFC is off" with **Turn on** (`openNfcSystemSettings()`); re-checked on resume |
-| gesture platform | `ScannerState.RequiresGesture` | **Tap to scan** primary control; Stow re-arms after each row; `Add tag by scan` arms on tap |
+| gesture platform | `ScannerState.RequiresGesture` | **Tap to scan** primary control; Stow re-arms after each row; `Scan NFC tag` arms on tap |
 | camera permission not yet asked | `CodeScannerState.PermissionRequired` | rationale panel with **Allow camera** → `requestPermission()` |
 | camera permission denied permanently | `CodeScannerState.PermissionDenied` | panel with **Open settings** (`openAppSystemSettings()`); NFC keeps working |
 | no camera | `CodeScannerState.NoCamera` | Camera button hidden; Photo capture hidden, gallery pick remains |
@@ -2754,8 +2835,9 @@ Runs on the JVM with `kotlinx-coroutines-test` and Turbine; no emulator.
 
 ### 12.3 Maestro
 
-The thirteen flow files of 9.4 (the delivery design's eleven flows, with
-login / register and trash / restore each in two files) plus the
+The fourteen flow files of 9.4 (the delivery design's eleven flows, with
+login / register and trash / restore each in two files, plus
+`13-create-and-tag.yaml`) and the
 `force_no_index` pass, run by `run.sh`
 against staging on the developer machine before an app PR merges, with the
 screenshots attached to the PR. Not in CI (no KVM on the runners). Flows
@@ -3011,7 +3093,10 @@ that declares the destination wires it.
     (wired by task 11, which declares `ItemRoute`) and **Enter** → one level
     down, the crumb from the level box's `path` and crumb pop, both pick
     modes with row selection, **Top level**, the no-selection default and
-    scan-to-pick, restore, purge one, empty trash; `components/ItemRow.kt`
+    scan-to-pick, restore, purge one, empty trash; **New item** — a name field
+    in the `ThumbBar` posting `CreateItem(name, parent_id)` with no tags,
+    hidden for viewers and in a pick mode, pushing the created `Item` on
+    success; `components/ItemRow.kt`
     (two targets), `Breadcrumb.kt`; the sheet's **Put in box…** and **Attach
     to an existing item…** wired to the two pickers;
     `flows/11a-restore.yaml`, which needs only this screen and task 8's
@@ -3019,11 +3104,19 @@ that declares the destination wires it.
     to the server, levels and crumbs, open versus enter, trash refresh after
     restore and purge, descendant exclusion and selection in `MoveTarget`,
     `AttachTarget` performing with `Unknown(tag)`, `not_trashed` handling,
-    scan-to-pick in both modes), `run.sh --flows 11a`.
+    scan-to-pick in both modes, a tagless create into the open level and at
+    the top, a blank name, a failed create keeping the panel, a create while
+    searching resetting the search so the same term searches again),
+    `run.sh --flows 11a`. Its flow set does not grow: `ItemRoute` has no
+    destination until task 11, so the create's end-to-end proof is flow `13`
+    at task 11's gate.
 
 11. **Item.** `vm/ItemViewModel.kt`, `screens/ItemScreen.kt` with inline
     edits, properties through `setProperty` / `removeProperty`, tags with
-    remove and add-by-scan (`Linking` state with banner and cancel), the
+    remove, a **Tag** field typed or pasted through `TagHygiene` and
+    `ItemRepository.addTag`, and **Scan NFC tag** / **Scan QR code** beside it
+    (`Linking` state with banner and cancel; the QR button inert until task
+    12), **Browse & add inside** opening this item's own level, the
     refresh on every return to the top (4.5), the
     children page from `ItemRepository.children` with rows through
     `Navigator.pushItem`, crumbs through `Navigator.openAncestor`, the
@@ -3034,19 +3127,24 @@ that declares the destination wires it.
     rows' **Open** and Browse's row bodies wired to `Item` in the step that
     declares `ItemRoute`;
     `flows/04-create-item-properties.yaml`, `07-open-known-tag.yaml`,
-    `10-move-item.yaml`, `11b-trash-item.yaml`. Gated by: `ItemViewModelTest`
+    `10-move-item.yaml`, `11b-trash-item.yaml`,
+    `13-create-and-tag.yaml`. Gated by: `ItemViewModelTest`
     (one `PATCH` per save with only the changed field, the refresh on return
     re-fetching `path` after a move, tag remove through
     `removeTag`, property save through the read-modify-write functions with
     the GET asserted, `validation_failed` onto `item.fieldError.*`, 404 →
     gone, `Linking` outcome refresh, dirty-field `Queued`, `dirty` reported
     again on a return to the top and after a refused save (4.5), the children
-    page refetching after a move, trash → trashed variant), a `NavigatorTest`
+    page refetching after a move, trash → trashed variant, a typed tag through
+    the read-modify-write pair, a duplicate and a hygiene failure making no
+    call, a 409 `tag_taken` on `item.fieldError.tags`, the dirty edge on the
+    tag field, and **Scan NFC tag** settling a typed draft so the read is not
+    queued), a `NavigatorTest`
     over a `TestNavHostController` (crumb → child → crumb → child never
     grows the stack; a crumb not on the stack replaces the `Item` run; the
     `Item` entries are always a descending path), `ScanMachineTest` for
     `Linking`, the same-item flash and the silent provisional,
-    `run.sh --flows 04,07,10,11b` and pass 2 with `07`.
+    `run.sh --flows 04,07,10,11b,13` and pass 2 with `07`.
 
 12. **Camera and photo.** `androidMain/scan/MlKitCodeScanner.kt`,
     `CameraPreview.android.kt`, `screens/CameraPanel.kt` (permission states,
@@ -3056,7 +3154,9 @@ that declares the destination wires it.
     retry (one retry at 1536 px behind "Photo is too big — retrying smaller",
     and the terminal "That photo is too large, even shrunk" when that retry is
     refused too, 6.7), the camera's `BackHandler` (Camera → Idle, 4.3) over the artifact
-    task 8 added; `flows/05-photo.yaml`, `09-qr-virtual-scene.yaml` and the
+    task 8 added, and `item.tagCamera` wired — `CameraPanel` composed over
+    `ItemScreen` to fill the tag field from a QR payload;
+    `flows/05-photo.yaml`, `09-qr-virtual-scene.yaml` and the
     `qr/<RUN_ID>.png` rendering in `seed.sh`. Gated by: `ImageCompressTest`
     (Robolectric: 2048 px edge, orientation, size under 2 MB),
     `PhotoViewModelTest` (413 retried once, a second 413 terminal with the
@@ -3066,16 +3166,24 @@ that declares the destination wires it.
 13. **Settings and Members.** `vm/SettingsViewModel.kt`, `MembersViewModel.kt`,
     `screens/SettingsScreen.kt` (current-token revoke as sign-out, token
     list refetch after a password change), `MembersScreen.kt`,
-    `InventoryRepository` members and invites functions, `AccountRepository`
-    display name, password and tokens, leave with `last_owner` and the
-    inventory-gone rule; `platform/LastBaseUrl.kt` with both actuals, the
+    `InventoryRepository` members and invites functions plus `rename` and
+    `delete` (both owner-only), `AccountRepository`
+    display name, password, tokens and `deleteAccount`, leave with
+    `last_owner` and the
+    inventory-gone rule, which the inventory delete goes through too;
+    `platform/LastBaseUrl.kt` with both actuals, the
     `onSet` hook on `BaseUrl` that writes it and the `AppGraph.boot()` arm
     that reads it back — 4.1's last-used-origin prefill (7.4), which belongs
     here because this is where the server URL and sign-out meet. Gated by:
     `LastBaseUrlTest`, `SettingsViewModelTest` (password change
     field errors and list refetch, token revoke, current-token revoke signs
     out, leave refused by `last_owner` with the inventory ids, leave
-    succeeding into `onInventoryGone`, sign-out best effort),
+    succeeding into `onInventoryGone`, sign-out best effort, renaming the
+    inventory sending only `{"name"}` and refreshing the summary, deleting the
+    inventory going through `onInventoryGone`, deleting the account sending the
+    typed password, rendering a wrong one on the password field and a
+    `last_owner` as the inventories that would be orphaned, then wiping the
+    session; the two inventory writes refused outright for a non-owner),
     `MembersViewModelTest` (role change, remove, invite create with expiry
     and cap, revoke, editor sees no admin controls); this task delivers
     `flows/12-logout.yaml`, which needs `scan.settings` (task 7) and
@@ -3152,3 +3260,4 @@ that declares the destination wires it.
 | DI | hand-rolled `AppGraph` | Hilt, Koin |
 | Screens | nine plus the sheet | thirteen (browse-first); twelve (workflow-first) |
 | Task count | fourteen, with Browse before Item and camera split from Item | twelve with two overloaded tasks |
+| Creating and tagging without a scan | a tagless `POST` from Browse's **New item** (which pushes the created `Item`) and a **Tag** field on `Item` filled by typing, NFC or QR, all three composed as peers and mutually exclusive by composition; every one a direct `ItemRepository` call outside the pipeline, and the scan path keeps its one-tap create | a `Resolution` variant or a nullable `Resolution.tag` (ripples through the resolver, the machine, the Tape and `ControllerFactory` totality); `JobRef.Create(name, parent, tags)` performed with `Resolution.Unknown("")` (an empty string travelling the Tape and re-resolved by Retry); a create field on `Scan` (3.1 forbids a FAB there); a `CodeScanner` delegate inside `CompositeTagScanner` (`arm()` is app-scoped, so it would hold a CameraX session and a lit privacy indicator for the life of the app); an optional tag field on Browse's create panel (the create pushes `Item`, where the list, the hygiene check and the 409 handling already are) |

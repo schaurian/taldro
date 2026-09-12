@@ -3943,6 +3943,10 @@ fun ScanIdleContent(
                     },
                     modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SCAN_MANUAL_SUBMIT),
                 ) {
+                    // This field resolves a code and never creates: it submits a `ScannedTag` like any other,
+                    // so a create through it is still the `Unknown` sheet's, with the typed string bound as the
+                    // tag. Creating an item with no tag is `Browse`'s **New item** (task 10) and giving one a
+                    // tag by hand is the **Tag** field on `Item` (task 11).
                     Text("Look up")
                 }
             }
@@ -3992,11 +3996,13 @@ fun ScanIdleContent(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // 4.3: "& add" because Browse is also the only way to create an item with no tag
+                    // (task 10's **New item**). The constant `Tags.SCAN_BROWSE` is unchanged.
                     TextButton(
                         onClick = onBrowse,
                         modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SCAN_BROWSE),
                     ) {
-                        Text("Browse")
+                        Text("Browse & add")
                     }
                     TextButton(
                         onClick = onSettings,
