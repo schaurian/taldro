@@ -70,10 +70,30 @@ fn expect_unavailable(res: &Resp) {
 
 /// Fails the test, instead of hanging it, when a request waits on the database past any timeout
 /// that should have bounded it.
+///
+/// A tripwire for a wait that nothing ends, not a measurement of one that does: the request it
+/// wraps is meant to give up in a fraction of this, and what it is guarding against is a wait with
+/// no bound at all.
+///
+/// It used to allow five seconds, and five seconds is inside the noise of a single write on the CI
+/// host. Measured there against Postgres 18.6 with nothing contending and the box quiet: an
+/// uncontended PATCH returning 200 took 1.023 s and 1.423 s, against 0.637 ms for a GET on the same
+/// pool and token, with `pg_stat_activity` showing the backend in `wait_event=WalSync`. The cost is
+/// the write's WAL fsync, and a backend inside fsync cannot be preempted by `statement_timeout` --
+/// it is not executing a statement that can be cancelled. So a correctly bounded 1 s lock wait plus
+/// one commit already approaches five seconds, and CI duly tripped the old tripwire on a request
+/// that was being bounded exactly as designed.
+///
+/// The bound itself was never in doubt and was verified separately: `statement_timeout` arrives as a
+/// client-source startup parameter, survives a transaction, a rollback, an aborted transaction and a
+/// return to the pool, and does bound a row-lock wait -- a blocked `update inventories` aborts at
+/// 1.0011 s with SQLSTATE 57014, and at 10.011 s on the production 10 s setting.
 async fn bounded(what: &str, fut: impl std::future::Future<Output = Resp>) -> Resp {
-    tokio::time::timeout(Duration::from_secs(5), fut)
+    tokio::time::timeout(LOCK_WAIT, fut)
         .await
-        .unwrap_or_else(|_| panic!("still waiting on {what} after 5 s: nothing bounded the wait"))
+        .unwrap_or_else(|_| {
+            panic!("still waiting on {what} after {LOCK_WAIT:?}: nothing bounded the wait")
+        })
 }
 
 fn login_body(email: &str) -> Value {
@@ -312,27 +332,49 @@ async fn known_and_unknown_emails_take_the_same_permit(pool: PgPool) {
 
 /// No connection free within the acquire timeout is the server at capacity, not a bug: 503
 /// `unavailable` with `Retry-After`, on an authenticated route and on the anonymous login alike.
+///
+/// The production pool, with the one thing this test needs changed about it -- how many
+/// connections it may open -- and nothing else. The acquire timeout used to be 200 ms, and that is
+/// what made this test fail on loaded CI runners while the code it guards was working:
+/// `acquire_timeout` bounds *getting* a connection, which is opening the first one and sqlx's ping
+/// before it hands one out as much as it is waiting for a busy one, and the registration below ran
+/// through the same deadline. Caught in the act while fixing #62, on w0 at 32-way parallelism under
+/// coverage: `PoolTimedOut` out of the line that *builds* the pool, 200 ms not being enough to open
+/// one connection. The refusals now cost `db::ACQUIRE_TIMEOUT` instead, so they are fired together
+/// -- two clients meeting a server at capacity, which is the situation anyway -- and the test waits
+/// that out once rather than twice.
 #[sqlx::test]
 async fn an_exhausted_pool_answers_503_not_500(
-    pool_options: PgPoolOptions,
+    _pool_options: PgPoolOptions,
     connect_options: PgConnectOptions,
 ) {
-    let pool = pool_options
+    let config = Config::for_tests();
+    let pool = taldro::db::pool_options(&config)
         .max_connections(1)
-        .acquire_timeout(Duration::from_millis(200))
-        .connect_with(connect_options)
-        .await
-        .unwrap();
+        .connect_lazy_with(taldro::db::connect_options(&config, connect_options));
     let app = App::new(pool.clone());
+    // This pool's one connection, opened before anything below is under a deadline. Its own
+    // `acquire_timeout` -- the subject of this test -- would otherwise bound the open, and on w0
+    // under load an open has taken longer than the five seconds production allows for it.
+    wait_until_connected(&pool, LOCK_WAIT).await;
     let s = bootstrap(&app).await;
 
+    // Held for longer than either acquire below can wait, so both of them can only time out. The
+    // connection is idle first, so taking it is a pop off the pool rather than another open.
+    wait_until_idle(&pool, 1, LOCK_WAIT).await;
     let held = pool.acquire().await.unwrap();
-    expect_unavailable(&app.get("/me", &s.token).await);
-    expect_unavailable(
-        &app.post_anon("/auth/login", login_body("owner@example.com"))
-            .await,
+    let (authenticated, anonymous) = tokio::join!(
+        app.get("/me", &s.token),
+        app.post_anon("/auth/login", login_body("owner@example.com")),
     );
+    expect_unavailable(&authenticated);
+    expect_unavailable(&anonymous);
     drop(held);
+
+    // The refusal is not sticky: the connection goes back to the pool, and the same pool serves the
+    // same request again. Waiting for it to be idle first leaves the acquire below nothing to wait
+    // on, rather than racing the task that returns it.
+    wait_until_idle(&pool, 1, LOCK_WAIT).await;
     app.get("/me", &s.token).await.expect(StatusCode::OK);
 }
 
@@ -393,32 +435,73 @@ async fn a_writer_waiting_past_the_lock_timeout_answers_503(pool: PgPool) {
     .expect(StatusCode::CREATED);
 }
 
+/// The statement timeout the test below watches fire, on a pool of its own.
+///
+/// It has to be short, because the test waits it out; there is no value it could be too *short*
+/// for, because the statement it fires on queues on a row lock held until afterwards. A second
+/// rather than the 300 ms this used to be: it costs the test nothing, it stays well under
+/// `LOCK_TIMEOUT` so a cancellation here can only be the statement timeout and never a lock one,
+/// and it leaves three orders of magnitude between the deadline and the housekeeping statements
+/// sqlx runs on that pool on the side.
+const STRICT_STATEMENT_TIMEOUT: Duration = Duration::from_secs(1);
+
 /// Every connection the production pool opens carries `statement_timeout`, and a statement that
 /// runs into it -- here an inventory rename waiting on a row lock, which no `lock_timeout`
 /// covers -- answers 503, not 500. Migrations run without it and do not leave it lifted.
+///
+/// Two pools, because a statement timeout is a deadline on *every* statement its connection runs,
+/// and this test needs one statement cancelled and a dozen others left alone. It used to put
+/// 300 ms on the single pool it had, which is a 300 ms server-side deadline on the registration
+/// that sets the test up, on the rename that must succeed at the end, and on every statement
+/// inside them. On a CI runner sharing a node with two other jobs an ordinary insert takes longer
+/// than that, and the test went red with nothing wrong: the failure in issue #62 is this test's
+/// own last assertion reading back a 503 its own timeout had produced. So the short timeout now
+/// lives on a pool that runs exactly one request, the one that has to be cancelled -- and if that
+/// request's earlier statements are cancelled too, on a machine slow enough for it, the answer is
+/// still the same 503 this asserts. Everything that must succeed runs on a pool carrying the
+/// production timeout, the one every other test in this suite already runs under.
 #[sqlx::test]
 async fn pooled_connections_carry_the_statement_timeout(
     _pool_options: PgPoolOptions,
     connect_options: PgConnectOptions,
 ) {
-    let config = Config {
-        statement_timeout: Duration::from_millis(300),
-        ..Config::for_tests()
-    };
-    let pool = taldro::db::pool_options(&config)
-        .connect_with(taldro::db::connect_options(&config, connect_options))
-        .await
-        .unwrap();
+    let config = Config::for_tests();
+    let pool = taldro::db::pool_options(&config).connect_lazy_with(taldro::db::connect_options(
+        &config,
+        connect_options.clone(),
+    ));
+    wait_until_connected(&pool, LOCK_WAIT).await;
     taldro::db::migrate(&pool).await.unwrap();
-    let setting: String = sqlx::query_scalar("show statement_timeout")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(setting, "300ms", "and still set after migrating");
+    // `pg_settings` reports the value in milliseconds; `show` picks a unit and would tie this
+    // assertion to which one Postgres thinks is nicest for the number configured.
+    let setting: String =
+        sqlx::query_scalar("select setting from pg_settings where name = 'statement_timeout'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        setting,
+        config.statement_timeout.as_millis().to_string(),
+        "a pooled connection carries the timeout, and still carries it after migrating"
+    );
 
-    let app = App::with_config(pool.clone(), config);
+    let app = App::with_config(pool.clone(), config.clone());
     let s = bootstrap(&app).await;
     let inv = s.inventory_id;
+
+    // The same pool the production code builds, with the one value under test made short, and its
+    // connection opened here rather than inside the request below: opening one is a fork on the
+    // server, and on a loaded runner that is seconds the cancellation under test would otherwise
+    // be blamed for.
+    let strict = Config {
+        statement_timeout: STRICT_STATEMENT_TIMEOUT,
+        ..config.clone()
+    };
+    let strict_pool = taldro::db::pool_options(&strict)
+        .connect_lazy_with(taldro::db::connect_options(&strict, connect_options));
+    wait_until_connected(&strict_pool, LOCK_WAIT).await;
+    let strict_app = App::with_config(strict_pool, strict);
+
     let mut holder = pool.begin().await.unwrap();
     sqlx::query("select 1 from inventories where id = $1 for update")
         .bind(inv)
@@ -427,7 +510,7 @@ async fn pooled_connections_carry_the_statement_timeout(
         .unwrap();
     let res = bounded(
         "the inventory row lock",
-        app.patch(
+        strict_app.patch(
             &format!("/inventories/{inv}"),
             &s.token,
             json!({ "name": "Loft" }),
@@ -436,6 +519,12 @@ async fn pooled_connections_carry_the_statement_timeout(
     .await;
     expect_unavailable(&res);
     holder.rollback().await.unwrap();
+
+    // Nothing was wrong but the lock: with it gone the same rename goes through. On the production
+    // pool, not the strict one -- a request that has to succeed has no business running under a
+    // deadline this test invented, and that a pool goes on serving after answering a 503 is what
+    // `a_writer_waiting_past_the_lock_timeout_answers_503` above proves, on one pool, with no
+    // deadline on the request that must succeed at all.
     app.patch(
         &format!("/inventories/{inv}"),
         &s.token,

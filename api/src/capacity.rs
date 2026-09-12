@@ -185,17 +185,40 @@ mod tests {
 
     /// What `return_large_frees_to_the_os` is for, on the allocator it is for: an argon2-sized
     /// block allocated and freed on one thread and then on another -- the second is where glibc's
-    /// own threshold would have kept it -- leaves nothing resident behind.
+    /// own threshold would have kept it -- is handed back rather than retained.
+    ///
+    /// Measured through glibc's own books, not through `/proc/self/statm`. Resident size is the
+    /// consequence this cares about, but it is also every other page the process happens to hold
+    /// at that instant: under memory pressure the kernel reclaims file pages of a test binary
+    /// between two reads of it and faults them straight back in, and that arrives as megabytes
+    /// "retained" that no allocator ever held -- a red test on a busy machine and a green one on
+    /// an idle machine, for code that did not change. `mallinfo2` answers the question directly:
+    /// after the frees, how much is glibc still sitting on, as free space in its arenas
+    /// (`fordblks`) or as mappings it has not given back (`hblkhd`)? Measured on w0 at 24-way CPU
+    /// load, 26 runs, plain and under `cargo llvm-cov`: 129.3 KiB on every single one of them,
+    /// against 19.0 MiB on every run with the `mallopt` call removed. Resident size is still
+    /// reported in the failure message, where a number that moves is worth having and cannot fail
+    /// the test.
     #[test]
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     fn a_freed_hash_array_does_not_stay_resident() {
+        /// What glibc holds that no live allocation is using: free arena space plus anything it
+        /// has mapped and not unmapped.
+        fn held_by_the_allocator() -> usize {
+            // SAFETY: `mallinfo2` reads the allocator's own counters and has no preconditions.
+            let info = unsafe { libc::mallinfo2() };
+            info.fordblks as usize + info.hblkhd as usize
+        }
         fn resident_bytes() -> usize {
             let statm = std::fs::read_to_string("/proc/self/statm").unwrap();
             let pages: usize = statm.split_whitespace().nth(1).unwrap().parse().unwrap();
             pages * 4096
         }
+        let mib = |bytes: usize| bytes as f64 / (1024.0 * 1024.0);
+
         return_large_frees_to_the_os();
-        let before = resident_bytes();
+        let before = held_by_the_allocator();
+        let resident_before = resident_bytes();
         for _ in 0..2 {
             std::thread::spawn(|| {
                 let block = vec![1u8; 19 * 1024 * 1024];
@@ -204,11 +227,14 @@ mod tests {
             .join()
             .unwrap();
         }
-        let retained = resident_bytes().saturating_sub(before);
+        let retained = held_by_the_allocator().saturating_sub(before);
         assert!(
             retained < 8 * 1024 * 1024,
-            "{} MiB of two freed 19 MiB blocks is still resident",
-            retained / (1024 * 1024)
+            "{:.1} MiB of two freed 19 MiB blocks is still held by the allocator \
+             (resident {:.1} MiB before, {:.1} MiB after)",
+            mib(retained),
+            mib(resident_before),
+            mib(resident_bytes()),
         );
     }
 

@@ -370,6 +370,55 @@ pub fn jpeg_orientation6_base64() -> String {
 /// [`wait_until_lock_blocked`] returns as soon as the wait appears in `pg_stat_activity`.
 pub const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 
+/// Opens the pool's first connection and hands it straight back, retrying until `timeout` rather
+/// than giving up at the pool's own `acquire_timeout`.
+///
+/// `acquire_timeout` bounds *opening* a connection as much as it bounds waiting for a busy one, and
+/// opening one is a fork on the server: on a loaded machine it can take seconds. For the tests that
+/// are about that timeout, that would be the test's own setup failing on the deadline it means to
+/// measure -- so they open the connection here first, where the only limit is a generous one.
+/// `#[sqlx::test]` allows thirty seconds for the same thing.
+pub async fn wait_until_connected(pool: &PgPool, timeout: std::time::Duration) {
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        match pool.acquire().await {
+            Ok(conn) => {
+                drop(conn);
+                return;
+            }
+            Err(e) => {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "no connection to the test database within {timeout:?}: {e}"
+                );
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+        }
+    }
+}
+
+/// Blocks until `pool` holds at least `n` idle connections, and panics if it does not within
+/// `timeout`.
+///
+/// "The request is finished" and "its connection is back in the pool" are not the same instant:
+/// sqlx returns a connection from the task that drops it, after rolling back whatever the request
+/// left open. A test that wants to prove a connection survived something waits for it here, which
+/// is also what keeps that wait out of whatever deadline the pool itself is configured with.
+pub async fn wait_until_idle(pool: &PgPool, n: usize, timeout: std::time::Duration) {
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        if pool.num_idle() >= n {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the pool had {} idle connections, not {n}, within {timeout:?}",
+            pool.num_idle()
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
 /// Blocks until some backend in this test's database is waiting on a lock, and panics if none is
 /// within `timeout`.
 ///
