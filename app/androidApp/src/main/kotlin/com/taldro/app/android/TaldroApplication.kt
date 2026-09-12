@@ -1,11 +1,15 @@
 package com.taldro.app.android
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
+import androidx.activity.ComponentActivity
 import com.taldro.app.auth.tokenStore
 import com.taldro.app.di.AppGraph
 import com.taldro.app.platform.PlatformContext
 import com.taldro.app.platform.SystemClock
-import com.taldro.app.platform.httpEngine
+import com.taldro.app.platform.haptics
+import com.taldro.app.scan.NfcTagScanner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,9 +20,44 @@ class TaldroApplication : Application() {
     private val lock = Any()
     private var built: AppGraph? = null
 
+    /** The Activity reader mode and, later, CameraX bind to. Written on the main thread, read from arm()/disarm(). */
+    @Volatile
+    var foregroundActivity: ComponentActivity? = null
+        private set
+
+    val nfc: NfcTagScanner by lazy { NfcTagScanner(activityProvider = { foregroundActivity }) }
+
     override fun onCreate() {
         super.onCreate()
         PlatformContext.init(this)
+        registerActivityLifecycleCallbacks(
+            object : Application.ActivityLifecycleCallbacks {
+                override fun onActivityResumed(activity: Activity) {
+                    foregroundActivity = activity as? ComponentActivity
+                    nfc.onAdapterStateChanged()
+                }
+
+                override fun onActivityPaused(activity: Activity) {
+                    if (foregroundActivity === activity) foregroundActivity = null
+                }
+
+                override fun onActivityCreated(
+                    activity: Activity,
+                    state: Bundle?,
+                ) = Unit
+
+                override fun onActivityStarted(activity: Activity) = Unit
+
+                override fun onActivityStopped(activity: Activity) = Unit
+
+                override fun onActivitySaveInstanceState(
+                    activity: Activity,
+                    out: Bundle,
+                ) = Unit
+
+                override fun onActivityDestroyed(activity: Activity) = Unit
+            },
+        )
     }
 
     /**
@@ -33,8 +72,11 @@ class TaldroApplication : Application() {
     fun graph(extras: Extras): AppGraph =
         synchronized(lock) {
             built ?: AppGraph(
-                engine = httpEngine(),
+                engine = BuildHooks.httpEngine(),
                 tokenStore = tokenStore(),
+                scanner = BuildHooks.tagScanner(nfc),
+                codeScanner = null,
+                haptics = haptics(),
                 clock = SystemClock,
                 scope = scope,
                 debug = BuildConfig.DEBUG,

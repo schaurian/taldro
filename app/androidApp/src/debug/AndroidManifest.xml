@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+
+        <receiver
+            android:name=".debug.DebugScanReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.taldro.app.debug.SCAN" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name=".debug.DebugScanLinkActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="scan"
+                    android:scheme="taldro-debug" />
+            </intent-filter>
+        </activity>
+
+    </application>
+
+</manifest>

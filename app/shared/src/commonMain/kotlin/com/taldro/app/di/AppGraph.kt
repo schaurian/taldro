@@ -11,8 +11,11 @@ import com.taldro.app.auth.TokenStore
 import com.taldro.app.net.BaseUrl
 import com.taldro.app.net.TaldroClient
 import com.taldro.app.platform.AppClock
+import com.taldro.app.platform.Haptics
 import com.taldro.app.platform.deviceModel
 import com.taldro.app.repo.AccountRepository
+import com.taldro.app.scan.CodeScanner
+import com.taldro.app.scan.TagScanner
 import com.taldro.app.ui.nav.Navigator
 import com.taldro.app.vm.SignInViewModel
 import io.ktor.client.engine.HttpClientEngine
@@ -31,6 +34,9 @@ import kotlinx.coroutines.sync.withLock
 class AppGraph(
     engine: HttpClientEngine,
     private val tokenStore: TokenStore,
+    val scanner: TagScanner,
+    val codeScanner: CodeScanner?,
+    val haptics: Haptics,
     val clock: AppClock,
     val scope: CoroutineScope,
     val debug: Boolean,
@@ -60,7 +66,10 @@ class AppGraph(
             store = tokenStore,
             client = client,
             activeInventory = activeInventory,
-            parts = SessionParts(),
+            parts =
+                SessionParts(
+                    scanner = scanner,
+                ),
             commands = sessionCommands,
             scope = scope,
         )

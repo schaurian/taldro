@@ -17,9 +17,12 @@ import kotlinx.coroutines.test.TestDispatcher
  * test that is about sessions or inventories. The tests about the index opt in with `forceNoIndex = false`. The
  * graph has no index before task 6, so until then the flag changes nothing.
  */
+@Suppress("LongParameterList") // The harness mirrors AppGraph's constructor; every call site names its arguments.
 class TestGraph(
     val server: FakeTaldroServer = FakeTaldroServer(),
     val clock: FakeClock = server.clock,
+    val scanner: FakeTagScanner = FakeTagScanner(clock),
+    val haptics: FakeHaptics = FakeHaptics(),
     val tokenStore: FakeTokenStore = FakeTokenStore(),
     val scheduler: TestCoroutineScheduler,
     val forceNoIndex: Boolean = true,
@@ -31,6 +34,9 @@ class TestGraph(
         AppGraph(
             engine = server.engine,
             tokenStore = tokenStore,
+            scanner = scanner,
+            codeScanner = null,
+            haptics = haptics,
             clock = clock,
             scope = scope,
             debug = true,

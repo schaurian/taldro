@@ -102,6 +102,7 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.core.ktx)
     // GraphScopeTest composes NavHosts whose destinations hold view models, the way TaldroApp's graph hosts do.
     androidTestImplementation(libs.navigation.compose)
     androidTestImplementation(libs.lifecycle.viewmodel.compose)

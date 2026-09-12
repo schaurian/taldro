@@ -46,6 +46,11 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)
             implementation(libs.datastore.preferences)
+            // ComponentActivity for NfcTagScanner's activity provider (spec 7.1);
+            // task 12 reuses it for the camera launchers.
+            implementation(libs.androidx.activity.compose)
+            // Dispatchers.Main: NfcTagScanner touches the NfcAdapter on the main thread.
+            implementation(libs.kotlinx.coroutines.android)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

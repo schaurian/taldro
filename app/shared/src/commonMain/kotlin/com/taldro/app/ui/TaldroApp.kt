@@ -31,7 +31,11 @@ fun TaldroApp(graph: AppGraph) {
         when {
             !booted -> Box(Modifier.fillMaxSize())
             session == null -> GraphScope(GraphKey.SignIn) { SignInNavHost(graph) }
-            else -> GraphScope(GraphKey.Main) { MainNavHost(graph) }
+            else ->
+                GraphScope(GraphKey.Main) {
+                    ArmScannerWhileResumed(graph.scanner)
+                    MainNavHost(graph)
+                }
         }
     }
 }
