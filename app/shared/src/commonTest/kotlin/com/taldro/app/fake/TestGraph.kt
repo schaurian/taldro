@@ -50,6 +50,27 @@ class TestGraph(
     val account get() = graph.account
     val lists get() = graph.listCache
     val inventories get() = graph.inventories
+    val cache get() = graph.itemCache
+    val index get() = graph.index
+    val items get() = graph.items
+    val lookup get() = graph.lookup
+    val trash get() = graph.trash
+    val resolver get() = graph.resolver
+    val images get() = graph.images
+
+    /**
+     * Sign in as [user], select [inventoryId] and wait for the index rebuild that selection launched: a full
+     * listing on a graph built with `forceNoIndex = false`, and nothing at all under the default.
+     */
+    suspend fun signedIn(
+        user: FakeTaldroServer.FakeUser,
+        inventoryId: String,
+    ): TestGraph {
+        session.signIn(graph.baseUrl.value.value, user.token, server.userDto(user))
+        session.selectInventory(inventoryId)
+        session.indexRebuild?.join()
+        return this
+    }
 
     fun close() = scope.cancel()
 }

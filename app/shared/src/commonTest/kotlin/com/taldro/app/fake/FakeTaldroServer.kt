@@ -1,37 +1,63 @@
 package com.taldro.app.fake
 
+import com.taldro.app.api.generated.models.InventorySummary
+import com.taldro.app.api.generated.models.ItemDto
+import com.taldro.app.api.generated.models.UserDto
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
-import io.ktor.http.ContentType
+import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
-import io.ktor.http.headersOf
+import io.ktor.http.decodeURLPart
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Instant
 
 /**
- * The fake API: a Ktor MockEngine handler the generated client and `TaldroClient` run over unchanged (spec 12.1).
- * Task 2 answers from canned bodies registered per route; task 6 replaces that with the in-memory model.
+ * The fake API (spec 12.1): a Ktor [MockEngine] over an in-memory model of users, inventories,
+ * members, invites, items, tags and trash. The generated client runs unchanged over [engine], so
+ * these tests also exercise the generated (de)serialisation. Every request is recorded, in order.
  *
  * Paths drop the `/api/v1` prefix and keep their leading slash — `/me`, `/auth/login`,
  * `/inventories/{id}/items` — both in [Recorded.path] and in what the registrations below match on, so that
  * `path.substringAfter("/inventories/$id")` is a suffix rather than the whole string. Registrations are
  * normalised to that form, so `respond("GET", "me", …)` and `respond("GET", "/me", …)` are the same route:
- * a spelling that could never match would be a fault that silently never fires.
+ * a spelling that could never match would be a fault that silently never fires. A canned answer replaces
+ * the model for its route; every other route is answered by the model, which is as strict as the API: a
+ * bearer none of its users holds is a 401 `unauthorized`, so a test that signs in with a token the model
+ * never issued cans every authenticated route it reaches. A double kinder than the API would pass code
+ * that fails in production.
+ *
+ * Timestamps come from [clock]; every successful write stamps `updated_at` and then advances the
+ * clock by one millisecond, so two writes never share a timestamp and the `updated_at` rule of
+ * spec 5.5 is exercised by ordinary test flows.
  */
+@Suppress("LargeClass")
 class FakeTaldroServer(
     val clock: FakeClock = FakeClock(),
 ) {
@@ -48,6 +74,34 @@ class FakeTaldroServer(
     class FakeNetworkFailure(
         message: String,
     ) : Exception(message)
+
+    data class FakeUser(
+        val id: String,
+        val email: String,
+        val password: String,
+        val displayName: String,
+        val token: String,
+    )
+
+    /**
+     * A gate held by the handler: [arrived] completes when the matching request reaches it, [release] lets it
+     * go. Waiting for [arrived] before completing [release] is what makes a gate usable in a concurrency test.
+     * [exact] matches that one path and nothing below it, so a gate on the listing `/inventories/{id}/items`
+     * does not also catch the read-modify-write `GET …/items/{id}` and hold a request nothing will release.
+     */
+    class Gate(
+        val method: String,
+        val prefix: String,
+        val exact: Boolean = false,
+    ) {
+        val arrived: CompletableDeferred<Unit> = CompletableDeferred()
+        val release: CompletableDeferred<Unit> = CompletableDeferred()
+
+        internal fun matches(
+            method: String,
+            path: String,
+        ): Boolean = method == this.method && if (exact) path == prefix else path.startsWith(prefix)
+    }
 
     private class Envelope(
         val status: Int,
@@ -83,51 +137,217 @@ class FakeTaldroServer(
         ): Boolean = method == this.method && path.startsWith(prefix)
     }
 
-    /**
-     * A gate held by the handler: [arrived] completes when the matching request reaches it, [release] lets it
-     * go. Waiting for [arrived] before completing [release] is what makes a gate usable in a concurrency test.
-     * [exact] matches that one path and nothing below it, so a gate on the listing `/inventories/{id}/items`
-     * does not also catch the read-modify-write `GET …/items/{id}` and hold a request nothing will release.
-     */
-    class Gate(
-        val method: String,
-        val prefix: String,
-        val exact: Boolean = false,
-    ) {
-        val arrived: CompletableDeferred<Unit> = CompletableDeferred()
-        val release: CompletableDeferred<Unit> = CompletableDeferred()
+    @Suppress("LongParameterList")
+    private class Row(
+        val id: String,
+        val inventoryId: String,
+        var parentId: String?,
+        var name: String,
+        var description: String,
+        var quantity: Int,
+        var tags: MutableList<String>,
+        var properties: MutableMap<String, String>,
+        var image: Boolean,
+        var deletedAt: Instant?,
+        var deletionId: String?,
+        val createdAt: Instant,
+        var updatedAt: Instant,
+    )
 
-        internal fun matches(
-            method: String,
-            path: String,
-        ): Boolean = method == this.method && if (exact) path == prefix else path.startsWith(prefix)
-    }
+    private class Inv(
+        val id: String,
+        var name: String,
+        val createdAt: Instant,
+        var updatedAt: Instant,
+    )
 
+    private class Membership(
+        val inventoryId: String,
+        val userId: String,
+        var role: String,
+    )
+
+    @Suppress("LongParameterList")
+    private class InviteRow(
+        val id: String,
+        val inventoryId: String,
+        val code: String,
+        val role: String,
+        val expiresAt: Instant?,
+        val maxUses: Int?,
+        var uses: Int,
+        val createdAt: Instant,
+    )
+
+    private val usersModel = mutableListOf<FakeUser>()
+    private val inventoriesModel = mutableListOf<Inv>()
+    private val membershipsModel = mutableListOf<Membership>()
+    private val invitesModel = mutableListOf<InviteRow>()
+    private val itemsModel = mutableListOf<Row>()
+    private val revokedTokens = mutableSetOf<String>()
     private val canned = mutableMapOf<String, Pair<Int, JsonElement?>>()
     private val faults = mutableListOf<Fault>()
     private val delays = mutableListOf<Delayed>()
     private val gates = mutableListOf<Gate>()
-    private val revoked = mutableSetOf<String>()
     private val recorded = mutableListOf<Recorded>()
+
+    /** Counts requests and nothing else: the ids are `fake-req-1`, `fake-req-2`, … whatever a test seeded. */
     private var sequence = 0
 
-    /** Every request in order, for call-order assertions. */
+    /** Counts model entities, apart from [sequence], so seeding never shifts a request id. */
+    private var ids = 0
+
+    /**
+     * The model's own reader and writer: every `decode` below and every recorded request body goes through it.
+     * It is deliberately not `TaldroClient.json` — the fake must stay usable without a client — and it is
+     * lenient in the same two ways, so a generated model with a field the fake does not emit still decodes.
+     */
+    private val modelJson =
+        Json {
+            ignoreUnknownKeys = true
+            explicitNulls = false
+        }
+
     val requests: List<Recorded> get() = recorded.toList()
 
     /**
-     * The handler runs on `Dispatchers.Unconfined` (ruling S2), inside whatever the test scheduler is running, so
-     * `advanceUntilIdle()` returns only once every answer is in; Ktor's default IO dispatcher lets the scheduler go
-     * idle while a request is still in flight. A [gate] still suspends the handler until the test releases it.
+     * The handler runs on [Dispatchers.Unconfined], in the coroutine that sent the request, and the answer
+     * resumes the caller on the caller's own dispatcher: in a test, once `advanceUntilIdle()` returns, every
+     * request the scheduler's work sent has been answered. A [gate] still holds its request until the test
+     * completes [Gate.release].
      */
     val engine: HttpClientEngine =
-        MockEngine.create {
-            dispatcher = Dispatchers.Unconfined
-            addHandler { request -> reply(this, request) }
-        }
+        MockEngine(
+            MockEngineConfig().apply {
+                dispatcher = Dispatchers.Unconfined
+                addHandler { request -> handle(request) }
+            },
+        )
 
     fun clearRequests() {
         recorded.clear()
     }
+
+    /** Recorded requests as `"GET /me"`, in order. */
+    fun calls(): List<String> = recorded.map { "${it.method} ${it.path}" }
+
+    // ---------------------------------------------------------------- model
+
+    fun addUser(
+        email: String,
+        password: String = "correct horse",
+        displayName: String = email.substringBefore('@'),
+    ): FakeUser {
+        val user = FakeUser(nextId("usr"), email.trim().lowercase(), password, displayName, "tal_${nextId("tok")}")
+        usersModel += user
+        return user
+    }
+
+    fun addInventory(
+        name: String,
+        owner: FakeUser,
+    ): InventorySummary {
+        val inv = Inv(nextId("inv"), name, clock.now(), clock.now())
+        inventoriesModel += inv
+        membershipsModel += Membership(inv.id, owner.id, "owner")
+        return decode(InventorySummary.serializer(), inventoryJson(inv, owner.id))
+    }
+
+    fun addMember(
+        inventoryId: String,
+        user: FakeUser,
+        role: String,
+    ) {
+        val existing = membershipsModel.firstOrNull { it.inventoryId == inventoryId && it.userId == user.id }
+        if (existing != null) existing.role = role else membershipsModel += Membership(inventoryId, user.id, role)
+    }
+
+    fun addInvite(
+        inventoryId: String,
+        role: String = "editor",
+        expiresAt: Instant? = null,
+        maxUses: Int? = null,
+    ): JsonObject {
+        val invite =
+            InviteRow(
+                id = nextId("inv8"),
+                inventoryId = inventoryId,
+                code = nextId("CODE").uppercase(),
+                role = role,
+                expiresAt = expiresAt,
+                maxUses = maxUses,
+                uses = 0,
+                createdAt = clock.now(),
+            )
+        invitesModel += invite
+        return inviteJson(invite)
+    }
+
+    @Suppress("LongParameterList")
+    fun addItem(
+        inventoryId: String,
+        name: String,
+        parentId: String? = null,
+        tags: List<String> = emptyList(),
+        quantity: Int = 1,
+        properties: Map<String, String> = emptyMap(),
+        withImage: Boolean = false,
+    ): ItemDto {
+        val row =
+            Row(
+                id = nextId("itm"),
+                inventoryId = inventoryId,
+                parentId = parentId,
+                name = name,
+                description = "",
+                quantity = quantity,
+                tags = tags.toMutableList(),
+                properties = properties.toMutableMap(),
+                image = withImage,
+                deletedAt = null,
+                deletionId = null,
+                createdAt = clock.now(),
+                updatedAt = clock.now(),
+            )
+        itemsModel += row
+        clock.advance(1.milliseconds)
+        return decode(ItemDto.serializer(), itemJson(row))
+    }
+
+    /** Stamps `deleted_at` and one fresh `deletion_id` on the item and every live descendant. */
+    fun trashItem(
+        inventoryId: String,
+        itemId: String,
+    ) {
+        val deletionId = nextId("del")
+        val now = clock.now()
+        subtree(inventoryId, itemId).filter { it.deletedAt == null }.forEach { row ->
+            row.deletedAt = now
+            row.deletionId = deletionId
+            row.updatedAt = now
+        }
+        clock.advance(1.milliseconds)
+    }
+
+    /** Current state of one item, trashed included; null when it was purged or never existed. */
+    fun item(
+        inventoryId: String,
+        itemId: String,
+    ): ItemDto? = row(inventoryId, itemId)?.let { decode(ItemDto.serializer(), itemJson(it)) }
+
+    fun items(inventoryId: String): List<ItemDto> =
+        itemsModel
+            .filter { it.inventoryId == inventoryId }
+            .sortedBy { it.id }
+            .map { decode(ItemDto.serializer(), itemJson(it)) }
+
+    fun userDto(user: FakeUser): UserDto = decode(UserDto.serializer(), userJson(user))
+
+    fun revokeToken(token: String) {
+        revokedTokens += token
+    }
+
+    // ------------------------------------------------------- canned answers
 
     /** Canned answer for one exact route (no query), replacing the model for it. */
     fun respond(
@@ -171,7 +391,12 @@ class FakeTaldroServer(
         faults += Fault(method.uppercase(), canon(pathPrefix), Kind.TIMEOUT, null).also { it.remaining = times }
     }
 
-    /** Suspends the handler; used with the test scheduler for ordering tests. */
+    /**
+     * Suspends the handler by [by] before it answers, for ordering tests. The engine runs on
+     * [Dispatchers.Unconfined], which is not a `Delay`, so this waits in real time and not on the test
+     * scheduler: keep it to a few milliseconds, and reach for [gate] when a test wants to hold a request
+     * open until it says so.
+     */
     fun delay(
         method: String,
         pathPrefix: String,
@@ -182,8 +407,8 @@ class FakeTaldroServer(
 
     /**
      * The next matching request completes [Gate.arrived] and suspends until [Gate.release] completes; the gate
-     * is consumed by that one request. Pass `exact = true` when the prefix would also catch a longer path the
-     * same call makes — the listing versus `…/items/{id}` is the case task 6's `ItemRepositoryTest` hits.
+     * is consumed by that one request. Pass `exact = true` when a prefix would also catch a longer path the
+     * same call makes — the listing versus `…/items/{id}` is the case `ItemRepositoryTest` hits.
      */
     fun gate(
         method: String,
@@ -195,10 +420,7 @@ class FakeTaldroServer(
         return gate
     }
 
-    /** Subsequent calls carrying this token answer 401 `unauthorized`. */
-    fun revokeToken(token: String) {
-        revoked += token
-    }
+    // ------------------------------------------------------------ plumbing
 
     private fun key(
         method: String,
@@ -210,23 +432,174 @@ class FakeTaldroServer(
 
     private fun bodyOf(request: HttpRequestData): JsonElement? {
         val text = (request.body as? TextContent)?.text ?: return null
-        return runCatching { Json.parseToJsonElement(text) }.getOrNull()
+        return runCatching { modelJson.parseToJsonElement(text) }.getOrNull()
     }
 
-    private suspend fun reply(
-        scope: MockRequestHandleScope,
-        request: HttpRequestData,
-    ): HttpResponseData {
+    private fun nextId(prefix: String): String {
+        ids += 1
+        return "$prefix-" + ids.toString().padStart(6, '0')
+    }
+
+    private fun <T> decode(
+        serializer: kotlinx.serialization.KSerializer<T>,
+        element: JsonElement,
+    ): T = modelJson.decodeFromString(serializer, element.toString())
+
+    private fun row(
+        inventoryId: String,
+        itemId: String,
+    ): Row? = itemsModel.firstOrNull { it.inventoryId == inventoryId && it.id == itemId }
+
+    /**
+     * What the API's `GET`, `PATCH` and `DELETE …/items/{id}` see: live items only, so a trashed one is a 404
+     * naming the item. Restore, purge, the image route and both lookups read [row] and see trashed items too.
+     */
+    private fun liveRow(
+        inventoryId: String,
+        itemId: String,
+    ): Row? = row(inventoryId, itemId)?.takeIf { it.deletedAt == null }
+
+    /** The API's image version: nanoseconds, so two writes inside one second never share a `?v=` or an ETag. */
+    private fun version(row: Row): Long =
+        row.updatedAt.epochSeconds * NANOS_PER_SECOND + row.updatedAt.nanosecondsOfSecond
+
+    private fun subtree(
+        inventoryId: String,
+        itemId: String,
+    ): List<Row> {
+        val out = mutableListOf<Row>()
+        val start = row(inventoryId, itemId) ?: return out
+        val queue = ArrayDeque(listOf(start))
+        while (queue.isNotEmpty()) {
+            val next = queue.removeFirst()
+            out += next
+            queue += itemsModel.filter { it.inventoryId == inventoryId && it.parentId == next.id }
+        }
+        return out
+    }
+
+    private fun childCount(row: Row): Int =
+        itemsModel.count { it.inventoryId == row.inventoryId && it.parentId == row.id && it.deletedAt == null }
+
+    private fun roleOf(
+        inventoryId: String,
+        userId: String,
+    ): String? = membershipsModel.firstOrNull { it.inventoryId == inventoryId && it.userId == userId }?.role
+
+    private fun inventoryJson(
+        inv: Inv,
+        userId: String,
+    ): JsonObject =
+        buildJsonObject {
+            put("id", inv.id)
+            put("name", inv.name)
+            put("role", roleOf(inv.id, userId) ?: "viewer")
+            put("item_count", itemsModel.count { it.inventoryId == inv.id && it.deletedAt == null })
+            put("created_at", inv.createdAt.toString())
+            put("updated_at", inv.updatedAt.toString())
+        }
+
+    private fun userJson(user: FakeUser): JsonObject =
+        buildJsonObject {
+            put("id", user.id)
+            put("email", user.email)
+            put("display_name", user.displayName)
+            put("created_at", clock.now().toString())
+        }
+
+    private fun inviteJson(invite: InviteRow): JsonObject =
+        buildJsonObject {
+            put("id", invite.id)
+            put("code", invite.code)
+            put("role", invite.role)
+            put("expires_at", invite.expiresAt?.toString())
+            put("max_uses", invite.maxUses)
+            put("uses", invite.uses)
+            put("created_at", invite.createdAt.toString())
+        }
+
+    private fun imageJson(row: Row): JsonObject {
+        val base = "/api/v1/inventories/${row.inventoryId}/items/${row.id}/image?v=${version(row)}"
+        return buildJsonObject {
+            put("url", base)
+            put("thumb_url", "$base&size=thumb")
+            put("mime", "image/jpeg")
+            put("size", IMAGE_BYTES.size)
+            put("width", 800)
+            put("height", 600)
+            put("updated_at", row.updatedAt.toString())
+        }
+    }
+
+    private fun itemJson(row: Row): JsonObject =
+        buildJsonObject {
+            put("id", row.id)
+            put("inventory_id", row.inventoryId)
+            put("parent_id", row.parentId)
+            put("name", row.name)
+            put("description", row.description)
+            put("quantity", row.quantity)
+            put("tags", JsonArray(row.tags.map { JsonPrimitive(it) }))
+            putJsonObject("properties") { row.properties.forEach { (k, v) -> put(k, v) } }
+            put("image", if (row.image) imageJson(row) else JsonNull)
+            put("child_count", childCount(row))
+            put("deleted_at", row.deletedAt?.toString())
+            put("created_at", row.createdAt.toString())
+            put("updated_at", row.updatedAt.toString())
+        }
+
+    private fun detailJson(row: Row): JsonObject {
+        val ancestors = mutableListOf<Row>()
+        var parent = row.parentId?.let { this.row(row.inventoryId, it) }
+        var hops = 0
+        while (parent != null && hops < PATH_DEPTH) {
+            ancestors += parent
+            parent = parent.parentId?.let { this.row(row.inventoryId, it) }
+            hops += 1
+        }
+        val path =
+            buildJsonArray {
+                ancestors.reversed().forEach { entry ->
+                    add(
+                        buildJsonObject {
+                            put("id", entry.id)
+                            put("name", entry.name)
+                        },
+                    )
+                }
+            }
+        return JsonObject(itemJson(row) + ("path" to path))
+    }
+
+    // -------------------------------------------------------------- routing
+
+    @Suppress("LongParameterList")
+    private class Req(
+        val method: String,
+        val segments: List<String>,
+        val query: Map<String, String>,
+        val body: JsonElement?,
+        val caller: FakeUser?,
+        val requestId: String,
+        val ifNoneMatch: String?,
+    )
+
+    /**
+     * Task 2's order, unchanged: record, gate, delay, fault, revoked token, canned answer. Only what reaches the
+     * end is new — the model answers it instead of a 404 for a route nothing registered.
+     */
+    private suspend fun MockRequestHandleScope.handle(request: HttpRequestData): HttpResponseData {
         val method = request.method.value.uppercase()
         val path = canon(request.url.encodedPath)
         val query =
             request.url.parameters
                 .entries()
                 .associate { it.key to it.value.first() }
+        val body = bodyOf(request)
         val bearer = request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")
         sequence += 1
-        val id = "fake-req-$sequence"
-        recorded += Recorded(method, path, query, bodyOf(request), bearer, id)
+        val requestId = "fake-req-$sequence"
+        recorded += Recorded(method, path, query, body, bearer, requestId)
 
         gates.firstOrNull { it.matches(method, path) }?.let { gate ->
             gates -= gate
@@ -242,56 +615,599 @@ class FakeTaldroServer(
                 Kind.TIMEOUT -> throw SocketTimeoutException("fake timeout for $method $path", null)
                 Kind.ERROR -> {
                     val envelope = checkNotNull(fault.envelope)
-                    return scope.error(envelope, id)
+                    return error(envelope.status, envelope.code, envelope.message, requestId, envelope.details)
                 }
             }
         }
-        if (bearer != null && bearer in revoked) {
-            return scope.error(Envelope(401, "unauthorized", "Your session ended", null), id)
+        if (bearer != null && bearer in revokedTokens) {
+            return error(401, "unauthorized", "Your session ended", requestId)
         }
-        val answer =
-            canned[key(method, path)]
-                ?: return scope.error(
-                    Envelope(404, "not_found", "no canned response for $method $path", resource("route")),
-                    id,
-                )
-        return scope.body(answer.first, answer.second, id)
+        canned[key(method, path)]?.let { (status, answer) ->
+            return json(HttpStatusCode.fromValue(status), answer, requestId)
+        }
+        // The model routes on decoded segments, so a tag sent through `encodeURLPathPart()` is one segment.
+        val segments =
+            path
+                .trim('/')
+                .split('/')
+                .filter { it.isNotEmpty() }
+                .map { it.decodeURLPart() }
+        val caller = usersModel.firstOrNull { it.token == bearer }
+        return route(Req(method, segments, query, body, caller, requestId, request.headers[HttpHeaders.IfNoneMatch]))
     }
 
-    private fun resource(kind: String): JsonElement = buildJsonObject { put("resource", kind) }
+    @Suppress("CyclomaticComplexMethod", "LongMethod")
+    private fun MockRequestHandleScope.route(req: Req): HttpResponseData {
+        val s = req.segments
+        val anonymous =
+            (s.size == 2 && s[0] == "auth" && (s[1] == "register" || s[1] == "login")) ||
+                (req.method == "GET" && s.size == 2 && s[0] == "invites")
+        // The API's answer to a token it never issued, canned-login tokens such as `tal_new` included.
+        if (!anonymous && req.caller == null) {
+            return error(401, "unauthorized", "Missing or unknown bearer token", req.requestId)
+        }
+        return when {
+            s == listOf("auth", "register") && req.method == "POST" -> register(req)
+            s == listOf("auth", "login") && req.method == "POST" -> login(req)
+            s == listOf("auth", "logout") && req.method == "POST" -> {
+                revokedTokens += req.caller!!.token
+                json(HttpStatusCode.NoContent, null, req.requestId)
+            }
+            s == listOf("me") && req.method == "GET" -> json(HttpStatusCode.OK, userJson(req.caller!!), req.requestId)
+            s.size == 2 && s[0] == "lookup" && req.method == "GET" -> lookupEverywhere(req, s[1])
+            s == listOf("inventories") && req.method == "GET" -> {
+                val mine = inventoriesModel.filter { roleOf(it.id, req.caller!!.id) != null }.sortedBy { it.name }
+                json(HttpStatusCode.OK, JsonArray(mine.map { inventoryJson(it, req.caller!!.id) }), req.requestId)
+            }
+            s == listOf("inventories") && req.method == "POST" -> {
+                val name =
+                    (req.body as? JsonObject)
+                        ?.get("name")
+                        ?.jsonPrimitive
+                        ?.contentOrNull
+                        .orEmpty()
+                if (name.isBlank()) {
+                    validation(listOf("name" to "must not be empty"), req.requestId)
+                } else {
+                    val created = addInventory(name, req.caller!!)
+                    val inv = inventoriesModel.first { it.id == created.id }
+                    json(HttpStatusCode.Created, inventoryJson(inv, req.caller.id), req.requestId)
+                }
+            }
+            s.size == 2 && s[0] == "invites" && req.method == "GET" -> previewInvite(req, s[1])
+            s.size == 3 && s[0] == "invites" && s[2] == "accept" && req.method == "POST" -> acceptInvite(req, s[1])
+            s.size >= 2 && s[0] == "inventories" -> inInventory(req, s[1], s.drop(2))
+            else -> notFound("route", req.requestId)
+        }
+    }
 
-    private fun MockRequestHandleScope.error(
-        envelope: Envelope,
-        requestId: String,
+    @Suppress("CyclomaticComplexMethod")
+    private fun MockRequestHandleScope.inInventory(
+        req: Req,
+        inv: String,
+        rest: List<String>,
     ): HttpResponseData {
-        val document =
-            buildJsonObject {
-                putJsonObject("error") {
-                    put("code", envelope.code)
-                    put("message", envelope.message)
-                    put("details", envelope.details ?: JsonNull)
-                    put("request_id", requestId)
-                }
+        val role =
+            roleOf(inv, req.caller!!.id)
+                ?: return notFound("inventory", req.requestId)
+        val writing = req.method != "GET"
+        if (writing && role == "viewer" && rest.firstOrNull() != "members") {
+            return error(403, "forbidden", "You can only view this inventory", req.requestId)
+        }
+        return when {
+            rest == listOf("members") && req.method == "GET" -> members(req, inv)
+            rest.size == 2 && rest[0] == "members" && req.method == "DELETE" -> removeMember(req, inv, rest[1])
+            rest == listOf("items") && req.method == "GET" -> listItems(req, inv)
+            rest == listOf("items") && req.method == "POST" -> createItem(req, inv)
+            rest.size == 2 && rest[0] == "items" && req.method == "GET" ->
+                liveRow(inv, rest[1])?.let { json(HttpStatusCode.OK, detailJson(it), req.requestId) }
+                    ?: notFound("item", req.requestId)
+            rest.size == 2 && rest[0] == "items" && req.method == "PATCH" -> updateItem(req, inv, rest[1])
+            rest.size == 2 && rest[0] == "items" && req.method == "DELETE" -> deleteItem(req, inv, rest[1])
+            rest.size == 3 && rest[0] == "items" && rest[2] == "restore" && req.method == "POST" ->
+                restoreItem(req, inv, rest[1])
+            rest.size == 3 && rest[0] == "items" && rest[2] == "image" && req.method == "GET" ->
+                image(req, inv, rest[1])
+            rest == listOf("trash") && req.method == "GET" -> listTrash(req, inv)
+            rest == listOf("trash") && req.method == "DELETE" -> {
+                itemsModel.removeAll { it.inventoryId == inv && it.deletedAt != null }
+                json(HttpStatusCode.NoContent, null, req.requestId)
             }
-        return body(envelope.status, document, requestId)
+            rest.size == 2 && rest[0] == "trash" && req.method == "DELETE" -> purge(req, inv, rest[1])
+            rest.size == 2 && rest[0] == "lookup" && req.method == "GET" -> lookupHere(req, inv, rest[1])
+            else -> notFound("route", req.requestId)
+        }
     }
 
-    private fun MockRequestHandleScope.body(
-        status: Int,
+    private fun MockRequestHandleScope.register(req: Req): HttpResponseData {
+        val obj = req.body as? JsonObject ?: return error(400, "bad_request", "Malformed JSON", req.requestId)
+        val email =
+            obj["email"]
+                ?.jsonPrimitive
+                ?.contentOrNull
+                ?.trim()
+                ?.lowercase()
+                .orEmpty()
+        val password = obj["password"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val displayName = obj["display_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val code =
+            obj["invite_code"]
+                ?.jsonPrimitive
+                ?.contentOrNull
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+        if (usersModel.any { it.email == email }) {
+            return error(409, "email_taken", "That email is already registered", req.requestId)
+        }
+        // The API's order: the first account bootstraps its own Home and ignores any code; after that an absent
+        // or blank code is a 422 on `invite_code` and an unknown one a 404 naming the invite.
+        val invite =
+            if (usersModel.isEmpty()) {
+                null
+            } else {
+                val wanted = code ?: return validation(listOf("invite_code" to "is required"), req.requestId)
+                invitesModel.firstOrNull { it.code.equals(wanted, ignoreCase = true) }
+                    ?: return notFound("invite", req.requestId)
+            }
+        val user = addUser(email, password, displayName)
+        val inventoryId =
+            if (invite != null) {
+                invite.uses += 1
+                addMember(invite.inventoryId, user, invite.role)
+                invite.inventoryId
+            } else {
+                addInventory("Home", user).id
+            }
+        val inv = inventoriesModel.first { it.id == inventoryId }
+        return json(
+            HttpStatusCode.Created,
+            buildJsonObject {
+                put("token", user.token)
+                put("user", userJson(user))
+                put("inventory", inventoryJson(inv, user.id))
+            },
+            req.requestId,
+        )
+    }
+
+    private fun MockRequestHandleScope.login(req: Req): HttpResponseData {
+        val obj = req.body as? JsonObject ?: return error(400, "bad_request", "Malformed JSON", req.requestId)
+        val email =
+            obj["email"]
+                ?.jsonPrimitive
+                ?.contentOrNull
+                ?.trim()
+                ?.lowercase()
+                .orEmpty()
+        val password = obj["password"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val user =
+            usersModel.firstOrNull { it.email == email && it.password == password }
+                ?: return error(401, "invalid_credentials", "Email or password is wrong", req.requestId)
+        revokedTokens -= user.token
+        return json(
+            HttpStatusCode.OK,
+            buildJsonObject {
+                put("token", user.token)
+                put("user", userJson(user))
+            },
+            req.requestId,
+        )
+    }
+
+    private fun MockRequestHandleScope.previewInvite(
+        req: Req,
+        code: String,
+    ): HttpResponseData {
+        val invite =
+            invitesModel.firstOrNull { it.code.equals(code, ignoreCase = true) }
+                ?: return notFound("invite", req.requestId)
+        val expired =
+            invite.expiresAt?.let { it <= clock.now() } == true ||
+                (invite.maxUses != null && invite.uses >= invite.maxUses)
+        if (expired) return error(410, "invite_expired", "That invite is used up", req.requestId)
+        val inv = inventoriesModel.first { it.id == invite.inventoryId }
+        return json(
+            HttpStatusCode.OK,
+            buildJsonObject {
+                put("inventory_name", inv.name)
+                put("role", invite.role)
+            },
+            req.requestId,
+        )
+    }
+
+    private fun MockRequestHandleScope.acceptInvite(
+        req: Req,
+        code: String,
+    ): HttpResponseData {
+        val invite =
+            invitesModel.firstOrNull { it.code.equals(code, ignoreCase = true) }
+                ?: return notFound("invite", req.requestId)
+        if (roleOf(invite.inventoryId, req.caller!!.id) == null) {
+            invite.uses += 1
+            addMember(invite.inventoryId, req.caller, invite.role)
+        }
+        val inv = inventoriesModel.first { it.id == invite.inventoryId }
+        return json(HttpStatusCode.OK, inventoryJson(inv, req.caller.id), req.requestId)
+    }
+
+    private fun MockRequestHandleScope.members(
+        req: Req,
+        inv: String,
+    ): HttpResponseData {
+        val rows =
+            membershipsModel.filter { it.inventoryId == inv }.mapNotNull { membership ->
+                usersModel.firstOrNull { it.id == membership.userId }?.let { user ->
+                    buildJsonObject {
+                        put("user_id", user.id)
+                        put("email", user.email)
+                        put("display_name", user.displayName)
+                        put("role", membership.role)
+                        put("joined_at", clock.now().toString())
+                    }
+                }
+            }
+        return json(HttpStatusCode.OK, JsonArray(rows), req.requestId)
+    }
+
+    private fun MockRequestHandleScope.removeMember(
+        req: Req,
+        inv: String,
+        userId: String,
+    ): HttpResponseData {
+        val membership =
+            membershipsModel.firstOrNull { it.inventoryId == inv && it.userId == userId }
+                ?: return notFound("member", req.requestId)
+        val owners = membershipsModel.count { it.inventoryId == inv && it.role == "owner" }
+        if (membership.role == "owner" && owners == 1 && membershipsModel.count { it.inventoryId == inv } > 1) {
+            return error(
+                409,
+                "last_owner",
+                "Make someone else an owner first",
+                req.requestId,
+                buildJsonObject { put("inventory_ids", buildJsonArray { add(JsonPrimitive(inv)) }) },
+            )
+        }
+        membershipsModel.remove(membership)
+        return json(HttpStatusCode.NoContent, null, req.requestId)
+    }
+
+    private fun MockRequestHandleScope.listItems(
+        req: Req,
+        inv: String,
+    ): HttpResponseData {
+        val limit = req.query["limit"]?.toIntOrNull() ?: DEFAULT_LIMIT
+        if (limit !in 1..1000) return validation(listOf("limit" to "must be between 1 and 1000"), req.requestId)
+        val parent = req.query["parent"]
+        val needle =
+            req.query["q"]
+                ?.trim()
+                ?.lowercase()
+                ?.takeIf { it.isNotEmpty() }
+        val cursor = req.query["cursor"]
+        val matching =
+            itemsModel
+                .asSequence()
+                .filter { it.inventoryId == inv && it.deletedAt == null }
+                .filter {
+                    when (parent) {
+                        null -> true
+                        "root" -> it.parentId == null
+                        else -> it.parentId == parent
+                    }
+                }.filter { row ->
+                    needle == null ||
+                        row.name.lowercase().contains(needle) ||
+                        row.description.lowercase().contains(needle)
+                }.sortedBy { it.id }
+                .filter { cursor == null || it.id > cursor }
+                .toList()
+        val page = matching.take(limit)
+        val next = if (matching.size > limit) page.lastOrNull()?.id else null
+        return json(
+            HttpStatusCode.OK,
+            buildJsonObject {
+                put("items", JsonArray(page.map { itemJson(it) }))
+                put("next_cursor", next)
+            },
+            req.requestId,
+        )
+    }
+
+    private fun MockRequestHandleScope.createItem(
+        req: Req,
+        inv: String,
+    ): HttpResponseData {
+        val obj = req.body as? JsonObject ?: return error(400, "bad_request", "Malformed JSON", req.requestId)
+        val name =
+            obj["name"]
+                ?.jsonPrimitive
+                ?.contentOrNull
+                ?.trim()
+                .orEmpty()
+        if (name.isEmpty()) return validation(listOf("name" to "must be 1 to 200 characters"), req.requestId)
+        val parentId = obj["parent_id"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content
+        val liveParent = itemsModel.any { it.inventoryId == inv && it.id == parentId && it.deletedAt == null }
+        if (parentId != null && !liveParent) {
+            return validation(listOf("parent_id" to "must reference a live item"), req.requestId)
+        }
+        val tags = obj["tags"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+        tags.forEach { tag ->
+            val holder = itemsModel.firstOrNull { it.inventoryId == inv && tag in it.tags }
+            if (holder != null) return tagTaken(tag, holder.id, req.requestId)
+        }
+        val created =
+            addItem(
+                inventoryId = inv,
+                name = name,
+                parentId = parentId,
+                tags = tags,
+                quantity = obj["quantity"]?.jsonPrimitive?.int ?: 1,
+                properties = obj["properties"]?.jsonObject?.mapValues { it.value.jsonPrimitive.content }.orEmpty(),
+                withImage = obj["image"]?.takeIf { it !is JsonNull } != null,
+            )
+        val row = itemsModel.first { it.id == created.id }
+        row.description = obj["description"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        return json(HttpStatusCode.Created, itemJson(row), req.requestId)
+    }
+
+    @Suppress("CyclomaticComplexMethod")
+    private fun MockRequestHandleScope.updateItem(
+        req: Req,
+        inv: String,
+        id: String,
+    ): HttpResponseData {
+        val obj = req.body as? JsonObject ?: return error(400, "bad_request", "Malformed JSON", req.requestId)
+        val nulls = PROTECTED_FIELDS.filter { obj[it] is JsonNull }
+        if (nulls.isNotEmpty()) return validation(nulls.map { it to "must not be null" }, req.requestId)
+        val row = liveRow(inv, id) ?: return notFound("item", req.requestId)
+        if (obj.containsKey("parent_id")) {
+            val parentId = obj["parent_id"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content
+            if (parentId != null) {
+                val parent = row(inv, parentId)
+                if (parent == null || parent.deletedAt != null) {
+                    return validation(listOf("parent_id" to "must reference a live item"), req.requestId)
+                }
+                if (subtree(inv, id).any { it.id == parentId }) {
+                    return error(409, "cycle", "That item contains this box", req.requestId)
+                }
+            }
+            row.parentId = parentId
+        }
+        obj["tags"]?.jsonArray?.map { it.jsonPrimitive.content }?.let { tags ->
+            tags.forEach { tag ->
+                val holder = itemsModel.firstOrNull { it.inventoryId == inv && it.id != id && tag in it.tags }
+                if (holder != null) return tagTaken(tag, holder.id, req.requestId)
+            }
+            row.tags = tags.toMutableList()
+        }
+        obj["properties"]?.jsonObject?.let { props ->
+            row.properties = props.mapValues { it.value.jsonPrimitive.content }.toMutableMap()
+        }
+        obj["name"]?.jsonPrimitive?.contentOrNull?.let { row.name = it }
+        obj["description"]?.jsonPrimitive?.contentOrNull?.let { row.description = it }
+        obj["quantity"]?.jsonPrimitive?.int?.let { row.quantity = it }
+        if (obj.containsKey("image")) row.image = obj["image"] !is JsonNull
+        row.updatedAt = clock.now()
+        clock.advance(1.milliseconds)
+        return json(HttpStatusCode.OK, itemJson(row), req.requestId)
+    }
+
+    private fun MockRequestHandleScope.deleteItem(
+        req: Req,
+        inv: String,
+        id: String,
+    ): HttpResponseData {
+        liveRow(inv, id) ?: return notFound("item", req.requestId)
+        trashItem(inv, id)
+        return json(HttpStatusCode.NoContent, null, req.requestId)
+    }
+
+    private fun MockRequestHandleScope.restoreItem(
+        req: Req,
+        inv: String,
+        id: String,
+    ): HttpResponseData {
+        val row = row(inv, id) ?: return notFound("item", req.requestId)
+        if (row.deletedAt == null) return error(409, "not_trashed", "Item is not in the trash", req.requestId)
+        val deletionId = row.deletionId
+        val now = clock.now()
+        subtree(inv, id).filter { it.deletionId == deletionId }.forEach { r ->
+            r.deletedAt = null
+            r.deletionId = null
+            r.updatedAt = now
+        }
+        var parent = row.parentId?.let { row(inv, it) }
+        while (parent != null && parent.deletedAt != null) {
+            parent = parent.parentId?.let { row(inv, it) }
+        }
+        row.parentId = parent?.id
+        clock.advance(1.milliseconds)
+        return json(HttpStatusCode.OK, itemJson(row), req.requestId)
+    }
+
+    private fun MockRequestHandleScope.listTrash(
+        req: Req,
+        inv: String,
+    ): HttpResponseData {
+        val trashed = itemsModel.filter { it.inventoryId == inv && it.deletedAt != null }
+        val roots =
+            trashed
+                .filter { candidate ->
+                    val parent = candidate.parentId?.let { row(inv, it) }
+                    parent == null || parent.deletedAt == null || parent.deletionId != candidate.deletionId
+                }.sortedBy { it.id }
+        val entries =
+            roots.map { root ->
+                val contains = subtree(inv, root.id).count { it.id != root.id && it.deletionId == root.deletionId }
+                buildJsonObject {
+                    put("item", itemJson(root))
+                    put("contains", contains)
+                }
+            }
+        return json(HttpStatusCode.OK, JsonArray(entries), req.requestId)
+    }
+
+    private fun MockRequestHandleScope.purge(
+        req: Req,
+        inv: String,
+        id: String,
+    ): HttpResponseData {
+        val row = row(inv, id) ?: return notFound("item", req.requestId)
+        if (row.deletedAt == null) return error(409, "not_trashed", "Item is not in the trash", req.requestId)
+        val doomed = subtree(inv, id).map { it.id }.toSet()
+        itemsModel.removeAll { it.inventoryId == inv && it.id in doomed }
+        return json(HttpStatusCode.NoContent, null, req.requestId)
+    }
+
+    private fun MockRequestHandleScope.lookupHere(
+        req: Req,
+        inv: String,
+        tag: String,
+    ): HttpResponseData {
+        val row =
+            itemsModel.firstOrNull { it.inventoryId == inv && tag.trim() in it.tags }
+                ?: return notFound("tag", req.requestId)
+        return json(HttpStatusCode.OK, itemJson(row), req.requestId)
+    }
+
+    private fun MockRequestHandleScope.lookupEverywhere(
+        req: Req,
+        tag: String,
+    ): HttpResponseData {
+        val mine = inventoriesModel.filter { roleOf(it.id, req.caller!!.id) != null }.map { it.id }.toSet()
+        val matches = itemsModel.filter { it.inventoryId in mine && tag.trim() in it.tags }.sortedBy { it.inventoryId }
+        return json(
+            HttpStatusCode.OK,
+            buildJsonObject {
+                put(
+                    "matches",
+                    JsonArray(
+                        matches.map { row ->
+                            val owner = inventoriesModel.first { it.id == row.inventoryId }
+                            buildJsonObject {
+                                put("inventory", inventoryJson(owner, req.caller!!.id))
+                                put("item", itemJson(row))
+                            }
+                        },
+                    ),
+                )
+            },
+            req.requestId,
+        )
+    }
+
+    private fun MockRequestHandleScope.image(
+        req: Req,
+        inv: String,
+        id: String,
+    ): HttpResponseData {
+        val row = row(inv, id)?.takeIf { it.image } ?: return notFound("image", req.requestId)
+        val etag = "\"${version(row)}\""
+        val headers =
+            Headers.build {
+                append(HttpHeaders.ETag, etag)
+                append(HttpHeaders.CacheControl, "private, max-age=31536000, immutable")
+                append("x-request-id", req.requestId)
+            }
+        if (req.ifNoneMatch == etag) {
+            return respond(content = ByteArray(0), status = HttpStatusCode.NotModified, headers = headers)
+        }
+        return respond(
+            content = IMAGE_BYTES,
+            status = HttpStatusCode.OK,
+            headers =
+                Headers.build {
+                    appendAll(headers)
+                    append(HttpHeaders.ContentType, "image/jpeg")
+                },
+        )
+    }
+
+    private fun MockRequestHandleScope.json(
+        status: HttpStatusCode,
         body: JsonElement?,
         requestId: String,
     ): HttpResponseData =
         respond(
             content = body?.toString() ?: "",
-            status = HttpStatusCode.fromValue(status),
+            status = status,
             headers =
-                headersOf(
-                    HttpHeaders.ContentType to listOf(ContentType.Application.Json.toString()),
-                    "x-request-id" to listOf(requestId),
-                ),
+                Headers.build {
+                    if (body != null) append(HttpHeaders.ContentType, "application/json")
+                    append("x-request-id", requestId)
+                },
+        )
+
+    private fun MockRequestHandleScope.error(
+        status: Int,
+        code: String,
+        message: String,
+        requestId: String,
+        details: JsonElement? = null,
+    ): HttpResponseData =
+        json(
+            HttpStatusCode.fromValue(status),
+            buildJsonObject {
+                putJsonObject("error") {
+                    put("code", code)
+                    put("message", message)
+                    put("details", details ?: JsonNull)
+                    put("request_id", requestId)
+                }
+            },
+            requestId,
+        )
+
+    private fun MockRequestHandleScope.notFound(
+        resource: String,
+        requestId: String,
+    ): HttpResponseData =
+        error(404, "not_found", "No such $resource", requestId, buildJsonObject { put("resource", resource) })
+
+    private fun MockRequestHandleScope.tagTaken(
+        tag: String,
+        holderId: String,
+        requestId: String,
+    ): HttpResponseData =
+        error(
+            409,
+            "tag_taken",
+            "That tag is already on another item",
+            requestId,
+            buildJsonObject {
+                put("tag", tag)
+                put("item_id", holderId)
+            },
+        )
+
+    private fun MockRequestHandleScope.validation(
+        fields: List<Pair<String, String>>,
+        requestId: String,
+    ): HttpResponseData =
+        error(
+            422,
+            "validation_failed",
+            "Some fields are invalid",
+            requestId,
+            buildJsonArray {
+                fields.forEach { (field, message) ->
+                    add(
+                        buildJsonObject {
+                            put("field", field)
+                            put("message", message)
+                        },
+                    )
+                }
+            },
         )
 
     private companion object {
         const val API_PREFIX = "/api/v1"
+        const val PATH_DEPTH = 64
+        const val DEFAULT_LIMIT = 100
+        const val NANOS_PER_SECOND = 1_000_000_000L
+        val IMAGE_BYTES = ByteArray(64) { it.toByte() }
+        val PROTECTED_FIELDS = listOf("name", "description", "quantity", "tags", "properties")
     }
 }

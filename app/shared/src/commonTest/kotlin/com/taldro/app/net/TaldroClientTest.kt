@@ -2,10 +2,13 @@ package com.taldro.app.net
 
 import com.taldro.app.api.generated.models.LoginRequest
 import com.taldro.app.fake.FakeTaldroServer
+import com.taldro.app.images.absoluteImageUrl
+import com.taldro.app.images.thumbRef
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.http.ContentType
@@ -261,6 +264,31 @@ class TaldroClientTest {
                 listOf("/lookup/04a1b2c3d4e5f6", "/lookup/bin%20a", "/lookup/TALDRO/spike"),
                 server.requests.map { it.path },
             )
+        }
+
+    @Test
+    fun image_requests_share_the_client_so_the_bearer_travels_and_a_304_is_honoured() =
+        runTest {
+            val server = FakeTaldroServer()
+            val owner = server.addUser("owner@taldro.test")
+            val inventory = server.addInventory("Home", owner)
+            val item = server.addItem(inventory.id, "photographed", withImage = true)
+            val origin = "https://staging.api.taldro.com"
+            val client =
+                TaldroClient(BaseUrl(origin).value, token = { owner.token }, engine = server.engine, debug = true)
+            val ref = item.thumbRef()!!
+
+            assertEquals("$origin${ref.path}", absoluteImageUrl(origin, ref), "the origin only; the path has /api/v1")
+            assertTrue(ref.path.contains("size=thumb"))
+
+            val first = client.http.get(absoluteImageUrl(origin, ref))
+            assertEquals(HttpStatusCode.OK, first.status)
+            assertEquals(owner.token, server.requests.last().bearer, "Coil's fetcher is this client, so the bearer")
+            assertEquals("private, max-age=31536000, immutable", first.headers[HttpHeaders.CacheControl])
+
+            val etag = first.headers[HttpHeaders.ETag]!!
+            val second = client.http.get(absoluteImageUrl(origin, ref)) { header(HttpHeaders.IfNoneMatch, etag) }
+            assertEquals(HttpStatusCode.NotModified, second.status, "CacheControlCacheStrategy revalidates the ETag")
         }
 
     @Test

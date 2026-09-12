@@ -221,8 +221,6 @@ class SessionTest {
         return session
     }
 
-    private fun FakeTaldroServer.calls() = requests.map { "${it.method} ${it.path}" }
-
     @Test
     fun restoreWithNothingStoredIsNoSession() =
         runTest {

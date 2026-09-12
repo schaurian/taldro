@@ -1,14 +1,18 @@
 package com.taldro.app.di
 
 import androidx.navigation.NavHostController
+import coil3.ImageLoader
 import com.taldro.app.auth.ActiveInventory
+import com.taldro.app.auth.ImageCachePart
 import com.taldro.app.auth.RestoreResult
 import com.taldro.app.auth.Session
 import com.taldro.app.auth.SessionCommand
 import com.taldro.app.auth.SessionParts
 import com.taldro.app.auth.SignOutReason
 import com.taldro.app.auth.TokenStore
+import com.taldro.app.cache.ItemCache
 import com.taldro.app.cache.ListCache
+import com.taldro.app.index.TagIndex
 import com.taldro.app.net.BaseUrl
 import com.taldro.app.net.TaldroClient
 import com.taldro.app.platform.AppClock
@@ -16,7 +20,11 @@ import com.taldro.app.platform.Haptics
 import com.taldro.app.platform.deviceModel
 import com.taldro.app.repo.AccountRepository
 import com.taldro.app.repo.InventoryRepository
+import com.taldro.app.repo.ItemRepository
+import com.taldro.app.repo.LookupRepository
+import com.taldro.app.repo.TrashRepository
 import com.taldro.app.scan.CodeScanner
+import com.taldro.app.scan.ScanResolver
 import com.taldro.app.scan.TagScanner
 import com.taldro.app.ui.nav.Navigator
 import com.taldro.app.vm.InventoriesViewModel
@@ -26,6 +34,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -46,6 +55,8 @@ class AppGraph(
     val scope: CoroutineScope,
     val debug: Boolean,
     val forceNoIndex: Boolean,
+    /** Android supplies `imageLoader(context, client, baseUrl, cacheDir)`; commonTest supplies nothing. */
+    imageLoaderFactory: ((TaldroClient, StateFlow<String>) -> ImageLoader)? = null,
     private val launchBaseUrl: String? = null,
     /** The one writer (Global Constraints): every ScanMachine reduction and every cache mutation runs here. */
     val stateDispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
@@ -66,11 +77,33 @@ class AppGraph(
             debug = debug,
         )
 
+    val itemCache: ItemCache = ItemCache(stateDispatcher)
+
     val listCache: ListCache = ListCache(stateDispatcher, clock = clock)
+
+    val index: TagIndex =
+        TagIndex(
+            api = client,
+            active = activeInventory,
+            dispatcher = stateDispatcher,
+            debug = debug,
+            forceNoIndex = forceNoIndex,
+            clock = clock,
+        )
 
     val account: AccountRepository = AccountRepository(client)
 
     val inventories: InventoryRepository = InventoryRepository(client, listCache, activeInventory)
+
+    val items: ItemRepository = ItemRepository(client, itemCache, index, listCache, activeInventory)
+
+    val lookup: LookupRepository = LookupRepository(client, itemCache, index, activeInventory)
+
+    val trash: TrashRepository = TrashRepository(client, itemCache, index, listCache, activeInventory)
+
+    val resolver: ScanResolver = ScanResolver(index, client, activeInventory, itemCache, lookup, items)
+
+    val images: ImageLoader? = imageLoaderFactory?.invoke(client, baseUrl.value)
 
     val session: Session =
         Session(
@@ -79,7 +112,18 @@ class AppGraph(
             activeInventory = activeInventory,
             parts =
                 SessionParts(
+                    itemCache = itemCache,
                     listCache = listCache,
+                    index = index,
+                    images =
+                        images?.let { loader ->
+                            object : ImageCachePart {
+                                override fun clearAll() {
+                                    loader.memoryCache?.clear()
+                                    loader.diskCache?.clear()
+                                }
+                            }
+                        },
                     scanner = scanner,
                 ),
             commands = sessionCommands,

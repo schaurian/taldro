@@ -4,8 +4,10 @@ import android.app.Activity
 import android.app.Application
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import coil3.SingletonImageLoader
 import com.taldro.app.auth.tokenStore
 import com.taldro.app.di.AppGraph
+import com.taldro.app.images.imageLoader
 import com.taldro.app.platform.PlatformContext
 import com.taldro.app.platform.SystemClock
 import com.taldro.app.platform.haptics
@@ -13,6 +15,7 @@ import com.taldro.app.scan.NfcTagScanner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import okio.Path.Companion.toPath
 
 class TaldroApplication : Application() {
     /** The application scope: outlives every Activity and every pipeline reset (spec 6.2). */
@@ -81,7 +84,13 @@ class TaldroApplication : Application() {
                 scope = scope,
                 debug = BuildConfig.DEBUG,
                 forceNoIndex = extras.forceNoIndex,
+                imageLoaderFactory = { client, baseUrl ->
+                    imageLoader(this, client, baseUrl, cacheDir.resolve("taldro_images").absolutePath.toPath())
+                },
                 launchBaseUrl = extras.baseUrl,
-            ).also { built = it }
+            ).also { graph ->
+                built = graph
+                graph.images?.let { loader -> SingletonImageLoader.setSafe { loader } }
+            }
         }
 }

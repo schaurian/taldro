@@ -46,6 +46,10 @@ kotlin {
             implementation(libs.lifecycle.viewmodel.compose)
             implementation(libs.lifecycle.runtime.compose)
             implementation(libs.datastore.preferences.core)
+            // `api`, not `implementation`: Coil types stand in shared's public API (AppGraph.images, the
+            // imageLoaderFactory parameter, imageLoader(...) and ImageRefMapper), and :androidApp depends on
+            // this module as `implementation(project(":shared"))`, which exposes only its `api` dependencies.
+            api(libs.bundles.coil)
         }
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)
