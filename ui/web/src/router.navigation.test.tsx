@@ -168,6 +168,11 @@ describe('the shell inside an inventory', () => {
 
     const nav = await screen.findByRole('navigation', { name: 'Inventory' })
     expect(within(nav).getByRole('link', { name: /settings/i })).toBeInTheDocument()
+    // An owner is offered both sharing screens. The role gate hides rather than disables, so the
+    // link either exists or it does not, and only an assertion on both sides of it can tell an
+    // inverted gate from a correct one.
+    expect(within(nav).getByRole('link', { name: /members/i })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: /invites/i })).toBeInTheDocument()
     // The switcher knows where it is, rather than offering "Choose an inventory…" from inside
     // one of them.
     expect(await screen.findByRole('combobox', { name: 'Inventory' })).toHaveValue(inventory.id)
@@ -210,7 +215,11 @@ describe('the shell inside an inventory', () => {
     expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Name')).not.toBeInTheDocument()
     // And the shell is scoped all the same: `caps` reached the screen through the same context
-    // the header reads, which is what task 9's admin-only Members and Invites links hang on.
-    expect(screen.getByRole('navigation', { name: 'Inventory' })).toBeInTheDocument()
+    // the header reads, which is what the Invites link hangs on.
+    const nav = screen.getByRole('navigation', { name: 'Inventory' })
+    // Members is offered to a viewer too. That screen carries "Leave this inventory", which every
+    // role may do, so hiding the link would trap a viewer in an inventory with no way out of it.
+    expect(within(nav).getByRole('link', { name: /members/i })).toBeInTheDocument()
+    expect(within(nav).queryByRole('link', { name: /invites/i })).not.toBeInTheDocument()
   })
 })

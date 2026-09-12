@@ -1,0 +1,238 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { HttpResponse, http } from 'msw'
+import { describe, expect, it, vi } from 'vitest'
+
+import { makeQueryClient } from '@/api/client'
+import { qk } from '@/api/queryKeys'
+import { InventoryContext, caps } from '@/api/roles'
+import type { InventorySummary, Role } from '@/api/types'
+import { ToastProvider } from '@/components/Toasts'
+import { MembersPage } from '@/routes/members/MembersPage'
+
+import { envelope, inventory, member, user } from '../../../test/fixtures'
+import { base } from '../../../test/handlers'
+import { server } from '../../../test/server'
+
+function wrapAs(role: Role, onLeft = vi.fn(), queryClient = makeQueryClient()) {
+  const inv: InventorySummary = { ...inventory, role }
+  return {
+    onLeft,
+    queryClient,
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <InventoryContext.Provider value={{ inventory: inv, caps: caps(role) }}>
+            <MembersPage onLeft={onLeft} />
+          </InventoryContext.Provider>
+        </ToastProvider>
+      </QueryClientProvider>,
+    ),
+  }
+}
+
+/** The signed-in account is one of the members, which is the state every real page is in. */
+function meIsPerson1(): void {
+  server.use(
+    http.get(`${base}/inventories/:inv/members`, () =>
+      HttpResponse.json([
+        { ...member(1, 'owner'), user_id: user.id },
+        member(2, 'editor'),
+        member(3, 'viewer'),
+      ]),
+    ),
+  )
+}
+
+describe('MembersPage', () => {
+  it('lists every member with email, display name, role and joined date', async () => {
+    wrapAs('viewer')
+    const rows = await screen.findAllByRole('listitem')
+    expect(rows).toHaveLength(3)
+    expect(within(rows[1]!).getByText('Person 2')).toBeInTheDocument()
+    expect(within(rows[1]!).getByText(/person2@taldro\.test/)).toBeInTheDocument()
+    expect(within(rows[1]!).getByText(/joined .*2026/)).toBeInTheDocument()
+    // A role a viewer cannot change is text, not a disabled control.
+    expect(within(rows[1]!).getByText('editor')).toBeInTheDocument()
+  })
+
+  it('shows a role select and Remove only for an owner', async () => {
+    wrapAs('editor')
+    await screen.findByText('Person 1')
+    expect(screen.queryByRole('combobox', { name: /role of Person 2/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^remove Person 2$/i })).not.toBeInTheDocument()
+  })
+
+  it('shows Leave this inventory to every role, including a viewer', async () => {
+    // API spec section 6: any signed-in member may leave. Leaving is remove_member on your own
+    // id, so gating it behind `caps.admin` would trap a viewer in an inventory for good.
+    wrapAs('viewer')
+    expect(await screen.findByRole('button', { name: /leave this inventory/i })).toBeInTheDocument()
+  })
+
+  it('changes a role and sends only { role }', async () => {
+    const bodies: unknown[] = []
+    const users: string[] = []
+    server.use(
+      http.patch(`${base}/inventories/:inv/members/:user`, async ({ params, request }) => {
+        users.push(String(params.user))
+        bodies.push(await request.json())
+        return HttpResponse.json({ ...member(2, 'owner') })
+      }),
+    )
+    wrapAs('owner')
+
+    await userEvent.selectOptions(
+      await screen.findByRole('combobox', { name: /role of Person 2/i }),
+      'owner',
+    )
+
+    await vi.waitFor(() => expect(bodies[0]).toEqual({ role: 'owner' }))
+    expect(users[0]).toBe(member(2, 'editor').user_id)
+  })
+
+  it('marks your own row and does not offer to remove yourself twice', async () => {
+    // Removing yourself IS leaving, and Leave is its own control below the list. Two buttons
+    // doing the same thing with different wording is how a reader ends up not trusting either.
+    meIsPerson1()
+    wrapAs('owner')
+    const rows = await screen.findAllByRole('listitem')
+    expect(within(rows[0]!).getByText(/^you$/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^remove Person 1$/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^remove Person 2$/i })).toBeInTheDocument()
+  })
+
+  it('renders last_owner with its details rather than a generic conflict', async () => {
+    server.use(
+      http.patch(`${base}/inventories/:inv/members/:user`, () =>
+        HttpResponse.json(
+          envelope('last_owner', 'an inventory must keep an owner', {
+            inventory_ids: [inventory.id],
+          }),
+          { status: 409 },
+        ),
+      ),
+    )
+    wrapAs('owner')
+    await userEvent.selectOptions(
+      await screen.findByRole('combobox', { name: /role of Person 1/i }),
+      'viewer',
+    )
+
+    const note = await screen.findByText(/keep at least one owner/i)
+    // Naming this inventory is the difference between "something went wrong" and an instruction.
+    expect(note).toHaveTextContent(inventory.name)
+    expect(note).toHaveTextContent(/make somebody else an owner/i)
+    // And the generic banner the API's own message would have produced is NOT also on screen.
+    expect(screen.queryByText('an inventory must keep an owner')).not.toBeInTheDocument()
+  })
+
+  it('confirms a removal by typing the member display name', async () => {
+    let removed = 0
+    let removedUser = ''
+    server.use(
+      http.delete(`${base}/inventories/:inv/members/:user`, ({ params }) => {
+        removed += 1
+        removedUser = String(params.user)
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    wrapAs('owner')
+
+    await userEvent.click(await screen.findByRole('button', { name: /^remove Person 2$/i }))
+    const confirm = screen.getByRole('button', { name: /^remove member$/i })
+    expect(confirm).toBeDisabled()
+
+    await userEvent.type(screen.getByLabelText(/type Person 2 to confirm/i), 'Person 2')
+    await userEvent.click(confirm)
+
+    await vi.waitFor(() => expect(removed).toBe(1))
+    // The waitFor above passes the moment the counter first reaches 1; this fails if a second
+    // DELETE arrives a tick later.
+    expect(removed).toBe(1)
+    expect(removedUser).toBe(member(2, 'editor').user_id)
+  })
+
+  it('leaves by removing your own membership and tells the route', async () => {
+    meIsPerson1()
+    let removedUser = ''
+    server.use(
+      http.delete(`${base}/inventories/:inv/members/:user`, ({ params }) => {
+        removedUser = String(params.user)
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const { onLeft } = wrapAs('viewer')
+
+    await userEvent.click(await screen.findByRole('button', { name: /leave this inventory/i }))
+    await userEvent.type(screen.getByLabelText(/type Kitchen to confirm/i), 'Kitchen')
+    await userEvent.click(screen.getByRole('button', { name: /^leave$/i }))
+
+    await vi.waitFor(() => expect(onLeft).toHaveBeenCalled())
+    expect(removedUser).toBe(user.id)
+  })
+
+  it('drops this inventory from the cache on the way out rather than asking for it again', async () => {
+    // Invalidating would ask the API for members, items and the inventory itself the instant
+    // after losing access to all three. `useDeleteInventory` removes for the same reason.
+    meIsPerson1()
+    const queryClient = makeQueryClient()
+    queryClient.setQueryData(qk.inventory(inventory.id), inventory)
+    queryClient.setQueryData(qk.invites(inventory.id), [])
+    const { onLeft } = wrapAs('viewer', vi.fn(), queryClient)
+
+    await userEvent.click(await screen.findByRole('button', { name: /leave this inventory/i }))
+    await userEvent.type(screen.getByLabelText(/type Kitchen to confirm/i), 'Kitchen')
+    await userEvent.click(screen.getByRole('button', { name: /^leave$/i }))
+
+    await vi.waitFor(() => expect(onLeft).toHaveBeenCalled())
+    expect(queryClient.getQueryData(qk.inventory(inventory.id))).toBeUndefined()
+    expect(queryClient.getQueryData(qk.invites(inventory.id))).toBeUndefined()
+  })
+
+  it('explains a last_owner refusal inside the Leave dialog, where the reader is looking', async () => {
+    // The page-level note is behind a modal while the dialog is open, so the one case that can
+    // refuse a Leave has to say so in the dialog itself.
+    meIsPerson1()
+    server.use(
+      http.delete(`${base}/inventories/:inv/members/:user`, () =>
+        HttpResponse.json(
+          envelope('last_owner', 'an inventory must keep an owner', {
+            inventory_ids: [inventory.id],
+          }),
+          { status: 409 },
+        ),
+      ),
+    )
+    const { onLeft } = wrapAs('owner')
+
+    await userEvent.click(await screen.findByRole('button', { name: /leave this inventory/i }))
+    await userEvent.type(screen.getByLabelText(/type Kitchen to confirm/i), 'Kitchen')
+    await userEvent.click(screen.getByRole('button', { name: /^leave$/i }))
+
+    const dialog = screen.getByRole('button', { name: /^leave$/i }).closest('dialog')
+    expect(await within(dialog!).findByText(/keep at least one owner/i)).toBeInTheDocument()
+    expect(onLeft).not.toHaveBeenCalled()
+  })
+
+  it('does not carry a failed removal into the next dialog', async () => {
+    // A mutation error outlives the dialog that produced it, so a fresh dialog would open
+    // already showing the previous attempt's banner, request id and all.
+    server.use(
+      http.delete(`${base}/inventories/:inv/members/:user`, () =>
+        HttpResponse.json(envelope('forbidden', 'nope'), { status: 403 }),
+      ),
+    )
+    wrapAs('owner')
+
+    await userEvent.click(await screen.findByRole('button', { name: /^remove Person 2$/i }))
+    await userEvent.type(screen.getByLabelText(/type Person 2 to confirm/i), 'Person 2')
+    await userEvent.click(screen.getByRole('button', { name: /^remove member$/i }))
+    expect(await screen.findByText('nope')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /^cancel$/i }))
+    await userEvent.click(screen.getByRole('button', { name: /^remove Person 3$/i }))
+    expect(screen.queryByText('nope')).not.toBeInTheDocument()
+  })
+})

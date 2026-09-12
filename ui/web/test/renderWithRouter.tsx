@@ -19,7 +19,16 @@ import { ToastProvider } from '@/components/Toasts'
  * href to build -- and `to` is type-checked against the REAL tree, so this list only has to stay
  * a superset of it, never in sync with it. A later task that adds a route adds its path here.
  */
-const PATHS = ['/signin', '/register', '/invite/$code', '/inventories', '/inv/$inv']
+const PATHS = [
+  '/signin',
+  '/register',
+  '/invite/$code',
+  '/inventories',
+  '/inv/$inv',
+  '/inv/$inv/settings',
+  '/inv/$inv/members',
+  '/inv/$inv/invites',
+]
 
 /**
  * One component, mounted at `/` inside a stub router, a QueryClient and the app's providers.

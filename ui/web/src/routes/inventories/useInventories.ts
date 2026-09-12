@@ -3,7 +3,7 @@ import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query'
 
 import { api, unwrap, unwrapVoid } from '@/api/client'
 import type { ApiError } from '@/api/errors'
-import { qk } from '@/api/queryKeys'
+import { forgetInventory, qk } from '@/api/queryKeys'
 import type { InventorySummary } from '@/api/types'
 
 export function useInventories(): UseQueryResult<InventorySummary[], ApiError> {
@@ -61,15 +61,10 @@ export function useDeleteInventory(): UseMutationResult<void, ApiError, string> 
     mutationFn: (inv) =>
       unwrapVoid(api.DELETE('/api/v1/inventories/{inv}', { params: { path: { inv } } })),
     onSuccess: async (_void, inv) => {
-      // Every key under this inventory now names something that does not exist. Remove rather
-      // than invalidate: a refetch of a deleted inventory is a guaranteed 404 banner.
-      qc.removeQueries({ queryKey: ['items', inv] })
-      qc.removeQueries({ queryKey: ['item', inv] })
-      qc.removeQueries({ queryKey: qk.trash(inv) })
-      qc.removeQueries({ queryKey: qk.members(inv) })
-      qc.removeQueries({ queryKey: qk.invites(inv) })
-      qc.removeQueries({ queryKey: qk.inventory(inv) })
-      await qc.invalidateQueries({ queryKey: qk.inventories() })
+      // Every key under this inventory now names something that does not exist. Removed rather
+      // than invalidated -- a refetch of a deleted inventory is a guaranteed 404 banner -- and
+      // through the one helper that owns which keys those are, shared with `useLeaveInventory`.
+      await forgetInventory(qc, inv)
     },
   })
 }

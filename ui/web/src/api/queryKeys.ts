@@ -1,4 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query'
+import type { QueryClient, QueryKey } from '@tanstack/react-query'
 
 export const qk = {
   me: () => ['me'] as const,
@@ -20,13 +20,44 @@ export const qk = {
   lookup: (inv: string | null, tag: string) => ['lookup', inv ?? '*', tag] as const,
 }
 
+/**
+ * The keys holding one inventory's contents, as react-query prefixes: `['items', inv]` matches
+ * every `qk.items(inv, …)` and `['item', inv]` every `qk.item(inv, …)`, whatever parent, search
+ * or item id they name.
+ *
+ * This list has one owner, because two helpers below walk it -- one invalidating, one removing.
+ * A new inventory-scoped key (images, tags, lookups) is added here once, rather than in whichever
+ * copy of the list its author happened to be reading.
+ */
+function contentKeys(inv: string): QueryKey[] {
+  const items: QueryKey = ['items', inv]
+  const item: QueryKey = ['item', inv]
+  return [items, item, qk.trash(inv), qk.inventory(inv)]
+}
+
+/** Who may read the inventory. A membership change touches these; an item write does not. */
+function membershipKeys(inv: string): QueryKey[] {
+  return [qk.members(inv), qk.invites(inv)]
+}
+
 /** Everything a write inside one inventory can have made stale, in one call. */
 export async function invalidateInventory(qc: QueryClient, inv: string): Promise<void> {
   await Promise.all([
-    qc.invalidateQueries({ queryKey: ['items', inv] }),
-    qc.invalidateQueries({ queryKey: ['item', inv] }),
-    qc.invalidateQueries({ queryKey: qk.trash(inv) }),
-    qc.invalidateQueries({ queryKey: qk.inventory(inv) }),
+    ...contentKeys(inv).map((queryKey) => qc.invalidateQueries({ queryKey })),
     qc.invalidateQueries({ queryKey: qk.inventories() }),
   ])
+}
+
+/**
+ * The inventory is gone, or this account's access to it is -- a delete, or a leave. Every key
+ * under it now names something this account cannot read, so they are REMOVED rather than
+ * invalidated: invalidating asks the API for it again, and that refetch is a guaranteed 404
+ * banner over a screen that is already on its way out. The list of inventories is the one thing
+ * that did not disappear and did change, so it is invalidated.
+ */
+export async function forgetInventory(qc: QueryClient, inv: string): Promise<void> {
+  for (const queryKey of [...contentKeys(inv), ...membershipKeys(inv)]) {
+    qc.removeQueries({ queryKey })
+  }
+  await qc.invalidateQueries({ queryKey: qk.inventories() })
 }

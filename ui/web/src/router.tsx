@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { createRouter } from '@tanstack/react-router'
 
 import { inviteRoute, registerRoute, signInRoute } from '@/routes/auth/routes'
+import { inventoryInviteRoutes } from '@/routes/invites/routes'
 import {
   appRoute,
   indexRoute,
@@ -9,6 +10,7 @@ import {
   inventoryCoreRoutes,
   inventoryRoute,
 } from '@/routes/inventories/routes'
+import { memberRoutes } from '@/routes/members/routes'
 import { rootRoute } from '@/routes/registry'
 
 // The public surface this module has always had. The declarations moved to the modules that own
@@ -38,6 +40,8 @@ export const routeTree = rootRoute.addChildren([
     // Signed-in screens outside any inventory attach here, e.g. `...accountRoutes(appRoute)`.
     inventoryRoute.addChildren([
       ...inventoryCoreRoutes(inventoryRoute),
+      ...memberRoutes(inventoryRoute),
+      ...inventoryInviteRoutes(inventoryRoute),
       // Screens inside one inventory attach here, e.g. `...itemRoutes(inventoryRoute)`.
     ]),
   ]),
