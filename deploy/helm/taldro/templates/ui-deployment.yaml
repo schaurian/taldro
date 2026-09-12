@@ -61,8 +61,12 @@ spec:
               value: {{ .Values.ui.config.rustLog | quote }}
             - name: TALDRO_UI_COOKIE_TTL_DAYS
               value: {{ .Values.ui.config.cookieTtlDays | int64 | quote }}
-            {{- /* Rotating this value in the Secret signs every browser out, which is the
-            intended emergency control. */}}
+            {{- /* Rotating this value in the Secret signs every browser out -- but it revokes
+            nothing. The cookie seals a raw API bearer and the API never expires one, so whoever
+            holds this key plus a captured cookie still has a working token after the rotation.
+            Containing a leak of this key takes two steps: rotate it, then have every user sign
+            in again and change their password, because POST /api/v1/me/password is the only
+            call that deletes a user's other tokens. */}}
             - name: TALDRO_UI_COOKIE_KEY
               valueFrom:
                 secretKeyRef:

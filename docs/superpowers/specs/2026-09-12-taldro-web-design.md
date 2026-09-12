@@ -175,7 +175,7 @@ browser                    ui pod (taldro-ui)                  api pod
    |<-----------------------------|                               |
    |                              |                               |
    |  GET /api/v1/me              |                               |
-   |  Cookie: taldro_session=...  |                               |
+   | Cookie: __Host-taldro_sess.. |                               |
    |----------------------------->| session.rs unseal             |
    |                              | proxy.rs + Authorization: ---->|
    |                              |<------------------------------|
@@ -193,7 +193,7 @@ calling `GET /me`; a 401 means signed out. One less surface to get wrong.
 
 This is the whole of it. No business logic lives in the UI container.
 
-1. **Every method under `/api/v1/`.** Unseal `taldro_session`; if present,
+1. **Every method under `/api/v1/`.** Unseal `__Host-taldro_session`; if present,
    **overwrite** `Authorization: Bearer <token>` — never merge, so page script
    cannot smuggle its own; if absent, forward with no `Authorization` at all
    and let the API answer 401. Forward `uri.path_and_query()` byte-for-byte and
@@ -215,7 +215,7 @@ This is the whole of it. No business logic lives in the UI container.
    annotation, so there is no route to forget.
 3. **`POST /api/v1/auth/login` and `POST /api/v1/auth/register`.** Forward
    without a cookie. Buffer the (small, 16 KiB-capped) JSON response; on 2xx,
-   lift `token` out of it, seal `{token, issued_at}` into `taldro_session`, and
+   lift `token` out of it, seal `{token, issued_at}` into `__Host-taldro_session`, and
    return the upstream body **minus the `token` field**, with the upstream
    status. Non-2xx passes through untouched and sets no cookie.
 4. **`POST /api/v1/auth/logout`.** Forward with the bearer, then clear the
@@ -367,7 +367,7 @@ the tab is open* — still bad, bounded instead of forever.
 
 | Property | Value |
 |---|---|
-| Name | `taldro_session` |
+| Name | `__Host-taldro_session` — the prefix is browser-enforced: a cookie of this name is only stored when the `Set-Cookie` is `Secure`, is `Path=/` and carries **no** `Domain`, so no sibling host under the registrable domain can plant one |
 | Content | `PrivateCookieJar` (AES-256-GCM-SIV via `axum-extra`'s `cookie-private`) over `{"token": "tal_…", "issued_at": <unix seconds>}` |
 | Key | `TALDRO_UI_COOKIE_KEY`, base64 of 64 random bytes, per environment, from the SOPS secret |
 | Flags | `HttpOnly; Secure; SameSite=Strict; Path=/` |
@@ -378,8 +378,12 @@ the tab is open* — still bad, bounded instead of forever.
 server-side TTL holds even if a client replays a cookie whose `Max-Age` it
 ignored. The AEAD also makes the cookie unforgeable and unreadable: page script
 cannot read it (`HttpOnly`), and a stolen ciphertext is useless without the
-key. Rotating `TALDRO_UI_COOKIE_KEY` signs everyone out, which is the intended
-emergency control.
+key. Rotating `TALDRO_UI_COOKIE_KEY` signs everyone out — but it revokes
+nothing: the sealed payload is a raw `tal_` bearer and the API never expires
+one, so whoever holds the key *and* a captured cookie still has a working token
+after the rotation. Containing a key compromise takes two steps: rotate, then
+have each user sign in again (a fresh token) and change their password, because
+`POST /me/password` is the only call that deletes a user's other tokens.
 
 `SameSite=Strict` is safe here in a way it would not be for server-rendered
 HTML: an invite link pasted into a chat app lands on a static, unauthenticated

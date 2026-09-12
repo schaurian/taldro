@@ -6,7 +6,22 @@ use axum_extra::extract::cookie::{Cookie, PrivateCookieJar, SameSite};
 use serde::{Deserialize, Serialize};
 use time::Duration;
 
-pub const COOKIE_NAME: &str = "taldro_session";
+/// The `__Host-` prefix is a browser-enforced invariant, not a naming convention. A browser
+/// refuses to *store* a cookie whose name starts with it unless the `Set-Cookie` carries
+/// `Secure`, carries `Path=/` and carries **no** `Domain`, and it refuses one set over plain
+/// HTTP. `base` below sets exactly those three and nothing else may be added: a `set_domain`
+/// here would make every browser drop the cookie silently, and nobody would stay signed in.
+///
+/// What it buys us is a lock on which host may set this name. Without the prefix any host under
+/// the registrable domain -- a staging box, a subdomain someone parks, an XSS on a sibling app --
+/// can set `taldro_session=<a cookie of their own>; Domain=taldro.com`, and the browser then
+/// sends that alongside ours. `SameSite=Strict` does not help, because those hosts are same-site.
+/// The `cookie` crate keys its jar by name and the last pair in the `Cookie` header replaces the
+/// earlier one, while browsers order equal-path cookies oldest-first -- so a cookie planted after
+/// the victim signed in is the one we unseal, and the victim goes on working, with no visible
+/// change, inside the attacker's account. With the prefix that `Set-Cookie` is never stored at
+/// all, so the attack has nowhere to start.
+pub const COOKIE_NAME: &str = "__Host-taldro_session";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Session {
@@ -23,6 +38,8 @@ pub fn now_unix() -> i64 {
         .unwrap_or(0)
 }
 
+/// The three attributes below are also the preconditions of the `__Host-` prefix on
+/// `COOKIE_NAME`: `Secure`, `Path=/`, and no `Domain`. Do not add a `Domain` here.
 fn base(value: String) -> Cookie<'static> {
     let mut c = Cookie::new(COOKIE_NAME, value);
     c.set_http_only(true);

@@ -38,6 +38,20 @@ pub fn make_client() -> HttpClient {
         .build(connector)
 }
 
+/// How long one upstream request may take -- connect, send, and the response head -- before this
+/// proxy gives up on it. `connect_timeout` above bounds only the TCP handshake, so without this
+/// an API that accepts the connection and then wedges (an exhausted pool, a query no statement
+/// timeout caught, a paused container) holds a proxy task and the browser connection behind it
+/// for as long as the kernel keeps the socket alive, which is hours.
+///
+/// 30s, chosen from the slowest legitimate request measured: a 3.2 MB image PATCH, upload and
+/// re-encode included, is ~1.6s end to end. That leaves roughly 19x headroom, so a real request
+/// on a bad day cannot trip this, and nothing under `/api/v1` streams or long-polls -- the API
+/// has no SSE and no websocket route -- so there is no long-lived request to accommodate either.
+/// The upper bound is what a person will sit through: past half a minute they have reloaded, and
+/// the task they abandoned should not outlive them.
+pub const UPSTREAM_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// RFC 9110 hop-by-hop headers. Lowercase, sorted, so the list reads as the spec does.
 pub const HOP_BY_HOP: [&str; 8] = [
     "connection",
@@ -50,8 +64,28 @@ pub const HOP_BY_HOP: [&str; 8] = [
     "upgrade",
 ];
 
-fn strip_hop_by_hop(headers: &mut axum::http::HeaderMap) {
+/// The fixed list above plus whatever `Connection` names. RFC 9110 section 7.6.1 makes every
+/// field named in `Connection` hop-by-hop for that message too, so a header is not safe to
+/// forward just because it is absent from the constant; `Connection: x-foo` makes `x-foo`
+/// single-hop. The names are read before the loop removes `Connection` itself.
+///
+/// Order matters at the one call site that re-inserts a header: `forward` strips first and sets
+/// `Authorization` afterwards, so `Connection: authorization` cannot strip the bearer we chose.
+///
+/// `pub` for the same reason `upstream_uri` is: it runs in both directions and the response
+/// direction is awkward to drive through wiremock, so it has a unit test of its own.
+pub fn strip_hop_by_hop(headers: &mut axum::http::HeaderMap) {
+    let named: Vec<axum::http::HeaderName> = headers
+        .get_all(header::CONNECTION)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .filter_map(|token| axum::http::HeaderName::try_from(token.trim()).ok())
+        .collect();
     for name in HOP_BY_HOP {
+        headers.remove(name);
+    }
+    for name in named {
         headers.remove(name);
     }
 }
@@ -120,23 +154,39 @@ pub async fn forward(
     // We are the origin server's only client and we do not ask for compression: the API would
     // gzip a body we would immediately hand to a browser that asked for its own encoding.
     parts.headers.remove(header::ACCEPT_ENCODING);
+    // `x-request-id` inbound is whatever the browser chose, and the API's `SetRequestIdLayer`
+    // only mints one when the header is absent -- so forwarding it lets a page script pick the
+    // id that appears in the API's logs, spans and error envelopes. It can then collide two
+    // unrelated requests, or stamp a trail with the id of someone else's. We are the API's only
+    // client, so nothing is lost by letting the API generate its own: the response carries it
+    // back out unchanged, which is what actually ties a visible failure to a log line.
+    parts.headers.remove("x-request-id");
 
     parts.uri = uri;
     let limited = Limited::new(body, state.cfg.max_body_bytes);
     let out = Request::from_parts(parts, Body::new(limited));
 
-    let res = state.client.request(out).await.map_err(|e| {
-        if length_limit_hit(&e) {
-            // Our limit, not the upstream's failure. Answering 503 here would blame the API,
-            // send an operator to read the NetworkPolicy, and -- through `Retry-After: 1` --
-            // tell the SPA to retry in a second a request that can never succeed.
-            tracing::info!("request body exceeded max_body_bytes mid-stream");
-            UiError::payload_too_large()
-        } else {
-            tracing::warn!(error = %e, "upstream request failed");
-            UiError::bad_gateway()
+    let res = match tokio::time::timeout(UPSTREAM_TIMEOUT, state.client.request(out)).await {
+        Err(_elapsed) => {
+            tracing::warn!(
+                timeout_secs = UPSTREAM_TIMEOUT.as_secs(),
+                "upstream did not answer within the timeout"
+            );
+            return Err(UiError::gateway_timeout());
         }
-    })?;
+        Ok(r) => r.map_err(|e| {
+            if length_limit_hit(&e) {
+                // Our limit, not the upstream's failure. Answering 503 here would blame the API,
+                // send an operator to read the NetworkPolicy, and -- through `Retry-After: 1` --
+                // tell the SPA to retry in a second a request that can never succeed.
+                tracing::info!("request body exceeded max_body_bytes mid-stream");
+                UiError::payload_too_large()
+            } else {
+                tracing::warn!(error = %e, "upstream request failed");
+                UiError::bad_gateway()
+            }
+        })?,
+    };
 
     let (mut rparts, rbody) = res.into_parts();
     strip_hop_by_hop(&mut rparts.headers);

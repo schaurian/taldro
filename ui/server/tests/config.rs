@@ -198,6 +198,46 @@ fn the_cookie_ttl_defaults_to_thirty_days_and_is_bounded() {
     }
 }
 
+#[test]
+fn debug_never_prints_the_cookie_key() {
+    // `Config` is `Debug` because it is convenient, and one `tracing::debug!(?cfg)` added later
+    // would put all 64 bytes of the master key into a JSON log line bound for the cluster's
+    // aggregator. The hand-written impl is the guard; this is the test that keeps a future
+    // `#[derive(Debug)]` from quietly restoring the leak.
+    let key = [0x5au8; 64];
+    let encoded = {
+        use base64::Engine as _;
+        base64::engine::general_purpose::STANDARD.encode(key)
+    };
+    // Written out rather than run through `env`, which borrows string literals: the key here is
+    // computed so that a derived `Debug` would print bytes this test can recognise.
+    let cfg = Config::from_source(|k: &str| match k {
+        "TALDRO_UI_API_URL" => Some("http://taldro-staging".to_string()),
+        "TALDRO_UI_PUBLIC_ORIGIN" => Some("https://staging.ui.taldro.com".to_string()),
+        "TALDRO_UI_COOKIE_KEY" => Some(encoded.clone()),
+        _ => None,
+    })
+    .expect("config");
+    assert_eq!(cfg.cookie_key, key, "the key itself is still readable");
+
+    let rendered = format!("{cfg:?}");
+    assert!(
+        rendered.contains(r#"cookie_key: "<redacted>""#),
+        "the key is not redacted: {rendered}"
+    );
+    assert!(
+        !rendered.contains("90, 90") && !rendered.contains("5a"),
+        "key bytes leaked into Debug: {rendered}"
+    );
+    // The other fields still have to be there, or the impl has traded one problem for another.
+    assert!(rendered.contains("http://taldro-staging"), "{rendered}");
+    assert!(
+        rendered.contains("https://staging.ui.taldro.com"),
+        "{rendered}"
+    );
+    assert!(rendered.contains("cookie_ttl_days: 30"), "{rendered}");
+}
+
 /// MINIMAL with one variable replaced.
 fn replaced(var: &'static str, value: &'static str) -> Vec<(&'static str, &'static str)> {
     MINIMAL

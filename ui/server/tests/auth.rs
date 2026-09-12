@@ -3,6 +3,7 @@ mod common;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use common::{get, harness, send};
+use taldro_ui::session::COOKIE_NAME;
 use wiremock::matchers::{method, path, query_param_is_missing};
 use wiremock::{Mock, ResponseTemplate};
 
@@ -52,7 +53,7 @@ async fn login_lifts_the_token_out_and_seals_it() {
     );
 
     let cookie = set_cookie(&headers);
-    assert!(cookie.starts_with("taldro_session="));
+    assert!(cookie.starts_with(&format!("{COOKIE_NAME}=")));
     assert!(cookie.contains("HttpOnly"));
     assert!(cookie.contains("Secure"));
     assert!(cookie.contains("SameSite=Strict"));
@@ -138,7 +139,7 @@ async fn register_takes_the_same_path_and_keeps_its_inventory() {
         text.contains(r#""role":"owner""#),
         "the inventory was lost: {text}"
     );
-    assert!(set_cookie(&headers).starts_with("taldro_session="));
+    assert!(set_cookie(&headers).starts_with(&format!("{COOKIE_NAME}=")));
 }
 
 #[tokio::test]
@@ -236,7 +237,7 @@ async fn logout_clears_the_cookie_even_when_upstream_fails() {
     let (_, headers, _) = send(&h.app, req).await;
 
     let cookie = set_cookie(&headers);
-    assert!(cookie.starts_with("taldro_session="));
+    assert!(cookie.starts_with(&format!("{COOKIE_NAME}=")));
     // A removal is an empty value plus an expiry in the past.
     assert!(
         cookie.contains("Max-Age=0") || cookie.contains("Expires=Thu, 01 Jan 1970"),

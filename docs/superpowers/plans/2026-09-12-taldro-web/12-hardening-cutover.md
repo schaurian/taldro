@@ -135,7 +135,7 @@ PY
 # Watch the pod's memory in one shell while this runs in another.
 curl -sS -X POST "https://staging.ui.taldro.com/api/v1/inventories/$INV/items" \
   -H "origin: https://staging.ui.taldro.com" -H 'content-type: application/json' \
-  -b "taldro_session=$COOKIE" --data-binary @/tmp/big.json \
+  -b "__Host-taldro_session=$COOKIE" --data-binary @/tmp/big.json \
   -o /dev/null -w 'status %{http_code}, uploaded %{size_upload} bytes\n'
 kubectl -n taldro-staging top pod -l app.kubernetes.io/component=ui
 ```

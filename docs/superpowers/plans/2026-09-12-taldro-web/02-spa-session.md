@@ -303,7 +303,7 @@ async fn login_lifts_the_token_out_and_seals_it() {
     assert!(text.contains(r#""display_name":"A""#), "the rest of the body was lost: {text}");
 
     let cookie = set_cookie(&headers);
-    assert!(cookie.starts_with("taldro_session="));
+    assert!(cookie.starts_with("__Host-taldro_session="));
     assert!(cookie.contains("HttpOnly"));
     assert!(cookie.contains("Secure"));
     assert!(cookie.contains("SameSite=Strict"));
@@ -375,7 +375,7 @@ async fn register_takes_the_same_path_and_keeps_its_inventory() {
     let text = String::from_utf8_lossy(&body);
     assert!(!text.contains("tal_reg"));
     assert!(text.contains(r#""role":"owner""#), "the inventory was lost: {text}");
-    assert!(set_cookie(&headers).starts_with("taldro_session="));
+    assert!(set_cookie(&headers).starts_with("__Host-taldro_session="));
 }
 
 #[tokio::test]
@@ -429,7 +429,7 @@ async fn logout_clears_the_cookie_even_when_upstream_fails() {
     let (_, headers, _) = send(&h.app, req).await;
 
     let cookie = set_cookie(&headers);
-    assert!(cookie.starts_with("taldro_session="));
+    assert!(cookie.starts_with("__Host-taldro_session="));
     // A removal is an empty value plus an expiry in the past.
     assert!(
         cookie.contains("Max-Age=0") || cookie.contains("Expires=Thu, 01 Jan 1970"),
@@ -505,8 +505,10 @@ time = "0.3.44"
 Add the two fields to `Config` in `src/config.rs`:
 
 ```rust
-    /// 64 bytes, base64-encoded in the environment. Rotating it signs everyone out, which is
-    /// the intended emergency control.
+    /// 64 bytes, base64-encoded in the environment. Rotating it signs everyone out of the web
+    /// surface, but it revokes nothing upstream: the sealed payload is a raw `tal_` bearer the
+    /// API never expires. Containing a key compromise takes rotation *and* a password change
+    /// per user, from a session signed in after the rotation.
     pub cookie_key: Vec<u8>,
     pub cookie_ttl_days: i64,
 ```
@@ -597,7 +599,7 @@ use axum_extra::extract::cookie::{Cookie, PrivateCookieJar, SameSite};
 use serde::{Deserialize, Serialize};
 use time::Duration;
 
-pub const COOKIE_NAME: &str = "taldro_session";
+pub const COOKIE_NAME: &str = "__Host-taldro_session";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Session {
@@ -2667,9 +2669,9 @@ Open the PR, merge when green, and wait for staging. Then **in a browser on
 1. The sign-in form renders.
 2. Sign in with the staging seed owner (Bitwarden: "taldro staging seed owner").
 3. In devtools → Console, run `document.cookie` → it must print `""`. **If it prints anything
-   containing `taldro_session`, stop: the cookie is not `HttpOnly` and this task is not done.**
+   containing `__Host-taldro_session`, stop: the cookie is not `HttpOnly` and this task is not done.**
 4. In devtools → Application → Cookies → `https://staging.ui.taldro.com`: one cookie
-   `taldro_session`, with HttpOnly ✓, Secure ✓, SameSite `Strict`, Path `/`, Expires ≈ 30 days out,
+   `__Host-taldro_session`, with HttpOnly ✓, Secure ✓, SameSite `Strict`, Path `/`, Expires ≈ 30 days out,
    and a value that is opaque base64 and does **not** contain `tal_`.
 5. In devtools → Network, the response to `GET /api/v1/me` is a 200 carrying the user, and the
    request carries **no** `Authorization` header — the browser never sends one; the proxy adds it.

@@ -77,6 +77,46 @@ fn the_cookie_carries_the_four_flags_that_matter() {
 }
 
 #[test]
+fn the_cookie_name_carries_the_host_prefix_and_every_precondition_of_it() {
+    // The prefix is what stops a sibling host under the registrable domain from planting a second
+    // cookie of this name scoped `Domain=taldro.com` -- which the jar would prefer over ours,
+    // silently putting the victim inside the attacker's account. A browser only honours the
+    // prefix when the `Set-Cookie` is `Secure`, is `Path=/` and has **no** `Domain`, so all four
+    // are asserted here against the rendered header rather than against the constant: adding a
+    // `set_domain` to `base` would void the prefix, and nothing else in the suite would notice.
+    let sealed = seal_to_header(
+        &Session {
+            token: "t".into(),
+            issued_at: 0,
+        },
+        Some(time::Duration::days(30)),
+    );
+    assert!(
+        sealed.starts_with("__Host-"),
+        "the cookie name has no __Host- prefix: {sealed}"
+    );
+    let c = cookie::Cookie::parse(sealed.clone()).expect("a Set-Cookie value");
+    assert_eq!(c.domain(), None, "a Domain voids the prefix: {sealed}");
+    assert_eq!(c.secure(), Some(true), "the prefix needs Secure: {sealed}");
+    assert_eq!(c.path(), Some("/"), "the prefix needs Path=/: {sealed}");
+
+    // The removal has to carry the prefix too, or it names a cookie the browser does not hold
+    // and signing out leaves the session cookie in place.
+    let removal = session::clear(PrivateCookieJar::new(key()))
+        .into_response()
+        .headers()
+        .get(header::SET_COOKIE)
+        .expect("a removal Set-Cookie header")
+        .to_str()
+        .expect("ascii")
+        .to_string();
+    assert!(
+        removal.starts_with("__Host-"),
+        "the removal names an unprefixed cookie: {removal}"
+    );
+}
+
+#[test]
 fn no_ttl_produces_a_session_cookie() {
     // The `?remember=0` path: a tab-lifetime cookie has no Max-Age and no Expires.
     let sealed = seal_to_header(
@@ -165,7 +205,7 @@ fn clearing_always_emits_a_removal_even_with_no_cookie_to_remove() {
         .to_str()
         .expect("ascii")
         .to_string();
-    assert!(set_cookie.starts_with("taldro_session="));
+    assert!(set_cookie.starts_with(&format!("{COOKIE_NAME}=")));
     assert!(set_cookie.contains("Max-Age=0"), "{set_cookie}");
     assert!(set_cookie.contains("Path=/"), "{set_cookie}");
 }

@@ -26,7 +26,7 @@ pub enum ConfigError {
     Invalid { var: &'static str, why: String },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Config {
     pub bind: SocketAddr,
     /// Origin only, no path, no trailing slash. The proxy concatenates this with the request's
@@ -36,10 +36,37 @@ pub struct Config {
     pub public_origin: String,
     pub max_body_bytes: usize,
     pub log_format: LogFormat,
-    /// 64 bytes, base64-encoded in the environment. Rotating it signs everyone out, which is
-    /// the intended emergency control.
+    /// 64 bytes, base64-encoded in the environment.
+    ///
+    /// Rotating it makes every cookie in the world undecryptable, so the whole web surface signs
+    /// out at once -- but it **revokes nothing**. The sealed payload is a raw `tal_` bearer and
+    /// the API never expires one, so an attacker holding this key plus a captured cookie still
+    /// has a working token the moment after the rotation. The only revocations that exist are
+    /// `POST /api/v1/auth/logout`, which deletes the one token the call was made with, and
+    /// `POST /api/v1/me/password`, which deletes every *other* token of that user.
+    ///
+    /// A key compromise therefore takes two steps, in this order: rotate the key, then have each
+    /// user sign in again -- which issues a fresh token -- and change their password from that
+    /// new session, which is what deletes the captured one. Rotation alone is not a containment.
     pub cookie_key: Vec<u8>,
     pub cookie_ttl_days: i64,
+}
+
+/// Hand-written rather than derived so `cookie_key` can never reach a log. One
+/// `tracing::debug!(?cfg)` added later would otherwise print all 64 bytes of the master key into
+/// a JSON line that ships straight to the cluster's log aggregator.
+impl std::fmt::Debug for Config {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Config")
+            .field("bind", &self.bind)
+            .field("api_url", &self.api_url)
+            .field("public_origin", &self.public_origin)
+            .field("max_body_bytes", &self.max_body_bytes)
+            .field("log_format", &self.log_format)
+            .field("cookie_key", &"<redacted>")
+            .field("cookie_ttl_days", &self.cookie_ttl_days)
+            .finish()
+    }
 }
 
 impl Config {

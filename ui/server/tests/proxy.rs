@@ -5,7 +5,9 @@ use std::task::{Context, Poll};
 
 use axum::body::{Body, Bytes};
 use axum::http::{Request, StatusCode, header};
+use axum::response::IntoResponse;
 use common::{ORIGIN, get, harness, harness_with, send};
+use http_body_util::BodyExt;
 // The `http_body::Body` trait and its frame type, re-exported by hyper. Aliased because
 // `axum::body::Body` above already owns the name.
 use hyper::body::{Body as HttpBody, Frame};
@@ -128,6 +130,132 @@ async fn hop_by_hop_headers_are_stripped_in_both_directions() {
 
     let seen = &h.upstream.received_requests().await.expect("requests")[0];
     assert!(!seen.headers.contains_key("te"), "te leaked upstream");
+}
+
+#[tokio::test]
+async fn a_header_named_by_connection_is_hop_by_hop_too() {
+    // RFC 9110 section 7.6.1: `Connection` is a list of field names that are single-hop for this
+    // message, whatever the fixed list says. Without reading it, `Connection: x-hop` forwards
+    // `x-hop` upstream, which is exactly the smuggling shape a fixed list cannot cover.
+    let h = harness().await;
+    Mock::given(method("GET"))
+        .and(path("/api/v1/me"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw("{}", "application/json"))
+        .mount(&h.upstream)
+        .await;
+
+    let req = Request::builder()
+        .uri("/api/v1/me")
+        // Two tokens and sloppy spacing, because that is what a real `Connection` looks like.
+        .header("connection", "keep-alive, x-upstream-hop")
+        .header("x-upstream-hop", "leaked")
+        .header("x-kept", "kept")
+        .body(Body::empty())
+        .expect("request");
+    let (status, _, _) = send(&h.app, req).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let seen = &h.upstream.received_requests().await.expect("requests")[0];
+    assert!(
+        !seen.headers.contains_key("x-upstream-hop"),
+        "a header named by Connection reached the API"
+    );
+    assert_eq!(
+        seen.headers["x-kept"], "kept",
+        "an unrelated header was stripped along with it"
+    );
+}
+
+#[test]
+fn strip_hop_by_hop_reads_the_connection_list_in_either_direction() {
+    // The unit-level guard on the same property. It exists because the response direction cannot
+    // be driven honestly through wiremock: whether a `Connection` written into a mock response
+    // survives its own hyper server and our hyper client is the test framework's business, not
+    // this proxy's, and a test that silently passed on a header that never arrived would be
+    // worse than none.
+    let mut h = axum::http::HeaderMap::new();
+    h.insert(
+        "connection",
+        "keep-alive, X-Hop , x-other".parse().expect("header value"),
+    );
+    h.insert("x-hop", "gone".parse().expect("header value"));
+    h.insert("x-other", "gone".parse().expect("header value"));
+    h.insert("te", "trailers".parse().expect("header value"));
+    h.insert("x-kept", "kept".parse().expect("header value"));
+
+    taldro_ui::proxy::strip_hop_by_hop(&mut h);
+
+    assert!(!h.contains_key("connection"), "Connection itself survived");
+    // Field names are case-insensitive and the list is whitespace-padded in the wild; both have
+    // to be handled or the strip is trivially bypassed by typing `X-Hop` instead of `x-hop`.
+    assert!(!h.contains_key("x-hop"), "a named header survived");
+    assert!(!h.contains_key("x-other"), "the second token was ignored");
+    assert!(
+        !h.contains_key("te"),
+        "the fixed list stopped being applied"
+    );
+    assert_eq!(h["x-kept"], "kept", "an unrelated header was stripped");
+}
+
+#[tokio::test]
+async fn an_inbound_request_id_never_reaches_the_api() {
+    // The API's `SetRequestIdLayer` mints an id only when `x-request-id` is absent, so a
+    // forwarded one lets a page script choose the id in the API's logs, spans and error
+    // envelopes -- and collide it with someone else's on purpose.
+    let h = harness().await;
+    Mock::given(method("GET"))
+        .and(path("/api/v1/me"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("x-request-id", "generated-upstream")
+                .set_body_raw("{}", "application/json"),
+        )
+        .mount(&h.upstream)
+        .await;
+
+    let req = Request::builder()
+        .uri("/api/v1/me")
+        .header("x-request-id", "chosen-by-the-browser")
+        .body(Body::empty())
+        .expect("request");
+    let (status, headers, _) = send(&h.app, req).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let seen = &h.upstream.received_requests().await.expect("requests")[0];
+    assert!(
+        !seen.headers.contains_key("x-request-id"),
+        "a client-chosen request id reached the API: {:?}",
+        seen.headers.get("x-request-id")
+    );
+    // The other direction is untouched: the API's own id is what ties a failure to a log line.
+    assert_eq!(headers["x-request-id"], "generated-upstream");
+}
+
+#[tokio::test]
+async fn a_wedged_upstream_is_a_504_and_not_a_503_or_a_500() {
+    // `proxy::UPSTREAM_TIMEOUT` is 30s, which no test should sit through, so what is asserted
+    // here is the answer that timeout produces rather than the clock. It has to be tellable
+    // apart from three other things at a glance: a bug in this container (5xx that is not a
+    // gateway status), the API's own capacity refusal (503 + `Retry-After: 1`, which the SPA
+    // retries in a second), and an answer the API wrote itself (the `ui-` request id).
+    let res = taldro_ui::error::UiError::gateway_timeout().into_response();
+    assert_eq!(res.status(), StatusCode::GATEWAY_TIMEOUT);
+    assert!(
+        !res.headers().contains_key("retry-after"),
+        "a wedged upstream is not a capacity blip that clears in a second"
+    );
+    let id = res.headers()["x-request-id"].to_str().expect("ascii");
+    assert!(
+        id.starts_with("ui-"),
+        "the id does not name this proxy: {id}"
+    );
+
+    let body = res.into_body().collect().await.expect("body").to_bytes();
+    let text = String::from_utf8_lossy(&body);
+    // `timeout` is one of the API's own codes and is what the SPA's fallback already maps 504 to,
+    // so no branch has to be added over there.
+    assert!(text.contains(r#""code":"timeout""#), "{text}");
+    assert!(text.contains(r#""request_id":"ui-"#), "{text}");
 }
 
 #[tokio::test]

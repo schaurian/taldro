@@ -71,6 +71,24 @@ impl UiError {
             "the API is not reachable",
         )
     }
+
+    /// The upstream API took the connection and then answered nothing inside
+    /// `proxy::UPSTREAM_TIMEOUT`.
+    ///
+    /// 504 and not 500: nothing here failed, and a 5xx that is not a gateway status would send an
+    /// operator hunting a bug in this container. 504 and not the 503 of `bad_gateway` either: 503
+    /// with `Retry-After: 1` is the exact answer the API gives when it is at capacity, and a
+    /// wedged upstream is not a capacity blip that clears in a second. The `ui-` request id in the
+    /// envelope already says whose refusal this is; the distinct status says it in the access log
+    /// too. The SPA needs no change -- its `fallbackCode` already maps 408 and 504 to `timeout`,
+    /// which is the code used here.
+    pub fn gateway_timeout() -> Self {
+        Self::new(
+            StatusCode::GATEWAY_TIMEOUT,
+            "timeout",
+            "the API did not answer in time",
+        )
+    }
 }
 
 impl IntoResponse for UiError {
