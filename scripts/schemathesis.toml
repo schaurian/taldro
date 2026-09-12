@@ -1,0 +1,138 @@
+# Schemathesis configuration for scripts/fuzz.sh. Passed explicitly with `--config-file`, because
+# config discovery walks up from the working directory and stops at the repository root -- this
+# file lives in scripts/, beside the seeder that fills the dictionaries below.
+#
+# What it does: binds every path parameter that names a resource to a pool of ids that exist.
+# Without it, `{inv}`, `{id}`, `{user}`, `{tag}` and `{code}` are generated from the document, name
+# nothing, and the request is answered 404 before its body is read. scripts/fuzz-seed.py writes
+# the pools into .fuzz-seed/ on every run; a missing or empty file is a hard config error, so a
+# seeding step that silently stopped working cannot leave the job green and hollow.
+#
+# Dictionaries rather than plain values, for two reasons. A plain value is forced into every case,
+# negative ones included, which would blunt `negative_data_rejection` on path parameters; a
+# dictionary entry is offered only to the generation mode its own schema matches, so negative
+# cases keep the malformed ids they were generated with. And an operation that consumes what it is
+# given -- every DELETE here -- needs more than one id to succeed more than once.
+#
+# probability = 0.9, not 1.0: one positive case in ten keeps its generated UUID, so the "a
+# well-formed id that names nothing" path stays exercised. That path is not incidental -- it is
+# where the visibility policy of spec section 6 lives, a non-member being told 404 rather than 403.
+
+[dictionaries.inventories]
+from-file = ".fuzz-seed/inventories.txt"
+
+[dictionaries.inventories-expendable]
+from-file = ".fuzz-seed/inventories-expendable.txt"
+
+[dictionaries.inventories-purge]
+from-file = ".fuzz-seed/inventories-purge.txt"
+
+[dictionaries.items]
+from-file = ".fuzz-seed/items.txt"
+
+[dictionaries.items-mutable]
+from-file = ".fuzz-seed/items-mutable.txt"
+
+[dictionaries.items-expendable]
+from-file = ".fuzz-seed/items-expendable.txt"
+
+[dictionaries.items-trashed-restore]
+from-file = ".fuzz-seed/items-trashed-restore.txt"
+
+[dictionaries.items-trashed-purge]
+from-file = ".fuzz-seed/items-trashed-purge.txt"
+
+[dictionaries.tags]
+from-file = ".fuzz-seed/tags.txt"
+
+[dictionaries.invite-codes]
+from-file = ".fuzz-seed/invite-codes.txt"
+
+[dictionaries.invites-expendable]
+from-file = ".fuzz-seed/invites-expendable.txt"
+
+[dictionaries.members]
+from-file = ".fuzz-seed/members.txt"
+
+[dictionaries.members-expendable]
+from-file = ".fuzz-seed/members-expendable.txt"
+
+[dictionaries.register-invite]
+from-file = ".fuzz-seed/register-invite.txt"
+
+[dictionaries.login-email]
+from-file = ".fuzz-seed/login-email.txt"
+
+[dictionaries.login-password]
+from-file = ".fuzz-seed/login-password.txt"
+
+# The defaults, for the operations that only read. `path.id` here is an item id: it is what `{id}`
+# means in the three operations that leave the item alone. Every other meaning of `{id}` -- an
+# invite, a trashed item -- is set per operation below.
+[parameters]
+"path.inv" = { dictionary = "inventories", probability = 0.9 }
+"path.id" = { dictionary = "items", probability = 0.9 }
+"path.tag" = { dictionary = "tags", probability = 0.9 }
+"path.code" = { dictionary = "invite-codes", probability = 0.9 }
+"path.user" = { dictionary = "members", probability = 0.9 }
+
+# Filtered by operationId, the same handle scripts/fuzz.sh uses for its exclusions and the one
+# thing in the document that does not move when a path does.
+
+# Deletes the inventory and everything in it, so it must never be handed the one above.
+[[operations]]
+include-operation-id = "delete_inventory"
+parameters = { "path.inv" = { dictionary = "inventories-expendable", probability = 0.9 } }
+
+# Empties an inventory's trash, which is where the restorable and purgeable items live.
+[[operations]]
+include-operation-id = "purge_all"
+parameters = { "path.inv" = { dictionary = "inventories-purge", probability = 0.9 } }
+
+# Rewrites tags and can drop the image, both of which the read items are there to hold.
+[[operations]]
+include-operation-id = "update_item"
+parameters = { "path.id" = { dictionary = "items-mutable", probability = 0.9 } }
+
+[[operations]]
+include-operation-id = "delete_item"
+parameters = { "path.id" = { dictionary = "items-expendable", probability = 0.9 } }
+
+[[operations]]
+include-operation-id = "restore_item"
+parameters = { "path.id" = { dictionary = "items-trashed-restore", probability = 0.9 } }
+
+[[operations]]
+include-operation-id = "purge_item"
+parameters = { "path.id" = { dictionary = "items-trashed-purge", probability = 0.9 } }
+
+# `{id}` is an invite here, not an item.
+[[operations]]
+include-operation-id = "revoke_invite"
+parameters = { "path.id" = { dictionary = "invites-expendable", probability = 0.9 } }
+
+# Removing a member consumes it; changing a role does not, so only this one needs the pool.
+[[operations]]
+include-operation-id = "remove_member"
+parameters = { "path.user" = { dictionary = "members-expendable", probability = 0.9 } }
+
+# Two operations that are not `/{inv}`-scoped and never reached their success path either: a
+# generated email and password are never a real pair, and a registration that is not the first is
+# a 4xx without an invite code. Body bindings, so the rest of each body stays generated.
+#
+# Login is fixed by this; registration is the one operation that is not, and the reason is worth
+# writing down because it bounds what this file can do. A body dictionary substitutes a key the
+# generator already produced -- it cannot insert one -- and `invite_code` is optional, so it is
+# absent from most generated bodies and the request is a 422 before the code matters. Measured:
+# of 125 registrations in a run, five carried the seeded code. Binding the display name and the
+# password as well would buy those five a 201, at the price of fuzzing almost nothing on the one
+# endpoint the whole instance is reached through. Not worth it: registration still reaches its
+# handler on every case -- its 4xx are validation answers, not the routing 404s this file is
+# about -- and scripts/fuzz-seed.py exercises the 201 path 33 times before the run starts.
+[[operations]]
+include-operation-id = "login"
+parameters = { "body.email" = { dictionary = "login-email", probability = 0.9 }, "body.password" = { dictionary = "login-password", probability = 0.9 } }
+
+[[operations]]
+include-operation-id = "register"
+parameters = { "body.invite_code" = { dictionary = "register-invite", probability = 0.9 } }

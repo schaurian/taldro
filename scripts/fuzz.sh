@@ -13,6 +13,14 @@ done
 export COMPOSE_FILE=${COMPOSE_FILE:-compose.test.yml}
 BASE=${TALDRO_FUZZ_URL:-http://localhost:8090}
 SCHEMA=$(mktemp)
+# The owner scripts/fuzz-seed.py seeds as, and the pair `POST /auth/login` is handed so that it
+# reaches its success path rather than only its rejection path. Named here because this script
+# registers them and the seeder writes them into the dictionaries the config binds.
+FUZZ_EMAIL=fuzz@example.com
+FUZZ_PASSWORD=fuzz-password-1
+# Beside the config that names these files, because a dictionary path in schemathesis.toml is
+# resolved against the config's own directory.
+SEED_DIR="$PWD/scripts/.fuzz-seed"
 
 # Armed before the stack starts: `up` brings postgres up first, so a failure creating the api
 # container must still tear the project down, and `set -e` would otherwise exit past a trap
@@ -24,6 +32,7 @@ cleanup() {
   trap - EXIT INT TERM
   docker compose down -v || true
   rm -f "$SCHEMA"
+  rm -rf "$SEED_DIR"
 }
 trap cleanup EXIT
 trap 'cleanup; exit 130' INT
@@ -52,8 +61,21 @@ fi
 # The instance is empty, so the first registration bootstraps an owner and returns a token.
 TOKEN=$(curl -sf -X POST "$BASE/api/v1/auth/register" \
   -H 'content-type: application/json' \
-  -d '{"email":"fuzz@example.com","password":"fuzz-password-1","display_name":"Fuzz","token_name":"fuzz"}' \
+  -d "{\"email\":\"$FUZZ_EMAIL\",\"password\":\"$FUZZ_PASSWORD\",\"display_name\":\"Fuzz\",\"token_name\":\"fuzz\"}" \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+
+# Then give the run something to address. Twenty-four of the thirty-four operations are
+# `/{inv}`-scoped, and a generated UUID names nothing: measured on this instance before seeding,
+# six of the thirty selected operations ever saw a 2xx, and Schemathesis said as much itself --
+# "Missing test data: 24 operations repeatedly returned 404 Not Found". The seeder writes pools of
+# real ids into $SEED_DIR and scripts/schemathesis.toml binds each path parameter to the right
+# pool; the header comment in each explains which pool and why it is separate from the others.
+# Not stateful testing, which is the other way to reach these: the document declares no `links`,
+# so a run reports `transitions: 0` and the stateful phase has nothing to chain -- and adding
+# links means changing api/openapi.json, which drags the committed Kotlin client with it.
+rm -rf "$SEED_DIR"
+mkdir -p "$SEED_DIR"
+python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_PASSWORD"
 
 # Operations that would invalidate the fuzzing token or the account are excluded. Their ids come
 # from the document itself (utoipa uses the handler name), and each exclusion must match something.
@@ -66,6 +88,16 @@ for op in logout change_password delete_me revoke_token; do
   fi
   EXCLUDE+=(--exclude-operation-id "$op")
 done
+
+# TALDRO_FUZZ_REPORT_DIR is the measuring hook. The comment below asks anyone re-measuring
+# coverage to run each arm more than once and compare ranges; the terminal summary only names the
+# operations it warns about, so the numbers behind it -- which operation got which status, how
+# many times -- have to come from the NDJSON event stream. Unset in CI, so the job's own behaviour
+# is unchanged.
+REPORT=()
+if [ -n "${TALDRO_FUZZ_REPORT_DIR:-}" ]; then
+  REPORT=(--report ndjson --report-dir "$TALDRO_FUZZ_REPORT_DIR")
+fi
 
 # Every check except the two that contradict a decision the API made on purpose. Both were found
 # by the first real run, on API Task 11, which is when a served document turned this job from a
@@ -99,12 +131,13 @@ done
 #     20, with 3316 and 3110 cases generated. The control is the stable half -- main's document
 #     gave 23 twice -- so the direction is solid and the exact figure is not. Anyone re-measuring
 #     should run each arm more than once and compare ranges, not single numbers.
-#     What is left is not the schemas. The other warning, "missing test data", names 24 operations
-#     with either document, and contains every operation that still warns here: the generated
-#     `{inv}`, `{id}` and `{code}` name nothing that exists, so the request is answered before its
-#     body is worth anything. That warning is what keeps this job thinner than a green tick
-#     suggests; seeding a real inventory, item and invite and feeding their ids in is the next
-#     piece of work.
+#     What was left was not the schemas. The other warning, "missing test data", named 24
+#     operations with either document, and contained every operation that still warns here: the
+#     generated `{inv}`, `{id}` and `{code}` named nothing that existed, so the request was
+#     answered before its body was worth anything. That is what the seeding above fixes, and it is
+#     also why the figures in this paragraph are a record of that era rather than of a run today:
+#     with real ids in the path those operations reach their handlers, so what they answer -- and
+#     therefore which of them "mostly rejected generated data" -- is a different measurement.
 # Everything that guards the contract stays on: 5xx, status-code and response-schema conformance,
 # content type, response headers, negative-data rejection, resource lifecycle and ignored_auth.
 # The exit code is captured rather than left to `set -e` because the EXIT trap tears the project
@@ -118,13 +151,14 @@ done
 # reported "Coverage DISABLED" where the same command locally ran the coverage phase and generated
 # 183 more cases. Renovate bumps the pin like any other dependency.
 set +e
-uvx --from schemathesis==4.26.1 schemathesis run "$BASE/openapi.json" \
+uvx --from schemathesis==4.26.1 schemathesis --config-file scripts/schemathesis.toml run "$BASE/openapi.json" \
   --url "$BASE" \
   --header "Authorization: Bearer $TOKEN" \
   --checks all \
   --exclude-checks unsupported_method,positive_data_acceptance \
   --max-examples 60 \
   --workers 4 \
+  "${REPORT[@]}" \
   "${EXCLUDE[@]}"
 status=$?
 set -e

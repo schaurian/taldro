@@ -1,0 +1,3 @@
+# scripts/fuzz.sh writes the id pools scripts/schemathesis.toml binds here, and removes them
+# when it exits. Never committed: every entry is an id from one throwaway instance.
+.fuzz-seed/
