@@ -81,9 +81,11 @@ jobs:
 
           # api: the crate, its offline query cache, the fuzz driver and the compose files it uses.
           if echo "$files" | grep -Eq '^(api/|scripts/|compose)'; then on api; else off api; fi
-          # app: the Kotlin Multiplatform client. api/openapi.json is the app's generated-client
-          # source, so an api change already turns this on through the line above being independent.
-          if echo "$files" | grep -Eq '^app/'; then on app; else off app; fi
+          # app: the Kotlin Multiplatform client, plus api/openapi.json -- the `app` job runs
+          # scripts/app-client.sh check, which is the only gate proving the committed Kotlin client
+          # still matches the document. Filtering on ^app/ alone let an api-only change edit
+          # openapi.json, skip this job, and go green with a client that no longer matches the API.
+          if echo "$files" | grep -Eq '^app/|^api/openapi\.json$'; then on app; else off app; fi
           # chart: the Helm chart only.
           if echo "$files" | grep -Eq '^deploy/'; then on chart; else off chart; fi
 
