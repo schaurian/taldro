@@ -27,7 +27,39 @@ impl App {
 
     /// For the tests that need one value of the configuration changed -- the request timeout, the
     /// budget's wait, the lock timeout. Everything else is `Config::for_tests`.
+    ///
+    /// The app gets a pool of its own, against the same database, built the way `main` builds
+    /// one. `#[sqlx::test]`'s pool is for the *test*: it closes a connection one second after it
+    /// goes idle and gives up on getting one after thirty, so under the app it turns nearly every
+    /// request into a fresh connect and a thirty-second deadline on a fork on the server. On a CI
+    /// host where Postgres sat inside a single 48-second checkpoint that deadline is reached, the
+    /// pool answers `PoolTimedOut`, and the API turns that into the 503 `unavailable` that failed
+    /// nine tests about the trash, a NUL byte and the OpenAPI document. This pool opens its
+    /// connection once and keeps it -- there is nothing to reconnect for, and nothing to wait on.
     pub fn with_config(pool: PgPool, config: Config) -> App {
+        let app_pool = taldro::db::pool_options(&config)
+            // No reaper: a connection opened for the first request serves every later one, so no
+            // request pays for opening one, whatever the machine is doing at the time.
+            .min_connections(1)
+            .idle_timeout(None::<std::time::Duration>)
+            .max_lifetime(None::<std::time::Duration>)
+            .connect_lazy_with(taldro::db::connect_options(
+                &config,
+                (*pool.connect_options()).clone(),
+            ));
+        // `#[sqlx::test]` drops the test database once it has closed its own pool, and a
+        // connection still open on it would fail that `drop database`. Close with it.
+        let (source, owned) = (pool.clone(), app_pool.clone());
+        tokio::spawn(async move {
+            source.close_event().await;
+            owned.close().await;
+        });
+        App::on_pool(app_pool, config)
+    }
+
+    /// The app on exactly this pool, for the capacity tests: they build the pool whose behaviour
+    /// they are about, and it must reach the handlers unchanged.
+    pub fn on_pool(pool: PgPool, config: Config) -> App {
         let state = AppState::new(pool, config);
         App {
             router: router(state.clone()),

@@ -8,7 +8,8 @@ use crate::config::Config;
 
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
-/// How long a handler waits for a pooled connection before answering 503.
+/// How long a handler waits for a pooled connection before answering 503. The value every real
+/// process uses; `Config::acquire_timeout` carries it, so a test can pick a different one.
 pub const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub async fn connect(config: &Config) -> anyhow::Result<PgPool> {
@@ -23,7 +24,7 @@ pub async fn connect(config: &Config) -> anyhow::Result<PgPool> {
 pub fn pool_options(config: &Config) -> PgPoolOptions {
     PgPoolOptions::new()
         .max_connections(config.db_max_connections)
-        .acquire_timeout(ACQUIRE_TIMEOUT)
+        .acquire_timeout(config.acquire_timeout)
 }
 
 /// Every pooled connection starts with `statement_timeout` set, as a startup parameter so it

@@ -16,14 +16,16 @@ mod common;
 
 use common::*;
 use sqlx::PgPool;
-use taldro::config::Config;
-use taldro::{AppState, router};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 /// Serves the router on an ephemeral port and returns its address.
+///
+/// Built through `App`, so the served router runs on the same pool as every other test's -- one
+/// of its own, against this test's database, that keeps its connection rather than reopening it
+/// under whatever the machine is doing.
 async fn serve(pool: PgPool) -> std::net::SocketAddr {
-    let app = router(AppState::new(pool, Config::for_tests()));
+    let app = App::new(pool).router;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });

@@ -27,6 +27,10 @@ pub struct Config {
     pub lock_timeout: Duration,
     /// `statement_timeout` on every pooled connection. Not configurable.
     pub statement_timeout: Duration,
+    /// How long a handler waits for a pooled connection before answering 503. Not configurable:
+    /// [`crate::db::ACQUIRE_TIMEOUT`] in every real process; a field only so a test can choose
+    /// whether it means to meet that 503 or must never meet it.
+    pub acquire_timeout: Duration,
     /// Mounts the routes that exist only to drive a layer from a test, such as `/__slow`. Never
     /// true outside the test configuration.
     pub test_routes: bool,
@@ -136,17 +140,31 @@ impl Config {
             blocking_wait: crate::capacity::BLOCKING_WAIT,
             lock_timeout: LOCK_TIMEOUT,
             statement_timeout: STATEMENT_TIMEOUT,
+            acquire_timeout: crate::db::ACQUIRE_TIMEOUT,
             test_routes: false,
         })
     }
 
-    /// Configuration used by integration tests. The pool comes from `#[sqlx::test]`,
-    /// so `database_url` is never dialled. The image limit is small so a 413 is cheap to trigger.
+    /// Configuration used by integration tests. The database is the one `#[sqlx::test]` made for
+    /// the test -- the harness hands its connection details over, and `database_url` is never
+    /// dialled. The image limit is small so a 413 is cheap to trigger.
+    ///
+    /// Every deadline this API answers 503 on is put where no honest test can reach it, for the
+    /// reason spelled out on `request_timeout` below: a test that is not about capacity must not
+    /// be able to read one back. They are wall-clock deadlines on a machine the suite does not
+    /// own -- 188 tests, many at a time, one Postgres between them, and a CI node that also
+    /// builds other things -- and when that machine stalls, the API refusing work it cannot do in
+    /// time is correct behaviour and a test asserting `201` still fails. Measured on the CI host
+    /// while this was written: 16 tests starting together, each dropping and creating a database,
+    /// left Postgres inside a single checkpoint for 48 s, one `fsync` of it taking 32.6 s. The
+    /// tests that want to see a 503 set the one deadline they are about, short, themselves.
     pub fn for_tests() -> Config {
         Config {
             database_url: "postgres://unused@localhost/unused".to_owned(),
             bind: "127.0.0.1:0".parse().expect("valid"),
-            db_max_connections: 2,
+            // What `#[sqlx::test]`'s own pool allows, so a test that fires several requests at
+            // once behaves as it always has.
+            db_max_connections: 5,
             max_image_bytes: 1024 * 1024,
             trash_retention_days: 30,
             docs: true,
@@ -162,11 +180,19 @@ impl Config {
             // else. Nothing needs the default to fire. A test that wants to *see* the layer
             // fire sets its own: `tests/middleware.rs` builds an app with a 100 ms timeout.
             request_timeout: Duration::from_secs(3600),
-            // The real values: no test waits on the budget or a lock unless it means to, and the
-            // tests that do set their own, shorter ones.
-            blocking_wait: crate::capacity::BLOCKING_WAIT,
-            lock_timeout: LOCK_TIMEOUT,
-            statement_timeout: STATEMENT_TIMEOUT,
+            // Minutes, for the same reason and by the same argument. These used to be the
+            // production values -- two seconds on the budget, five on a lock, ten on a statement,
+            // five on getting a pooled connection -- on the reasoning that no test waits on any of
+            // them unless it means to. That reasoning holds only while the machine is healthy: on
+            // a stalled one the wait happens anyway, and nine tests that are about the trash, a
+            // NUL byte and the OpenAPI document read back `503 unavailable` from a `create item`
+            // and a `lookup` that were doing nothing wrong. Nothing honest reaches these, and the
+            // ordering the production values keep -- a lock wait gives up before the statement it
+            // is part of, and that before the request -- is kept here too.
+            blocking_wait: Duration::from_secs(600),
+            lock_timeout: Duration::from_secs(600),
+            statement_timeout: Duration::from_secs(1200),
+            acquire_timeout: Duration::from_secs(600),
             test_routes: true,
         }
     }
@@ -214,6 +240,7 @@ mod tests {
         assert_eq!(c.blocking_wait, crate::capacity::BLOCKING_WAIT);
         assert_eq!(c.lock_timeout, LOCK_TIMEOUT);
         assert_eq!(c.statement_timeout, STATEMENT_TIMEOUT);
+        assert_eq!(c.acquire_timeout, crate::db::ACQUIRE_TIMEOUT);
         assert!(
             !c.test_routes,
             "the test-only routes never exist in a real process"
@@ -222,13 +249,43 @@ mod tests {
 
     /// A lock wait is one statement, so it has to give up before the statement does, and the
     /// statement before the request: each bound answers for the one outside it. Waiting on the
-    /// memory budget comes before any of them and is shorter still.
+    /// memory budget and on a pooled connection comes before any of them and is shorter still.
+    ///
+    /// The test configuration keeps the same ordering with every value pushed out of reach, so
+    /// this asserts it for both: the relation is what makes each 503 mean what it says, and a
+    /// test configuration that inverted it would answer the wrong one.
     #[test]
     fn every_wait_is_bounded_inside_the_request_timeout() {
-        let c = Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x")])).unwrap();
-        assert!(c.lock_timeout < c.statement_timeout);
-        assert!(c.statement_timeout < c.request_timeout);
-        assert!(c.blocking_wait < c.request_timeout);
+        for c in [
+            Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x")])).unwrap(),
+            Config::for_tests(),
+        ] {
+            assert!(c.lock_timeout < c.statement_timeout);
+            assert!(c.statement_timeout < c.request_timeout);
+            assert!(c.blocking_wait < c.request_timeout);
+            assert!(c.acquire_timeout < c.request_timeout);
+        }
+    }
+
+    /// Nothing an honest test does can reach a capacity deadline, so no test that is not about
+    /// capacity can read back a 503 because the machine it runs on was busy. Five minutes is two
+    /// orders of magnitude past the slowest request this suite has been seen to make on a loaded
+    /// runner, and six times the longest stall the CI host's Postgres has been caught in.
+    #[test]
+    fn the_test_configuration_puts_every_capacity_deadline_out_of_reach() {
+        let c = Config::for_tests();
+        for (what, wait) in [
+            ("the memory budget", c.blocking_wait),
+            ("a lock", c.lock_timeout),
+            ("a statement", c.statement_timeout),
+            ("a pooled connection", c.acquire_timeout),
+            ("the request", c.request_timeout),
+        ] {
+            assert!(
+                wait >= Duration::from_secs(300),
+                "waiting for {what} gives up after {wait:?}, which a busy machine can reach"
+            );
+        }
     }
 
     /// The largest image the limit admits has to be decodable inside the memory budget; a limit

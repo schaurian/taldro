@@ -348,11 +348,17 @@ async fn an_exhausted_pool_answers_503_not_500(
     _pool_options: PgPoolOptions,
     connect_options: PgConnectOptions,
 ) {
-    let config = Config::for_tests();
+    // The production acquire timeout, which is the deadline under test here and the one value
+    // `Config::for_tests` puts out of reach -- no test that is not this one has any business
+    // meeting it. Everything else is the test configuration.
+    let config = Config {
+        acquire_timeout: taldro::db::ACQUIRE_TIMEOUT,
+        ..Config::for_tests()
+    };
     let pool = taldro::db::pool_options(&config)
         .max_connections(1)
         .connect_lazy_with(taldro::db::connect_options(&config, connect_options));
-    let app = App::new(pool.clone());
+    let app = App::on_pool(pool.clone(), config);
     // This pool's one connection, opened before anything below is under a deadline. Its own
     // `acquire_timeout` -- the subject of this test -- would otherwise bound the open, and on w0
     // under load an open has taken longer than the five seconds production allows for it.
@@ -375,6 +381,55 @@ async fn an_exhausted_pool_answers_503_not_500(
     // same request again. Waiting for it to be idle first leaves the acquire below nothing to wait
     // on, rather than racing the task that returns it.
     wait_until_idle(&pool, 1, LOCK_WAIT).await;
+    app.get("/me", &s.token).await.expect(StatusCode::OK);
+
+    // This pool is the test's own, so closing it is the test's own job: `#[sqlx::test]` drops the
+    // database next, and a connection still open on it would fail that `drop database`.
+    pool.close().await;
+}
+
+/// The app under test keeps the connection it opened, so no request of any test pays for opening
+/// one -- which is the only thing that can spend a pool's `acquire_timeout` when one request runs
+/// at a time, and therefore the only way a test that is about the trash or a NUL byte can read
+/// back 503 `unavailable` on a busy machine.
+///
+/// `#[sqlx::test]`'s own pool closes a connection one second after it goes idle and keeps no
+/// minimum, which is right for a test's own queries and wrong under an app: it makes nearly every
+/// request a fresh connect, and a connect is a fork on the server bounded by a deadline the test
+/// never chose. This fails if the app is ever handed that pool again: three idle seconds and the
+/// connection would be gone.
+#[sqlx::test]
+async fn the_app_keeps_its_pooled_connection_rather_than_reopening_it(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let app_pool = app.state.pool.clone();
+    wait_until_idle(&app_pool, 1, LOCK_WAIT).await;
+    // The harness's pool given a connection of its own, so both are measured over the same three
+    // seconds. Nothing waits for it to go idle: an idle connection it has already reaped reads as
+    // zero here too, and only *keeping* one can fail the assertion below.
+    sqlx::query("select 1").execute(&pool).await.unwrap();
+
+    // Three seconds: past `#[sqlx::test]`'s one-second idle timeout and past the reaper's period,
+    // which is that timeout, several times over.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(
+        app_pool.num_idle() >= 1,
+        "the app's pool closed its connection while it sat idle, so the next request has to open \
+         one -- and opening one is what a busy server cannot do inside any deadline"
+    );
+    // And the reason it has a pool of its own, pinned so that it is noticed if sqlx ever changes
+    // it: under the harness's pool the same three seconds leave nothing to serve the next request.
+    assert_eq!(
+        pool.num_idle(),
+        0,
+        "`#[sqlx::test]`'s pool kept its idle connection; if that is now its behaviour, the pool \
+         the app builds for itself may no longer be needed"
+    );
+
+    // Only *how many* are idle is asserted, never how many the pool holds: a request can be
+    // holding two at once and legitimately open a second. `/me` does -- the auth extractor's
+    // connection is returned by the task that drops it, which can run after the handler has
+    // already asked for the one it reads the account with.
     app.get("/me", &s.token).await.expect(StatusCode::OK);
 }
 
@@ -485,7 +540,7 @@ async fn pooled_connections_carry_the_statement_timeout(
         "a pooled connection carries the timeout, and still carries it after migrating"
     );
 
-    let app = App::with_config(pool.clone(), config.clone());
+    let app = App::on_pool(pool.clone(), config.clone());
     let s = bootstrap(&app).await;
     let inv = s.inventory_id;
 
@@ -500,7 +555,7 @@ async fn pooled_connections_carry_the_statement_timeout(
     let strict_pool = taldro::db::pool_options(&strict)
         .connect_lazy_with(taldro::db::connect_options(&strict, connect_options));
     wait_until_connected(&strict_pool, LOCK_WAIT).await;
-    let strict_app = App::with_config(strict_pool, strict);
+    let strict_app = App::on_pool(strict_pool.clone(), strict);
 
     let mut holder = pool.begin().await.unwrap();
     sqlx::query("select 1 from inventories where id = $1 for update")
@@ -532,6 +587,11 @@ async fn pooled_connections_carry_the_statement_timeout(
     )
     .await
     .expect(StatusCode::OK);
+
+    // Both pools are the test's own, so closing them is the test's own job: `#[sqlx::test]` drops
+    // the database next, and a connection still open on it would fail that `drop database`.
+    pool.close().await;
+    strict_pool.close().await;
 }
 
 /// A lock wait that Postgres breaks itself, rather than one that runs out `lock_timeout`, is the
