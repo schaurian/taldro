@@ -167,9 +167,9 @@ class ScanMachineTest {
         val plain = machine.reduce(state, confirmed(Resolution.Unknown(tag.value)))
         assertEquals("Resolved.Unknown", plain.state.name)
         assertEquals(
-            listOf(ScanEffect.Haptic(Feedback.RESOLVED), ScanEffect.StartAutoDismiss),
+            listOf(ScanEffect.Haptic(Feedback.RESOLVED)),
             plain.effects,
-            "only a Here fetches a path",
+            "only a Here fetches a path, and Unknown arms no timer (4.4)",
         )
     }
 
@@ -740,16 +740,21 @@ class ScanMachineSheetTest {
     }
 
     @Test
-    fun typingInTheUnknownNameFieldPausesAndResumesTheAutoDismiss() {
+    fun theUnknownSheetArmsNoAutoDismissAndASettledFieldDoesNotResumeOne() {
         val f = fx()
         val state = f.unknown("e2e-new-06")
+        // 4.4: naming a thing takes longer than 8 s, so this sheet waits for the user. Nothing arms the timer
+        // when it opens (`a_confirmation_resolves_the_sheet_and_fetches_the_path`), and nothing arms it after.
         val dirty = ScanContext(ScanHost.Scan, itemOnTop = null, dirty = true, pickMoveOf = null, pickAttachTag = null)
-        val paused = f.machine.reduce(state, ScanInput.ContextChanged(dirty))
-        assertEquals(state, paused.state)
-        assertEquals(listOf(ScanEffect.CancelAutoDismiss), paused.effects)
+        // Still cancels: `performed` arms the timer when a create answers, and a refused one leaves it armed
+        // over a sheet whose name the user is about to retype.
+        val typed = f.machine.reduce(state, ScanInput.ContextChanged(dirty))
+        assertEquals(state, typed.state)
+        assertEquals(listOf(ScanEffect.CancelAutoDismiss), typed.effects)
 
-        val resumed = f.machine.reduce(state, ScanInput.ContextChanged(dirty.copy(dirty = false)))
-        assertEquals(listOf(ScanEffect.StartAutoDismiss), resumed.effects)
+        val settled = f.machine.reduce(state, ScanInput.ContextChanged(dirty.copy(dirty = false)))
+        assertEquals(state, settled.state)
+        assertTrue(settled.effects.isEmpty(), "and there is no timer to resume")
     }
 
     @Test

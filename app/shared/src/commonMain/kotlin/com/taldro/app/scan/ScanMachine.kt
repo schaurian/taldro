@@ -139,7 +139,10 @@ class ScanMachine(
             buildList {
                 add(ScanEffect.Haptic(if (input.corrected) Feedback.CORRECTED else Feedback.RESOLVED))
                 if (here != null) add(ScanEffect.FetchPath(here.item.id))
-                add(ScanEffect.StartAutoDismiss)
+                // 4.4: every resolved variant dismisses itself after 8 s except `Unknown`, which never arms the
+                // timer at all. That sheet asks the user to invent a name for a thing they are still picking up,
+                // and eight seconds is not long enough to do that; it waits for them instead.
+                if (resolution !is Resolution.Unknown) add(ScanEffect.StartAutoDismiss)
             },
         )
     }
@@ -160,7 +163,9 @@ class ScanMachine(
                     buildList {
                         add(ScanEffect.Haptic(Feedback.CORRECTED))
                         (resolution as? Resolution.Here)?.let { add(ScanEffect.FetchPath(it.item.id)) }
-                        add(ScanEffect.StartAutoDismiss)
+                        // A correction reaches here on `Unknown` too — the index guessed an item the server has
+                        // no tag for — and that sheet arms no timer either (4.4).
+                        if (resolution !is Resolution.Unknown) add(ScanEffect.StartAutoDismiss)
                     },
                 )
         }
@@ -225,14 +230,14 @@ class ScanMachine(
                     )
                 } ?: Transition(state)
             ScanInput.Dismiss, ScanInput.Back, ScanInput.AutoDismissElapsed -> closeSheet()
-            // 4.4: the Unknown sheet's name field holds the 8 s timer open while it has text.
+            // 4.4: an `Unknown` sheet arms no 8 s timer, so a field that settles has nothing to resume. It
+            // still cancels one: `performed` arms the timer when a create answers, and a create that came back
+            // refused or failed leaves that timer over a sheet whose name field the user is about to retype.
             is ScanInput.ContextChanged ->
-                if (resolution !is Resolution.Unknown) {
-                    Transition(state)
-                } else if (input.context.dirty) {
+                if (resolution is Resolution.Unknown && input.context.dirty) {
                     Transition(state, listOf(ScanEffect.CancelAutoDismiss))
                 } else {
-                    Transition(state, listOf(ScanEffect.StartAutoDismiss))
+                    Transition(state)
                 }
             else -> Transition(state)
         }

@@ -33,6 +33,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
@@ -48,12 +49,10 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import coil3.ImageLoader
 import com.taldro.app.di.AppGraph
-import com.taldro.app.scan.Resolution
 import com.taldro.app.scan.ScanContext
 import com.taldro.app.scan.ScanEffect
 import com.taldro.app.scan.ScanHost
 import com.taldro.app.scan.ScanInput
-import com.taldro.app.scan.ScanState
 import com.taldro.app.ui.nav.BrowseRoute
 import com.taldro.app.ui.nav.GraphKey
 import com.taldro.app.ui.nav.GraphScope
@@ -181,23 +180,21 @@ fun ResolveSheetHost(
     // is discarded with it, which is why the next sheet opens at 45 % (3.3). With a scan waiting behind the
     // sheet's *own* name field, 4.4 makes Back discard the typed name instead: settling the field releases
     // that scan, the sheet follows it, and the field is re-keyed empty by the resolution that arrives
-    // (step 13). Only the `Unknown` body has a field: behind any other variant the dirty surface is the screen
-    // underneath — task 11's `Item` editor — whose flag is not this sheet's to clear, so there Back is 4.3's
-    // dismiss and the waiting scan goes with the sheet (5.9, `Queued × Back`).
-    val ownsTheDirtyField =
-        model.queued && (model.state as? ScanState.Resolved)?.resolution is Resolution.Unknown
-    BackHandler(enabled = true) {
-        if (ownsTheDirtyField) reportDirty(scanContext, vm, dirty = false) else vm.input(ScanInput.Back)
-    }
-    var expanded by remember { mutableStateOf(false) }
+    // (step 13).
+    //
+    // "Its own field" is what the body last reported through [reportDirty], not which variant is on screen:
+    // `Resolved.Unknown` is a statement about the resolution, and an `Unknown` sheet opened over task 11's
+    // `Item` editor while that editor holds an unsaved draft satisfies it without owning anything. The flag
+    // belongs to whoever wrote it (README), so behind any other variant — and behind an `Unknown` sheet whose
+    // name field is still empty — Back is 4.3's dismiss and the waiting scan goes with the sheet
+    // (5.9, `Queued × Back`). `false` again on dispose and on a re-key, from `UnknownBody`'s own callbacks.
+    var fieldHasText by remember { mutableStateOf(false) }
+    val ownsTheDirtyField = model.queued && fieldHasText
+    BackHandler(enabled = true) { sheetBack(scanContext, vm, ownsTheDirtyField) }
     // While the keyboard is up the sheet takes the whole room above it: 45 % of what is left of a phone screen
     // is not enough for the `Unknown` body, and **Create** would sit below the fold of its own scroll — which
     // is where flow 06 stopped once `imePadding` had lifted the sheet clear of the keyboard at all.
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    val fraction by animateFloatAsState(
-        targetValue = if (expanded || imeVisible) EXPANDED_FRACTION else SHEET_FRACTION,
-        label = "resolveSheetHeight",
-    )
     Box(modifier = Modifier.fillMaxSize()) {
         // Tap outside dismisses (4.4): a real control, so the scrim carries its own tag. It stays full-screen;
         // the insets below belong to the sheet, not to the dim behind it.
@@ -220,38 +217,82 @@ fun ResolveSheetHost(
         // full height — dragged there, or raised for the keyboard — the handle and the top row would otherwise
         // sit under the status bar, where they are just as unreachable.
         Box(modifier = Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-            Surface(
-                shape = MaterialTheme.shapes.extraLarge,
-                tonalElevation = 3.dp,
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .fillMaxHeight(fraction),
+            SheetSurface(
+                imeVisible = imeVisible,
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    SheetHandle(expanded = expanded, onExpandedChange = { expanded = it })
-                    ResolveSheet(
-                        model = model,
-                        images = images,
-                        onInput = vm::input,
-                        onDirtyChanged = { dirty -> reportDirty(scanContext, vm, dirty) },
-                    )
-                }
+                ResolveSheet(
+                    model = model,
+                    images = images,
+                    onInput = vm::input,
+                    onDirtyChanged = { dirty ->
+                        fieldHasText = dirty
+                        reportDirty(scanContext, vm, dirty)
+                    },
+                )
             }
         }
     }
 }
 
 /**
- * Spec 3.3: the sheet expands to full height only when the user drags it. The bar is small; the node that
- * carries the gesture is a 48 dp row, and it also answers the `expand` / `collapse` accessibility actions,
- * because a drag is not available to a screen reader. It is a control, so it carries `resolve.handle`.
+ * The sheet itself: its height, and the handle that changes it. Split out of [ResolveSheetHost] because the
+ * height and the handle's accessibility action have to be the same decision — `atFullHeight` below is read
+ * twice and written nowhere else — and because no test can make a real soft keyboard appear, while [imeVisible]
+ * is a parameter any test can set.
+ */
+@Composable
+fun SheetSurface(
+    imeVisible: Boolean,
+    modifier: Modifier = Modifier,
+    body: @Composable () -> Unit,
+) {
+    var draggedUp by remember { mutableStateOf(false) }
+    val atFullHeight = draggedUp || imeVisible
+    val fraction by animateFloatAsState(
+        targetValue = if (atFullHeight) EXPANDED_FRACTION else SHEET_FRACTION,
+        label = "resolveSheetHeight",
+    )
+    val focus = LocalFocusManager.current
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        tonalElevation = 3.dp,
+        modifier = modifier.fillMaxHeight(fraction),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            SheetHandle(
+                atFullHeight = atFullHeight,
+                // Coming down while the keyboard is what holds the sheet up, dropping `draggedUp` alone would
+                // change nothing on screen — the same silent no-op the handle used to advertise, from the
+                // other end. So the way down dismisses focus too: the field lets the keyboard go,
+                // `WindowInsets.ime` falls to zero and the sheet settles back at 45 %. Refusing `collapse`
+                // while the IME is up was the alternative, and it leaves the one variant that has a field with
+                // a handle offering no action at all — worse for a screen reader than one that works.
+                onFullHeightChange = { wanted ->
+                    draggedUp = wanted
+                    if (!wanted) focus.clearFocus()
+                },
+            )
+            body()
+        }
+    }
+}
+
+/**
+ * Spec 3.3: the sheet is at full height when the user has dragged it there **or** the keyboard is up, and it is
+ * at 45 % otherwise. The bar is small; the node that carries the gesture is a 48 dp row, and it also answers the
+ * `expand` / `collapse` accessibility actions, because a drag is not available to a screen reader. It is a
+ * control, so it carries `resolve.handle`.
+ *
+ * [atFullHeight] is the height the sheet is actually rendering, not the drag flag: an `Unknown` sheet asks for
+ * focus as it opens, so keyboard-up is that variant's ordinary state, and a handle that read the drag flag
+ * offered **expand** on a sheet already filling the screen — an action a screen reader could invoke all day
+ * without anything moving.
  */
 @Composable
 private fun SheetHandle(
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
+    atFullHeight: Boolean,
+    onFullHeightChange: (Boolean) -> Unit,
 ) {
     // A short drag is noise; past this much travel the sheet snaps to the other height.
     val threshold = with(LocalDensity.current) { 24.dp.toPx() }
@@ -265,14 +306,14 @@ private fun SheetHandle(
                 .testTag(Tags.RESOLVE_HANDLE)
                 .semantics(mergeDescendants = true) {
                     contentDescription = "Sheet handle"
-                    if (expanded) {
+                    if (atFullHeight) {
                         collapse {
-                            onExpandedChange(false)
+                            onFullHeightChange(false)
                             true
                         }
                     } else {
                         expand {
-                            onExpandedChange(true)
+                            onFullHeightChange(true)
                             true
                         }
                     }
@@ -281,8 +322,8 @@ private fun SheetHandle(
                     state = rememberDraggableState { delta -> travel += delta },
                     onDragStopped = {
                         // Up past the threshold expands, down past it collapses; anything shorter is noise.
-                        if (travel <= -threshold) onExpandedChange(true)
-                        if (travel >= threshold) onExpandedChange(false)
+                        if (travel <= -threshold) onFullHeightChange(true)
+                        if (travel >= threshold) onFullHeightChange(false)
                         travel = 0f
                     },
                 ),
@@ -303,17 +344,34 @@ private fun SheetHandle(
  * The README's rule for `ScanContext.dirty`, as task 11's `ItemViewModel` follows it: the flag is in
  * `AppGraph.scanContext` before `FieldSettled` is sent, so a scan that arrives meanwhile reads it and waits as
  * `Queued` (5.9), and `FieldSettled` never releases that scan into a context that is still dirty.
- * `ScanContextProvider` forwards the change as `ContextChanged`, which the `Resolved.Unknown` row pauses and
- * resumes the 8 s auto-dismiss on (4.4). The field calls back on every keystroke; only a change is written.
+ * `ScanContextProvider` forwards the change as `ContextChanged`. The field calls back on every keystroke; only
+ * a change is written, and the return value says whether this call was one — see [sheetBack].
  */
 private fun reportDirty(
     scanContext: MutableStateFlow<ScanContext>,
     vm: ScanViewModel,
     dirty: Boolean,
-) {
-    if (scanContext.value.dirty == dirty) return
+): Boolean {
+    if (scanContext.value.dirty == dirty) return false
     scanContext.update { it.copy(dirty = dirty) }
     if (!dirty) vm.input(ScanInput.FieldSettled)
+    return true
+}
+
+/**
+ * Back with the sheet open, as `ResolveSheetHost` binds it — extracted because a `BackHandler` is not reachable
+ * from a unit test and this is the decision worth testing. Settling the sheet's own name field is the special
+ * case (4.4); the dismiss (4.3) is the fallback under it, never the alternative beside it. [reportDirty] settles
+ * nothing when the flag is already clean — the sheet reported text, something else cleared the flag — and
+ * without the fall-through the press would then do nothing at all: no dismiss, no `ScanInput`, and the screen
+ * below never sees it either, because this handler consumed it.
+ */
+internal fun sheetBack(
+    scanContext: MutableStateFlow<ScanContext>,
+    vm: ScanViewModel,
+    ownsTheDirtyField: Boolean,
+) {
+    if (!ownsTheDirtyField || !reportDirty(scanContext, vm, dirty = false)) vm.input(ScanInput.Back)
 }
 
 /**

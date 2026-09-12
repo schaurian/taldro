@@ -169,11 +169,17 @@ bug signal (section 6.7).
   wherever it sits.
 - Primary targets 56 dp, secondary 48 dp, 12 dp spacing.
 - `ResolveSheet` opens at a fixed 45 % height so the primary action always
-  lands under the thumb; it expands to full height only when the user drags
-  it. The drag target is the sheet's handle (`resolve.handle`, 4.4): a
-  vertical drag on it snaps the sheet between 45 % and full height, and it
-  exposes the same move as an accessibility expand / collapse action, so the
-  gesture is never the only way to it.
+  lands under the thumb. It reaches full height two ways: the user drags it
+  there, or the soft keyboard comes up — 45 % of what is left above a
+  keyboard is not a usable sheet, and `Unknown` asks for focus as it opens,
+  so keyboard-up is that variant's ordinary state. The drag target is the
+  sheet's handle (`resolve.handle`, 4.4): a vertical drag on it snaps the
+  sheet between 45 % and full height, and it exposes the same move as an
+  accessibility expand / collapse action, so the gesture is never the only
+  way to it. That action always names the height the sheet is actually at,
+  keyboard included — it may never offer a move that changes nothing — and
+  coming down while the keyboard is what holds the sheet up dismisses focus
+  too, so the keyboard leaves with it instead of fighting it.
 - Destructive actions (purge, empty trash, delete photo, remove member, revoke
   token, trash an item with children, leave inventory, Switch from inside
   Stow) are `HoldToConfirm`: a 600 ms press with a progress ring. No
@@ -511,7 +517,7 @@ tag. Maestro flows select by `id:` only.
   draws none while a sheet is the resume target, and the tag stays on one node
   (5.9). The auto-dismiss cannot close a sheet a scan is waiting behind —
   `Queued` drops the timer, because closing would take the scan with it — and
-  on `Unknown` with text typed it was never armed. **Create** performs the
+  on `Unknown` it was never armed at all. **Create** performs the
   create and releases the scan in the same transition; settling the field
   — saved, cleared or discarded — releases it through `FieldSettled` (5.9).
   Nothing typed is lost to a scan.
@@ -521,8 +527,12 @@ tag. Maestro flows select by `id:` only.
   underneath, which the sheet cannot settle, Back is the dismiss it always
   is, and the waiting scan goes with the surface (5.9). The sheet also
   dismisses itself
-  8 s after the last interaction in any resolved variant except `Unknown` with
-  text typed; the timer is paused while a write from the sheet is in flight.
+  8 s after the last interaction in any resolved variant except `Unknown`,
+  which never arms the timer, typed or not: that sheet exists because the user
+  has to invent a name for a thing they are still picking up, and eight
+  seconds is not long enough to do it. It waits for them, and only **Create**,
+  **Attach**, a tap outside, Back or another scan closes it. The timer is
+  paused while a write from the sheet is in flight.
 
 ### 4.5 Item
 
@@ -1403,7 +1413,7 @@ way "per the row for `resume`" names a row that exists.
 | `Resolved.Several` | `Pick(n)` | as `Switch` for that match's inventory | `Idle`; then as `Switch` |
 | `Resolved.Unknown` | `Create(name)` | `Perform(CreateController(name, null))` | `Resolved.Here` (from the create response) |
 | `Resolved.Unknown` | `Attach` | navigate `BrowseRoute(pickAttachTag = tag)`; on pick `Perform(LinkTagController(itemId), Unknown(tag))` (4.7) | `Idle` |
-| any `Resolved.*`, `Failed` | `Dismiss`, back, 8 s idle | — | `Idle` |
+| any `Resolved.*`, `Failed` | `Dismiss`, back, 8 s idle (never on `Resolved.Unknown`, which arms no timer, 4.4) | — | `Idle` |
 | `Stowing` | `Scanned(tag, row)` | the row was begun by `submit` when it accepted the scan (5.6); an event released from `Queued` arrives with `row = null` and gets `tape.begin` here, before anything else; resolve, then `StowController.onResolution` (calls in 5.7) | `Stowing` |
 | `Stowing` | `Retry(row)` | re-resolve `row.tag`, then `onResolution` | `Stowing` |
 | `Stowing` | `Undo(row)` | inverse calls of 5.6 | `Stowing` |

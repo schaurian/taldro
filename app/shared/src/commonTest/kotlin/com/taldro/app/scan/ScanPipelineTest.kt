@@ -19,6 +19,7 @@ import com.taldro.app.tape.JobRef
 import com.taldro.app.tape.RowEffect
 import com.taldro.app.tape.RowStatus
 import com.taldro.app.tape.TapeUndo
+import com.taldro.app.ui.sheetBack
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -822,6 +823,123 @@ class ScanPipelineSheetTest {
         }
 
     @Test
+    fun theUnknownSheetIsStillUpAfterEightSecondsAndTheOthersAreNot() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@example.com")
+            val home = g.server.seedInventory(owner)
+            g.signedIn(owner, home.inventory.id)
+            g.scanContext(scanOnScan())
+            g.server.clearRequests()
+
+            g.pipeline.submit(ScannedTag("e2e-new-06d", ScanSource.NFC, g.clock.now()))
+            runCurrent()
+            assertEquals("Unknown", (g.pipeline.state.value as ScanState.Resolved).resolution.variantName)
+
+            // 4.4 as amended: the user is holding an unlabelled box and has to invent a name for it. Under the
+            // old rule this sheet armed the 8 s timer like every other variant and closed itself mid-thought.
+            advanceTimeBy(AUTO_DISMISS_MS + 1)
+            runCurrent()
+            val waiting = assertIs<ScanState.Resolved>(g.pipeline.state.value, "the Unknown sheet waits")
+            assertEquals("Unknown", waiting.resolution.variantName)
+            assertNotNull(g.graph.scanViewModel.sheet.value, "with the name field and whatever is in it")
+
+            // The other variants keep it: `Resolved.Here` closing itself is what makes rapid scanning bearable.
+            g.pipeline.input(ScanInput.Dismiss)
+            runCurrent()
+            g.clock.advance((DEDUPE_MS + 1).milliseconds)
+            g.pipeline.submit(ScannedTag("e2e-item-d", ScanSource.NFC, g.clock.now()))
+            runCurrent()
+            assertEquals("Here", (g.pipeline.state.value as ScanState.Resolved).resolution.variantName)
+            advanceTimeBy(AUTO_DISMISS_MS + 1)
+            runCurrent()
+            assertEquals(ScanState.Idle, g.pipeline.state.value, "and Here still dismisses itself after 8 s")
+        }
+
+    @Test
+    fun backOnAQueuedSheetThatOwnsNoFieldDismissesItAndLeavesTheFlagAlone() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@example.com")
+            val home = g.server.seedInventory(owner)
+            g.signedIn(owner, home.inventory.id)
+            g.scanContext(scanOnScan())
+            g.server.clearRequests()
+
+            g.pipeline.submit(ScannedTag("e2e-new-06e", ScanSource.NFC, g.clock.now()))
+            runCurrent()
+            // The unsaved input is the screen *below* — task 11's `Item` editor — so the next scan waits (5.9)
+            // while this sheet's own name field is still empty.
+            g.scanContext(scanOnScan().copy(dirty = true))
+            g.pipeline.submit(ScannedTag("e2e-new-06f", ScanSource.NFC, g.clock.now()))
+            runCurrent()
+            assertTrue(assertNotNull(g.graph.scanViewModel.sheet.value).queued)
+
+            // Back as `ResolveSheetHost` binds it. Gating on the `Resolved.Unknown` variant instead of on the
+            // field would settle the editor's flag here — releasing the waiting scan on its behalf and losing
+            // its claim — because the variant says nothing about who wrote the flag.
+            sheetBack(g.graph.scanContext, g.graph.scanViewModel, ownsTheDirtyField = false)
+            runCurrent()
+            assertEquals(ScanState.Idle, g.pipeline.state.value, "4.3: Back dismisses, and the scan goes with it")
+            assertNull(g.graph.scanViewModel.sheet.value)
+            assertTrue(g.graph.scanContext.value.dirty, "and the flag is still its writer's to clear")
+        }
+
+    @Test
+    fun backFallsThroughToTheDismissWhenThereIsNothingLeftToSettle() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@example.com")
+            val home = g.server.seedInventory(owner)
+            g.signedIn(owner, home.inventory.id)
+            g.scanContext(scanOnScan())
+            g.server.clearRequests()
+
+            g.pipeline.submit(ScannedTag("e2e-new-06g", ScanSource.NFC, g.clock.now()))
+            runCurrent()
+            g.scanContext(scanOnScan().copy(dirty = true))
+            g.pipeline.submit(ScannedTag("e2e-new-06h", ScanSource.NFC, g.clock.now()))
+            runCurrent()
+            assertTrue(assertNotNull(g.graph.scanViewModel.sheet.value).queued)
+
+            // The sheet typed a name and still believes it owns the flag, but the flag is already clean — the
+            // editor underneath saved, or the body's own dispose got there first. `reportDirty` has nothing to
+            // write and sends no `FieldSettled`, so without the fall-through this press does nothing at all:
+            // the sheet stays, no `ScanInput` goes out, and the screen below never sees the press either.
+            g.graph.scanContext.value = scanOnScan()
+            sheetBack(g.graph.scanContext, g.graph.scanViewModel, ownsTheDirtyField = true)
+            runCurrent()
+            assertEquals(ScanState.Idle, g.pipeline.state.value, "Back is never a key that does nothing")
+            assertNull(g.graph.scanViewModel.sheet.value)
+        }
+
+    @Test
+    fun backOverATypedNameStillSettlesTheFieldAndReleasesTheWaitingScan() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@example.com")
+            val home = g.server.seedInventory(owner)
+            g.signedIn(owner, home.inventory.id)
+            g.scanContext(scanOnScan())
+            g.server.clearRequests()
+
+            g.pipeline.submit(ScannedTag("e2e-new-06i", ScanSource.NFC, g.clock.now()))
+            runCurrent()
+            g.scanContext(scanOnScan().copy(dirty = true))
+            g.pipeline.submit(ScannedTag("e2e-new-06j", ScanSource.NFC, g.clock.now()))
+            runCurrent()
+            assertTrue(assertNotNull(g.graph.scanViewModel.sheet.value).queued)
+
+            // 4.4's special case, unchanged: this sheet's own field holds the text, so Back discards it, and
+            // settling it releases the scan that was waiting behind it.
+            sheetBack(g.graph.scanContext, g.graph.scanViewModel, ownsTheDirtyField = true)
+            runCurrent()
+            assertFalse(g.graph.scanContext.value.dirty, "the sheet clears the flag it wrote")
+            val released = assertIs<ScanState.Resolved>(g.pipeline.state.value)
+            assertEquals("e2e-new-06j", released.tag.value, "and the waiting scan takes the sheet")
+        }
+
+    @Test
     fun theSheetCannotDismissItselfWhileItsCreateIsInFlight() =
         runTest {
             val g = TestGraph(scheduler = testScheduler)
@@ -837,8 +955,10 @@ class ScanPipelineSheetTest {
 
             // The tap, as step 14's host makes it: the field is reported clean *before* the input goes out, so
             // the `ContextChanged(dirty = false)` it produces is reduced behind `Create`'s own
-            // `CancelAutoDismiss` — and 9d answers that with `StartAutoDismiss`, while the POST is still open.
-            // Only the pipeline knows both facts, which is the whole of step 10 (plan defect 13).
+            // `CancelAutoDismiss`. Since 4.4 stopped arming the timer on `Unknown` at all that answers with
+            // nothing, so the first half below no longer exercises the pipeline's in-flight guard (step 10,
+            // plan defect 13) — it exercises the new rule. The second half is what still proves the guard
+            // opens again: the create's own `Performed` arms the timer on the way out.
             val gate = g.server.gate("POST", "/inventories/${home.inventory.id}/items")
             g.scanContext(scanOnScan().copy(dirty = true))
             runCurrent()
@@ -847,7 +967,7 @@ class ScanPipelineSheetTest {
             runCurrent()
             gate.arrived.await()
 
-            // Unlike the cases above this one *wants* the 8 s timer to run: the sheet must still be up after it.
+            // Nothing armed a timer over the open POST, and nothing may: the sheet is still up with the name.
             advanceTimeBy(AUTO_DISMISS_MS + 1)
             runCurrent()
             assertIs<ScanState.Resolved>(g.pipeline.state.value, "the sheet cannot dismiss itself mid-write (4.4)")

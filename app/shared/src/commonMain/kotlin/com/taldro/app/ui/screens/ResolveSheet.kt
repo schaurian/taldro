@@ -434,8 +434,9 @@ private fun UnknownBody(
             // the reducer releases a scan waiting behind it (9f) and it is not queued a second time. The
             // `ContextChanged(dirty = false)` this produces reaches the reducer behind the tap's own
             // `CancelAutoDismiss` — it travels through a `StateFlow` and `ScanContextProvider`, so it always
-            // does — and 9d answers it with `StartAutoDismiss`; the pipeline is what refuses to re-arm while
-            // this create is in flight (step 10), because no ordering here can.
+            // does — and now that 4.4 arms no 8 s timer on `Unknown` at all, it answers with nothing: there is
+            // no timer left here for the ordering to lose. The pipeline's in-flight guard (step 10) stays for
+            // the variants that do arm one.
             Button(
                 onClick = {
                     sent = true
