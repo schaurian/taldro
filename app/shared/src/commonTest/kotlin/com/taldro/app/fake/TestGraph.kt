@@ -1,6 +1,8 @@
 package com.taldro.app.fake
 
 import com.taldro.app.di.AppGraph
+import com.taldro.app.scan.ScanContext
+import com.taldro.app.scan.ScanInput
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -57,6 +59,18 @@ class TestGraph(
     val trash get() = graph.trash
     val resolver get() = graph.resolver
     val images get() = graph.images
+    val pipeline get() = graph.pipeline
+    val tape get() = graph.tape
+    val controllers get() = graph.controllers
+
+    /**
+     * Sets the host context and tells the pipeline about it, exactly as `ScanContextProvider` does (section 4).
+     * `ScanPipelineTest` inlines the same two lines in its own rig, because it builds its own pipeline.
+     */
+    fun scanContext(ctx: ScanContext) {
+        graph.scanContext.value = ctx
+        graph.pipeline.input(ScanInput.ContextChanged(ctx))
+    }
 
     /**
      * Sign in as [user], select [inventoryId] and wait for the index rebuild that selection launched: a full

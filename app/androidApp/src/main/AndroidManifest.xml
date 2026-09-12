@@ -8,6 +8,13 @@
     <uses-permission android:name="android.permission.NFC" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!--
+        Every haptic of spec 3.4 goes through Vibrator.vibrate, which throws SecurityException without this.
+        `Vibrator.hasVibrator()` is true on a phone whatever the manifest says, so the guard in AndroidHaptics
+        does not stand in for the permission: the pipeline, the first caller in the app, crashed the process on
+        its first REFUSED until this line existed.
+    -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:name=".TaldroApplication"

@@ -39,6 +39,29 @@ object Tags {
     /** Dismisses [SCAN_NOTICE]; every interactive node carries a tag, because Maestro selects by `id:` only. */
     const val SCAN_NOTICE_DISMISS = "scan.noticeDismiss"
 
+    const val SCAN_STATUS = "scan.status"
+    const val SCAN_CAMERA = "scan.camera"
+    const val SCAN_BROWSE = "scan.browse"
+    const val SCAN_SETTINGS = "scan.settings"
+    const val SCAN_MANUAL_ENTRY = "scan.manualEntry"
+    const val SCAN_MANUAL_SUBMIT = "scan.manualSubmit"
+    const val SCAN_BANNER = "scan.banner"
+    const val SCAN_BANNER_CODE = "scan.bannerCode"
+    const val SCAN_BANNER_RETRY = "scan.bannerRetry"
+    const val SCAN_TAPE_STRIP = "scan.tapeStrip"
+    const val SCAN_QUEUED_CHIP = "scan.queuedChip"
+
+    /** `<n>` indexes the list that is visible: the Stow session's rows, or the whole Tape in the strip (4.3). */
+    fun tapeRow(n: Int) = "tape.row.$n"
+
+    fun tapeRowStatus(n: Int) = "tape.row.status.$n"
+
+    fun tapeRowUndo(n: Int) = "tape.row.undo.$n"
+
+    fun tapeRowRetry(n: Int) = "tape.row.retry.$n"
+
+    fun tapeRowOpen(n: Int) = "tape.row.open.$n"
+
     // Inventories (spec 4.2)
     const val INVENTORIES_ROOT = "inventories.root"
     const val INVENTORIES_LIST = "inventories.list"
@@ -80,6 +103,17 @@ object Tags {
             SCAN_INVENTORY_CHIP,
             SCAN_NOTICE,
             SCAN_NOTICE_DISMISS,
+            SCAN_STATUS,
+            SCAN_CAMERA,
+            SCAN_BROWSE,
+            SCAN_SETTINGS,
+            SCAN_MANUAL_ENTRY,
+            SCAN_MANUAL_SUBMIT,
+            SCAN_BANNER,
+            SCAN_BANNER_CODE,
+            SCAN_BANNER_RETRY,
+            SCAN_TAPE_STRIP,
+            SCAN_QUEUED_CHIP,
             INVENTORIES_ROOT,
             INVENTORIES_LIST,
             INVENTORIES_CREATE,

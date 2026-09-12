@@ -6,10 +6,15 @@ import com.taldro.app.api.generated.models.UserDto
 import com.taldro.app.fake.FakeTaldroServer
 import com.taldro.app.fake.FakeTokenStore
 import com.taldro.app.fake.TestGraph
+import com.taldro.app.fake.seedInventory
 import com.taldro.app.net.BaseUrl
 import com.taldro.app.net.TaldroClient
+import com.taldro.app.scan.ScanContext
+import com.taldro.app.scan.ScanHost
 import com.taldro.app.scan.ScanSource
+import com.taldro.app.scan.ScanState
 import com.taldro.app.scan.ScannedTag
+import com.taldro.app.tape.JobRef
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -950,5 +955,32 @@ class SessionTest {
 
             assertEquals("inv-b", session.active.value?.id, "the collector kept collecting: a throw does not end it")
             scope.cancel()
+        }
+
+    @Test
+    fun sign_out_resets_a_real_pipeline_before_the_tape_and_the_caches_go() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@example.com")
+            val seeded = g.server.seedInventory(owner, "Home")
+            g.signedIn(owner, seeded.inventory.id)
+            g.scanContext(ScanContext(ScanHost.Scan, null, false, null, null))
+            g.tape.begin("e2e-item-a", JobRef.Restore(seeded.itemA.id), "e2e item A", null)
+            advanceUntilIdle()
+            assertEquals(1, g.tape.rows.value.size)
+
+            g.session.signOut(SignOutReason.UserRequested)
+            advanceUntilIdle()
+            assertEquals(ScanState.Idle, g.pipeline.state.value)
+            assertTrue(
+                g.tape.rows.value
+                    .isEmpty(),
+                "there is no Retry after sign-out because there is no row",
+            )
+            assertNull(g.session.current.value)
+
+            g.session.signOut(SignOutReason.UserRequested)
+            advanceUntilIdle()
+            assertNull(g.session.current.value, "signOut stays idempotent with a real pipeline part")
         }
 }

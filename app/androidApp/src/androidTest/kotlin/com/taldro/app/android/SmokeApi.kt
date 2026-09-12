@@ -1,0 +1,44 @@
+package com.taldro.app.android
+
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+
+/**
+ * The smallest API the smoke test needs: sign in, one inventory, an empty index, and a global lookup that
+ * knows nothing — which is what makes the broadcast resolve as `Resolved.Unknown` (spec 9.3).
+ */
+object SmokeApi {
+    const val INVENTORY_ID = "11111111-1111-7111-8111-111111111111"
+    const val USER_ID = "22222222-2222-7222-8222-222222222222"
+
+    private val json = headersOf("Content-Type", ContentType.Application.Json.toString())
+
+    private val user =
+        """{"id":"$USER_ID","email":"smoke@taldro.test","display_name":"Smoke",
+           |"created_at":"2026-09-11T00:00:00Z"}
+        """.trimMargin().replace("\n", "")
+
+    private val inventory =
+        """{"id":"$INVENTORY_ID","name":"Smoke","role":"owner","item_count":0,
+           |"created_at":"2026-09-11T00:00:00Z","updated_at":"2026-09-11T00:00:00Z"}
+        """.trimMargin()
+            .replace("\n", "")
+
+    fun engine(): MockEngine =
+        MockEngine { request ->
+            val path = request.url.encodedPath.substringAfter("/api/v1")
+            when {
+                path == "/auth/login" ->
+                    respond("""{"token":"tal_smoke","user":$user}""", HttpStatusCode.OK, json)
+                path == "/me" -> respond(user, HttpStatusCode.OK, json)
+                path == "/inventories" -> respond("[$inventory]", HttpStatusCode.OK, json)
+                path.endsWith("/items") ->
+                    respond("""{"items":[],"next_cursor":null}""", HttpStatusCode.OK, json)
+                path.startsWith("/lookup/") -> respond("""{"matches":[]}""", HttpStatusCode.OK, json)
+                else -> respond("""{"items":[],"next_cursor":null}""", HttpStatusCode.OK, json)
+            }
+        }
+}

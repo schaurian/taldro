@@ -22,6 +22,7 @@ class TaldroApplication : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lock = Any()
     private var built: AppGraph? = null
+    private var builtFrom: Extras? = null
 
     /** The Activity reader mode and, later, CameraX bind to. Written on the main thread, read from arm()/disarm(). */
     @Volatile
@@ -64,17 +65,14 @@ class TaldroApplication : Application() {
     }
 
     /**
-     * Built once, on the first Activity, because `force_no_index` and `base_url` arrive with the launch intent and not
-     * with the process. `AppGraph.boot()` applies `base_url` (spec 9.3), wiping a stored session whose origin differs.
-     *
-     * Later calls still return the same graph whatever extras they carry, so a warm relaunch with a *different*
-     * `base_url` keeps the origin the first launch chose. Every Maestro flow launches with `clearState: true`, which
-     * starts a fresh process, so the flows never meet it; one graph per distinct `Extras` arrives with task 7
-     * (ruling S3), when instrumented tests start sharing a process with different extras.
+     * Built once per distinct `Extras`. `base_url` and `force_no_index` arrive with the launch intent, not with the
+     * process, and `BuildHooks.httpEngine()` reads `DebugGraph.engineOverride` at build time — so a launch whose
+     * extras differ from the ones in force gets a graph over the engine that is installed now. In release
+     * `LaunchExtras.read` always answers `Extras(null, false)`, so the graph is still built exactly once there.
      */
     fun graph(extras: Extras): AppGraph =
         synchronized(lock) {
-            built ?: AppGraph(
+            built?.takeIf { builtFrom == extras } ?: AppGraph(
                 engine = BuildHooks.httpEngine(),
                 tokenStore = tokenStore(),
                 scanner = BuildHooks.tagScanner(nfc),
@@ -90,6 +88,7 @@ class TaldroApplication : Application() {
                 launchBaseUrl = extras.baseUrl,
             ).also { graph ->
                 built = graph
+                builtFrom = extras
                 graph.images?.let { loader -> SingletonImageLoader.setSafe { loader } }
             }
         }

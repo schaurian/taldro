@@ -1,78 +1,290 @@
 package com.taldro.app.ui.screens
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.taldro.app.api.generated.models.InventorySummary
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.auth.SessionNotice
 import com.taldro.app.auth.role
+import com.taldro.app.platform.KeepScreenOn
+import com.taldro.app.scan.ScanState
+import com.taldro.app.scan.ScannerState
+import com.taldro.app.tape.RowStatus
 import com.taldro.app.ui.Tags
-import com.taldro.app.ui.theme.scanStatus
+import com.taldro.app.ui.components.DIM_AFTER_MS
+import com.taldro.app.ui.components.ErrorBanner
+import com.taldro.app.ui.components.PRIMARY_TARGET_DP
+import com.taldro.app.ui.components.QueuedChip
+import com.taldro.app.ui.components.SECONDARY_TARGET_DP
+import com.taldro.app.ui.components.StateBackdrop
+import com.taldro.app.ui.components.TapeStrip
+import com.taldro.app.ui.components.ThumbBar
+import com.taldro.app.ui.nav.Navigator
+import com.taldro.app.ui.theme.extended
+import com.taldro.app.vm.ScanViewModel
+import kotlinx.coroutines.delay
 
 /**
- * Task 1 placeholder for the armed surface (spec 4.3), with task 4's inventory chip and the SessionNotice line in
- * the banner slot: the root node and, in debug builds, the `scan.state` caption reading "Idle". Task 7 replaces the
- * body with the idle mode; the testTags keep their names.
+ * The armed surface (spec 4.3). Idle mode only in this task: task 9 adds the `Stowing` branch and task 12
+ * the camera. The four lambdas are the wiring points for later tasks — `MainNavHost` has no `Browse`,
+ * `Settings` or `Item` destination yet, so `TaldroApp` leaves them at their defaults. `notice` and
+ * `onDismissNotice` are task 4's, carried through unchanged: the `SessionNotice` line of 6.2 and 6.8 lives
+ * on this screen and nowhere else.
  */
 @Composable
 fun ScanScreen(
+    vm: ScanViewModel,
+    navigator: Navigator,
     debug: Boolean,
-    active: InventorySummary?,
     notice: SessionNotice?,
-    onInventoryChip: () -> Unit,
     onDismissNotice: () -> Unit,
     modifier: Modifier = Modifier,
+    onCamera: () -> Unit = {},
+    onBrowse: () -> Unit = {},
+    onSettings: () -> Unit = {},
+    onOpenItem: (String) -> Unit = {},
 ) {
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .testTag(Tags.SCAN_ROOT)
-                .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        TextButton(onClick = onInventoryChip, modifier = Modifier.testTag(Tags.SCAN_INVENTORY_CHIP)) {
-            Text(active?.let { "${it.name} · ${it.role().wire}" } ?: "Choose an inventory")
-        }
-        noticeText(notice)?.let { line ->
-            Text(text = line, modifier = Modifier.testTag(Tags.SCAN_NOTICE))
-            TextButton(onClick = onDismissNotice, modifier = Modifier.testTag(Tags.SCAN_NOTICE_DISMISS)) {
-                Text("Dismiss")
-            }
-        }
-        Text(
-            text = "Hold a tag to the back of the phone",
-            style = MaterialTheme.typography.scanStatus,
-            color = MaterialTheme.colorScheme.onBackground,
-            textAlign = TextAlign.Center,
+    Box(modifier = modifier.fillMaxSize().testTag(Tags.SCAN_ROOT)) {
+        ScanIdleContent(
+            vm,
+            navigator,
+            debug,
+            notice,
+            onDismissNotice,
+            onCamera,
+            onBrowse,
+            onSettings,
+            onOpenItem,
         )
-        if (debug) {
-            Text(
-                text = "Idle",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.testTag(Tags.SCAN_STATE),
+    }
+}
+
+@Composable
+@Suppress("LongMethod")
+fun ScanIdleContent(
+    vm: ScanViewModel,
+    navigator: Navigator,
+    debug: Boolean,
+    notice: SessionNotice?,
+    onDismissNotice: () -> Unit,
+    onCamera: () -> Unit = {},
+    onBrowse: () -> Unit = {},
+    onSettings: () -> Unit = {},
+    onOpenItem: (String) -> Unit = {},
+) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val scanner by vm.scanner.collectAsStateWithLifecycle()
+    val status by vm.status.collectAsStateWithLifecycle()
+    val inventory by vm.inventory.collectAsStateWithLifecycle()
+    val rows by vm.tape.collectAsStateWithLifecycle()
+    val count by vm.sessionCount.collectAsStateWithLifecycle()
+    val banner by vm.banner.collectAsStateWithLifecycle()
+    var expanded by remember { mutableStateOf(false) }
+    var manual by remember { mutableStateOf<String?>(null) }
+    var dimmed by remember { mutableStateOf(false) }
+
+    // Keep the screen on while Scan is visible; task 13 turns the setting into the argument (3.3).
+    KeepScreenOn(enabled = true)
+
+    LaunchedEffect(state) {
+        dimmed = false
+        delay(DIM_AFTER_MS)
+        dimmed = true
+    }
+
+    StateBackdrop(color = backdropOf(state), dimmed = dimmed) {
+        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            AssistChip(
+                onClick = { navigator.openInventories() },
+                label = { Text(chipLabel(inventory?.name, inventory?.role()?.name)) },
+                modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SCAN_INVENTORY_CHIP),
             )
+            // Task 4's line, kept verbatim: AccessLost / Offline on Scan, dismissed through clearNotice (6.2, 6.8).
+            noticeText(notice)?.let { line ->
+                Text(text = line, modifier = Modifier.testTag(Tags.SCAN_NOTICE))
+                TextButton(
+                    onClick = onDismissNotice,
+                    modifier =
+                        Modifier
+                            .heightIn(min = SECONDARY_TARGET_DP.dp)
+                            .testTag(Tags.SCAN_NOTICE_DISMISS),
+                ) {
+                    Text("Dismiss")
+                }
+            }
+            if (debug) {
+                // Renders ScanState.name verbatim; not composed in release builds (9.1).
+                Text(text = state.name, modifier = Modifier.testTag(Tags.SCAN_STATE))
+            }
+            Text(
+                text = statusLine(state, scanner, status),
+                style = MaterialTheme.typography.displaySmall,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = { manual = "" },
+                        ).semantics { liveRegion = LiveRegionMode.Polite }
+                        .testTag(Tags.SCAN_STATUS),
+            )
+            manual?.let { typed ->
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = { manual = it },
+                    keyboardActions =
+                        KeyboardActions(onDone = {
+                            vm.submitManual(typed)
+                            manual = null
+                        }),
+                    modifier = Modifier.fillMaxWidth().testTag(Tags.SCAN_MANUAL_ENTRY),
+                )
+                TextButton(
+                    onClick = {
+                        vm.submitManual(typed)
+                        manual = null
+                    },
+                    modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SCAN_MANUAL_SUBMIT),
+                ) {
+                    // This field resolves a code and never creates: it submits a `ScannedTag` like any other,
+                    // so a create through it is still the `Unknown` sheet's, with the typed string bound as the
+                    // tag. Creating an item with no tag is `Browse`'s **New item** (task 10) and giving one a
+                    // tag by hand is the **Tag** field on `Item` (task 11).
+                    Text("Look up")
+                }
+            }
+            // The chip belongs to the surface the scan will resume into, and `scan.queuedChip` is on one node
+            // per screen (task 14's audit fails on a duplicate). A `Resolved` resume is a sheet that stays up
+            // and draws the chip itself (task 8's `SheetModel.queued`), and step 14 composes that sheet as a
+            // sibling of `MainNavHost` inside one `Box` rather than in a popup — so this screen is still in
+            // the tree underneath it and must not draw a second one. `Idle` and `Stowing` resumes keep it
+            // here; task 9's Stow branch composes its own. In this task `model()` answers null for every
+            // `Queued`, so the guard suppresses nothing yet and every `Queued` still shows the chip.
+            // `state` is a delegated property and is never smart-cast, hence `as?` rather than `is`.
+            (state as? ScanState.Queued)?.takeIf { it.resume !is ScanState.Resolved }?.let { QueuedChip() }
+            // The strip takes the whole gap between the status line and the thumb bar instead of a spacer:
+            // collapsed it is one line with empty space under it, expanded it scrolls inside that space and
+            // can never push the thumb bar off the screen.
+            TapeStrip(
+                rows = rows,
+                count = count,
+                expanded = expanded,
+                onToggle = { expanded = !expanded },
+                onUndo = vm::undoRow,
+                onRetry = vm::retryRow,
+                onOpen = onOpenItem,
+                modifier = Modifier.weight(1f),
+            )
+            ThumbBar {
+                // `banner` is the newest `Failed` row; the cast only narrows its status to reach the error.
+                banner?.let { row ->
+                    (row.status as? RowStatus.Failed)?.let { failed ->
+                        ErrorBanner(
+                            error = failed.error,
+                            tag = Tags.SCAN_BANNER,
+                            codeTag = Tags.SCAN_BANNER_CODE,
+                            retryTag = Tags.SCAN_BANNER_RETRY,
+                            onRetry = { vm.retryRow(row.id) },
+                        )
+                    }
+                }
+                Button(
+                    onClick = onCamera,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = PRIMARY_TARGET_DP.dp)
+                            .testTag(Tags.SCAN_CAMERA),
+                ) {
+                    Text("Camera")
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // 4.3: "& add" because Browse is also the only way to create an item with no tag
+                    // (task 10's **New item**). The constant `Tags.SCAN_BROWSE` is unchanged.
+                    TextButton(
+                        onClick = onBrowse,
+                        modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SCAN_BROWSE),
+                    ) {
+                        Text("Browse & add")
+                    }
+                    TextButton(
+                        onClick = onSettings,
+                        modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SCAN_SETTINGS),
+                    ) {
+                        Text("Settings")
+                    }
+                }
+            }
         }
     }
 }
 
+private fun chipLabel(
+    name: String?,
+    role: String?,
+): String = listOfNotNull(name, role).joinToString(" · ").ifEmpty { "No inventory" }
+
+/** Task 4's copy, moved with the line it belongs to. `SignedOut` belongs to SignIn (6.2). */
 private fun noticeText(notice: SessionNotice?): String? =
     when (notice) {
         is SessionNotice.AccessLost -> "You no longer have access to ${notice.inventoryName}"
         SessionNotice.Offline -> "No connection"
-        else -> null // SignedOut belongs to SignIn (6.2)
+        else -> null
+    }
+
+/** Every haptic has a visible twin; this line is the scanner's (3.4, 11.5). */
+@Composable
+private fun statusLine(
+    state: ScanState,
+    scanner: ScannerState,
+    status: String?,
+): String =
+    when {
+        status != null -> status
+        scanner == ScannerState.Unavailable -> "This phone has no NFC — use the camera"
+        scanner == ScannerState.Disabled -> "NFC is off"
+        scanner == ScannerState.RequiresGesture -> "Tap to scan"
+        state is ScanState.Resolving -> "Looking up…"
+        else -> "Hold a tag to the back of the phone"
+    }
+
+@Composable
+private fun backdropOf(state: ScanState): Color =
+    when {
+        state is ScanState.Failed -> MaterialTheme.extended.refusedContainer
+        state !is ScanState.Resolved -> MaterialTheme.colorScheme.surface
+        state.name == "Resolved.Here" -> MaterialTheme.extended.liveContainer
+        state.name == "Resolved.TrashedHere" -> MaterialTheme.extended.trashedContainer
+        else -> MaterialTheme.extended.unknownContainer
     }

@@ -106,6 +106,8 @@ dependencies {
     // GraphScopeTest composes NavHosts whose destinations hold view models, the way TaldroApp's graph hosts do.
     androidTestImplementation(libs.navigation.compose)
     androidTestImplementation(libs.lifecycle.viewmodel.compose)
+    // SmokeApi's canned engine: no earlier task puts ktor-client-mock on the instrumented configuration.
+    androidTestImplementation(libs.ktor.client.mock)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 

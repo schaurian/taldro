@@ -13,6 +13,7 @@ import com.taldro.app.auth.TokenStore
 import com.taldro.app.cache.ItemCache
 import com.taldro.app.cache.ListCache
 import com.taldro.app.index.TagIndex
+import com.taldro.app.job.ControllerFactory
 import com.taldro.app.net.BaseUrl
 import com.taldro.app.net.TaldroClient
 import com.taldro.app.platform.AppClock
@@ -24,16 +25,23 @@ import com.taldro.app.repo.ItemRepository
 import com.taldro.app.repo.LookupRepository
 import com.taldro.app.repo.TrashRepository
 import com.taldro.app.scan.CodeScanner
+import com.taldro.app.scan.ScanContext
+import com.taldro.app.scan.ScanMachine
+import com.taldro.app.scan.ScanPipeline
 import com.taldro.app.scan.ScanResolver
 import com.taldro.app.scan.TagScanner
+import com.taldro.app.tape.Tape
+import com.taldro.app.tape.TapeUndo
 import com.taldro.app.ui.nav.Navigator
 import com.taldro.app.vm.InventoriesViewModel
+import com.taldro.app.vm.ScanViewModel
 import com.taldro.app.vm.SignInViewModel
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -103,6 +111,38 @@ class AppGraph(
 
     val resolver: ScanResolver = ScanResolver(index, client, activeInventory, itemCache, lookup, items)
 
+    val tape: Tape = Tape(dispatcher = stateDispatcher, clock = clock, activeInventory = activeInventory)
+
+    val undo: TapeUndo = TapeUndo(items)
+
+    val controllers: ControllerFactory = ControllerFactory(items, index, activeInventory)
+
+    val machine: ScanMachine = ScanMachine(clock)
+
+    /** `ScanContextProvider` writes the host from the back stack; a screen with unsaved input writes `dirty` (4). */
+    val scanContext: MutableStateFlow<ScanContext> = MutableStateFlow(ScanContext.INITIAL)
+
+    val pipeline: ScanPipeline =
+        ScanPipeline(
+            machine = machine,
+            resolver = resolver,
+            tape = tape,
+            haptics = haptics,
+            controllers = controllers,
+            scanContext = scanContext,
+            sessionCommands = sessionCommands,
+            scope = scope,
+            dispatcher = stateDispatcher,
+            index = index,
+            items = items,
+            undo = undo,
+            scanner = scanner,
+            active = activeInventory,
+        )
+
+    val scanViewModel: ScanViewModel =
+        ScanViewModel(pipeline, scanner, codeScanner, tape, index, activeInventory, items, clock, scope)
+
     val images: ImageLoader? = imageLoaderFactory?.invoke(client, baseUrl.value)
 
     val session: Session =
@@ -112,6 +152,8 @@ class AppGraph(
             activeInventory = activeInventory,
             parts =
                 SessionParts(
+                    pipeline = pipeline,
+                    tape = tape,
                     itemCache = itemCache,
                     listCache = listCache,
                     index = index,
