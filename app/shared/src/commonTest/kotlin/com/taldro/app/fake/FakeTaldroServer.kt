@@ -13,6 +13,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -31,7 +32,9 @@ import kotlin.time.Duration
  * normalised to that form, so `respond("GET", "me", …)` and `respond("GET", "/me", …)` are the same route:
  * a spelling that could never match would be a fault that silently never fires.
  */
-class FakeTaldroServer {
+class FakeTaldroServer(
+    val clock: FakeClock = FakeClock(),
+) {
     data class Recorded(
         val method: String,
         val path: String,
@@ -111,7 +114,16 @@ class FakeTaldroServer {
     /** Every request in order, for call-order assertions. */
     val requests: List<Recorded> get() = recorded.toList()
 
-    val engine: HttpClientEngine = MockEngine { request -> reply(this, request) }
+    /**
+     * The handler runs on `Dispatchers.Unconfined` (ruling S2), inside whatever the test scheduler is running, so
+     * `advanceUntilIdle()` returns only once every answer is in; Ktor's default IO dispatcher lets the scheduler go
+     * idle while a request is still in flight. A [gate] still suspends the handler until the test releases it.
+     */
+    val engine: HttpClientEngine =
+        MockEngine.create {
+            dispatcher = Dispatchers.Unconfined
+            addHandler { request -> reply(this, request) }
+        }
 
     fun clearRequests() {
         recorded.clear()

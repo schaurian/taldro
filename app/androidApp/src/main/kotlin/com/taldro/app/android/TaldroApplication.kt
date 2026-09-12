@@ -1,8 +1,10 @@
 package com.taldro.app.android
 
 import android.app.Application
+import com.taldro.app.auth.tokenStore
 import com.taldro.app.di.AppGraph
 import com.taldro.app.platform.PlatformContext
+import com.taldro.app.platform.SystemClock
 import com.taldro.app.platform.httpEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,23 +22,24 @@ class TaldroApplication : Application() {
     }
 
     /**
-     * Built once, on the first Activity, because `force_no_index` (and, from task 3, `base_url`) arrive with the launch
-     * intent and not with the process.
+     * Built once, on the first Activity, because `force_no_index` and `base_url` arrive with the launch intent and not
+     * with the process. `AppGraph.boot()` applies `base_url` (spec 9.3), wiping a stored session whose origin differs.
      *
-     * Later calls return the same graph whatever extras they carry, which is a hazard task 3 inherits: the process
-     * outlives the Activity, so a warm relaunch carrying a *different* `base_url` is silently ignored and the app
-     * keeps talking to the server the first launch chose, saying nothing. Task 2 only makes the graph hold a
-     * `BaseUrl`; nothing reads `extras.baseUrl` yet, so nothing is stale until task 3 wires the extra in. The task
-     * that does must also decide what a changed extra means here — rebuild the graph, or re-point `BaseUrl` on the
-     * existing one — because from then on the debug and end-to-end flows depend on it.
+     * Later calls still return the same graph whatever extras they carry, so a warm relaunch with a *different*
+     * `base_url` keeps the origin the first launch chose. Every Maestro flow launches with `clearState: true`, which
+     * starts a fresh process, so the flows never meet it; one graph per distinct `Extras` arrives with task 7
+     * (ruling S3), when instrumented tests start sharing a process with different extras.
      */
     fun graph(extras: Extras): AppGraph =
         synchronized(lock) {
             built ?: AppGraph(
                 engine = httpEngine(),
+                tokenStore = tokenStore(),
+                clock = SystemClock,
                 scope = scope,
                 debug = BuildConfig.DEBUG,
                 forceNoIndex = extras.forceNoIndex,
+                launchBaseUrl = extras.baseUrl,
             ).also { built = it }
         }
 }

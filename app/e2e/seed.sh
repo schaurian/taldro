@@ -1,0 +1,229 @@
+#!/usr/bin/env bash
+# Provisioning for the Maestro flows (spec 9.5), driven by run.sh:
+#   seed.sh pass1      e2e-<RUN_ID> and e2e-<RUN_ID>-other, two invites, throwaway user a, the fixtures, env.pass1
+#   seed.sh pass2      e2e-<RUN_ID>-p2 with the same fixtures for the FORCE_NO_INDEX pass, env.pass2
+#   seed.sh teardown   deletes what the run created, including user b from flow 02
+# Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN, RUN_ID, OUT_DIR (run.sh exports all four).
+set -euo pipefail
+
+E2E_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+. "$E2E_DIR/lib.sh"
+
+API="${TALDRO_E2E_BASE_URL:?set TALDRO_E2E_BASE_URL}/api/v1"
+SEED_TOKEN="${TALDRO_E2E_SEED_TOKEN:?set TALDRO_E2E_SEED_TOKEN}"
+RUN_ID="${RUN_ID:?RUN_ID is set by run.sh}"
+OUT_DIR="${OUT_DIR:-$E2E_DIR/out/$RUN_ID}"
+E2E_PASSWORD="${E2E_PASSWORD:-e2e-correct-horse}"
+# The `e2e qr` fixture's tag, and the payload of the poster flow 09 scans (task 12 renders it from this variable).
+E2E_TAG_QR="TALDRO/e2e?run=$RUN_ID"
+command -v jq >/dev/null || die "jq is required (sudo apt install jq)"
+mkdir -p "$OUT_DIR"
+
+# Register, login, item create and DELETE /me answer 503 `unavailable` with a Retry-After header (whole seconds)
+# while the server is at capacity (API 0.2.0). That is a wait, not a refusal: send sleeps as long as the header says
+# and asks again, five attempts in all, as run.sh's teardown does, and the fifth answer counts like any other.
+SEND_ATTEMPTS=5
+
+# send <method> <path> <token|-> [json]: one API call, repeated on 503. Sets HTTP_STATUS and HTTP_BODY; returns 1
+# when curl itself fails, so there is no status at all.
+send() {
+  local method="$1" path="$2" token="$3" body="${4:-}" response retry_after attempt
+  local args=(-sS -X "$method" -H 'Accept: application/json' -w $'\n%{http_code} %header{retry-after}')
+  [ "$token" = "-" ] || args+=(-H "Authorization: Bearer $token")
+  [ -z "$body" ] || args+=(-H 'Content-Type: application/json' -d "$body")
+  for ((attempt = 1; ; attempt++)); do
+    response="$(curl "${args[@]}" "$API$path")" || return 1
+    read -r HTTP_STATUS retry_after <<<"$(printf '%s' "$response" | tail -n1)"
+    HTTP_BODY="$(printf '%s' "$response" | sed '$d')"
+    if [ "$HTTP_STATUS" != "503" ] || [ "$attempt" -ge "$SEND_ATTEMPTS" ]; then
+      return 0
+    fi
+    case "$retry_after" in '' | *[!0-9]*) retry_after=1 ;; esac
+    log "$method $path: 503 unavailable (attempt $attempt of $SEND_ATTEMPTS); asking again in ${retry_after}s"
+    sleep "$retry_after"
+  done
+}
+
+# api <method> <path> <token|-> [json] -> response body; dies on a non-2xx, naming the API error code.
+api() {
+  local method="$1" path="$2"
+  send "$@" || die "$method $path: curl failed"
+  case "$HTTP_STATUS" in
+    2*) printf '%s' "$HTTP_BODY" ;;
+    *) die "$method $path -> $HTTP_STATUS $(printf '%s' "$HTTP_BODY" | jq -r '.error.code // "?"')" ;;
+  esac
+}
+
+# api_try: like api, but prints nothing and returns 1 on a non-2xx (teardown uses it).
+api_try() {
+  send "$@" || return 1
+  case "$HTTP_STATUS" in
+    2*) printf '%s' "$HTTP_BODY" ;;
+    *) return 1 ;;
+  esac
+}
+
+login() { # <email> <password> -> token; a 503 is waited out in send
+  api POST /auth/login - "$(jq -nc --arg e "$1" --arg p "$2" '{email:$e,password:$p,token_name:"e2e runner"}')" |
+    jq -r .token
+}
+
+new_inventory() { # <name> -> id (as the seed owner)
+  api POST /inventories "$SEED_TOKEN" "$(jq -nc --arg n "$1" '{name:$n}')" | jq -r .id
+}
+
+new_invite() { # <inventory id> -> code
+  api POST "/inventories/$1/invites" "$SEED_TOKEN" '{"role":"editor","expires_in_hours":24,"max_uses":10}' |
+    jq -r .code
+}
+
+new_item() { # <token> <inventory id> <name> <tag> [parent id] -> id
+  local body
+  body="$(jq -nc --arg n "$3" --arg t "$4" --arg p "${5:-}" \
+    '{name:$n,tags:[$t]} + (if $p == "" then {} else {parent_id:$p} end)')"
+  api POST "/inventories/$2/items" "$1" "$body" | jq -r .id
+}
+
+trash_item() { api DELETE "/inventories/$2/items/$3" "$1" >/dev/null; } # <token> <inv> <item>
+
+# The fixture shelf of spec 9.5, created in one inventory; prints the KEY=VALUE lines for it.
+seed_fixtures() { # <token> <inventory id>
+  local token="$1" inv="$2" box_a box_b in_b item_a item_c item_d stow trashed browse id
+  box_a="$(new_item "$token" "$inv" 'e2e box A' 'e2e-box-a')"
+  box_b="$(new_item "$token" "$inv" 'e2e box B' 'e2e-box-b' "$box_a")"
+  in_b="$(new_item "$token" "$inv" 'e2e in B' 'e2e-item-in-b' "$box_b")"
+  item_a="$(new_item "$token" "$inv" 'e2e item A' 'e2e-item-a')"
+  item_c="$(new_item "$token" "$inv" 'e2e item C' 'e2e-item-c' "$box_a")"
+  item_d="$(new_item "$token" "$inv" 'e2e item D' 'e2e-item-d')"
+  stow="$(new_item "$token" "$inv" 'e2e trashed for stow' 'e2e-item-trashed-stow')"
+  trashed="$(new_item "$token" "$inv" 'e2e trashed' 'e2e-item-trashed')"
+  browse="$(new_item "$token" "$inv" 'e2e trashed for browse' 'e2e-item-trashed-browse')"
+  new_item "$token" "$inv" 'e2e qr' "$E2E_TAG_QR" >/dev/null
+  for id in "$stow" "$trashed" "$browse"; do trash_item "$token" "$inv" "$id"; done
+  cat <<EOF
+E2E_TAG_BOX_A=e2e-box-a
+E2E_BOX_A_ID=$box_a
+E2E_TAG_BOX_B=e2e-box-b
+E2E_BOX_B_ID=$box_b
+E2E_TAG_ITEM_IN_B=e2e-item-in-b
+E2E_ITEM_IN_B_ID=$in_b
+E2E_TAG_ITEM_A=e2e-item-a
+E2E_ITEM_A_ID=$item_a
+E2E_TAG_ITEM_C=e2e-item-c
+E2E_ITEM_C_ID=$item_c
+E2E_TAG_ITEM_D=e2e-item-d
+E2E_ITEM_D_ID=$item_d
+E2E_TAG_TRASHED_STOW=e2e-item-trashed-stow
+E2E_TAG_TRASHED=e2e-item-trashed
+E2E_TRASHED_ID=$trashed
+E2E_TAG_TRASHED_BROWSE=e2e-item-trashed-browse
+E2E_TRASHED_BROWSE_ID=$browse
+E2E_TAG_QR=$E2E_TAG_QR
+E2E_TAG_NEW=e2e-new-$RUN_ID
+EOF
+}
+
+# Inventories named e2e-* older than a day, from a run that failed and left its fixtures behind.
+prune_old() {
+  local cutoff id
+  cutoff="$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)"
+  api GET /inventories "$SEED_TOKEN" |
+    jq -r --arg cutoff "$cutoff" \
+      '.[] | select(.role == "owner") | select(.name | startswith("e2e-")) | select(.created_at < $cutoff) | .id' |
+    while read -r id; do
+      log "pruning stale inventory $id"
+      api DELETE "/inventories/$id" "$SEED_TOKEN" >/dev/null
+    done
+}
+
+pass1() {
+  prune_old
+  local name="e2e-$RUN_ID" inv other invite_a invite_b invite_other email registered token other_tag
+  inv="$(new_inventory "$name")"
+  other="$(new_inventory "$name-other")"
+  invite_a="$(new_invite "$inv")"          # user a registers with this one
+  invite_b="$(new_invite "$inv")"          # flow 02 registers user b with this one
+  invite_other="$(new_invite "$other")"
+  email="e2e-$RUN_ID-a@taldro.test"
+  registered="$(api POST /auth/register - "$(jq -nc --arg e "$email" --arg p "$E2E_PASSWORD" --arg c "$invite_a" \
+    '{email:$e,password:$p,display_name:"e2e user a",invite_code:$c,token_name:"e2e runner"}')")"
+  token="$(printf '%s' "$registered" | jq -r .token)"
+  api POST "/invites/$invite_other/accept" "$token" >/dev/null
+  other_tag="$(new_item "$token" "$other" 'e2e other' 'e2e-item-other')"
+  log "pass 1: inventory $inv, other $other, user $email"
+  {
+    echo "BASE_URL=$TALDRO_E2E_BASE_URL"
+    echo "RUN_ID=$RUN_ID"
+    echo "E2E_EMAIL=$email"
+    echo "E2E_PASSWORD=$E2E_PASSWORD"
+    echo "E2E_EMAIL_B=e2e-$RUN_ID-b@taldro.test"
+    echo "E2E_INVITE_CODE=$invite_a"
+    echo "E2E_INVITE_CODE_B=$invite_b"
+    echo "E2E_INVENTORY_ID=$inv"
+    echo "E2E_INVENTORY_NAME=$name"
+    echo "E2E_OTHER_INVENTORY_ID=$other"
+    echo "E2E_TAG_OTHER=e2e-item-other"
+    echo "E2E_OTHER_ITEM_ID=$other_tag"
+    seed_fixtures "$token" "$inv"
+  } >"$OUT_DIR/env.pass1"
+  log "pass 1: wrote $OUT_DIR/env.pass1"
+}
+
+pass2() {
+  [ -f "$OUT_DIR/env.pass1" ] || die "pass2 needs pass1 (no $OUT_DIR/env.pass1)"
+  # shellcheck disable=SC1091
+  set -a && . "$OUT_DIR/env.pass1" && set +a
+  local name="e2e-$RUN_ID-p2" inv invite token
+  inv="$(new_inventory "$name")"
+  invite="$(new_invite "$inv")"
+  token="$(login "$E2E_EMAIL" "$E2E_PASSWORD")"
+  api POST "/invites/$invite/accept" "$token" >/dev/null
+  log "pass 2: inventory $inv"
+  {
+    echo "BASE_URL=$TALDRO_E2E_BASE_URL"
+    echo "RUN_ID=$RUN_ID"
+    echo "E2E_EMAIL=$E2E_EMAIL"
+    echo "E2E_PASSWORD=$E2E_PASSWORD"
+    echo "E2E_INVENTORY_ID=$inv"
+    echo "E2E_INVENTORY_NAME=$name"
+    # Flow 08 scans the foreign tag in both passes; user a is still a member of the -other inventory.
+    echo "E2E_TAG_OTHER=$E2E_TAG_OTHER"
+    seed_fixtures "$token" "$inv"
+  } >"$OUT_DIR/env.pass2"
+  log "pass 2: wrote $OUT_DIR/env.pass2"
+}
+
+teardown() {
+  [ -f "$OUT_DIR/env.pass1" ] || { log "teardown: no env.pass1, nothing to do"; return 0; }
+  # shellcheck disable=SC1091
+  set -a && . "$OUT_DIR/env.pass1" && set +a
+  local token id
+  # 1. user a: the inventories it owns (flow 03 creates one), then the account itself.
+  if token="$(login "$E2E_EMAIL" "$E2E_PASSWORD" 2>/dev/null)"; then
+    api GET /inventories "$token" | jq -r '.[] | select(.role == "owner") | .id' | while read -r id; do
+      api_try DELETE "/inventories/$id" "$token" >/dev/null || log "teardown: could not delete inventory $id"
+    done
+    api_try DELETE /me "$token" "$(jq -nc --arg p "$E2E_PASSWORD" '{password:$p}')" >/dev/null ||
+      log "teardown: could not delete $E2E_EMAIL"
+  fi
+  # 2. user b, when flow 02 ran; a failed login just means it did not.
+  if token="$(login "$E2E_EMAIL_B" "$E2E_PASSWORD" 2>/dev/null)"; then
+    api_try DELETE /me "$token" "$(jq -nc --arg p "$E2E_PASSWORD" '{password:$p}')" >/dev/null ||
+      log "teardown: could not delete $E2E_EMAIL_B"
+  fi
+  # 3. the seed owner: every inventory of this run, pass 2 included.
+  api GET /inventories "$SEED_TOKEN" |
+    jq -r --arg run "e2e-$RUN_ID" '.[] | select(.role == "owner") | select(.name | startswith($run)) | .id' |
+    while read -r id; do
+      api_try DELETE "/inventories/$id" "$SEED_TOKEN" >/dev/null || log "teardown: could not delete inventory $id"
+    done
+  log "teardown: done"
+}
+
+case "${1:-}" in
+  pass1) pass1 ;;
+  pass2) pass2 ;;
+  teardown) teardown ;;
+  *) die "usage: seed.sh pass1|pass2|teardown" ;;
+esac

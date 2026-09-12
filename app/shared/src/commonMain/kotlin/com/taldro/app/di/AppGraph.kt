@@ -1,27 +1,122 @@
 package com.taldro.app.di
 
+import androidx.navigation.NavHostController
+import com.taldro.app.auth.ActiveInventory
+import com.taldro.app.auth.RestoreResult
+import com.taldro.app.auth.Session
+import com.taldro.app.auth.SessionCommand
+import com.taldro.app.auth.SessionParts
+import com.taldro.app.auth.SignOutReason
+import com.taldro.app.auth.TokenStore
 import com.taldro.app.net.BaseUrl
 import com.taldro.app.net.TaldroClient
+import com.taldro.app.platform.AppClock
+import com.taldro.app.platform.deviceModel
+import com.taldro.app.repo.AccountRepository
+import com.taldro.app.ui.nav.Navigator
+import com.taldro.app.vm.SignInViewModel
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
- * Everything by constructor, in the order of the plan's "Shared interfaces > di" section, with no lateinit and no
- * lazy proxy. Task 1 held the three values the shell needs; task 2 adds the engine, `BaseUrl` and `TaldroClient`.
- * Every later task inserts its parameters and properties at the position that section fixes (tokenStore, clock: 3;
- * scanner, codeScanner, haptics: 5; imageLoaderFactory: 6) and the order never changes afterwards.
+ * Everything by constructor, in the order of the plan's "Shared interfaces > di" section, with no lateinit, no lazy
+ * proxy and no cycle: the command channel and ActiveInventory first, Session last, and `onUnauthorized` assigned
+ * after construction. Tasks 4-7 insert their parameters and properties at the positions that section fixes.
  */
+@Suppress("LongParameterList") // The graph is a constructor-wiring class by design (Global Constraints, "Graph shape").
 class AppGraph(
     engine: HttpClientEngine,
+    private val tokenStore: TokenStore,
+    val clock: AppClock,
     val scope: CoroutineScope,
     val debug: Boolean,
     val forceNoIndex: Boolean,
+    private val launchBaseUrl: String? = null,
 ) {
+    /** Built first: the send side goes to ScanPipeline (task 7), the receive side into Session. */
+    val sessionCommands: Channel<SessionCommand> = Channel(Channel.UNLIMITED)
+
+    val activeInventory: ActiveInventory = ActiveInventory()
+
     val baseUrl: BaseUrl = BaseUrl()
 
+    /** `token` is a hook read at request time, after init, so Session may be built below it. */
+    val client: TaldroClient =
+        TaldroClient(
+            baseUrl = baseUrl.value,
+            token = { session.current.value?.token },
+            engine = engine,
+            debug = debug,
+        )
+
+    val account: AccountRepository = AccountRepository(client)
+
+    val session: Session =
+        Session(
+            store = tokenStore,
+            client = client,
+            activeInventory = activeInventory,
+            parts = SessionParts(),
+            commands = sessionCommands,
+            scope = scope,
+        )
+
+    val navigatorFactory: (NavHostController) -> Navigator = { nav -> Navigator(nav) }
+
+    fun signInViewModel(): SignInViewModel =
+        SignInViewModel(
+            account = account,
+            session = session,
+            baseUrl = baseUrl,
+            tokenName = "${deviceModel()} (taldro)",
+        )
+
+    private val bootMutex = Mutex()
+
+    /** What [boot] returned; task 4 opens Inventories when it is `Restored(activeSelected = false)`. */
+    var bootResult: RestoreResult? = null
+        private set
+
     /**
-     * The token is read at request time, never captured: task 3 replaces this lambda with
-     * `{ session.current.value?.token }` and assigns `client.onUnauthorized` as the last statement of `init`.
+     * Runs once per process (spec 9.3): the `base_url` launch extra wins over the stored origin and wipes the stored
+     * session when the two differ, then [Session.restore] decides which graph opens. Both sides are compared as
+     * normalised origins, so a trailing slash or a capital in the extra is the same server.
      */
-    val client: TaldroClient = TaldroClient(baseUrl.value, { null }, engine, debug)
+    suspend fun boot(): RestoreResult =
+        bootMutex.withLock {
+            bootResult ?: run {
+                val stored = tokenStore.read()
+                val launch = launchOrigin()
+                when {
+                    launch != null -> {
+                        baseUrl.set(launch)
+                        val storedOrigin = stored?.let { BaseUrl.normalize(it.baseUrl).getOrNull() }
+                        if (stored != null && storedOrigin != launch) tokenStore.clear()
+                    }
+                    stored != null -> baseUrl.set(stored.baseUrl)
+                }
+                session.restore().also { bootResult = it }
+            }
+        }
+
+    /**
+     * The `base_url` extra as a normalised origin, or null when there is none. An unusable one (a path, no scheme) is
+     * logged and ignored, so boot runs as if it were absent: nothing is wiped and the stored origin applies. Wiping
+     * would sign the user out over a typo, and keeping the default would point a debug build at production.
+     */
+    private fun launchOrigin(): String? {
+        val extra = launchBaseUrl?.takeIf { it.isNotBlank() } ?: return null
+        return BaseUrl.normalize(extra).getOrElse { reason ->
+            println("taldro: ignoring the base_url launch extra \"$extra\": ${reason.message}")
+            null
+        }
+    }
+
+    init {
+        client.onUnauthorized = { scope.launch { session.signOut(SignOutReason.Expired) } }
+    }
 }

@@ -1,0 +1,48 @@
+appId: com.taldro.app.debug
+env:
+  FORCE_NO_INDEX: "false"
+name: 02 register with an invite
+---
+- launchApp:
+    clearState: true
+    arguments:
+      base_url: ${BASE_URL}
+      force_no_index: ${FORCE_NO_INDEX}
+- assertVisible:
+    id: "signin.root"
+- tapOn:
+    id: "signin.registerToggle"
+- tapOn:
+    id: "signin.inviteCode"
+- inputText: ${E2E_INVITE_CODE_B}
+- hideKeyboard
+- assertVisible:
+    id: "signin.invitePreview"
+- tapOn:
+    id: "signin.email"
+- inputText: ${E2E_EMAIL_B}
+- tapOn:
+    id: "signin.password"
+- inputText: ${E2E_PASSWORD}
+- tapOn:
+    id: "signin.displayName"
+- inputText: "e2e user b"
+- hideKeyboard
+- tapOn:
+    id: "signin.register"
+- assertVisible:
+    id: "scan.root"
+- assertVisible:
+    id: "scan.state"
+    text: "Idle"
+# A cold start that keeps the app's data (stopApp force-stops the process): the session must come back from the store,
+# its token decrypted with the AndroidKeyStore key, without signing in again; a failed restore shows SignIn instead.
+# The trailing slash is the same origin, which boot() compares normalised, so it must not wipe the session either.
+- launchApp:
+    clearState: false
+    stopApp: true
+    arguments:
+      base_url: ${BASE_URL}/
+      force_no_index: ${FORCE_NO_INDEX}
+- assertVisible:
+    id: "scan.root"

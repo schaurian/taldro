@@ -3,8 +3,11 @@ package com.taldro.app.fake
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.TaldroClient
 import io.ktor.client.request.get
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -13,6 +16,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 private val OK = buildJsonObject { put("ok", true) }
 
@@ -91,5 +96,48 @@ class FakeTaldroServerTest {
             exact.arrived.await()
             exact.release.complete(Unit)
             assertIs<ApiResult.Ok<*>>(listing.await())
+        }
+
+    /**
+     * Ruling S2: the engine answers on `Dispatchers.Unconfined`, inside the scheduler's own work, so
+     * `advanceUntilIdle()` is a barrier for the fake. On Ktor's default IO dispatcher the scheduler goes idle while
+     * the request is still on its way to the handler. One request per round: calls launched together keep feeding
+     * the scheduler with each other's answers and can hide the race. Tasks 7, 8, 11 and 12 rely on this.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun advance_until_idle_returns_only_after_the_answer_has_arrived() =
+        runTest {
+            val server = FakeTaldroServer()
+            server.respond("GET", "/me", 200, OK)
+            val subject = client(server)
+
+            repeat(50) { round ->
+                var answer: ApiResult<JsonObject>? = null
+                launch { answer = subject.fetch("me") }
+                advanceUntilIdle()
+                assertIs<ApiResult.Ok<*>>(answer, "round $round: the answer arrived before the scheduler went idle")
+            }
+        }
+
+    /** The other half of S2: an unconfined handler still suspends at a gate, so a test can hold a request. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun a_gate_holds_its_request_across_advance_until_idle() =
+        runTest {
+            val server = FakeTaldroServer()
+            server.respond("GET", "/me", 200, OK)
+            val subject = client(server)
+            val gate = server.gate("GET", "/me")
+            var answer: ApiResult<JsonObject>? = null
+
+            launch { answer = subject.fetch("me") }
+            advanceUntilIdle()
+            assertTrue(gate.arrived.isCompleted, "the request reached the handler")
+            assertNull(answer, "the gate holds the answer until it is released")
+
+            gate.release.complete(Unit)
+            advanceUntilIdle()
+            assertIs<ApiResult.Ok<*>>(answer)
         }
 }

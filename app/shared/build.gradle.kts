@@ -38,9 +38,14 @@ kotlin {
             // ktor-client-core, content-negotiation, serialization-kotlinx-json, logging: the generated client
             // and TaldroClient both need them, and androidApp names HttpClientEngine.
             api(libs.bundles.ktor.client)
+            implementation(libs.navigation.compose)
+            implementation(libs.lifecycle.viewmodel.compose)
+            implementation(libs.lifecycle.runtime.compose)
+            implementation(libs.datastore.preferences.core)
         }
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)
+            implementation(libs.datastore.preferences)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
@@ -51,6 +56,8 @@ kotlin {
         androidUnitTest.dependencies {
             implementation(libs.junit)
             implementation(libs.robolectric)
+            implementation(libs.androidx.test.core.ktx)
+            implementation(libs.kotlinx.coroutines.test)
         }
     }
 }
