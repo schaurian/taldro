@@ -17,7 +17,7 @@
   - `platform` (task 5): `Haptics.enabled`; `@Composable fun KeepScreenOn(enabled: Boolean)`; `PlatformContext.context` (task 1).
   - `ui` (tasks 1, 7, 8) — the composables this task calls, as the README's `ui.components` block fixes them: `@Composable fun ThumbBar(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit)`; `@Composable fun HoldToConfirm(onConfirmed: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit)` (task 8's slot form, which also carries a defaulted `holdMillis: Long = 600L` before `content`; every call here names its arguments); `ScanScreen(vm, navigator, debug, notice, onDismissNotice, modifier, onCamera, onBrowse, onSettings, onOpenItem)` and `ScanIdleContent` (task 7) — `onSettings` is the `scan.settings` button's `onClick`, left at its `{}` default until this task, and `ScanIdleContent` holds task 7's `KeepScreenOn(enabled = true)`; `object Tags` with `val all: List<String>`; `Typography.itemName`, `.body`, `.tagMono` (task 1).
   - `ui.nav` (tasks 3, 7): `SettingsRoute`, `MembersRoute`, `InventoriesRoute`, `ScanRoute`; `Navigator.openSettings()`, `openMembers()`, `openInventories()`, `popToScan()`, `back()`; `MainNavHost(graph: AppGraph, nav: NavHostController, navigator: Navigator)` in `ui/nav/TaldroNavHost.kt` — task 7 hoisted the controller and the navigator into `TaldroApp`, so both are parameters in scope in every `composable<…>` block — with its `composable<ScanRoute>` and `composable<InventoriesRoute>` destinations.
-  - Test harness (tasks 2, 3, 5, 6): `TestGraph(server, clock, scanner, haptics, tokenStore, scheduler, forceNoIndex)` with `graph`, `scope`, `session`, `active`, `tokenStore`, `server`, `haptics`, `close()` and `suspend fun signedIn(user, inventoryId)`; `FakeTaldroServer.addUser`, `addInventory`, `addMember` (task 6), `requests` (each `Recorded.path` drops `/api/v1` and keeps its leading slash: `/me/tokens`), `clearRequests()`, `respond(method, path, status, body)`, `fail(method, pathPrefix, status, code, message, details, times)` (task 2); `FakeTokenStore.stored`. The fake's `MockEngine` answers on its own dispatcher, so `advanceUntilIdle()` is no barrier for a call a view model launched (task 6's rule): the tests below wait for the state the answer produces.
+  - Test harness (tasks 2, 3, 5, 6): `TestGraph(server, clock, scanner, haptics, tokenStore, scheduler, forceNoIndex)` with `graph`, `scope`, `session`, `active`, `tokenStore`, `server`, `haptics`, `close()` and `suspend fun signedIn(user, inventoryId)`; `FakeTaldroServer.addUser`, `addInventory`, `addMember` (task 6), `requests` (each `Recorded.path` drops `/api/v1` and keeps its leading slash: `/me/tokens`), `clearRequests()`, `respond(method, path, status, body)`, `fail(method, pathPrefix, status, code, message, details, times)` (task 2); `FakeTokenStore.stored`. The fake's `MockEngine` answers on `Dispatchers.Unconfined` (task 3 set it, task 6's replacement keeps it), so `advanceUntilIdle()` **is** a barrier for a call a view model launched (task 6's rule) — and the same pump runs every timer the code armed to its end, which is why a case that must see a state before a timer fires pumps with `runCurrent()` instead. Neither view model here arms a timer; the tests below still name the state each answer produces.
   - Runner (tasks 1, 3, 4): `app/e2e/run.sh --flows 12`, `app/e2e/flows/subflows/sign-in.yaml`, the exports `BASE_URL`, `FORCE_NO_INDEX`, `E2E_EMAIL`, `E2E_PASSWORD`, `E2E_INVENTORY_ID`.
 - Produces:
   - `package com.taldro.app.platform`: `class ScannerPreferences(haptics: Haptics)` — `hapticsEnabled: StateFlow<Boolean>`, `keepAwake: StateFlow<Boolean>`, `setHaptics(on)`, `setKeepAwake(on)`; `expect fun appVersion(): String`; `expect fun shareText(text: String)` and the two Android actuals.
@@ -183,7 +183,7 @@ fun fieldDetails(vararg fields: Pair<String, String>): JsonArray =
     )
 ```
 
-Create `app/shared/src/commonTest/kotlin/com/taldro/app/vm/SettingsViewModelTest.kt`. One rule these tests follow, which task 6 states for every later task: **`advanceUntilIdle()` is only a barrier for work that stays on the test dispatcher.** `FakeTaldroServer`'s `MockEngine` answers on its own engine dispatcher (Ktor's IO dispatcher), so a call the view model launched is still in flight when the scheduler goes idle; `awaitState` waits for the state that call ends in, then pumps the scheduler for what the answer queued. A step with no network call behind it (the two toggles) keeps a plain `advanceUntilIdle()`:
+Create `app/shared/src/commonTest/kotlin/com/taldro/app/vm/SettingsViewModelTest.kt`. One rule these tests follow, which task 6 states for every later task: **`advanceUntilIdle()` is a barrier for the fake.** `FakeTaldroServer`'s `MockEngine` runs its handler on `Dispatchers.Unconfined` (task 3 set it, task 6's replacement keeps it), in the coroutine that sent the request, and the answer resumes the caller on the test scheduler — so when the pump returns, a call the view model launched has been answered and everything the answer queued has run. The same pump also runs every armed timer to its end, which is why a test that must observe a state before a timer fires uses `runCurrent()` instead; neither view model here arms one, so `advanceUntilIdle()` is safe in every case below. `awaitState` pumps and then names the state the case is waiting for, which returns at once when the pump already got there — the named state, not the pump, is what each assertion rests on. A step with no network call behind it (the two toggles) pumps and asserts directly:
 
 ```kotlin
 package com.taldro.app.vm
@@ -224,8 +224,8 @@ class SettingsViewModelTest {
     )
 
     /**
-     * Runs what is queued (the launched call reaches the fake), waits until [flow] is [done] — the answer arrives on
-     * the engine's dispatcher, so pumping the scheduler alone would assert too early — then runs what it queued.
+     * Pumps the scheduler, which carries the launched call to the fake and back (its engine is `Unconfined`), then
+     * names the state the case waits for — [flow] is [done] — and pumps once more for what that state queued.
      */
     private suspend fun <T> TestScope.awaitState(
         flow: StateFlow<T>,
@@ -528,7 +528,7 @@ class MembersViewModelTest {
         scope = g.scope,
     )
 
-    /** As in `SettingsViewModelTest`: the fake answers on the engine's dispatcher, so wait for the state it ends in. */
+    /** As in `SettingsViewModelTest`: pump, name the state the answer lands in, then pump for what it queued. */
     private suspend fun <T> TestScope.awaitState(
         flow: StateFlow<T>,
         done: (T) -> Boolean,
@@ -1612,11 +1612,11 @@ grep -h -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' \
 
 Expected: `tests="9" skipped="0" failures="0" errors="0"`, `tests="6" skipped="0" failures="0" errors="0"`, and a third line whose `tests="…"` is whatever tasks 1 and 8 left in `TagsTest` (four cases as the plan stands — this task writes none) with `failures="0" errors="0"`.
 
-The `pre-commit` hook runs `ktlint` in check mode on the staged files, and the blocks above are not all in `ktlint_official` layout (one-line signatures, expression bodies that open a multi-line call); `ktlintFormat` rewrites every one of those, so run it before staging:
+The `pre-commit` hook runs `ktlint` in check mode on the staged files, and the blocks above are not all in `ktlint_official` layout (one-line signatures, expression bodies that open a multi-line call); `ktlintFormat` rewrites every one of those, so run it before staging — and run it with `--no-build-cache`, because the ktlint plugin's format tasks are cacheable and a cache hit restores the task's report without rewriting a single source file, so the hook still fails (the README's lint convention):
 
 ```bash
 cd /home/schaurian/Sync/code/taldro/.claude/worktrees/app-13-settings-members/app
-./gradlew --no-daemon ktlintFormat
+./gradlew --no-daemon ktlintFormat --no-build-cache
 cd ..
 git add app/shared/src/commonTest app/shared/src/commonMain/kotlin/com/taldro/app/vm \
   app/shared/src/commonMain/kotlin/com/taldro/app/repo app/shared/src/commonMain/kotlin/com/taldro/app/auth \
@@ -1866,7 +1866,7 @@ private fun SettingsThumbBar(state: SettingsUiState, vm: SettingsViewModel) {
 
 - [ ] **Step 11: MembersScreen**
 
-Create `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/MembersScreen.kt`:
+Create `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/MembersScreen.kt`. Compose 1.9 deprecates `LocalClipboardManager` in favour of the suspending `LocalClipboard` ("Use LocalClipboard instead which supports suspend functions"); the deprecation carries no level, so it is a warning and not an error, and `ClipboardManager.setText` is synchronous, which is what a Copy tap wants. Step 13's build prints that warning and still ends `BUILD SUCCESSFUL`:
 
 ```kotlin
 package com.taldro.app.ui.screens
@@ -2164,11 +2164,11 @@ Expected: `BUILD SUCCESSFUL` for both. The iOS compile is what proves no JVM-onl
 
 ```bash
 cd app
-./gradlew --no-daemon ktlintFormat
+./gradlew --no-daemon ktlintFormat --no-build-cache
 ./gradlew --no-daemon ktlintCheck detekt
 ```
 
-Expected: `BUILD SUCCESSFUL` twice (they are two invocations because `org.gradle.parallel=true` can schedule `ktlintCheck` before `ktlintFormat` rewrote a file). No line in any file this task touches exceeds 120 characters — `app/.editorconfig` sets `max_line_length = 120` and ktlint applies it to `.kts` too. `SettingsViewModel`'s eight constructor parameters are over detekt's `constructorThreshold` of 7 (`app/config/detekt/detekt.yml` exempts only `@Composable` functions), which is what its `@Suppress("LongParameterList")` is for.
+Expected: `BUILD SUCCESSFUL` twice. They are two invocations because `org.gradle.parallel=true` can schedule `ktlintCheck` before `ktlintFormat` rewrote a file, and `--no-build-cache` is on the format run because `org.gradle.caching=true` would otherwise let a cache hit restore `ktlintFormat` without rewriting one. No line in any file this task touches exceeds 120 characters — `app/.editorconfig` sets `max_line_length = 120` and ktlint applies it to `.kts` too. `SettingsViewModel`'s eight constructor parameters are over detekt's `constructorThreshold` of 7 (`app/config/detekt/detekt.yml` exempts only `@Composable` functions), which is what its `@Suppress("LongParameterList")` is for.
 
 ```bash
 cd /home/schaurian/Sync/code/taldro/.claude/worktrees/app-13-settings-members
@@ -2270,7 +2270,13 @@ EOF
 )"
 ```
 
-Expected: the PR URL. The task closes when the gate of the README's task index row 13 is green: `SettingsViewModelTest`, `MembersViewModelTest` and `run.sh --flows 12`.
+Expected: the PR URL. Then wait the checks out in the form CLAUDE.md names as the merge gate, with `<url>` the URL `gh pr create` printed:
+
+```bash
+gh pr checks <url> --watch --fail-fast
+```
+
+Expected: the `app` job green beside the existing jobs (`pr-title`, `workflows`, `api` and whatever the delivery plan has added). The task closes when that command reports every check passing and the gate of the README's task index row 13 is green: `SettingsViewModelTest`, `MembersViewModelTest` and `run.sh --flows 12`.
 
 ## Plan defects found
 

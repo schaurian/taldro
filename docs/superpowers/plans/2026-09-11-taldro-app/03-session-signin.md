@@ -9,7 +9,7 @@
 - Create: `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeClock.kt`, `fake/FakeTokenStore.kt`, `fake/TestGraph.kt`
 - Modify: `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeTaldroServer.kt` (task 2's; the engine's dispatcher, and the `clock` constructor parameter the README assigns to this task), `commonTest/.../fake/FakeTaldroServerTest.kt` (task 2's; two cases for that dispatcher)
 - Create: `app/e2e/seed.sh`, `app/e2e/flows/02-register-invite.yaml`
-- Modify: `app/shared/build.gradle.kts` (navigation, lifecycle, DataStore dependencies), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt` (SignIn tags), `ui/TaldroApp.kt` (boot, graph switch), `di/AppGraph.kt` (task 3 wiring), `app/androidApp/src/main/kotlin/com/taldro/app/android/TaldroApplication.kt` (token store, clock, `base_url`), `app/androidApp/src/androidTest/kotlin/com/taldro/app/android/SmokeTest.kt` (a cleared launch now opens SignIn), `app/e2e/run.sh` (steps 3–5 and 7)
+- Modify: `app/shared/build.gradle.kts` (navigation, lifecycle, DataStore dependencies), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt` (SignIn tags), `ui/TaldroApp.kt` (boot, graph switch), `di/AppGraph.kt` (task 3 wiring), `app/androidApp/src/main/kotlin/com/taldro/app/android/TaldroApplication.kt` (token store, clock, `base_url`), `app/androidApp/src/androidTest/kotlin/com/taldro/app/android/SmokeTest.kt` (a cleared launch now opens SignIn), `app/e2e/run.sh` (step 2's `leaveApksInstalledAfterRun` property, steps 3–5 and 7)
 - Test: `app/shared/src/androidUnitTest/kotlin/com/taldro/app/auth/TokenStoreTest.kt` (Robolectric), `app/shared/src/commonTest/kotlin/com/taldro/app/auth/SessionTest.kt`, `commonTest/.../vm/SignInViewModelTest.kt`
 
 **Interfaces:**
@@ -30,7 +30,7 @@
   - `commonTest/fake`: `FakeClock`, `FakeTokenStore`, `TestGraph(server, clock, tokenStore, scheduler, forceNoIndex = true, launchBaseUrl)` with `dispatcher`, `scope`, `graph`, `session`, `active`, `account`, `close()` (task 5 inserts `scanner` and `haptics`) — `forceNoIndex` defaults to `true`, so once task 6 wires in the tag index, the rebuild every inventory selection launches sends no request in a test that is not about the index, and the index's own tests pass `forceNoIndex = false`; `FakeTaldroServer(val clock: FakeClock = FakeClock())` — the parameter task 2 left to this task, which nothing reads until task 6 stamps its timestamps with it — with its `engine` on `Dispatchers.Unconfined`, so `advanceUntilIdle()` returns with the fake's answer in hand while a `Gate` still holds its request until `release` completes. This task's tests and every later task's rely on that; task 6's replacement fake keeps the config, and two new `FakeTaldroServerTest` cases pin both halves.
   - `androidMain`: `AndroidTokenStore(dataStore: DataStore<Preferences>, cipher: TokenCipher)`, `interface TokenCipher`, `class AesGcmTokenCipher(key: () -> SecretKey)`, `internal fun keystoreKey(): SecretKey` (alias `taldro_token`), the process-wide `Context.sessionDataStore` (`taldro_session.preferences_pb`).
   - `iosMain`: `actual fun tokenStore()` and `actual fun deviceModel()`, both throwing `NotImplementedError` until the port (spec 7.5), the way task 2's `httpEngine()` does.
-  - `app/e2e/seed.sh pass1 | pass2 | teardown` writing `out/<RUN_ID>/env.pass1` / `env.pass2` with every variable of the README's "Maestro and runner variables" table, every API call of it waiting out a 503 `unavailable` for as long as its `Retry-After` says, five attempts at most; `run.sh` steps 3–5 and 7 with `run_maestro` and `select_flows`; `flows/02-register-invite.yaml`.
+  - `app/e2e/seed.sh pass1 | pass2 | teardown` writing `out/<RUN_ID>/env.pass1` / `env.pass2` with every variable of the README's "Maestro and runner variables" table, every API call of it waiting out a 503 `unavailable` for as long as its `Retry-After` says, five attempts at most; `run.sh` step 2 passing `-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true` (without it AGP uninstalls the app the flows launch), and steps 3–5 and 7 with `run_maestro` and `select_flows`; `flows/02-register-invite.yaml`.
 
 - [ ] **Step 1: Worktree, SDK location, and confirm the names task 2 generated**
 
@@ -157,7 +157,7 @@ Run from `app/`:
 ./gradlew --no-daemon :shared:testDebugUnitTest --tests 'com.taldro.app.fake.FakeTaldroServerTest'
 ```
 
-Expected: `BUILD FAILED` with `6 tests completed, 2 failed` — `advance_until_idle_returns_with_the_answer_in_hand` on `Expected value to be of type <com.taldro.app.net.ApiResult$Ok<*> (Kotlin reflection is not available)>, actual <null>.` and `a_gate_still_holds_its_request_across_advance_until_idle` on `the request reached the handler inside the pump` (the messages are in `shared/build/test-results/testDebugUnitTest/TEST-com.taldro.app.fake.FakeTaldroServerTest.xml`). Task 2's engine answers on Ktor's IO dispatcher, so the pump returns while the request is still on its way.
+Expected: `BUILD FAILED` with `6 tests completed, 1 failed` or `2 failed`. `advance_until_idle_returns_with_the_answer_in_hand` is the reliable failure — `Expected value to be of type <com.taldro.app.net.ApiResult$Ok<*> (Kotlin reflection is not available)>, actual <null>.` — because the round trip resumes its caller on the test scheduler after the pump has already returned. `a_gate_still_holds_its_request_across_advance_until_idle` fails on `the request reached the handler inside the pump` when the IO thread has not got that far yet, and passes when it happened to: on Ktor's IO dispatcher the timing is not decided by the pump either way, so one failure here is enough to go on. (The messages are in `shared/build/test-results/testDebugUnitTest/TEST-com.taldro.app.fake.FakeTaldroServerTest.xml`.) Task 2's engine answers on Ktor's IO dispatcher, so the pump returns while the request is still on its way.
 
 In `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeTaldroServer.kt`, replace the line `val engine: HttpClientEngine = MockEngine { request -> reply(this, request) }` with the block below and add the imports `io.ktor.client.engine.mock.MockEngineConfig` and `kotlinx.coroutines.Dispatchers`:
 
@@ -185,7 +185,7 @@ Run the same command. Expected: `BUILD SUCCESSFUL`, 6 tests, 0 failures. Then th
 
 Expected: `BUILD SUCCESSFUL`, 42 tests (the 40 tasks 1 and 2 left, and these two), 0 failures.
 
-What the two cases pin is the rule this task's tests and every later task's rely on: **`advanceUntilIdle()` is a barrier for the fake.** A call launched on the test dispatcher goes through the handler on the test thread and resumes its caller on the test scheduler, all inside the pump, so the assertions after it see the answer and whatever the answer queued; a `Gate` still holds its request until the test completes `release`, so a concurrency test can look at a request in flight. Task 6 replaces `FakeTaldroServer.kt` whole and keeps this config; these two cases, in a file task 6 does not edit, fail if it does not. Commit the two files on their own (the `pre-commit` hook's `ktlint` passes both as written):
+What the two cases pin is the rule this task's tests and every later task's rely on: **`advanceUntilIdle()` is a barrier for the fake.** A call launched on the test dispatcher goes through the handler on the test thread and resumes its caller on the test scheduler, all inside the pump, so the assertions after it see the answer and whatever the answer queued; a `Gate` still holds its request until the test completes `release`, so a concurrency test can look at a request in flight. The pump has one other effect, which later tasks with timers must remember: `advanceUntilIdle()` also runs every armed timer to its end, so a test that must observe a state before a timer fires pumps with `runCurrent()` instead. This task's only timer is the 400 ms invite-preview debounce, which its tests want fired. Task 6 replaces `FakeTaldroServer.kt` whole and keeps this config; these two cases, in a file task 6 does not edit, fail if it does not. Commit the two files on their own (the `pre-commit` hook's `ktlint` passes both as written):
 
 ```bash
 git add app/shared/src/commonTest/kotlin/com/taldro/app/fake
@@ -2934,9 +2934,30 @@ esac
 
 `seed.sh` creates the `e2e qr` item from the top-level `E2E_TAG_QR`, which every function can read, and writes it into both env files, but renders no poster: `qr/<RUN_ID>.png` and `qrencode` belong to task 12, which reads this variable in `pass1`.
 
-- [ ] **Step 13: `run.sh` steps 3–5 and 7, and flow `02`**
+- [ ] **Step 13: `run.sh` (step 2's install property, steps 3–5 and 7) and flow `02`**
 
-Edit `app/e2e/run.sh`. After `mkdir -p "$OUT_DIR"` — the `.env.e2e` sourcing block and the `OUT_DIR` assignment are both above it — require the two variables the seeding needs and export what `seed.sh` reads:
+Edit `app/e2e/run.sh`, step 2 first. AGP 8.13 runs connected tests through UTP, which uninstalls the test APK **and
+the app it tested** when the run is over unless `android.injected.androidTest.leaveApksInstalledAfterRun` is true, and
+the option's default is false (`BooleanOption.ANDROID_TEST_LEAVE_APKS_INSTALLED_AFTER_RUN`; UTP's installer config
+takes `uninstallAfterTest` as its negation). Task 1 wrote step 2 before any flow existed, so it does not pass the
+property, and `com.taldro.app.debug` is gone by the time step 4 runs: `02-register-invite.yaml` would fail on its very
+first `launchApp`, and so would every flow tasks 4–13 add. This task is the first that runs a flow, so it adds the
+property. Replace task 1's step 2 block — comment included — with:
+
+```bash
+# 2. Build, install, instrumented tests (SmokeTest; TestTagAuditTest from task 14). AGP uninstalls the app a
+# connected run tested once the run is over unless leaveApksInstalledAfterRun is set, and the Maestro passes
+# below launch that installed app.
+if [ "$SKIP_BUILD" -eq 0 ]; then
+  log "step 2: installDebug + connectedDebugAndroidTest on $ANDROID_SERIAL"
+  (cd "$ROOT/app" && ./gradlew --no-daemon :androidApp:installDebug :androidApp:connectedDebugAndroidTest \
+    -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true) || STATUS=$?
+else
+  log "step 2 skipped (--skip-build)"
+fi
+```
+
+Then, after `mkdir -p "$OUT_DIR"` — the `.env.e2e` sourcing block and the `OUT_DIR` assignment are both above it — require the two variables the seeding needs and export what `seed.sh` reads:
 
 ```bash
 : "${TALDRO_E2E_BASE_URL:?set TALDRO_E2E_BASE_URL (an origin) in .env.e2e}"
@@ -3080,12 +3101,13 @@ name: 02 register with an invite
 
 ```bash
 chmod +x app/e2e/seed.sh
+grep -c 'leaveApksInstalledAfterRun=true' app/e2e/run.sh
 shellcheck app/e2e/seed.sh app/e2e/run.sh || true
 git add app/e2e
-git commit -m "chore(app): e2e seeding, runner steps 3-5 and 7, and the register flow"
+git commit -m "chore(app): e2e seeding, runner steps 2-5 and 7, and the register flow"
 ```
 
-`shellcheck` is advisory here (the delivery plan's hooks do not run it on `app/e2e`), but fix anything it calls an error.
+Expected: `1` from the `grep` — without it step 4 has no app to launch. `shellcheck` is advisory here (the delivery plan's hooks do not run it on `app/e2e`), but fix anything it calls an error.
 
 - [ ] **Step 14: Gate**
 
@@ -3108,7 +3130,7 @@ set -a; . .env.e2e; set +a
 app/e2e/run.sh --flows 02
 ```
 
-Expected, in order: `step 2` installing the debug APK and `SmokeTest` green (1 test, 0 failures — a cleared launch opens SignIn); `step 3` writing `app/e2e/out/<RUN_ID>/env.pass1`; `step 4` `1/1 Flow Passed` for `02-register-invite.yaml`; `step 5 skipped`; `step 6` collecting; `step 7: seed.sh teardown` then `run <RUN_ID>: OK`. Confirm the teardown left nothing (spec 9.5 step 7):
+Expected, in order: `step 2` installing the debug APK and `SmokeTest` green (1 test, 0 failures — a cleared launch opens SignIn); `step 3` writing `app/e2e/out/<RUN_ID>/env.pass1`; `step 4` `1/1 Flow Passed` for `02-register-invite.yaml`; `step 5 skipped`; `step 6` collecting; `step 7: seed.sh teardown` then `run <RUN_ID>: OK`. If step 4 fails on `launchApp` with the app not installed, step 2 lost the `leaveApksInstalledAfterRun` property. Confirm the teardown left nothing (spec 9.5 step 7):
 
 ```bash
 RUN_ID_DONE="$(ls app/e2e/out | tail -1)"
@@ -3135,8 +3157,8 @@ selectInventory(summary), refreshInventories, signOut, the 11.4 wipe order, null
 \`AppGraph.boot()\`; \`SignInViewModel\` and \`SignInScreen\` (login, register with an optional code, debounced invite
 preview, base URL); \`AccountRepository\`; \`FakeTaldroServer\`'s handler on \`Dispatchers.Unconfined\`, so
 \`advanceUntilIdle()\` waits for the fake's answers, and \`TestGraph\` with \`forceNoIndex = true\` by default;
-\`app/e2e/seed.sh\` (every call waits out a 503 per its Retry-After), \`run.sh\` steps 3-5 and 7,
-\`02-register-invite.yaml\`.
+\`app/e2e/seed.sh\` (every call waits out a 503 per its Retry-After), \`run.sh\` step 2 keeping the APKs installed
+after the connected run plus steps 3-5 and 7, \`02-register-invite.yaml\`.
 
 ## Verified
 - \`:shared:testDebugUnitTest\` — FakeTaldroServerTest 6 (two new: \`advanceUntilIdle()\` returns with the answer,
@@ -3156,10 +3178,10 @@ physical NFC read path stays untested.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 EOF
-gh pr checks --watch
+gh pr checks "$(gh pr view --json url -q .url)" --watch --fail-fast
 ```
 
-Expected: the `app` job green on the PR. The task is done when it is.
+Expected: the `app` job green on the PR. That command is CLAUDE.md's merge gate. The task is done when it is.
 
 ## Plan defects found
 
@@ -3220,3 +3242,12 @@ Expected: the `app` job green on the PR. The task is done when it is.
     data class, so step 11's `detekt` fails without `@Suppress("LongParameterList")`. This task gives it the same
     one-line-reason suppression as `AppGraph`; the README's `auth` block and its list of the constructors that carry
     the suppression should name `SessionParts` too.
+12. **`connectedDebugAndroidTest` uninstalls the app it tested, and `run.sh` runs Maestro right after it.** AGP 8.13
+    runs connected tests through UTP, which uninstalls the test APK and the tested APK once the run is over unless
+    `android.injected.androidTest.leaveApksInstalledAfterRun` is true, and it is false by default
+    (`BooleanOption.ANDROID_TEST_LEAVE_APKS_INSTALLED_AFTER_RUN`; UTP's installer config takes `uninstallAfterTest` as
+    its negation). Task 1 wrote step 2 before any flow existed, so it leaves the emulator without
+    `com.taldro.app.debug` and the first `launchApp` of pass 1 fails. Step 13 puts the property on step 2: it belongs
+    in the first task that runs a flow, which is this one, and every flow tasks 4–13 add would hit the same failure
+    otherwise. `14-e2e-audit.md`'s final `run.sh` carries the same line (its plan defect 9), so nothing between here
+    and task 14 has to add it again.

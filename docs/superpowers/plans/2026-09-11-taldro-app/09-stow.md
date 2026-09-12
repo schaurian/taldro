@@ -3,6 +3,7 @@
 **Files:**
 - Create: `app/shared/src/commonMain/kotlin/com/taldro/app/job/StowController.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/StowPanel.kt`
 - Modify: `app/shared/src/commonMain/kotlin/com/taldro/app/job/ControllerFactory.kt` (the `JobRef.Stow` arm task 8 left throwing), `scan/ScanInput.kt` (`SessionStarted`), `scan/ScanMachine.kt` (the `SessionStarted` row inside task 7's `stowing()`), `scan/ScanPipeline.kt` (`BeginTapeSession` performed inline, `rowScans`, `SendCommand` with the refused tag, `rowErrors`), `vm/ScanViewModel.kt` (`rename` trims and clears `renameError`; `switchInventory`, `holderName`, `renameError`; the trailing `scanContext` constructor parameter and `setDirty`), `di/AppGraph.kt` (the one `ScanViewModel(…)` call passes `scanContext`, and nothing else), `ui/screens/ScanScreen.kt` (the Stow branch, for `Stowing` and for `Queued(resume = Stowing)`), `ui/TestTags.kt` (`stow.*`, `tapeRowRename`)
+- Modify only if task 8 merged without them (step 1 greps; task 8 owns the back-handler artifact): `app/gradle/libs.versions.toml` (`compose-ui-backhandler`), `app/shared/build.gradle.kts` (`libs.compose.ui.backhandler` in `commonMain`)
 - Not modified, though an earlier draft of this file claimed them: `tape/TapeRow.kt` (task 7 already declares `SessionId.PENDING`), `scan/ScanEffect.kt` (task 7 already ships `Rename(row, name)` without the `itemId`) and the pipeline half of `di/AppGraph.kt` (task 7's `ScanPipeline` constructor already takes `items: ItemRepository`, and the graph already passes it). Nor is the Stow machinery task 7 ships written a second time: the reducer's Stow rows (`Resolved.Here × StowInto`, `Stowing × Scanned / ItemRefreshed / Performed / Rename / SwitchInventory / Done / Back / ContextChanged`, `Queued(resume = Stowing) × ContextChanged`), the pipeline's `BeginRow`, `Rename`, `FetchPath` and `Arm` performers, its row feedback (`feedbackFor` / `intensityFor`), and `ScanViewModel.stowRows` / `stowCount` are consumed as they stand. Steps 1 and 4 grep for them and stop if any is missing.
 - Create: `app/e2e/flows/08-rapid-add.yaml`
 - Create (per machine, never committed; `.gitignore` line 6 already carries `/app/local.properties`): `app/local.properties` (`sdk.dir`, step 1) — a fresh worktree has none and `ANDROID_HOME` is exported by no shell profile on this machine, so without it every Gradle run below stops at AGP's `SDK location not found`
@@ -11,14 +12,14 @@
 **Interfaces:**
 - Consumes (the README's Shared interfaces and the shipped `07-scan-pipeline.md` and `08-resolve-sheet.md`, verbatim):
   - task 7, `job` and `tape`: `JobController { val ref: JobRef; suspend fun onResolution(r: Resolution): RowOutcome }`, `RowOutcome(status, effects, label, itemId, thumbUrl)`, `RefusalReason` (`Self`, `AlreadyThere`, `Cycle`, `Foreign(matches)`, `Viewer`, `TagTaken(holderId)`), `open class ControllerFactory(protected val items, protected val index, protected val active) { open fun from(ref: JobRef): JobController }`; `RowId`, `SessionId` with `SessionId.PENDING = SessionId(0)`, `RowStatus` (`Pending`, `Done`, `Failed(error, retryable)`, `Refused(reason)`, `Undoing`, `UndoFailed`, `Undone`), `RowEffect.Moved(itemId, fromParentId, toParentId) / Created(itemId) / Restored(itemId, parentAfterRestore)`, `JobRef.Stow(box)`, `TapeRow` (`id`, `session`, `tag`, `itemId`, `label`, `status`, `effects`), `Tape` (`rows` newest first, `currentSession`, `rowsOf`, `beginSession(): SessionId` — it counts up from 1, and its `withContext(dispatcher)` does not re-dispatch a caller already on `dispatcher` —, `begin`, `rename`).
-  - task 7, `scan`: `BoxRef(id, name, path)`, `ScanState.Stowing(box, session, activeRow)`, `ScanState.Queued(tag, resume)`, `ScanState.Linking(itemId, activeRow)`, `ScanState.name`; `ScanInput.StowInto / Done / Back / SwitchInventory(inventoryId) / Rename(row, name) / Performed(row, outcome) / ContextChanged(context) / FieldSettled`; `ScanEffect.CancelAutoDismiss / BeginTapeSession(forState) / FetchPath(itemId) / SendCommand(command) / Arm`; `Transition(state, effects)`; `ScanMachine(clock)`, one private function per state, whose `stowInto`, `stowing()` and `endsResume` already carry every Stow row but `SessionStarted`, and whose `queued()` answers `FieldSettled` with `resume + [BeginRow(tag, null)]` and drops every other UI input but `Dismiss` and `Back` — a `Rename` or a `Done` reduced while `Queued` is lost; `ScanContext(host, itemOnTop, dirty, pickMoveOf, pickAttachTag)`, `ScanHost`; `ScanPipeline` — `state`, `status`, `navigation: SharedFlow<ScanEffect>`, `submit`, `retry`, `undo`, `input` — and inside it the private `enqueue(tag, ref, burst)`, which begins a row whenever `ref` is non-null (for `submit` and for `BeginRow` alike), `reduce(input)`, `run(effect)` with the arms `is ScanEffect.BeginTapeSession -> beginSession(effect.forState)` and `is ScanEffect.SendCommand -> sessionCommands.trySend(effect.command)`, `private fun beginSession(forState: ScanState)`, `private suspend fun rename(event: ScanEvent.Rename)` and `reset()`; `CHANNEL_CAPACITY = 16`, `DEDUPE_MS = 1500`.
+  - task 7, `scan`: `BoxRef(id, name, path)`, `ScanState.Stowing(box, session, activeRow)`, `ScanState.Queued(tag, resume)`, `ScanState.Linking(itemId, activeRow)`, `ScanState.name`; `ScanInput.StowInto / Done / Back / SwitchInventory(inventoryId) / Rename(row, name) / Performed(row, outcome) / ContextChanged(context) / FieldSettled`; `ScanEffect.CancelAutoDismiss / BeginTapeSession(forState) / FetchPath(itemId) / SendCommand(command) / Arm`; `Transition(state, effects)`; `ScanMachine(clock)`, one private function per state, whose `stowInto`, `stowing()` and `endsResume` already carry every Stow row but `SessionStarted`, and whose `queued()` answers `FieldSettled` with `resume + [BeginRow(tag, null)]` and drops every other UI input but `Dismiss` and `Back` — a `Rename` or a `Done` reduced while `Queued` is lost, and `Queued × Back` goes to `Idle`, dropping the queued scan and the Stow session both. That is what the panel is built around while a scan waits: **Done** and the banner's **Switch** are shown disabled, a rename is held until the field's release has put the machine back in `Stowing`, and the panel's `BackHandler` never sends `ScanInput.Back` — it discards the field's text instead (step 12); `ScanContext(host, itemOnTop, dirty, pickMoveOf, pickAttachTag)`, `ScanHost`; `ScanPipeline` — `state`, `status`, `navigation: SharedFlow<ScanEffect>`, `submit`, `retry`, `undo`, `input` — and inside it the private `enqueue(tag, ref, burst)`, which begins a row whenever `ref` is non-null (for `submit` and for `BeginRow` alike), `reduce(input)`, `run(effect)` with the arms `is ScanEffect.BeginTapeSession -> beginSession(effect.forState)` and `is ScanEffect.SendCommand -> sessionCommands.trySend(effect.command)`, `private fun beginSession(forState: ScanState)`, `private suspend fun rename(event: ScanEvent.Rename)` and `reset()`; `CHANNEL_CAPACITY = 16`, `DEDUPE_MS = 1500`.
   - task 7, `vm`, `di` and `ui`: `ScanViewModel(pipeline, tagScanner, codeScanner, tapeStore, tagIndex, active, items, clock, scope)` under `@Suppress("LongParameterList")` — the constructor keeps `private val pipeline`, `private val tagScanner` and `private val tagIndex`, because its public `scanner` / `index` are the `ScannerState` / `IndexState` flows — with `state` (the pipeline's own `StateFlow`), `stowRows` (the rows of `Tape.currentSession`), `stowCount`, `input`, `retryRow`, `undoRow` and `fun rename(id: RowId, name: String) = pipeline.input(ScanInput.Rename(id, name))`; `AppGraph.scanContext: MutableStateFlow<ScanContext>`, declared above `pipeline` and so initialised before the graph's one `ScanViewModel(pipeline, scanner, codeScanner, tape, index, activeInventory, items, clock, scope)` call; `@Composable fun ScanContextProvider(graph, nav)` in `TaldroApp.kt`, which writes the back-stack half of that context (`dirty = false` for each new top entry, because the screen with unsaved input is no longer the visible one) and forwards every change of it, from any writer, to the pipeline as `ContextChanged`; `@Composable fun QueuedChip(modifier: Modifier = Modifier)` ("1 scan waiting"), which tags itself `scan.queuedChip`; `@Composable fun ThumbBar(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit)`; `@Composable fun TapeRowView(row: TapeRow, position: Int, onUndo: (RowId) -> Unit, onRetry: (RowId) -> Unit, onOpen: (String) -> Unit, modifier: Modifier = Modifier)` (composes `tape.row.<n>`, `tape.row.status.<n>`, `tape.row.undo.<n>`, `tape.row.retry.<n>`, `tape.row.open.<n>`, and **not** `tape.row.rename.<n>`, which the panel adds); `@Composable fun ErrorBanner(error: TaldroError, tag: String, codeTag: String, modifier: Modifier = Modifier, retryTag: String? = null, onRetry: (() -> Unit)? = null)` (it renders `error.message`, and `error.code` on the `codeTag` node); `@Composable fun ScanScreen(vm: ScanViewModel, navigator: Navigator, debug: Boolean, notice: SessionNotice?, onDismissNotice: () -> Unit, modifier: Modifier = Modifier, onCamera: () -> Unit = {}, onBrowse: () -> Unit = {}, onSettings: () -> Unit = {}, onOpenItem: (String) -> Unit = {})`, a wrapper whose root `Box` carries `Tags.SCAN_ROOT` and whose only child is `ScanIdleContent(vm, navigator, debug, notice, onDismissNotice, onCamera, onBrowse, onSettings, onOpenItem)` — the idle body, which composes `Tags.SCAN_STATE` (debug builds only) and every idle control; `onOpenItem` is the Tape rows' **Open**, left at its `{}` default until task 11 gives `ItemRoute` a destination; `Tags.tapeRow(n)` … `Tags.tapeRowOpen(n)`; `TestGraph.pipeline`, `.tape` and `fun scanContext(ctx: ScanContext)`.
-  - task 8: `MoveController`, `RestoreController`, `LinkTagController`, `CreateController`, `QuantityController`; `ControllerFactory.from` with its last arm `is JobRef.Stow -> error("StowController lands with task 9; nothing enters Stowing before it")`; the helpers in `job/ControllerFactory.kt` every controller shares — `internal fun TaldroError.isRetryable(): Boolean` (`Network`, `Timeout`, `Server`, `Overflow`) and `internal fun ActiveInventory.canWrite(): Boolean`; `@Composable fun HoldToConfirm(label: String, onConfirm: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true)`; `ControllerMatrixTest`'s `private val controllers: List<(TestGraph, Seeded) -> JobController>`; the `resolve.variant` and `resolve.stowInto` tags the flow taps.
+  - task 8: `MoveController`, `RestoreController`, `LinkTagController`, `CreateController`, `QuantityController`; `ControllerFactory.from` with its last arm `is JobRef.Stow -> error("StowController lands with task 9; nothing enters Stowing before it")`; the helpers in `job/ControllerFactory.kt` every controller shares — `internal fun TaldroError.isRetryable(): Boolean` (`Network`, `Timeout`, `Server`, `Overflow`) and `internal fun ActiveInventory.canWrite(): Boolean`; `@Composable fun HoldToConfirm(label: String, onConfirm: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true)`; `ControllerMatrixTest`'s `private val controllers: List<(TestGraph, Seeded) -> JobController>`; the `resolve.variant` and `resolve.stowInto` tags the flow taps; and the common back handler task 8 adds for the resolve sheet — the catalog alias `compose-ui-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "compose-multiplatform" }`, `implementation(libs.compose.ui.backhandler)` in `commonMain.dependencies`, and `androidx.compose.ui.backhandler.BackHandler(enabled: Boolean = true, onBack: () -> Unit)` used under `@OptIn(ExperimentalComposeUiApi::class)`. Task 8 is the first task that needs it and owns both build-file lines; tasks 9, 11 and 12 consume them. The artifact is not optional: on Android `compose.ui` resolves to Google's `androidx.compose.ui:ui`, which carries no `backhandler` package, so without it `:shared:compileCommonMainKotlinMetadata` passes and `:shared:compileDebugKotlinAndroid` fails with *Unresolved reference 'backhandler'*; and Compose Multiplatform 1.9.0 marks `BackHandler` `@ExperimentalComposeUiApi`, so without the opt-in the metadata compile fails with *This API is experimental and is likely to change in the future.*
   - task 6: `ItemRepository.move / restore / create / patch / get` — `get(id): ApiResult<ItemDetail>`, the other four `ApiResult<ItemDto>` — and `fun ItemDetail.toItem(): ItemDto` in `com.taldro.app.repo` (a field-by-field copy; it takes no `Json`); `TagIndex.isDescendant(itemId, ofId) / byId(itemId) / lookup(tag)`, the last two answering an `IndexEntry` (`name`, `thumbUrl`); `ItemDto.thumbRef()`; `Resolution.Here(tag, item, inventory, elsewhere) / TrashedHere(tag, item, inventory) / Elsewhere(tag, match) / Several(tag, matches) / Unknown(tag) / Failed(tag, error, guess)`; `FakeTaldroServer` (`addUser`, `addInventory`, `addMember`, `addItem`, `item`, `requests`, `clearRequests`, `fail(method, pathPrefix, status, code, message = code, details = null, times = 1)`, `failNetwork`, and `gate(method, pathPrefix, exact = false): Gate`, whose `arrived` completes when the request reaches the fake and whose `release` lets it go; `Recorded.path` drops `/api/v1` and keeps its leading slash), `seedInventory` / `Seeded`, `TestGraph.items`, `.index` and `signedIn(user, inventoryId)`.
   - tasks 2 to 5: `ApiResult`, `TaldroError` (`code`, `message`, `Validation`, `TagTaken(tag, itemId, …)`, `Cycle`, `NotTrashed`, `Timeout`, `Server`, `Network`, `Overflow`); `ActiveInventory.current`; `SessionCommand.SwitchInventory(inventoryId, resubmit: ScannedTag?)`; `ScannedTag(value, source, at)`, `ScanSource`; `Navigator`, `SessionNotice`; `TagHygiene.MAX_LENGTH`, `ScannerState`, `Feedback`; `TestGraph(scheduler, forceNoIndex)` with `server`, `clock`, `active`, `graph`, `scanner`, `haptics` — `forceNoIndex` defaults to `true`, so a test that reads the index (`StowControllerTest`, `ScanViewModelTest`) passes `forceNoIndex = false`; `FakeTagScanner` (`state`, `armCalls`), `FakeHaptics` (`playedFeedback()`, `clear()`), `FakeClock`; the generated models `ItemDto` (`id`, `name`, `parentId`, `tags`, `deletedAt`), `ItemDetail` (`ItemDto`'s fields flattened plus `path`, what `ItemRepository.get` answers), `CreateItem(name, parentId, tags)` for `create` and `UpdateItem(name)` for `patch` — there is no `ItemWrite` —, `InventorySummary`, `LookupMatch(inventory, item)` in `com.taldro.app.api.generated.models`; and task 3's `seed.sh`, which writes the flow's variables into `env.pass1` and `env.pass2` — `E2E_TAG_OTHER` into both, since user a stays a member of the pass-1 `-other` inventory.
 - **Generated model names are pinned, not guessed.** The README's Global Constraints now fix them from the API plan's handlers: `ItemDto` (list / lookup / write responses), `ItemDetail` (`ItemDto` + `path`, the separate schema `GET …/items/{id}` answers), `ItemsPage`, `CreateItem` (POST body), `UpdateItem` (PATCH body), `PathEntry`, `InventorySummary`, `MemberDto`, `InviteDto`, `InvitePreview`, `LookupMatch`, `LookupResponse`, `TrashEntry`, `UserDto`, `TokenDto`, `AuthResponse`, `RegisterResponse`, `ErrorBody`; apis `AuthApi`, `AccountApi`, `InventoriesApi`, `MembersApi`, `InvitesApi`, `ItemsApi`, `TrashApi`, `LookupApi`; models in `com.taldro.app.api.generated.models`. Every Kotlin block below is written with these names; where a value came from `ItemRepository.get` it is an `ItemDetail` — read `detail.path` off it, and `detail.toItem()` wherever an `ItemDto` is wanted (task 6). Step 1 greps the committed client and the PR records any name that still differs.
 
-- Produces: `class StowController(val box: BoxRef, items: ItemRepository, index: TagIndex, active: ActiveInventory) : JobController` with `ref = JobRef.Stow(box)` and `onResolution` implementing the eleven rows of spec 5.7 (whether a failure is retryable is task 8's `isRetryable()`; this task adds no second predicate); `ControllerFactory.from(JobRef.Stow(box))` → `StowController`; `ScanInput.SessionStarted(val session: SessionId)` and its one reducer row, `Stowing(session = PENDING) × SessionStarted(s) → Stowing(session = s)`, which every other state ignores; in `ScanPipeline`, `BeginTapeSession` performed inline — `reduce(ScanInput.SessionStarted(tape.beginSession()))` in the reduction's own `stateDispatcher` slice, in place of task 7's launched `beginSession(forState)` —, the private `rowScans: MutableMap<RowId, ScannedTag>` written where `enqueue` begins a row and cleared by `reset()`, the `SendCommand` fill of `SessionCommand.SwitchInventory.resubmit` with `rowScans[row]` of the newest `Refused(Foreign)` row of the current session whose matches name that inventory, and `val rowErrors: SharedFlow<RowError>` with `data class RowError(val row: RowId, val error: TaldroError)`, emitted by task 7's `rename(event)` when the server refuses a rename; `@Composable fun StowPanel(state: ScanState.Stowing, rows: List<TapeRow>, count: Int, renameError: TaldroError?, holderName: (String) -> String?, onDone: () -> Unit, onUndo: (RowId) -> Unit, onRetry: (RowId) -> Unit, onOpen: (String) -> Unit, onRename: (RowId, String) -> Unit, onSwitch: (String) -> Unit, onDirtyChanged: (Boolean) -> Unit, modifier: Modifier = Modifier)` and the Stow branch of `ScanScreen`, which composes the panel at one call site for `Stowing` and for `Queued(resume = Stowing)` — the latter with task 7's `QueuedChip` — so a scan waiting behind the rename field is visible and the field's save or clear releases it (5.9); `ScanViewModel.switchInventory(inventoryId: String)`, `holderName(itemId: String): String?`, `val renameError: StateFlow<TaldroError?>`, task 7's `rename(id, name)` changed to trim the name and clear `renameError`, a trailing constructor parameter `scanContext: MutableStateFlow<ScanContext>` (the graph passes `AppGraph.scanContext`) and `fun setDirty(dirty: Boolean)`, which writes the dirty half of that context itself and, when clean, then sends `FieldSettled` — the README's one rule for reporting `ScanContext.dirty`, the one `ItemViewModel` follows (task 11), and what the panel's `onDirtyChanged` is wired to; task 7's `ScanContextProvider` forwards the write as `ContextChanged`, as it does every change of the context; `Tags.STOW_HEADER`, `STOW_BOX_NAME`, `STOW_BOX_PATH`, `STOW_COUNT`, `STOW_DONE`, `STOW_BANNER`, `STOW_BANNER_CODE`, `STOW_BANNER_SWITCH` (appended to `Tags.all`), `Tags.tapeRowRename(n: Int)`; flow `08-rapid-add.yaml`.
+- Produces: `class StowController(val box: BoxRef, items: ItemRepository, index: TagIndex, active: ActiveInventory) : JobController` with `ref = JobRef.Stow(box)` and `onResolution` implementing the eleven rows of spec 5.7 (whether a failure is retryable is task 8's `isRetryable()`; this task adds no second predicate); `ControllerFactory.from(JobRef.Stow(box))` → `StowController`; `ScanInput.SessionStarted(val session: SessionId)` and its one reducer row, `Stowing(session = PENDING) × SessionStarted(s) → Stowing(session = s)`, which every other state ignores; in `ScanPipeline`, `BeginTapeSession` performed inline — `reduce(ScanInput.SessionStarted(tape.beginSession()))` in the reduction's own `stateDispatcher` slice, in place of task 7's launched `beginSession(forState)` —, the private `rowScans: MutableMap<RowId, ScannedTag>` written where `enqueue` begins a row and cleared by `reset()`, the `SendCommand` fill of `SessionCommand.SwitchInventory.resubmit` with `rowScans[row]` of the newest `Refused(Foreign)` row of the current session whose matches name that inventory, and `val rowErrors: SharedFlow<RowError>` with `data class RowError(val row: RowId, val error: TaldroError)`, emitted by task 7's `rename(event)` when the server refuses a rename; `@Composable fun StowPanel(state: ScanState.Stowing, rows: List<TapeRow>, count: Int, queued: Boolean, renameError: TaldroError?, holderName: (String) -> String?, onDone: () -> Unit, onUndo: (RowId) -> Unit, onRetry: (RowId) -> Unit, onOpen: (String) -> Unit, onRename: (RowId, String) -> Unit, onSwitch: (String) -> Unit, onDirtyChanged: (Boolean) -> Unit, modifier: Modifier = Modifier)` and the Stow branch of `ScanScreen`, which composes the panel at one call site for `Stowing` and for `Queued(resume = Stowing)` — the latter with task 7's `QueuedChip` ("1 scan waiting") and `queued = true` — so a scan waiting behind the rename field is visible and the field's save or clear releases it (5.9); while it waits, **Done** and the banner's **Switch** are shown disabled, because the reducer drops both while `Queued`, and the chip is what says why, while the rename field stays editable, because settling it is what lets the scan through; the panel's own `BackHandler` (spec 4.3, "Stow → Done → Idle"): with nothing queued, Back is **Done** — the session ends and the state returns to `Idle` — and with a scan queued it discards the rename field's unsaved text, which settles the field and releases the scan into `Stowing`, rather than dropping the scan and the session both; `ScanViewModel.switchInventory(inventoryId: String)`, `holderName(itemId: String): String?`, `val renameError: StateFlow<TaldroError?>`, task 7's `rename(id, name)` changed to trim the name and clear `renameError`, a trailing constructor parameter `scanContext: MutableStateFlow<ScanContext>` (the graph passes `AppGraph.scanContext`) and `fun setDirty(dirty: Boolean)`, which writes the dirty half of that context itself and, when clean, then sends `FieldSettled` — the README's one rule for reporting `ScanContext.dirty`, the one `ItemViewModel` follows (task 11), and what the panel's `onDirtyChanged` is wired to; task 7's `ScanContextProvider` forwards the write as `ContextChanged`, as it does every change of the context; `Tags.STOW_HEADER`, `STOW_BOX_NAME`, `STOW_BOX_PATH`, `STOW_COUNT`, `STOW_DONE`, `STOW_BANNER`, `STOW_BANNER_CODE`, `STOW_BANNER_SWITCH` (appended to `Tags.all`), `Tags.tapeRowRename(n: Int)`; flow `08-rapid-add.yaml`.
 
 - [ ] **Step 1: Worktree, SDK pointer, and the symbols this task builds on**
 
@@ -48,9 +49,21 @@ grep -n "val stowRows\|val stowCount\|fun rename\|fun setDirty" app/shared/src/c
 grep -n "fun enqueue\|lastAccepted = null\|suspend fun rename\|BeginTapeSession ->\|SendCommand ->\|fun beginSession" \
   app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanPipeline.kt
 grep -n "BeginRow ->\|Arm ->\|fun feedbackFor" app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanPipeline.kt
+grep -n "compose-ui-backhandler" app/gradle/libs.versions.toml
+grep -n "libs.compose.ui.backhandler" app/shared/build.gradle.kts
+grep -rn "backhandler.BackHandler" app/shared/src/commonMain/kotlin/com/taldro/app/ui
 ```
 
-Expected: `sdk.dir=/home/schaurian/Android/Sdk`, then `.gitignore:6:/app/local.properties	app/local.properties`; then `ControllerFactory.kt CreateController.kt JobController.kt JobKind.kt LinkTagController.kt MoveController.kt QuantityController.kt RefusalReason.kt RestoreController.kt RowOutcome.kt` — no `StowController.kt` yet; then the composables with their parameter lists as the Interfaces block gives them (both `HoldToConfirm` forms, `ErrorBanner(error: TaldroError, tag: String, codeTag: String, …)`, `QueuedChip(modifier: Modifier = Modifier)`, the ten-parameter `ScanScreen` and the nine-parameter `ScanIdleContent`); `@Suppress("LongParameterList")` and the `ScanViewModel` constructor with `private val tagScanner` and `private val tagIndex`, ending at `private val scope: CoroutineScope`; `val scanContext: MutableStateFlow<ScanContext> = MutableStateFlow(ScanContext.INITIAL)` and the nine-argument `ScanViewModel(pipeline, scanner, codeScanner, tape, index, activeInventory, items, clock, scope)` in `AppGraph.kt` — the one line of that file step 11 edits; the `is JobRef.Stow -> error(…)` arm, `isRetryable` and `canWrite`; `fun ItemDetail.toItem(): ItemDto`; task 7's `stowInto`, `stowing`, `queued` and `endsResume` in `ScanMachine.kt`, and `stowRows`, `stowCount` and `rename` in `ScanViewModel.kt`, with no `setDirty` yet; in `ScanPipeline.kt`, `private suspend fun enqueue`, the `lastAccepted = null` line of `reset()`, `private suspend fun rename`, the `BeginTapeSession` and `SendCommand` arms of `run` and `private fun beginSession` — the six places step 9 edits — and then the `BeginRow` and `Arm` arms and `feedbackFor`, which it leaves alone. A difference from the Interfaces block is a line the later steps must follow; a line that is missing means task 7 or 8 is not on `main` in the shape this task is written against, so stop and reconcile before writing one. A shell block's `export` does not survive into the next block of this file; later blocks that address an SDK binary re-read the one line with `ANDROID_HOME="$(sed -n 's/^sdk\.dir=//p' app/local.properties)"`.
+Expected: `sdk.dir=/home/schaurian/Android/Sdk`, then `.gitignore:6:/app/local.properties	app/local.properties`; then `ControllerFactory.kt CreateController.kt JobController.kt JobKind.kt LinkTagController.kt MoveController.kt QuantityController.kt RefusalReason.kt RestoreController.kt RowOutcome.kt` — no `StowController.kt` yet; then the composables with their parameter lists as the Interfaces block gives them (both `HoldToConfirm` forms, `ErrorBanner(error: TaldroError, tag: String, codeTag: String, …)`, `QueuedChip(modifier: Modifier = Modifier)`, the ten-parameter `ScanScreen` and the nine-parameter `ScanIdleContent`); `@Suppress("LongParameterList")` and the `ScanViewModel` constructor with `private val tagScanner` and `private val tagIndex`, ending at `private val scope: CoroutineScope`; `val scanContext: MutableStateFlow<ScanContext> = MutableStateFlow(ScanContext.INITIAL)` and the nine-argument `ScanViewModel(pipeline, scanner, codeScanner, tape, index, activeInventory, items, clock, scope)` in `AppGraph.kt` — the one line of that file step 11 edits; the `is JobRef.Stow -> error(…)` arm, `isRetryable` and `canWrite`; `fun ItemDetail.toItem(): ItemDto`; task 7's `stowInto`, `stowing`, `queued` and `endsResume` in `ScanMachine.kt`, and `stowRows`, `stowCount` and `rename` in `ScanViewModel.kt`, with no `setDirty` yet; in `ScanPipeline.kt`, `private suspend fun enqueue`, the `lastAccepted = null` line of `reset()`, `private suspend fun rename`, the `BeginTapeSession` and `SendCommand` arms of `run` and `private fun beginSession` — the six places step 9 edits — and then the `BeginRow` and `Arm` arms and `feedbackFor`, which it leaves alone; and finally task 8's back-handler lines — `compose-ui-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "compose-multiplatform" }` in the catalog, `implementation(libs.compose.ui.backhandler)` in `commonMain.dependencies`, and one `androidx.compose.ui.backhandler.BackHandler` on the resolve sheet. A difference from the Interfaces block is a line the later steps must follow; a line that is missing means task 7 or 8 is not on `main` in the shape this task is written against, so stop and reconcile before writing one.
+
+The one exception is the pair of build-file lines, which the Stow panel's own `BackHandler` needs (step 12) and which cost nothing to re-add: if either of the two `backhandler` greps prints nothing, task 8 merged without it, so add exactly the missing line — the catalog alias above under `[libraries]`, the `implementation(libs.compose.ui.backhandler)` inside `commonMain.dependencies` — as this task's first commit (`build(app): common back handler for the Stow panel`), and say so in the PR. Confirm it before going on:
+
+```bash
+cd ~/Sync/code/taldro/.claude/worktrees/app-09-stow/app
+./gradlew --no-daemon :shared:dependencies --configuration debugRuntimeClasspath | grep backhandler
+```
+
+Expected: `org.jetbrains.compose.ui:ui-backhandler:1.9.0` with `ui-backhandler-android-debug:1.9.0` resolved under it. Nothing printed means the dependency is not on the Android classpath and step 12 would fail with *Unresolved reference 'backhandler'*. A shell block's `export` does not survive into the next block of this file; later blocks that address an SDK binary re-read the one line with `ANDROID_HOME="$(sed -n 's/^sdk\.dir=//p' app/local.properties)"`.
 
 - [ ] **Step 2: Failing test — the eleven rows of 5.7**
 
@@ -661,6 +674,7 @@ class ScanMachineStowTest {
         assertEquals(stowing, machine.reduce(stowing, ScanInput.ContextChanged(onScan(dirty = true))).state)
     }
 
+    /** The panel's back handler sends `Done` (step 12); this pins task 7's `Back` row for any other sender. */
     @Test
     fun doneAndBackEndStow() {
         assertEquals(ScanState.Idle, machine.reduce(stowing, ScanInput.Done).state)
@@ -1344,6 +1358,13 @@ Modify `ui/TestTags.kt` — the Stow row of the README's testTag catalogue, the 
 
 Create `ui/screens/StowPanel.kt`. Spec 4.3, Stow: a sticky header with the box name and its ancestor path, the running count, this session's rows newest first with an inline rename field on rows that created an item, the banner slot, and **Done** in the thumb zone. Every mutating control is composed only for an editor — Stow cannot be entered as a viewer, so the panel does not re-check the role; it is the sheet's `stowInto` that is hidden (task 8).
 
+Two things the panel owns besides the layout, both about the one moment a scan waits behind the rename field:
+
+- **Back** (spec 4.3: Stow → Done → Idle). The panel carries the `BackHandler`, because the text Back has to discard lives in its rename fields. With nothing queued it calls `onDone`, the same `ScanInput.Done` the button sends, and `stowing()` answers `Idle`. With a scan queued it must not send `ScanInput.Back`: `queued()` answers that with `Idle` and drops the scan and the session both. It bumps a discard counter every rename field watches — each empties itself and reports clean — and reports clean once itself, so the release does not depend on a field still being composed. Settling the field is what releases the scan (`Queued × FieldSettled`), so one Back always puts the machine back in `Stowing` with the scan's row begun, and a second Back ends the session. Nothing is lost silently: what the Back threw away is the text the user typed and did not save.
+- **The controls that are inert while `Queued`.** `queued()` drops `Done` and `SwitchInventory`, so both are composed disabled rather than left looking live, and task 7's `QueuedChip` above the panel ("1 scan waiting") is what explains it. The rename field is the exception and stays editable — settling it is the only way out — and its keyboard **Done** holds the name until `queued` is false again, because a `Rename` reduced while `Queued` would be dropped too.
+
+The `BackHandler` is not unit-tested: `commonTest` composes nothing (task 11 makes the same point about `ItemBackHandler`). What it calls is tested — `onDone` by `doneAndBackEndStow` and by the flow's `stow.done` tap, `onDirtyChanged(false)` by `aScanBehindTheRenameFieldWaitsAndSettlingTheFieldReleasesItIntoTheSession` — and the two paths are driven by hand on the emulator at the end of this step.
+
 ```kotlin
 package com.taldro.app.ui.screens
 
@@ -1360,12 +1381,16 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import com.taldro.app.job.RefusalReason
@@ -1382,11 +1407,13 @@ import com.taldro.app.ui.components.HoldToConfirm
 import com.taldro.app.ui.components.TapeRowView
 import com.taldro.app.ui.components.ThumbBar
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun StowPanel(
     state: ScanState.Stowing,
     rows: List<TapeRow>,
     count: Int,
+    queued: Boolean,
     renameError: TaldroError?,
     holderName: (String) -> String?,
     onDone: () -> Unit,
@@ -1404,6 +1431,21 @@ fun StowPanel(
             (((row.status as? RowStatus.Refused)?.reason) as? RefusalReason.Foreign)?.let { row to it }
         }
     }
+    // 4.3, Back. With nothing waiting it is Done: the session ends and the state returns to Idle. With a scan
+    // waiting it discards the rename field's unsaved text — the counter empties every field, and the clean report
+    // settles the context even when no field is composed any more — which releases the scan into Stowing. It never
+    // sends `ScanInput.Back`: `Queued × Back` answers Idle and drops the scan and the session both (5.9).
+    // Saved, not merely remembered: the fields save the discard they answered, so a rotation must not take the
+    // counter back behind them.
+    var discard by rememberSaveable { mutableIntStateOf(0) }
+    BackHandler(enabled = true) {
+        if (queued) {
+            discard++
+            onDirtyChanged(false)
+        } else {
+            onDone()
+        }
+    }
     Column(modifier.fillMaxSize()) {
         StowHeader(state.box, count)
         LazyColumn(Modifier.weight(1f), reverseLayout = false) {
@@ -1415,7 +1457,14 @@ fun StowPanel(
                         Text(holderName(holder.holderId) ?: row.label, style = MaterialTheme.typography.bodySmall)
                     }
                     if (row.effects.any { it is RowEffect.Created } && row.status == RowStatus.Done) {
-                        RenameField(position = n, row = row, onRename = onRename, onDirtyChanged = onDirtyChanged)
+                        RenameField(
+                            position = n,
+                            row = row,
+                            queued = queued,
+                            discard = discard,
+                            onRename = onRename,
+                            onDirtyChanged = onDirtyChanged,
+                        )
                     }
                 }
             }
@@ -1425,9 +1474,15 @@ fun StowPanel(
                 // `ErrorBanner` tags itself and its code node; a refused name is fixed in the field, not retried.
                 renameError != null ->
                     ErrorBanner(error = renameError, tag = Tags.STOW_BANNER, codeTag = Tags.STOW_BANNER_CODE)
-                foreign != null -> ForeignBanner(foreign.first, foreign.second, onSwitch)
+                foreign != null ->
+                    ForeignBanner(foreign.first, foreign.second, enabled = !queued, onSwitch = onSwitch)
             }
-            Button(onClick = onDone, modifier = Modifier.testTag(Tags.STOW_DONE)) { Text("Done") }
+            // Shown and disabled while a scan waits: `Queued` drops a `Done`, and the queued chip says why (5.9).
+            Button(
+                onClick = onDone,
+                enabled = !queued,
+                modifier = Modifier.testTag(Tags.STOW_DONE),
+            ) { Text("Done") }
         }
     }
 }
@@ -1450,9 +1505,15 @@ private fun StowHeader(box: BoxRef, count: Int) {
     }
 }
 
-/** 11.1: the API cannot move an item between inventories, so the only offer is to switch and scan again. */
+/** 11.1: the API cannot move an item between inventories, so the only offer is to switch and scan again.
+ *  `enabled` is false while a scan waits: `Queued` drops a `SwitchInventory` exactly as it drops a `Done`. */
 @Composable
-private fun ForeignBanner(row: TapeRow, reason: RefusalReason.Foreign, onSwitch: (String) -> Unit) {
+private fun ForeignBanner(
+    row: TapeRow,
+    reason: RefusalReason.Foreign,
+    enabled: Boolean,
+    onSwitch: (String) -> Unit,
+) {
     val match = reason.matches.first()
     Column(Modifier.fillMaxWidth().testTag(Tags.STOW_BANNER)) {
         Text("${row.label} is in ${match.inventory.name}")
@@ -1460,34 +1521,64 @@ private fun ForeignBanner(row: TapeRow, reason: RefusalReason.Foreign, onSwitch:
             label = "Switch",
             onConfirm = { onSwitch(match.inventory.id) },
             modifier = Modifier.testTag(Tags.STOW_BANNER_SWITCH),
+            enabled = enabled,
         )
     }
 }
 
 /** The optional inline rename of a quick-created row (4.3). While it holds input the ScanContext is dirty,
  *  so a scan queues instead of racing the keyboard (5.9); `onDirtyChanged(false)` on save, cancel (the field
- *  emptied) and loss, and that is what releases a queued scan. */
+ *  emptied), Back and loss, and that is what releases a queued scan. It is the one control the panel leaves
+ *  live while a scan waits, because settling it is the way out. */
 @Composable
 private fun RenameField(
     position: Int,
     row: TapeRow,
+    queued: Boolean,
+    discard: Int,
     onRename: (RowId, String) -> Unit,
     onDirtyChanged: (Boolean) -> Unit,
 ) {
     var text by rememberSaveable(row.id.value) { mutableStateOf("") }
+    var pending by rememberSaveable(row.id.value) { mutableStateOf<String?>(null) }
+    // The discard this field has already answered. It starts caught up, so a field composed after a Back — a row
+    // the next scan creates — never wipes itself, and it is saved with the text, so a row scrolled out of the lazy
+    // list and back keeps what was typed since.
+    var discarded by rememberSaveable(row.id.value) { mutableIntStateOf(discard) }
     DisposableEffect(row.id.value) { onDispose { onDirtyChanged(false) } }
+    // Back with a scan waiting: throw away what was typed and report clean.
+    LaunchedEffect(discard) {
+        if (discard > discarded) {
+            discarded = discard
+            text = ""
+            pending = null
+            onDirtyChanged(false)
+        }
+    }
+    // `Queued` drops a `Rename` (5.9), so a saved name waits until the field's own release has put the machine back
+    // in `Stowing`. With no scan waiting this runs on the next composition, so the ordinary save is unchanged.
+    LaunchedEffect(queued, pending) {
+        val name = pending
+        if (!queued && name != null) {
+            pending = null
+            onRename(row.id, name)
+        }
+    }
     OutlinedTextField(
         value = text,
-        onValueChange = { text = it; onDirtyChanged(it.isNotEmpty()) },
+        onValueChange = {
+            text = it
+            onDirtyChanged(it.isNotEmpty())
+        },
         label = { Text("Name it") },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(
             onDone = {
-                // Clean first: a scan waiting behind the field goes back to `Stowing` before the rename is
-                // reduced, and `Queued` would drop a `Rename` (5.9).
+                // Clean first, then the name: settling sends the queued scan back into `Stowing`, and the rename
+                // rides on that state rather than on the `Queued` that would drop it.
+                if (text.isNotBlank()) pending = text
                 onDirtyChanged(false)
-                if (text.isNotBlank()) onRename(row.id, text)
             },
         ),
         modifier = Modifier.fillMaxWidth().testTag(Tags.tapeRowRename(position)),
@@ -1495,7 +1586,7 @@ private fun RenameField(
 }
 ```
 
-Modify `ui/screens/ScanScreen.kt` — the third mode of 4.3. Task 7's `ScanScreen` is the wrapper that owns the root `Box` carrying `scan.root`; keep its signature and that `Box` exactly as they are, and replace only the `Box`'s content — the single `ScanIdleContent(...)` call — so the `Box` composes the Stow panel while Stow is on and the idle body otherwise. Stow is on in `Stowing` and in `Queued(resume = Stowing)`: a scan that arrives while the rename field holds text waits behind it with no row (5.6, 5.9), and the panel stays up with task 7's `QueuedChip` ("1 scan waiting"), so the waiting scan is visible and the field's save or clear releases it. Both states reach the panel through one `if`, at one call site: two `when` arms would be two composition groups, and moving from one to the other would dispose the panel — the rename field's text with it, and its `DisposableEffect` would release the scan the moment it queued. `scan.state` lives inside `ScanIdleContent`, so the Stow branch composes its own debug node (the two branches never share the screen, so the tag is still on one node); it renders the state itself, so it reads `Queued` while a scan waits. `Open` inside Stow sends `Done` first, so `Stowing` ends before the navigation and a scan on the opened item takes the ordinary sheet path; the navigation itself is `onOpenItem`, the Tape rows' **Open** that task 7 left at its `{}` default until task 11 gives `ItemRoute` a destination (calling the navigator directly would throw in `NavHostController.navigate` until then). The dirty flag goes to `vm::setDirty` (step 11), which writes `AppGraph.scanContext` in the same call that sends `FieldSettled`. The body of `ScanScreen` becomes:
+Modify `ui/screens/ScanScreen.kt` — the third mode of 4.3. Task 7's `ScanScreen` is the wrapper that owns the root `Box` carrying `scan.root`; keep its signature and that `Box` exactly as they are, and replace only the `Box`'s content — the single `ScanIdleContent(...)` call — so the `Box` composes the Stow panel while Stow is on and the idle body otherwise. Stow is on in `Stowing` and in `Queued(resume = Stowing)`: a scan that arrives while the rename field holds text waits behind it with no row (5.6, 5.9), and the panel stays up with task 7's `QueuedChip` ("1 scan waiting"), so the waiting scan is visible and the field's save or clear releases it. Both states reach the panel through one `if`, at one call site: two `when` arms would be two composition groups, and moving from one to the other would dispose the panel — the rename field's text with it, and its `DisposableEffect` would release the scan the moment it queued. `scan.state` lives inside `ScanIdleContent`, so the Stow branch composes its own debug node (the two branches never share the screen, so the tag is still on one node); it renders the state itself, so it reads `Queued` while a scan waits. That same `state is ScanState.Queued` is the panel's `queued` flag, which disables **Done** and the banner's **Switch** and arms the panel's `BackHandler` on the discard path (the flag is read as a boolean, never smart-cast: `state` is a delegated property). **Open** inside Stow settles the field and then sends `Done`, so `Stowing` has ended before the navigation and a scan on the opened item takes the ordinary sheet path — spec 4.3 requires exactly that, so no scan is re-parented by a `StowController` the user can no longer see. It is the one control the panel cannot disable while a scan waits (task 7's `TapeRowView` composes it and takes no `enabled`), which is why the order is `vm.setDirty(false)` and only then `ScanInput.Done`: a `Done` reduced in `Queued` is dropped, while settling first releases the scan into `Stowing`, where the `Done` behind it is answered, and the released scan then reaches the drain with the state already `Idle`. Task 7's `input` launches every input on the one `dispatcher`, so two calls in this order are reduced in this order; a change that gives `FieldSettled` a different path from `Done` has to be re-checked here. The navigation itself is `onOpenItem`, the Tape rows' **Open** that task 7 left at its `{}` default until task 11 gives `ItemRoute` a destination (calling the navigator directly would throw in `NavHostController.navigate` until then). The dirty flag goes to `vm::setDirty` (step 11), which writes `AppGraph.scanContext` in the same call that sends `FieldSettled`. The body of `ScanScreen` becomes:
 
 ```kotlin
     val state by vm.state.collectAsStateWithLifecycle()
@@ -1521,12 +1612,14 @@ Modify `ui/screens/ScanScreen.kt` — the third mode of 4.3. Task 7's `ScanScree
                     state = stow,
                     rows = rows,
                     count = count,
+                    queued = state is ScanState.Queued,
                     renameError = renameError,
                     holderName = vm::holderName,
                     onDone = { vm.input(ScanInput.Done) },
                     onUndo = vm::undoRow,
                     onRetry = vm::retryRow,
                     onOpen = { id ->
+                        vm.setDirty(false)       // releases a waiting scan: `Queued` would drop the Done below
                         vm.input(ScanInput.Done) // 4.3
                         onOpenItem(id)
                     },
@@ -1564,7 +1657,9 @@ ANDROID_HOME="$(sed -n 's/^sdk\.dir=//p' local.properties)"
 
 Expected: `BUILD SUCCESSFUL` twice, the app on the emulator. Sign in by hand, scan a box tag through
 `"$ANDROID_HOME/platform-tools/adb" shell am broadcast -a com.taldro.app.debug.SCAN --es tag e2e-box-a -p com.taldro.app.debug`,
-tap **Stow into**, and confirm the header, the count and **Done** appear. Then scan an unknown tag the same way (`--es tag e2e-manual-1`), type a few letters into the rename field its row grows, and scan a second unknown tag (`--es tag e2e-manual-2`): the panel stays, `scan.state` reads `Queued` and the "1 scan waiting" chip shows; press the keyboard's **Done** and the chip goes, the second tag gets its row, and the first row takes the name. Anything missing here is a wiring bug the flow would only report as a timeout.
+tap **Stow into**, and confirm the header, the count and **Done** appear. Then scan an unknown tag the same way (`--es tag e2e-manual-1`), type a few letters into the rename field its row grows, and scan a second unknown tag (`--es tag e2e-manual-2`): the panel stays, `scan.state` reads `Queued`, the "1 scan waiting" chip shows, **Done** is greyed out and the rename field still takes typing; press the keyboard's **Done** and the chip goes, the second tag gets its row, and the first row takes the name. Anything missing here is a wiring bug the flow would only report as a timeout.
+
+Then the two Back paths, which no unit test can reach (`"$ANDROID_HOME/platform-tools/adb" shell input keyevent 4`, or the emulator's Back). Queue a scan again — type into a rename field, scan `--es tag e2e-manual-3` — and press Back: the typed text goes, the chip goes, the queued tag gets its row and the panel is still up in `Stowing`. If the soft keyboard is up the first Back only closes it, as it does anywhere on Android, and the next one reaches the panel. Press Back once more with nothing queued: `scan.state` reads `Idle`, the panel is gone and the rows stay in the Tape — the same end the **Done** button reaches. A third Back leaves the app, which is the system's own behaviour and is handled by nothing in this task.
 
 ```bash
 cd ~/Sync/code/taldro/.claude/worktrees/app-09-stow
@@ -1785,20 +1880,21 @@ git push -u origin app-09-stow
 RUN_ID_DONE="$(ls app/e2e/out | tail -1)"
 gh pr create --title "feat(app): stow" --body-file - <<EOF
 ## What
-Task 9 of docs/superpowers/plans/2026-09-11-taldro-app: \`StowController\` (the eleven rows of spec 5.7) and its \`ControllerFactory\` arm, \`ScanInput.SessionStarted\` with its \`Stowing\` row, the pipeline wiring on top of task 7's (the Tape session begun inline in the reduction that enters \`Stowing\`, the refused tag resubmitted with the Switch command, rename errors on \`rowErrors\`), \`ScanViewModel.switchInventory\` / \`holderName\` / \`renameError\`, the trimmed \`rename\` and \`setDirty\` (the rename field's dirty flag written into \`AppGraph.scanContext\` before \`FieldSettled\`), \`StowPanel\` with the Stow mode of \`ScanScreen\` (kept up, with the queued chip, while a scan waits behind the rename field), the \`stow.*\` testTags, and \`app/e2e/flows/08-rapid-add.yaml\`.
+Task 9 of docs/superpowers/plans/2026-09-11-taldro-app: \`StowController\` (the eleven rows of spec 5.7) and its \`ControllerFactory\` arm, \`ScanInput.SessionStarted\` with its \`Stowing\` row, the pipeline wiring on top of task 7's (the Tape session begun inline in the reduction that enters \`Stowing\`, the refused tag resubmitted with the Switch command, rename errors on \`rowErrors\`), \`ScanViewModel.switchInventory\` / \`holderName\` / \`renameError\`, the trimmed \`rename\` and \`setDirty\` (the rename field's dirty flag written into \`AppGraph.scanContext\` before \`FieldSettled\`), \`StowPanel\` with the Stow mode of \`ScanScreen\` (kept up while a scan waits behind the rename field — with the queued chip, with **Done** and the banner's **Switch** shown disabled, and with the field still editable) and the panel's \`BackHandler\` (Back ends the session through \`Done\`, then \`Idle\`; with a scan waiting it discards the field's unsaved text instead, which settles the field and releases the scan), the \`stow.*\` testTags, and \`app/e2e/flows/08-rapid-add.yaml\`.
 
 ## Verified
 - \`:shared:testDebugUnitTest\` — StowControllerTest 17, ControllerMatrixTest (seven entries), ScanMachineStowTest 8, ScanPipelineStowTest 10, ScanViewModelTest 7; whole suite 0 failures
 - \`ktlintCheck\`, \`detekt\`, \`:shared:compileCommonMainKotlinMetadata\` — BUILD SUCCESSFUL
 - \`app/e2e/run.sh --flows 08\` RUN_ID ${RUN_ID_DONE} against staging: pass 1 (index on) and pass 2 (\`FORCE_NO_INDEX=true\`) both green; screenshots attached from app/e2e/out/${RUN_ID_DONE}/maestro-pass1/ and maestro-pass2/
 - session 1: \`stow.count\` 4, rows Refused/Done/Refused/Done/Done/Done, no Retry on any row, undo of row 1 → count 3; session 2: cycle Refused, count 0
+- by hand on the emulator (step 12; \`commonTest\` composes nothing, so the \`BackHandler\` has no unit test): a scan queued behind the rename field greys out **Done** and leaves the field live, Back discards the typed text and releases the scan into the session, and a second Back ends the session at \`Idle\` with the rows kept
 
 ## Left out
 The camera mode of \`ScanScreen\` (task 12) and Browse's scan-to-pick (task 10). A Stow row's **Open** ends Stow and hands the id to \`ScanScreen\`'s \`onOpenItem\`, which navigates once task 11 gives \`ItemRoute\` its destination. Physical NFC is untested: every scan here comes through the debug injector.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 EOF
-gh pr checks --watch
+gh pr checks "$(gh pr view --json url -q .url)" --watch --fail-fast
 ```
 
 Expected: the `app` job green on the PR. The task is done when it is.
@@ -1808,3 +1904,4 @@ Expected: the `app` job green on the PR. The task is done when it is.
 1. **`ScanEffect.Rename(row, itemId, name)` could not be emitted by a pure reducer, and the README's `ScanPipeline` could not perform it.** The machine never sees a row's `itemId` — only the Tape has it — and the README's pipeline constructor (copied from spec 5.6) held no `ItemRepository`. **Task 7 fixed both** — it ships `ScanEffect.Rename(row, name)`, performs it on the drain, and takes `items: ItemRepository` as one of five trailing constructor parameters — and the README's `scan` block now records that shape. An earlier draft of this file claimed the same two changes as its own, which would have been a second, conflicting edit to two files task 7 owns; this task only adds the error surface (`rowErrors`) to task 7's performer. Likewise `SessionId.PENDING`: task 7 declares it as `SessionId(0)` in `tape/TapeRow.kt`, and this file's earlier `SessionId(-1)` was a second declaration of one constant with two values.
 2. **`TapeRow` keeps no `ScanSource`, so no row can rebuild the `ScannedTag` the plan asks for twice.** `SessionCommand.SwitchInventory.resubmit` is a `ScannedTag`, and 5.6 says Retry "re-resolves the row's `tag`" while the README's `ScanState` note says Retry "keeps the source"; `TapeRow` stores `tag: String` and `at: Instant` only. This task keeps the accepted `ScannedTag` in the pipeline's own `rowScans` map, which lives and dies with the Tape (`reset()` clears it, and the callers of 6.2 always pair `reset()` with `Tape.clear()`). The alternative — a `source: ScanSource` field on `TapeRow` and a `ScannedTag` parameter on `Tape.begin` — is task 7's to take; if it does, delete `rowScans` and read the row.
 3. **The README's `ScanViewModel` cannot report a dirty field the way the README requires.** Its rule for `ScanContext.dirty` is that a screen with unsaved input writes `AppGraph.scanContext` itself, so the flag is clean before `FieldSettled` is sent, and that `StowPanel`'s `onDirtyChanged` is wired the same way; but the `ScanViewModel` it declares holds no `scanContext`, and `ScanScreen`, which composes the panel, has nothing but `vm`. This task appends `scanContext: MutableStateFlow<ScanContext>` to the constructor, passes it from `AppGraph`, and adds `setDirty(dirty)` (step 11); the README's `vm` block should carry both. A scan that arrives while the rename field holds text reduces to `Queued(resume = Stowing)`, and the README's `ScanScreen` note gives that state no UI: a branch on `Stowing` alone would drop the panel, and the field with it, while the scan waits behind that field. The Stow branch covers both states at one call site, with the queued chip (step 12).
+4. **Back was implemented by no task, and the row 5.9 would have sent it to is destructive.** Spec 4.3 has Back end Stow through `Done` and then `Idle`, but nothing in the plan ever composed a handler, so Back fell through to the NavHost and left the panel up; and task 7's `queued()` answers `ScanInput.Back` with `Idle`, which throws away the queued scan and the Stow session together — the opposite of 5.6's "no accepted scan is lost". This task composes the panel's `BackHandler` on task 8's `org.jetbrains.compose.ui:ui-backhandler` (step 12) and splits the two cases: nothing waiting → `Done` → `Idle`; a scan waiting → discard the rename field's unsaved text, which settles the field and releases the scan into `Stowing`, leaving Back to end the session on the next press. `ScanInput.Back` is never sent from the panel. The same `Queued` rows are why **Done** and the banner's **Switch** are composed disabled and a saved rename is held until the state is `Stowing` again. Spec 4.3 and the 5.9 table now carry all three; the README's `ScanScreen` note should too.

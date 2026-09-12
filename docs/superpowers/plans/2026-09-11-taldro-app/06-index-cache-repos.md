@@ -18,7 +18,7 @@
 - Consumes (task 5, only if it is already merged): nothing. Task 6 does not read `TagScanner`, `Haptics` or the debug injector; `forceNoIndex` reaches `TagIndex` from `AppGraph`, which task 1 already threads through from the `force_no_index` launch extra.
 - Produces:
   - `package com.taldro.app.cache`: `class ItemCache(dispatcher: CoroutineDispatcher, val capacity: Int = 256) : ClearablePart` — `items: StateFlow<Map<String, ItemDto>>`, `get(id): ItemDto?` (pure, any thread), `suspend apply(item)`, `suspend invalidate(id)`, `override suspend clear()`.
-  - `package com.taldro.app.index`: `data class IndexEntry(itemId, name, parentId, thumbUrl, childCount, tags, updatedAt)`; `sealed interface IndexState { Empty; Loading(pages); Ready(builtAt, itemCount); Partial(builtAt, itemCount); Disabled }`; `internal class IndexJournal` with `Op.Apply(item)` / `Op.Remove(itemId)`; `class TagIndex(api, active, dispatcher, debug, forceNoIndex = false, clock = SystemClock, maxItems = MAX_ITEMS) : IndexPart` — `state: StateFlow<IndexState>`, `warning: StateFlow<String?>`, `val maxItems`, `lookup(tag)`, `byId(itemId)`, `isDescendant(itemId, ofId)`, `suspend rebuild()`, `refresh()`, `suspend apply(item)`, `suspend remove(itemId)`, `suspend removeSubtree(rootId): Set<String>` (the ids it dropped; see "Plan defects found" 8), `suspend clear()`; constants `MAX_ITEMS = 5000`, `WARN_ABOVE = 2000`, `PAGE_LIMIT = 1000`, `REBUILD_DEBOUNCE = 5.seconds`, `MAX_DEPTH = 64`.
+  - `package com.taldro.app.index`: `data class IndexEntry(itemId, name, parentId, thumbUrl, childCount, tags, updatedAt)`; `sealed interface IndexState { Empty; Loading(pages); Ready(builtAt, itemCount); Partial(builtAt, itemCount); Disabled }`; `internal class IndexJournal` with `Op.Apply(item)` / `Op.Remove(itemId)`; `class TagIndex(api, active, dispatcher, debug, forceNoIndex = false, clock = SystemClock, maxItems = MAX_ITEMS) : IndexPart` — `state: StateFlow<IndexState>`, `warning: StateFlow<String?>`, `val maxItems`, `lookup(tag)` (null for every tag while `forceNoIndex` is set, so every scan of that session takes 5.4's miss path; `apply` and `remove` still write), `byId(itemId)`, `isDescendant(itemId, ofId)`, `suspend rebuild()`, `refresh()`, `suspend apply(item)`, `suspend remove(itemId)`, `suspend removeSubtree(rootId): Set<String>` (the ids it dropped; see "Plan defects found" 8), `suspend clear()`; constants `MAX_ITEMS = 5000`, `WARN_ABOVE = 2000`, `PAGE_LIMIT = 1000`, `REBUILD_DEBOUNCE = 5.seconds`, `MAX_DEPTH = 64`.
   - `package com.taldro.app.repo`: `class ItemRepository(client, cache, index, lists, active)` — `get(id): ApiResult<ItemDetail>`, `children(parentId, limit = 1000): ApiResult<ItemsPage>`, `search(q, limit = 50): ApiResult<ItemsPage>`, `create(body: CreateItem): ApiResult<ItemDto>`, `patch(id, body: UpdateItem, nulls = emptySet()): ApiResult<ItemDto>` (throws `IllegalArgumentException` on a body carrying `tags` or `properties`), `move(id, parentId)`, `setQuantity(id, quantity)`, `addTag(id, tag)`, `removeTag(id, tag)`, `setProperty(id, key, value)`, `removeProperty(id, key)`, `setProperties(id, mutate)`, `setImage(id, jpeg)`, `removeImage(id)`, `trash(id): ApiResult<Unit>`, `restore(id): ApiResult<ItemDto>`; `fun ItemDetail.toItem(): ItemDto` — a field-by-field copy, no `Json`: a caller reads `path` off the `ItemDetail` and then converts. `class LookupRepository(client, cache, index, active)` — `inInventory(tag): ApiResult<ItemDto>`, `everywhere(tag): ApiResult<LookupResponse>`. `class TrashRepository(client, cache, index, lists, active)` — `list(): ApiResult<List<TrashEntry>>`, `purge(id): ApiResult<Unit>`, `purgeAll(): ApiResult<Unit>`.
   - `package com.taldro.app.scan`: `sealed interface Resolution { Here(tag, item, inventory, elsewhere); TrashedHere(tag, item, inventory); Elsewhere(tag, match); Several(tag, matches); Unknown(tag); Failed(tag, error, guess) }`, `val Resolution.variantName: String`; `sealed interface ResolveStep { Provisional(entry); Confirmed(resolution, corrected) }`; `class ScanResolver(index, api, active, cache, lookup, items)` — `fun resolve(tag: String): Flow<ResolveStep>` (at most one `Provisional`, then exactly one `Confirmed`).
   - `package com.taldro.app.images`: `data class ImageRef(path)`, `fun ItemDto.thumbRef(): ImageRef?`, `fun ItemDto.imageRef(): ImageRef?`; `class ImageRefMapper(baseUrl: StateFlow<String>) : Mapper<ImageRef, String>`, `fun absoluteImageUrl(origin: String, ref: ImageRef): String`; `fun imageLoader(context: coil3.PlatformContext, client: TaldroClient, baseUrl: StateFlow<String>, diskCacheDir: okio.Path): ImageLoader`.
@@ -404,7 +404,12 @@ class FakeTaldroServer(val clock: FakeClock = FakeClock()) {
         faults += Fault(method.uppercase(), canon(pathPrefix), Kind.TIMEOUT, null).also { it.remaining = times }
     }
 
-    /** Suspends the handler; used with the test scheduler for ordering tests. */
+    /**
+     * Suspends the handler by [by] before it answers, for ordering tests. The engine runs on
+     * [Dispatchers.Unconfined], which is not a `Delay`, so this waits in real time and not on the test
+     * scheduler: keep it to a few milliseconds, and reach for [gate] when a test wants to hold a request
+     * open until it says so.
+     */
     fun delay(method: String, pathPrefix: String, by: Duration) {
         delays += Delayed(method.uppercase(), canon(pathPrefix), by)
     }
@@ -1147,7 +1152,7 @@ In `app/shared/src/commonTest/kotlin/com/taldro/app/fake/TestGraph.kt`, add the 
 
 - [ ] **Step 6: Failing tests — `ItemCacheTest` and `TagIndexTest`**
 
-One rule these tests follow, and every later task inherits: **`advanceUntilIdle()` is a barrier for `FakeTaldroServer`.** Its `MockEngine` runs the handler on `Dispatchers.Unconfined` (task 3 set it, step 3 keeps it), in the coroutine that sent the request, and the answer resumes the caller on the caller's own dispatcher — the test scheduler. So when `advanceUntilIdle()` returns, every request the scheduler's work sent has been answered and the answer has been applied, `stateDispatcher` work included. It does not wait for three things: a request a `gate` holds, which stays held until the test completes `release` — await `Gate.arrived` to know the request got there, and after the release await the call or pump again; work that runs off the test scheduler, such as `ItemCacheTest`'s `Dispatchers.Default` writer, which the test joins; and `backgroundScope` work, because `advanceUntilIdle()` returns as soon as only that is left (task 4). Awaiting the real thing directly (a `suspend` call, `Job.join()`, `Gate.arrived.await()`, `state.first { … }`) stays correct everywhere.
+One rule these tests follow, and every later task inherits: **`advanceUntilIdle()` is a barrier for `FakeTaldroServer`.** Its `MockEngine` runs the handler on `Dispatchers.Unconfined` (task 3 set it, step 3 keeps it), in the coroutine that sent the request, and the answer resumes the caller on the caller's own dispatcher — the test scheduler. So when `advanceUntilIdle()` returns, every request the scheduler's work sent has been answered and the answer has been applied, `stateDispatcher` work included. It does not wait for three things: a request a `gate` holds, which stays held until the test completes `release` — await `Gate.arrived` to know the request got there, and after the release await the call or pump again; work that runs off the test scheduler, such as `ItemCacheTest`'s `Dispatchers.Default` writer, which the test joins; and `backgroundScope` work, because `advanceUntilIdle()` returns as soon as only that is left (task 4). **And a barrier is not a freeze: it advances virtual time, so every timer the code under test has armed also runs to its end before it returns** — the 8 s auto-dismiss a resolved sheet arms, the 400 ms quantity coalesce and the 600 ms flash of the tasks that follow. Where a timer must not fire before the assertion, pump with `runCurrent()` instead: the fake answers within the current virtual instant, so a request the current step sent is answered without the clock moving at all. No test in this task arms a timer — `REBUILD_DEBOUNCE` is compared against `clock`, never awaited — so every pump below is `advanceUntilIdle()`. Awaiting the real thing directly (a `suspend` call, `Job.join()`, `Gate.arrived.await()`, `state.first { … }`) stays correct everywhere.
 
 Create `app/shared/src/commonTest/kotlin/com/taldro/app/cache/ItemCacheTest.kt`:
 
@@ -1449,6 +1454,11 @@ class TagIndexTest {
         assertNull(f.index.lookup("e2e-box-a"))
         assertNull(f.index.byId(f.seeded.boxA.id))
         assertTrue(listingCalls(f).isEmpty(), "a disabled index never lists")
+
+        // A write-through from the miss path lands in the snapshot and still never answers a lookup.
+        f.index.apply(f.seeded.boxA)
+        assertNotNull(f.index.byId(f.seeded.boxA.id), "apply is not disabled; nothing has to know about the flag")
+        assertNull(f.index.lookup("e2e-box-a"), "every scan of the session takes the miss path (5.5)")
     }
 
     @Test
@@ -2130,6 +2140,15 @@ class ScanResolverTest {
         assertTrue(steps.none { it is ResolveStep.Provisional })
         assertEquals(listOf("/lookup/e2e-item-a"), f.paths())
         assertEquals(f.seeded.itemA.id, (confirmed(steps).resolution as Resolution.Here).item.id)
+
+        // Pass 2 of flow 07 scans the same tag again. The first scan's write-through put the item in the
+        // snapshot (`LookupRepository.everywhere` applies every match in the active inventory), so without
+        // the flag on `lookup` the second scan would be provisional and the confirmation row would vanish.
+        val again = f.steps("e2e-item-a")
+
+        assertTrue(again.none { it is ResolveStep.Provisional }, "the second scan misses too")
+        assertEquals(listOf("/lookup/e2e-item-a", "/lookup/e2e-item-a"), f.paths())
+        assertEquals(f.seeded.itemA.id, (confirmed(again).resolution as Resolution.Here).item.id)
     }
 
     @Test
@@ -2399,7 +2418,14 @@ class TagIndex(
     /** The debug size warning of 5.5; null in release builds and below [WARN_ABOVE] entries. */
     val warning: StateFlow<String?> = _warning.asStateFlow()
 
-    fun lookup(tag: String): IndexEntry? = snapshot.value.byTag[tag]
+    /**
+     * The resolver's guess, and null while `force_no_index` is set: spec 5.5 says every scan takes 5.4's
+     * miss path under the flag, for the whole session and not only until the first write lands. The
+     * write-through carries on — [apply] and [remove] keep the snapshot honest, so nothing has to know
+     * about the flag — and nothing reads it: this is the only call that decides a provisional sheet, while
+     * [byId] and [isDescendant] label a row or advise a cycle check and change no path.
+     */
+    fun lookup(tag: String): IndexEntry? = if (forceNoIndex) null else snapshot.value.byTag[tag]
 
     fun byId(itemId: String): IndexEntry? = snapshot.value.byId[itemId]
 
@@ -3448,7 +3474,7 @@ cd .. && mise run app:test
 
 Expected, in order:
 
-1. `BUILD SUCCESSFUL` for the six gate classes: `TagIndexTest` (paging over three pages, the 5000 cap as `Partial`, `isDescendant`, the `updated_at` ordering, tag removal on apply, journal replay, the 2000-item warning), `TagIndexPropertyTest`, `ItemCacheTest` (write-recency bound, concurrent pure reads), `ItemRepositoryTest` (`GET` before every `PATCH` that carries `tags` or `properties`, `patch` refusing both, the two explicit nulls, write-through, `children:` invalidation on create, move, trash and restore, the subtree a trash and a purge drop from the index and the item cache, 6.4 invalidation, `reportGone` on an inventory 404, the 404 a trashed item answers on `GET`), `ScanResolverTest` (every row of 5.4 with its `corrected` flag, `force_no_index`, the `Partial` miss, a tag carrying `/` and `?` sent as one path segment) and `TaldroClientTest` with the Coil case (bearer header on the image request, 304 on `If-None-Match`).
+1. `BUILD SUCCESSFUL` for the six gate classes: `TagIndexTest` (paging over three pages, the 5000 cap as `Partial`, `isDescendant`, the `updated_at` ordering, tag removal on apply, journal replay, the 2000-item warning, `force_no_index` where a write lands and the lookup still misses), `TagIndexPropertyTest`, `ItemCacheTest` (write-recency bound, concurrent pure reads), `ItemRepositoryTest` (`GET` before every `PATCH` that carries `tags` or `properties`, `patch` refusing both, the two explicit nulls, write-through, `children:` invalidation on create, move, trash and restore, the subtree a trash and a purge drop from the index and the item cache, 6.4 invalidation, `reportGone` on an inventory 404, the 404 a trashed item answers on `GET`), `ScanResolverTest` (every row of 5.4 with its `corrected` flag, `force_no_index` for both scans of a repeated tag, the `Partial` miss, a tag carrying `/` and `?` sent as one path segment) and `TaldroClientTest` with the Coil case (bearer header on the image request, 304 on `If-None-Match`).
 2. `failures="0"` on every line of the XML summary.
 3. `BUILD SUCCESSFUL` for `ktlintCheck detekt :shared:compileCommonMainKotlinMetadata` — the iOS compilation is the standing proof that `commonMain` stayed platform-free.
 4. `mise run app:test` green, so nothing tasks 1 to 5 left behind regressed.

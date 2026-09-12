@@ -8,6 +8,7 @@
 - Modify: `app/shared/src/commonMain/kotlin/com/taldro/app/auth/SessionParts.kt` (one seam only: `ListCachePart` gains the `put` and the `clear(except)` the session needs; the `SessionParts` constructor and task 3's other five seams are untouched), `auth/Session.kt` (`selectInventory` ×2, `onInventoryGone`, the command handler, `refreshInventories`, `mustPickInventory`; the file is given whole), `di/AppGraph.kt` (`stateDispatcher`, `listCache`, `inventories`, `SessionParts(listCache = …)`), `ui/TestTags.kt` (Inventories and chip tags), `ui/screens/ScanScreen.kt` (inventory chip, notice line), `ui/nav/TaldroNavHost.kt` (`InventoriesRoute`, the pick-an-inventory navigation), `app/shared/build.gradle.kts` (the `kotlinx.coroutines.ExperimentalCoroutinesApi` opt-in)
 - Modify: `app/shared/src/commonTest/kotlin/com/taldro/app/fake/TestGraph.kt` (`stateDispatcher`, `lists`, `inventories` shortcuts)
 - Create: `app/e2e/flows/subflows/sign-in.yaml`, `app/e2e/flows/01-login.yaml`, `app/e2e/flows/03-create-inventory.yaml`
+- Modify (repository tooling, its own commit each, per the README's commit convention): `app/e2e/run.sh` (step 2's `leaveApksInstalledAfterRun` property — **only if task 3 merged without it**; step 1a), `.github/workflows/ci.yml` (the `app` job compiles the instrumented tests; step 15a)
 - Test: `app/shared/src/commonTest/kotlin/com/taldro/app/fake/Bodies.kt` (+ canned `InventorySummary` / `UserDto` / `InvitePreview` bodies for the task-2 `FakeTaldroServer`), `cache/ListCacheTest.kt`, `auth/RoleTest.kt` (+), `repo/InventoryRepositoryTest.kt` (+), `vm/InventoriesViewModelTest.kt`, `auth/SessionTest.kt` (extended)
 
 **Interfaces:**
@@ -55,6 +56,50 @@ grep -rn 'package com.taldro.app.api.generated' "$GEN" | head -2
 ```
 
 Expected: `BUILD SUCCESSFUL` — tasks 1–3 are on `main` and green before anything here is written; the three `*Api` classes, the five operations and the four models each once; `val itemCount: kotlin.Long` (`item_count` is `i64` in the API, api plan `03-auth.md:494`), and the package line the generator emitted, `package com.taldro.app.api.generated.models`. Every generated model import in this file is written `com.taldro.app.api.generated.models.<Name>` (the apis live in `…generated.apis`, which only `TaldroClient` imports) — the generated layout wins (Global Constraints). If `api/openapi.json` changed since task 3, run `mise run app:client` first and commit the diff as `chore(app): regenerate client from api/openapi.json`.
+
+- [ ] **Step 1a: `run.sh` step 2 keeps the app installed — only if task 3 did not land it**
+
+AGP 8.13 runs the connected tests through UTP, which uninstalls the test APK **and the app it tested** when the run
+is over unless `android.injected.androidTest.leaveApksInstalledAfterRun` is true; the option's default is false
+(`BooleanOption.ANDROID_TEST_LEAVE_APKS_INSTALLED_AFTER_RUN`, whose value UTP's installer config takes as the
+negation of `uninstallAfterTest`). `run.sh` step 2 installs the debug APK and runs the instrumented tests, and the
+Maestro passes in steps 4 and 5 launch that installed app, so without the property `com.taldro.app.debug` is gone by
+the time step 4 runs and this task's gate — `--flows 01,03` — fails on the first `launchApp` of `01-login.yaml`.
+Task 3 owns the line and its brief carries it. Check what actually merged:
+
+```bash
+grep -c 'leaveApksInstalledAfterRun' app/e2e/run.sh || true
+```
+
+Expected: `1` — task 3 landed it, there is nothing to do here, go to step 2. **If it prints `0`, the rest of this
+step is this task's first commit**, before anything else is written.
+
+Replace the step 2 block in `app/e2e/run.sh` — its comment included, whichever of the two shapes is there — with:
+
+```bash
+# 2. Build, install, instrumented tests (SmokeTest; TestTagAuditTest from task 14). AGP uninstalls the app a
+# connected run tested once the run is over unless leaveApksInstalledAfterRun is set, and the Maestro passes
+# below launch that installed app.
+if [ "$SKIP_BUILD" -eq 0 ]; then
+  log "step 2: installDebug + connectedDebugAndroidTest on $ANDROID_SERIAL"
+  (cd "$ROOT/app" && ./gradlew --no-daemon :androidApp:installDebug :androidApp:connectedDebugAndroidTest \
+    -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true) || STATUS=$?
+else
+  log "step 2 skipped (--skip-build)"
+fi
+```
+
+```bash
+bash -n app/e2e/run.sh
+shellcheck app/e2e/run.sh || true
+grep -c 'leaveApksInstalledAfterRun' app/e2e/run.sh
+git add app/e2e/run.sh
+git commit -m "fix(app): keep the debug APK installed for the Maestro passes"
+```
+
+Expected: `bash -n` prints nothing, then `1` from the grep. `shellcheck` is advisory here (the delivery plan's hooks
+do not run it on `app/e2e`) and is pinned by `.mise.toml`, so `mise install` put it on `PATH`; fix anything it calls
+an error. Nothing else in `run.sh` is touched: steps 3–5 and 7 are task 3's and the report is task 14's.
 
 - [ ] **Step 2: Failing tests — canned bodies, `ListCache`, `Role`**
 
@@ -544,7 +589,7 @@ class InventoryRepositoryTest {
 
 - [ ] **Step 4: Failing test — `InventoriesViewModel`**
 
-Create `app/shared/src/commonTest/kotlin/com/taldro/app/vm/InventoriesViewModelTest.kt` — the five cases the README task index names (create, join by the returned `id`, switch, empty, reason) plus the list, the refresh error and the expired code. Two rules these tests follow. **`advanceUntilIdle()` is a barrier for the fake** (task 3 step 3): its `MockEngine` runs on `Dispatchers.Unconfined`, so a call the view model or the session launched on the test dispatcher has been answered when the pump returns; the tests still name the state a call ends in (`awaitUi`, `state.first { … }`), which returns at once when the pump got there. And **`advanceUntilIdle()` stops as soon as only `backgroundScope` work is left** (kotlinx-coroutines-test runs until no *foreground* task remains), so the view model and every collector a test pumps for run on the graph's scope, `g.scope`, which `g.close()` cancels:
+Create `app/shared/src/commonTest/kotlin/com/taldro/app/vm/InventoriesViewModelTest.kt` — the five cases the README task index names (create, join by the returned `id`, switch, empty, reason) plus the list, the refresh error and the expired code. Two rules these tests follow. **`advanceUntilIdle()` is a barrier for the fake** (task 3 step 3): its `MockEngine` runs on `Dispatchers.Unconfined`, so a call the view model or the session launched on the test dispatcher has been answered when the pump returns; the tests still name the state a call ends in (`awaitUi`, `state.first { … }`), which returns at once when the pump got there. It also advances virtual time through every timer the code armed, which is how `setJoinCode`'s 400 ms debounce fires inside `awaitUi`; no case here needs a timer *not* to fire. And **`advanceUntilIdle()` stops as soon as only `backgroundScope` work is left** (kotlinx-coroutines-test runs until no *foreground* task remains), so the view model and every collector a test pumps for run on the graph's scope, `g.scope`, which `g.close()` cancels:
 
 ```kotlin
 package com.taldro.app.vm
@@ -2369,6 +2414,42 @@ git add app/e2e/flows
 git commit -m "test(app): sign-in subflow and the login and create-inventory flows"
 ```
 
+- [ ] **Step 15a: CI compiles the instrumented tests**
+
+Nothing in CI compiles `app/androidApp/src/androidTest`. The `app` job runs `:shared:testDebugUnitTest`,
+`:androidApp:testDebugUnitTest`, `:androidApp:testReleaseUnitTest`, the metadata and Apple compiles and
+`:androidApp:assembleDebug`, and none of those reaches the androidTest variant — so `SmokeTest` (task 1), and
+`TestTagAuditTest` from task 14, break unnoticed on `main` and are found only by whoever next boots the emulator.
+Compiling them needs no emulator, no device and no KVM.
+
+In `.github/workflows/ci.yml`, in the `app` job, add one step after `Debug APK and release manifest guard` and
+before the `upload-artifact` step. The job's `defaults.run.working-directory` is `app`, so the command carries no
+`cd`:
+
+```yaml
+      # Nothing else in this job reaches the androidTest source set, so a rename in Tags or a changed screen
+      # would break SmokeTest (and task 14's TestTagAuditTest) and stay green here. Compiling it needs no emulator.
+      - name: Instrumented tests compile
+        run: ./gradlew --no-daemon :androidApp:compileDebugAndroidTestKotlin
+```
+
+The task name carries no target suffix: `androidApp` is `com.android.application` + `kotlin-android`, not a
+Kotlin Multiplatform module, so the androidTest variant's Kotlin task is `compileDebugAndroidTestKotlin` (the
+`:shared:` equivalents are the ones that end in `Android`). Run it, and the two linters the `workflows` job runs:
+
+```bash
+cd app && ./gradlew --no-daemon :androidApp:compileDebugAndroidTestKotlin && cd ..
+mise run --skip-tools workflows:lint
+```
+
+Expected: `BUILD SUCCESSFUL`, and `actionlint` and `zizmor` both silent. (`--skip-tools` for the reason the job
+itself gives: `mise run` would otherwise install the whole `[tools]` table to lint one YAML file.)
+
+```bash
+git add .github/workflows/ci.yml
+git commit -m "ci: compile the instrumented tests in the app job"
+```
+
 - [ ] **Step 16: Gate**
 
 The README task index row for task 4: `ListCacheTest` (TTL, stale, invalidate, write-recency, cross-thread), `InventoriesViewModelTest` (create, join by returned `id`, switch, empty, reason), `SessionTest` extended (`selectInventory` order, `onInventoryGone` ×3 without self-deadlock, `gone` collection, `SwitchInventory` with null pipeline), `run.sh --flows 01,03`.
@@ -2385,13 +2466,13 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 Expected: `BUILD SUCCESSFUL`; under `shared/build/test-results/testDebugUnitTest/`, `TEST-com.taldro.app.cache.ListCacheTest.xml` reports `tests="10" … failures="0"`, `TEST-com.taldro.app.auth.RoleTest.xml` `tests="3"`, `TEST-com.taldro.app.auth.SessionTest.xml` `tests="27"` (task 3's 17 plus this task's 10), `TEST-com.taldro.app.repo.InventoryRepositoryTest.xml` `tests="6"` and `TEST-com.taldro.app.vm.InventoriesViewModelTest.xml` `tests="8"`, all with `failures="0"`.
 
 ```bash
-./gradlew --no-daemon ktlintCheck detekt
+./gradlew --no-daemon ktlintCheck detekt :androidApp:compileDebugAndroidTestKotlin
 cd ..
 set -a; . ./.env.e2e; set +a       # TALDRO_E2E_BASE_URL=https://staging.api.taldro.com, TALDRO_E2E_SEED_TOKEN
 RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)" app/e2e/run.sh --flows 01,03
 ```
 
-Expected: `BUILD SUCCESSFUL` for the lints; then the runner boots `taldro-e2e`, installs the debug APK, seeds pass 1 and Maestro reports
+Expected: `BUILD SUCCESSFUL` for the lints and the instrumented-test compile (the same task step 15a put in the `app` job); then the runner boots `taldro-e2e`, installs the debug APK, runs `SmokeTest` and leaves the app installed (step 1a's property, without which the first `launchApp` below fails), seeds pass 1 and Maestro reports
 
 ```
 [Passed] 01-login
@@ -2401,7 +2482,12 @@ Expected: `BUILD SUCCESSFUL` for the lints; then the runner boots `taldro-e2e`, 
 
 ending with `run <RUN_ID>: OK` and the teardown leaving no `e2e-<RUN_ID>*` inventory — including the one flow `03` created. Screenshots, the flow report and `logcat.txt` are in `app/e2e/out/<RUN_ID>/`; attach them to the PR and name the `RUN_ID` (README conventions). Report the run as a staging run; if staging was down and `TALDRO_E2E_BASE_URL=http://10.0.2.2:8090` was used instead, say so.
 
-Open the PR: `feat(app): inventories, list cache and role gating`, describing what the task does, every gate command with its summary line, the `RUN_ID`, the README amendments below, and what is deliberately left out — members and invite management (task 13), the `children:` and `trash` keys the `ListCache` is already shaped for (tasks 6 and 10), and the `Scan` chip's Stow and camera modes (tasks 9 and 12).
+Open the PR: `feat(app): inventories, list cache and role gating`, describing what the task does, the `app` job's new instrumented-test compile (step 15a) and, if step 1a applied, the `run.sh` install property, every gate command with its summary line, the `RUN_ID`, the README amendments below, and what is deliberately left out — members and invite management (task 13), the `children:` and `trash` keys the `ListCache` is already shaped for (tasks 6 and 10), and the `Scan` chip's Stow and camera modes (tasks 9 and 12). Then wait for the checks and merge:
+
+```bash
+gh pr checks <url> --watch --fail-fast
+gh pr merge <url> --squash
+```
 
 ## Plan defects found
 
@@ -2410,3 +2496,4 @@ Open the PR: `feat(app): inventories, list cache and role gating`, describing wh
 3. **`AppGraph.stateDispatcher` is a constructor parameter.** The README's `di` block lists it among the properties only, and its final constructor has no slot for it. `TestGraph` must hand the graph the test dispatcher so that `advanceUntilIdle()` is a barrier for cache writes, so it is the trailing, defaulted `val stateDispatcher` parameter here; the `di` block's constructor should show it.
 4. **`com.taldro.app.auth.Role` collides with the generated `com.taldro.app.api.generated.models.Role`.** From task 13 the members code needs both. The discipline written into `Role.kt` here is: the app enum keeps the plain name, the generated one is imported aliased (`as WireRole`) where both are needed. Worth a line in the README's `auth` block.
 5. **6.8 phase three has no named navigation mechanism.** The spec says the `Main` graph "navigates to `Inventories` with `popUpTo(ScanRoute)`", but `Navigator` (task 3) has only the plain `openInventories()` and `popToScan()`. `MainNavHost` collects `Session.mustPickInventory` and, while it is true and Inventories is not on top, calls both in order, which is the same back stack because `Scan` is never popped; a `Navigator.openInventoriesClearingStack()` would state it better.
+6. **The README's two lists of the CI `app` job's steps do not include the instrumented-test compile.** "Lints" enumerates "ktlint, detekt, client freshness, unit tests, the `commonMain` metadata compile, the two Apple-target compiles, `assembleDebug` and `verifyReleaseManifest`", and the file-structure block's `.github/workflows/ci.yml` line repeats it; step 15a adds `:androidApp:compileDebugAndroidTestKotlin` to that job, because nothing else in CI compiles `androidApp/src/androidTest` and `SmokeTest` — task 14's `TestTagAuditTest` after it — can otherwise break on `main` unnoticed until someone boots the emulator. Amend both README lines in this PR. `mise run check` (`app:check`) still does not run it, and CLAUDE.md calls that task "what CI runs": either it gains the same Gradle task or the difference is worth a line beside it. `.mise.toml` is the delivery plan's file and is not touched here.

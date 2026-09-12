@@ -61,7 +61,7 @@ Non-goals for v1:
 | Language | Kotlin, K2, `kotlin("multiplatform")` | 2.2.20 |
 | Android build | Android Gradle Plugin | 8.13.0 |
 | Gradle | wrapper | 8.14.3 |
-| UI | Compose Multiplatform (`org.jetbrains.compose`), Material 3 | 1.9.0 |
+| UI | Compose Multiplatform (`org.jetbrains.compose`), Material 3, plus `org.jetbrains.compose.ui:ui-backhandler` for the `commonMain` `BackHandler` of 4.3 — `compose.ui` carries that API into the common metadata but resolves on Android to Google's `androidx.compose.ui:ui`, which does not | 1.9.0 |
 | Navigation | `org.jetbrains.androidx.navigation:navigation-compose`, `@Serializable` routes | 2.9.0 |
 | View models | `org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose`, `lifecycle-runtime-compose` | 2.9.2 |
 | Coroutines | `kotlinx-coroutines-core` | 1.10.2 |
@@ -159,7 +159,11 @@ bug signal (section 6.7).
   wherever it sits.
 - Primary targets 56 dp, secondary 48 dp, 12 dp spacing.
 - `ResolveSheet` opens at a fixed 45 % height so the primary action always
-  lands under the thumb; it expands to full height only when the user drags it.
+  lands under the thumb; it expands to full height only when the user drags
+  it. The drag target is the sheet's handle (`resolve.handle`, 4.4): a
+  vertical drag on it snaps the sheet between 45 % and full height, and it
+  exposes the same move as an accessibility expand / collapse action, so the
+  gesture is never the only way to it.
 - Destructive actions (purge, empty trash, delete photo, remove member, revoke
   token, trash an item with children, leave inventory, Switch from inside
   Stow) are `HoldToConfirm`: a 600 ms press with a progress ring. No
@@ -265,9 +269,17 @@ writes `dirty` into the flow itself and, once the flag is clear again, sends
 queued behind the field is released (5.9). A flag handed to a composable
 that folds it into the context on its next run would reach the pipeline a
 frame after the `FieldSettled` of the same tap, and the released scan would
-queue again. The pipeline reads the context when a tag arrives and receives
-every change of it, from either writer, as `ScanInput.ContextChanged`, which
-is what ends a job whose screen has left the top (section 5.9):
+queue again. `FieldSettled` reaches the machine as `ScanEvent.FieldSettled`
+on the pipeline's event channel rather than as a reduction of its own (5.6).
+A scan still waiting in that channel carries the `ScanContext` snapshot taken
+when it was submitted, `dirty` and all; reduced ahead of it, `FieldSettled`
+would find nothing queued yet, and the scan behind it would queue against a
+field that has already settled, leaving the chip up until that field is
+dirtied and settled a second time. On the channel it is ordered behind the
+scan and releases it. The pipeline reads the context when a tag arrives and
+receives every change of it, from either writer, as
+`ScanInput.ContextChanged`, which is what ends a job whose screen has left
+the top (section 5.9):
 
 ```kotlin
 data class ScanContext(
@@ -286,7 +298,7 @@ data class ScanContext(
 | `Browse`, no pick | `Browse` | resolves; the sheet opens over `Browse` |
 | `Browse`, `AttachTarget` | `Browse` | a `Here` selects that item as the target; anything else `NEUTRAL` |
 | `Browse`, `MoveTarget` | `Browse` | a `Here` that is neither the moved item nor one of its descendants (index guard, section 4.7) selects it as the target; anything else `NEUTRAL` |
-| any of the above with `dirty` | — | `Queued`: chip "1 scan waiting", resolved after save or cancel |
+| any of the above with `dirty` | — | `Queued`: chip "1 scan waiting"; the surface holding the field stays up and keeps its text, and the scan resolves into that surface when the field is saved, cleared or discarded (5.9) |
 | `Inventories`, `Settings`, `Members`, `Photo` | `Inert` | dropped with `NEUTRAL`; no sheet |
 | `SignIn` graph | — | scanner disarmed |
 
@@ -384,6 +396,10 @@ tag. Maestro flows select by `id:` only.
   that arrives while a rename field holds text waits as
   `Queued(resume = Stowing)`: the panel stays up, the field keeps its text,
   and the queued chip shows until the field is saved or cleared (5.9).
+  While that scan waits, **Done** and the banner's **Switch** are composed
+  disabled — the machine drops both inputs in `Queued` — and the chip is what
+  says why; the rename field stays editable, because settling it is the only
+  way out.
 - testTags: `scan.root`, `scan.state`, `scan.status`, `scan.notice`,
   `scan.inventoryChip`,
   `scan.camera`, `scan.cameraClose`, `scan.torch`, `scan.cameraPermission`,
@@ -410,8 +426,15 @@ tag. Maestro flows select by `id:` only.
   `tape.row.retry.<n>` on `Failed(retryable = true)` rows. Neither exists on
   `Pending`, `Undoing`, `Undone` or `Refused` rows. `tape.row.status.<n>`
   renders the `RowStatus` class name.
-- Back: Idle → leaves the app. Camera → Idle. Stow → Done → Idle. With the
-  sheet open → dismiss the sheet.
+- Back: Idle → leaves the app, which is the system's default and needs no
+  handler. Camera → Idle. Stow → Done → Idle. With the sheet open → dismiss
+  the sheet (4.4). With a scan queued behind a dirty field — the Stow panel's
+  rename field, the sheet's name field — Back does neither: it discards that
+  field's unsaved text, which settles the field and releases the scan into
+  the surface it interrupted (5.9), and a second Back then does the ordinary
+  thing. Each surface carries the handler for its own text or mode — the
+  sheet host, the Stow panel, the camera, and `Item` on its own rule (4.5) —
+  and Idle carries none, so Back there falls through to the system.
 
 ### 4.4 ResolveSheet
 
@@ -422,10 +445,14 @@ tag. Maestro flows select by `id:` only.
   item only: that read answers 404 for a trashed one, 6.6); quantity
   stepper with value (clamped to 0…1 000 000, API section 10); primary action;
   secondary actions; also-elsewhere chip; the `Several` chooser rows; the
-  `Unknown` name field; the `Failed` message with the provisional hint;
-  dismiss handle; the scrim behind the sheet, whose tap dismisses it.
-- testTags: `resolve.sheet`, `resolve.scrim`, `resolve.variant` (text: the
-  `Resolution` class name), `resolve.name`, `resolve.path`, `resolve.thumb`,
+  `Unknown` name field; the `Failed` message with the provisional hint; the
+  dismiss control; the handle above it, whose vertical drag snaps the sheet
+  between 45 % and full height and which exposes that move as an
+  accessibility expand / collapse action as well (3.3); the scrim behind the
+  sheet, whose tap dismisses it.
+- testTags: `resolve.sheet`, `resolve.scrim`, `resolve.handle`,
+  `resolve.variant` (text: the `Resolution` class name), `resolve.name`,
+  `resolve.path`, `resolve.thumb`,
   `resolve.qtyMinus`, `resolve.qtyPlus`, `resolve.qtyValue`,
   `resolve.primary`, `resolve.open`, `resolve.checkOut`, `resolve.putInBox`,
   `resolve.stowInto`, `resolve.restore`, `resolve.switch`,
@@ -433,7 +460,16 @@ tag. Maestro flows select by `id:` only.
   `resolve.create`, `resolve.attach`, `resolve.retry`, `resolve.dismiss`,
   `resolve.viewerNote`, `resolve.progress`, `resolve.error`,
   `resolve.errorCode`.
-- Back: dismisses the sheet; state → `Idle`. The sheet also dismisses itself
+- A scan that arrives while the `Unknown` variant's name field holds text
+  waits as `Queued(resume = Resolved.Unknown)`: the sheet stays up with the
+  typed name, the queued chip (`scan.queuedChip`) shows in it, and the
+  auto-dismiss stays cancelled. **Create** performs the create and releases
+  the scan in the same transition; clearing the field releases it through
+  `FieldSettled` (5.9). The sheet is the surface the scan interrupted, so it
+  is the surface it resumes into, and nothing typed is lost to a scan.
+- Back: dismisses the sheet; state → `Idle`. With a scan queued behind the
+  name field it discards the typed name instead, which settles the field and
+  releases the scan (4.3, 5.9). The sheet also dismisses itself
   8 s after the last interaction in any resolved variant except `Unknown` with
   text typed; the timer is paused while a write from the sheet is in flight.
 
@@ -688,14 +724,16 @@ cycle.
 | `Failed(tag, error, guess?)` | `Failed` | Lookup failed | sheet `Failed` |
 | `Stowing(box: BoxRef, session: SessionId, activeRow: RowId?)` | `Stowing` | Rapid add; every scan goes to `StowController`; ends when the Stow panel leaves the top (5.9) | Scan stow |
 | `Linking(itemId, activeRow: RowId?)` | `Linking` | `Item › Add tag by scan` armed; next scan goes to `LinkTagController` | Item with banner |
-| `Queued(tag, resume: ScanState)` | `Queued` | A scan arrived while a text field was dirty; resolved on save or cancel | chip "1 scan waiting"; over the Stow panel, which stays up, when `resume` is `Stowing` (5.9) |
+| `Queued(tag, resume: ScanState)` | `Queued` | A scan arrived while a text field was dirty; resolved when that field settles | chip "1 scan waiting" on the surface the scan interrupted, which stays up: the Stow panel when `resume` is `Stowing`, the `Unknown` sheet with its typed name when `resume` is `Resolved.Unknown` (5.9) |
 
 `seq` is a monotonically increasing scan generation assigned by the pipeline;
 a `Confirmed` step carries the `seq` of the scan that produced it and is
 ignored when the state no longer holds that `seq` (the user dismissed, or a
 newer scan superseded it). `BoxRef(id, name, path: List<String>)` is a
-projection, not an `Item`. `Queued` remembers the state it interrupted so
-`Stowing` and `Linking` survive a queued scan on `Item`.
+projection, not an `Item`. `Queued` remembers the state it interrupted so a
+queued scan resumes into the surface it arrived on: `Stowing` and `Linking`
+survive a queued scan, and so does an `Unknown` sheet with a name half typed
+(5.9).
 
 ### 5.3 Resolution
 
@@ -854,7 +892,15 @@ through `state` and an internal `StateFlow<Snapshot>`):
   before the rebuild that follows an inventory switch.
 
 When the debug launch extra `force_no_index=true` is present the index reports
-`Disabled` and every scan takes the miss path.
+`Disabled` and every scan takes the miss path: `lookup` returns null however
+full the maps are, so a tag scanned a second time takes that path too and the
+runner's second Maestro pass (9.5) really does exercise the confirmation rows.
+`rebuild` and `refresh` do nothing under the flag, while `apply` and `remove`
+carry on maintaining the maps — the flag changes what is read, not what is
+stored. `byId` and `isDescendant` read those maps as usual: they answer
+questions about items rather than about a scanned tag, and with no rebuild
+behind them they hold only what this session wrote, so the descendant guard
+of 4.7 fires for that much and the server's `cycle` answers for the rest.
 
 Descendant checks read the index and are advisory: they save a round trip on
 the obvious refusals and the server's `cycle` remains the authority.
@@ -867,6 +913,10 @@ sealed interface ScanEvent {
     data class Perform(val controller: JobController, val resolution: Resolution) : ScanEvent
     data class Retry(val rowId: RowId) : ScanEvent
     data class Undo(val rowId: RowId) : ScanEvent
+    /** `ScanInput.FieldSettled` (section 4) travels on this channel instead of being reduced by
+     *  `input()`: it releases a scan that may still be queued behind a write, and reducing it out
+     *  of turn would apply it to a `dirty` snapshot the field has already settled. */
+    data object FieldSettled : ScanEvent
 }
 
 class ScanPipeline(
@@ -881,7 +931,8 @@ class ScanPipeline(
                                              // a full channel fails that row as Overflow or, with no row, drops the scan; REFUSED either way
     fun retry(rowId: RowId); fun undo(rowId: RowId); fun perform(controller: JobController, r: Resolution)
                                              // user taps: mark the row on `dispatcher`, then `send` — they wait for a slot, never drop
-    fun input(input: ScanInput)              // UI actions and ContextChanged; reduced on `dispatcher`, never on the caller's thread
+    fun input(input: ScanInput)              // UI actions and ContextChanged; reduced on `dispatcher`, never on the caller's thread.
+                                             // FieldSettled is the exception: it is sent on `events` (above) and reduced in its turn
     suspend fun reset()                      // cancels the drain job and any in-flight call, drains the channel, forgets the dedupe memory,
                                              // state → Idle, restarts the drain; called only by Session, never from a pipeline effect
 }
@@ -1180,10 +1231,14 @@ blank apply on every host except `Inert`.
 | From | Input, context | Effect / call | To |
 |---|---|---|---|
 | any | `Scanned(tag)`, `host == Inert` | `NEUTRAL`; dropped | unchanged |
-| `Idle`, `Resolved.*`, `Failed` | `Scanned(tag)`, `dirty` | chip `scan.queuedChip` | `Queued(tag, resume = Idle)` |
+| `Idle`, `Failed`, `Resolved.*` except `Unknown` | `Scanned(tag)`, `dirty` | chip `scan.queuedChip`; the dirty field belongs to the screen underneath and stays with it, and none of these states holds text of its own | `Queued(tag, resume = Idle)` |
+| `Resolved.Unknown` | `Scanned(tag)`, `dirty` | chip inside the sheet, which stays up with the typed name; the auto-dismiss stays cancelled (4.4) | `Queued(tag, resume = that state)` |
 | `Stowing`, `Linking` | `Scanned(tag)`, `dirty` | chip; no row is begun (5.6); from `Stowing` the Stow panel stays up (below) | `Queued(tag, resume = that state)` |
 | `Queued` | `Scanned(tag2)` | `NEUTRAL`; `tag2` replaces `tag` | `Queued` |
-| `Queued(tag, resume)` | `FieldSettled` (save or cancel) | as `resume` + `Scanned(tag)` | per the row for `resume` |
+| `Queued(tag, resume)` | `FieldSettled` (the field was saved, cleared or discarded) | as `resume` + `Scanned(tag)` | per the row for `resume` |
+| `Queued(tag, resume = Resolved.Unknown)` | `Create(name)` | as `Resolved.Unknown × Create`, and the queued scan is released in the same transition, so the release never waits on the field's own `FieldSettled` | as that row, then `Scanned(tag)` |
+| `Queued(tag, resume = Stowing)` | `Done`, `SwitchInventory` | dropped; both controls are composed disabled while the scan waits and the queued chip says why (4.3) | unchanged |
+| `Queued` | `Back`, `Dismiss` | the queued scan and the `resume` are both dropped; the Stow panel and the sheet never send `Back` while a scan waits — their back handlers discard their own unsaved text instead, and the `FieldSettled` that follows releases the scan (4.3, 4.4, below) | `Idle` |
 | `Queued(tag, resume)` | `ContextChanged` that would end `resume` (the exit rows for `Stowing` and `Linking` below) | — | `Queued(tag, resume = Idle)` |
 | `Idle` | `Scanned(tag)`, index hit, `host == Item`, `guess.itemId == itemOnTop` | `RESOLVED`; `ItemViewModel.flash()`; **no sheet**; `GET /inventories/{inv}/lookup/{tag}` still runs, for confirmation only | `Provisional(silent = true)` |
 | `Idle` | `Scanned(tag)`, index hit | sheet opens provisional; `GET /inventories/{inv}/lookup/{tag}` | `Provisional` |
@@ -1231,14 +1286,31 @@ outlive the Stow panel and `Linking` cannot outlive its `Item`. The three
 rows that name it are the only ones that read it, and a scan that arrives on
 `Item` after Stow was left this way takes the ordinary sheet path.
 
-`Queued(resume = Stowing)` keeps the Stow panel on screen. The scan waits
-because a row's rename field holds text, so the panel stays up — header,
-count, rows and that field with its text — and shows the queued chip; the
-field's save or clear sends `FieldSettled` (section 4), which releases the
-scan into `Stowing`, where it gets its row. Moving between the two states
-neither disposes the panel nor clears the field. A panel shown for
-`Stowing` alone would take the field away with the scan still queued behind
-it, and nothing on screen could release it.
+A queued scan resumes into the surface it interrupted, and that surface stays
+on screen while the scan waits. `Queued(resume = Stowing)` keeps the Stow
+panel up — header, count, rows and the rename field with its text — and shows
+the queued chip; the field's save or clear sends `FieldSettled` (section 4),
+which releases the scan into `Stowing`, where it gets its row. Moving between
+the two states neither disposes the panel nor clears the field. A panel shown
+for `Stowing` alone would take the field away with the scan still queued
+behind it, and nothing on screen could release it.
+`Queued(resume = Resolved.Unknown)` keeps the sheet up the same way, with the
+typed name and the chip: closing it would throw away a name the user typed
+and was never asked about. **Create** releases the scan together with the
+create, and clearing the field releases it through `FieldSettled`.
+
+While a scan waits, the only controls that act are the ones that settle the
+field. `Queued` drops `Done` and `SwitchInventory`, so the Stow panel composes
+both disabled rather than leaving them looking live, and the chip is what
+explains them; it drops `Rename` too, so the panel holds a rename until the
+release has put the machine back in `Stowing`. The rename and name fields
+themselves stay editable, because settling one is the way out. Back loses
+nothing either: the Stow panel's and the sheet's back handlers discard their
+own unsaved text rather than send `Back`, and the `FieldSettled` that follows
+releases the scan (4.3, 4.4); what Back throws away is text that was typed
+and not saved, and a second Back then ends Stow or dismisses the sheet.
+`Dismiss` is the one exit that does drop a waiting scan — the dismiss control
+and the scrim are the user asking for the surface itself to go.
 
 Scan while `Item` is on top and the resolved item is the same: no sheet, no
 navigation, the header flashes (`item.flash`) and `RESOLVED` plays. Scan
@@ -1406,16 +1478,30 @@ class ActiveInventory {
     fun reportGone(inventoryId: String)
 }
 
+/** One-method seams for the parts Session resets. They are declared beside SessionParts because Session
+ *  is built in task 3 while every implementation arrives later (section 13), so nothing in `auth` depends
+ *  on those classes. `ListCachePart.clear(except)` is what lets a selection keep the per-account
+ *  `inventories` entry (below); `put` is how `refreshInventories` replaces it. */
+interface PipelinePart { suspend fun reset(); fun submit(tag: ScannedTag) }
+fun interface ClearablePart { suspend fun clear() }
+interface IndexPart : ClearablePart { suspend fun rebuild() }
+interface ListCachePart {
+    fun clear(except: String? = null)                   // a selection keeps the `inventories` key (below)
+    fun <T> put(key: String, value: T, ttl: Duration)   // 6.3; the TTL defaults to the key's row in its table
+}
+fun interface ImageCachePart { fun clearAll() }
+fun interface ScannerPart { suspend fun disarm() }
+
 /** Everything Session resets or clears, in the fixed order of 11.4. Each field is null until the task
  *  that builds it (section 13) and in tests that do not need it; the constructor never changes. */
 class SessionParts(
-    val pipeline: ScanPipeline? = null,     // task 7
-    val tape: Tape? = null,                 // task 7
-    val itemCache: ItemCache? = null,       // task 6
-    val listCache: ListCache? = null,       // task 4
-    val index: TagIndex? = null,            // task 6
-    val images: ImageLoader? = null,        // task 6; Coil memory and disk caches
-    val scanner: TagScanner? = null,        // task 5
+    val pipeline: PipelinePart? = null,     // ScanPipeline, task 7
+    val tape: ClearablePart? = null,        // Tape, task 7
+    val itemCache: ClearablePart? = null,   // ItemCache, task 6
+    val listCache: ListCachePart? = null,   // ListCache, task 4
+    val index: IndexPart? = null,           // TagIndex, task 6
+    val images: ImageCachePart? = null,     // the Coil ImageLoader's memory and disk caches, task 6
+    val scanner: ScannerPart? = null,       // TagScanner, task 5
 )
 
 /** What the scan pipeline may ask the session to do. Sent by ScanPipeline effects (5.9), collected by
@@ -1944,7 +2030,8 @@ app/
   build.gradle.kts                     plugin versions from the catalog, ktlint, detekt
   gradle/libs.versions.toml            every version in section 2; `taldro` version bumped by release-please
   shared/
-    build.gradle.kts                   androidTarget(); iosArm64(); iosSimulatorArm64(); compose; serialization
+    build.gradle.kts                   androidTarget(); iosArm64(); iosSimulatorArm64(); compose (with ui-backhandler,
+                                       section 2); serialization
     src/commonMain/kotlin/com/taldro/app/
       api/generated/                   openapi-generator output, committed, never edited
       net/
@@ -1984,8 +2071,9 @@ app/
         SignInViewModel.kt  InventoriesViewModel.kt  ScanViewModel.kt  ItemViewModel.kt
         PhotoViewModel.kt  BrowseViewModel.kt  SettingsViewModel.kt  MembersViewModel.kt
       ui/
-        TaldroApp.kt                   theme, graph switch, NavHost, ResolveSheet host, ScanContext provider
-                                       (feeds ContextChanged to the pipeline), lifecycle arming; no root semantics
+        TaldroApp.kt                   theme, graph switch, NavHost, ResolveSheet host with its BackHandler and drag
+                                       handle (4.4), ScanContext provider (feeds ContextChanged to the pipeline),
+                                       lifecycle arming; no root semantics
         nav/Routes.kt  nav/Navigator.kt  nav/TaldroNavHost.kt
         theme/Color.kt  theme/ExtendedColors.kt  theme/Type.kt  theme/Theme.kt
         components/ThumbBar.kt  HoldToConfirm.kt  StateBackdrop.kt  ItemRow.kt  TapeStrip.kt  TapeRowView.kt
@@ -2094,8 +2182,9 @@ emulator even though `NfcAdapter.getDefaultAdapter()` is null there.
 - `base_url` (string, an origin): written into `BaseUrl` before the first
   composition; if it differs from the stored session's base URL the session
   is wiped.
-- `force_no_index` (`"true"`): `TagIndex` reports `Disabled`; every scan takes
-  the network path. The runner runs the two index-sensitive flows twice.
+- `force_no_index` (`"true"`): `TagIndex` reports `Disabled` and `lookup`
+  returns null even for an entry write-through added since (5.5); every scan
+  takes the network path. The runner runs the two index-sensitive flows twice.
 - `testTagsAsResourceId = true`, from task 1, set in `androidApp`'s
   `MainActivity`: `setContent { Box(Modifier.semantics { testTagsAsResourceId
   = true }) { TaldroApp(graph) } }`.
@@ -2180,8 +2269,11 @@ per-task gates of section 13); `--skip-build` reuses the installed APK.
 1. Boot the AVD `taldro-e2e` headless (`-no-window -no-audio -no-boot-anim
    -gpu swiftshader_indirect -camera-back virtualscene`) if not running; wait
    for `sys.boot_completed`.
-2. `./gradlew :androidApp:installDebug :androidApp:connectedDebugAndroidTest`
-   (smoke and testTag audit).
+2. `./gradlew :androidApp:installDebug :androidApp:connectedDebugAndroidTest
+   -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true` (smoke and
+   testTag audit). Without that property AGP uninstalls both the test APK and
+   the app when the instrumented run ends, and the first `launchApp` of
+   step 4 fails.
 3. `seed.sh pass1`: through the API with the seed token, delete inventories
    named `e2e-*` older than one day (`GET /inventories`,
    `DELETE /inventories/{inv}`); create inventory `e2e-<RUN_ID>` and
@@ -2272,8 +2364,9 @@ Accessibility:
   "Resolved: Drill, in Garage" and "Added: Drill" without focus changes.
 - 56 dp / 48 dp targets, 12 dp spacing, no gesture-only actions:
   `HoldToConfirm` also accepts a double-tap when TalkBack is on
-  (`LocalAccessibilityManager` reports touch exploration), and swipe-to-undo
-  does not exist — Undo is a button.
+  (`LocalAccessibilityManager` reports touch exploration), the sheet's handle
+  carries an expand / collapse accessibility action beside its drag (3.3),
+  and swipe-to-undo does not exist — Undo is a button.
 - Text scales with the system font size to 200 % without clipping: the sheet
   and `ThumbBar` scroll internally rather than overflow.
 - Minimum contrast 4.5:1 for text on every state container, checked once with
@@ -2392,7 +2485,7 @@ wipe cannot re-enter `signOut`. `invalid_credentials` never signs out.
 | no camera | `CodeScannerState.NoCamera` | Camera button hidden; Photo capture hidden, gallery pick remains |
 | no network on launch | `restore()` network failure | `Scan` opens with the stored session and a "No connection" banner; scans go to `Failed` with Retry; `Browse` serves the last children lists |
 | slow lookup | 150 ms without an index hit | skeleton sheet; the status line says "Looking up…"; after 30 s `Timeout` → `Failed` |
-| scan while a text field is dirty | `Queued` | chip "1 scan waiting"; resolved after save or cancel; a second scan replaces the queued one with `NEUTRAL`; `Stowing` and `Linking` are resumed, not lost, and the Stow panel stays up with its rename field while the scan waits (5.9) |
+| scan while a text field is dirty | `Queued` | chip "1 scan waiting"; resolved when the field is saved, cleared or discarded; a second scan replaces the queued one with `NEUTRAL`; the surface the scan interrupted is resumed, not lost, and stays on screen with its text — the Stow panel with its rename field, an `Unknown` sheet with its typed name, `Linking` on its `Item` (5.9) |
 | scan on `Inventories`, `Settings`, `Members`, `Photo` | `ScanContext.host == Inert` | dropped with `NEUTRAL`; no sheet |
 | scan of the item already open | `ItemRoute` on top with the same id | header flash (`item.flash`), `RESOLVED`, no sheet and no skeleton — decided from the index guess before anything opens (`Provisional(silent)`, 5.9), or from the confirmation when the index missed; the sheet opens only if the server says the tag now belongs to something else (`CORRECTED`) |
 | scan of a different item over `Item` or `Browse` | `host == Item` / `Browse` | sheet opens over that screen; `Open` pops to `Scan` first (section 4) |
@@ -2438,7 +2531,11 @@ Runs on the JVM with `kotlinx-coroutines-test` and Turbine; no emulator.
 - `PatchBodyTest`: quantity-only encodes to one key; `PARENT_ID` and `IMAGE`
   nulls are explicit; nothing else is ever null.
 - `ScanMachineTest`: every row of the transition table in 5.9, including the
-  timers, `ScanContext` routing, `Queued` resuming `Stowing`, `ContextChanged`
+  timers, `ScanContext` routing, `Queued` resuming `Stowing` and
+  `Resolved.Unknown` (with `Create` releasing the scan in the same
+  transition), the inputs `Queued` drops (`Done`, `SwitchInventory`,
+  `Rename`, and `Back` taking the scan and the resume with it),
+  `ContextChanged`
   ending `Stowing`, `Linking` and a `Queued` resume, `Switch` and `Pick(n)`
   returning to `Idle` with a `SwitchInventory` effect, `seq` mismatch
   ignored, `Provisional × Open`, the three `Provisional(silent)` rows (a
@@ -2460,7 +2557,9 @@ Runs on the JVM with `kotlinx-coroutines-test` and Turbine; no emulator.
   during an in-flight `PATCH` leaves no row and no request and forgets the
   dedupe memory; `Pending` rows appear on submit in `Stowing` for accepted
   scans only, a scan queued behind a dirty field gets its row on
-  `FieldSettled`, and rows begun before `Done` still finish; `Switch` sends
+  `FieldSettled`, a `FieldSettled` sent while a write is in flight is reduced
+  behind it rather than against the `dirty` snapshot that write carries
+  (section 4), and rows begun before `Done` still finish; `Switch` sends
   `SwitchInventory` on the command channel and leaves the state `Idle`
   without touching `Session`; haptic calls through `FakeHaptics`.
 - `TapeTest`, `TapeUndoTest`: row lifecycle, sessions and per-session count
@@ -2531,7 +2630,9 @@ Runs on the JVM with `kotlinx-coroutines-test` and Turbine; no emulator.
   `DebugInjectorTest` (broadcast and deep link both emit through
   `InjectedTagScanner` with the right `source` and delay).
 - Gradle: `verifyReleaseManifest` in `check`; `app:client:check` in the
-  pre-push hook and CI.
+  pre-push hook and CI; `:androidApp:compileDebugAndroidTestKotlin` in the CI
+  `app` job, which needs neither an emulator nor KVM, so a broken
+  instrumented test fails on its PR rather than on the next emulator run.
 
 ### 12.3 Maestro
 
@@ -2652,7 +2753,10 @@ that declares the destination wires it.
    every mutating control reads (hidden for viewers),
    `flows/subflows/sign-in.yaml` (needs `inventories.row.*`, which is why it
    lands here and not in task 3), `01-login.yaml`,
-   `03-create-inventory.yaml`. Gated by: `ListCacheTest` (TTL, stale
+   `03-create-inventory.yaml`, and the CI `app` job's
+   `:androidApp:compileDebugAndroidTestKotlin` step (12.2), which keeps a
+   broken instrumented test off `main` without an emulator.
+   Gated by: `ListCacheTest` (TTL, stale
    emission, invalidate, write-recency bound, cross-thread safety),
    `InventoriesViewModelTest` (create, join selecting the returned `id`,
    switch, empty, reason line), `SessionTest` extended for `selectInventory`
@@ -2693,7 +2797,8 @@ that declares the destination wires it.
    `.images` filled in `AppGraph`; `FakeTaldroServer` grown into the full
    in-memory model of 12.1. Gated by: `TagIndexTest` (paging, the 5000 cap
    and `Partial`, `isDescendant`, `updated_at` ordering, tag removal, journal
-   replay, 2000-item warning), `TagIndexPropertyTest`, `ItemCacheTest`
+   replay, 2000-item warning, `lookup` null under `force_no_index` while
+   `apply` keeps writing, 5.5), `TagIndexPropertyTest`, `ItemCacheTest`
    (write-recency bound, concurrent pure reads), `ItemRepositoryTest`
    (GET-before-PATCH for `tags` and `properties`, `patch` refusing them,
    explicit nulls, write-through, `children:` invalidation on move, create,
@@ -2743,7 +2848,13 @@ that declares the destination wires it.
    **Open**, **Put in box…** and **Attach to an existing item…** close the
    sheet and open nothing until tasks 10 and 11 declare `BrowseRoute` and
    `ItemRoute`; the `Switch` and `Pick(n)` transitions sending
-   `SessionCommand.SwitchInventory` (6.2);
+   `SessionCommand.SwitchInventory` (6.2); the sheet's drag-to-expand handle
+   `resolve.handle` with its accessibility action (3.3) and its
+   `BackHandler` (4.4), and with them the `org.jetbrains.compose.ui:ui-backhandler`
+   catalog alias and `commonMain` dependency that the plan's first common
+   `BackHandler` needs — tasks 9, 11 and 12 consume them and add none; the
+   `Resolved.Unknown` rows that keep the sheet up behind a queued scan and
+   release it on **Create** (5.9);
    `flows/06-link-unknown-tag.yaml`. Gated by: `ControllerMatrixTest` (every
    `Resolution` × every controller), `LinkTagControllerTest`
    (read-modify-write, `TagTaken` local and server, elsewhere allowed),
@@ -2755,7 +2866,10 @@ that declares the destination wires it.
 9. **Stow.** `job/StowController.kt`, `screens/StowPanel.kt`, Stow mode in
    `ScanScreen` (header, per-session count, session rows, rename field,
    Done, refusal banner with `HoldToConfirm` Switch; kept up with the queued
-   chip while a scan waits behind the rename field, 5.9), the rename field's
+   chip while a scan waits behind the rename field, with **Done** and
+   **Switch** composed disabled until it settles, 5.9), the panel's
+   `BackHandler` (Back is **Done**, or discards the rename field's unsaved
+   text while a scan is queued, 4.3), the rename field's
    `dirty` written into `AppGraph.scanContext` (section 4),
    `Tape.beginSession` wiring, the `SwitchInventory` transition (a command,
    6.2), the Stow exit on `ContextChanged` and **Open** sending `Done` first
@@ -2816,7 +2930,9 @@ that declares the destination wires it.
     torch), `platform/ImageSource.kt` and actual, `ImageCompress.android.kt`,
     `vm/PhotoViewModel.kt`, `screens/PhotoScreen.kt` capture and view,
     `ItemRepository.setImage` / `removeImage` wired to the screen, the 413
-    retry; `flows/05-photo.yaml`, `09-qr-virtual-scene.yaml` and the
+    retry (one retry at 1536 px behind "Photo is too big — retrying smaller",
+    6.7), the camera's `BackHandler` (Camera → Idle, 4.3) over the artifact
+    task 8 added; `flows/05-photo.yaml`, `09-qr-virtual-scene.yaml` and the
     `qr/<RUN_ID>.png` rendering in `seed.sh`. Gated by: `ImageCompressTest`
     (Robolectric: 2048 px edge, orientation, size under 2 MB),
     `PhotoViewModelTest` (413 retry once, 415 message, `image: null` sent as
@@ -2869,10 +2985,11 @@ that declares the destination wires it.
 | Tape rows | begun only when `submit` accepts the scan (after hygiene and dedupe, not dirty) or when `FieldSettled` releases a queued one; a row-carrying event runs against its `JobRef` whatever the state | a row on every submit (orphans on dedupe, hygiene and `Queued`) |
 | Inventory switch from a scan | `SessionCommand.SwitchInventory` on an unlimited channel; the pipeline goes `Idle`, `Session` switches on its own scope, joins the rebuild and resubmits the tag | `Session.selectInventory` as a pipeline effect (`reset()` cancels the coroutine performing it) |
 | Job lifetime | `Stowing` and `Linking` end on `ContextChanged` when their panel leaves the top; **Open** in Stow sends `Done` first | `Stowing` surviving navigation (a later scan re-parents with no Stow UI visible) |
-| Reporting unsaved input | whatever holds it writes `ScanContext.dirty` into `AppGraph.scanContext` itself and sends `FieldSettled` once it is clear; the Stow panel stays up for `Queued(resume = Stowing)` | a flag folded into the context by a composable on its next run (a frame after `FieldSettled`, so the released scan queues again); a Stow panel shown for `Stowing` only (the field goes while the scan waits behind it) |
+| Reporting unsaved input | whatever holds it writes `ScanContext.dirty` into `AppGraph.scanContext` itself and sends `FieldSettled` once it is clear, on the pipeline's event channel so the release is ordered with the scan it releases; the surface a queued scan interrupted stays up — the Stow panel for `Queued(resume = Stowing)`, the sheet for `Queued(resume = Resolved.Unknown)` | a flag folded into the context by a composable on its next run (a frame after `FieldSettled`, so the released scan queues again); `FieldSettled` reduced out of turn (released against a `dirty` snapshot the field has already settled); a Stow panel shown for `Stowing` only (the field goes while the scan waits behind it); a sheet closed by the queued scan (the typed name goes with it) |
 | `JobRef` | each variant carries its controller's constructor arguments (`Stow(box)`, `Quantity(id, from, to)`) | ids only (`Stow(boxId)`, `Quantity(id, to)`: two controllers unbuildable for Retry) |
 | `testTagsAsResourceId` | set in `androidApp`'s `MainActivity` around `TaldroApp`; no seam | on the root node in `commonMain` (an Android-only API; does not compile) |
 | Sheet host | an in-tree scrim plus a bottom-aligned surface above the `NavHost`; the scrim is a control and carries `resolve.scrim` | `ModalBottomSheet` (a window of its own: no `resource-id` for any `resolve.*` tag); an untagged scrim (fails the audit) or one with its semantics cleared (hides a real control from it) |
+| Back | one `BackHandler` per surface that owns text or a mode — the sheet host, the Stow panel, the camera, `Item` while dirty or `Linking` (4.5) — from `org.jetbrains.compose.ui:ui-backhandler` in `commonMain`; with a scan queued it discards that surface's unsaved text instead of leaving, and `Idle` adds none so Back still leaves the app | leaving 4.3 and 4.4 unimplemented; an Android-only handler in `androidApp` (the sheet and the panel live in `commonMain`); sending `ScanInput.Back` while `Queued` (the machine drops the scan and the Stow session both) |
 | `Item` after a picker | re-fetch on every `ON_RESUME` of the entry | passing a result back from the picker; trusting the `PATCH` response (no `path`) |
 | Join | accept returns `InventorySummary`; `selectInventory(summary)` from it, identified by `id` | matching the preview's non-unique name; diffing `GET /inventories` |
 | Picking an inventory | `Session.mustPickInventory`, a state the `Main` graph follows to `Inventories`; a single inventory is selected without asking | an event emitted during `restore()`, before the `Main` graph subscribes (lost) |

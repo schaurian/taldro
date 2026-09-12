@@ -18,7 +18,7 @@
   - task 3 — `AppClock`, `SystemClock`, `ScannedTag`, `ScanSource`, `ActiveInventory` (`current`, `id`), `SessionCommand.SwitchInventory(inventoryId, resubmit)`, the top-level part seams `PipelinePart` (`suspend fun reset()`, `fun submit(tag: ScannedTag)`) and `ClearablePart` (`suspend fun clear()`) — there is no `SessionPart` namespace — `SessionParts`, `SessionNotice`, `SignOutReason`, `Session` (`signOut`, `current`, `active`), `Navigator` (`openItemFromScan`, `openInventories`, `popToScan`, `onEntryChanged(entry)`), `LocalNavigator`, `Routes` (`ScanRoute`, `ItemRoute`, `BrowseRoute`, `SettingsRoute`, …), `MainNavHost`, `SignInNavHost`, `Tags.SIGNIN_ROOT` / `SIGNIN_EMAIL` / `SIGNIN_PASSWORD` / `SIGNIN_SUBMIT`, `FakeClock`, `FakeTokenStore`, `TestGraph` (`forceNoIndex` defaults to `true`, so a case that reads the index passes `forceNoIndex = false`), `AppGraph.navigatorFactory`.
   - task 4 — `ListCache`, `Role`, `InventorySummary.role()`, `Role.canEdit`, `Session.selectInventory`, `Session.notice` / `Session.clearNotice()`, `Session.mustPickInventory: StateFlow<Boolean>`, `Tags.SCAN_INVENTORY_CHIP` and `Tags.SCAN_NOTICE` (both already in `Tags.all`), the inventory chip and the notice line on `Scan`, and `MainNavHost`'s `InventoriesRoute` destination (`AppGraph.inventoriesViewModel()`, `InventoriesScreen`) and its must-pick navigation (`LaunchedEffect(mustPick, entry)`, which keeps Inventories on top while `mustPickInventory` is true, with the `NavDestination.Companion.hasRoute` import it needs).
   - task 5 — `TagScanner` (`tags`, `state`, `arm`), `ScannerState`, `CodeScanner`, `TagHygiene.check` / `MAX_LENGTH` / `TOO_LONG`, `Haptics`, `Feedback`, `KeepScreenOn`, `ArmScannerWhileResumed`, `DebugGraph.engineOverride`, `BuildHooks.httpEngine()` (debug: `DebugGraph.engineOverride ?: httpEngine()`, read when `TaldroApplication.graph` builds the graph) and `BuildHooks.tagScanner(nfc)`, `DebugScanReceiver.ACTION` / `EXTRA_TAG`, `DebugInjectorTest` (six cases; `broadcastReachesTheInjectorWhileANonScanRouteIsOnTop` launches `MainActivity` with no extras), `FakeTagScanner`, `FakeHaptics`, and the instrumented dependency `libs.androidx.test.core.ktx` task 5 put on `:androidApp` (`ActivityScenario`, `ApplicationProvider`).
-  - task 6 — `TagIndex` (`state`, `lookup`, `byId`, `isDescendant`), `IndexEntry` (`childCount: Int`), `IndexState`, `ItemCache`, `ItemRepository` (`get(id): ApiResult<ItemDetail>`, `move`, `trash`, `restore`, `patch`, `setQuantity`, `addTag`, `removeTag`), `fun ItemDetail.toItem(): ItemDto` (`com.taldro.app.repo`, a field-by-field copy with no `Json`), `ImageRef`, `Resolution`, `Resolution.variantName`, `ResolveStep`, `ScanResolver.resolve`, `AppGraph.stateDispatcher`, `AppGraph.images: ImageLoader?` (which `TaldroApplication.graph` builds through its `imageLoaderFactory` argument and installs with `SingletonImageLoader.setSafe`), `FakeTaldroServer` (`engine`, `requests`, `clearRequests`, `addUser`, `addInventory`, `addItem`, `item`, `trashItem`, `fail`, `failNetwork`, and `gate(method, pathPrefix)` returning a `Gate` whose `arrived` completes when the request reaches it and whose `release` lets it go), `seedInventory` → `Seeded(inventory, boxA, boxB, itemInB, itemA, itemC, itemD, trashed)`, `TestGraph.signedIn(user, inventoryId)`, `.items`, `.index`.
+  - task 6 — `TagIndex` (`state`, `lookup`, `byId`, `isDescendant`), `IndexEntry` (`childCount: Int`), `IndexState`, `ItemCache`, `ItemRepository` (`get(id): ApiResult<ItemDetail>`, `move`, `trash`, `restore`, `patch`, `setQuantity`, `addTag`, `removeTag`), `fun ItemDetail.toItem(): ItemDto` (`com.taldro.app.repo`, a field-by-field copy with no `Json`), `ImageRef`, `Resolution`, `Resolution.variantName`, `ResolveStep`, `ScanResolver.resolve`, `AppGraph.stateDispatcher`, `AppGraph.images: ImageLoader?` (which `TaldroApplication.graph` builds through its `imageLoaderFactory` argument and installs with `SingletonImageLoader.setSafe`), `FakeTaldroServer` (`engine` — its `MockEngine` answers on `Dispatchers.Unconfined`, which task 3 set and task 6 keeps, so a request made on the test dispatcher is answered inside the virtual instant it is made and `runCurrent()` is enough to see the answer, while `advanceUntilIdle()` also runs every armed timer to its end —, `requests`, `clearRequests`, `addUser`, `addInventory`, `addItem`, `item`, `trashItem`, `fail`, `failNetwork`, and `gate(method, pathPrefix)` returning a `Gate` whose `arrived` completes when the request reaches it and whose `release` lets it go), `seedInventory` → `Seeded(inventory, boxA, boxB, itemInB, itemA, itemC, itemD, trashed)`, `TestGraph.signedIn(user, inventoryId)`, `.items`, `.index`.
 - **Generated model names are pinned, not guessed.** The README's Global Constraints now fix them from the API plan's handlers: `ItemDto` (list / lookup / write responses), `ItemDetail` (`ItemDto` + `path`, the separate schema `GET …/items/{id}` answers), `ItemsPage`, `CreateItem` (POST body), `UpdateItem` (PATCH body), `PathEntry`, `InventorySummary`, `MemberDto`, `InviteDto`, `InvitePreview`, `LookupMatch`, `LookupResponse`, `TrashEntry`, `UserDto`, `TokenDto`, `AuthResponse`, `RegisterResponse`, `ErrorBody`; apis `AuthApi`, `AccountApi`, `InventoriesApi`, `MembersApi`, `InvitesApi`, `ItemsApi`, `TrashApi`, `LookupApi`; models in `com.taldro.app.api.generated.models`. Every Kotlin block below is written with these names; where a value came from `ItemRepository.get` it is an `ItemDetail`, and the one reader here (`ScanEffect.FetchPath`) takes `detail.path` off it before converting with `detail.toItem()` (task 6). Step 1 greps the committed client and the PR records any name that still differs.
 
 - Produces:
@@ -26,7 +26,7 @@
   - `package com.taldro.app.tape`: `RowId`, `SessionId` (+ `SessionId.PENDING`), `RowStatus` (+ `RowStatus.className`), `RowEffect`, `JobRef` (+ `kind`), `TapeRow`, `TapeRow.counts`, `List<TapeRow>.countingRows()`, `class Tape(dispatcher, clock = SystemClock, activeInventory) : ClearablePart`, `class TapeUndo(items)`.
   - `package com.taldro.app.scan`: `ScanHost`, `ScanContext` (+ `INITIAL`), `BoxRef`, `ScanState` (+ `name`), `ScanInput`, `ScanEffect`, `Transition`, `ScanMachine(clock)`, `ScanEvent`, `ScanPipeline` (the constructor below) implementing `PipelinePart`, with `state`, `status`, `navigation`, `submit`, `retry`, `undo`, `perform`, `input`, `reset`; constants `CHANNEL_CAPACITY = 16`, `DEDUPE_MS = 1500`, `SKELETON_MS = 150`, `AUTO_DISMISS_MS = 8000`, `QUANTITY_COALESCE_MS = 400`, `MAX_QUANTITY = 1_000_000`, and the status-line copy `TOO_FAST`.
   - `package com.taldro.app.vm`: `class ScanViewModel(pipeline, scanner, codeScanner, tape, index, active, items, clock, scope) : ViewModel()` with `state`, `status`, `scanner`, `index`, `inventory`, `tape`, `stowRows`, `stowCount`, `sessionCount`, `sheet`, `banner`, `navigation`, `input`, `submitManual`, `retryRow`, `undoRow`, `rename`, and the `internal` accessors `codeScannerOrNull()`, `repository()`, `role()`; `data class SheetModel(state, path, writesEnabled, viewer, error)`.
-  - `package com.taldro.app.ui`: `@Composable fun ScanContextProvider(graph, nav)` — writes the host half of `AppGraph.scanContext` from the back-stack entry, with `dirty = false` for each new top entry, and sends every change of the context to the pipeline as `ContextChanged`; a screen with unsaved input writes `dirty` itself and sends `FieldSettled` (the README's rule) — and `@Composable fun ResolveSheetHost(sheet, vm)` (the slot task 8 fills).
+  - `package com.taldro.app.ui`: `@Composable fun ScanContextProvider(graph, nav)` — writes the host half of `AppGraph.scanContext` from the back-stack entry, with `dirty = false` for each new top entry **except an `ItemRoute` one**, whose editor lives in a retained `ItemViewModel` and reports the flag itself, and sends every change of the context to the pipeline as `ContextChanged`; a screen with unsaved input writes `dirty` itself and sends `FieldSettled` (the README's rule) — and `@Composable fun ResolveSheetHost(sheet, vm)` (the slot task 8 fills).
   - `package com.taldro.app.ui.components`: `ThumbBar(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit)` with `THUMB_FRACTION`, `PRIMARY_TARGET_DP`, `SECONDARY_TARGET_DP`; `StateBackdrop(color, dimmed, modifier, content)` with `DIM_ALPHA`, `DIM_AFTER_MS`; `ProgressHairline(visible: Boolean, modifier: Modifier = Modifier)`; `QueuedChip(modifier)`; `ErrorBanner(error: TaldroError, tag: String, codeTag: String, modifier: Modifier = Modifier, retryTag: String? = null, onRetry: (() -> Unit)? = null)`; `TapeRowView(row: TapeRow, position: Int, onUndo: (RowId) -> Unit, onRetry: (RowId) -> Unit, onOpen: (String) -> Unit, modifier: Modifier = Modifier)`; `TapeStrip(rows, count, expanded, onToggle, onUndo, onRetry, onOpen, modifier)`.
   - `package com.taldro.app.ui.screens`: `ScanScreen(vm, navigator, debug, notice, onDismissNotice, modifier, onCamera, onBrowse, onSettings, onOpenItem)` and `ScanIdleContent(vm, navigator, debug, notice, onDismissNotice, onCamera, onBrowse, onSettings, onOpenItem)` — `notice: SessionNotice?` and `onDismissNotice: () -> Unit` are task 4's parameters, kept verbatim so the `scan.notice` line of 6.2/6.8 survives the rewrite.
   - `package com.taldro.app.ui.nav`: `@Composable fun MainNavHost(graph: AppGraph, nav: NavHostController, navigator: Navigator)` — the controller is hoisted into `TaldroApp` so the sheet host and `ScanContextProvider` can see it; `SignInNavHost(graph)` is untouched. This is the signature tasks 8, 10 and 11 already call (see "Plan defects found" 8).
@@ -907,8 +907,18 @@ class ScanMachineTest {
 - [ ] **Step 5: Failing tests — the pipeline and the session reset**
 
 The six controllers arrive in tasks 8 and 9, so the test builds its own `ScanPipeline` over the graph's
-parts with a substituted `ControllerFactory` and its own command channel. Create
-`app/shared/src/commonTest/kotlin/com/taldro/app/scan/ScanPipelineTest.kt`:
+parts with a substituted `ControllerFactory` and its own command channel.
+
+Which pump a case uses is a rule, not a preference, and it is the one task 3's two `FakeTaldroServerTest` cases
+pin. The fake's engine answers on `Dispatchers.Unconfined`, so a request made on the test dispatcher is answered
+inside the instant it is made and `runCurrent()` returns with the answer in hand — **and `advanceUntilIdle()`
+also runs every armed timer to its end.** Every `Resolved.*` transition arms one: `StartAutoDismiss`, 8 s, after
+which `Resolved × AutoDismissElapsed` closes the sheet and leaves the state `Idle`. So a pump that has to observe
+a `Resolved.*` state pumps with `runCurrent()` — `stowing(rig)`'s first and the `Switch` case's are the two that
+do — while a pump after a `StowInto`, a `Switch` or a `Dismiss` may be `advanceUntilIdle()`, because each of
+those transitions emits `CancelAutoDismiss` and no `Stowing` row arms a timer of its own.
+
+Create `app/shared/src/commonTest/kotlin/com/taldro/app/scan/ScanPipelineTest.kt`:
 
 ```kotlin
 package com.taldro.app.scan
@@ -1073,9 +1083,12 @@ class ScanPipelineTest {
     /** Drives the machine into `Stowing(box A)` the way the sheet does, then clears what that cost. */
     private suspend fun TestScope.stowing(rig: Rig) {
         rig.pipeline.submit(rig.tag("e2e-box-a"))
-        advanceUntilIdle()
+        // `runCurrent()`: the fake answers inside this instant, while `advanceUntilIdle()` would also run the
+        // 8 s auto-dismiss `Resolved.Here` arms and close the sheet before `StowInto` is sent.
+        runCurrent()
         assertEquals("Resolved.Here", rig.pipeline.state.value.name)
         rig.pipeline.input(ScanInput.StowInto)
+        // Safe: `stowInto` emits `CancelAutoDismiss`, and no `Stowing` row arms a timer.
         advanceUntilIdle()
         val state = assertIs<ScanState.Stowing>(rig.pipeline.state.value)
         assertEquals(rig.s.boxA.id, state.box.id)
@@ -1324,10 +1337,12 @@ class ScanPipelineTest {
     fun switch_sends_a_session_command_and_never_touches_session() = runTest(dispatcher) {
         val rig = rig()
         rig.pipeline.submit(rig.tag("e2e-item-other"))
-        advanceUntilIdle()
+        // `runCurrent()` again: `Resolved.Elsewhere` arms the 8 s auto-dismiss, which a full pump would fire.
+        runCurrent()
         assertEquals("Resolved.Elsewhere", rig.pipeline.state.value.name)
 
         rig.pipeline.input(ScanInput.Switch)
+        // Safe: the `Switch` reduction is due now, so it runs before the 8 s timer and cancels it.
         advanceUntilIdle()
         assertEquals(ScanState.Idle, rig.pipeline.state.value)
         assertEquals(
@@ -1374,6 +1389,31 @@ class ScanPipelineTest {
         assertIs<ScanState.Stowing>(rig.pipeline.state.value)
         assertEquals(RowStatus.Done, rig.g.tape.rows.value.single().status)
         assertEquals(rig.s.boxA.id, rig.g.server.item(rig.inv, rig.s.itemA.id)!!.parentId)
+    }
+
+    @Test
+    fun a_scan_queued_behind_a_write_is_still_released_by_a_settled_field() = runTest(dispatcher) {
+        val rig = rig()
+        stowing(rig)
+        val gate = rig.g.server.gate("PATCH", "/inventories/${rig.inv}/items")
+        rig.pipeline.submit(rig.freshTag("e2e-item-a"))
+        gate.arrived.await()
+
+        // The drain is inside that PATCH. The second scan is enqueued while the field is dirty and is reduced
+        // only when the write finishes, so `FieldSettled` has to wait behind it in the same channel: reduced
+        // ahead of it, it would find no `Queued` state to release and the scan would queue against the stale
+        // snapshot for good (5.6, 5.9).
+        rig.context(ScanContext(ScanHost.Scan, null, dirty = true, null, null))
+        rig.pipeline.submit(rig.freshTag("e2e-item-c"))
+        runCurrent()
+        rig.context(ScanContext(ScanHost.Scan, null, dirty = false, null, null))
+        rig.pipeline.input(ScanInput.FieldSettled)
+        runCurrent()
+
+        gate.release.complete(Unit)
+        advanceUntilIdle()
+        assertIs<ScanState.Stowing>(rig.pipeline.state.value, "the queued scan was released, not left waiting")
+        assertEquals(List(2) { RowStatus.Done }, rig.statuses())
     }
 
     @Test
@@ -2528,7 +2568,8 @@ import com.taldro.app.tape.TapeRow
 /**
  * What the single drain coroutine executes, in order (spec 5.6). Internal to `ScanPipeline`: `Perform`
  * carries the row the tap already marked, `Undo` carries the row snapshot whose `UndoFailed.undone` says
- * where to resume, and `Rename` is the one write that is not a controller call.
+ * where to resume, `Rename` is the one write that is not a controller call, and `FieldSettled` is the one UI
+ * action that travels the queue instead of being reduced straight away.
  */
 sealed interface ScanEvent {
     data class Scanned(
@@ -2545,6 +2586,14 @@ sealed interface ScanEvent {
     data class Undo(val row: TapeRow) : ScanEvent
 
     data class Rename(val row: RowId, val itemId: String, val name: String) : ScanEvent
+
+    /**
+     * `ScanInput.FieldSettled` in the queue. It releases the scan that is waiting behind a dirty field, and a
+     * scan accepted while the field was dirty may still be in this channel behind a write — reduced ahead of
+     * it, the release would find no `Queued` state and the scan would then queue against a snapshot that is
+     * already stale (5.9).
+     */
+    data object FieldSettled : ScanEvent
 }
 ```
 
@@ -2734,8 +2783,16 @@ class ScanPipeline(
         }
     }
 
-    /** UI actions and `ContextChanged`: reduced on `dispatcher`, never on the caller's thread. */
+    /**
+     * UI actions and `ContextChanged`: reduced on `dispatcher`, never on the caller's thread. `FieldSettled`
+     * is the exception — it goes through the event channel, so it is ordered behind the scans it releases
+     * (a scan accepted while the field was dirty can still be queued behind a write).
+     */
     fun input(input: ScanInput) {
+        if (input is ScanInput.FieldSettled) {
+            scope.launch(dispatcher) { events.send(ScanEvent.FieldSettled) }
+            return
+        }
         scope.launch(dispatcher) { reduce(input) }
     }
 
@@ -2784,6 +2841,8 @@ class ScanPipeline(
                 )
             }
             is ScanEvent.Rename -> rename(event)
+            // The release runs in the drain's own slice, after every scan that was accepted before it (5.9).
+            ScanEvent.FieldSettled -> reduce(ScanInput.FieldSettled)
         }
     }
 
@@ -3252,7 +3311,10 @@ done
 ```
 
 Expected: `TapeTest tests="7"`, `TapeUndoTest tests="6"`, `ScanMachineTest tests="30"`,
-`ScanPipelineTest tests="16"`, each with `failures="0" errors="0"`. Then the whole shared suite:
+`ScanPipelineTest tests="17"`, each with `failures="0" errors="0"`. If
+`a_scan_queued_behind_a_write_is_still_released_by_a_settled_field` ends on `Queued` rather than `Stowing`,
+`ScanPipeline.input` is still reducing `FieldSettled` itself instead of sending `ScanEvent.FieldSettled`. Then
+the whole shared suite:
 
 ```bash
 ./gradlew --no-daemon :shared:testDebugUnitTest --tests 'com.taldro.app.*'
@@ -3902,25 +3964,48 @@ private fun backdropOf(state: ScanState): Color =
 In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TaldroApp.kt`, add the `ScanContext` provider and the
 sheet host, and compose them around the `MainNavHost` rewritten below. `AppGraph.scanContext` has two writers
 with one rule each (section 4, and the README's "Reporting `ScanContext.dirty`"): the provider owns the host
-half and writes it on every back-stack change, with `dirty = false`, because the screen that had unsaved input
-is no longer the visible one; a screen with unsaved input writes `dirty` itself and sends `FieldSettled` when it
-settles, so the flag is already clean when the queued scan is released. The provider also forwards every change
-of the flow, from either writer, as `ContextChanged` — the spec's "receives every change of it":
+half and writes it on every back-stack change, with `dirty = false` for every new top entry but `Item`, because
+the screen that had unsaved input is no longer the visible one; a screen with unsaved input writes `dirty` itself
+and sends `FieldSettled` when it settles, so the flag is already clean when the queued scan is released. `Item`
+is the one entry the provider leaves the flag alone for, and `keepsDirty` below says why: its unsaved edit lives
+in a retained `ItemViewModel`, so an `Item` that comes back to the top with its editor still open is still dirty,
+re-reports it, and must not be raced to false. The provider also forwards every change of the flow, from either
+writer, as `ContextChanged` — the spec's "receives every change of it":
 
 ```kotlin
 /**
  * Writes the host half of `AppGraph.scanContext` from the current back-stack entry, and feeds every change of the
  * context to the pipeline as `ContextChanged` — which is what ends a job whose screen has left the top
- * (section 4, 5.9). `dirty` is the visible screen's to set; a new entry on top starts clean.
+ * (section 4, 5.9). `dirty` is the visible screen's to set.
  */
 @Composable
 fun ScanContextProvider(graph: AppGraph, nav: NavHostController) {
     val entry by nav.currentBackStackEntryAsState()
-    LaunchedEffect(entry) { graph.scanContext.value = scanContextOf(entry) }
+    LaunchedEffect(entry) {
+        val next = scanContextOf(entry)
+        // `update`, not `value =`: the flag's own writer may be running in the same frame (task 8's sheet
+        // field, task 9's rename field, task 11's editor), and only the host half is the provider's.
+        graph.scanContext.update { current ->
+            if (keepsDirty(entry)) next.copy(dirty = current.dirty) else next
+        }
+    }
     LaunchedEffect(graph) {
         graph.scanContext.collect { graph.pipeline.input(ScanInput.ContextChanged(it)) }
     }
 }
+
+/**
+ * Whether the entry now on top reports `dirty` itself, so the provider must not write the flag for it.
+ *
+ * Only `Item` does. Its unsaved edit lives in a retained `ItemViewModel`, so an entry that is covered and then
+ * returns to the top still holds it and re-reports it (task 11); a `dirty = false` written here would race that
+ * report. Every other surface with unsaved input — the resolve sheet's name field (task 8), the Stow rename
+ * field (task 9) — keeps its text in composition state that dies with the screen and reports clean from its own
+ * `DisposableEffect`, so writing `false` for those entries is redundant rather than wrong. Writing it is also
+ * the only thing that clears the flag when an `Item` is left: `ItemScreen` reports no change on disposal.
+ */
+private fun keepsDirty(entry: NavBackStackEntry?): Boolean =
+    entry?.destination?.hasRoute<ItemRoute>() == true
 
 private fun scanContextOf(entry: NavBackStackEntry?): ScanContext {
     val destination = entry?.destination ?: return ScanContext.INITIAL
@@ -3968,7 +4053,8 @@ and the one-argument `MainNavHost(graph)` beneath it (task 3 owns the graph swit
 `TaldroApp.kt` gains the imports `androidx.compose.runtime.LaunchedEffect`, `remember`,
 `androidx.navigation.NavBackStackEntry`, `androidx.navigation.NavDestination.Companion.hasRoute`,
 `androidx.navigation.NavHostController`, `androidx.navigation.compose.currentBackStackEntryAsState`,
-`androidx.navigation.compose.rememberNavController`, `androidx.navigation.toRoute`, `com.taldro.app.scan.ScanContext`,
+`androidx.navigation.compose.rememberNavController`, `androidx.navigation.toRoute`,
+`kotlinx.coroutines.flow.update`, `com.taldro.app.scan.ScanContext`,
 `ScanHost`, `ScanInput`, `com.taldro.app.ui.nav.BrowseRoute`, `ItemRoute`, `ScanRoute`,
 `com.taldro.app.vm.ScanViewModel` and `SheetModel` beside task 3's (`Box`, `fillMaxSize`, `Modifier`, `getValue` and
 `collectAsStateWithLifecycle` are already there); `ArmScannerWhileResumed` is in the same package.
@@ -4382,7 +4468,7 @@ mise run app:check
 
 Expected, and what the PR description pastes:
 
-- `mise run app:check` — `BUILD SUCCESSFUL`, with `ScanMachineTest` (30), `ScanPipelineTest` (16),
+- `mise run app:check` — `BUILD SUCCESSFUL`, with `ScanMachineTest` (30), `ScanPipelineTest` (17),
   `TapeTest` (7), `TapeUndoTest` (6) and `SessionTest` (task 4's cases plus the real-pipeline reset) green in
   `:shared:testDebugUnitTest`, no ktlint or detekt finding, `:shared:compileCommonMainKotlinMetadata` and
   `:androidApp:assembleDebug` built, and a release manifest that still carries neither `com.taldro.app.debug.SCAN`
@@ -4399,6 +4485,31 @@ The PR description says what is deliberately left out: the six `JobController`s 
 `ControllerFactory.from` throws for every `JobRef` and only a `commonTest` factory builds one; `ResolveSheet`
 (task 8); the Stow panel (task 9); the camera (task 12); and the fact that the physical NFC read path stays
 untested, as every app test report says.
+
+Then open the PR from the worktree root and wait the checks out in the form CLAUDE.md names as the merge gate:
+
+```bash
+cd ~/Sync/code/taldro/.claude/worktrees/app-07-scan-pipeline
+git push -u origin app-07-scan-pipeline
+gh pr create --title "feat(app): scan machine, pipeline, Tape and the Scan surface" --body-file - <<EOF
+## What
+Task 7 of docs/superpowers/plans/2026-09-11-taldro-app: the \`ScanMachine\` reducer (every row of spec 5.9), the serial \`ScanPipeline\` with its one drain and one \`stateDispatcher\`, the \`Tape\` and \`TapeUndo\`, the job contracts (\`JobController\`, \`RowOutcome\`, the \`open ControllerFactory\` whose arms tasks 8 and 9 fill), the app-scoped \`ScanViewModel\`, the idle \`ScanScreen\` with its components (\`ThumbBar\`, \`StateBackdrop\`, \`ProgressHairline\`, \`QueuedChip\`, \`ErrorBanner\`, \`TapeRowView\`, \`TapeStrip\`), \`ScanContextProvider\` and the \`ResolveSheetHost\` slot with the \`NavHostController\` hoisted into \`TaldroApp\`, one \`AppGraph\` per distinct launch \`Extras\`, and \`SmokeTest\` v2.
+
+## Verified
+- \`mise run app:check\` — BUILD SUCCESSFUL; ScanMachineTest 30, ScanPipelineTest 17, TapeTest 7, TapeUndoTest 6, SessionTest one case longer, 0 failures; ktlint and detekt clean; \`:shared:compileCommonMainKotlinMetadata\` and \`:androidApp:assembleDebug\` built; the release manifest still carries neither \`com.taldro.app.debug.SCAN\` nor \`taldro-debug\`
+- \`connectedDebugAndroidTest\` with \`DebugInjectorTest,SmokeTest\` in one process — \`tests="7" failures="0"\`: the debug build signs in against the mock engine, reports \`scan.state\` = \`Idle\`, and after one broadcast reports \`scan.state\` = \`Resolved.Unknown\`
+
+## Left out
+The six \`JobController\`s (tasks 8 and 9), so \`ControllerFactory.from\` throws for every \`JobRef\` and only a \`commonTest\` factory builds one; \`ResolveSheet\` (task 8); the Stow panel (task 9); the camera (task 12). No Maestro flow is part of this gate — task 7 composes no flow-reachable screen an earlier flow does not already cover, and \`app/e2e/run.sh\` is untouched. Physical NFC stays untested: every scan here comes through the debug injector.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+EOF
+gh pr checks "$(gh pr view --json url -q .url)" --watch --fail-fast
+```
+
+Expected: the `app` job green on the PR. That command is CLAUDE.md's merge gate — it fails on the first red
+check rather than watching the rest out, and `gh pr view` on this branch supplies the URL the gate takes. The
+task is done when it exits 0; only then `gh pr merge <url> --squash`.
 
 ## Plan defects found
 
@@ -4427,9 +4538,12 @@ untested, as every app test report says.
 4. **`ScanEvent` is the pipeline's private queue, and the README's four variants cannot carry a row.**
    `perform` and `retry` mark their row *before* sending (5.6), so the row id has to travel with the event;
    `Undo` has to carry the row snapshot because `Tape.beginUndo` overwrites the `UndoFailed.undone` that says
-   where to resume; and the `Rename` write needs a variant of its own, since it is the one write that is not
-   a controller call. The README should show `ScanEvent` as this task writes it, or drop it from the shared
-   interfaces — nothing outside `ScanPipeline` ever constructs one.
+   where to resume; the `Rename` write needs a variant of its own, since it is the one write that is not
+   a controller call; and `FieldSettled` needs one because it releases a scan that may still be sitting in
+   this channel behind a write — reduced off the channel, it would run against a state that has not seen that
+   scan yet, and the scan would then queue against a dirty snapshot the user has already settled. The README
+   should show `ScanEvent` as this task writes it, or drop it from the shared interfaces — nothing outside
+   `ScanPipeline` ever constructs one.
 
 5. **`SmokeTest` cannot use `FakeTaldroServer`.** Spec 9.3 and the README both say the instrumented smoke
    test "launches against `FakeTaldroServer` through the same hook", but the fake lives in `:shared`'s

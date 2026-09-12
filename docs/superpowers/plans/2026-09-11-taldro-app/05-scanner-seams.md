@@ -1528,10 +1528,13 @@ In the `Session` construction, fill the scanner part:
 reads it.
 
 Modify `app/shared/src/commonTest/kotlin/com/taldro/app/fake/TestGraph.kt` — insert the two fakes in the README's
-order (after `clock`) and pass them. Every existing call site uses named arguments, so no task-3 test changes. The two
-fakes take the constructor from six parameters to eight, over detekt's `constructorThreshold` of 7 (reported at 7 and
-above; `app/config/detekt/detekt.yml` does not change it, and detekt reads `src/commonTest` too), so the class carries
-the same suppression task 2 put on `FakeTaldroServer.fail` in this package. Task 3's KDoc stays above it:
+order (after `clock`) and pass them, and change nothing else in task 3's header. Every existing call site uses named
+arguments, so no task-3 test changes. **`forceNoIndex` keeps task 3's `true` default**: from task 6 on, every
+inventory selection rebuilds the tag index with a real listing that a test which is not about the index neither cans
+nor wants, and the index's own tests pass `false`. The two fakes take the constructor from six parameters to eight,
+over detekt's `constructorThreshold` of 7 (reported at 7 and above; `app/config/detekt/detekt.yml` does not change it,
+and detekt reads `src/commonTest` too), so the class carries the same suppression task 2 put on
+`FakeTaldroServer.fail` in this package. Task 3's KDoc, which records that default, stays above it:
 
 ```kotlin
 @Suppress("LongParameterList") // The harness mirrors AppGraph's constructor; every call site names its arguments.
@@ -1542,7 +1545,7 @@ class TestGraph(
     val haptics: FakeHaptics = FakeHaptics(),
     val tokenStore: FakeTokenStore = FakeTokenStore(),
     val scheduler: TestCoroutineScheduler,
-    val forceNoIndex: Boolean = false,
+    val forceNoIndex: Boolean = true,
     val launchBaseUrl: String? = null,
 ) {
     val dispatcher: TestDispatcher = StandardTestDispatcher(scheduler)
@@ -2054,14 +2057,17 @@ Expected: `BUILD SUCCESSFUL`, `tests="6" failures="0" errors="0"` on the `taldro
 ```bash
 cd ~/Sync/code/taldro/.claude/worktrees/app-05-scanner-seams/app
 ./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:testReleaseUnitTest
-./gradlew --no-daemon ktlintFormat
+./gradlew --no-daemon ktlintFormat --no-build-cache
 ./gradlew --no-daemon ktlintCheck detekt :androidApp:verifyReleaseManifest
 git -C .. status --short
 ```
 
 Expected: `BUILD SUCCESSFUL` three times; `verifyReleaseManifest: AndroidManifest.xml is clean`; `git status --short`
 lists only this task's files (`ktlintFormat` may rewrap some of them, `app/local.properties` is gitignored). No
-`MaxLineLength` finding — `.editorconfig` caps `.kt` **and** `.kts` at 120.
+`MaxLineLength` finding — `.editorconfig` caps `.kt` **and** `.kts` at 120. `ktlintFormat` runs in its own invocation
+and outside the build cache: named beside `ktlintCheck`, Gradle can schedule the check first
+(`org.gradle.parallel=true`), and a cache hit restores the format task without rewriting a single file
+(`org.gradle.caching=true`).
 
 Prove the debug entry points are absent from the release APK, which is the gate's "`verifyReleaseManifest` still
 passing" plus the stronger check that the classes themselves did not leak:
@@ -2153,10 +2159,12 @@ missing radio with `FakeTagScanner(initial = Unavailable)`.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 EOF
-gh pr checks --watch
+gh pr checks "$(gh pr view --json url -q .url)" --watch --fail-fast
 ```
 
-Expected: the `app` job green on the PR. The task is done when it is.
+Expected: the `app` job green on the PR. That command is CLAUDE.md's merge gate — it fails on the first red check
+rather than watching the rest out, and `gh pr view` on this branch supplies the URL the gate takes. The task is done
+when it is green.
 
 ## Plan defects found
 

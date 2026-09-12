@@ -7,7 +7,7 @@
 - Create (`commonMain`, `shared/ui/screens/`): `CameraPanel.kt`, `PhotoScreen.kt`
 - Create (`androidMain/`): `platform/ImageCompress.android.kt`, `platform/ImageSource.android.kt`, `scan/MlKitCodeScanner.kt`, `scan/CameraPreview.android.kt`
 - Create (`app/shared/src/iosMain/kotlin/com/taldro/app/`): `platform/ImageCompress.ios.kt`, `platform/ImageSource.ios.kt`, `scan/CameraPreview.ios.kt` (stub actuals, so the Apple compile of the CI `app` job — `:shared:compileKotlinIosArm64`, `:shared:compileKotlinIosSimulatorArm64` — stays green, spec 7.5)
-- Modify: `app/gradle/libs.versions.toml` (`androidx-exifinterface`; `compose-ui-backhandler` unless step 1 finds it), `app/shared/build.gradle.kts` (`compose.components.resources` and, unless step 1 finds it, `libs.compose.ui.backhandler` in `commonMain`; CameraX, ML Kit and ExifInterface in `androidMain`)
+- Modify: `app/gradle/libs.versions.toml` (`androidx-exifinterface`; task 8's `compose-ui-backhandler` alias too, but only if step 1 finds it missing), `app/shared/build.gradle.kts` (`compose.components.resources` in `commonMain`, and the same repair for `libs.compose.ui.backhandler`; CameraX, ML Kit and ExifInterface in `androidMain`)
 - Modify (`commonMain`): `shared/ui/TestTags.kt` (camera and photo tags), `shared/ui/screens/ScanScreen.kt` (camera mode), `shared/vm/ScanViewModel.kt` (`val codeScanner`, `submitScanned`), `shared/ui/nav/TaldroNavHost.kt` (the `PhotoRoute` destination), `shared/ui/screens/ItemScreen.kt` (only if task 11 left `item.addPhoto` / `item.image` inert: `ItemHeader` gains an `onOpenPhoto` parameter and the call site passes `navigator.openPhoto`; step 1's grep decides)
 - Modify (`androidApp`): `src/main/kotlin/com/taldro/app/android/TaldroApplication.kt` (build `MlKitCodeScanner`, pass it to `AppGraph`)
 - Modify: `app/e2e/seed.sh` (render `qr/<RUN_ID>.png`), `app/e2e/run.sh` (`set_scene_image` before the Maestro pass when flow 09 runs)
@@ -16,13 +16,13 @@
 - Test (`androidUnitTest/`): `platform/ImageCompressTest.kt` (Robolectric)
 
 **Interfaces:**
-- Consumes: from task 1 — `Tags`, `TaldroTheme`, `MaterialTheme.extended`, `PlatformContext`, `TaldroApplication.graph(extras)`, `app/e2e/lib.sh` (`log`, `die`, `set_scene_image`, `ensure_sdk`, `ADB`, `ANDROID_SERIAL`), `app/e2e/run.sh` (`FLOWS`, `RUN_ID`, `E2E_DIR`, `OUT_DIR`), the catalog aliases `libs.bundles.camerax`, `libs.mlkit.barcode.scanning`, `libs.androidx.activity.compose`, `libs.robolectric`, `libs.junit`. From task 2 — `ApiResult.Ok` / `ApiResult.Err`, `TaldroError` (`PayloadTooLarge`, `UnsupportedMedia`, `Network`, `Timeout`, `code`, `message`), `NullableField.IMAGE`. From task 3 — `AppClock`, `SystemClock`, `Navigator` (`openPhoto`, `back`), `LocalNavigator`, `PhotoRoute(itemId, capture)`, `MainNavHost(graph: AppGraph, nav: NavHostController, navigator: Navigator)` (task 7 hoisted the controller and the navigator into `TaldroApp`; both are parameters of the host, in scope in every `composable<…>` block), `TestGraph`, `FakeClock`. From task 4 — `Role`, `InventorySummary.role()`, `ActiveInventory.current`. From task 5 — `CodeScanner`, `CodeScannerState`, `ScannedTag`, `ScanSource.QR`, `Haptics`, `Feedback`, `openAppSystemSettings()`, `AppGraph(… codeScanner: CodeScanner? …)`, `TaldroApplication.foregroundActivity: ComponentActivity?` (the provider `NfcTagScanner` already reads). From task 6 — `ItemRepository.get(id): ApiResult<ItemDetail>` (`ItemDetail` is `ItemDto`'s fields flattened plus `path`; `fun ItemDetail.toItem(): ItemDto` in `com.taldro.app.repo` is the field-by-field copy into `ItemDto`, and it takes no argument) / `setImage` / `removeImage`, `ItemCache.get`, `ImageRef`, `ItemDto.imageRef()`, `ItemDto.thumbRef()`, `AppGraph.images: ImageLoader?` (null in `commonTest`; `TaldroApplication` installs the real one as Coil's singleton), `FakeTaldroServer` full model (it must accept `image` on `PATCH .../items/{id}` and echo the stored `ItemDto`), `Fixtures.seedInventory`. From task 7 — `ScanViewModel`; `ScanScreen(vm, navigator, debug, notice, onDismissNotice, modifier, onCamera, onBrowse, onSettings, onOpenItem)`, a wrapper whose root `Box` carries `Tags.SCAN_ROOT` and whose only child is `ScanIdleContent(vm, navigator, debug, notice, onDismissNotice, onCamera, onBrowse, onSettings, onOpenItem)` — every `remember` and the `Tags.SCAN_CAMERA` button live in `ScanIdleContent`, whose `onClick = onCamera` is hoisted and left at its `{}` default until this task; `Tags.SCAN_CAMERA`. From task 8 — `HoldToConfirm(label: String, onConfirm: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true)`, the label form the README's `ui.components` block records beside the slot form it delegates to. From task 11 — `ItemScreen(vm, navigator, images: ImageLoader?, modifier)` and its `private fun ItemHeader(state: ItemUiState, images: ImageLoader?)`, which composes `item.image` (an `AsyncImage` of `fillMaxWidth().height(180.dp)` whose loader is `images ?: SingletonImageLoader.get(LocalPlatformContext.current)`) and `item.addPhoto` (a `TextButton` of `height(48.dp)`, `enabled = state.editable`) with an inert `onClick = { }`; `ItemViewModel.itemId`; `ItemUiState.item` / `.editable`.
+- Consumes: from task 1 — `Tags`, `TaldroTheme`, `MaterialTheme.extended`, `PlatformContext`, `TaldroApplication.graph(extras)`, `app/e2e/lib.sh` (`log`, `die`, `set_scene_image`, `ensure_sdk`, `ADB`, `ANDROID_SERIAL`), `app/e2e/run.sh` (`FLOWS`, `RUN_ID`, `E2E_DIR`, `OUT_DIR`), the catalog aliases `libs.bundles.camerax`, `libs.mlkit.barcode.scanning`, `libs.androidx.activity.compose`, `libs.robolectric`, `libs.junit`. From task 2 — `ApiResult.Ok` / `ApiResult.Err`, `TaldroError` (`PayloadTooLarge`, `UnsupportedMedia`, `Network`, `Timeout`, `code`, `message`), `NullableField.IMAGE`. From task 3 — `AppClock`, `SystemClock`, `Navigator` (`openPhoto`, `back`), `LocalNavigator`, `PhotoRoute(itemId, capture)`, `MainNavHost(graph: AppGraph, nav: NavHostController, navigator: Navigator)` (task 7 hoisted the controller and the navigator into `TaldroApp`; both are parameters of the host, in scope in every `composable<…>` block), `TestGraph`, `FakeClock`. From task 4 — `Role`, `InventorySummary.role()`, `ActiveInventory.current`. From task 5 — `CodeScanner`, `CodeScannerState`, `ScannedTag`, `ScanSource.QR`, `Haptics`, `Feedback`, `openAppSystemSettings()`, `AppGraph(… codeScanner: CodeScanner? …)`, `TaldroApplication.foregroundActivity: ComponentActivity?` (the provider `NfcTagScanner` already reads). From task 6 — `ItemRepository.get(id): ApiResult<ItemDetail>` (`ItemDetail` is `ItemDto`'s fields flattened plus `path`; `fun ItemDetail.toItem(): ItemDto` in `com.taldro.app.repo` is the field-by-field copy into `ItemDto`, and it takes no argument) / `setImage` / `removeImage`, `ItemCache.get`, `ImageRef`, `ItemDto.imageRef()`, `ItemDto.thumbRef()`, `AppGraph.images: ImageLoader?` (null in `commonTest`; `TaldroApplication` installs the real one as Coil's singleton), `FakeTaldroServer` full model (it must accept `image` on `PATCH .../items/{id}` and echo the stored `ItemDto`), `Fixtures.seedInventory`. From task 7 — `ScanViewModel`; `ScanScreen(vm, navigator, debug, notice, onDismissNotice, modifier, onCamera, onBrowse, onSettings, onOpenItem)`, a wrapper whose root `Box` carries `Tags.SCAN_ROOT` and whose only child is `ScanIdleContent(vm, navigator, debug, notice, onDismissNotice, onCamera, onBrowse, onSettings, onOpenItem)` — every `remember` and the `Tags.SCAN_CAMERA` button live in `ScanIdleContent`, whose `onClick = onCamera` is hoisted and left at its `{}` default until this task; `Tags.SCAN_CAMERA`. From task 8 — `HoldToConfirm(label: String, onConfirm: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true)`, the label form the README's `ui.components` block records beside the slot form it delegates to; the common back handler, which task 8 owns end to end for the resolve sheet: the catalog alias `compose-ui-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "compose-multiplatform" }`, `implementation(libs.compose.ui.backhandler)` in `commonMain.dependencies`, and the `androidx.compose.ui.ExperimentalComposeUiApi` opt-in. This task **consumes** all three and adds none of them (controller ruling N3); step 1 checks they are on main, and repairs the two build lines only if tasks 8 and 11 both merged without them. From task 11 — `ItemScreen(vm, navigator, images: ImageLoader?, modifier)` and its `private fun ItemHeader(state: ItemUiState, images: ImageLoader?)`, which composes `item.image` (an `AsyncImage` of `fillMaxWidth().height(180.dp)` whose loader is `images ?: SingletonImageLoader.get(LocalPlatformContext.current)`) and `item.addPhoto` (a `TextButton` of `height(48.dp)`, `enabled = state.editable`) with an inert `onClick = { }`; `ItemViewModel.itemId`; `ItemUiState.item` / `.editable`.
 - **Generated model names are pinned, not guessed.** The README's Global Constraints now fix them from the API plan's handlers: `ItemDto` (list / lookup / write responses), `ItemDetail` (`ItemDto` + `path`, the separate schema `GET …/items/{id}` answers), `ItemsPage`, `CreateItem` (POST body), `UpdateItem` (PATCH body), `ImageWrite(base64, mime)` (the PATCH body's `image`), `ImageInfo(url, thumbUrl, mime, size, width, height, updatedAt)` (`ItemDto.image`), `PathEntry`, `InventorySummary`, `MemberDto`, `InviteDto`, `InvitePreview`, `LookupMatch`, `LookupResponse`, `TrashEntry`, `UserDto`, `TokenDto`, `AuthResponse`, `RegisterResponse`, `ErrorBody`; apis `AuthApi`, `AccountApi`, `InventoriesApi`, `MembersApi`, `InvitesApi`, `ItemsApi`, `TrashApi`, `LookupApi`; models in `com.taldro.app.api.generated.models`. Every Kotlin block below is written with these names; where a value came from `ItemRepository.get` it is an `ItemDetail` (`detail.path`, `detail.toItem()` for the cache and the index — task 6). Step 1 greps the committed client and the PR records any name that still differs.
 
 - Produces:
   - `package com.taldro.app.platform`: `expect suspend fun compressForUpload(bytes: ByteArray, maxEdge: Int, quality: Int): ByteArray` (Android actual applies EXIF orientation, scales the longest edge and re-encodes JPEG); `interface ImageSource { suspend fun capture(): ByteArray?; suspend fun pick(): ByteArray? }`; `@Composable expect fun rememberImageSource(): ImageSource`; Android: `class AndroidImageSource(context: Context, lifecycleOwnerProvider: () -> LifecycleOwner?, pickUri: suspend () -> Uri?) : ImageSource` (the provider answers the host Activity, the owner the preview binds to; `capture()` throws on a refusal and answers null only on a cancellation).
   - `package com.taldro.app.scan`: `@Composable expect fun CameraPreview(scanner: CodeScanner, modifier: Modifier = Modifier)`; Android: `class MlKitCodeScanner(context: Context, lifecycleOwnerProvider: () -> LifecycleOwner?, clock: AppClock = SystemClock) : CodeScanner` with `suspend fun bindPreview(surfaceProvider: Preview.SurfaceProvider)`, `fun unbindPreview()`, `fun refreshState()`, `fun onPermissionResult(granted: Boolean)`, `internal val permissionRequests: ReceiveChannel<Unit>`, `companion object { const val DEDUPE_MS = 1500L }`.
-  - `package com.taldro.app.vm`: `data class PhotoUiState(itemId, item: ItemDto?, capturing: Boolean, pending: ByteArray?, busy: Boolean, canEdit: Boolean, error: TaldroError?, errorCode: String?, errorMessage: String?)`; `sealed interface PhotoEvent { data object Close : PhotoEvent }`; `class PhotoViewModel(itemId: String, capture: Boolean, items: ItemRepository, cache: ItemCache, active: ActiveInventory, haptics: Haptics, compress: suspend (ByteArray, Int, Int) -> ByteArray = ::compressForUpload) : ViewModel()` with `val state: StateFlow<PhotoUiState>`, `val events: SharedFlow<PhotoEvent>`, `fun refresh()`, `fun captured(bytes: ByteArray?)`, `fun captureFailed(failure: Throwable)`, `fun retake()`, `fun replace()`, `fun confirm()`, `fun delete()`, `fun dismissError()` and `companion object { MAX_EDGE = 2048; QUALITY = 85; RETRY_MAX_EDGE = 1280; RETRY_QUALITY = 70; MESSAGE_UNSUPPORTED; MESSAGE_TOO_LARGE; MESSAGE_OFFLINE; MESSAGE_TIMEOUT; MESSAGE_CAPTURE_FAILED; ERROR_CODE_CAPTURE }`.
+  - `package com.taldro.app.vm`: `data class PhotoUiState(itemId, item: ItemDto?, capturing: Boolean, pending: ByteArray?, busy: Boolean, canEdit: Boolean, error: TaldroError?, errorCode: String?, errorMessage: String?)`; `sealed interface PhotoEvent { data object Close : PhotoEvent }`; `class PhotoViewModel(itemId: String, capture: Boolean, items: ItemRepository, cache: ItemCache, active: ActiveInventory, haptics: Haptics, compress: suspend (ByteArray, Int, Int) -> ByteArray = { b, e, q -> compressForUpload(b, e, q) }) : ViewModel()` with `val state: StateFlow<PhotoUiState>`, `val events: SharedFlow<PhotoEvent>`, `fun refresh()`, `fun captured(bytes: ByteArray?)`, `fun captureFailed(failure: Throwable)`, `fun retake()`, `fun replace()`, `fun confirm()`, `fun delete()`, `fun dismissError()` and `companion object { MAX_EDGE = 2048; QUALITY = 85; RETRY_MAX_EDGE = 1536; RETRY_QUALITY = 70; MESSAGE_UNSUPPORTED; MESSAGE_TOO_LARGE_RETRY; MESSAGE_TOO_LARGE; MESSAGE_OFFLINE; MESSAGE_TIMEOUT; MESSAGE_CAPTURE_FAILED; ERROR_CODE_CAPTURE }` (the retry edge and both 413/415 strings are spec 6.7's, verbatim).
   - `package com.taldro.app.ui.screens`: `@Composable fun CameraPanel(scanner: CodeScanner, onCode: (ScannedTag) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier)`; `@Composable fun PhotoScreen(viewModel: PhotoViewModel, imageSource: ImageSource, codeScanner: CodeScanner?, imageLoader: ImageLoader?, onClose: () -> Unit, modifier: Modifier = Modifier)` (the loader is nullable because `AppGraph.images` is — task 6 — and falls back to Coil's singleton, exactly as task 11's header does).
   - `package com.taldro.app.vm` (grown, task 7's class): `val codeScanner: CodeScanner?` and `fun submitScanned(tag: ScannedTag)`.
   - `package com.taldro.app.ui`: `Tags.SCAN_CAMERA_CLOSE`, `SCAN_TORCH`, `SCAN_CAMERA_PERMISSION`, `SCAN_CAMERA_SETTINGS`, `PHOTO_ROOT`, `PHOTO_PREVIEW`, `PHOTO_SHUTTER`, `PHOTO_PICK`, `PHOTO_CONFIRM`, `PHOTO_RETAKE`, `PHOTO_IMAGE`, `PHOTO_REPLACE`, `PHOTO_DELETE`, `PHOTO_CLOSE`, `PHOTO_PROGRESS`, `PHOTO_ERROR`, `PHOTO_ERROR_CODE`.
@@ -54,8 +54,9 @@ grep -n 'foregroundActivity\|codeScanner' app/androidApp/src/main/kotlin/com/tal
 grep -n 'setImage\|removeImage' app/shared/src/commonMain/kotlin/com/taldro/app/repo/ItemRepository.kt
 grep -n 'sdk = \[' app/shared/src/androidUnitTest/kotlin/com/taldro/app/auth/TokenStoreTest.kt
 grep -n 'E2E_TAG_QR' app/e2e/seed.sh
-grep -n 'ExperimentalTime' app/shared/build.gradle.kts
+grep -n 'optIn' app/shared/build.gradle.kts
 grep -n 'backhandler' app/gradle/libs.versions.toml app/shared/build.gradle.kts
+# The Debian package is named `qrencode`; the controller installs it when this task is dispatched.
 command -v qrencode >/dev/null && echo "qrencode ok" || echo "STOP: sudo apt install qrencode (flow 09 poster)"
 ```
 
@@ -66,8 +67,8 @@ Expected: `base ok: tasks 5, 6, 7, 8, 11 are on main`; `qrencode ok`. The greps 
 - `TaldroApp` maps routes to `ScanHost` with `else -> ScanHost.Inert`, so `PhotoRoute` is `Inert` (spec 11.5) and needs no change; if `PhotoRoute` is listed explicitly with another host, change that arm to `ScanHost.Inert`.
 - `ScanViewModel` holds `private val codeScanner: CodeScanner?`; step 12 drops the `private`.
 - `TokenStoreTest`'s `@Config(sdk = [...])` value; step 3 uses the same number so both Robolectric classes run on one emulated SDK.
-- `build.gradle.kts` carries the module-wide `optIn.add("kotlin.time.ExperimentalTime")` task 2 put in the `compilerOptions { … }` block at the top of `kotlin { … }`. `MlKitCodeScanner` reads `clock.now().toEpochMilliseconds()`, which needs it; if the grep prints nothing, put that line back into `compilerOptions { … }`.
-- `ui-backhandler` is in the catalog and in `commonMain.dependencies` only if task 11 added it for `ItemBackHandler`. `CameraPanel` needs it (step 2 says why); step 2 adds whichever of the two lines this grep does not print.
+- `build.gradle.kts` carries the module-wide `optIn.add("kotlin.time.ExperimentalTime")` task 2 put in the `compilerOptions { … }` block at the top of `kotlin { … }`. `MlKitCodeScanner` reads `clock.now().toEpochMilliseconds()`, which needs it; if the grep prints no `ExperimentalTime` line, put that one back into `compilerOptions { … }`. The same grep also shows which form task 8 gave the back handler's opt-in: `optIn.add("androidx.compose.ui.ExperimentalComposeUiApi")` beside it covers every source set, and its absence means task 8 annotated its own composable instead. Step 11 writes `@OptIn(ExperimentalComposeUiApi::class)` on `CameraPanel` either way — over the module-wide form it is redundant and the compiler says so as a warning, and no Gradle module here turns warnings into errors — which is exactly what task 11 does on `ItemBackHandler`.
+- `backhandler` must print twice: `compose-ui-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "compose-multiplatform" }` in the catalog and `implementation(libs.compose.ui.backhandler)` in `commonMain.dependencies`. Task 8 adds both for the resolve sheet's own `BackHandler` and task 11 consumes them (controller ruling N3); `CameraPanel`'s Back is the third consumer, and this task adds neither line. If either is missing, task 8 and task 11 merged without it and `:shared:compileDebugKotlinAndroid` cannot compile `CameraPanel`: add exactly those two lines as this task's first commit, `build(app): ui-backhandler for the common BackHandler`, and name it in the PR body — word for word what task 11's step 1 says, so whichever task meets the gap repairs it the same way. See "Plan defects found" 9.
 - `seed.sh` defines `E2E_TAG_QR` as a top-level variable beside `RUN_ID` and `OUT_DIR` (spec 9.5 fixture table, task 3), tags the `e2e qr` item with it and writes it into both env files. If the grep prints nothing, **stop**: the fixture belongs to task 3's `seed.sh`, not here — see "Plan defects found" 4.
 
 Boot the AVD now so the gate does not wait for it:
@@ -93,21 +94,13 @@ androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", vers
 
 `compressForUpload` reads EXIF orientation from in-memory bytes. `android.media.ExifInterface` is native-backed and does not run under Robolectric; the AndroidX one is pure Java and does.
 
-Unless step 1's grep printed it, add to `[libraries]` after `lifecycle-runtime-compose` — it is a JetBrains artifact, versioned with the Compose Multiplatform plugin:
+`CameraPanel`'s Back goes through `androidx.compose.ui.backhandler.BackHandler`, Compose Multiplatform's common back handler. Its artifact is already here: task 8 added the catalog alias and the `commonMain` dependency for the resolve sheet (step 1's grep proved it), so this task adds no build line for it.
 
-```toml
-compose-ui-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "compose-multiplatform" }
-```
-
-`CameraPanel`'s Back goes through `androidx.compose.ui.backhandler.BackHandler`, Compose Multiplatform's common back handler. `compose.ui` brings it into the common metadata, but on Android `compose.ui` resolves to Google's `androidx.compose.ui:ui`, which does not carry it: without this artifact `:shared:compileCommonMainKotlinMetadata` passes and `:shared:compileDebugKotlinAndroid` fails with *Unresolved reference 'backhandler'*.
-
-In `app/shared/build.gradle.kts`, add to `commonMain.dependencies` — the `ui-backhandler` line and its comment only if step 1's grep did not print one:
+In `app/shared/build.gradle.kts`, add one line to `commonMain.dependencies`:
 
 ```kotlin
             // ByteArray.decodeToImageBitmap() renders the just-captured JPEG before it is uploaded.
             implementation(compose.components.resources)
-            // BackHandler for Android too: compose.ui's Android variant is Google's, which has none.
-            implementation(libs.compose.ui.backhandler)
 ```
 
 and inside the existing `androidMain.dependencies { … }` — task 2 created it for `ktor-client-okhttp`, and tasks 3 and 5 added to it, `libs.androidx.activity.compose` among them — add:
@@ -120,7 +113,7 @@ and inside the existing `androidMain.dependencies { … }` — task 2 created it
 
 Run: `cd app && ./gradlew --no-daemon :shared:dependencies --configuration debugRuntimeClasspath | grep -E 'camera|barcode|exifinterface|backhandler'`
 
-Expected: `androidx.camera:camera-core:1.5.0`, `camera-camera2`, `camera-lifecycle`, `camera-view`, `com.google.mlkit:barcode-scanning:17.3.0`, `androidx.exifinterface:exifinterface:1.4.1`, and `org.jetbrains.compose.ui:ui-backhandler:1.9.0` with `ui-backhandler-android-debug:1.9.0` under it.
+Expected: `androidx.camera:camera-core:1.5.0`, `camera-camera2`, `camera-lifecycle`, `camera-view`, `com.google.mlkit:barcode-scanning:17.3.0`, `androidx.exifinterface:exifinterface:1.4.1`, and — from task 8's line, unchanged by this task — `org.jetbrains.compose.ui:ui-backhandler:1.9.0` with `ui-backhandler-android-debug:1.9.0` under it. That last pair is what makes `androidx.compose.ui.backhandler.BackHandler` resolve on Android; if it is absent, step 1's repair commit was skipped — make it now, before going on.
 
 - [ ] **Step 3: Failing tests**
 
@@ -181,9 +174,14 @@ import kotlin.test.assertTrue
 
 class PhotoViewModelTest {
 
+    /** Called with the edge before every compression, so a test can read the state between the two attempts. */
+    private var onCompress: (Int) -> Unit = {}
+
     /** The compressor seam records its arguments in the bytes, so a recorded body says how it was compressed. */
-    private val markerCompressor: suspend (ByteArray, Int, Int) -> ByteArray =
-        { bytes, edge, quality -> "$edge:$quality:${bytes.decodeToString()}".encodeToByteArray() }
+    private val markerCompressor: suspend (ByteArray, Int, Int) -> ByteArray = { bytes, edge, quality ->
+        onCompress(edge)
+        "$edge:$quality:${bytes.decodeToString()}".encodeToByteArray()
+    }
 
     private fun photoTest(body: suspend TestScope.(TestGraph, String) -> Unit) = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -242,6 +240,12 @@ class PhotoViewModelTest {
         graph.server.clearRequests()
         graph.server.fail("PATCH", "/inventories/", 413, "payload_too_large", times = 1)
 
+        // The seam runs between the 413 and the second PATCH, so it observes the in-flight banner (6.7).
+        var whileRetrying: String? = null
+        onCompress = { edge ->
+            if (edge == PhotoViewModel.RETRY_MAX_EDGE) whileRetrying = vm.state.value.errorMessage
+        }
+
         vm.captured("raw".encodeToByteArray())
         vm.confirm()
         advanceUntilIdle()
@@ -249,8 +253,11 @@ class PhotoViewModelTest {
         val patches = graph.server.requests.filter { it.method == "PATCH" }
         assertEquals(2, patches.size)
         assertEquals("2048:85:raw", sentImage(patches[0]))
-        assertEquals("1280:70:raw", sentImage(patches[1]))
+        assertEquals("1536:70:raw", sentImage(patches[1]))
+        assertEquals(PhotoViewModel.MESSAGE_TOO_LARGE_RETRY, whileRetrying)
         assertNull(vm.state.value.error)
+        // The banner the retry raised is gone once the retry lands: only a failure leaves one behind.
+        assertNull(vm.state.value.errorMessage)
         assertFalse(vm.state.value.capturing)
     }
 
@@ -450,7 +457,7 @@ Expected: `:shared:compileDebugUnitTestKotlinAndroid` fails, because the seams d
 ```
 e: .../androidUnitTest/kotlin/com/taldro/app/platform/ImageCompressTest.kt:59:38 Unresolved reference 'compressForUpload'.
 e: .../commonTest/kotlin/com/taldro/app/fake/FakeImageSource.kt:3:32 Unresolved reference 'ImageSource'.
-e: .../commonTest/kotlin/com/taldro/app/vm/PhotoViewModelTest.kt:44:84 Unresolved reference 'PhotoViewModel'.
+e: .../commonTest/kotlin/com/taldro/app/vm/PhotoViewModelTest.kt:49:84 Unresolved reference 'PhotoViewModel'.
 ```
 
 - [ ] **Step 5: testTags**
@@ -1087,7 +1094,9 @@ import kotlinx.coroutines.launch
  *
  * `errorCode` is what `photo.errorCode` renders. It is the API `code` of `error` for a failed write, and a
  * client-side code with no `error` when the camera or the picker refused — the global testTag rule wants a
- * code beside every `*.error` node, and a refusal has no envelope to take one from.
+ * code beside every `*.error` node, and a refusal has no envelope to take one from. The same pair carries
+ * 6.7's in-flight 413 notice while the smaller re-send runs: the code `payload_too_large` with `error` still
+ * null, because at that point nothing has failed.
  */
 data class PhotoUiState(
     val itemId: String,
@@ -1173,15 +1182,24 @@ class PhotoViewModel(
 
     fun dismissError() = mutable.update { it.cleared() }
 
-    /** 6.5: JPEG at 2048 px / q85; a 413 is re-sent once, smaller, and never a third time. */
+    /**
+     * 6.5: JPEG at 2048 px / q85. 6.7: one 413 raises the banner "Photo is too big — retrying smaller" and
+     * is re-sent once at 1536 px / q70; a second 413 is a failure, and there is never a third attempt. The
+     * API's 413 is a body-size limit rather than a pixel one — its 8-megapixel budget sits well above a
+     * 2048 px upload — so the retry earns its keep by being fewer bytes, not by being fewer pixels.
+     */
     fun confirm() {
         val bytes = mutable.value.pending ?: return
         if (mutable.value.busy) return
         viewModelScope.launch {
             mutable.update { it.copy(busy = true).cleared() }
-            var result = items.setImage(itemId, compress(bytes, MAX_EDGE, QUALITY))
-            if (result is ApiResult.Err && result.error is TaldroError.PayloadTooLarge) {
-                result = items.setImage(itemId, compress(bytes, RETRY_MAX_EDGE, RETRY_QUALITY))
+            val first = items.setImage(itemId, compress(bytes, MAX_EDGE, QUALITY))
+            val result = if (first is ApiResult.Err && first.error is TaldroError.PayloadTooLarge) {
+                // The banner goes up before the re-encode, so the second wait is explained while it happens.
+                mutable.update { it.retrying(first.error) }
+                items.setImage(itemId, compress(bytes, RETRY_MAX_EDGE, RETRY_QUALITY))
+            } else {
+                first
             }
             finish(result, Feedback.ADDED)
         }
@@ -1201,7 +1219,8 @@ class PhotoViewModel(
             is ApiResult.Ok -> {
                 haptics.play(success)
                 mutable.update {
-                    it.copy(item = result.value, pending = null, capturing = false, busy = false)
+                    // `cleared()` because a retried write leaves 6.7's in-flight banner up behind it.
+                    it.copy(item = result.value, pending = null, capturing = false, busy = false).cleared()
                 }
                 mutableEvents.tryEmit(PhotoEvent.Close)
             }
@@ -1213,6 +1232,10 @@ class PhotoViewModel(
     }
 
     private fun PhotoUiState.cleared() = copy(error = null, errorCode = null, errorMessage = null)
+
+    /** 6.7: the first 413 is not a failure yet — `error` stays null and `busy` stays up while it is re-sent. */
+    private fun PhotoUiState.retrying(failure: TaldroError) =
+        copy(busy = true, error = null, errorCode = failure.code, errorMessage = MESSAGE_TOO_LARGE_RETRY)
 
     private fun PhotoUiState.failed(failure: TaldroError) =
         copy(busy = false, error = failure, errorCode = failure.code, errorMessage = messageFor(failure))
@@ -1230,9 +1253,16 @@ class PhotoViewModel(
     companion object {
         const val MAX_EDGE = 2048
         const val QUALITY = 85
-        const val RETRY_MAX_EDGE = 1280
+        const val RETRY_MAX_EDGE = 1536
         const val RETRY_QUALITY = 70
-        const val MESSAGE_UNSUPPORTED = "That photo is not a JPEG, PNG or WebP"
+
+        /** 6.7's 415 copy, verbatim. */
+        const val MESSAGE_UNSUPPORTED = "That image format isn't supported"
+
+        /** 6.7's 413 copy, verbatim: it is the in-flight banner, not a failure. */
+        const val MESSAGE_TOO_LARGE_RETRY = "Photo is too big — retrying smaller"
+
+        /** No spec row: a 413 the retry could not fix needs copy of its own, and "retrying" would be a lie. */
         const val MESSAGE_TOO_LARGE = "That photo is too large, even shrunk"
         const val MESSAGE_OFFLINE = "No connection"
         const val MESSAGE_TIMEOUT = "The upload timed out"
@@ -1492,7 +1522,8 @@ fun PhotoScreen(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Set together by the view model, for an API code and for a client-side one alike.
+            // Set together by the view model: an API code, a client-side one, or 6.7's in-flight 413 notice,
+            // which shows here beside the spinner while the smaller re-send is running.
             state.errorMessage?.let { message ->
                 Text(
                     text = message,
@@ -1647,7 +1678,7 @@ private fun StoredImage(item: ItemDto?, imageLoader: ImageLoader?, modifier: Mod
 }
 ```
 
-`HoldToConfirm` here is task 8's label form, `HoldToConfirm(label, onConfirm, modifier, enabled)`, which delegates to the slot form: the `photo.delete` testTag on `modifier` lands on the node that holds the gesture, and the disabled button inside it is only the label. `CameraPanel`'s `@OptIn` is for `BackHandler`: Compose Multiplatform 1.9.0 marks it `@ExperimentalComposeUiApi`, and without the opt-in `:shared:compileCommonMainKotlinMetadata` fails with *This API is experimental and is likely to change in the future.*
+`HoldToConfirm` here is task 8's label form, `HoldToConfirm(label, onConfirm, modifier, enabled)`, which delegates to the slot form: the `photo.delete` testTag on `modifier` lands on the node that holds the gesture, and the disabled button inside it is only the label. `CameraPanel`'s `@OptIn` is for `BackHandler`: Compose Multiplatform 1.9.0 marks `androidx.compose.ui.backhandler.BackHandler` `@ExperimentalComposeUiApi`, and with no opt-in in sight `:shared:compileCommonMainKotlinMetadata` fails with *This API is experimental and is likely to change in the future.* The annotation goes on whichever form task 8 chose for its own opt-in (step 1's `optIn` grep): over a module-wide `optIn.add("androidx.compose.ui.ExperimentalComposeUiApi")` it is redundant and the compiler says so as a warning, which nothing here turns into an error, and task 11's `ItemBackHandler` carries one on the same terms.
 
 - [ ] **Step 12: Wiring — ScanViewModel, ScanScreen, MainNavHost, TaldroApplication**
 
@@ -2021,7 +2052,13 @@ Expected: the runner boots `taldro-e2e`, installs the debug APK, seeds pass 1, r
 
 ending with `run <RUN_ID>: OK`. Screenshots, the flow report and `logcat.txt` are in `app/e2e/out/<RUN_ID>/`; attach them to the PR and name the `RUN_ID` (README conventions). Report the run as a staging run; if staging was down and `TALDRO_E2E_BASE_URL=http://10.0.2.2:8090` was used instead, say so.
 
-Open the PR: `feat(app): camera and photo`, describing what the task does, the two gate commands with their summary lines, the `RUN_ID`, and what is deliberately left out — the iOS actuals (three stubs, spec 7.5), `KeepScreenOn` in camera mode, and the physical NFC read path, which stays untested on every run.
+Open the PR: `feat(app): camera and photo`, describing what the task does, the two gate commands with their summary lines, the `RUN_ID`, and what is deliberately left out — the iOS actuals (three stubs, spec 7.5), `KeepScreenOn` in camera mode, and the physical NFC read path, which stays untested on every run. Then wait for the checks, which is the merge gate CLAUDE.md names:
+
+```bash
+gh pr checks "$(gh pr view --json url -q .url)" --watch --fail-fast
+```
+
+Expected: every check passes, the `app` job among them. `--fail-fast` stops at the first failure instead of watching the rest out, and `gh pr view` on this branch supplies the URL the gate takes. The task is done when that command exits 0; only then `gh pr merge --squash`.
 
 ## Plan defects found
 
@@ -2033,5 +2070,6 @@ Open the PR: `feat(app): camera and photo`, describing what the task does, the t
 6. **A refused capture has no API code to render.** The global testTag rule says every `*.error` node has a sibling `*.errorCode` carrying the API `code` "or `network` / `timeout`", but a camera or picker refusal never reaches the API: `TaldroError.Overflow`'s `overflow` is the only client-side code the README names. This task adds a second one, `capture_failed`, and carries it in `PhotoUiState.errorCode` rather than deriving the node from `error.code`, so a refusal is distinguishable from a cancelled capture (which changes nothing) and from a failed write (which has an envelope). The README's testTag rule should list the client-side codes it allows.
 7. **Flow 05's dependence on flow 04 contradicts "every flow is independent".** Spec 9.4 says `04` creates the item `05` opens, and also that no flow relies on another. Task 12's gate runs `--flows 05,09` without `04`, so `05-photo.yaml` creates the item itself when the sheet says `Unknown`. The spec's flow table should describe `05` that way.
 8. **`PhotoUiState.item` holds `ItemDto`, and one of its three sources does not.** Two of them — `ItemCache.get` and the `setImage` / `removeImage` responses that `finish` folds in — are `ItemDto`; the third, `refresh()`'s `items.get`, answers `ItemDetail` (task 6), so that one assignment goes through `detail.toItem()`. The bridge takes no `Json`: `ItemDetail` carries `ItemDto`'s fields plus `path`, so the copy is field by field and nothing is serialised — which is why no view model needs a `Json`. Task 11's `ItemUiState.item` has the identical seam and the identical answer; task 6 owns the extension.
-9. **`BackHandler` in `commonMain` needs an artifact and an opt-in that no task declares.** `androidx.compose.ui.backhandler.BackHandler` reaches the common metadata through `compose.ui`, but on Android `compose.ui` resolves to Google's `androidx.compose.ui:ui`, which does not carry it, and Compose Multiplatform 1.9.0 marks it `@ExperimentalComposeUiApi`. Without `org.jetbrains.compose.ui:ui-backhandler` in `commonMain`, `:shared:compileDebugKotlinAndroid` fails with *Unresolved reference 'backhandler'*; without the opt-in, `:shared:compileCommonMainKotlinMetadata` fails with *This API is experimental and is likely to change in the future.* Task 11's `ItemBackHandler` meets both first. This task adds the catalog alias `compose-ui-backhandler` and the dependency when step 1 does not find them, and opts `CameraPanel` in; the README's catalog notes and task 11 should carry both.
+9. **`BackHandler` in `commonMain` needs an artifact and an opt-in; task 8 declares them.** `androidx.compose.ui.backhandler.BackHandler` reaches the common metadata through `compose.ui`, but on Android `compose.ui` resolves to Google's `androidx.compose.ui:ui`, which does not carry it, and Compose Multiplatform 1.9.0 marks it `@ExperimentalComposeUiApi`. Without `org.jetbrains.compose.ui:ui-backhandler` in `commonMain`, `:shared:compileCommonMainKotlinMetadata` passes and `:shared:compileDebugKotlinAndroid` fails with *Unresolved reference 'backhandler'*; without the opt-in, the metadata compile itself fails with *This API is experimental and is likely to change in the future.* Controller ruling N3 gives the catalog alias `compose-ui-backhandler`, the `commonMain` dependency and the opt-in to task 8 — the first task with a back handler (the resolve sheet) — and tasks 11 and 12 consume them. Step 1 greps for both build lines; if either is missing, tasks 8 and 11 are already broken on main and this task adds them back in its first commit, in the same words task 11's step 1 uses. The README's catalog notes should credit task 8.
 10. **The README keeps `ScanScreen`'s `onCamera` in the signature without forwarding it, and detekt reports that.** `UnusedParameter` is active by default in detekt 1.23.8 and applies to composables — `detekt.yml` exempts them from `LongParameterList`, `LongMethod` and `FunctionNaming` only. This task suppresses it on that one parameter; the README's `ScanScreen` block should say so, or drop the parameter.
+11. **Spec 6.7 gives the 413 one line, and a photo can be refused twice.** Its row is the first 413 only: "Photo is too big — retrying smaller" then one retry at 1536 px. A second 413 is terminal, and leaving the first banner up would keep promising a retry that is not coming, so this task keeps the spec's string as the in-flight `MESSAGE_TOO_LARGE_RETRY` and names a second, `MESSAGE_TOO_LARGE = "That photo is too large, even shrunk"`, for the failure; `PhotoViewModelTest` asserts both, and the spec's 415 string is used verbatim. The retry's quality (q70) is this task's choice too — 6.5 and 6.7 name the first pass (2048 px / q85) and the retry's edge, and nothing else. Spec 6.7 should carry the second line and the retry quality.
