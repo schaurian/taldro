@@ -134,10 +134,12 @@ describe('validateInvite', () => {
 describe('validateGone', () => {
   it('keeps the flag the redirect writes', () => {
     expect(validateGone({ gone: true })).toEqual({ gone: true })
-    expect(validateGone({ gone: '1' })).toEqual({ gone: true })
   })
 
-  it.each([{ gone: 'bogus' }, { gone: 0 }, { gone: false }, { gone: null }, {}])(
+  // `{ gone: 1 }` leads this table because it is what a hand-typed `?gone=1` actually parses to:
+  // the search parser reads JSON, so the value is the number. The string `'1'` used to be
+  // accepted here and could only ever have arrived as `?gone=%221%22`, which nothing writes.
+  it.each([{ gone: 1 }, { gone: 'bogus' }, { gone: 0 }, { gone: false }, { gone: null }, {}])(
     'drops %o',
     (search) => {
       expect(validateGone(search)).toEqual({})

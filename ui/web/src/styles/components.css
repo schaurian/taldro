@@ -1,0 +1,206 @@
+/* The component classes tasks 1-4 shipped: the shared vocabulary every screen draws from.
+   Split out of `reset.css`, in the order it was written there, so that the cascade is exactly
+   what it was -- `reset.css` then this file concatenate to the file they came from.
+
+   A feature's own classes do NOT belong here. A feature adds `styles/<feature>.css`, imports it
+   from its own route module, and touches no file another feature edits; those sheets load after
+   this one, so a feature class beats a shared class of equal specificity. Only a class more than
+   one feature renders is moved in here. */
+.card {
+  max-width: 26rem;
+  margin: 2rem auto;
+  padding: var(--gap);
+}
+.card form {
+  display: grid;
+  gap: 0.25rem;
+}
+.card label {
+  margin-top: var(--gap);
+}
+.card input[type='text'],
+.card input[type='email'],
+.card input[type='password'] {
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+.card .checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.card button[type='submit'] {
+  margin-top: var(--gap);
+  background: var(--accent);
+  color: var(--accent-text);
+  border: 0;
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+}
+.hint {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  margin: 0.25rem 0 0;
+}
+.fieldError {
+  color: var(--danger);
+  margin: 0.25rem 0 0;
+}
+.banner {
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  padding: var(--gap);
+}
+.bannerMessage {
+  margin: 0;
+}
+.bannerId {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.toasts {
+  position: fixed;
+  inset-block-end: 1rem;
+  inset-inline: 1rem;
+  display: grid;
+  gap: 0.5rem;
+}
+.toast {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+  margin: 0;
+}
+.toastError {
+  border-color: var(--danger);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toast {
+    animation: fade 150ms ease-out;
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+/* --- task 03 --- */
+/* The invite page's Join is the page's primary action but not a form submit, so it cannot pick
+   up the `.card button[type='submit']` rule. */
+.card button.primary {
+  margin-top: var(--gap);
+  background: var(--accent);
+  color: var(--accent-text);
+  border: 0;
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+}
+
+/* --- task 04 --- */
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.shell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  align-items: center;
+  padding: var(--gap);
+  border-block-end: 1px solid var(--line);
+  background: var(--surface);
+}
+.shell nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  align-items: center;
+}
+.wordmark {
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--accent);
+}
+.accountNav {
+  margin-inline-start: auto;
+}
+main {
+  padding: var(--gap);
+  max-width: 72rem;
+  margin: 0 auto;
+}
+main:focus {
+  outline: none;
+}
+.muted {
+  color: var(--muted);
+}
+.empty {
+  text-align: center;
+  padding: 2rem var(--gap);
+  color: var(--muted);
+}
+/* One row per inventory on a phone, as many as fit on anything wider. */
+.cardGrid {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+}
+.cardGrid li {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--gap);
+  background: var(--surface);
+}
+.cardGrid p {
+  margin: 0.25rem 0 0;
+}
+.dangerZone {
+  margin-block-start: 2rem;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  padding: var(--gap);
+}
+dialog {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  max-width: min(32rem, calc(100vw - 2rem));
+  padding: var(--gap);
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+.dialogActions {
+  display: flex;
+  gap: var(--gap);
+  justify-content: flex-end;
+  margin-block-start: var(--gap);
+}
+.danger {
+  color: var(--danger);
+}
+@media (max-width: 39.99rem) {
+  .shell {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .accountNav {
+    margin-inline-start: 0;
+  }
+}

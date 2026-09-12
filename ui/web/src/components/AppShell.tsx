@@ -40,7 +40,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <>
       <header className="shell">
-        <Link to="/inventories" search={{}} className="wordmark">
+        {/* `/`, not `/inventories`: the index route is what "home" means here -- it resumes the
+            last inventory when there is one and hands over the list when there is not. */}
+        <Link to="/" className="wordmark">
           taldro
         </Link>
         <InventorySwitcher {...(inv === undefined ? {} : { current: inv })} />
