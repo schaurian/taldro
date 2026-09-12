@@ -25,6 +25,7 @@ const PATHS = [
   '/invite/$code',
   '/inventories',
   '/inv/$inv',
+  '/inv/$inv/items',
   '/inv/$inv/settings',
   '/inv/$inv/members',
   '/inv/$inv/invites',

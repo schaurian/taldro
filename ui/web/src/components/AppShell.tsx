@@ -47,15 +47,20 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Link>
         <InventorySwitcher {...(inv === undefined ? {} : { current: inv })} />
         {inv === undefined ? null : (
-          // Items, Trash and Look up are added here by the tasks that add those routes: a
-          // `Link` is typed against the route tree, so a link to a screen that does not exist
-          // yet would not compile, and one that renders but 404s is worse than one that is not
-          // there. Members is offered to every role: the screen is readable by all of them and
+          // Trash and Look up are added here by the tasks that add those routes: a `Link` is
+          // typed against the route tree, so a link to a screen that does not exist yet would
+          // not compile, and one that renders but 404s is worse than one that is not there.
+          // Members is offered to every role -- the screen is readable by all of them and
           // carries "Leave this inventory", and a viewer with no link to it is a viewer with no
           // way out. Invites is behind `caps.admin`, because the screen behind it is.
           <nav aria-label="Inventory">
             <Link to="/inv/$inv" params={{ inv }}>
               Overview
+            </Link>
+            {/* `parent: 'root'` rather than no search at all: the header's Items link means
+                "the top of this inventory", not the API's flat listing of every live item. */}
+            <Link to="/inv/$inv/items" params={{ inv }} search={{ parent: 'root' }}>
+              Items
             </Link>
             <Link to="/inv/$inv/settings" params={{ inv }}>
               Settings

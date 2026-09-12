@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
-import { afterAll, afterEach, beforeAll } from 'vitest'
+import { afterAll, afterEach, beforeAll, vi } from 'vitest'
 
 import { server } from './server'
 
@@ -24,6 +24,29 @@ if (typeof dialogProto.showModal !== 'function') {
     this.dispatchEvent(new Event('close'))
   }
 }
+
+/**
+ * jsdom has no `IntersectionObserver`, and the item list observes a sentinel to load the next
+ * page on scroll. A stub that never fires is exactly right: nothing in jsdom scrolls, and every
+ * test drives pagination through the "Load more" button -- which is the keyboard path, the one
+ * that has to work, and the one a sentinel can never be a substitute for.
+ *
+ * Module scope rather than a `beforeEach`: `restoreMocks: true` does not undo `stubGlobal`, so
+ * one stub covers the whole run and the real code path runs unchanged.
+ */
+class NoopObserver implements IntersectionObserver {
+  readonly root = null
+  readonly rootMargin = ''
+  readonly scrollMargin = ''
+  readonly thresholds: readonly number[] = []
+  disconnect() {}
+  observe() {}
+  unobserve() {}
+  takeRecords(): IntersectionObserverEntry[] {
+    return []
+  }
+}
+vi.stubGlobal('IntersectionObserver', NoopObserver)
 
 // `onUnhandledRequest: 'error'` is deliberate: a screen that reaches an endpoint nobody stubbed
 // is a screen calling something it should not, and that should fail loudly rather than hang.

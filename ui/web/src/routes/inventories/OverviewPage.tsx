@@ -14,8 +14,13 @@ export function OverviewPage() {
         {formatDateTime(inventory.updated_at)}
       </p>
       <ul>
-        {/* Items, Trash, Look up, Members and Invites join this list as their routes arrive;
-            the admin-only pair goes behind `caps.admin` from `useInventory()`. */}
+        {/* Trash, Look up, Members and Invites join this list as their routes arrive; the
+            admin-only pair goes behind `caps.admin` from `useInventory()`. */}
+        <li>
+          <Link to="/inv/$inv/items" params={{ inv }} search={{ parent: 'root' }}>
+            Items
+          </Link>
+        </li>
         <li>
           <Link to="/inv/$inv/settings" params={{ inv }}>
             Settings

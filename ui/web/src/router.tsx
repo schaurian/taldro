@@ -10,6 +10,7 @@ import {
   inventoryCoreRoutes,
   inventoryRoute,
 } from '@/routes/inventories/routes'
+import { itemRoutes } from '@/routes/items/routes'
 import { memberRoutes } from '@/routes/members/routes'
 import { rootRoute } from '@/routes/registry'
 
@@ -40,9 +41,10 @@ export const routeTree = rootRoute.addChildren([
     // Signed-in screens outside any inventory attach here, e.g. `...accountRoutes(appRoute)`.
     inventoryRoute.addChildren([
       ...inventoryCoreRoutes(inventoryRoute),
+      ...itemRoutes(inventoryRoute),
       ...memberRoutes(inventoryRoute),
       ...inventoryInviteRoutes(inventoryRoute),
-      // Screens inside one inventory attach here, e.g. `...itemRoutes(inventoryRoute)`.
+      // Screens inside one inventory attach here, e.g. `...trashRoutes(inventoryRoute)`.
     ]),
   ]),
 ])

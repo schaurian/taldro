@@ -1,13 +1,19 @@
 import { HttpResponse, http } from 'msw'
 
 import type { Role } from '@/api/types'
-
-import { INVITE_CODE, inventory, invite, invitePreview, member, user } from './fixtures'
+import { inventory, invite, INVITE_CODE, invitePreview, item, member, page, user } from './fixtures'
 
 const base = 'http://localhost/api/v1'
 
 export const members = [member(1, 'owner'), member(2, 'editor'), member(3, 'viewer')]
 export const invites = [invite(1), invite(2, { role: 'viewer', max_uses: null, expires_at: null })]
+
+/**
+ * Two and a half pages of items, so that keyset pagination is exercised rather than described:
+ * 250 at the default limit of 100 is two full pages, a short third one, and a `next_cursor` that
+ * has to be followed twice.
+ */
+export const manyItems = Array.from({ length: 250 }, (_, i) => item(i))
 
 /**
  * The signed-in happy path. A test that wants another answer calls `server.use(...)`.
@@ -47,6 +53,40 @@ export const handlers = [
   http.patch(`${base}/inventories/:inv`, () => HttpResponse.json(inventory)),
   http.delete(`${base}/inventories/:inv`, () => new HttpResponse(null, { status: 204 })),
 
+  // --- task 05 ---
+  http.get(`${base}/inventories/:inv/items`, ({ request }) => {
+    const url = new URL(request.url)
+    const q = url.searchParams.get('q')
+    const parent = url.searchParams.get('parent')
+    const limit = Number(url.searchParams.get('limit') ?? '100')
+    let all = manyItems
+    if (parent === 'root') all = all.filter((i) => i.parent_id === null)
+    else if (parent !== null) all = all.filter((i) => i.parent_id === parent)
+    if (q !== null && q !== '') {
+      const needle = q.toLowerCase()
+      all = all.filter(
+        (i) =>
+          i.name.toLowerCase().includes(needle) || i.description.toLowerCase().includes(needle),
+      )
+    }
+    return HttpResponse.json(page(all, url.searchParams.get('cursor'), limit))
+  }),
+  http.get(`${base}/inventories/:inv/items/:id`, ({ params }) => {
+    const found = manyItems.find((i) => i.id === params.id)
+    return found === undefined
+      ? HttpResponse.json(
+          {
+            error: {
+              code: 'not_found',
+              message: 'no such item',
+              details: { resource: 'item' },
+              request_id: 'r',
+            },
+          },
+          { status: 404 },
+        )
+      : HttpResponse.json({ ...found, path: [] })
+  }),
   // --- task 09 ---
   http.get(`${base}/inventories/:inv/members`, () => HttpResponse.json(members)),
   http.patch(`${base}/inventories/:inv/members/:user`, async ({ params, request }) => {

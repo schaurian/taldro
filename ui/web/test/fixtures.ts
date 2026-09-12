@@ -3,6 +3,8 @@ import type {
   InventorySummary,
   InviteDto,
   InvitePreview,
+  ItemDto,
+  ItemsPage,
   MemberDto,
   Role,
   UserDto,
@@ -32,6 +34,36 @@ export function envelope(code: string, message: string, details: unknown = null)
 
 export const invitePreview: InvitePreview = { inventory_name: 'Garage', role: 'editor' }
 export const INVITE_CODE = 'kx7f2p9q'
+
+// --- task 05 ---
+
+export function item(n: number, over: Partial<ItemDto> = {}): ItemDto {
+  const id = `33333333-3333-7333-8333-${String(n).padStart(12, '0')}`
+  return {
+    id,
+    inventory_id: inventory.id,
+    name: `Item ${n}`,
+    description: '',
+    quantity: 1,
+    tags: [],
+    properties: {},
+    child_count: 0,
+    parent_id: null,
+    image: null,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+    ...over,
+  }
+}
+
+/** The API's keyset: ascending by id, `next_cursor` is the last id of the page. */
+export function page(all: ItemDto[], cursor: string | null, limit: number): ItemsPage {
+  const from = cursor === null ? 0 : all.findIndex((i) => i.id === cursor) + 1
+  const slice = all.slice(from, from + limit)
+  const last = slice.at(-1)
+  const more = from + limit < all.length
+  return { items: slice, next_cursor: more && last !== undefined ? last.id : null }
+}
 
 // --- task 09 ---
 
