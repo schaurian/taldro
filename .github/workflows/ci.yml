@@ -160,8 +160,14 @@ jobs:
 
   api-fuzz:
     runs-on: arc-runner-taldro
-    # ~12 minutes: the job builds the API image before it can fuzz it.
-    timeout-minutes: 20
+    # Most of this job is building the API image, and most of that is restoring the cached
+    # dependency layer from the GitHub Actions cache. That download is what varies: the same
+    # 406 MB layer has come down in about a minute and, on 2026-09-12, at 0.4 MB/s for 17
+    # minutes while other layers in the same build arrived at 7 MB/s -- cancelling a run on a
+    # docs-only PR 26 seconds into fuzzing. Compiling taldro itself takes about a minute and the
+    # fuzz under one. 40 minutes absorbs a slow cache day; a registry cache nearer the runners
+    # would remove the variance instead.
+    timeout-minutes: 40
     permissions:
       contents: read
     steps:
