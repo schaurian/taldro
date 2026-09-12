@@ -1,13 +1,44 @@
 package com.taldro.app.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -15,10 +46,14 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import coil3.ImageLoader
 import com.taldro.app.di.AppGraph
+import com.taldro.app.scan.Resolution
 import com.taldro.app.scan.ScanContext
+import com.taldro.app.scan.ScanEffect
 import com.taldro.app.scan.ScanHost
 import com.taldro.app.scan.ScanInput
+import com.taldro.app.scan.ScanState
 import com.taldro.app.ui.nav.BrowseRoute
 import com.taldro.app.ui.nav.GraphKey
 import com.taldro.app.ui.nav.GraphScope
@@ -26,9 +61,12 @@ import com.taldro.app.ui.nav.ItemRoute
 import com.taldro.app.ui.nav.MainNavHost
 import com.taldro.app.ui.nav.ScanRoute
 import com.taldro.app.ui.nav.SignInNavHost
+import com.taldro.app.ui.screens.ResolveSheet
 import com.taldro.app.ui.theme.TaldroTheme
 import com.taldro.app.vm.ScanViewModel
 import com.taldro.app.vm.SheetModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.update
 
 /**
@@ -56,8 +94,9 @@ fun TaldroApp(graph: AppGraph) {
                     ScanContextProvider(graph, nav)
                     Box(modifier = Modifier.fillMaxSize()) {
                         MainNavHost(graph, nav, navigator)
+                        ScanNavigationCollector(graph.pipeline.navigation)
                         val sheet by graph.scanViewModel.sheet.collectAsStateWithLifecycle()
-                        ResolveSheetHost(sheet, graph.scanViewModel)
+                        ResolveSheetHost(sheet, graph.scanViewModel, graph.images, graph.scanContext)
                     }
                 }
         }
@@ -115,17 +154,192 @@ private fun scanContextOf(entry: NavBackStackEntry?): ScanContext {
     }
 }
 
+/** Spec 3.3: the sheet occupies 45 % of the screen, and the thumb zone is its own body. */
+private const val SHEET_FRACTION = 0.45f
+
+/** …and a drag on the handle takes it there, in either direction, once it is past the handle's threshold. */
+private const val EXPANDED_FRACTION = 1f
+
 /**
- * The sheet slot, composed above the `NavHost` so it opens over `Scan`, `Item` and `Browse` alike
- * (section 4). Task 8 replaces the body with `ResolveSheet`, which is what reads `vm`; until then nothing is
- * composed and `SheetModel` is only computed.
+ * The sheet slot, composed above the `NavHost` so it opens over `Scan`, `Item` and `Browse` alike (section 4).
+ * It is a scrim and a `Surface` in this composition, not a `ModalBottomSheet`: a popup would open a second
+ * Compose root, which `MainActivity`'s `testTagsAsResourceId` node does not reach, and Maestro selects by
+ * `id:` only (9.3, and the testTag Global Constraint). [scanContext] is `AppGraph.scanContext`, where the
+ * `Unknown` name field reports its unsaved input through [reportDirty].
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
-@Suppress("UnusedParameter")
 fun ResolveSheetHost(
     sheet: SheetModel?,
     vm: ScanViewModel,
+    images: ImageLoader?,
+    scanContext: MutableStateFlow<ScanContext>,
 ) {
-    if (sheet == null) return
-    // Task 8: an in-tree sheet at 45 % height (no popup window), six variants, resolve.* tags, paused auto-dismiss.
+    val model = sheet ?: return
+    // Only while a sheet is up: 4.3's "Back with the sheet open → dismiss the sheet". The moment it closes
+    // this whole subtree leaves the composition, so Back belongs to the screen below again — and `expanded`
+    // is discarded with it, which is why the next sheet opens at 45 % (3.3). With a scan waiting behind the
+    // sheet's *own* name field, 4.4 makes Back discard the typed name instead: settling the field releases
+    // that scan, the sheet follows it, and the field is re-keyed empty by the resolution that arrives
+    // (step 13). Only the `Unknown` body has a field: behind any other variant the dirty surface is the screen
+    // underneath — task 11's `Item` editor — whose flag is not this sheet's to clear, so there Back is 4.3's
+    // dismiss and the waiting scan goes with the sheet (5.9, `Queued × Back`).
+    val ownsTheDirtyField =
+        model.queued && (model.state as? ScanState.Resolved)?.resolution is Resolution.Unknown
+    BackHandler(enabled = true) {
+        if (ownsTheDirtyField) reportDirty(scanContext, vm, dirty = false) else vm.input(ScanInput.Back)
+    }
+    var expanded by remember { mutableStateOf(false) }
+    // While the keyboard is up the sheet takes the whole room above it: 45 % of what is left of a phone screen
+    // is not enough for the `Unknown` body, and **Create** would sit below the fold of its own scroll — which
+    // is where flow 06 stopped once `imePadding` had lifted the sheet clear of the keyboard at all.
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val fraction by animateFloatAsState(
+        targetValue = if (expanded || imeVisible) EXPANDED_FRACTION else SHEET_FRACTION,
+        label = "resolveSheetHeight",
+    )
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Tap outside dismisses (4.4): a real control, so the scrim carries its own tag. It stays full-screen;
+        // the insets below belong to the sheet, not to the dim behind it.
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .testTag(Tags.RESOLVE_SCRIM)
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { vm.input(ScanInput.Dismiss) },
+        )
+        // The window is edge-to-edge (`MainActivity` sets no `decorFitsSystemWindows`), so the sheet has to
+        // keep itself off both bars. `imePadding`: the name field asks for focus the moment an `Unknown` sheet
+        // opens, and without this the keyboard covers the sheet it just opened — field, **Create** and
+        // **Attach** included; on the e2e AVD the keyboard's top edge cut the sheet just under
+        // `resolve.variant` and Maestro reported everything below it as not visible. `statusBarsPadding`: at
+        // full height — dragged there, or raised for the keyboard — the handle and the top row would otherwise
+        // sit under the status bar, where they are just as unreachable.
+        Box(modifier = Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+            Surface(
+                shape = MaterialTheme.shapes.extraLarge,
+                tonalElevation = 3.dp,
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .fillMaxHeight(fraction),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SheetHandle(expanded = expanded, onExpandedChange = { expanded = it })
+                    ResolveSheet(
+                        model = model,
+                        images = images,
+                        onInput = vm::input,
+                        onDirtyChanged = { dirty -> reportDirty(scanContext, vm, dirty) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Spec 3.3: the sheet expands to full height only when the user drags it. The bar is small; the node that
+ * carries the gesture is a 48 dp row, and it also answers the `expand` / `collapse` accessibility actions,
+ * because a drag is not available to a screen reader. It is a control, so it carries `resolve.handle`.
+ */
+@Composable
+private fun SheetHandle(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+) {
+    // A short drag is noise; past this much travel the sheet snaps to the other height.
+    val threshold = with(LocalDensity.current) { 24.dp.toPx() }
+    var travel by remember { mutableStateOf(0f) }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag(Tags.RESOLVE_HANDLE)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "Sheet handle"
+                    if (expanded) {
+                        collapse {
+                            onExpandedChange(false)
+                            true
+                        }
+                    } else {
+                        expand {
+                            onExpandedChange(true)
+                            true
+                        }
+                    }
+                }.draggable(
+                    orientation = Orientation.Vertical,
+                    state = rememberDraggableState { delta -> travel += delta },
+                    onDragStopped = {
+                        // Up past the threshold expands, down past it collapses; anything shorter is noise.
+                        if (travel <= -threshold) onExpandedChange(true)
+                        if (travel >= threshold) onExpandedChange(false)
+                        travel = 0f
+                    },
+                ),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(width = 32.dp, height = 4.dp)
+                    .background(
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        shape = MaterialTheme.shapes.extraLarge,
+                    ),
+        )
+    }
+}
+
+/**
+ * The README's rule for `ScanContext.dirty`, as task 11's `ItemViewModel` follows it: the flag is in
+ * `AppGraph.scanContext` before `FieldSettled` is sent, so a scan that arrives meanwhile reads it and waits as
+ * `Queued` (5.9), and `FieldSettled` never releases that scan into a context that is still dirty.
+ * `ScanContextProvider` forwards the change as `ContextChanged`, which the `Resolved.Unknown` row pauses and
+ * resumes the 8 s auto-dismiss on (4.4). The field calls back on every keystroke; only a change is written.
+ */
+private fun reportDirty(
+    scanContext: MutableStateFlow<ScanContext>,
+    vm: ScanViewModel,
+    dirty: Boolean,
+) {
+    if (scanContext.value.dirty == dirty) return
+    scanContext.update { it.copy(dirty = dirty) }
+    if (!dirty) vm.input(ScanInput.FieldSettled)
+}
+
+/**
+ * The pipeline's navigation effects, handed to the caller. Composed beside the host, never inside it: `OpenItem`
+ * arrives in the same transition that closes the sheet, so a collector that lived in the host would be gone
+ * before the effect landed. Both lambdas default to doing nothing, because `NavHostController.navigate` throws
+ * for a route the graph does not declare: task 10 passes `navigator::openBrowse` when it declares `BrowseRoute`,
+ * and task 11 `navigator::openItemFromScan` (which pops to `Scan` first, so sheet-opened items never stack) when
+ * it declares `ItemRoute`.
+ */
+@Composable
+fun ScanNavigationCollector(
+    navigation: SharedFlow<ScanEffect>,
+    onOpenItem: (String) -> Unit = {},
+    onOpenBrowse: (BrowseRoute) -> Unit = {},
+) {
+    val openItem by rememberUpdatedState(onOpenItem)
+    val openBrowse by rememberUpdatedState(onOpenBrowse)
+    LaunchedEffect(navigation) {
+        navigation.collect { effect ->
+            when (effect) {
+                is ScanEffect.OpenItem -> openItem(effect.itemId)
+                is ScanEffect.PickMoveTarget -> openBrowse(BrowseRoute(pickMoveOf = effect.itemId))
+                is ScanEffect.PickAttachTarget -> openBrowse(BrowseRoute(pickAttachTag = effect.tag))
+                else -> Unit
+            }
+        }
+    }
 }

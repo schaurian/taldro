@@ -2,15 +2,23 @@ package com.taldro.app.android
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,6 +26,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.taldro.app.android.debug.DebugGraph
 import com.taldro.app.android.debug.DebugScanReceiver
 import com.taldro.app.ui.Tags
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -26,7 +35,9 @@ import org.junit.runner.RunWith
 
 /**
  * Second form (spec 9.3): sign in against the canned engine, then resolve one broadcast scan as
- * `Resolved.Unknown`. Task 8 adds `resolve.sheet`.
+ * `Resolved.Unknown`. Task 8 adds `resolve.sheet`, and with it the four sheet behaviours that exist nowhere but
+ * on a device — the `resolve.handle` drag, Back, the queued chip over a dirty name field, and the latch that
+ * keeps **Create** from writing twice. Flow 06 asserts the same four against staging; these run without it.
  *
  * The engine must be installed *before* `MainActivity` exists, because `TaldroApplication.graph(extras)`
  * reads `DebugGraph.engineOverride` while it builds the graph. JUnit4 runs `@Rule`s **outside** `@Before`
@@ -62,12 +73,104 @@ class SmokeTest {
 
     @After
     fun close() {
+        // Never leave a gated request suspended: the next test's graph shares this process.
+        SmokeApi.createGate?.complete(Unit)
+        SmokeApi.createGate = null
         scenario.close()
         DebugGraph.engineOverride = null
     }
 
     @Test
     fun signs_in_and_a_broadcast_scan_resolves_as_unknown() {
+        signIn()
+        scan("smoke-unknown-tag")
+        awaitState("Resolved.Unknown")
+        compose.onNodeWithTag(Tags.RESOLVE_SHEET).assertIsDisplayed()
+        compose.onNodeWithTag(Tags.RESOLVE_HANDLE).assertIsDisplayed()
+        compose.onNodeWithTag(Tags.RESOLVE_VARIANT).assertTextEquals("Unknown")
+        compose.onNodeWithTag(Tags.RESOLVE_CREATE_NAME).assertIsDisplayed()
+    }
+
+    /** Spec 3.3's drag and 4.3's Back, the two behaviours the sheet has that no unit test can reach. */
+    @Test
+    fun the_handle_drag_expands_the_sheet_and_back_dismisses_it() {
+        signIn()
+        scan("smoke-handle-tag")
+        awaitState("Resolved.Unknown")
+        compose
+            .onNodeWithTag(Tags.RESOLVE_HANDLE)
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand))
+        compose.onNodeWithTag(Tags.RESOLVE_HANDLE).performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        // The sheet is at full height now, which is what the `collapse` action replacing `expand` records.
+        compose
+            .onNodeWithTag(Tags.RESOLVE_HANDLE)
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.Collapse))
+        compose.onNodeWithTag(Tags.RESOLVE_SHEET).assertIsDisplayed()
+        compose.onNodeWithTag(Tags.RESOLVE_CREATE_NAME).assertIsDisplayed()
+
+        // 4.3: Back with the sheet open dismisses the sheet, and the state returns to Idle.
+        back()
+        awaitState("Idle")
+        compose.onNodeWithTag(Tags.RESOLVE_SHEET).assertDoesNotExist()
+        compose.onNodeWithTag(Tags.SCAN_ROOT).assertIsDisplayed()
+    }
+
+    /** Spec 5.9: a scan over a dirty context waits behind *this* sheet, and the typed name survives it. */
+    @Test
+    fun a_scan_while_the_name_field_has_text_waits_behind_the_sheet() {
+        signIn()
+        scan("smoke-queued-tag")
+        awaitState("Resolved.Unknown")
+        compose.onNodeWithTag(Tags.RESOLVE_CREATE_NAME).performTextInput("queued name")
+
+        scan("smoke-waiting-tag")
+        awaitState("Queued")
+        compose.onNodeWithTag(Tags.SCAN_QUEUED_CHIP).assertIsDisplayed()
+        compose.onNodeWithTag(Tags.RESOLVE_SHEET).assertIsDisplayed()
+        compose.onNodeWithTag(Tags.RESOLVE_CREATE_NAME).assertTextContains("queued name")
+        // 9f drops every input but Create, Dismiss and Back, so the sheet disables what it drops and keeps the
+        // two controls that release the waiting scan live.
+        compose.onNodeWithTag(Tags.RESOLVE_ATTACH).assertIsNotEnabled()
+        compose.onNodeWithTag(Tags.RESOLVE_CREATE).assertIsEnabled()
+
+        // 4.4: Back on this variant discards the typed name, which releases the scan into a clean context.
+        back()
+        awaitState("Resolved.Unknown")
+        compose.onNodeWithTag(Tags.SCAN_QUEUED_CHIP).assertDoesNotExist()
+        compose.onNodeWithTag(Tags.RESOLVE_SHEET).assertIsDisplayed()
+    }
+
+    /**
+     * The sheet stays on `Unknown` for the whole POST, so nothing but this latch stops a second tap from
+     * opening a second row — whose write the first one has already beaten to the tag (409 `tag_taken`), leaving
+     * a refused row for a create that succeeded. The gate holds the POST open so the latch can be seen.
+     */
+    @Test
+    fun create_cannot_be_tapped_twice_while_its_write_is_running() {
+        signIn()
+        scan("smoke-create-tag")
+        awaitState("Resolved.Unknown")
+        val gate = CompletableDeferred<Unit>()
+        SmokeApi.createGate = gate
+
+        compose.onNodeWithTag(Tags.RESOLVE_CREATE_NAME).performTextInput("drill")
+        compose.onNodeWithTag(Tags.RESOLVE_CREATE).assertIsEnabled()
+        compose.onNodeWithTag(Tags.RESOLVE_CREATE).performClick()
+
+        compose.waitUntil(TIMEOUT_MS) {
+            compose
+                .onAllNodesWithTag(Tags.RESOLVE_PROGRESS)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        compose.onNodeWithTag(Tags.RESOLVE_CREATE).assertIsNotEnabled()
+        gate.complete(Unit)
+    }
+
+    // --- the steps every case above is built from ---
+
+    private fun signIn() {
         compose.waitUntil(TIMEOUT_MS) {
             compose.onAllNodesWithTag(Tags.SIGNIN_ROOT).fetchSemanticsNodes().isNotEmpty()
         }
@@ -81,24 +184,40 @@ class SmokeTest {
             compose.onAllNodesWithTag(Tags.SCAN_ROOT).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag(Tags.SCAN_STATE).assertTextEquals("Idle")
+    }
 
+    private fun scan(tag: String) {
         InstrumentationRegistry.getInstrumentation().targetContext.sendBroadcast(
             Intent(DebugScanReceiver.ACTION)
                 .setPackage(context.packageName)
-                .putExtra(DebugScanReceiver.EXTRA_TAG, "smoke-unknown-tag"),
+                .putExtra(DebugScanReceiver.EXTRA_TAG, tag),
         )
+    }
+
+    /** `scan.state` is the debug node that renders `ScanState.name` verbatim (5.2). */
+    private fun awaitState(name: String) {
         compose.waitUntil(TIMEOUT_MS) {
             compose
                 .onAllNodesWithTag(Tags.SCAN_STATE)
                 .fetchSemanticsNodes()
                 .any { node ->
-                    node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Resolved.Unknown" } == true
+                    node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == name } == true
                 }
         }
-        // The sheet node is task 8's; this gate asserts the state only.
+    }
+
+    /** The system Back gesture, through the dispatcher the sheet's `BackHandler` registers with. */
+    private fun back() {
+        scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
     }
 
     private companion object {
-        const val TIMEOUT_MS = 10_000L
+        /**
+         * Generous, because the e2e AVD is a software-rendered emulator that shares its host: one run of this
+         * class timed out at 10 s inside the first `awaitState` — before any assertion — and passed unchanged
+         * on the next run. A wait that is too short here reports a starved emulator as a defect.
+         */
+        const val TIMEOUT_MS = 20_000L
     }
 }

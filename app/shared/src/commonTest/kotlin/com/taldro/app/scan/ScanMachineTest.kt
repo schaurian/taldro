@@ -5,6 +5,8 @@ import com.taldro.app.api.generated.models.LookupMatch
 import com.taldro.app.auth.SessionCommand
 import com.taldro.app.fake.FakeClock
 import com.taldro.app.fake.FakeTaldroServer
+import com.taldro.app.fake.Seeded
+import com.taldro.app.fake.seedInventory
 import com.taldro.app.index.IndexEntry
 import com.taldro.app.job.RefusalReason
 import com.taldro.app.job.RowOutcome
@@ -18,6 +20,7 @@ import com.taldro.app.tape.SessionId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -485,5 +488,350 @@ class ScanMachineTest {
             assertEquals(state, t.state, "$state × $input")
             assertTrue(t.effects.isEmpty(), "$state × $input")
         }
+    }
+}
+
+/**
+ * Spec 5.9, the rows the sheet drives (task 8). The reducer is pure: every case is one `reduce` call on a state
+ * built by hand, and the inventory the create and restore flips need arrives on `ItemRefreshed.inventory`,
+ * which task 7 added for exactly this. Ten of these cases already pass against task 7's reducer and are
+ * regression cover; the six this task turns green are named in step 8.
+ */
+class ScanMachineSheetTest {
+    private class Fx(
+        val server: FakeTaldroServer,
+        val s: Seeded,
+    ) {
+        val clock = FakeClock()
+        val inventory get() = s.inventory
+        val machine = ScanMachine(clock)
+
+        fun tag(value: String) = ScannedTag(value, ScanSource.NFC, clock.now())
+
+        fun here(item: ItemDto) =
+            ScanState.Resolved(
+                tag(item.tags.first()),
+                Resolution.Here(item.tags.first(), item, inventory, elsewhere = emptyList()),
+            )
+
+        fun trashed(item: ItemDto) =
+            ScanState.Resolved(
+                tag(item.tags.first()),
+                Resolution.TrashedHere(item.tags.first(), item, inventory),
+            )
+
+        fun unknown(value: String) = ScanState.Resolved(tag(value), Resolution.Unknown(value))
+    }
+
+    private fun fx(): Fx {
+        val server = FakeTaldroServer()
+        val owner = server.addUser("owner@example.com")
+        return Fx(server, server.seedInventory(owner))
+    }
+
+    @Test
+    fun openOnHereOpensTheItemAndClosesTheSheet() {
+        val f = fx()
+        val t = f.machine.reduce(f.here(f.s.itemA), ScanInput.Open)
+        assertEquals(ScanState.Idle, t.state)
+        assertTrue(ScanEffect.OpenItem(f.s.itemA.id) in t.effects)
+        assertTrue(ScanEffect.CancelAutoDismiss in t.effects)
+    }
+
+    @Test
+    fun openOnAProvisionalGuessOpensTheGuessedItem() {
+        val f = fx()
+        val guess =
+            IndexEntry(
+                itemId = f.s.itemA.id,
+                name = f.s.itemA.name,
+                parentId = null,
+                thumbUrl = null,
+                childCount = 0,
+                tags = f.s.itemA.tags,
+                updatedAt = f.clock.now(),
+            )
+        val state =
+            ScanState.Provisional(
+                seq = 1,
+                tag =
+                    f.tag(
+                        f.s.itemA.tags
+                            .first(),
+                    ),
+                guess = guess,
+                silent = false,
+            )
+        val t = f.machine.reduce(state, ScanInput.Open)
+        assertEquals(ScanState.Idle, t.state)
+        assertTrue(ScanEffect.OpenItem(f.s.itemA.id) in t.effects, "Open is a read, allowed on a guess (5.4)")
+    }
+
+    @Test
+    fun checkOutPerformsAMoveToTheRootAndPausesTheTimer() {
+        val f = fx()
+        val state = f.here(f.s.itemC)
+        val t = f.machine.reduce(state, ScanInput.CheckOut)
+        assertEquals(state, t.state, "the sheet stays open until the item comes back")
+        assertTrue(ScanEffect.CancelAutoDismiss in t.effects)
+        val perform = t.effects.filterIsInstance<ScanEffect.Perform>().single()
+        assertEquals(JobRef.Move(f.s.itemC.id, null), perform.ref)
+        assertNull(perform.row, "the sheet's own row is begun by the pipeline")
+    }
+
+    @Test
+    fun putInBoxNavigatesToTheMovePicker() {
+        val f = fx()
+        val t = f.machine.reduce(f.here(f.s.itemC), ScanInput.PutInBox)
+        assertEquals(ScanState.Idle, t.state)
+        assertTrue(ScanEffect.PickMoveTarget(f.s.itemC.id) in t.effects)
+    }
+
+    @Test
+    fun quantityStepsCoalesceIntoOnePerformAndAreClamped() {
+        val f = fx()
+        val start = f.here(f.s.itemD)
+        val quantity = f.s.itemD.quantity
+        val one = f.machine.reduce(start, ScanInput.Quantity(1))
+        val two = f.machine.reduce(one.state, ScanInput.Quantity(1))
+        assertEquals(quantity + 2, (two.state as ScanState.Resolved).pendingQuantity)
+        assertTrue(ScanEffect.StartQuantityTimer in two.effects)
+        assertTrue(two.effects.none { it is ScanEffect.Perform }, "nothing is sent before the 400 ms flush")
+
+        val flushed = f.machine.reduce(two.state, ScanInput.QuantityFlush)
+        assertNull((flushed.state as ScanState.Resolved).pendingQuantity)
+        val perform = flushed.effects.filterIsInstance<ScanEffect.Perform>().single()
+        assertEquals(JobRef.Quantity(f.s.itemD.id, quantity, quantity + 2), perform.ref)
+
+        var down = f.machine.reduce(start, ScanInput.Quantity(-1))
+        repeat(quantity + 3) { down = f.machine.reduce(down.state, ScanInput.Quantity(-1)) }
+        assertEquals(0, (down.state as ScanState.Resolved).pendingQuantity, "clamped at 0 (API section 10)")
+    }
+
+    @Test
+    fun restorePerformsARestoreAndTheFreshItemFlipsTheVariantToHere() {
+        val f = fx()
+        val state = f.trashed(f.s.trashed)
+        val started = f.machine.reduce(state, ScanInput.Restore)
+        val perform = started.effects.filterIsInstance<ScanEffect.Perform>().single()
+        assertEquals(JobRef.Restore(f.s.trashed.id), perform.ref)
+
+        val trashedItem = f.s.trashed
+        val outcome =
+            RowOutcome(
+                status = RowStatus.Done,
+                effects = listOf(RowEffect.Restored(trashedItem.id, null)),
+                label = trashedItem.name,
+                itemId = trashedItem.id,
+                thumbUrl = null,
+            )
+        val performed = f.machine.reduce(started.state, ScanInput.Performed(RowId(1), outcome))
+        assertTrue(ScanEffect.FetchPath(f.s.trashed.id) in performed.effects)
+        assertTrue(
+            ScanEffect.StartAutoDismiss in performed.effects,
+            "the 8 s timer restarts when the write answers, not when the refresh lands",
+        )
+
+        val live = f.server.item(f.s.inventory.id, f.s.trashed.id)!!.copy(deletedAt = null)
+        val refreshed = f.machine.reduce(performed.state, ScanInput.ItemRefreshed(live, f.inventory))
+        val resolution = (refreshed.state as ScanState.Resolved).resolution
+        assertEquals("Here", resolution.variantName)
+        assertTrue(refreshed.effects.isEmpty(), "a refresh only re-renders; it starts no timer")
+    }
+
+    @Test
+    fun openOnATrashedItemOpensItWithoutRestoringIt() {
+        val f = fx()
+        val t = f.machine.reduce(f.trashed(f.s.trashed), ScanInput.Open)
+        assertEquals(ScanState.Idle, t.state)
+        assertTrue(ScanEffect.OpenItem(f.s.trashed.id) in t.effects, "3.2 gives TrashedHere a read-only Open")
+        assertTrue(ScanEffect.CancelAutoDismiss in t.effects)
+        assertTrue(t.effects.none { it is ScanEffect.Perform })
+    }
+
+    @Test
+    fun createPerformsWithTheTypedNameAndABlankNameIsIgnored() {
+        val f = fx()
+        val state = f.unknown("e2e-new-06")
+        val t = f.machine.reduce(state, ScanInput.Create("  Drill  "))
+        assertEquals(state, t.state)
+        val perform = t.effects.filterIsInstance<ScanEffect.Perform>().single()
+        assertEquals(JobRef.Create("Drill", null), perform.ref)
+        assertEquals(Resolution.Unknown("e2e-new-06"), perform.resolution)
+
+        // API section 10 rejects a blank name with 422, so nothing may be sent — not even a row.
+        val blank = f.machine.reduce(state, ScanInput.Create("   "))
+        assertEquals(state, blank.state)
+        assertTrue(blank.effects.isEmpty())
+    }
+
+    @Test
+    fun aFinishedCreateFlipsUnknownToHere() {
+        val f = fx()
+        val created = f.server.addItem(f.s.inventory.id, "Drill", tags = listOf("e2e-new-06"))
+        val state = f.unknown("e2e-new-06")
+        val outcome = RowOutcome(RowStatus.Done, listOf(RowEffect.Created(created.id)), "Drill", created.id, null)
+        val performed = f.machine.reduce(state, ScanInput.Performed(RowId(2), outcome))
+        assertTrue(ScanEffect.FetchPath(created.id) in performed.effects)
+
+        val refreshed = f.machine.reduce(performed.state, ScanInput.ItemRefreshed(created, f.inventory))
+        val resolution = (refreshed.state as ScanState.Resolved).resolution
+        assertEquals("Here", resolution.variantName)
+        assertEquals(created.id, (resolution as Resolution.Here).item.id)
+
+        // The flip is the scanned tag arriving on an item, not any refresh that happens to land (5.9).
+        val other = f.server.addItem(f.s.inventory.id, "unrelated", tags = listOf("e2e-other-06"))
+        val ignored = f.machine.reduce(state, ScanInput.ItemRefreshed(other, f.inventory))
+        assertEquals(state, ignored.state)
+    }
+
+    @Test
+    fun attachNavigatesToTheAttachPicker() {
+        val f = fx()
+        val t = f.machine.reduce(f.unknown("e2e-new-06"), ScanInput.Attach)
+        assertEquals(ScanState.Idle, t.state)
+        assertTrue(ScanEffect.PickAttachTarget("e2e-new-06") in t.effects)
+    }
+
+    @Test
+    fun switchSendsSwitchInventoryWithTheScannedTagAndReturnsToIdle() {
+        val f = fx()
+        val owner = f.server.addUser("second@example.com")
+        val other = f.server.addInventory("other", owner)
+        val foreign = f.server.addItem(other.id, "e2e other", tags = listOf("e2e-item-other"))
+        val tag = f.tag("e2e-item-other")
+        val state = ScanState.Resolved(tag, Resolution.Elsewhere(tag.value, LookupMatch(other, foreign)))
+        val t = f.machine.reduce(state, ScanInput.Switch)
+        assertEquals(ScanState.Idle, t.state)
+        val command =
+            t.effects
+                .filterIsInstance<ScanEffect.SendCommand>()
+                .single()
+                .command
+        assertEquals(SessionCommand.SwitchInventory(other.id, resubmit = tag), command)
+    }
+
+    @Test
+    fun pickSendsTheChosenInventoryAndAnOutOfRangeIndexIsIgnored() {
+        val f = fx()
+        val owner = f.server.addUser("third@example.com")
+        val a = f.server.addInventory("a", owner)
+        val b = f.server.addInventory("b", owner)
+        val matches =
+            listOf(
+                LookupMatch(a, f.server.addItem(a.id, "in a", tags = listOf("e2e-shared"))),
+                LookupMatch(b, f.server.addItem(b.id, "in b", tags = listOf("e2e-shared"))),
+            )
+        val tag = f.tag("e2e-shared")
+        val state = ScanState.Resolved(tag, Resolution.Several(tag.value, matches))
+
+        val picked = f.machine.reduce(state, ScanInput.Pick(1))
+        assertEquals(ScanState.Idle, picked.state)
+        val command =
+            picked.effects
+                .filterIsInstance<ScanEffect.SendCommand>()
+                .single()
+                .command
+        assertEquals(SessionCommand.SwitchInventory(b.id, resubmit = tag), command)
+
+        val out = f.machine.reduce(state, ScanInput.Pick(9))
+        assertEquals(state, out.state)
+        assertTrue(out.effects.none { it is ScanEffect.SendCommand })
+    }
+
+    @Test
+    fun typingInTheUnknownNameFieldPausesAndResumesTheAutoDismiss() {
+        val f = fx()
+        val state = f.unknown("e2e-new-06")
+        val dirty = ScanContext(ScanHost.Scan, itemOnTop = null, dirty = true, pickMoveOf = null, pickAttachTag = null)
+        val paused = f.machine.reduce(state, ScanInput.ContextChanged(dirty))
+        assertEquals(state, paused.state)
+        assertEquals(listOf(ScanEffect.CancelAutoDismiss), paused.effects)
+
+        val resumed = f.machine.reduce(state, ScanInput.ContextChanged(dirty.copy(dirty = false)))
+        assertEquals(listOf(ScanEffect.StartAutoDismiss), resumed.effects)
+    }
+
+    @Test
+    fun aScanOverADirtyContextWaitsBehindWhicheverSheetIsUp() {
+        val f = fx()
+        val state = f.unknown("e2e-new-06")
+        val dirty = ScanContext(ScanHost.Scan, itemOnTop = null, dirty = true, pickMoveOf = null, pickAttachTag = null)
+        val second = f.tag("e2e-new-06b")
+        val queued =
+            f.machine.reduce(
+                state,
+                ScanInput.Scanned(seq = 7, tag = second, context = dirty, row = null, guess = null),
+            )
+        // Not task 7's `Queued(tag, Idle)`: the sheet is the surface the scan interrupted, and it keeps the name.
+        assertEquals(ScanState.Queued(second, state), queued.state)
+
+        val released = f.machine.reduce(queued.state, ScanInput.FieldSettled)
+        assertEquals(state, released.state, "the sheet comes back, then the waiting scan re-enters")
+        assertEquals(
+            second.value,
+            released.effects
+                .filterIsInstance<ScanEffect.BeginRow>()
+                .single()
+                .tag.value,
+        )
+
+        // Every `Resolved.*` sheet, not only `Unknown`: over a dirty `Item` editor a `Here` sheet is the surface
+        // the scan interrupted just as much, and the editor's draft is what the wait protects.
+        val hereSheet = f.here(f.s.itemA)
+        val overItem = dirty.copy(host = ScanHost.Item, itemOnTop = f.s.itemA.id)
+        val behindHere =
+            f.machine.reduce(
+                hereSheet,
+                ScanInput.Scanned(seq = 8, tag = second, context = overItem, row = null, guess = null),
+            )
+        assertEquals(ScanState.Queued(second, hereSheet), behindHere.state)
+        assertEquals(hereSheet, f.machine.reduce(behindHere.state, ScanInput.FieldSettled).state)
+    }
+
+    @Test
+    fun createWhileAScanIsQueuedWritesAndReleasesItInOneTransition() {
+        val f = fx()
+        val state = f.unknown("e2e-new-06")
+        val waiting = f.tag("e2e-new-06b")
+        val queued = ScanState.Queued(waiting, state)
+
+        val t = f.machine.reduce(queued, ScanInput.Create("  Drill  "))
+        assertEquals(state, t.state, "the sheet the scan interrupted is back, and the create is on its way")
+        assertEquals(
+            JobRef.Create("Drill", null),
+            t.effects
+                .filterIsInstance<ScanEffect.Perform>()
+                .single()
+                .ref,
+        )
+        assertEquals(
+            waiting.value,
+            t.effects
+                .filterIsInstance<ScanEffect.BeginRow>()
+                .single()
+                .tag.value,
+        )
+
+        val blank = f.machine.reduce(queued, ScanInput.Create("   "))
+        assertEquals(queued, blank.state, "a blank name sends nothing and the scan keeps waiting")
+        assertTrue(blank.effects.isEmpty())
+
+        // The `FieldSettled` the same tap sends arrives afterwards, against a state that is no longer `Queued`:
+        // it must not send the scan a second time (5.6, one row per scan).
+        val late = f.machine.reduce(t.state, ScanInput.FieldSettled)
+        assertEquals(t.state, late.state)
+        assertTrue(late.effects.isEmpty())
+    }
+
+    @Test
+    fun aRefusedPerformKeepsTheSheetAndRestartsTheTimer() {
+        val f = fx()
+        val state = f.here(f.s.itemD)
+        val outcome =
+            RowOutcome(RowStatus.Refused(RefusalReason.AlreadyThere), emptyList(), f.s.itemD.name, f.s.itemD.id, null)
+        val t = f.machine.reduce(state, ScanInput.Performed(RowId(3), outcome))
+        assertEquals(state, t.state)
+        assertEquals(listOf(ScanEffect.StartAutoDismiss), t.effects)
     }
 }

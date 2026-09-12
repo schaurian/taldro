@@ -82,6 +82,47 @@ object Tags {
     /** Qualified by the server id, never by a position or a name (Global Constraints). */
     fun inventoriesRow(inventoryId: String) = "inventories.row.$inventoryId"
 
+    // --- ResolveSheet (task 8; spec 4.4) ---
+
+    const val RESOLVE_SHEET = "resolve.sheet"
+
+    /** The scrim behind the sheet: a tap on it dismisses (4.4), so it is an interactive node and carries a tag. */
+    const val RESOLVE_SCRIM = "resolve.scrim"
+
+    /** The drag handle: a vertical drag expands the sheet to full height (3.3), so it too is interactive. */
+    const val RESOLVE_HANDLE = "resolve.handle"
+
+    /** Renders the `Resolution` class name verbatim (spec 3.2); `Provisional` renders `Here`. */
+    const val RESOLVE_VARIANT = "resolve.variant"
+    const val RESOLVE_NAME = "resolve.name"
+    const val RESOLVE_PATH = "resolve.path"
+    const val RESOLVE_THUMB = "resolve.thumb"
+    const val RESOLVE_QTY_MINUS = "resolve.qtyMinus"
+    const val RESOLVE_QTY_PLUS = "resolve.qtyPlus"
+    const val RESOLVE_QTY_VALUE = "resolve.qtyValue"
+
+    /** The slot that holds the variant's primary action; the button inside it carries its own tag. */
+    const val RESOLVE_PRIMARY = "resolve.primary"
+    const val RESOLVE_OPEN = "resolve.open"
+    const val RESOLVE_CHECK_OUT = "resolve.checkOut"
+    const val RESOLVE_PUT_IN_BOX = "resolve.putInBox"
+    const val RESOLVE_STOW_INTO = "resolve.stowInto"
+    const val RESOLVE_RESTORE = "resolve.restore"
+    const val RESOLVE_SWITCH = "resolve.switch"
+    const val RESOLVE_ELSEWHERE_CHIP = "resolve.elsewhereChip"
+    const val RESOLVE_CREATE_NAME = "resolve.createName"
+    const val RESOLVE_CREATE = "resolve.create"
+    const val RESOLVE_ATTACH = "resolve.attach"
+    const val RESOLVE_RETRY = "resolve.retry"
+    const val RESOLVE_DISMISS = "resolve.dismiss"
+    const val RESOLVE_VIEWER_NOTE = "resolve.viewerNote"
+    const val RESOLVE_PROGRESS = "resolve.progress"
+    const val RESOLVE_ERROR = "resolve.error"
+    const val RESOLVE_ERROR_CODE = "resolve.errorCode"
+
+    /** One row per `Resolution.Several` match, zero-based in the order the lookup returned them. */
+    fun resolveMatch(n: Int) = "resolve.match.$n"
+
     /** Every constant above, for `TagsTest`. Builders for qualified tags are not listed. */
     val all: List<String> =
         listOf(
@@ -129,5 +170,32 @@ object Tags {
             INVENTORIES_REASON_DISMISS,
             INVENTORIES_ERROR,
             INVENTORIES_ERROR_CODE,
+            RESOLVE_SHEET,
+            RESOLVE_SCRIM,
+            RESOLVE_HANDLE,
+            RESOLVE_VARIANT,
+            RESOLVE_NAME,
+            RESOLVE_PATH,
+            RESOLVE_THUMB,
+            RESOLVE_QTY_MINUS,
+            RESOLVE_QTY_PLUS,
+            RESOLVE_QTY_VALUE,
+            RESOLVE_PRIMARY,
+            RESOLVE_OPEN,
+            RESOLVE_CHECK_OUT,
+            RESOLVE_PUT_IN_BOX,
+            RESOLVE_STOW_INTO,
+            RESOLVE_RESTORE,
+            RESOLVE_SWITCH,
+            RESOLVE_ELSEWHERE_CHIP,
+            RESOLVE_CREATE_NAME,
+            RESOLVE_CREATE,
+            RESOLVE_ATTACH,
+            RESOLVE_RETRY,
+            RESOLVE_DISMISS,
+            RESOLVE_VIEWER_NOTE,
+            RESOLVE_PROGRESS,
+            RESOLVE_ERROR,
+            RESOLVE_ERROR_CODE,
         )
 }

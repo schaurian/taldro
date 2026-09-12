@@ -24,4 +24,25 @@ class TagsTest {
         assertEquals("scan.state", Tags.SCAN_STATE)
         assertTrue(Tags.all.containsAll(listOf(Tags.SCAN_ROOT, Tags.SCAN_STATE)))
     }
+
+    @Test
+    fun taskEightComposesTheResolveSheet() {
+        assertEquals("resolve.sheet", Tags.RESOLVE_SHEET)
+        assertEquals("resolve.scrim", Tags.RESOLVE_SCRIM)
+        assertEquals("resolve.handle", Tags.RESOLVE_HANDLE)
+        assertEquals("resolve.createName", Tags.RESOLVE_CREATE_NAME)
+        assertEquals("resolve.match.2", Tags.resolveMatch(2))
+        assertTrue(
+            Tags.all.containsAll(
+                listOf(
+                    Tags.RESOLVE_SHEET,
+                    Tags.RESOLVE_SCRIM,
+                    Tags.RESOLVE_HANDLE,
+                    Tags.RESOLVE_VARIANT,
+                    Tags.RESOLVE_PRIMARY,
+                    Tags.RESOLVE_ERROR_CODE,
+                ),
+            ),
+        )
+    }
 }

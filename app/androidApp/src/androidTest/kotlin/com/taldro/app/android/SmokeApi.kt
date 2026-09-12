@@ -3,8 +3,10 @@ package com.taldro.app.android
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.ContentType
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
 
 /**
  * The smallest API the smoke test needs: sign in, one inventory, an empty index, and a global lookup that
@@ -15,6 +17,13 @@ object SmokeApi {
     const val USER_ID = "22222222-2222-7222-8222-222222222222"
 
     private val json = headersOf("Content-Type", ContentType.Application.Json.toString())
+
+    /**
+     * Holds the create POST open until the test completes it, so a case can look at the sheet while its own
+     * write is still running. Null — the default — answers at once. Cleared in `@After`.
+     */
+    @Volatile
+    var createGate: CompletableDeferred<Unit>? = null
 
     private val user =
         """{"id":"$USER_ID","email":"smoke@taldro.test","display_name":"Smoke",
@@ -35,6 +44,12 @@ object SmokeApi {
                     respond("""{"token":"tal_smoke","user":$user}""", HttpStatusCode.OK, json)
                 path == "/me" -> respond(user, HttpStatusCode.OK, json)
                 path == "/inventories" -> respond("[$inventory]", HttpStatusCode.OK, json)
+                path.endsWith("/items") && request.method == HttpMethod.Post -> {
+                    // This API creates nothing; the 500 is enough to finish the row, and the gate is what lets
+                    // a test see the sheet mid-write.
+                    createGate?.await()
+                    respond("{}", HttpStatusCode.InternalServerError, json)
+                }
                 path.endsWith("/items") ->
                     respond("""{"items":[],"next_cursor":null}""", HttpStatusCode.OK, json)
                 path.startsWith("/lookup/") -> respond("""{"matches":[]}""", HttpStatusCode.OK, json)

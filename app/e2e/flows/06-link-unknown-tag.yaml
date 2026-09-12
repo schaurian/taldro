@@ -1,0 +1,139 @@
+appId: com.taldro.app.debug
+env:
+  FORCE_NO_INDEX: "false"
+---
+- runFlow: subflows/sign-in.yaml
+- evalScript: ${output.tag = 'e2e-06-' + Date.now()}
+- evalScript: ${output.tagQueued = 'e2e-06q-' + Date.now()}
+- evalScript: ${output.tagWaiting = 'e2e-06w-' + Date.now()}
+- evalScript: ${output.tagDrag = 'e2e-06d-' + Date.now()}
+
+# An unknown tag opens the sheet on the Unknown variant, with the name field already focused — which is why
+# every block below types straight into it. Tapping it first costs a whole Maestro command, and the sheet
+# auto-dismisses 8 s after it opens (4.4) unless something is typed: the keystroke is what pauses that timer,
+# so it has to be the first thing that happens, and everything after it is safe.
+- openLink: "taldro-debug://scan?tag=${output.tag}"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "Unknown"
+    timeout: 10000
+
+# Create the item from the sheet; the create response turns the same sheet into the Here variant.
+- inputText: "e2e link ${output.tag}"
+- assertVisible:
+    id: "resolve.sheet"
+- assertVisible:
+    id: "resolve.createName"
+    text: "e2e link ${output.tag}"
+- tapOn:
+    id: "resolve.create"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "Here"
+    timeout: 15000
+- assertVisible:
+    id: "resolve.name"
+- assertVisible:
+    id: "resolve.open"
+
+# Dismiss, then scan the same tag again: it now resolves as a live item in this inventory.
+- tapOn:
+    id: "resolve.dismiss"
+# `extendedWaitUntil`, not `assertNotVisible`: the sheet leaves on the next frame and Maestro asserts on the
+# hierarchy it has, so the bare assertion loses to the dismiss animation about one run in three.
+- extendedWaitUntil:
+    notVisible:
+      id: "resolve.sheet"
+    timeout: 10000
+- assertVisible:
+    id: "scan.root"
+- openLink: "taldro-debug://scan?tag=${output.tag}&delay_ms=2000"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "Here"
+    timeout: 15000
+- assertVisible:
+    id: "resolve.name"
+- tapOn:
+    id: "resolve.dismiss"
+
+# A scan arriving while the name field holds text waits behind the sheet: the chip shows, the sheet stays,
+# and the typed name survives (5.9).
+- openLink: "taldro-debug://scan?tag=${output.tagQueued}"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "Unknown"
+    timeout: 10000
+- inputText: "e2e queued ${output.tagQueued}"
+- openLink: "taldro-debug://scan?tag=${output.tagWaiting}"
+- extendedWaitUntil:
+    visible:
+      id: "scan.queuedChip"
+    timeout: 10000
+- assertVisible:
+    id: "resolve.sheet"
+- assertVisible:
+    id: "resolve.createName"
+    text: "e2e queued ${output.tagQueued}"
+
+# Create writes and releases the waiting scan in the same transition (5.9): the chip goes and that scan
+# resolves as an Unknown of its own, while the create lands on the Tape.
+- tapOn:
+    id: "resolve.create"
+- extendedWaitUntil:
+    notVisible:
+      id: "scan.queuedChip"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "Unknown"
+    timeout: 15000
+- tapOn:
+    id: "resolve.dismiss"
+
+# The item created while that scan waited is live: its tag now resolves Here.
+- openLink: "taldro-debug://scan?tag=${output.tagQueued}&delay_ms=2000"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "Here"
+    timeout: 15000
+
+# 3.3: a drag on the handle expands the sheet; it stays up and keeps its actions. 4.3: Back dismisses it and
+# the state returns to Idle. Both are asserted on a fresh Unknown sheet with a name typed into it — the one
+# sheet whose 8 s auto-dismiss is paused (4.4). On any other variant the swipe and the assert lose that race on
+# a software-rendered emulator, which is what a first green run of this flow then failed on. `SmokeTest` makes
+# the stronger assertion the flow cannot: that the drag flips the handle's `expand` action to `collapse`.
+- openLink: "taldro-debug://scan?tag=${output.tagDrag}"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "Unknown"
+    timeout: 10000
+- inputText: "e2e drag ${output.tagDrag}"
+# The keyboard goes first, for two reasons: the sheet is at full height while it is up, so a drag would have
+# nowhere to go, and Android gives the first Back to the IME, not to the sheet. The typed name stays, so the
+# 8 s timer stays paused throughout.
+- hideKeyboard
+- assertVisible:
+    id: "resolve.handle"
+- swipe:
+    from:
+      id: "resolve.handle"
+    direction: UP
+- assertVisible:
+    id: "resolve.create"
+- back
+# `extendedWaitUntil`, not `assertNotVisible`: the sheet leaves on the next frame and Maestro asserts on the
+# hierarchy it has, so the bare assertion loses to the dismiss animation about one run in three.
+- extendedWaitUntil:
+    notVisible:
+      id: "resolve.sheet"
+    timeout: 10000
+- assertVisible:
+    id: "scan.root"

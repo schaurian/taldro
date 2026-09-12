@@ -40,6 +40,8 @@ data class SheetModel(
     val writesEnabled: Boolean,
     val viewer: Boolean,
     val error: TaldroError?,
+    /** A scan is waiting behind this sheet (5.9); the body shows the queued chip and disables what it must. */
+    val queued: Boolean = false,
 )
 
 /**
@@ -127,6 +129,10 @@ class ScanViewModel(
             // `path` is null until `FetchPath` has answered; the sheet renders it once the reducer holds it.
             is ScanState.Resolved -> SheetModel(state, state.path, !viewer, viewer, error)
             is ScanState.Failed -> SheetModel(state, null, writesEnabled = false, viewer, state.error)
+            // A queued scan keeps the sheet it interrupted, whichever variant that is (5.9, N7).
+            is ScanState.Queued ->
+                (state.resume as? ScanState.Resolved)
+                    ?.let { model(it, inventory, error)?.copy(queued = true) }
             else -> null
         }
     }

@@ -108,6 +108,26 @@ class ScanPipeline(
     private var dismissJob: Job? = null
     private var quantityJob: Job? = null
 
+    /**
+     * Rows the pipeline still owes a `Performed`. While one is outstanding the 8 s auto-dismiss stays down
+     * (4.4) and the row's own `Performed` arms it again on the way out.
+     *
+     * A sheet write counts from the instant its `Perform` effect is **reduced**, not from when the drain
+     * reaches [runRow]: the `ContextChanged(dirty = false)` the same tap produces is one `StateFlow` hop
+     * behind it and 9d answers that with `StartAutoDismiss`, while the effect's own launch is several
+     * dispatches away (`controllers.from`, a suspending `tape.begin`, `events.send`, the drain's turn). The
+     * guard therefore has to be closed before that launch is dispatched (plan defect 13). Counted in at each of
+     * the **four** places a row is dispatched — the `Perform` effect arm for a sheet write, [perform] for a
+     * sheet button that brings its own controller, and the `Retry` and row-carrying `Scanned` arms for the
+     * other two paths — and out in the one place it is counted out, [runRow]'s `finally`. Touched on
+     * `dispatcher` only.
+     *
+     * Every new producer of `ScanEvent.Perform` has to count in here too: a row counted out but never in
+     * drives the field negative, and a negative field reads as "nothing in flight" for every later write, so
+     * the 8 s timer arms under an open request for the life of the process.
+     */
+    private var rowsInFlight = 0
+
     init {
         startDrain()
     }
@@ -198,13 +218,28 @@ class ScanPipeline(
         }
     }
 
+    /**
+     * A sheet button that brings the controller it built itself (tasks 9 and 11) — the fourth producer of
+     * `ScanEvent.Perform`, and so the fourth place a row is counted into [rowsInFlight].
+     */
     fun perform(
         controller: JobController,
         r: Resolution,
     ) {
         scope.launch(dispatcher + work) {
-            val row = tape.begin(r.tag, controller.ref, labelOf(r), thumbOf(r))
-            events.send(ScanEvent.Perform(controller, r, row))
+            // The body starts on `dispatcher`, so this is both the earliest the field may be touched at all
+            // and still ahead of `tape.begin`'s suspension, where a `ContextChanged` would otherwise arm the
+            // timer under the write this call is about to make.
+            rowsInFlight++
+            var handed = false
+            try {
+                val row = tape.begin(r.tag, controller.ref, labelOf(r), thumbOf(r))
+                events.send(ScanEvent.Perform(controller, r, row))
+                handed = true
+            } finally {
+                // Cancelled by a `reset` before the drain owned it, so `runRow` never counts it out.
+                if (!handed) rowsInFlight--
+            }
         }
     }
 
@@ -239,6 +274,8 @@ class ScanPipeline(
         while (drained.isSuccess) drained = events.tryReceive()
         withContext(dispatcher) {
             lastAccepted = null
+            // Every counted row died with `work` above; the restarted drain starts owing nothing.
+            rowsInFlight = 0
             _state.value = ScanState.Idle
             _status.value = null
         }
@@ -258,11 +295,14 @@ class ScanPipeline(
     private suspend fun execute(event: ScanEvent) {
         when (event) {
             is ScanEvent.Scanned -> scanned(event)
+            // Counted into `rowsInFlight` already, by whichever of the four producers queued this event.
             is ScanEvent.Perform -> runRow(event.row, event.resolution.tag, event.controller, event.resolution)
             is ScanEvent.Retry -> {
                 val row = tape.rows.value.firstOrNull { it.id == event.rowId } ?: return
                 // Retry re-resolves the row's tag and hands the fresh resolution to a rebuilt controller (5.6).
-                runRow(row.id, row.tag, controllers.from(row.job))
+                val controller = controllers.from(row.job)
+                rowsInFlight++
+                runRow(row.id, row.tag, controller)
             }
             is ScanEvent.Undo -> {
                 val status = undo.undo(event.row)
@@ -287,7 +327,9 @@ class ScanPipeline(
             // A row-carrying event runs against its own JobRef whatever the state is, and opens no sheet (5.6).
             row != null -> {
                 val stored = tape.rows.value.firstOrNull { it.id == row } ?: return
-                runRow(row, event.tag.value, controllers.from(stored.job))
+                val controller = controllers.from(stored.job)
+                rowsInFlight++
+                runRow(row, event.tag.value, controller)
             }
             isPick(event.context) -> pick(event.tag, event.context)
             else ->
@@ -297,15 +339,25 @@ class ScanPipeline(
         }
     }
 
-    /** The one place a [JobController] is called; the drain holds the dispatcher only between suspensions. */
+    /**
+     * The one place a [JobController] is called; the drain holds the dispatcher only between suspensions.
+     *
+     * Its caller has already counted the row into [rowsInFlight]; this is the one place it is counted out, in a
+     * `finally` **before** the `Performed` that re-arms the timer, so a controller that throws cannot leave the
+     * sheet unable to dismiss itself.
+     */
     private suspend fun runRow(
         row: RowId,
         tag: String,
         controller: JobController,
         given: Resolution? = null,
     ) {
-        val resolution = given ?: resolveOnce(tag)
-        val outcome = controller.onResolution(resolution)
+        val outcome =
+            try {
+                controller.onResolution(given ?: resolveOnce(tag))
+            } finally {
+                rowsInFlight--
+            }
         tape.finish(row, outcome)
         haptics.play(feedbackFor(outcome.status), intensityFor(outcome.status))
         reduce(ScanInput.Performed(row, outcome))
@@ -371,7 +423,8 @@ class ScanPipeline(
             }
             ScanEffect.StartAutoDismiss -> {
                 dismissJob?.cancel()
-                dismissJob = timer(AUTO_DISMISS_MS) { ScanInput.AutoDismissElapsed }
+                dismissJob =
+                    if (rowsInFlight > 0) null else timer(AUTO_DISMISS_MS) { ScanInput.AutoDismissElapsed }
             }
             ScanEffect.CancelAutoDismiss -> {
                 dismissJob?.cancel()
@@ -391,18 +444,30 @@ class ScanPipeline(
                         reduce(ScanInput.ItemRefreshed(detail.toItem(), active.current.value, path))
                     }
                 }
-            is ScanEffect.Perform ->
+            is ScanEffect.Perform -> {
+                // The write is in flight from here — this instant is still the tap's own reduction, and the
+                // clean context it reports is already on its way (see [rowsInFlight]).
+                rowsInFlight++
                 scope.launch(dispatcher + work) {
-                    val controller = controllers.from(effect.ref)
-                    val row =
-                        effect.row ?: tape.begin(
-                            effect.resolution.tag,
-                            effect.ref,
-                            labelOf(effect.resolution),
-                            thumbOf(effect.resolution),
-                        )
-                    events.send(ScanEvent.Perform(controller, effect.resolution, row))
+                    var handed = false
+                    try {
+                        val controller = controllers.from(effect.ref)
+                        val row =
+                            effect.row ?: tape.begin(
+                                effect.resolution.tag,
+                                effect.ref,
+                                labelOf(effect.resolution),
+                                thumbOf(effect.resolution),
+                            )
+                        events.send(ScanEvent.Perform(controller, effect.resolution, row))
+                        handed = true
+                    } finally {
+                        // Never handed over — a `reset` cancelled this launch — so `runRow` will not count it
+                        // out and the sheet would be left unable to ever arm its timer again.
+                        if (!handed) rowsInFlight--
+                    }
                 }
+            }
             is ScanEffect.Retry -> retry(effect.row)
             is ScanEffect.Undo -> undo(effect.row)
             is ScanEffect.Rename ->

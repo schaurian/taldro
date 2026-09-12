@@ -174,14 +174,23 @@ class ScanMachine(
         val resolution = state.resolution
         val here = resolution as? Resolution.Here
         return when (input) {
-            is ScanInput.Scanned -> scan(input)
+            // 5.9: a scan arriving over a dirty context waits behind *this* sheet, whichever variant it shows,
+            // so the chip explains the wait and the unsaved input survives it (N7). Every state that is not a
+            // sheet keeps `scan()`'s own `Queued(tag, Idle)`.
+            is ScanInput.Scanned ->
+                if (input.context.dirty) {
+                    Transition(ScanState.Queued(input.tag, state))
+                } else {
+                    scan(input)
+                }
             is ScanInput.ItemRefreshed -> refreshed(state, input)
             is ScanInput.Performed -> performed(state, input)
+            // Open is a read: `Here` and `TrashedHere` both have an item to open (3.2).
             ScanInput.Open ->
-                here?.let {
+                openable(resolution)?.let { id ->
                     Transition(
                         ScanState.Idle,
-                        listOf(ScanEffect.CancelAutoDismiss, ScanEffect.OpenItem(it.item.id)),
+                        listOf(ScanEffect.CancelAutoDismiss, ScanEffect.OpenItem(id)),
                     )
                 } ?: Transition(state)
             ScanInput.CheckOut ->
@@ -207,9 +216,7 @@ class ScanMachine(
                     ?.matches
                     ?.getOrNull(input.n)
                     ?.let { switchTo(state, it.inventory.id) } ?: Transition(state)
-            is ScanInput.Create ->
-                (resolution as? Resolution.Unknown)
-                    ?.let { perform(state, JobRef.Create(input.name, null), resolution) } ?: Transition(state)
+            is ScanInput.Create -> create(state, resolution, input.name)
             ScanInput.Attach ->
                 (resolution as? Resolution.Unknown)?.let {
                     Transition(
@@ -218,6 +225,15 @@ class ScanMachine(
                     )
                 } ?: Transition(state)
             ScanInput.Dismiss, ScanInput.Back, ScanInput.AutoDismissElapsed -> closeSheet()
+            // 4.4: the Unknown sheet's name field holds the 8 s timer open while it has text.
+            is ScanInput.ContextChanged ->
+                if (resolution !is Resolution.Unknown) {
+                    Transition(state)
+                } else if (input.context.dirty) {
+                    Transition(state, listOf(ScanEffect.CancelAutoDismiss))
+                } else {
+                    Transition(state, listOf(ScanEffect.StartAutoDismiss))
+                }
             else -> Transition(state)
         }
     }
@@ -227,6 +243,25 @@ class ScanMachine(
         ref: JobRef,
         resolution: Resolution,
     ): Transition = Transition(state, listOf(ScanEffect.CancelAutoDismiss, ScanEffect.Perform(ref, resolution, null)))
+
+    private fun openable(resolution: Resolution): String? =
+        when (resolution) {
+            is Resolution.Here -> resolution.item.id
+            is Resolution.TrashedHere -> resolution.item.id
+            else -> null
+        }
+
+    /** API section 10 rejects a blank name; nothing is sent and no Tape row is begun (5.7). */
+    private fun create(
+        state: ScanState.Resolved,
+        resolution: Resolution,
+        typed: String,
+    ): Transition {
+        if (resolution !is Resolution.Unknown) return Transition(state)
+        val name = typed.trim()
+        if (name.isEmpty()) return Transition(state)
+        return perform(state, JobRef.Create(name, null), resolution)
+    }
 
     private fun stowInto(here: Resolution.Here): Transition {
         val stowing =
@@ -301,6 +336,8 @@ class ScanMachine(
                 else -> null
             }
         if (current != null && current != input.item.id) return Transition(state)
+        // `Unknown` has no item yet: only the item that now carries the scanned tag may flip it (5.9).
+        if (current == null && state.tag.value !in input.item.tags) return Transition(state)
         val inventory =
             when (val r = state.resolution) {
                 is Resolution.Here -> r.inventory
@@ -403,11 +440,10 @@ class ScanMachine(
         when (input) {
             is ScanInput.Scanned ->
                 Transition(state.copy(tag = input.tag), listOf(ScanEffect.Haptic(Feedback.NEUTRAL)))
-            ScanInput.FieldSettled ->
-                Transition(
-                    state.resume,
-                    listOf(ScanEffect.BeginRow(state.tag.copy(at = clock.now()), null)),
-                )
+            ScanInput.FieldSettled -> release(state)
+            // 5.9: the sheet's Create while a scan waits performs the write and releases the scan together,
+            // so the release never depends on which side of the tap `FieldSettled` lands (N7, N12).
+            is ScanInput.Create -> queuedCreate(state, input.name)
             // The user leaving Stow with a scan still waiting (4.3). The Tape row's **Open** settles the field
             // and then sends `Done`; `FieldSettled` travels the event channel while `Done` is reduced straight
             // away, so `Done` normally reaches this state first and has to answer it. It releases the scan and
@@ -436,6 +472,25 @@ class ScanMachine(
             ScanInput.Dismiss, ScanInput.Back -> Transition(ScanState.Idle)
             else -> Transition(state)
         }
+
+    private fun queuedCreate(
+        state: ScanState.Queued,
+        typed: String,
+    ): Transition {
+        val resume = state.resume
+        if (resume !is ScanState.Resolved) return Transition(state)
+        val created = create(resume, resume.resolution, typed)
+        // A blank name sends nothing (9b), and then the scan just keeps waiting.
+        if (created.effects.isEmpty()) return Transition(state)
+        return Transition(created.state, created.effects + release(state).effects)
+    }
+
+    /** The waiting scan re-enters past hygiene and dedupe, and the surface it interrupted comes back (5.6). */
+    private fun release(state: ScanState.Queued): Transition =
+        Transition(
+            state.resume,
+            listOf(ScanEffect.BeginRow(state.tag.copy(at = clock.now()), null)),
+        )
 
     private fun endsResume(
         resume: ScanState,

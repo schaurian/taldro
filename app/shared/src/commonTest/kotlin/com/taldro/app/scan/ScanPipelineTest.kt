@@ -30,7 +30,9 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -705,5 +707,285 @@ class ScanPipelineTest {
                 rig.g.tape.rows.value
                     .isEmpty(),
             )
+        }
+}
+
+/**
+ * Spec 5.9 through the real pipeline: the sheet's two writing paths, and the scan that waits behind its name
+ * field. `Switch` must reach `Session` only through the command channel — the pipeline never holds it — and a
+ * `Create` must leave exactly one POST behind.
+ *
+ * Every step is pumped with `runCurrent()`, not `advanceUntilIdle()`. The fake answers inline, so each request the
+ * pipeline makes is answered within the current virtual instant; `advanceUntilIdle()` would go on to run the 8 s
+ * auto-dismiss that a resolved sheet arms (`StartAutoDismiss`), and the state would be `Idle` by the assertion.
+ */
+class ScanPipelineSheetTest {
+    private fun scanOnScan() =
+        ScanContext(ScanHost.Scan, itemOnTop = null, dirty = false, pickMoveOf = null, pickAttachTag = null)
+
+    @Test
+    fun switchFromTheSheetSwitchesTheInventoryAndResubmitsTheTag() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@example.com")
+            val home = g.server.seedInventory(owner)
+            val other = g.server.addInventory("e2e-other", owner)
+            val foreign = g.server.addItem(other.id, "e2e other", tags = listOf("e2e-item-other"))
+            g.signedIn(owner, home.inventory.id)
+            g.scanContext(scanOnScan())
+            g.server.clearRequests()
+
+            g.pipeline.submit(ScannedTag("e2e-item-other", ScanSource.NFC, g.clock.now()))
+            runCurrent()
+            assertEquals("Elsewhere", (g.pipeline.state.value as ScanState.Resolved).resolution.variantName)
+
+            g.pipeline.input(ScanInput.Switch)
+            runCurrent()
+            assertEquals(
+                other.id,
+                g.active.current.value!!
+                    .id,
+                "Session ran the command off the channel",
+            )
+            val resolved = assertIs<ScanState.Resolved>(g.pipeline.state.value)
+            assertEquals("Here", resolved.resolution.variantName, "the tag was resubmitted on the new inventory")
+            assertEquals(foreign.id, (resolved.resolution as Resolution.Here).item.id)
+            assertTrue(
+                g.tape.rows.value
+                    .isEmpty(),
+                "switching clears the Tape (6.2)",
+            )
+        }
+
+    @Test
+    fun createFromTheSheetWritesOneItemAndLeavesTheSheetOnHere() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@example.com")
+            val home = g.server.seedInventory(owner)
+            g.signedIn(owner, home.inventory.id)
+            g.scanContext(scanOnScan())
+            g.server.clearRequests()
+
+            g.pipeline.submit(ScannedTag("e2e-new-06", ScanSource.NFC, g.clock.now()))
+            runCurrent()
+            assertEquals("Unknown", (g.pipeline.state.value as ScanState.Resolved).resolution.variantName)
+
+            g.pipeline.input(ScanInput.Create("Drill"))
+            runCurrent()
+            assertEquals(1, g.server.requests.count { it.method == "POST" }, "exactly one write")
+            val row =
+                g.tape.rows.value
+                    .single()
+            assertEquals(RowStatus.Done, row.status)
+            assertIs<RowEffect.Created>(row.effects.single())
+            val resolved = assertIs<ScanState.Resolved>(g.pipeline.state.value)
+            assertEquals("Here", resolved.resolution.variantName)
+            assertEquals("Drill", (resolved.resolution as Resolution.Here).item.name)
+            assertTrue(Feedback.ADDED in g.haptics.playedFeedback())
+        }
+
+    @Test
+    fun aScanArrivingWhileTheNameFieldHasTextWaitsAndTheSheetStaysUp() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@example.com")
+            val home = g.server.seedInventory(owner)
+            g.signedIn(owner, home.inventory.id)
+            g.scanContext(scanOnScan())
+            g.server.clearRequests()
+
+            g.pipeline.submit(ScannedTag("e2e-new-06", ScanSource.NFC, g.clock.now()))
+            runCurrent()
+            assertEquals("Unknown", (g.pipeline.state.value as ScanState.Resolved).resolution.variantName)
+
+            // What step 14's `reportDirty` does when the name field takes its first character.
+            g.scanContext(scanOnScan().copy(dirty = true))
+            g.pipeline.submit(ScannedTag("e2e-new-06b", ScanSource.NFC, g.clock.now()))
+            runCurrent()
+            val queued = assertIs<ScanState.Queued>(g.pipeline.state.value)
+            val resumed = assertIs<ScanState.Resolved>(queued.resume)
+            assertIs<Resolution.Unknown>(resumed.resolution)
+            val model = assertNotNull(g.graph.scanViewModel.sheet.value, "the sheet stays up while the scan waits")
+            assertEquals(resumed, model.state, "and it renders the resolution the scan interrupted")
+            assertTrue(model.queued, "the sheet shows the queued chip and disables what the reducer drops (9g)")
+
+            // Clearing the field settles it, which releases the waiting scan (5.9).
+            g.scanContext(scanOnScan())
+            g.pipeline.input(ScanInput.FieldSettled)
+            runCurrent()
+            val released = assertIs<ScanState.Resolved>(g.pipeline.state.value)
+            assertEquals("e2e-new-06b", released.tag.value)
+            assertEquals("Unknown", released.resolution.variantName)
+            val free = assertNotNull(g.graph.scanViewModel.sheet.value, "and the released scan has its own sheet")
+            assertFalse(free.queued, "which carries no chip and re-enables every control")
+        }
+
+    @Test
+    fun theSheetCannotDismissItselfWhileItsCreateIsInFlight() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@example.com")
+            val home = g.server.seedInventory(owner)
+            g.signedIn(owner, home.inventory.id)
+            g.scanContext(scanOnScan())
+            g.server.clearRequests()
+
+            g.pipeline.submit(ScannedTag("e2e-new-06c", ScanSource.NFC, g.clock.now()))
+            runCurrent()
+            assertEquals("Unknown", (g.pipeline.state.value as ScanState.Resolved).resolution.variantName)
+
+            // The tap, as step 14's host makes it: the field is reported clean *before* the input goes out, so
+            // the `ContextChanged(dirty = false)` it produces is reduced behind `Create`'s own
+            // `CancelAutoDismiss` — and 9d answers that with `StartAutoDismiss`, while the POST is still open.
+            // Only the pipeline knows both facts, which is the whole of step 10 (plan defect 13).
+            val gate = g.server.gate("POST", "/inventories/${home.inventory.id}/items")
+            g.scanContext(scanOnScan().copy(dirty = true))
+            runCurrent()
+            g.pipeline.input(ScanInput.Create("Drill"))
+            g.scanContext(scanOnScan())
+            runCurrent()
+            gate.arrived.await()
+
+            // Unlike the cases above this one *wants* the 8 s timer to run: the sheet must still be up after it.
+            advanceTimeBy(AUTO_DISMISS_MS + 1)
+            runCurrent()
+            assertIs<ScanState.Resolved>(g.pipeline.state.value, "the sheet cannot dismiss itself mid-write (4.4)")
+            assertNotNull(g.graph.scanViewModel.sheet.value, "so the typed name is not dropped under the POST")
+
+            // …and the guard is not a one-way door: the row's own `Performed` arms the timer on the way out.
+            gate.release.complete(Unit)
+            runCurrent()
+            val landed = assertIs<ScanState.Resolved>(g.pipeline.state.value)
+            assertEquals("Here", landed.resolution.variantName, "the create response flipped the sheet")
+            assertEquals(1, g.server.requests.count { it.method == "POST" }, "exactly one write")
+            advanceTimeBy(AUTO_DISMISS_MS + 1)
+            runCurrent()
+            assertEquals(ScanState.Idle, g.pipeline.state.value, "and the sheet dismisses itself once it lands")
+        }
+
+    @Test
+    fun stowIntoLandsAFailedRowAndLeavesTheDrainRunning() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@example.com")
+            val home = g.server.seedInventory(owner)
+            g.signedIn(owner, home.inventory.id)
+            g.scanContext(scanOnScan())
+            g.server.clearRequests()
+
+            // `resolve.stowInto` ships with this task, so `Stowing` is reachable before task 9 builds
+            // `StowController`. The scan below is what reaches `ControllerFactory` for a `JobRef.Stow` —
+            // from inside the drain, which has no catch above it and no handler above that.
+            g.pipeline.submit(ScannedTag("e2e-box-a", ScanSource.NFC, g.clock.now()))
+            runCurrent()
+            assertEquals("Here", (g.pipeline.state.value as ScanState.Resolved).resolution.variantName)
+            g.pipeline.input(ScanInput.StowInto)
+            advanceUntilIdle()
+            assertIs<ScanState.Stowing>(g.pipeline.state.value)
+
+            g.clock.advance((DEDUPE_MS + 1).milliseconds)
+            g.pipeline.submit(ScannedTag("e2e-item-a", ScanSource.NFC, g.clock.now()))
+            advanceUntilIdle()
+            val row =
+                g.tape.rows.value
+                    .single()
+            val failed = assertIs<RowStatus.Failed>(row.status, "the row finishes rather than hanging")
+            assertFalse(failed.retryable, "there is nothing to retry until task 9 builds the controller")
+            assertTrue(g.server.requests.none { it.method != "GET" }, "and nothing was written")
+
+            // The point of the case: the next scan still resolves, which it cannot if the drain has died.
+            g.pipeline.input(ScanInput.Done)
+            runCurrent()
+            g.clock.advance((DEDUPE_MS + 1).milliseconds)
+            g.pipeline.submit(ScannedTag("e2e-item-d", ScanSource.NFC, g.clock.now()))
+            runCurrent()
+            val after = assertIs<ScanState.Resolved>(g.pipeline.state.value)
+            assertEquals("Here", after.resolution.variantName, "the drain outlived the unbuilt job")
+        }
+
+    @Test
+    fun aPerformHoldsTheAutoDismissWhileItsOwnWriteIsInFlight() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@example.com")
+            val home = g.server.seedInventory(owner)
+            g.signedIn(owner, home.inventory.id)
+            g.scanContext(scanOnScan())
+            g.server.clearRequests()
+
+            g.pipeline.submit(ScannedTag("e2e-new-08a", ScanSource.NFC, g.clock.now()))
+            runCurrent()
+            val resolved = assertIs<ScanState.Resolved>(g.pipeline.state.value)
+            assertEquals("Unknown", resolved.resolution.variantName)
+
+            // `perform` is the pipeline's fourth producer of `ScanEvent.Perform`: the entry point a sheet
+            // button uses when it brings a controller it built itself (tasks 9 and 11). It has to count its
+            // row in like the other three, or the sheet auto-dismisses out from under an open write (4.4).
+            val gate = g.server.gate("PATCH", "/inventories/${home.inventory.id}/items")
+            g.scanContext(scanOnScan().copy(dirty = true))
+            runCurrent()
+            g.pipeline.perform(g.controllers.from(JobRef.Link(home.itemD.id)), resolved.resolution)
+            g.scanContext(scanOnScan())
+            runCurrent()
+            gate.arrived.await()
+
+            advanceTimeBy(AUTO_DISMISS_MS + 1)
+            runCurrent()
+            assertIs<ScanState.Resolved>(g.pipeline.state.value, "the sheet cannot dismiss itself mid-write")
+
+            gate.release.complete(Unit)
+            runCurrent()
+            assertEquals(
+                RowStatus.Done,
+                g.tape.rows.value
+                    .single()
+                    .status,
+            )
+        }
+
+    @Test
+    fun aFinishedPerformLeavesTheAutoDismissGuardBalanced() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@example.com")
+            val home = g.server.seedInventory(owner)
+            g.signedIn(owner, home.inventory.id)
+            g.scanContext(scanOnScan())
+            g.server.clearRequests()
+
+            // One `perform` run to completion. Counted in and out it leaves the guard at zero; counted only
+            // out — `runRow`'s `finally` — it leaves it at -1, where every later write reads as "nothing in
+            // flight" and the 8 s timer arms under an open POST for the life of the process.
+            g.pipeline.perform(g.controllers.from(JobRef.Link(home.itemD.id)), Resolution.Unknown("e2e-new-08b"))
+            advanceUntilIdle()
+            assertEquals(
+                RowStatus.Done,
+                g.tape.rows.value
+                    .single()
+                    .status,
+            )
+
+            g.pipeline.submit(ScannedTag("e2e-new-08c", ScanSource.NFC, g.clock.now()))
+            runCurrent()
+            assertEquals("Unknown", (g.pipeline.state.value as ScanState.Resolved).resolution.variantName)
+            val gate = g.server.gate("POST", "/inventories/${home.inventory.id}/items")
+            g.scanContext(scanOnScan().copy(dirty = true))
+            runCurrent()
+            g.pipeline.input(ScanInput.Create("Drill"))
+            g.scanContext(scanOnScan())
+            runCurrent()
+            gate.arrived.await()
+
+            advanceTimeBy(AUTO_DISMISS_MS + 1)
+            runCurrent()
+            assertIs<ScanState.Resolved>(g.pipeline.state.value, "the earlier perform did not disarm the guard")
+
+            // …and the guard still opens: the create's own `Performed` arms the timer on the way out.
+            gate.release.complete(Unit)
+            runCurrent()
+            advanceTimeBy(AUTO_DISMISS_MS + 1)
+            runCurrent()
+            assertEquals(ScanState.Idle, g.pipeline.state.value, "and the sheet dismisses itself once it lands")
         }
 }
