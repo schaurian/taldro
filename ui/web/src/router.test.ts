@@ -7,7 +7,7 @@ import { qk } from '@/api/queryKeys'
 import { envelope, user } from '../test/fixtures'
 import { base } from '../test/handlers'
 import { server } from '../test/server'
-import { requireSignedIn, validateInvite, validateNext } from './router'
+import { requireSignedIn, validateGone, validateInvite, validateNext } from './router'
 
 /**
  * `?next=` is attacker-controlled: anyone can mail a link to /signin?next=…, and whatever
@@ -122,6 +122,25 @@ describe('validateInvite', () => {
     'drops %o',
     (search) => {
       expect(validateInvite(search)).toEqual({})
+    },
+  )
+})
+
+/**
+ * `?gone=` is written by the inventory route's own redirect, but anyone can type it. It only
+ * says why the list is being shown, so the worst a forged value can do is print a sentence --
+ * which is still a sentence the reader did not earn, so nothing but `true` produces one.
+ */
+describe('validateGone', () => {
+  it('keeps the flag the redirect writes', () => {
+    expect(validateGone({ gone: true })).toEqual({ gone: true })
+    expect(validateGone({ gone: '1' })).toEqual({ gone: true })
+  })
+
+  it.each([{ gone: 'bogus' }, { gone: 0 }, { gone: false }, { gone: null }, {}])(
+    'drops %o',
+    (search) => {
+      expect(validateGone(search)).toEqual({})
     },
   )
 })

@@ -1,0 +1,48 @@
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { HttpResponse, http } from 'msw'
+import { describe, expect, it } from 'vitest'
+
+import { IndexPage } from '@/routes/inventories/IndexPage'
+import { inventory } from '../../../test/fixtures'
+import { base } from '../../../test/handlers'
+import { renderWithRouter } from '../../../test/renderWithRouter'
+import { server } from '../../../test/server'
+
+describe('IndexPage', () => {
+  it('lists every inventory with its role and item count', async () => {
+    await renderWithRouter(<IndexPage />)
+    expect(await screen.findByText('Kitchen')).toBeInTheDocument()
+    expect(screen.getByText(/owner/)).toBeInTheDocument()
+    expect(screen.getByText(/3 items/)).toBeInTheDocument()
+  })
+
+  it('creates one and shows it without a manual reload', async () => {
+    const made: unknown[] = []
+    server.use(
+      http.post(`${base}/inventories`, async ({ request }) => {
+        made.push(await request.json())
+        return HttpResponse.json({ ...inventory, id: 'new-id', name: 'Shed' }, { status: 201 })
+      }),
+      http.get(`${base}/inventories`, () =>
+        HttpResponse.json(
+          made.length === 0
+            ? [inventory]
+            : [inventory, { ...inventory, id: 'new-id', name: 'Shed' }],
+        ),
+      ),
+    )
+    await renderWithRouter(<IndexPage />)
+    await screen.findByText('Kitchen')
+    await userEvent.type(screen.getByLabelText(/new inventory/i), 'Shed')
+    await userEvent.click(screen.getByRole('button', { name: /create/i }))
+    expect(await screen.findByText('Shed')).toBeInTheDocument()
+    expect(made[0]).toEqual({ name: 'Shed' })
+  })
+
+  it('offers an empty state rather than a blank page', async () => {
+    server.use(http.get(`${base}/inventories`, () => HttpResponse.json([])))
+    await renderWithRouter(<IndexPage />)
+    expect(await screen.findByText(/no inventories yet/i)).toBeInTheDocument()
+  })
+})

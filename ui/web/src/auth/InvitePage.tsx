@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 
 import { toApiError } from '@/api/errors'
 import { useSession } from '@/auth/useSession'
@@ -15,6 +15,7 @@ import { useAcceptInvite, useInvitePreview } from './useInvite'
  * register branch (the field prefills), `?next=` for the sign-in branch (which lands back here).
  */
 export function InvitePage({ code }: { code: string }) {
+  const navigate = useNavigate()
   const session = useSession()
   const preview = useInvitePreview(code)
   const accept = useAcceptInvite()
@@ -63,24 +64,24 @@ export function InvitePage({ code }: { code: string }) {
       {signedIn ? (
         <>
           <ErrorBanner error={accept.error} />
-          {accept.isSuccess ? (
-            <p role="status">
-              You are now a member of <strong>{accept.data.name}</strong>.
-            </p>
-          ) : (
-            // No redirect yet: `/inv/$inv` arrives in task 4, which replaces this with a
-            // `navigate({ to: '/inv/$inv', params: { inv: summary.id } })` in `onSuccess` and
-            // extends InvitePage.test.tsx to assert it. Until then the success line is the
-            // whole feedback, and it names the inventory the API says was joined.
-            <button
-              type="button"
-              className="primary"
-              disabled={accept.isPending}
-              onClick={() => accept.mutate(code)}
-            >
-              {accept.isPending ? 'Joining…' : 'Join this inventory'}
-            </button>
-          )}
+          {/* Accepting ends on the inventory itself, replacing the invite in the history: the
+              code is spent, so Back must not return to a page whose only button now 410s. The
+              button stays busy from the click until the route changes, because a second accept
+              of a one-use code is a 410 the reader did nothing to deserve. */}
+          <button
+            type="button"
+            className="primary"
+            disabled={accept.isPending || accept.isSuccess}
+            onClick={() =>
+              accept.mutate(code, {
+                onSuccess: (summary) => {
+                  void navigate({ to: '/inv/$inv', params: { inv: summary.id }, replace: true })
+                },
+              })
+            }
+          >
+            {accept.isPending || accept.isSuccess ? 'Joining…' : 'Join this inventory'}
+          </button>
           <p className="hint">
             Signed in as {session.data?.email}. Joining adds this inventory to your account.
           </p>

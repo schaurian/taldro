@@ -35,6 +35,12 @@ export const handlers = [
   ),
   http.post(`${base}/invites/:code/accept`, () => HttpResponse.json(inventory)),
   http.post(`${base}/auth/register`, () => HttpResponse.json({ user, inventory }, { status: 201 })),
+
+  // --- task 04 ---
+  http.post(`${base}/inventories`, () => HttpResponse.json(inventory, { status: 201 })),
+  http.get(`${base}/inventories/:inv`, () => HttpResponse.json(inventory)),
+  http.patch(`${base}/inventories/:inv`, () => HttpResponse.json(inventory)),
+  http.delete(`${base}/inventories/:inv`, () => new HttpResponse(null, { status: 204 })),
 ]
 
 export { base }

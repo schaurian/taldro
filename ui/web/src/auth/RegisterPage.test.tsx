@@ -1,44 +1,13 @@
-import { QueryClientProvider } from '@tanstack/react-query'
-import {
-  RouterProvider,
-  createMemoryHistory,
-  createRootRoute,
-  createRoute,
-  createRouter,
-} from '@tanstack/react-router'
-import { render, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
-import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
-import { makeQueryClient } from '@/api/client'
 import { RegisterPage } from '@/auth/RegisterPage'
 import { INVITE_CODE, envelope, inventory, user } from '../../test/fixtures'
 import { base } from '../../test/handlers'
+import { renderWithRouter } from '../../test/renderWithRouter'
 import { server } from '../../test/server'
-
-/** Same reason as InvitePage.test.tsx: the page renders a `Link`, and `Link` needs a router. */
-async function wrap(node: ReactNode) {
-  const rootRoute = createRootRoute()
-  const stub = (path: string, component: () => ReactNode) =>
-    createRoute({ getParentRoute: () => rootRoute, path, component })
-  const router = createRouter({
-    routeTree: rootRoute.addChildren([
-      stub('/', () => node),
-      stub('/signin', () => null),
-      stub('/register', () => null),
-      stub('/invite/$code', () => null),
-    ]),
-    history: createMemoryHistory({ initialEntries: ['/'] }),
-  })
-  await router.load()
-  return render(
-    <QueryClientProvider client={makeQueryClient()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  )
-}
 
 describe('RegisterPage', () => {
   it('prefills the invite code and sends it', async () => {
@@ -52,7 +21,9 @@ describe('RegisterPage', () => {
       }),
     )
     const onRegistered = vi.fn()
-    await wrap(<RegisterPage initialInviteCode={INVITE_CODE} onRegistered={onRegistered} />)
+    await renderWithRouter(
+      <RegisterPage initialInviteCode={INVITE_CODE} onRegistered={onRegistered} />,
+    )
 
     expect(screen.getByLabelText(/invite code/i)).toHaveValue(INVITE_CODE)
     await userEvent.type(screen.getByLabelText(/^email/i), 'new@taldro.test')
@@ -83,7 +54,7 @@ describe('RegisterPage', () => {
       }),
     )
     const onRegistered = vi.fn()
-    await wrap(<RegisterPage onRegistered={onRegistered} />)
+    await renderWithRouter(<RegisterPage onRegistered={onRegistered} />)
 
     await userEvent.type(screen.getByLabelText(/^email/i), 'first@taldro.test')
     await userEvent.type(screen.getByLabelText(/^password/i), 'hunter2hunter2')
@@ -106,7 +77,7 @@ describe('RegisterPage', () => {
       }),
     )
     const onRegistered = vi.fn()
-    await wrap(<RegisterPage onRegistered={onRegistered} />)
+    await renderWithRouter(<RegisterPage onRegistered={onRegistered} />)
 
     await userEvent.type(screen.getByLabelText(/^email/i), 'first@taldro.test')
     await userEvent.type(screen.getByLabelText(/^password/i), 'hunter2hunter2')
@@ -125,7 +96,7 @@ describe('RegisterPage', () => {
         }),
       ),
     )
-    await wrap(<RegisterPage onRegistered={() => {}} />)
+    await renderWithRouter(<RegisterPage onRegistered={() => {}} />)
 
     await userEvent.type(screen.getByLabelText(/^email/i), 'seed@taldro.test')
     await userEvent.type(screen.getByLabelText(/^password/i), 'hunter2hunter2')
@@ -151,7 +122,7 @@ describe('RegisterPage', () => {
         ),
       ),
     )
-    await wrap(<RegisterPage onRegistered={() => {}} />)
+    await renderWithRouter(<RegisterPage onRegistered={() => {}} />)
 
     await userEvent.type(screen.getByLabelText(/^email/i), 'a@b.c')
     await userEvent.type(screen.getByLabelText(/^password/i), 'short')
@@ -173,7 +144,7 @@ describe('RegisterPage', () => {
         }),
       ),
     )
-    await wrap(<RegisterPage initialInviteCode="expired" onRegistered={() => {}} />)
+    await renderWithRouter(<RegisterPage initialInviteCode="expired" onRegistered={() => {}} />)
 
     await userEvent.type(screen.getByLabelText(/^email/i), 'a@b.c')
     await userEvent.type(screen.getByLabelText(/^password/i), 'hunter2hunter2')

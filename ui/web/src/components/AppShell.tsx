@@ -1,0 +1,82 @@
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
+import { useContext, useEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
+
+import { InventoryContext } from '@/api/roles'
+import { useSession, useSignOut } from '@/auth/useSession'
+
+import { InventorySwitcher } from './InventorySwitcher'
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const session = useSession()
+  const signOut = useSignOut()
+  const navigate = useNavigate()
+  const scoped = useContext(InventoryContext)
+  const inv = scoped?.inventory.id
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const main = useRef<HTMLElement>(null)
+  const navigated = useRef(false)
+
+  /**
+   * An SPA route change moves no focus by itself: without this, focus stays on the header link
+   * that was clicked, the next Tab walks the rest of the header rather than the screen that
+   * just replaced the old one, and a screen reader is left reading the page it was already on.
+   * Moving focus to the `<main>` landmark is the whole of what is implemented here -- there is
+   * no live region and nothing is announced by name; task 12's accessibility pass is where a
+   * route title and its announcement are settled, with a real screen reader to check them.
+   *
+   * Not on the first render: a fresh load should start where the browser put it. And the
+   * landmark rather than a remount -- `key={pathname}` would throw away every child's state on
+   * every navigation, and make the inventory query refetch per screen, to move no focus at all.
+   */
+  useEffect(() => {
+    if (!navigated.current) {
+      navigated.current = true
+      return
+    }
+    main.current?.focus()
+  }, [pathname])
+
+  return (
+    <>
+      <header className="shell">
+        <Link to="/inventories" search={{}} className="wordmark">
+          taldro
+        </Link>
+        <InventorySwitcher {...(inv === undefined ? {} : { current: inv })} />
+        {inv === undefined ? null : (
+          // Items, Trash, Look up, Members and Invites are added here by the tasks that add
+          // those routes: a `Link` is typed against the route tree, so a link to a screen that
+          // does not exist yet would not compile, and one that renders but 404s is worse than
+          // one that is not there. Members and Invites go behind `scoped.caps.admin`.
+          <nav aria-label="Inventory">
+            <Link to="/inv/$inv" params={{ inv }}>
+              Overview
+            </Link>
+            <Link to="/inv/$inv/settings" params={{ inv }}>
+              Settings
+            </Link>
+          </nav>
+        )}
+        <nav aria-label="Account" className="accountNav">
+          <span className="muted">{session.data?.display_name ?? ''}</span>
+          <button
+            type="button"
+            onClick={() =>
+              signOut.mutate(undefined, {
+                onSettled: () => {
+                  void navigate({ to: '/signin', search: {}, replace: true })
+                },
+              })
+            }
+          >
+            Sign out
+          </button>
+        </nav>
+      </header>
+      <main id="main" tabIndex={-1} ref={main}>
+        {children}
+      </main>
+    </>
+  )
+}

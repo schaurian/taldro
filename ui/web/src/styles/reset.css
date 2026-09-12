@@ -141,3 +141,104 @@ a {
   border-radius: var(--radius);
   padding: 0.5rem 0.75rem;
 }
+
+/* --- task 04 --- */
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.shell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  align-items: center;
+  padding: var(--gap);
+  border-block-end: 1px solid var(--line);
+  background: var(--surface);
+}
+.shell nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  align-items: center;
+}
+.wordmark {
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--accent);
+}
+.accountNav {
+  margin-inline-start: auto;
+}
+main {
+  padding: var(--gap);
+  max-width: 72rem;
+  margin: 0 auto;
+}
+main:focus {
+  outline: none;
+}
+.muted {
+  color: var(--muted);
+}
+.empty {
+  text-align: center;
+  padding: 2rem var(--gap);
+  color: var(--muted);
+}
+/* One row per inventory on a phone, as many as fit on anything wider. */
+.cardGrid {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+}
+.cardGrid li {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--gap);
+  background: var(--surface);
+}
+.cardGrid p {
+  margin: 0.25rem 0 0;
+}
+.dangerZone {
+  margin-block-start: 2rem;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  padding: var(--gap);
+}
+dialog {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  max-width: min(32rem, calc(100vw - 2rem));
+  padding: var(--gap);
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+.dialogActions {
+  display: flex;
+  gap: var(--gap);
+  justify-content: flex-end;
+  margin-block-start: var(--gap);
+}
+.danger {
+  color: var(--danger);
+}
+@media (max-width: 39.99rem) {
+  .shell {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .accountNav {
+    margin-inline-start: 0;
+  }
+}
