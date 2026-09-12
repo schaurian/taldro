@@ -3,30 +3,33 @@
 **Files:**
 - Create: `app/shared/src/commonMain/kotlin/com/taldro/app/vm/SettingsViewModel.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/vm/MembersViewModel.kt`
 - Create: `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/SettingsScreen.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/MembersScreen.kt`
-- Create: `app/shared/src/commonMain/kotlin/com/taldro/app/platform/ScannerPreferences.kt`
+- Create: `app/shared/src/commonMain/kotlin/com/taldro/app/platform/ScannerPreferences.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/platform/LastBaseUrl.kt`, `app/shared/src/androidMain/kotlin/com/taldro/app/platform/LastBaseUrl.android.kt`, `app/shared/src/iosMain/kotlin/com/taldro/app/platform/LastBaseUrl.ios.kt`
 - Create: `app/e2e/flows/12-logout.yaml`
-- Modify: `app/shared/src/commonMain/kotlin/com/taldro/app/repo/AccountRepository.kt` (`setDisplayName`, `changePassword`, `tokens`, `revokeToken`), `app/shared/src/commonMain/kotlin/com/taldro/app/repo/InventoryRepository.kt` (`members`, `setRole`, `remove`, `invites`, `createInvite`, `revokeInvite`), `app/shared/src/commonMain/kotlin/com/taldro/app/auth/Role.kt` (`toWire`, `toRole`), `app/shared/src/commonMain/kotlin/com/taldro/app/platform/SystemSettings.kt` (`expect fun appVersion()`, `expect fun shareText(text)`), `app/shared/src/androidMain/kotlin/com/taldro/app/platform/SystemSettings.android.kt` (both actuals), `app/shared/src/iosMain/kotlin/com/taldro/app/platform/SystemSettings.ios.kt` (both actuals, so `compileCommonMainKotlinMetadata` still passes), `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt` (`val preferences`, `settingsViewModel()`, `membersViewModel()`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt` (the Settings and Members constants and builders, appended to `all`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt` (`MainNavHost`: the `SettingsRoute` and `MembersRoute` destinations, and `onSettings` and `keepAwake` on the `ScanRoute` destination), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/ScanScreen.kt` (`keepAwake` into `KeepScreenOn`)
-- Test: `app/shared/src/commonTest/kotlin/com/taldro/app/fake/AccountBodies.kt` (+ canned member, invite, token and user bodies for the task-2 `FakeTaldroServer`), `app/shared/src/commonTest/kotlin/com/taldro/app/vm/SettingsViewModelTest.kt`, `app/shared/src/commonTest/kotlin/com/taldro/app/vm/MembersViewModelTest.kt`
+- Modify: `app/shared/src/commonMain/kotlin/com/taldro/app/repo/AccountRepository.kt` (`setDisplayName`, `changePassword`, `tokens`, `revokeToken`), `app/shared/src/commonMain/kotlin/com/taldro/app/repo/InventoryRepository.kt` (`members`, `setRole`, `remove`, `invites`, `createInvite`, `revokeInvite`), `app/shared/src/commonMain/kotlin/com/taldro/app/auth/Role.kt` (`toWire`, `toRole`), `app/shared/src/commonMain/kotlin/com/taldro/app/platform/SystemSettings.kt` (`expect fun appVersion()`, `expect fun shareText(text)`), `app/shared/src/androidMain/kotlin/com/taldro/app/platform/SystemSettings.android.kt` (both actuals), `app/shared/src/iosMain/kotlin/com/taldro/app/platform/SystemSettings.ios.kt` (both actuals, which step 12's Apple compiles are the gate for), `app/shared/src/commonMain/kotlin/com/taldro/app/net/BaseUrl.kt` (the trailing defaulted `onSet` hook), `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt` (`val preferences`, the trailing defaulted `lastBaseUrl`, the `BaseUrl` and `boot()` lines it feeds, `settingsViewModel()`, `membersViewModel()`), `app/androidApp/src/main/kotlin/com/taldro/app/android/TaldroApplication.kt` (one named argument: `lastBaseUrl = lastBaseUrl()`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt` (the Settings and Members constants and builders, appended to `all`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt` (`MainNavHost`: the `SettingsRoute` and `MembersRoute` destinations, and `onSettings` and `keepAwake` on the `ScanRoute` destination), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/ScanScreen.kt` (`keepAwake` into `KeepScreenOn`)
+- Test: `app/shared/src/commonTest/kotlin/com/taldro/app/fake/AccountBodies.kt` (+ canned member, invite, token and user bodies for the task-2 `FakeTaldroServer`), `app/shared/src/commonTest/kotlin/com/taldro/app/vm/SettingsViewModelTest.kt`, `app/shared/src/commonTest/kotlin/com/taldro/app/vm/MembersViewModelTest.kt`, `app/shared/src/commonTest/kotlin/com/taldro/app/net/LastBaseUrlTest.kt`; modify `app/shared/src/commonTest/kotlin/com/taldro/app/fake/TestGraph.kt` (the same trailing defaulted `lastBaseUrl`, forwarded to `AppGraph`)
 
 **Interfaces:**
 - Consumes (every name as the README's Shared interfaces and Test harness interface give it):
-  - `net` (task 2): `TaldroClient.call { … }` over `GeneratedApis` — `account: AccountApi` (every `/me` route is tagged `account`; there is no `MeApi`) (`updateMe(UpdateMeRequest)`, `changePassword(ChangePasswordRequest)`, `listTokens()`, `revokeToken(id)`), `members: MembersApi` (`listMembers(inv)`, `updateMember(inv, user, RoleWrite)`, `removeMember(inv, user)`), `invites: InvitesApi` (`listInvites(inv)`, `createInvite(inv, InviteWrite)`, `revokeInvite(inv, id)`), `auth: AuthApi` (`logout()`, which task 3's `Session.signOut(UserRequested)` already sends; this task never calls it itself). These are the four `GeneratedApis` properties in `net/TaldroClient.kt` on `main`, and `AccountRepository.me()` already calls `account.me()` through the same receiver. `ApiResult.Ok/Err`; `TaldroError.Validation(fields)`, `InvalidCredentials`, `LastOwner(inventoryIds)`, `NotFound(resource)`, `Forbidden`, `Network`, `Timeout`, `Server`, `code`; `BaseUrl.value: StateFlow<String>`.
+  - `net` (task 2): `TaldroClient.call { … }` over `GeneratedApis` — `account: AccountApi` (every `/me` route is tagged `account`; there is no `MeApi`) (`updateMe(UpdateMeRequest)`, `changePassword(ChangePasswordRequest)`, `listTokens()`, `revokeToken(id)`), `members: MembersApi` (`listMembers(inv)`, `updateMember(inv, user, RoleWrite)`, `removeMember(inv, user)`), `invites: InvitesApi` (`listInvites(inv)`, `createInvite(inv, InviteWrite)`, `revokeInvite(inv, id)`), `auth: AuthApi` (`logout()`, which task 3's `Session.signOut(UserRequested)` already sends; this task never calls it itself). These are the four `GeneratedApis` properties in `net/TaldroClient.kt` on `main`, and `AccountRepository.me()` already calls `account.me()` through the same receiver. `ApiResult.Ok/Err`; `TaldroError.Validation(fields)`, `InvalidCredentials`, `LastOwner(inventoryIds)`, `NotFound(resource)`, `Forbidden`, `Network`, `Timeout`, `Server`, `code`; `class BaseUrl(initial: String = DEFAULT)` with `val value: StateFlow<String>`, `fun set(origin: String): Result<Unit>` (which validates through `normalize` and keeps the previous value on failure) and `companion object { const val DEFAULT }` — step 6 gives that constructor one more trailing defaulted parameter.
   - Generated models (task 2, the names pinned in the README's Global Constraints): `UserDto` (`id`, `email`, `displayName`), `TokenDto` (`id`, `name`, `createdAt`, `lastUsedAt`, `current`), `MemberDto` (`userId`, `email`, `displayName`, `role`, `joinedAt`), `InviteDto` (`id`, `code`, `role`, `expiresAt`, `maxUses`, `uses`, `createdAt`), `InventorySummary`, `UpdateMeRequest(displayName)`, `ChangePasswordRequest(currentPassword, newPassword)`, `RoleWrite(role)`, `InviteWrite(role, expiresInHours, maxUses)`, and the role enum `com.taldro.app.api.generated.models.Role` with its `value: String`. Where a generated name differs, the generator wins (Global Constraint) and only the import line changes: step 1 greps the committed client for all eight names, the package prefix and the receiver spellings.
-  - `auth` (tasks 3, 4): `Session` — `current: StateFlow<StoredSession?>` (`userId`), `user: StateFlow<UserDto?>`, `inventories: StateFlow<List<InventorySummary>>`, `notice`, `signOut(SignOutReason)` (for `UserRequested` it sends `POST /auth/logout` best effort itself, then wipes — 11.4), `onInventoryGone(inventoryId)`; `SignOutReason.UserRequested`; `SessionNotice.AccessLost`; `ActiveInventory.current`, `.id`; `Role(VIEWER, EDITOR, OWNER)` with `wire`, `canEdit`, `isOwner`, `fromWire(wire)`, `InventorySummary.role()`, `InventorySummary?.isOwner`.
+  - `auth` (tasks 3, 4): `StoredSession(baseUrl, token, userId, activeInventoryId)` and `interface TokenStore { read(); write(session); clear() }` — spec 6.2 pins that record and that interface verbatim, so step 6 adds nothing to either; `Session` — `current: StateFlow<StoredSession?>` (`userId`), `user: StateFlow<UserDto?>`, `inventories: StateFlow<List<InventorySummary>>`, `notice`, `signOut(SignOutReason)` (for `UserRequested` it sends `POST /auth/logout` best effort itself, then wipes — 11.4), `onInventoryGone(inventoryId)`; `SignOutReason.UserRequested`; `SessionNotice.AccessLost`; `ActiveInventory.current`, `.id`; `Role(VIEWER, EDITOR, OWNER)` with `wire`, `canEdit`, `isOwner`, `fromWire(wire)`, `InventorySummary.role()`, `InventorySummary?.isOwner`.
   - `repo` (tasks 3, 4): `AccountRepository(client)` — `me()`, whose `client.call { account.me() }` is the shape step 5 follows; `InventoryRepository(client, lists, active)` — `leave(userId)` and the two private helpers step 5's calls reuse, `ApiResult<T>.reportGone(inventoryId: String): ApiResult<T>` and `noActiveInventory(): TaldroError.NotFound`.
   - `platform` (task 5): `Haptics.enabled`; `@Composable fun KeepScreenOn(enabled: Boolean)`; `PlatformContext.context` (task 1).
   - `ui` (tasks 1, 7, 8) — the composables this task calls, as the README's `ui.components` block fixes them: `@Composable fun ThumbBar(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit)`; `@Composable fun HoldToConfirm(onConfirmed: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit)` (task 8's slot form, which also carries a defaulted `holdMillis: Long = 600L` before `content`; every call here names its arguments); `ScanScreen(vm, navigator, debug, notice, onDismissNotice, modifier, onCamera, onBrowse, onSettings, onOpenItem)` and `ScanIdleContent` (task 7) — `onSettings` is the `scan.settings` button's `onClick`, left at its `{}` default until this task, and `ScanIdleContent` holds task 7's `KeepScreenOn(enabled = true)`; `object Tags` with `val all: List<String>`; `Typography.itemName`, `.body`, `.tagMono` (task 1).
   - `ui.nav` (tasks 3, 7): `SettingsRoute`, `MembersRoute`, `InventoriesRoute`, `ScanRoute`; `Navigator.openSettings()`, `openMembers()`, `openInventories()`, `popToScan()`, `back()`; `MainNavHost(graph: AppGraph, nav: NavHostController, navigator: Navigator)` in `ui/nav/TaldroNavHost.kt` — task 7 hoisted the controller and the navigator into `TaldroApp`, so both are parameters in scope in every `composable<…>` block — with its `composable<ScanRoute>` and `composable<InventoriesRoute>` destinations.
-  - Test harness (tasks 2, 3, 5, 6): `TestGraph(server, clock, scanner, haptics, tokenStore, scheduler, forceNoIndex)` with `graph`, `scope`, `session`, `active`, `tokenStore`, `server`, `haptics`, `close()` and `suspend fun signedIn(user, inventoryId)`; `FakeTaldroServer.addUser`, `addInventory`, `addMember` (task 6), `requests` (each `Recorded.path` drops `/api/v1` and keeps its leading slash: `/me/tokens`), `clearRequests()`, `respond(method, path, status, body)`, `fail(method, pathPrefix, status, code, message, details, times)` (task 2); `FakeTokenStore.stored`. The fake's `MockEngine` answers on `Dispatchers.Unconfined` (task 3 set it, task 6's replacement keeps it), so `advanceUntilIdle()` **is** a barrier for a call a view model launched (task 6's rule) — and the same pump runs every timer the code armed to its end, which is why a case that must see a state before a timer fires pumps with `runCurrent()` instead. Neither view model here arms a timer; the tests below still name the state each answer produces.
+  - Test harness (tasks 2, 3, 5, 6): `TestGraph(server, clock, scanner, haptics, tokenStore, scheduler, forceNoIndex, launchBaseUrl)` — step 6 appends one more trailing defaulted parameter — with `graph`, `scope`, `session`, `active`, `tokenStore`, `server`, `haptics`, `close()` and `suspend fun signedIn(user, inventoryId)`; `FakeTaldroServer.addUser`, `addInventory`, `addMember` (task 6), `requests` (each `Recorded.path` drops `/api/v1` and keeps its leading slash: `/me/tokens`), `clearRequests()`, `respond(method, path, status, body)`, `fail(method, pathPrefix, status, code, message, details, times)`, `calls()` (task 2, task 6); `FakeTokenStore.stored` and `FakeTokenStore.writes` (every `write()` and every `clear()`, the latter as `null`, in order); `TestGraph.graph` reaching `AppGraph.baseUrl` and `suspend fun boot(): RestoreResult`, and `RestoreResult.NoSession` (task 3). The fake's `MockEngine` answers on `Dispatchers.Unconfined` (task 3 set it, task 6's replacement keeps it), so `advanceUntilIdle()` **is** a barrier for a call a view model launched (task 6's rule) — and the same pump runs every timer the code armed to its end, which is why a case that must see a state before a timer fires pumps with `runCurrent()` instead. Neither view model here arms a timer; the tests below still name the state each answer produces.
+  - `androidApp` (tasks 1, 3, 5): `TaldroApplication.graph(extras)`, the one place a real `AppGraph` is built, with every argument named — step 6 adds one to it and changes nothing else in that module.
   - Runner (tasks 1, 3, 4): `app/e2e/run.sh --flows 12`, `app/e2e/flows/subflows/sign-in.yaml`, the exports `BASE_URL`, `FORCE_NO_INDEX`, `E2E_EMAIL`, `E2E_PASSWORD`, `E2E_INVENTORY_ID`.
 - Produces:
-  - `package com.taldro.app.platform`: `class ScannerPreferences(haptics: Haptics)` — `hapticsEnabled: StateFlow<Boolean>`, `keepAwake: StateFlow<Boolean>`, `setHaptics(on)`, `setKeepAwake(on)`; `expect fun appVersion(): String`; `expect fun shareText(text: String)` and the two Android actuals.
+  - `package com.taldro.app.platform`: `class ScannerPreferences(haptics: Haptics)` — `hapticsEnabled: StateFlow<Boolean>`, `keepAwake: StateFlow<Boolean>`, `setHaptics(on)`, `setKeepAwake(on)`; `expect fun appVersion(): String`; `expect fun shareText(text: String)` and the two Android actuals; `interface LastBaseUrl { fun read(): String?; fun write(origin: String) }` with the nested `LastBaseUrl.InMemory(stored: String? = null)`, `LastBaseUrl.KEY` and `expect fun lastBaseUrl(): LastBaseUrl`, plus the Android (`SharedPreferences`) and iOS (`NSUserDefaults`) actuals.
+  - `package com.taldro.app.net`: `BaseUrl` gains the trailing defaulted `onSet: (String) -> Unit = {}`, run after a successful `set`.
   - `package com.taldro.app.auth`: `fun Role.toWire(): com.taldro.app.api.generated.models.Role`; `fun com.taldro.app.api.generated.models.Role.toRole(): Role`.
   - `package com.taldro.app.repo`: `AccountRepository.setDisplayName(name): ApiResult<UserDto>`, `.changePassword(current, new): ApiResult<Unit>`, `.tokens(): ApiResult<List<TokenDto>>`, `.revokeToken(id): ApiResult<Unit>`; `InventoryRepository.members(): ApiResult<List<MemberDto>>`, `.setRole(userId, role): ApiResult<MemberDto>`, `.remove(userId): ApiResult<Unit>`, `.invites(): ApiResult<List<InviteDto>>`, `.createInvite(role, expiresInHours: Int?, maxUses: Int?): ApiResult<InviteDto>`, `.revokeInvite(id): ApiResult<Unit>`.
   - `package com.taldro.app.vm`: `data class SettingsUiState` (with `displayNameDirty`, `passwordDirty`, `busy`); `sealed interface SettingsEvent { data object Left }`; `class SettingsViewModel(session, account, inventories, active, preferences, baseUrl, version, scope: CoroutineScope? = null) : ViewModel` — `state`, `events`, `setDisplayName`, `cancelDisplayName`, `saveDisplayName`, `setCurrentPassword`, `setNewPassword`, `cancelPassword`, `savePassword`, `refreshTokens`, `revokeToken`, `leave`, `signOut`, `setHaptics`, `setKeepAwake`, `clearError`; `data class MembersUiState`; `class MembersViewModel(session, inventories, active, scope: CoroutineScope? = null) : ViewModel` — `state`, `refresh`, `cycleRole`, `remove`, `toggleCompose`, `cycleInviteRole`, `setExpiryHours`, `setMaxUses`, `createInvite`, `revokeInvite`, `clearError`.
   - `package com.taldro.app.ui.screens`: `@Composable fun SettingsScreen(vm, onMembers, onSwitch, onLeft, modifier)`; `@Composable fun MembersScreen(vm, modifier)`; task 7's `ScanScreen` gains a last parameter `keepAwake: Boolean = true`, which it hands to `KeepScreenOn`.
   - `Tags`: `SETTINGS_ROOT`, `SETTINGS_INVENTORY_NAME`, `SETTINGS_INVENTORY_ROLE`, `SETTINGS_MEMBERS`, `SETTINGS_LEAVE`, `SETTINGS_SWITCH`, `SETTINGS_DISPLAY_NAME`, `SETTINGS_DISPLAY_NAME_FIELD`, `SETTINGS_DISPLAY_NAME_SAVE`, `SETTINGS_PASSWORD_CURRENT`, `SETTINGS_PASSWORD_NEW`, `SETTINGS_PASSWORD_SAVE`, `SETTINGS_HAPTICS`, `SETTINGS_KEEP_AWAKE`, `SETTINGS_BASE_URL`, `SETTINGS_SIGN_OUT`, `SETTINGS_VERSION`, `SETTINGS_ERROR`, `SETTINGS_ERROR_CODE`, `MEMBERS_ROOT`, `MEMBERS_INVITE_CREATE`, `MEMBERS_INVITE_ROLE`, `MEMBERS_INVITE_EXPIRY`, `MEMBERS_INVITE_MAX_USES`, `MEMBERS_INVITE_CONFIRM`, `MEMBERS_NEW_CODE`, `MEMBERS_NEW_CODE_COPY`, `MEMBERS_NEW_CODE_SHARE`, `MEMBERS_ERROR`, `MEMBERS_ERROR_CODE`; builders `settingsToken(id)`, `settingsTokenRevoke(id)`, `settingsFieldError(field)`, `membersRow(userId)`, `membersRole(userId)`, `membersRemove(userId)`, `membersInvite(id)`, `membersInviteCode(id)`, `membersInviteCopy(id)`, `membersInviteRevoke(id)`.
-  - `di`: `AppGraph.preferences: ScannerPreferences`; `fun settingsViewModel(): SettingsViewModel`; `fun membersViewModel(): MembersViewModel`.
+  - `di`: `AppGraph.preferences: ScannerPreferences`; `AppGraph`'s trailing defaulted `lastBaseUrl: LastBaseUrl = LastBaseUrl.InMemory()`, which feeds `BaseUrl`'s `onSet` and `boot()`'s last arm; `fun settingsViewModel(): SettingsViewModel`; `fun membersViewModel(): MembersViewModel`.
+  - `commonTest/fake`: `TestGraph`'s matching trailing defaulted `lastBaseUrl: LastBaseUrl = LastBaseUrl.InMemory()`.
   - `e2e`: `app/e2e/flows/12-logout.yaml`.
 
 - [ ] **Step 1: Worktree, SDK location, and the names task 2 generated**
@@ -91,6 +94,18 @@ import com.taldro.app.api.generated.models.Role as WireRole
 ```
 
 Write the names the greps printed, and add an `as` clause for any model the generator emitted under a different name. `InventorySummary`, `UpdateMeRequest`, `ChangePasswordRequest`, `RoleWrite` and `InviteWrite` are used under their own names and take the prefix only. Record what the greps printed in the PR description, as task 2's PR did (Global Constraint: where this plan and the generated client disagree, the generated client is right).
+
+**The four base-URL call sites step 6 edits.** They belong to tasks 2 and 3 and none of them has changed since; pin them before touching any of them, because step 6 appends to each rather than rewriting it:
+
+```bash
+cd /home/schaurian/Sync/code/taldro/.claude/worktrees/app-13-settings-members
+grep -n 'class BaseUrl(\|initial: String = DEFAULT\|fun set(origin' app/shared/src/commonMain/kotlin/com/taldro/app/net/BaseUrl.kt
+grep -n 'val baseUrl: BaseUrl\|stored != null ->\|launch != null ->' app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt
+grep -n 'launchBaseUrl' app/shared/src/commonTest/kotlin/com/taldro/app/fake/TestGraph.kt
+grep -n 'launchBaseUrl = extras.baseUrl' app/androidApp/src/main/kotlin/com/taldro/app/android/TaldroApplication.kt
+```
+
+Expected: in `BaseUrl.kt`, `class BaseUrl(`, `initial: String = DEFAULT,` and `fun set(origin: String): Result<Unit> = normalize(origin).map { state.value = it }` — one constructor parameter, so step 6's `onSet` is the second and last; in `AppGraph.kt`, `val baseUrl: BaseUrl = BaseUrl()` and the two arms of `boot()`'s `when`, which step 6 gives a third; in `TestGraph.kt`, `launchBaseUrl` twice — a constructor parameter and the argument it forwards to `AppGraph`, which is the shape step 6 copies; and in `TaldroApplication.kt`, `launchBaseUrl = extras.baseUrl,` inside the one `AppGraph(` call. Every argument at both call sites is named, so step 6's extra one moves nothing, wherever in the list it lands.
 
 - [ ] **Step 2: Failing tests**
 
@@ -768,19 +783,88 @@ class MembersViewModelTest {
 }
 ```
 
+Create `app/shared/src/commonTest/kotlin/com/taldro/app/net/LastBaseUrlTest.kt`. Spec 4.1 prefills the base URL field "from the `base_url` launch extra in debug, else **the last used value**, else `https://api.taldro.com`", and today there is no last used value to fall back on: the origin lives only inside `StoredSession` (6.2), which `TokenStore.clear()` drops on every sign-out, so a self-hoster who signs out and restarts the process types their server address again. Spec 6.2 pins `StoredSession`'s four fields and `TokenStore`'s three methods verbatim, so the fix is neither a fifth field nor a fourth method: it is `LastBaseUrl` (spec 7.4), one small preference of its own beside the session record, written whenever `BaseUrl.set` succeeds and never reached by `clear()`. The first case is pure; the second is the scenario end to end:
+
+```kotlin
+package com.taldro.app.net
+
+import com.taldro.app.auth.RestoreResult
+import com.taldro.app.auth.SignOutReason
+import com.taldro.app.fake.FakeTokenStore
+import com.taldro.app.fake.TestGraph
+import com.taldro.app.platform.LastBaseUrl
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private const val SELF_HOSTED = "https://taldro.example.test"
+
+class LastBaseUrlTest {
+
+    @Test
+    fun a_refused_origin_is_never_remembered() {
+        val remembered = LastBaseUrl.InMemory()
+        val baseUrl = BaseUrl(onSet = remembered::write)
+
+        assertNull(remembered.read(), "constructing a BaseUrl writes nothing; only set() does")
+        assertTrue(baseUrl.set(SELF_HOSTED).isSuccess)
+        assertEquals(SELF_HOSTED, remembered.read())
+
+        assertTrue(baseUrl.set("taldro.example.test").isFailure, "no scheme")
+        assertEquals(SELF_HOSTED, baseUrl.value.value)
+        assertEquals(SELF_HOSTED, remembered.read(), "a refused origin changes neither the value nor the preference")
+    }
+
+    @Test
+    fun the_origin_outlives_a_sign_out_and_the_next_process() = runTest {
+        val remembered = LastBaseUrl.InMemory()
+        val first = TestGraph(scheduler = testScheduler, lastBaseUrl = remembered)
+        val owner = first.server.addUser("owner@taldro.test")
+        val home = first.server.addInventory("Home", owner)
+        assertTrue(first.graph.baseUrl.set(SELF_HOSTED).isSuccess)
+        first.signedIn(owner, home.id)
+        first.server.respond("POST", "/auth/logout", 204, null)
+        assertEquals(SELF_HOSTED, first.tokenStore.stored?.baseUrl, "the session record carries it too (6.2)")
+
+        first.session.signOut(SignOutReason.UserRequested)
+        advanceUntilIdle()
+
+        assertNull(first.tokenStore.stored, "the record is gone")
+        assertNull(first.tokenStore.writes.last(), "…because the wipe ended in clear()")
+        assertEquals(SELF_HOSTED, remembered.read(), "which never reaches the preference beside it")
+        first.close()
+
+        // The next process: a fresh graph over the same preference, with nothing in the token store.
+        val restarted = TestGraph(scheduler = testScheduler, tokenStore = FakeTokenStore(), lastBaseUrl = remembered)
+        assertEquals(RestoreResult.NoSession, restarted.graph.boot())
+
+        assertEquals(SELF_HOSTED, restarted.graph.baseUrl.value.value, "SignIn prefills the last used origin (4.1)")
+        assertEquals(emptyList(), restarted.server.calls(), "a boot with no session asks nothing")
+        restarted.close()
+    }
+}
+```
+
 - [ ] **Step 3: Run to verify failure**
 
 ```bash
 cd app
 ./gradlew --no-daemon :shared:testDebugUnitTest \
   --tests 'com.taldro.app.vm.SettingsViewModelTest' \
-  --tests 'com.taldro.app.vm.MembersViewModelTest'
+  --tests 'com.taldro.app.vm.MembersViewModelTest' \
+  --tests 'com.taldro.app.net.LastBaseUrlTest'
 ```
 
 Expected: `BUILD FAILED` on `:shared:compileDebugUnitTestKotlinAndroid` with
 `e: … SettingsViewModelTest.kt:… Unresolved reference 'SettingsViewModel'` and
 `e: … MembersViewModelTest.kt:… Unresolved reference 'MembersViewModel'`, plus
-`Unresolved reference 'SettingsEvent'` and `Unresolved reference 'preferences'` on `g.graph.preferences`.
+`Unresolved reference 'SettingsEvent'` and `Unresolved reference 'preferences'` on `g.graph.preferences`,
+and from `LastBaseUrlTest.kt` `Unresolved reference 'LastBaseUrl'` with `No parameter with name 'onSet'`
+(`BaseUrl` has one constructor parameter until step 6) and `No parameter with name 'lastBaseUrl'` (`TestGraph`
+likewise). `--tests` filters execution, not compilation, so all three files fail in the one compile task.
 
 - [ ] **Step 4: testTags**
 
@@ -865,7 +949,7 @@ cd app
 
 Expected: `BUILD SUCCESSFUL` — the thirty constants and the ten builders compile.
 
-Task 1's `TagsTest` cannot run here, and `--tests 'com.taldro.app.ui.TagsTest'` would not make it: `--tests` filters *execution*, not *compilation*, so `:shared:testDebugUnitTest` still runs `:shared:compileDebugUnitTestKotlinAndroid` over the whole `commonTest` source set — including step 2's two files, which do not compile until `SettingsViewModel` (step 7), `MembersViewModel` (step 8) and `AppGraph.preferences` (step 6) exist. That is exactly the failure step 3 just asserted, so the gate here would print step 3's errors, not `BUILD SUCCESSFUL`. `compileDebugKotlinAndroid` touches `commonMain` only. `TagsTest` re-checks convention and uniqueness over the grown list in step 9, which runs it beside the two new classes once the test source set compiles.
+Task 1's `TagsTest` cannot run here, and `--tests 'com.taldro.app.ui.TagsTest'` would not make it: `--tests` filters *execution*, not *compilation*, so `:shared:testDebugUnitTest` still runs `:shared:compileDebugUnitTestKotlinAndroid` over the whole `commonTest` source set — including step 2's three files, which do not compile until `SettingsViewModel` (step 7), `MembersViewModel` (step 8) and `AppGraph.preferences`, `LastBaseUrl`, `BaseUrl`'s `onSet` and `TestGraph`'s `lastBaseUrl` (all step 6) exist. That is exactly the failure step 3 just asserted, so the gate here would print step 3's errors, not `BUILD SUCCESSFUL`. `compileDebugKotlinAndroid` touches `commonMain` only. `TagsTest` re-checks convention and uniqueness over the grown list in step 9, which runs it beside the two new classes once the test source set compiles.
 
 - [ ] **Step 5: Role conversion and the repository calls**
 
@@ -952,7 +1036,7 @@ with the imports `com.taldro.app.api.generated.models.InviteDto`, `.InviteWrite`
 
 `expires_in_hours` is `i64` in the API (`api/src/inventories/invites.rs`), so the generated `InviteWrite.expiresInHours` is `kotlin.Long?` (step 1's grep) and the app-facing `Int?` converts at this boundary with `.toLong()`; `max_uses` is `int32`, so `maxUses` passes through as `Int?`.
 
-- [ ] **Step 6: Preferences, version and share seams, graph wiring**
+- [ ] **Step 6: Preferences, version, share and last-origin seams, graph wiring**
 
 Create `app/shared/src/commonMain/kotlin/com/taldro/app/platform/ScannerPreferences.kt`:
 
@@ -965,7 +1049,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * The two scanner preferences of Settings (spec 4.8): haptics and keep-screen-on.
- * In memory for v1 — nothing in the design persists them and the only persistent store is the token store.
+ * In memory for v1 — nothing in the design asks for them to survive a restart, and the two stores that do persist
+ * (the token store and `LastBaseUrl`) each answer a spec line of their own.
  * `keepAwake` is what `KeepScreenOn` reads while `Scan` is visible (spec 3.3).
  */
 class ScannerPreferences(private val haptics: Haptics) {
@@ -1018,7 +1103,7 @@ actual fun shareText(text: String) {
 
 with the imports `android.content.Intent` and `com.taldro.app.platform.PlatformContext` (already imported by the file's other actuals).
 
-Every `expect` in `commonMain` needs an iOS actual or `:shared:compileCommonMainKotlinMetadata` fails with *expected declaration has no actual declaration in module*, and that task is what `mise run app:lint` and the CI `app` job run (the README's "`src/iosMain/` empty in v1" is about screens, not seams: task 5's `openNfcSystemSettings` and `openAppSystemSettings` and task 3's `deviceModel` already have iOS actuals). Append to `app/shared/src/iosMain/kotlin/com/taldro/app/platform/SystemSettings.ios.kt` — the file task 5 created for exactly that reason; if task 5 named it differently, append to the file that holds `actual fun openNfcSystemSettings()`:
+Every `expect` in `commonMain` needs an iOS actual or *Expected appVersion has no actual declaration in module <commonMain> for Native*, and the tasks that report it are `:shared:compileKotlinIosArm64` and `:shared:compileKotlinIosSimulatorArm64` — step 12's gate, and the CI `app` job's "iosMain compiles for the Apple targets" step. `:shared:compileCommonMainKotlinMetadata` does **not** catch a missing actual: it compiles `commonMain` alone and so only proves that no JVM-only API leaked into it. That matters here because neither `mise run app:lint` nor `mise run app:check` runs the two Apple compiles (both stop at the metadata task), so a missing actual passes every other local gate and turns the `app` job red on this task's own PR. Both compiles run on this Linux host: Kotlin/Native ships Linux-hosted prebuilt platform libraries for `ios_arm64` and `ios_simulator_arm64`, and the comment above that CI step records the experiment that proved it; macOS is needed only to link a framework or run a simulator, neither of which happens here. (The README's "`src/iosMain/` empty in v1" is about screens, not seams: task 5's `openNfcSystemSettings` and `openAppSystemSettings` and task 3's `deviceModel` already have iOS actuals.) Append to `app/shared/src/iosMain/kotlin/com/taldro/app/platform/SystemSettings.ios.kt` — the file task 5 created for exactly that reason; if task 5 named it differently, append to the file that holds `actual fun openNfcSystemSettings()`:
 
 ```kotlin
 actual fun appVersion(): String =
@@ -1029,7 +1114,7 @@ actual fun appVersion(): String =
 actual fun shareText(text: String) = Unit
 ```
 
-with the import `platform.Foundation.NSBundle`. Step 9's `git add` stages `app/shared/src/iosMain` for exactly this file; without it the tree compiles and `main` does not.
+with the import `platform.Foundation.NSBundle`. Step 9's `git add` stages `app/shared/src/iosMain` for this file and for the `LastBaseUrl.ios.kt` below; leave either unstaged and step 12 still passes on the working tree while `main` fails.
 
 In `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt`, in the class body immediately after the `val itemCache: ItemCache` property (task 6) — the slot the README's `di` block gives it, between `itemCache` and `listCache` — add the property below. It reads only `haptics`, a constructor property since task 5, so nothing in the construction order of section 8 moves:
 
@@ -1039,6 +1124,147 @@ In `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt`, in the clas
 ```
 
 with the import `com.taldro.app.platform.ScannerPreferences`.
+
+**The last used origin (spec 4.1).** The base URL field prefills "from the `base_url` launch extra in debug, else the last used value, else `https://api.taldro.com`", and the middle one has nowhere to live: the origin is `StoredSession.baseUrl`, and `TokenStore.clear()` drops the whole record at every sign-out (11.4). Spec 6.2 pins `StoredSession`'s four fields and `TokenStore`'s three methods verbatim, so this does not become a fifth field or a fourth method — it becomes one small preference of its own, written whenever `BaseUrl.set` succeeds and out of `clear()`'s reach by construction. That is what spec 7.4 declares (`interface LastBaseUrl { fun read(): String?; fun write(origin: String) }` plus `expect fun lastBaseUrl(): LastBaseUrl`), what spec 6.2 explains, and what spec section 13 assigns to this task; the code below is that interface with the `InMemory` default and the shared key the spec leaves to the plan. Create `app/shared/src/commonMain/kotlin/com/taldro/app/platform/LastBaseUrl.kt`:
+
+```kotlin
+package com.taldro.app.platform
+
+/**
+ * The last origin `BaseUrl` accepted, so SignIn prefills it after a sign-out and a restart (spec 4.1).
+ * It sits beside the session record and never in it: `TokenStore.clear()` is right to drop a token and wrong to
+ * drop a server address a self-hoster would then retype. Both calls are synchronous — `BaseUrl.set` writes from
+ * whatever thread the field is on, and `AppGraph.boot` reads once per process.
+ */
+interface LastBaseUrl {
+    fun read(): String?
+
+    fun write(origin: String)
+
+    /** What `AppGraph` builds unless the app shell passes one: nothing reaches disk, which is what a test wants. */
+    class InMemory(private var stored: String? = null) : LastBaseUrl {
+        override fun read(): String? = stored
+
+        override fun write(origin: String) {
+            stored = origin
+        }
+    }
+
+    companion object {
+        /** The one key, shared by both actuals. */
+        const val KEY = "last_base_url"
+    }
+}
+
+expect fun lastBaseUrl(): LastBaseUrl
+```
+
+Create `app/shared/src/androidMain/kotlin/com/taldro/app/platform/LastBaseUrl.android.kt`:
+
+```kotlin
+package com.taldro.app.platform
+
+import android.content.Context
+
+/** A `SharedPreferences` file of its own — never `taldro_session.preferences_pb`, which `TokenStore.clear()` wipes. */
+private const val PREFS_FILE = "taldro_base_url"
+
+actual fun lastBaseUrl(): LastBaseUrl = AndroidLastBaseUrl(PlatformContext.context)
+
+private class AndroidLastBaseUrl(context: Context) : LastBaseUrl {
+    private val prefs = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+
+    override fun read(): String? = prefs.getString(LastBaseUrl.KEY, null)
+
+    override fun write(origin: String) {
+        prefs.edit().putString(LastBaseUrl.KEY, origin).apply()
+    }
+}
+```
+
+`SharedPreferences` rather than the `DataStore` of `TokenStore`: this is one non-secret string, `read()` has to answer without suspending, and `apply()` returns before the write reaches disk, so `BaseUrl.set` never blocks the field. The file is separate, so no edit to the token store's `clear()` can reach it.
+
+Create `app/shared/src/iosMain/kotlin/com/taldro/app/platform/LastBaseUrl.ios.kt` — a real implementation, not a stub like `shareText`, because `NSUserDefaults` needs no view controller:
+
+```kotlin
+package com.taldro.app.platform
+
+import platform.Foundation.NSUserDefaults
+
+actual fun lastBaseUrl(): LastBaseUrl = IosLastBaseUrl
+
+private object IosLastBaseUrl : LastBaseUrl {
+    override fun read(): String? = NSUserDefaults.standardUserDefaults.stringForKey(LastBaseUrl.KEY)
+
+    override fun write(origin: String) {
+        NSUserDefaults.standardUserDefaults.setObject(origin, LastBaseUrl.KEY)
+    }
+}
+```
+
+Both arguments of `setObject` are positional here: the selector is `setObject:forKey:`, and passing them by position needs no assumption about how the interop named the second one.
+
+In `app/shared/src/commonMain/kotlin/com/taldro/app/net/BaseUrl.kt` (task 2), give the constructor a second, defaulted parameter and run it from `set`:
+
+```kotlin
+class BaseUrl(
+    initial: String = DEFAULT,
+    private val onSet: (String) -> Unit = {},
+) {
+```
+
+```kotlin
+    /** Validates and stores. On failure the previous value is kept and the message is what the field renders. */
+    fun set(origin: String): Result<Unit> =
+        normalize(origin).map {
+            state.value = it
+            onSet(it)
+        }
+```
+
+Only `set` runs the hook. The constructor normalizes `initial` without it, so the `BaseUrl(base)` that task 3's and task 4's test helpers build per test still writes nothing, and a refused origin — `normalize` failing — leaves both the value and the preference alone. The hook is a `(String) -> Unit` and not a `LastBaseUrl`, so `net` gains no dependency on `platform`.
+
+In `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt`, append one more defaulted constructor parameter, last — after `stateDispatcher`, or after whatever tasks 4–12 left at the end (the class already carries `@Suppress("LongParameterList")`; every call site names its arguments, so nothing moves):
+
+```kotlin
+    private val lastBaseUrl: LastBaseUrl = LastBaseUrl.InMemory(),
+```
+
+give `baseUrl` the hook:
+
+```kotlin
+    val baseUrl: BaseUrl = BaseUrl(onSet = lastBaseUrl::write)
+```
+
+and give `boot()`'s `when` a last arm, leaving its two existing arms exactly as they are:
+
+```kotlin
+                    else -> lastBaseUrl.read()?.let { baseUrl.set(it) }
+```
+
+That is spec 4.1's order end to end: the launch extra, else the stored session's origin, else the last used one, else the `BaseUrl.DEFAULT` the constructor already holds. The first two arms go through `set` as well, so the preference keeps step with the origin the app is actually talking to.
+
+with the import `com.taldro.app.platform.LastBaseUrl`.
+
+In `app/shared/src/commonTest/kotlin/com/taldro/app/fake/TestGraph.kt`, add the same parameter last, after `launchBaseUrl`, and forward it to the `AppGraph(...)` call beneath:
+
+```kotlin
+    val lastBaseUrl: LastBaseUrl = LastBaseUrl.InMemory(),
+```
+
+```kotlin
+            lastBaseUrl = lastBaseUrl,
+```
+
+with the import `com.taldro.app.platform.LastBaseUrl`. It is defaulted and last, so no existing `TestGraph(...)` in tasks 3–12 changes, and the `@Suppress("LongParameterList")` the class already carries covers the extra parameter.
+
+In `app/androidApp/src/main/kotlin/com/taldro/app/android/TaldroApplication.kt`, give the one `AppGraph(...)` call in `graph(extras)` its last named argument — the only place the real store is built:
+
+```kotlin
+                lastBaseUrl = lastBaseUrl(),
+```
+
+with the import `com.taldro.app.platform.lastBaseUrl`. Everything else keeps the in-memory default, so no local unit test touches `SharedPreferences` or `PlatformContext.context`, which a local unit test never initialises.
 
 - [ ] **Step 7: SettingsViewModel**
 
@@ -1598,19 +1824,21 @@ cd app
 ./gradlew --no-daemon :shared:testDebugUnitTest \
   --tests 'com.taldro.app.vm.SettingsViewModelTest' \
   --tests 'com.taldro.app.vm.MembersViewModelTest' \
+  --tests 'com.taldro.app.net.LastBaseUrlTest' \
   --tests 'com.taldro.app.ui.TagsTest'
 ```
 
-Expected: `BUILD SUCCESSFUL`; 15 tests pass (9 in `SettingsViewModelTest`, 6 in `MembersViewModelTest`) plus task 1's `TagsTest` cases over the list step 4 grew — the run step 4 could not do, because only now does the whole `commonTest` source set compile.
+Expected: `BUILD SUCCESSFUL`; 17 tests pass (9 in `SettingsViewModelTest`, 6 in `MembersViewModelTest`, 2 in `LastBaseUrlTest`) plus task 1's `TagsTest` cases over the list step 4 grew — the run step 4 could not do, because only now does the whole `commonTest` source set compile.
 
 ```bash
 grep -h -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' \
   shared/build/test-results/testDebugUnitTest/TEST-com.taldro.app.vm.SettingsViewModelTest.xml \
   shared/build/test-results/testDebugUnitTest/TEST-com.taldro.app.vm.MembersViewModelTest.xml \
+  shared/build/test-results/testDebugUnitTest/TEST-com.taldro.app.net.LastBaseUrlTest.xml \
   shared/build/test-results/testDebugUnitTest/TEST-com.taldro.app.ui.TagsTest.xml
 ```
 
-Expected: `tests="9" skipped="0" failures="0" errors="0"`, `tests="6" skipped="0" failures="0" errors="0"`, and a third line whose `tests="…"` is whatever tasks 1 and 8 left in `TagsTest` (four cases as the plan stands — this task writes none) with `failures="0" errors="0"`.
+Expected: `tests="9" skipped="0" failures="0" errors="0"`, `tests="6" …`, `tests="2" …`, and a fourth line whose `tests="…"` is whatever tasks 1 and 8 left in `TagsTest` (four cases as the plan stands — this task writes none), every one of them with `failures="0" errors="0"`.
 
 The `pre-commit` hook runs `ktlint` in check mode on the staged files, and the blocks above are not all in `ktlint_official` layout (one-line signatures, expression bodies that open a multi-line call); `ktlintFormat` rewrites every one of those, so run it before staging — and run it with `--no-build-cache`, because the ktlint plugin's format tasks are cacheable and a cache hit restores the task's report without rewriting a single source file, so the hook still fails (the README's lint convention):
 
@@ -1620,13 +1848,22 @@ cd /home/schaurian/Sync/code/taldro/.claude/worktrees/app-13-settings-members/ap
 cd ..
 git add app/shared/src/commonTest app/shared/src/commonMain/kotlin/com/taldro/app/vm \
   app/shared/src/commonMain/kotlin/com/taldro/app/repo app/shared/src/commonMain/kotlin/com/taldro/app/auth \
-  app/shared/src/commonMain/kotlin/com/taldro/app/platform app/shared/src/androidMain app/shared/src/iosMain \
-  app/shared/src/commonMain/kotlin/com/taldro/app/di app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt
+  app/shared/src/commonMain/kotlin/com/taldro/app/platform app/shared/src/commonMain/kotlin/com/taldro/app/net \
+  app/shared/src/androidMain app/shared/src/iosMain \
+  app/shared/src/commonMain/kotlin/com/taldro/app/di app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt \
+  app/androidApp/src/main/kotlin/com/taldro/app/android/TaldroApplication.kt
 git status --porcelain app/shared/src/iosMain
-git commit -m "feat(app): settings and members view models, account and member repository calls"
+git commit -m "feat(app): settings and members view models, repository calls and the remembered server origin"
 ```
 
-`app/shared/src/iosMain` is in that list because step 6's two iOS actuals live there and no other step stages it: step 13 adds `…/commonMain/…/ui` and `…/di`, and step 15 the flow. `git status --porcelain` must print `M  app/shared/src/iosMain/kotlin/com/taldro/app/platform/SystemSettings.ios.kt` (task 5's file, grown by the two actuals) before the commit — step 12's `compileCommonMainKotlinMetadata` compiles the **working tree**, so an unstaged actual is invisible locally and reaches `main` as `expected declaration has no actual declaration in module` for both new `expect`s.
+`app/shared/src/iosMain` is in that list because step 6's three iOS actuals live there and no other step stages it: step 13 adds `…/commonMain/…/ui` and `…/di`, and step 15 the flow. `git status --porcelain` must print both
+
+```
+M  app/shared/src/iosMain/kotlin/com/taldro/app/platform/SystemSettings.ios.kt
+A  app/shared/src/iosMain/kotlin/com/taldro/app/platform/LastBaseUrl.ios.kt
+```
+
+before the commit. Step 12's Apple compiles read the **working tree**, so an unstaged actual passes there and reaches `main` as a missing `actual` for `appVersion`, `shareText` or `lastBaseUrl` in the CI `app` job's "iosMain compiles for the Apple targets" step — the one gate that resolves actuals at all.
 
 - [ ] **Step 10: SettingsScreen**
 
@@ -2155,10 +2392,11 @@ Back from `Settings` goes to `Scan` and from `Members` to `Settings` through the
 
 ```bash
 cd app
-./gradlew --no-daemon :shared:compileDebugKotlinAndroid :shared:compileCommonMainKotlinMetadata
+./gradlew --no-daemon :shared:compileDebugKotlinAndroid :shared:compileCommonMainKotlinMetadata \
+  :shared:compileKotlinIosArm64 :shared:compileKotlinIosSimulatorArm64
 ```
 
-Expected: `BUILD SUCCESSFUL` for both. The iOS compile is what proves no JVM-only API leaked into `commonMain` and that step 6's two `iosMain` actuals cover the two new `expect` declarations; `expected declaration has no actual declaration in module` here means one of them is missing or sits in a file outside `src/iosMain/`.
+Expected: `BUILD SUCCESSFUL` for all four. They prove different things, and the last two are the ones this task needs: the metadata compile proves no JVM-only API leaked into `commonMain`, and the two Apple compiles are the only tasks anywhere that resolve `iosMain` actuals — so they, and nothing before them, prove that step 6's three `iosMain` actuals cover the three new `expect` declarations (`appVersion`, `shareText`, `lastBaseUrl`). A missing one, or one in a file outside `src/iosMain/`, fails here with *Expected lastBaseUrl has no actual declaration in module <commonMain> for Native* (the form task 3 records for `tokenStore`), while the metadata task, `mise run app:lint` and `mise run app:check` all stay green. The README's Global Constraints require a task that adds an `expect` or an `actual` to run these in its own gate, which is why tasks 3, 5 and 12 do. Both run on this Linux host — Kotlin/Native ships Linux-hosted prebuilt platform libraries for `ios_arm64` and `ios_simulator_arm64` — and if nothing has compiled an Apple target on this machine yet, the first of the two downloads the Kotlin/Native distribution into `~/.konan`, which takes a few minutes.
 
 - [ ] **Step 13: Lints and the whole unit suite**
 
@@ -2175,7 +2413,7 @@ cd /home/schaurian/Sync/code/taldro/.claude/worktrees/app-13-settings-members
 mise run app:test
 ```
 
-Expected: `BUILD SUCCESSFUL`; every `commonTest` and `androidUnitTest` class of tasks 1–12 still green alongside the two new ones.
+Expected: `BUILD SUCCESSFUL`; every `commonTest` and `androidUnitTest` class of tasks 1–12 still green alongside the three new ones. `SessionTest` and `SignInViewModelTest` are the ones to watch: they drive `AppGraph.boot()` and `BaseUrl.set`, which step 6 changed, and they pass because `TestGraph`'s `LastBaseUrl.InMemory()` default reaches neither disk nor `PlatformContext`.
 
 ```bash
 git add app/shared/src/commonMain/kotlin/com/taldro/app/ui app/shared/src/commonMain/kotlin/com/taldro/app/di
@@ -2251,12 +2489,16 @@ chip and Remove for owners on every row but their own, invites with Copy and Rev
 expiry hours and optional max uses, the new code with Copy and Share); `InventoryRepository`
 members and invites calls; `AccountRepository` display name, password and tokens; leave with
 `last_owner` and the inventory-gone rule of 6.8; the way in from Scan (`scan.settings` opens
-Settings) and the keep-screen-on switch driving `KeepScreenOn` on Scan; `app/e2e/flows/12-logout.yaml`.
+Settings) and the keep-screen-on switch driving `KeepScreenOn` on Scan; the last used server
+origin remembered as a preference of its own (`LastBaseUrl`, written from `BaseUrl.set`, read by
+`AppGraph.boot`), so SignIn still prefills it after a sign-out and a restart (4.1) without
+touching the `StoredSession` spec 6.2 pins; `app/e2e/flows/12-logout.yaml`.
 
 **Verified:**
-- `./gradlew --no-daemon :shared:testDebugUnitTest --tests '…SettingsViewModelTest' --tests '…MembersViewModelTest'` → BUILD SUCCESSFUL, 9 + 6 tests.
+- `./gradlew --no-daemon :shared:testDebugUnitTest --tests '…SettingsViewModelTest' --tests '…MembersViewModelTest' --tests '…LastBaseUrlTest'` → BUILD SUCCESSFUL, 9 + 6 + 2 tests.
 - `mise run app:test` → BUILD SUCCESSFUL.
 - `./gradlew --no-daemon ktlintCheck detekt` → BUILD SUCCESSFUL.
+- `./gradlew --no-daemon :shared:compileCommonMainKotlinMetadata :shared:compileKotlinIosArm64 :shared:compileKotlinIosSimulatorArm64` → BUILD SUCCESSFUL: the three new `expect`s have their iOS actuals, which neither `app:lint` nor `app:check` checks.
 - `app/e2e/run.sh --flows 12` against staging → `1/1 Flow Passed`, RUN_ID `<RUN_ID>`; screenshots from `app/e2e/out/<RUN_ID>/` attached.
 
 **Deliberately left out:** the two scanner preferences are in memory (nothing in the design
@@ -2265,21 +2507,25 @@ renders it; removing yourself is not a `Members` control (the caller's own row s
 only) because leaving must go through `Settings` › Leave inventory, the one path that runs the
 inventory-gone rule of 6.8; `settings.version` is not asserted by `12-logout.yaml` (below the
 fold, and `assertVisible` does not scroll) — task 14's audit covers it; Members has no Maestro
-flow by design (spec 9.4 covers it with `commonTest`).
+flow by design (spec 9.4 covers it with `commonTest`); the `SharedPreferences` and `NSUserDefaults`
+actuals of `LastBaseUrl` have no automated test, as `appVersion` and `shareText` do not —
+`LastBaseUrlTest` covers the behaviour over the in-memory implementation, and `12-logout.yaml`
+cannot see it because the runner launches with a `base_url` extra, which outranks it.
 EOF
 )"
 ```
 
-Expected: the PR URL. Then wait the checks out in the form CLAUDE.md names as the merge gate, with `<url>` the URL `gh pr create` printed:
+Expected: the PR URL. Then wait the checks out in the form CLAUDE.md names as the merge gate — the URL comes from `gh pr view`, so the line is runnable as written from the branch's worktree:
 
 ```bash
-gh pr checks <url> --watch --fail-fast
+gh pr checks "$(gh pr view --json url -q .url)" --watch --fail-fast
 ```
 
 Expected: the `app` job green beside the existing jobs (`pr-title`, `workflows`, `api` and whatever the delivery plan has added). The task closes when that command reports every check passing and the gate of the README's task index row 13 is green: `SettingsViewModelTest`, `MembersViewModelTest` and `run.sh --flows 12`.
 
 ## Plan defects found
 
-1. **The two scanner preferences are not persisted.** Spec 4.8 gives Settings `settings.haptics` and `settings.keepAwake`, and 3.3 says "keep the screen on while `Scan` is visible (setting, default on)", but nothing in the design persists a preference — the only persistent store is the token store. `ScannerPreferences` therefore holds both in memory, and a restart puts them back to their defaults. The keep-awake value reaches the screen through `MainNavHost` into `ScanScreen`'s `KeepScreenOn(enabled = keepAwake)` (step 12), where task 7 left a hard-coded `true` for this task to replace.
+1. **The two scanner preferences are not persisted.** Spec 4.8 gives Settings `settings.haptics` and `settings.keepAwake`, and 3.3 says "keep the screen on while `Scan` is visible (setting, default on)", but nothing in the design asks for either to survive a restart, and neither of the two stores that do persist fits: the token store is spec 6.2's and `LastBaseUrl` (step 6) is spec 4.1's. `ScannerPreferences` therefore holds both in memory, and a restart puts them back to their defaults. The keep-awake value reaches the screen through `MainNavHost` into `ScanScreen`'s `KeepScreenOn(enabled = keepAwake)` (step 12), where task 7 left a hard-coded `true` for this task to replace.
 2. **`FakeTaldroServer`'s model covers only part of what Settings and Members call.** Spec 12.1 enumerates the semantics the in-memory model implements (tags, cycle, trash, paging, lookups, `details.resource`, `updated_at`, the envelope); task 6's model answers the member list and `DELETE …/members/{user}` besides, but not `PATCH …/members/{user}`, the three invite routes, `PATCH /me`, `POST /me/password` or `/me/tokens`. This task therefore drives every route it tests with task 2's `respond` / `fail` canned bodies, which is sufficient for two view models but would not be for a repository-level test. Either say so in the Test harness interface or give the model those routes.
-3. **`Session` cannot be told about a changed user.** `Session.user` is a `StateFlow<UserDto?>` with no setter in the README's block, so after `PATCH /me` the session's copy is stale until the next `restore()`. `SettingsViewModel` keeps the `UserDto` the response returned. Either add `Session.applyUser(user: UserDto)` to Shared interfaces or record that the staleness is accepted because Settings is the only reader of `displayName`.
+3. **Spec 4.1's "last used value" had nowhere to live.** The base URL field prefills "from the `base_url` launch extra in debug, else the last used value, else `https://api.taldro.com`", but the origin was `StoredSession.baseUrl` alone and `TokenStore.clear()` drops the whole record at sign-out (11.4), so a self-hoster retyped their server after every sign-out that outlived the process. Spec 6.2 pins `StoredSession` and `TokenStore` verbatim, so step 6 adds a preference of its own instead — `LastBaseUrl` in `platform`, written from `BaseUrl.set` and read by `AppGraph.boot`. Recorded since: spec 4.1 names the preference, spec 6.2 says the origin is not kept in the session record and why, spec 7.4 declares the seam beside `tokenStore()`, spec 7.5 notes the iOS actual is real already, spec 8's `platform/` block lists the file, spec 12.1 names `LastBaseUrlTest`, spec section 13 assigns all of it to this task, and the spec's chosen/rejected table records the rejected fourth `TokenStore` method; the README carries the seam in Global Constraints, its file structure, its `platform`, `di` and `TestGraph` blocks and its task-index row 13. Nothing is unrecorded.
+4. **`Session` cannot be told about a changed user.** `Session.user` is a `StateFlow<UserDto?>` with no setter in the README's block, so after `PATCH /me` the session's copy is stale until the next `restore()`. `SettingsViewModel` keeps the `UserDto` the response returned. Either add `Session.applyUser(user: UserDto)` to Shared interfaces or record that the staleness is accepted because Settings is the only reader of `displayName`.

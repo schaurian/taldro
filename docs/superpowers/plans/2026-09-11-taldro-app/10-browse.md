@@ -1983,10 +1983,12 @@ scan here comes through the debug injector.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 EOF
-gh pr checks --watch
+gh pr checks "$(gh pr view --json url -q .url)" --watch --fail-fast
 ```
 
-Expected: the `app` job green on the PR. The task is done when it is.
+Expected: the `app` job green on the PR. That command is CLAUDE.md's merge gate — it fails on the first red
+check rather than watching the rest out, and `gh pr view` on this branch supplies the URL it takes. The task is
+done when it is green.
 
 ## Plan defects found
 

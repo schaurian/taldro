@@ -4,8 +4,9 @@
 - Create: `app/shared/src/commonMain/kotlin/com/taldro/app/job/MoveController.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/job/RestoreController.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/job/CreateController.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/job/QuantityController.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/job/LinkTagController.kt`
 - Create: `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/ResolveSheet.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/ui/components/QuantityStepper.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/ui/components/HoldToConfirm.kt`
 - Create: `app/e2e/flows/06-link-unknown-tag.yaml`
-- Modify: `app/gradle/libs.versions.toml` (one `[libraries]` alias, `compose-ui-backhandler`), `app/shared/build.gradle.kts` (one `commonMain` dependency line), `app/shared/src/commonMain/kotlin/com/taldro/app/job/ControllerFactory.kt` (the five one-shot arms of the `open class` task 7 shipped, plus the outcome helpers every controller shares), `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanMachine.kt` (only the six sheet-row amendments task 7 left open: `TrashedHere × Open`, the `Create` trim and blank guard, the `Unknown → Here` tag check, `Unknown × ContextChanged`, `Unknown × Scanned` while the name field is dirty, and `Queued(resume = Resolved.Unknown) × Create`), `app/shared/src/commonMain/kotlin/com/taldro/app/vm/ScanViewModel.kt` (only `SheetModel.queued` and the one `Queued` arm of the private `model()`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt` (the `resolve.*` constants and `resolveMatch`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TaldroApp.kt` (the body and parameters of task 7's `ResolveSheetHost`, its `BackHandler` and drag handle, the `ScanContext.dirty` report it makes, and the scan navigation collector)
+- Modify: `app/gradle/libs.versions.toml` (one `[libraries]` alias, `compose-ui-backhandler`), `app/shared/build.gradle.kts` (one `commonMain` dependency line), `app/shared/src/commonMain/kotlin/com/taldro/app/job/ControllerFactory.kt` (the five one-shot arms of the `open class` task 7 shipped, plus the outcome helpers every controller shares), `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanMachine.kt` (only the six sheet-row amendments task 7 left open: `TrashedHere × Open`, the `Create` trim and blank guard, the `Unknown → Here` tag check, `Unknown × ContextChanged`, `Resolved.* × Scanned` over a dirty context, and `Queued(resume = Resolved.Unknown) × Create`), `app/shared/src/commonMain/kotlin/com/taldro/app/vm/ScanViewModel.kt` (only `SheetModel.queued` and the one `Queued` arm of the private `model()`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt` (the `resolve.*` constants and `resolveMatch`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TaldroApp.kt` (the body and parameters of task 7's `ResolveSheetHost`, its `BackHandler` and drag handle, the `ScanContext.dirty` report it makes, and the scan navigation collector)
 - Modify: `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanPipeline.kt` — one field, one guard and one `try/finally`, so `StartAutoDismiss` cannot re-arm the 8 s timer while a sheet write is running (spec 4.4). Task 7's `Perform`, `FetchPath` and `SendCommand` arms are verified and left alone; step 10 does both.
+- Modify only if task 7 merged without it (step 1 greps): `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/ScanScreen.kt` — the single `QueuedChip()` call in `ScanIdleContent`, guarded so the screen underneath draws no chip while the queued scan resumes into a sheet. The sheet owns that chip (step 13), and `scan.queuedChip` belongs to one node.
 - Test: `app/shared/src/commonTest/kotlin/com/taldro/app/job/ControllerMatrixTest.kt` (new), `app/shared/src/commonTest/kotlin/com/taldro/app/job/LinkTagControllerTest.kt` (new); append `class ScanMachineSheetTest` to `app/shared/src/commonTest/kotlin/com/taldro/app/scan/ScanMachineTest.kt`, `class ScanPipelineSheetTest` to `app/shared/src/commonTest/kotlin/com/taldro/app/scan/ScanPipelineTest.kt`, one case to `app/shared/src/commonTest/kotlin/com/taldro/app/ui/TagsTest.kt`, three assertions to `app/androidApp/src/androidTest/kotlin/com/taldro/app/android/SmokeTest.kt`
 
 **Interfaces:**
@@ -15,7 +16,7 @@
   - `repo` / `index` / `images` (task 6): `ItemRepository.get(id): ApiResult<ItemDetail>`, `move(id, parentId)`, `create(body: CreateItem)`, `setQuantity(id, quantity)`, `addTag(id, tag)`, `restore(id)` — every write answers `ApiResult<ItemDto>`; `fun ItemDetail.toItem(): ItemDto` in `com.taldro.app.repo`, a field-by-field copy that takes no `Json`; `TagIndex.byId(itemId): IndexEntry?`, `isDescendant(itemId, ofId): Boolean`; `ItemDto.thumbRef(): ImageRef?` and `ImageRef(path)` in `com.taldro.app.images`.
   - `auth` (tasks 3, 4): `ActiveInventory.current: StateFlow<InventorySummary?>`; `val InventorySummary?.canEdit: Boolean`; `SessionCommand.SwitchInventory(inventoryId, resubmit: ScannedTag?)`.
   - `net` (task 2): `ApiResult.Ok(value, requestId)` / `Err(error)`; `TaldroError.Cycle / TagTaken(tag, itemId, …) / NotTrashed / NotFound(resource, …) / Validation(fields, …) / Timeout / Network / Server / Overflow`, `TaldroError.code`.
-  - `ui` (tasks 1, 4, 7): `Tags` with `all`; `Typography.itemName`, `.body`, `.tagMono`; `MaterialTheme.extended` (`live`, `trashed`, `unknown`, `refused`, and their containers); `@Composable fun ErrorBanner(error: TaldroError, tag: String, codeTag: String, modifier: Modifier = Modifier, retryTag: String? = null, onRetry: (() -> Unit)? = null)` — the caller passes the error whole; the banner renders its message and, on the `codeTag` node, its `code`; `@Composable fun ProgressHairline(visible: Boolean, modifier: Modifier = Modifier)` — the sheet composes it only where it shows, always with `visible = true`; `@Composable fun QueuedChip(modifier: Modifier = Modifier)` ("1 scan waiting"), which tags itself `scan.queuedChip` — the sheet reuses it for a scan waiting behind its own name field, and the Stow panel that also composes it (task 9) is never on screen at the same time, so the tag stays on one node; `ScanViewModel.sheet: StateFlow<SheetModel?>` and `SheetModel(state, path, writesEnabled, viewer, error)`, whose private `model(state, inventory, error)` step 9g gives its one `Queued` arm, `ScanViewModel.input(i)`; `@Composable fun ResolveSheetHost(sheet: SheetModel?, vm: ScanViewModel)` in `com.taldro.app.ui` (`TaldroApp.kt`), whose empty body this task replaces, and `ScanContextProvider(graph, nav)` beside it, which writes the half of `AppGraph.scanContext` the back stack decides (`host`, `itemOnTop`, the pick modes) and forwards every change of the context, whoever wrote it, as `ContextChanged`; `AppGraph.scanViewModel`, `.pipeline`, `.images: ImageLoader?`, `.scanContext: MutableStateFlow<ScanContext>` — the README's rule for reporting `ScanContext.dirty`: a screen with unsaved input writes the flag there itself, then sends `FieldSettled` when it clears (task 11's `ItemViewModel` does the same); `BrowseRoute(parentId, pickMoveOf, pickAttachTag)` (task 3's route; its destination is task 10's). This task calls no `Navigator` method: `MainNavHost` declares no `ItemRoute` destination before task 11 and no `BrowseRoute` one before task 10, so tasks 11 and 10 hand `openItemFromScan` and `openBrowse` to the collector this task produces.
+  - `ui` (tasks 1, 4, 7): `Tags` with `all`; `Typography.itemName`, `.body`, `.tagMono`; `MaterialTheme.extended` (`live`, `trashed`, `unknown`, `refused`, and their containers); `@Composable fun ErrorBanner(error: TaldroError, tag: String, codeTag: String, modifier: Modifier = Modifier, retryTag: String? = null, onRetry: (() -> Unit)? = null)` — the caller passes the error whole; the banner renders its message and, on the `codeTag` node, its `code`; `@Composable fun ProgressHairline(visible: Boolean, modifier: Modifier = Modifier)` — the sheet composes it only where it shows, always with `visible = true`; `@Composable fun QueuedChip(modifier: Modifier = Modifier)` ("1 scan waiting"), which tags itself `scan.queuedChip` — the sheet reuses it for a scan waiting behind the surface it interrupted, and it is the only node that carries the tag while a sheet is up: task 7's `ScanIdleContent` composes the chip only while the `Queued` state's `resume` is **not** a `ScanState.Resolved`, because the sheet sits over that screen in the same `Box` and is the surface the scan will resume into, and the Stow panel that also composes it (task 9) never shares the screen with the sheet (step 1 checks the guard); `ScanViewModel.sheet: StateFlow<SheetModel?>` and `SheetModel(state, path, writesEnabled, viewer, error)`, whose private `model(state, inventory, error)` step 9g gives its one `Queued` arm, `ScanViewModel.input(i)`; `@Composable fun ResolveSheetHost(sheet: SheetModel?, vm: ScanViewModel)` in `com.taldro.app.ui` (`TaldroApp.kt`), whose empty body this task replaces, and `ScanContextProvider(graph, nav)` beside it, which writes the half of `AppGraph.scanContext` the back stack decides (`host`, `itemOnTop`, the pick modes) and forwards every change of the context, whoever wrote it, as `ContextChanged`; `AppGraph.scanViewModel`, `.pipeline`, `.images: ImageLoader?`, `.scanContext: MutableStateFlow<ScanContext>` — the README's rule for reporting `ScanContext.dirty`: a screen with unsaved input writes the flag there itself, then sends `FieldSettled` when it clears (task 11's `ItemViewModel` does the same); `BrowseRoute(parentId, pickMoveOf, pickAttachTag)` (task 3's route; its destination is task 10's). This task calls no `Navigator` method: `MainNavHost` declares no `ItemRoute` destination before task 11 and no `BrowseRoute` one before task 10, so tasks 11 and 10 hand `openItemFromScan` and `openBrowse` to the collector this task produces.
   - Generated models (task 2): `ItemDto` (`id`, `name`, `parentId`, `quantity`, `tags`, `deletedAt`), `ItemDetail` (`ItemDto`'s fields flattened plus `path`, what `ItemRepository.get` answers), `CreateItem(name, parentId, tags)` (POST) and `UpdateItem(name, parentId, tags, quantity)` (PATCH) — there is no `ItemWrite`, `InventorySummary` (`id`, `name`, `role`), `LookupMatch(inventory, item)`.
   - Test harness (tasks 2–7): `TestGraph(scheduler, forceNoIndex)` — `forceNoIndex` defaults to `true`, so a case that reads the index (a label from `byId`, the `Cycle` guard) passes `false` — with `graph` (the `AppGraph`, whose `controllers` the matrix rebuilds from), `server`, `clock`, `haptics`, `items`, `index`, `active`, `pipeline`, `tape`, `signedIn(user, inventoryId)`, `scanContext(ctx)`; `FakeTaldroServer()` (its `clock` defaulted; its `MockEngine` answers on `Dispatchers.Unconfined`, so a request is answered within the virtual instant it is made — `runCurrent()` is enough to see every answer, while `advanceUntilIdle()` also runs every timer the pipeline has armed, the 8 s auto-dismiss included), `FakeTaldroServer.FakeUser`, `addUser`, `addInventory`, `addMember`, `addItem`, `trashItem`, `item`, `requests` (`Recorded.method`, `.path` — the `/api/v1` prefix dropped, the leading slash kept — and `.body`), `clearRequests`, `fail`, `failNetwork`; `FakeTaldroServer.seedInventory(owner): Seeded` (`inventory`, `boxA`, `boxB`, `itemInB`, `itemA`, `itemC`, `itemD`, `trashed`); `FakeHaptics.playedFeedback()`; `FakeClock`.
   - Runner (tasks 1, 3, 4): `app/e2e/run.sh --flows 06`, `flows/subflows/sign-in.yaml`, the exports `BASE_URL`, `FORCE_NO_INDEX`, `E2E_EMAIL`, `E2E_PASSWORD`, `E2E_INVENTORY_ID`.
@@ -24,8 +25,8 @@
 
 - Produces:
   - `package com.taldro.app.job`: `class MoveController(val itemId: String, val targetParentId: String?, items: ItemRepository, index: TagIndex, active: ActiveInventory) : JobController`; `class RestoreController(val itemId: String, items, index, active) : JobController`; `class CreateController(val name: String, val parentId: String?, items, index, active) : JobController`; `class QuantityController(val itemId: String, val from: Int, val to: Int, items, index, active) : JobController` with `companion object { const val MIN = 0; const val MAX = 1_000_000 }`; `class LinkTagController(val itemId: String, items, index, active) : JobController`; `ControllerFactory.from(ref)` total over every `JobRef` but `JobRef.Stow` (task 9); the shared helpers `internal fun TaldroError.isRetryable(): Boolean`, `internal fun TagIndex.labelFor(itemId: String?, tag: String): String`, `internal fun ActiveInventory.canWrite(): Boolean`, `internal fun doneOutcome(item: ItemDto, effects: List<RowEffect>): RowOutcome`, `internal fun refusedOutcome(reason: RefusalReason, label: String, itemId: String?): RowOutcome`, `internal fun failedOutcome(error: TaldroError, label: String, itemId: String?, retryable: Boolean = error.isRetryable()): RowOutcome`.
-  - `package com.taldro.app.scan`: **no new class and no new constructor parameter** — `ScanMachine(clock: AppClock)` stays as task 7 declared it (see Plan defects 1). Task 7 already ships every sheet row of 5.9 (`Provisional × Open`, `Resolved.Here × Open / CheckOut / PutInBox / StowInto / Quantity(δ) / QuantityFlush`, `TrashedHere × Restore`, `Elsewhere × Switch`, `Several × Pick(n)`, `Unknown × Create / Attach`, `Resolved.* × Performed`, `× ItemRefreshed`); this task amends exactly six of them, in place, inside task 7's own `resolved()`, `refreshed()` and `queued()`: (1) `Resolved.TrashedHere × Open → Idle + [CancelAutoDismiss, OpenItem(item.id)]` (task 7 handles `Here` only); (2) `Resolved.Unknown × Create(name)` trims the name and, when the trim is empty, returns the state with **no** effects (API section 10 rejects a blank name); (3) `refreshed()` flips `Unknown → Here` only when the refreshed item actually carries the scanned tag; (4) `Resolved.Unknown × ContextChanged` emits `[CancelAutoDismiss]` while `context.dirty` and `[StartAutoDismiss]` when it clears (spec 4.4); (5) `Resolved.Unknown × Scanned` while `context.dirty` → `Queued(tag, resume = that Resolved state)`, not task 7's `Queued(tag, Idle)`, so the scan waits behind the sheet instead of closing it and losing the typed name (controller ruling N7: a queued scan resumes into the surface it interrupted); (6) `Queued(resume = Resolved.Unknown) × Create(name)` performs the create **and** releases the waiting scan in one transition (spec 4.4 and the 5.9 table), so the release never depends on which side of the tap the field's own `FieldSettled` lands on. Everything else in the reducer is left byte-for-byte alone.
-  - `package com.taldro.app.vm` (in `ScanViewModel.kt`, task 7's file): one trailing field on `data class SheetModel(state, path, writesEnabled, viewer, error, queued: Boolean = false)` — defaulted, so task 7's four `SheetModel(…)` call sites stay as they are — and one arm in the private `model()`, which maps `ScanState.Queued(tag, resume)` whose `resume` is a `Resolved` to that resume's own model with `queued = true`, so the sheet stays up with the queued chip while a scan waits behind its name field (N7). No other line of the file changes; task 9 appends `setDirty`, `switchInventory`, `holderName` and `renameError` to it afterwards.
+  - `package com.taldro.app.scan`: **no new class and no new constructor parameter** — `ScanMachine(clock: AppClock)` stays as task 7 declared it (see Plan defects 1). Task 7 already ships every sheet row of 5.9 (`Provisional × Open`, `Resolved.Here × Open / CheckOut / PutInBox / StowInto / Quantity(δ) / QuantityFlush`, `TrashedHere × Restore`, `Elsewhere × Switch`, `Several × Pick(n)`, `Unknown × Create / Attach`, `Resolved.* × Performed`, `× ItemRefreshed`); this task amends exactly six of them, in place, inside task 7's own `resolved()`, `refreshed()` and `queued()`: (1) `Resolved.TrashedHere × Open → Idle + [CancelAutoDismiss, OpenItem(item.id)]` (task 7 handles `Here` only); (2) `Resolved.Unknown × Create(name)` trims the name and, when the trim is empty, returns the state with **no** effects (API section 10 rejects a blank name); (3) `refreshed()` flips `Unknown → Here` only when the refreshed item actually carries the scanned tag; (4) `Resolved.Unknown × ContextChanged` emits `[CancelAutoDismiss]` while `context.dirty` and `[StartAutoDismiss]` when it clears (spec 4.4); (5) `Resolved.* × Scanned` while `context.dirty` → `Queued(tag, resume = that Resolved state)`, not task 7's `Queued(tag, Idle)`, whichever variant the sheet shows, so the scan waits behind the sheet instead of closing it and taking the unsaved input with it — the name being typed on `Unknown`, the `Item` editor's draft under any other variant (controller ruling N7, ruled for every `Resolved.*` sheet: a queued scan resumes into the surface it interrupted); (6) `Queued(resume = Resolved.Unknown) × Create(name)` performs the create **and** releases the waiting scan in one transition (spec 4.4 and the 5.9 table), so the release never depends on which side of the tap the field's own `FieldSettled` lands on. Everything else in the reducer is left byte-for-byte alone.
+  - `package com.taldro.app.vm` (in `ScanViewModel.kt`, task 7's file): one trailing field on `data class SheetModel(state, path, writesEnabled, viewer, error, queued: Boolean = false)` — defaulted, so task 7's four `SheetModel(…)` call sites stay as they are — and one arm in the private `model()`, which maps `ScanState.Queued(tag, resume)` whose `resume` is a `Resolved` to that resume's own model with `queued = true`, so the sheet stays up with the queued chip while a scan waits behind it (N7). No other line of the file changes; task 9 appends `setDirty`, `switchInventory`, `holderName` and `renameError` to it afterwards.
   - `build`: the catalog alias `compose-ui-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "compose-multiplatform" }` and `implementation(libs.compose.ui.backhandler)` in `commonMain.dependencies`, with the `@OptIn(ExperimentalComposeUiApi::class)` at the one call site rather than a module-wide opt-in. `compose.ui` carries `androidx.compose.ui.backhandler` into the common metadata, but on Android it resolves to Google's `androidx.compose.ui:ui`, which does not: without the artifact `:shared:compileCommonMainKotlinMetadata` passes and `:shared:compileDebugKotlinAndroid` fails with *Unresolved reference 'backhandler'*. This task is the first to need a common `BackHandler` and owns all three (controller ruling N3); tasks 11 and 12 consume them and add none.
   - `package com.taldro.app.ui.components`: `@Composable fun QuantityStepper(value: Int, onDelta: (Int) -> Unit, minusTag: String, plusTag: String, valueTag: String, modifier: Modifier = Modifier, enabled: Boolean = true)` with `const val MIN_QUANTITY = 0`, `const val MAX_QUANTITY = 1_000_000`; `@Composable fun HoldToConfirm(onConfirmed: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, holdMillis: Long = 600L, content: @Composable RowScope.() -> Unit)` and the convenience overload `@Composable fun HoldToConfirm(label: String, onConfirm: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true)` (both forms, because tasks 9 and 10 assume different ones — Plan defects 2).
   - `package com.taldro.app.ui.screens`: `@Composable fun ResolveSheet(model: SheetModel, images: ImageLoader?, onInput: (ScanInput) -> Unit, onDirtyChanged: (Boolean) -> Unit, modifier: Modifier = Modifier)` — the sheet **body** only. There is no `ResolveSheetHost` in this package: the host is task 7's, and creating a second one in a package `TaldroApp.kt` already imports from would shadow it (see Plan defects 4).
@@ -72,6 +73,7 @@ grep -n 'data class Queued' app/shared/src/commonMain/kotlin/com/taldro/app/scan
 grep -n 'data class SheetModel' -A 7 app/shared/src/commonMain/kotlin/com/taldro/app/vm/ScanViewModel.kt
 grep -n 'private fun model(' -A 16 app/shared/src/commonMain/kotlin/com/taldro/app/vm/ScanViewModel.kt
 grep -n 'fun QueuedChip' app/shared/src/commonMain/kotlin/com/taldro/app/ui/components/QueuedChip.kt
+grep -n 'QueuedChip' app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/ScanScreen.kt
 grep -n 'backhandler' app/gradle/libs.versions.toml app/shared/build.gradle.kts
 grep -n 'fun ResolveSheetHost\|fun ScanContextProvider\|UnusedParameter\|scanContext.collect' \
   app/shared/src/commonMain/kotlin/com/taldro/app/ui/TaldroApp.kt
@@ -97,17 +99,31 @@ Expected, and each one matters for a later step:
   `queued()` and `endsResume()`. Step 9 edits a handful of lines inside `resolved()`, `refreshed()` and
   `queued()` and adds four small private functions (`openable`, `create`, `queuedCreate`, `release`); it adds no
   constructor parameter and no second reducer.
-  `resolved()` answers `Scanned` with `scan(input)`, and `scan()` sends every dirty-context scan to
-  `Queued(tag, ScanState.Idle)` — the line step 9e leaves alone for every state but the sheet's `Unknown`.
+  `resolved()` answers `Scanned` with `scan(input)`, and `scan()`'s first line sends every dirty-context scan to
+  `Queued(tag, ScanState.Idle)` — the line step 9e leaves alone for every state that is not a sheet.
   `queued()` answers `FieldSettled` with `resume + [BeginRow(tag, null)]`, `Dismiss` and `Back` with `Idle`, and
-  drops everything else; step 9f gives it a `Create` arm and lifts its `FieldSettled` body into a shared `release()`.
+  drops everything else. It may also answer `Done` — the Stow exit of 4.3, which leaves a queued sheet untouched
+  because no sheet sends `Done`; that arm is task 7's if it is there and task 9's if it is not, and either way
+  this task neither writes nor removes it. Step 9f gives `queued()` a `Create` arm and lifts its `FieldSettled`
+  body into a shared `release()`.
 - `ScanState.Queued(val tag: ScannedTag, val resume: ScanState)` — the resume is a whole state, which is what
   lets a queued scan come back to the sheet it interrupted.
 - `SheetModel(state, path, writesEnabled, viewer, error)` with a private `model(state, inventory, error)` whose
   `else -> null` arm swallows `Queued`; step 9g adds the trailing `queued` field and the arm before that `else`.
 - `QueuedChip(modifier: Modifier = Modifier)` exists in `ui/components/QueuedChip.kt` and tags itself
-  `scan.queuedChip`; the sheet composes it, and the Stow panel that also composes it (task 9) never shares the
-  screen with the sheet.
+  `scan.queuedChip`; the sheet composes it (step 13), and the Stow panel that also composes it (task 9) never
+  shares the screen with the sheet.
+- `ScanScreen.kt`'s `ScanIdleContent` composes `QueuedChip()` **guarded**, so it draws nothing while the `Queued`
+  state's `resume` is a `ScanState.Resolved`. That guard is what keeps `scan.queuedChip` on one node: step 14
+  composes the sheet as a sibling of `MainNavHost` inside one `Box`, not in a popup, so the screen underneath is
+  still in the tree while the sheet is up, and the sheet — the surface the scan resumes into — is the one that
+  draws the chip. If the line is the unguarded `if (state is ScanState.Queued) QueuedChip()`, task 7 merged
+  without the guard: replace it with
+  `(state as? ScanState.Queued)?.takeIf { it.resume !is ScanState.Resolved }?.let { QueuedChip() }` — `state` is
+  a delegated property, so it is never smart-cast — as this task's first commit
+  (`fix(app): one queued chip while the sheet is up`), and say so in the PR. Otherwise the chip is drawn twice,
+  the lower one through the scrim, and the plan's one-node-per-tag rule is broken — quietly, because flow 06's
+  `assertVisible` is happy with either node and task 14's audit has no queued-sheet leg.
 - `backhandler` prints **nothing**: no catalog alias and no `commonMain` dependency yet. Step 4 adds both. If it
   does print, a later task landed them first — keep the lines that are there and skip step 4's build half.
 - `run.sh` prints one `-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true`, on the
@@ -1361,7 +1377,7 @@ class ScanMachineSheetTest {
     }
 
     @Test
-    fun aScanWhileTheUnknownNameFieldHasTextWaitsBehindTheSheet() {
+    fun aScanOverADirtyContextWaitsBehindWhicheverSheetIsUp() {
         val f = fx()
         val state = f.unknown("e2e-new-06")
         val dirty = ScanContext(ScanHost.Scan, itemOnTop = null, dirty = true, pickMoveOf = null, pickAttachTag = null)
@@ -1377,6 +1393,18 @@ class ScanMachineSheetTest {
         val released = f.machine.reduce(queued.state, ScanInput.FieldSettled)
         assertEquals(state, released.state, "the sheet comes back, then the waiting scan re-enters")
         assertEquals(second.value, released.effects.filterIsInstance<ScanEffect.BeginRow>().single().tag.value)
+
+        // Every `Resolved.*` sheet, not only `Unknown`: over a dirty `Item` editor a `Here` sheet is the surface
+        // the scan interrupted just as much, and the editor's draft is what the wait protects.
+        val hereSheet = f.here(f.s.itemA)
+        val overItem = dirty.copy(host = ScanHost.Item, itemOnTop = f.s.itemA.id)
+        val behindHere =
+            f.machine.reduce(
+                hereSheet,
+                ScanInput.Scanned(seq = 8, tag = second, context = overItem, row = null, guess = null),
+            )
+        assertEquals(ScanState.Queued(second, hereSheet), behindHere.state)
+        assertEquals(hereSheet, f.machine.reduce(behindHere.state, ScanInput.FieldSettled).state)
     }
 
     @Test
@@ -1574,7 +1602,7 @@ Expected: the suites **compile** — every type they touch is task 7's — and `
   send the blank one too.
 - `aFinishedCreateFlipsUnknownToHere` — the final assertion fails: today any refreshed item flips `Unknown`.
 - `typingInTheUnknownNameFieldPausesAndResumesTheAutoDismiss` — `expected:<[CancelAutoDismiss]> but was:<[]>`.
-- `aScanWhileTheUnknownNameFieldHasTextWaitsBehindTheSheet` — `expected:<Queued(tag=…, resume=Resolved(…Unknown…))>
+- `aScanOverADirtyContextWaitsBehindWhicheverSheetIsUp` — `expected:<Queued(tag=…, resume=Resolved(…Unknown…))>
   but was:<Queued(tag=…, resume=Idle)>`; task 7's `scan()` sends every dirty scan to `Queued(tag, Idle)`.
 - `createWhileAScanIsQueuedWritesAndReleasesItInOneTransition` — `expected:<Resolved(…Unknown…)> but
   was:<Queued(…)>`; task 7's `queued()` drops `Create`.
@@ -1597,8 +1625,8 @@ shadow rows that already work (`Provisional × Open` would gain a `CancelAutoDis
 its `StartAutoDismiss`, and `StowInto`, which task 7 implements as `here?.let { stowInto(it) }`, would go dead
 before task 9 ever touched it).
 
-Seven edits inside `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanMachine.kt` and one inside
-`app/shared/src/commonMain/kotlin/com/taldro/app/vm/ScanViewModel.kt`. Nothing else in either file changes, and
+Seven edits inside `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanMachine.kt` (9a–9f) and two inside
+`app/shared/src/commonMain/kotlin/com/taldro/app/vm/ScanViewModel.kt` (9g). Nothing else in either file changes, and
 the class header stays `class ScanMachine(private val clock: AppClock)`.
 
 **9a. `Resolved.TrashedHere × Open`.** Spec 3.2 gives the trashed variant a read-only **Open** beside **Restore**
@@ -1700,12 +1728,14 @@ and `ScanContextProvider` feeds that change in as `ContextChanged`. Add this arm
                 }
 ```
 
-**9e. `Resolved.Unknown × Scanned` while the name field is dirty waits behind the sheet.** Task 7's `resolved()`
-answers every `Scanned` with `scan(input)`, and `scan()` sends a dirty-context scan to
-`Queued(input.tag, ScanState.Idle)` — which closes the sheet and loses the name the user is typing, while the
-body's disposal reports clean and releases the scan a frame later. A queued scan resumes into the surface it
-interrupted (controller ruling N7), and for an `Unknown` sheet that surface is the sheet. In `resolved()`,
-replace
+**9e. `Resolved.* × Scanned` over a dirty context waits behind the sheet.** Task 7's `resolved()`
+answers every `Scanned` with `scan(input)`, whose first line sends a dirty-context scan to
+`Queued(input.tag, ScanState.Idle)` — which closes the sheet and loses whatever unsaved input made the context
+dirty, while the body's disposal reports clean and releases the scan a frame later. A queued scan resumes into
+the surface it interrupted (controller ruling N7, ruled for every `Resolved.*` sheet and not only for
+`Unknown`), and while a sheet is up that surface is the sheet: on `Unknown` the input at stake is the name being
+typed into the sheet itself, on every other variant it is the `Item` editor's draft underneath it (task 11). In
+`resolved()`, replace
 
 ```kotlin
             is ScanInput.Scanned -> scan(input)
@@ -1714,11 +1744,11 @@ replace
 with
 
 ```kotlin
-            // 5.9: a scan arriving while the Unknown sheet's name field holds text waits behind *this* sheet,
-            // so the chip explains the wait and the typed name survives it (N7). Every other state keeps
-            // task 7's `Queued(tag, Idle)`.
+            // 5.9: a scan arriving over a dirty context waits behind *this* sheet, whichever variant it shows,
+            // so the chip explains the wait and the unsaved input survives it (N7). Every state that is not a
+            // sheet keeps `scan()`'s own `Queued(tag, Idle)`.
             is ScanInput.Scanned ->
-                if (input.context.dirty && resolution is Resolution.Unknown) {
+                if (input.context.dirty) {
                     Transition(ScanState.Queued(input.tag, state))
                 } else {
                     scan(input)
@@ -1726,7 +1756,12 @@ with
 ```
 
 `scan()` itself is not touched: `Idle`, `Resolving`, `Provisional`, `Failed`, `Stowing` and `Linking` keep the
-rows task 7 wrote for them.
+rows task 7 wrote for them — `Provisional` included, whose guess is still being resolved and which N7's ruling
+does not name. While the state is `Queued`, `queued()` drops `AutoDismissElapsed` with everything else it does
+not name, so the sheet stays up until the field settles, until **Create** (9f), or until the user dismisses it.
+`Dismiss` and the scrim are the user asking for the surface to go away, so `queued()`'s `Idle` takes the waiting
+scan with it — the one place a scan is dropped on purpose (5.9) — and Back does the same on every variant but
+`Unknown`, whose own field it discards instead (step 14).
 
 **9f. `Queued(resume = Resolved.Unknown) × Create(name)`.** While the scan waits, the sheet still shows the name
 field and **Create** (step 13), and spec 4.4 and 5.9 say that tapping it performs the create *and* releases the
@@ -1775,6 +1810,12 @@ with a call to it:
         )
 ```
 
+Since 9e now queues behind every variant, `resume` is a `Resolved` that is not `Unknown` whenever the dirty
+surface was the screen underneath; `create()`'s own guard is what turns that tap — which those variants do not
+compose anyway — into "the scan keeps waiting". A `Done` arm already in `queued()` is left exactly as it is: it
+is the Stow exit of 4.3, it releases into `Idle` rather than into the surface `release()` restores, and no sheet
+sends `Done`, so a queued sheet is untouched by it.
+
 The `FieldSettled` that the same tap sends arrives afterwards, against a state that is no longer `Queued`, and
 `resolved()` has no `FieldSettled` row — so exactly one `BeginRow` goes out however the two are ordered. The
 released scan is enqueued with the context the host has already written clean (step 13), so 9e does not queue it
@@ -1797,7 +1838,7 @@ data class SheetModel(
     val writesEnabled: Boolean,
     val viewer: Boolean,
     val error: TaldroError?,
-    /** A scan is waiting behind this sheet's own field (5.9); the body shows the queued chip. */
+    /** A scan is waiting behind this sheet (5.9); the body shows the queued chip and disables what it must. */
     val queued: Boolean = false,
 )
 ```
@@ -1806,7 +1847,7 @@ data class SheetModel(
 above its `else -> null`:
 
 ```kotlin
-            // A scan queued behind the sheet's name field keeps the sheet it interrupted (5.9, N7).
+            // A queued scan keeps the sheet it interrupted, whichever variant that is (5.9, N7).
             is ScanState.Queued ->
                 (state.resume as? ScanState.Resolved)
                     ?.let { model(it, inventory, error)?.copy(queued = true) }
@@ -2107,7 +2148,11 @@ fun HoldToConfirm(
 Create `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/ResolveSheet.kt`. Six variants plus the
 skeleton, the provisional rendering with every mutating control disabled, and the **Dismiss** control; the sheet
 body is the thumb zone itself, so it holds its own actions rather than nesting a screen-level `ThumbBar`. The
-drag handle of 3.3 belongs to the host (step 14), because the height it changes is the host's.
+drag handle of 3.3 belongs to the host (step 14), because the height it changes is the host's. A sheet with a
+scan waiting behind it (`model.queued`, step 9g) shows the queued chip and disables every control the reducer
+drops while `Queued`; the `Unknown` name field, **Create** and **Dismiss** stay live, because those are the
+three that end the wait. Only a `Resolved` sheet is ever queued (9e queues from `resolved()` alone), so
+`ProvisionalBody` takes no such flag.
 
 **The body only.** The host is task 7's `com.taldro.app.ui.ResolveSheetHost`, whose body step 14 fills in; this
 file declares no host, because a second `ResolveSheetHost` in `com.taldro.app.ui.screens` — a package
@@ -2189,8 +2234,9 @@ fun ResolveSheet(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         SheetTopRow(model, onInput)
-        // A scan is waiting behind this sheet's own name field (5.9); the chip is task 7's, tagged
-        // `scan.queuedChip`, and the Stow panel that also composes it is never on screen with the sheet.
+        // A scan is waiting behind this sheet (5.9); the chip is task 7's, tagged `scan.queuedChip`. It is the
+        // only node carrying that tag: `ScanIdleContent` draws none while the resume is a sheet (step 1), and
+        // the Stow panel that also composes it is never on screen with the sheet.
         if (model.queued) QueuedChip()
         if (model.viewer) {
             Text(
@@ -2216,7 +2262,7 @@ fun ResolveSheet(
                     ProgressHairline(visible = true, modifier = Modifier.testTag(Tags.RESOLVE_PROGRESS))
                 is ScanState.Provisional -> ProvisionalBody(state, model, images, onInput)
                 is ScanState.Resolved -> ResolvedBody(state, model, images, writes, onInput, onDirtyChanged)
-                is ScanState.Failed -> FailedBody(state, onInput)
+                is ScanState.Failed -> FailedBody(state, model.queued, onInput)
                 else -> Unit
             }
         }
@@ -2352,13 +2398,17 @@ private fun ResolvedBody(
     onInput: (ScanInput) -> Unit,
     onDirtyChanged: (Boolean) -> Unit,
 ) {
+    // While a scan waits behind the sheet the reducer answers `Create`, `Dismiss` and `Back` and drops every
+    // other input (9f), so each variant shows its controls disabled rather than live and inert — N6's rule for
+    // the Stow panel, applied to the sheet. `Unknown`'s name field and **Create** stay live: they are what
+    // releases the waiting scan.
     when (val r = state.resolution) {
         is Resolution.Here -> HereBody(state, r, model, images, writes, onInput)
         is Resolution.TrashedHere -> TrashedBody(r, model, images, writes, onInput)
-        is Resolution.Elsewhere -> ElsewhereBody(r, onInput)
-        is Resolution.Several -> SeveralBody(r, onInput)
+        is Resolution.Elsewhere -> ElsewhereBody(r, model.queued, onInput)
+        is Resolution.Several -> SeveralBody(r, model.queued, onInput)
         is Resolution.Unknown -> UnknownBody(r, writes, model.queued, onInput, onDirtyChanged)
-        is Resolution.Failed -> FailedBody(ScanState.Failed(state.tag, r.error, r.guess), onInput)
+        is Resolution.Failed -> FailedBody(ScanState.Failed(state.tag, r.error, r.guess), model.queued, onInput)
     }
 }
 
@@ -2371,6 +2421,8 @@ private fun HereBody(
     writes: Boolean,
     onInput: (ScanInput) -> Unit,
 ) {
+    // Every control here is one the reducer drops while a scan waits, so they are disabled together (5.9).
+    val actionsEnabled = !model.queued
     SheetHeader(r.item.name, model.path, r.item.thumbRef(), images)
     QuantityStepper(
         value = state.pendingQuantity ?: r.item.quantity,
@@ -2378,11 +2430,12 @@ private fun HereBody(
         minusTag = Tags.RESOLVE_QTY_MINUS,
         plusTag = Tags.RESOLVE_QTY_PLUS,
         valueTag = Tags.RESOLVE_QTY_VALUE,
-        enabled = writes,
+        enabled = writes && actionsEnabled,
     )
     PrimarySlot {
         Button(
             onClick = { onInput(ScanInput.Open) },
+            enabled = actionsEnabled,
             modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_OPEN),
         ) {
             Text("Open")
@@ -2392,6 +2445,7 @@ private fun HereBody(
         if (r.item.parentId != null) {
             OutlinedButton(
                 onClick = { onInput(ScanInput.CheckOut) },
+                enabled = actionsEnabled,
                 modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_CHECK_OUT),
             ) {
                 Text("Take out of box")
@@ -2399,12 +2453,14 @@ private fun HereBody(
         }
         OutlinedButton(
             onClick = { onInput(ScanInput.PutInBox) },
+            enabled = actionsEnabled,
             modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_PUT_IN_BOX),
         ) {
             Text("Put in box…")
         }
         OutlinedButton(
             onClick = { onInput(ScanInput.StowInto) },
+            enabled = actionsEnabled,
             modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_STOW_INTO),
         ) {
             Text("Put things in this")
@@ -2427,12 +2483,14 @@ private fun TrashedBody(
     writes: Boolean,
     onInput: (ScanInput) -> Unit,
 ) {
+    val actionsEnabled = !model.queued
     SheetHeader(r.item.name, model.path, r.item.thumbRef(), images)
     Text(text = "In trash", style = MaterialTheme.typography.body, color = MaterialTheme.extended.trashed)
     if (writes) {
         PrimarySlot {
             Button(
                 onClick = { onInput(ScanInput.Restore) },
+                enabled = actionsEnabled,
                 modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_RESTORE),
             ) {
                 Text("Restore")
@@ -2441,6 +2499,7 @@ private fun TrashedBody(
     }
     OutlinedButton(
         onClick = { onInput(ScanInput.Open) },
+        enabled = actionsEnabled,
         modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_OPEN),
     ) {
         Text("Open")
@@ -2450,6 +2509,7 @@ private fun TrashedBody(
 @Composable
 private fun ElsewhereBody(
     r: Resolution.Elsewhere,
+    queued: Boolean,
     onInput: (ScanInput) -> Unit,
 ) {
     Text(
@@ -2460,6 +2520,7 @@ private fun ElsewhereBody(
     PrimarySlot {
         Button(
             onClick = { onInput(ScanInput.Switch) },
+            enabled = !queued,
             modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_SWITCH),
         ) {
             Text("Switch to ${r.match.inventory.name}")
@@ -2470,6 +2531,7 @@ private fun ElsewhereBody(
 @Composable
 private fun SeveralBody(
     r: Resolution.Several,
+    queued: Boolean,
     onInput: (ScanInput) -> Unit,
 ) {
     Text(
@@ -2480,6 +2542,7 @@ private fun SeveralBody(
     r.matches.forEachIndexed { n, match ->
         OutlinedButton(
             onClick = { onInput(ScanInput.Pick(n)) },
+            enabled = !queued,
             modifier = Modifier.fillMaxWidth().testTag(Tags.resolveMatch(n)),
         ) {
             Text("${match.inventory.name} › ${match.item.name}")
@@ -2550,6 +2613,7 @@ private fun UnknownBody(
 @Composable
 private fun FailedBody(
     state: ScanState.Failed,
+    queued: Boolean,
     onInput: (ScanInput) -> Unit,
 ) {
     Text(
@@ -2565,6 +2629,7 @@ private fun FailedBody(
     PrimarySlot {
         Button(
             onClick = { onInput(ScanInput.Retry) },
+            enabled = !queued,
             modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_RETRY),
         ) {
             Text("Retry")
@@ -2624,10 +2689,13 @@ Four decisions this step makes; step 15 verifies the first on the device:
    same `Box`, its callback is added to the dispatcher later and therefore runs first, which is why an open
    sheet — and not the screen below it — answers Back (step 16's flow asserts that on the device). It sends
    `ScanInput.Back`, which task 7's `resolving()`, `provisional()`, `resolved()`, `failed()` and `queued()` all
-   already answer with `Idle` — except while a scan is waiting behind the name field, where 4.4 makes Back
-   discard the typed name rather than the scan: the handler settles the field instead, which releases the scan
-   through `FieldSettled`, and the sheet follows it. Sending `Back` there would close the sheet *and* drop the
-   scan, which is the one outcome that section rules out. Spec 3.3: the sheet opens at 45 % so the primary action lands under the thumb,
+   already answer with `Idle` — except while a scan is waiting behind the sheet's own name field, which only the
+   `Unknown` body has, where 4.4 makes Back discard the typed name rather than the scan: the handler settles the
+   field instead, which releases the scan through `FieldSettled`, and the sheet follows it. Sending `Back` there
+   would close the sheet *and* drop the scan, which is the one outcome that section rules out. Behind every
+   other variant the unsaved input is the screen's underneath, not the sheet's, so Back stays 4.3's dismiss:
+   `queued()` answers it with `Idle` and the waiting scan goes with the sheet, exactly as **Dismiss** and the
+   scrim do (5.9). Spec 3.3: the sheet opens at 45 % so the primary action lands under the thumb,
    and a vertical drag on its handle expands it to full height. The handle is a control, so it carries
    `resolve.handle` (task 14's audit fails an interactive node without a tag), and it exposes `expand` /
    `collapse` semantics actions so a screen reader — for which a drag is not available — reaches the same
@@ -2663,10 +2731,15 @@ fun ResolveSheetHost(
     // Only while a sheet is up: 4.3's "Back with the sheet open → dismiss the sheet". The moment it closes
     // this whole subtree leaves the composition, so Back belongs to the screen below again — and `expanded`
     // is discarded with it, which is why the next sheet opens at 45 % (3.3). With a scan waiting behind the
-    // name field, 4.4 makes Back discard the typed name instead: settling the field releases that scan, the
-    // sheet follows it, and the field is re-keyed empty by the resolution that arrives (step 13).
+    // sheet's *own* name field, 4.4 makes Back discard the typed name instead: settling the field releases
+    // that scan, the sheet follows it, and the field is re-keyed empty by the resolution that arrives
+    // (step 13). Only the `Unknown` body has a field: behind any other variant the dirty surface is the screen
+    // underneath — task 11's `Item` editor — whose flag is not this sheet's to clear, so there Back is 4.3's
+    // dismiss and the waiting scan goes with the sheet (5.9, `Queued × Back`).
+    val ownsTheDirtyField =
+        model.queued && (model.state as? ScanState.Resolved)?.resolution is Resolution.Unknown
     BackHandler(enabled = true) {
-        if (model.queued) reportDirty(scanContext, vm, dirty = false) else vm.input(ScanInput.Back)
+        if (ownsTheDirtyField) reportDirty(scanContext, vm, dirty = false) else vm.input(ScanInput.Back)
     }
     var expanded by remember { mutableStateOf(false) }
     val fraction by animateFloatAsState(
@@ -2845,7 +2918,8 @@ yet, and the host given `images` and `scanContext`:
 `androidx.compose.ui.semantics.collapse`, `androidx.compose.ui.semantics.contentDescription`,
 `androidx.compose.ui.semantics.expand`, `androidx.compose.ui.semantics.semantics`,
 `androidx.compose.ui.unit.dp`, `coil3.ImageLoader`,
-`com.taldro.app.scan.ScanContext`, `com.taldro.app.scan.ScanEffect`, `com.taldro.app.scan.ScanInput`,
+`com.taldro.app.scan.Resolution`, `com.taldro.app.scan.ScanContext`, `com.taldro.app.scan.ScanEffect`,
+`com.taldro.app.scan.ScanInput`, `com.taldro.app.scan.ScanState`,
 `com.taldro.app.ui.nav.BrowseRoute`, `com.taldro.app.ui.screens.ResolveSheet`,
 `kotlinx.coroutines.flow.MutableStateFlow`, `kotlinx.coroutines.flow.SharedFlow` and
 `kotlinx.coroutines.flow.update`; add each one `TaldroApp.kt` does not already import (task 7's
@@ -3102,9 +3176,9 @@ rendering and the paused auto-dismiss, \`QuantityStepper\` (clamped 0…1 000 00
 \`CreateController\`, \`QuantityController\` and \`LinkTagController\` with \`ControllerFactory\` total over every
 \`JobRef\` but \`Stow\`; six amendments to task 7's reducer rows of 5.9 (\`TrashedHere × Open\`, the \`Create\`
 trim and blank guard, the \`Unknown → Here\` tag check, \`Unknown × ContextChanged\` pausing the auto-dismiss,
-\`Unknown × Scanned\` while the name field is dirty queueing behind the sheet rather than closing it, and
-\`Queued × Create\` writing and releasing the waiting scan in one transition) plus \`SheetModel.queued\` and the
-\`model()\` arm that keeps the sheet up behind that scan, with task 7's
+\`Resolved.* × Scanned\` over a dirty context queueing behind the sheet rather than closing it, and
+\`Queued × Create\` writing and releasing the waiting scan in one transition) plus \`SheetModel.queued\`, the
+\`model()\` arm that keeps the sheet up behind that scan and the disabled controls it draws while it waits, with task 7's
 \`ScanMachineTest\` and \`ScanPipelineTest\` re-run unchanged as proof nothing else moved; the sheet's Back and
 its drag-to-expand handle (\`resolve.handle\`, with \`expand\` / \`collapse\` accessibility actions), which bring
 the catalog alias \`compose-ui-backhandler\` and one \`commonMain\` dependency with them; the pipeline's
@@ -3204,11 +3278,17 @@ it is.
    arriving over a dirty context to `Queued(tag, Idle)`, which closes the sheet; its body's disposal then
    reported clean, so `FieldSettled` released the scan a frame later and the name the user was typing was gone —
    `Queued` lasted one frame and explained nothing. S8 had already fixed the same hole for the Stow panel.
-   Controller ruling N7 generalises it: a queued scan resumes into the surface it interrupted. Steps 9e to 9g
-   are that rule for the sheet — `Queued(resume = the Resolved sheet)`, a `Queued × Create` row that writes and
-   releases in one transition, and a `model()` arm so the sheet stays up with the chip. The sheet keeps its name
-   field editable and disables only **Attach**; clearing the field, creating the item, or Back (which discards
-   the typed name, 4.4) all release the scan.
+   Controller ruling N7 generalises it: a queued scan resumes into the surface it interrupted — every
+   `Resolved.*` sheet, as the controller ruled, not only `Unknown`, since a `Here` sheet over a dirty `Item`
+   editor is just as much the surface the scan interrupted. Steps 9e to 9g are that rule for the sheet —
+   `Queued(resume = the Resolved sheet)`, a `Queued × Create` row that writes and releases in one transition,
+   and a `model()` arm so the sheet stays up with the chip. The sheet keeps the `Unknown` name field and
+   **Create** live and shows every other control disabled, because `queued()` drops the inputs behind them
+   (N6's rule for the Stow panel, applied here); clearing the field, creating the item, or Back on that variant
+   (which discards the typed name, 4.4) all release the scan, while **Dismiss**, the scrim and Back on any other
+   variant drop it on purpose. The chip is the sheet's alone: task 7's `ScanIdleContent` composes `QueuedChip`
+   only while the `Queued` resume is *not* a `Resolved`, so `scan.queuedChip` stays on one node even though the
+   screen underneath is still in the tree behind an in-tree sheet (step 1 checks that guard).
 13. **Tapping Create re-armed the auto-dismiss in the middle of its own write, and no ordering could fix it.**
    The sheet reports the field clean before sending `Create` — it has to, so the scan the reducer releases in
    that same transition is not queued straight back by 9e — but that report travels through

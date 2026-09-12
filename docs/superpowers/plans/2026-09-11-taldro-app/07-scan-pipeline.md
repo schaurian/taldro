@@ -28,7 +28,7 @@
   - `package com.taldro.app.vm`: `class ScanViewModel(pipeline, scanner, codeScanner, tape, index, active, items, clock, scope) : ViewModel()` with `state`, `status`, `scanner`, `index`, `inventory`, `tape`, `stowRows`, `stowCount`, `sessionCount`, `sheet`, `banner`, `navigation`, `input`, `submitManual`, `retryRow`, `undoRow`, `rename`, and the `internal` accessors `codeScannerOrNull()`, `repository()`, `role()`; `data class SheetModel(state, path, writesEnabled, viewer, error)`.
   - `package com.taldro.app.ui`: `@Composable fun ScanContextProvider(graph, nav)` — writes the host half of `AppGraph.scanContext` from the back-stack entry, with `dirty = false` for each new top entry **except an `ItemRoute` one**, whose editor lives in a retained `ItemViewModel` and reports the flag itself, and sends every change of the context to the pipeline as `ContextChanged`; a screen with unsaved input writes `dirty` itself and sends `FieldSettled` (the README's rule) — and `@Composable fun ResolveSheetHost(sheet, vm)` (the slot task 8 fills).
   - `package com.taldro.app.ui.components`: `ThumbBar(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit)` with `THUMB_FRACTION`, `PRIMARY_TARGET_DP`, `SECONDARY_TARGET_DP`; `StateBackdrop(color, dimmed, modifier, content)` with `DIM_ALPHA`, `DIM_AFTER_MS`; `ProgressHairline(visible: Boolean, modifier: Modifier = Modifier)`; `QueuedChip(modifier)`; `ErrorBanner(error: TaldroError, tag: String, codeTag: String, modifier: Modifier = Modifier, retryTag: String? = null, onRetry: (() -> Unit)? = null)`; `TapeRowView(row: TapeRow, position: Int, onUndo: (RowId) -> Unit, onRetry: (RowId) -> Unit, onOpen: (String) -> Unit, modifier: Modifier = Modifier)`; `TapeStrip(rows, count, expanded, onToggle, onUndo, onRetry, onOpen, modifier)`.
-  - `package com.taldro.app.ui.screens`: `ScanScreen(vm, navigator, debug, notice, onDismissNotice, modifier, onCamera, onBrowse, onSettings, onOpenItem)` and `ScanIdleContent(vm, navigator, debug, notice, onDismissNotice, onCamera, onBrowse, onSettings, onOpenItem)` — `notice: SessionNotice?` and `onDismissNotice: () -> Unit` are task 4's parameters, kept verbatim so the `scan.notice` line of 6.2/6.8 survives the rewrite.
+  - `package com.taldro.app.ui.screens`: `ScanScreen(vm, navigator, debug, notice, onDismissNotice, modifier, onCamera, onBrowse, onSettings, onOpenItem)` and `ScanIdleContent(vm, navigator, debug, notice, onDismissNotice, onCamera, onBrowse, onSettings, onOpenItem)` — `notice: SessionNotice?` and `onDismissNotice: () -> Unit` are task 4's parameters, kept verbatim so the `scan.notice` line of 6.2/6.8 survives the rewrite. `ScanIdleContent` composes `QueuedChip()` **guarded**: only while the `Queued` state's `resume` is not a `ScanState.Resolved`, because the sheet task 8 keeps up over this screen is the surface the scan resumes into and draws the chip itself, and `scan.queuedChip` stays on one node.
   - `package com.taldro.app.ui.nav`: `@Composable fun MainNavHost(graph: AppGraph, nav: NavHostController, navigator: Navigator)` — the controller is hoisted into `TaldroApp` so the sheet host and `ScanContextProvider` can see it; `SignInNavHost(graph)` is untouched. This is the signature tasks 8, 10 and 11 already call (see "Plan defects found" 8).
   - `Tags`: `SCAN_STATUS`, `SCAN_CAMERA`, `SCAN_BROWSE`, `SCAN_SETTINGS`, `SCAN_MANUAL_ENTRY`, `SCAN_MANUAL_SUBMIT`, `SCAN_BANNER`, `SCAN_BANNER_CODE`, `SCAN_BANNER_RETRY`, `SCAN_TAPE_STRIP`, `SCAN_QUEUED_CHIP`, `SCAN_NOTICE_DISMISS` (the tag task 4's Dismiss button lacks), and the builders `tapeRow(n)`, `tapeRowStatus(n)`, `tapeRowUndo(n)`, `tapeRowRetry(n)`, `tapeRowOpen(n)`.
   - `AppGraph`: `tape`, `undo`, `controllers`, `scanContext`, `machine`, `pipeline`, `scanViewModel`; `SessionParts(pipeline = pipeline, tape = tape, …)`.
@@ -804,6 +804,26 @@ class ScanMachineTest {
         )
     }
 
+    @Test
+    fun done_while_a_scan_waits_releases_it_and_ends_the_stow_session() {
+        val stowing = ScanState.Stowing(BoxRef(box.id, "Box A", emptyList()), SessionId(1), null)
+        val queued = ScanState.Queued(tag, stowing)
+        clock.advance(2.seconds)
+
+        // 4.3: the Tape row's **Open** settles the field and sends `Done`. The release carries no `JobRef`,
+        // so the scan re-enters against `Idle` and takes the sheet path instead of a `StowController` the
+        // user can no longer see; dropping the `Done` here would stow it from a screen they have left.
+        val t = machine.reduce(queued, ScanInput.Done)
+        assertEquals(ScanState.Idle, t.state)
+        assertEquals(listOf(ScanEffect.BeginRow(tag.copy(at = clock.now()), null)), t.effects)
+
+        // A sheet sends no `Done`, so a queued scan behind one is left exactly as it is (task 8's resume).
+        val sheet = ScanState.Queued(tag, ScanState.Resolved(tag, Resolution.Unknown(tag.value)))
+        val untouched = machine.reduce(sheet, ScanInput.Done)
+        assertEquals(sheet, untouched.state)
+        assertTrue(untouched.effects.isEmpty())
+    }
+
     // --- Stowing and Linking ---
 
     @Test
@@ -1417,6 +1437,31 @@ class ScanPipelineTest {
     }
 
     @Test
+    fun done_while_a_scan_waits_ends_stow_and_the_scan_takes_the_sheet_path() = runTest(dispatcher) {
+        val rig = rig()
+        stowing(rig)
+        rig.context(ScanContext(ScanHost.Scan, null, dirty = true, null, null))
+        advanceUntilIdle()
+        rig.pipeline.submit(rig.freshTag("e2e-item-a"))
+        advanceUntilIdle()
+        assertIs<ScanState.Queued>(rig.pipeline.state.value)
+
+        // The Tape row's **Open** (task 9): the rename field is settled, then `Done`. `FieldSettled` goes onto
+        // the event channel while `Done` is reduced straight away, so `Done` is reduced against `Queued` —
+        // where it releases the scan and ends the session together (4.3). Settling first is what makes the
+        // context clean before the release is enqueued, so the scan does not queue a second time.
+        rig.context(ScanContext(ScanHost.Scan, null, dirty = false, null, null))
+        rig.pipeline.input(ScanInput.FieldSettled)
+        rig.pipeline.input(ScanInput.Done)
+        // `runCurrent()`: the released scan resolves inside this instant, and a full pump would also run the
+        // 8 s auto-dismiss the sheet it opens arms.
+        runCurrent()
+        assertEquals("Resolved.Here", rig.pipeline.state.value.name, "released, not dropped")
+        assertTrue(rig.g.tape.rows.value.isEmpty(), "and not stowed into the session `Done` ended")
+        assertTrue(rig.writes().isEmpty(), "no StowController ran behind the panel the user left")
+    }
+
+    @Test
     fun rows_begun_before_done_still_finish() = runTest(dispatcher) {
         val rig = rig()
         stowing(rig)
@@ -2004,7 +2049,10 @@ sealed interface ScanState {
         override val name: String get() = "Linking"
     }
 
-    /** Remembers the state it interrupted, so `Stowing` and `Linking` survive a queued scan (5.2). */
+    /**
+     * Remembers the state it interrupted, so the surface the scan arrived over survives it (5.2): `Stowing`
+     * and `Linking` here, and a `Resolved` sheet once task 8 keeps that up too.
+     */
     data class Queued(val tag: ScannedTag, val resume: ScanState) : ScanState {
         override val name: String get() = "Queued"
     }
@@ -2533,6 +2581,25 @@ class ScanMachine(private val clock: AppClock) {
                     state.resume,
                     listOf(ScanEffect.BeginRow(state.tag.copy(at = clock.now()), null)),
                 )
+            // The user leaving Stow with a scan still waiting (4.3). The Tape row's **Open** settles the field
+            // and then sends `Done`; `FieldSettled` travels the event channel while `Done` is reduced straight
+            // away, so `Done` normally reaches this state first and has to answer it. It releases the scan and
+            // ends the session in the one transition: the scan is not dropped, and it is not left to a
+            // `StowController` running behind a panel the user has walked out of. The release carries no
+            // `JobRef`, so the drain reduces it against the state this transition leaves — `Idle` — with the
+            // context of the moment it is enqueued, and the scan takes the ordinary sheet path, which is what
+            // 4.3 asks for. The `FieldSettled` behind it is then reduced against a state that is no longer
+            // `Queued` and does nothing, so exactly one `BeginRow` goes out whichever order the two arrive in.
+            ScanInput.Done ->
+                if (state.resume is ScanState.Stowing) {
+                    Transition(
+                        ScanState.Idle,
+                        listOf(ScanEffect.BeginRow(state.tag.copy(at = clock.now()), null)),
+                    )
+                } else {
+                    // No other surface sends `Done`: the sheet has none and `Linking` cancels (5.9).
+                    Transition(state)
+                }
             is ScanInput.ContextChanged ->
                 if (endsResume(state.resume, input.context)) {
                     Transition(state.copy(resume = ScanState.Idle))
@@ -3310,10 +3377,12 @@ for f in TEST-com.taldro.app.tape.TapeTest TEST-com.taldro.app.tape.TapeUndoTest
 done
 ```
 
-Expected: `TapeTest tests="7"`, `TapeUndoTest tests="6"`, `ScanMachineTest tests="30"`,
-`ScanPipelineTest tests="17"`, each with `failures="0" errors="0"`. If
+Expected: `TapeTest tests="7"`, `TapeUndoTest tests="6"`, `ScanMachineTest tests="31"`,
+`ScanPipelineTest tests="18"`, each with `failures="0" errors="0"`. If
 `a_scan_queued_behind_a_write_is_still_released_by_a_settled_field` ends on `Queued` rather than `Stowing`,
-`ScanPipeline.input` is still reducing `FieldSettled` itself instead of sending `ScanEvent.FieldSettled`. Then
+`ScanPipeline.input` is still reducing `FieldSettled` itself instead of sending `ScanEvent.FieldSettled`. If
+`done_while_a_scan_waits_ends_stow_and_the_scan_takes_the_sheet_path` ends on `Stowing` with one `Done` row,
+`queued()` has no `Done` arm: the `Done` was dropped and the scan was stowed by the release behind it. Then
 the whole shared suite:
 
 ```bash
@@ -3478,7 +3547,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.taldro.app.ui.Tags
 
-/** "1 scan waiting" while a scan is held behind a dirty field (5.9); the visible twin of `NEUTRAL`. */
+/**
+ * "1 scan waiting" while a scan is held behind a dirty field (5.9); the visible twin of `NEUTRAL`.
+ *
+ * One surface composes it at a time, so `scan.queuedChip` stays on one node: the sheet while the `Queued`
+ * state's `resume` is a `Resolved` (task 8), the Stow panel inside Stow (task 9), and `ScanIdleContent`
+ * otherwise.
+ */
 @Composable
 fun QueuedChip(modifier: Modifier = Modifier) {
     AssistChip(
@@ -3871,7 +3946,15 @@ fun ScanIdleContent(
                     Text("Look up")
                 }
             }
-            if (state is ScanState.Queued) QueuedChip()
+            // The chip belongs to the surface the scan will resume into, and `scan.queuedChip` is on one node
+            // per screen (task 14's audit fails on a duplicate). A `Resolved` resume is a sheet that stays up
+            // and draws the chip itself (task 8's `SheetModel.queued`), and step 14 composes that sheet as a
+            // sibling of `MainNavHost` inside one `Box` rather than in a popup — so this screen is still in
+            // the tree underneath it and must not draw a second one. `Idle` and `Stowing` resumes keep it
+            // here; task 9's Stow branch composes its own. In this task `model()` answers null for every
+            // `Queued`, so the guard suppresses nothing yet and every `Queued` still shows the chip.
+            // `state` is a delegated property and is never smart-cast, hence `as?` rather than `is`.
+            (state as? ScanState.Queued)?.takeIf { it.resume !is ScanState.Resolved }?.let { QueuedChip() }
             TapeStrip(
                 rows = rows,
                 count = count,
@@ -4454,9 +4537,11 @@ line in any of those files exceeds the 120 characters `app/.editorconfig` sets; 
 - [ ] **Step 17: The gate**
 
 Every command of the README's task-7 gate, in one run, from `app/` (step 16 ends in the worktree root) with the
-AVD booted. `mise run app:check` is the one Gradle build of everything the CI `app` job runs short of the
-Apple-target compile: ktlint, detekt, the three unit-test tasks (`:androidApp:testReleaseUnitTest` included), the
-iOS metadata compile, the debug APK and the release manifest guard:
+AVD booted. `mise run app:check` is the one Gradle build of everything the CI `app` job runs short of the two
+Apple-target compiles: ktlint, detekt, the three unit-test tasks (`:androidApp:testReleaseUnitTest` included), the
+iOS metadata compile, the debug APK, the release manifest guard, and — since task 4 appended it, in the same
+commit as the matching CI step — `:androidApp:compileDebugAndroidTestKotlin`, so `SmokeTest` and
+`DebugInjectorTest` are type-checked here before the emulator run below ever starts:
 
 ```bash
 cd app
@@ -4468,9 +4553,10 @@ mise run app:check
 
 Expected, and what the PR description pastes:
 
-- `mise run app:check` — `BUILD SUCCESSFUL`, with `ScanMachineTest` (30), `ScanPipelineTest` (17),
+- `mise run app:check` — `BUILD SUCCESSFUL`, with `ScanMachineTest` (31), `ScanPipelineTest` (18),
   `TapeTest` (7), `TapeUndoTest` (6) and `SessionTest` (task 4's cases plus the real-pipeline reset) green in
-  `:shared:testDebugUnitTest`, no ktlint or detekt finding, `:shared:compileCommonMainKotlinMetadata` and
+  `:shared:testDebugUnitTest`, no ktlint or detekt finding, `:shared:compileCommonMainKotlinMetadata`,
+  `:androidApp:compileDebugAndroidTestKotlin` (task 4's addition) and
   `:androidApp:assembleDebug` built, and a release manifest that still carries neither `com.taldro.app.debug.SCAN`
   nor `taldro-debug`.
 - `connectedDebugAndroidTest` — `tests="7" failures="0"`: `DebugInjectorTest`'s six cases, then `SmokeTest` in
@@ -4496,7 +4582,7 @@ gh pr create --title "feat(app): scan machine, pipeline, Tape and the Scan surfa
 Task 7 of docs/superpowers/plans/2026-09-11-taldro-app: the \`ScanMachine\` reducer (every row of spec 5.9), the serial \`ScanPipeline\` with its one drain and one \`stateDispatcher\`, the \`Tape\` and \`TapeUndo\`, the job contracts (\`JobController\`, \`RowOutcome\`, the \`open ControllerFactory\` whose arms tasks 8 and 9 fill), the app-scoped \`ScanViewModel\`, the idle \`ScanScreen\` with its components (\`ThumbBar\`, \`StateBackdrop\`, \`ProgressHairline\`, \`QueuedChip\`, \`ErrorBanner\`, \`TapeRowView\`, \`TapeStrip\`), \`ScanContextProvider\` and the \`ResolveSheetHost\` slot with the \`NavHostController\` hoisted into \`TaldroApp\`, one \`AppGraph\` per distinct launch \`Extras\`, and \`SmokeTest\` v2.
 
 ## Verified
-- \`mise run app:check\` — BUILD SUCCESSFUL; ScanMachineTest 30, ScanPipelineTest 17, TapeTest 7, TapeUndoTest 6, SessionTest one case longer, 0 failures; ktlint and detekt clean; \`:shared:compileCommonMainKotlinMetadata\` and \`:androidApp:assembleDebug\` built; the release manifest still carries neither \`com.taldro.app.debug.SCAN\` nor \`taldro-debug\`
+- \`mise run app:check\` — BUILD SUCCESSFUL; ScanMachineTest 31, ScanPipelineTest 18, TapeTest 7, TapeUndoTest 6, SessionTest one case longer, 0 failures; ktlint and detekt clean; \`:shared:compileCommonMainKotlinMetadata\` and \`:androidApp:assembleDebug\` built; the release manifest still carries neither \`com.taldro.app.debug.SCAN\` nor \`taldro-debug\`
 - \`connectedDebugAndroidTest\` with \`DebugInjectorTest,SmokeTest\` in one process — \`tests="7" failures="0"\`: the debug build signs in against the mock engine, reports \`scan.state\` = \`Idle\`, and after one broadcast reports \`scan.state\` = \`Resolved.Unknown\`
 
 ## Left out
@@ -4601,3 +4687,20 @@ task is done when it exits 0; only then `gh pr merge <url> --squash`.
     `BoxRef.path`. Both fields are defaulted, so every existing two-argument `ItemRefreshed(item, inventory)` and
     every `Resolved(tag, resolution)` still compiles. The README's `ScanInput` and `ScanState` blocks should show
     them.
+
+12. **`Queued × Done` had to be answered.** Spec 4.3 has the Stow Tape row's **Open** send `Done` before it
+    navigates, so `Stowing` has ended and "no scan is re-parented by a `StowController` the user can no
+    longer see". With
+    `FieldSettled` on the event channel and `Done` reduced directly, the `Done` of that pair reaches `Queued`
+    first; dropped there — which is what 4.3 and 5.9's old joint row said when this brief was written —
+    it left the release behind it to resume `Stowing` and stow the waiting scan from a screen the user
+    had left, the opposite of the rule 4.3 states. `queued()` therefore answers it, releasing with
+    `BeginRow(tag, null)`: the scan re-enters against the `Idle` this transition leaves and takes the
+    ordinary sheet path, so the outcome does not depend on which of `Done` and `FieldSettled` is reduced
+    first. Settled in the spec since: 4.3 now says a Tape row's **Open** stays enabled and why, and 5.9's
+    joint row is split into `Queued(resume = Stowing) × Done` — answered here, and "the release carries no
+    `JobRef`" in so many words — and `× SwitchInventory`, which is still dropped. Task 9 is written against
+    the same reading, in its step-1 grep, its `doneWhileAScanWaitsReleasesItAndEndsTheSession`, its
+    `ScanViewModelTest` case and its step-12 emulator check; the panel composing **Done** disabled
+    while a scan waits (task 9) is unaffected, because the `Done` that matters comes from **Open**, which
+    stays enabled.
