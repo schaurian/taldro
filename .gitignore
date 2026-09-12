@@ -2,8 +2,9 @@
 /api/target/
 /ui/server/target/
 /ui/web/node_modules/
-/ui/web/dist/
-!/ui/web/dist/.gitkeep
+# ui/web/dist is ignored by ui/web/.gitignore, together with the negation that keeps its
+# placeholder. Repeating the pair here would only mean two copies to keep equal, and the deeper
+# file is the one git obeys anyway.
 # Gradle / Android
 /app/**/build/
 /app/.gradle/

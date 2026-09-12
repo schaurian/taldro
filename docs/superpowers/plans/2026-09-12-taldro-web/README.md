@@ -270,7 +270,19 @@ export function isRetryable(e: ApiError): boolean
 import type { paths } from './schema'
 import type { FetchResponse } from 'openapi-fetch'
 
-/** openapi-fetch client, baseUrl '/api/v1'. Every path is written without the prefix. */
+/**
+ * openapi-fetch client, `baseUrl: window.location.origin`. **Every path is written in full,
+ * exactly as `api/openapi.json` declares it — `api.GET('/api/v1/items')`, never `'/items'`.**
+ *
+ * The document's `servers` is `[{ url: '/' }]` and its path keys already carry the prefix
+ * (`/api/v1/auth/login`), so the generated `paths` type has it too: a prefix-less path is a
+ * type error, and a `baseUrl` of `'/api/v1'` would address `/api/v1/api/v1/...`. The base is
+ * the origin rather than `''` because openapi-fetch builds a `Request` before it fetches and a
+ * relative URL has no base to resolve against there.
+ *
+ * The sample `useXxx` code in tasks 3–12 predates this and writes the prefix-less form. Add
+ * `/api/v1` to every path when copying it; nothing else about those calls changes.
+ */
 export const api: ReturnType<typeof createClient<paths>>
 
 /**

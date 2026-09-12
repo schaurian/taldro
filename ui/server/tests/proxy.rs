@@ -5,7 +5,7 @@ use std::task::{Context, Poll};
 
 use axum::body::{Body, Bytes};
 use axum::http::{Request, StatusCode, header};
-use common::{get, harness, harness_with, send};
+use common::{ORIGIN, get, harness, harness_with, send};
 // The `http_body::Body` trait and its frame type, re-exported by hyper. Aliased because
 // `axum::body::Body` above already owns the name.
 use hyper::body::{Body as HttpBody, Frame};
@@ -146,6 +146,7 @@ async fn a_body_over_the_limit_is_refused_before_upstream_sees_it() {
     let req = Request::builder()
         .method("POST")
         .uri("/api/v1/inventories/i/items")
+        .header(header::ORIGIN, ORIGIN)
         .header("content-type", "application/json")
         .body(Body::from(vec![b'x'; 128]))
         .expect("request");
@@ -195,6 +196,9 @@ async fn every_method_is_proxied_not_only_get() {
             .await;
         let req = Request::builder()
             .method(m)
+            // The CSRF layer refuses a mutating request with no Origin before the proxy sees
+            // it; what this test is about is the forwarding behind that check.
+            .header(header::ORIGIN, ORIGIN)
             .uri("/api/v1/probe")
             .body(Body::empty())
             .expect("request");
@@ -272,6 +276,7 @@ async fn a_request_body_under_the_limit_reaches_upstream_byte_for_byte() {
     let req = Request::builder()
         .method("POST")
         .uri("/api/v1/inventories/i/items")
+        .header(header::ORIGIN, ORIGIN)
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(bytes.clone()))
         .expect("request");
@@ -331,6 +336,7 @@ async fn a_streaming_body_over_the_limit_is_a_413_and_not_an_upstream_failure() 
     let req = Request::builder()
         .method("POST")
         .uri("/api/v1/inventories/i/items")
+        .header(header::ORIGIN, ORIGIN)
         .header(header::CONTENT_TYPE, "application/octet-stream")
         .body(Body::new(ChunkedBody { remaining: 4096 }))
         .expect("request");

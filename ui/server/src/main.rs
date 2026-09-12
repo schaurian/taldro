@@ -51,9 +51,11 @@ async fn main() -> ExitCode {
     let bind = cfg.bind;
     let api_url = cfg.api_url.clone();
     let public_origin = cfg.public_origin.clone();
+    let key = axum_extra::extract::cookie::Key::from(&cfg.cookie_key);
     let state = AppState {
         cfg: Arc::new(cfg),
         client: proxy::make_client(),
+        key,
     };
 
     let listener = match tokio::net::TcpListener::bind(bind).await {

@@ -5,5 +5,8 @@ api/target/
 ui/server/target/
 ui/web/node_modules/
 ui/web/dist/
+# Dockerfile.ui runs the generated-types freshness check inside its `web` stage, so that one
+# script is part of the build context. Nothing else under scripts/ is.
+!scripts/ui-client.sh
 !deploy/Dockerfile
 !deploy/Dockerfile.ui

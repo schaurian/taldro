@@ -319,9 +319,25 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      # Task 2 inserts here: setup-node, npm ci, scripts/ui-client.sh check, and the four npm
-      # scripts. The web build MUST precede the cargo build: rust-embed reads ui/web/dist at
-      # compile time, so a cargo build that runs first embeds whatever was there before.
+      # The web half runs FIRST and must: rust-embed reads ui/web/dist at compile time, so a
+      # cargo build that ran before `npm run build` would embed whatever was there before.
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/web/package-lock.json
+      - name: Install web dependencies
+        working-directory: ui/web
+        run: npm ci
+      - name: Generated types are fresh
+        run: scripts/ui-client.sh check
+      - name: Lint, typecheck, test and build the SPA
+        working-directory: ui/web
+        run: |
+          npm run lint
+          npm run typecheck
+          npm run test
+          npm run build
       - uses: dtolnay/rust-toolchain@d1031067263f94b142dd6c0ce24c5eb9d02d52a0 # master 2026-09-03
         with:
           toolchain: "1.94"

@@ -14,6 +14,11 @@ fn env<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> +
 const MINIMAL: &[(&str, &str)] = &[
     ("TALDRO_UI_API_URL", "http://taldro-staging"),
     ("TALDRO_UI_PUBLIC_ORIGIN", "https://staging.ui.taldro.com"),
+    // 64 zero bytes.
+    (
+        "TALDRO_UI_COOKIE_KEY",
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+    ),
 ];
 
 #[test]
@@ -47,11 +52,17 @@ fn public_origin_is_required() {
 fn a_trailing_slash_is_trimmed_not_refused() {
     // ArgoCD values are hand-written YAML; a trailing slash there would otherwise produce
     // `http://api//api/v1/me` on every request, which upstream answers 404 for.
-    let with_slash: &[(&str, &str)] = &[
-        ("TALDRO_UI_API_URL", "http://taldro-staging/"),
-        ("TALDRO_UI_PUBLIC_ORIGIN", "https://ui.example/"),
-    ];
-    let c = Config::from_source(env(with_slash)).expect("config");
+    let with_slash: Vec<(&str, &str)> = replaced("TALDRO_UI_API_URL", "http://taldro-staging/")
+        .into_iter()
+        .map(|(k, v)| {
+            if k == "TALDRO_UI_PUBLIC_ORIGIN" {
+                (k, "https://ui.example/")
+            } else {
+                (k, v)
+            }
+        })
+        .collect();
+    let c = Config::from_source(env(&with_slash)).expect("config");
     assert_eq!(c.api_url, "http://taldro-staging");
     assert_eq!(c.public_origin, "https://ui.example");
 }
@@ -90,13 +101,13 @@ fn a_scheme_other_than_http_is_refused() {
 
 #[test]
 fn log_format_text_is_accepted_and_anything_else_refused() {
-    let text: &[(&str, &str)] = &[
-        ("TALDRO_UI_API_URL", "http://api"),
-        ("TALDRO_UI_PUBLIC_ORIGIN", "https://ui.example"),
-        ("TALDRO_UI_LOG_FORMAT", "text"),
-    ];
+    let text: Vec<(&str, &str)> = MINIMAL
+        .iter()
+        .copied()
+        .chain([("TALDRO_UI_LOG_FORMAT", "text")])
+        .collect();
     assert_eq!(
-        Config::from_source(env(text)).expect("config").log_format,
+        Config::from_source(env(&text)).expect("config").log_format,
         LogFormat::Text
     );
 
@@ -112,4 +123,85 @@ fn log_format_text_is_accepted_and_anything_else_refused() {
             ..
         })
     ));
+}
+
+#[test]
+fn the_cookie_key_is_required_and_must_be_sixty_four_bytes() {
+    let without: Vec<(&str, &str)> = MINIMAL
+        .iter()
+        .copied()
+        .filter(|(k, _)| *k != "TALDRO_UI_COOKIE_KEY")
+        .collect();
+    assert!(matches!(
+        Config::from_source(env(&without)),
+        Err(ConfigError::Missing("TALDRO_UI_COOKIE_KEY"))
+    ));
+
+    // `cookie::Key::from` panics below 64 bytes, and a short key is a real weakening rather
+    // than a convenience, so it is refused where the message can say so.
+    let short = replaced("TALDRO_UI_COOKIE_KEY", "c2hvcnQ=");
+    assert!(matches!(
+        Config::from_source(env(&short)),
+        Err(ConfigError::Invalid {
+            var: "TALDRO_UI_COOKIE_KEY",
+            ..
+        })
+    ));
+
+    let junk = replaced("TALDRO_UI_COOKIE_KEY", "not base64 at all!!");
+    assert!(matches!(
+        Config::from_source(env(&junk)),
+        Err(ConfigError::Invalid {
+            var: "TALDRO_UI_COOKIE_KEY",
+            ..
+        })
+    ));
+}
+
+#[test]
+fn the_cookie_ttl_defaults_to_thirty_days_and_is_bounded() {
+    assert_eq!(
+        Config::from_source(env(MINIMAL))
+            .expect("config")
+            .cookie_ttl_days,
+        30
+    );
+
+    let seven: Vec<(&str, &str)> = MINIMAL
+        .iter()
+        .copied()
+        .chain([("TALDRO_UI_COOKIE_TTL_DAYS", "7")])
+        .collect();
+    assert_eq!(
+        Config::from_source(env(&seven))
+            .expect("config")
+            .cookie_ttl_days,
+        7
+    );
+
+    for bad in ["0", "366", "-1", "thirty"] {
+        let cfg: Vec<(&str, &str)> = MINIMAL
+            .iter()
+            .copied()
+            .chain([("TALDRO_UI_COOKIE_TTL_DAYS", bad)])
+            .collect();
+        assert!(
+            matches!(
+                Config::from_source(env(&cfg)),
+                Err(ConfigError::Invalid {
+                    var: "TALDRO_UI_COOKIE_TTL_DAYS",
+                    ..
+                })
+            ),
+            "{bad} was accepted"
+        );
+    }
+}
+
+/// MINIMAL with one variable replaced.
+fn replaced(var: &'static str, value: &'static str) -> Vec<(&'static str, &'static str)> {
+    MINIMAL
+        .iter()
+        .map(|(k, v)| if *k == var { (*k, value) } else { (*k, *v) })
+        .collect()
 }

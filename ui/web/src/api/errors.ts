@@ -1,0 +1,145 @@
+import type { ErrorBody, FieldErrorDto } from './types'
+
+export const ERROR_CODES = [
+  'bad_request',
+  'unauthorized',
+  'invalid_credentials',
+  'forbidden',
+  'not_found',
+  'email_taken',
+  'tag_taken',
+  'cycle',
+  'last_owner',
+  'not_trashed',
+  'invite_expired',
+  'payload_too_large',
+  'unsupported_media_type',
+  'validation_failed',
+  'timeout',
+  'unavailable',
+  'internal',
+] as const
+
+export type ApiErrorCode = (typeof ERROR_CODES)[number]
+export type ErrorCode = ApiErrorCode | 'network'
+
+function isApiErrorCode(v: unknown): v is ApiErrorCode {
+  return typeof v === 'string' && (ERROR_CODES as readonly string[]).includes(v)
+}
+
+export interface ApiErrorInit {
+  status: number
+  code: ErrorCode
+  message: string
+  detail?: unknown
+  requestId?: string | null
+  retryAfter?: number | null
+}
+
+/**
+ * The one error shape the whole UI handles. Branch on `code`, never on `status`: 409 alone
+ * covers email_taken, tag_taken, cycle, last_owner and not_trashed, and invite_expired is a 410.
+ */
+export class ApiError extends Error {
+  readonly status: number
+  readonly code: ErrorCode
+  readonly detail: unknown
+  readonly requestId: string | null
+  readonly retryAfter: number | null
+
+  constructor(init: ApiErrorInit) {
+    super(init.message)
+    this.name = 'ApiError'
+    this.status = init.status
+    this.code = init.code
+    this.detail = init.detail ?? null
+    this.requestId = init.requestId ?? null
+    this.retryAfter = init.retryAfter ?? null
+  }
+
+  /** `details` as FieldError[] for a validation_failed, `[]` for anything else. */
+  fieldErrors(): FieldErrorDto[] {
+    if (this.code !== 'validation_failed' || !Array.isArray(this.detail)) return []
+    return this.detail.filter(
+      (d): d is FieldErrorDto =>
+        typeof d === 'object' && d !== null && 'field' in d && 'message' in d,
+    )
+  }
+
+  /** `details` as a record, for tag_taken / last_owner / not_found. `null` otherwise. */
+  objectDetail(): Record<string, unknown> | null {
+    if (typeof this.detail !== 'object' || this.detail === null || Array.isArray(this.detail)) {
+      return null
+    }
+    return this.detail as Record<string, unknown>
+  }
+}
+
+function retryAfterOf(res: Response): number | null {
+  const raw = res.headers.get('retry-after')
+  if (raw === null) return null
+  const n = Number.parseInt(raw, 10)
+  return Number.isFinite(n) ? n : null
+}
+
+/**
+ * Builds an ApiError from a non-2xx response. `body` is whatever openapi-fetch parsed, which for
+ * a 503 behind a proxy, or a 502 from an ingress, may not be the API envelope at all.
+ */
+export function fromResponse(body: unknown, res: Response): ApiError {
+  const envelope = body as Partial<ErrorBody> | null | undefined
+  const err = envelope?.error
+  const code = isApiErrorCode(err?.code) ? err.code : fallbackCode(res.status)
+  return new ApiError({
+    status: res.status,
+    code,
+    message: err?.message ?? defaultMessage(code, res.status),
+    detail: err?.details ?? null,
+    requestId: err?.request_id ?? res.headers.get('x-request-id'),
+    retryAfter: retryAfterOf(res),
+  })
+}
+
+/** Only for a body the API did not write: an ingress 502, a 504, an HTML error page. */
+function fallbackCode(status: number): ApiErrorCode {
+  if (status === 401) return 'unauthorized'
+  if (status === 403) return 'forbidden'
+  if (status === 404) return 'not_found'
+  if (status === 408 || status === 504) return 'timeout'
+  if (status === 413) return 'payload_too_large'
+  if (status === 415) return 'unsupported_media_type'
+  if (status === 503 || status === 502) return 'unavailable'
+  if (status >= 500) return 'internal'
+  return 'bad_request'
+}
+
+function defaultMessage(code: ApiErrorCode, status: number): string {
+  switch (code) {
+    case 'unavailable':
+      return 'taldro is busy. Try again in a moment.'
+    case 'timeout':
+      return 'That took too long.'
+    case 'internal':
+      return 'Something went wrong on the server.'
+    default:
+      return `The request failed (${status}).`
+  }
+}
+
+/** Turns any thrown value into an ApiError. Never throws. */
+export function toApiError(e: unknown): ApiError {
+  if (e instanceof ApiError) return e
+  const message =
+    e instanceof Error ? e.message : typeof e === 'string' ? e : 'The network request failed.'
+  return new ApiError({ status: 0, code: 'network', message })
+}
+
+/** Retry only what a retry can fix. Never a 4xx: the request is wrong, not the moment. */
+export function isRetryable(e: ApiError): boolean {
+  return (
+    e.code === 'network' ||
+    e.code === 'timeout' ||
+    e.code === 'unavailable' ||
+    e.code === 'internal'
+  )
+}

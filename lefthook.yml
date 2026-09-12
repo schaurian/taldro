@@ -28,3 +28,6 @@ pre-push:
     - name: app-client-fresh
       glob: "{api/openapi.json,app/shared/**}"
       run: scripts/app-client.sh check
+    - name: ui-client-fresh
+      glob: "{api/openapi.json,ui/web/**}"
+      run: scripts/ui-client.sh check

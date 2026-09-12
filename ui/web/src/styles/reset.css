@@ -1,0 +1,131 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    1rem/1.5 system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+}
+/* Never below 16px for an input: iOS Safari zooms a focused field under it. */
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  font-size: max(1rem, 16px);
+}
+:focus-visible {
+  outline: var(--focus);
+  outline-offset: 2px;
+}
+.skip {
+  position: absolute;
+  left: -9999px;
+}
+.skip:focus {
+  left: 0.5rem;
+  top: 0.5rem;
+  position: fixed;
+  z-index: 10;
+  background: var(--surface);
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius);
+}
+button,
+[role='button'],
+a {
+  min-height: 44px;
+  min-width: 44px;
+}
+.card {
+  max-width: 26rem;
+  margin: 2rem auto;
+  padding: var(--gap);
+}
+.card form {
+  display: grid;
+  gap: 0.25rem;
+}
+.card label {
+  margin-top: var(--gap);
+}
+.card input[type='text'],
+.card input[type='email'],
+.card input[type='password'] {
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+.card .checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.card button[type='submit'] {
+  margin-top: var(--gap);
+  background: var(--accent);
+  color: var(--accent-text);
+  border: 0;
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+}
+.hint {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  margin: 0.25rem 0 0;
+}
+.fieldError {
+  color: var(--danger);
+  margin: 0.25rem 0 0;
+}
+.banner {
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  padding: var(--gap);
+}
+.bannerMessage {
+  margin: 0;
+}
+.bannerId {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.toasts {
+  position: fixed;
+  inset-block-end: 1rem;
+  inset-inline: 1rem;
+  display: grid;
+  gap: 0.5rem;
+}
+.toast {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+  margin: 0;
+}
+.toastError {
+  border-color: var(--danger);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toast {
+    animation: fade 150ms ease-out;
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}

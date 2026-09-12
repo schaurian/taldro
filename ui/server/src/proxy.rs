@@ -1,13 +1,16 @@
-//! The whole proxy. No business logic lives here: it forwards bytes and manages exactly one
-//! header. Two properties are load-bearing and are unit-tested in `tests/proxy.rs`:
+//! The whole proxy. No business logic lives here: it forwards bytes, and the browser's
+//! credential stops here and leaves as one header of ours. Three properties are load-bearing and
+//! are unit-tested in `tests/proxy.rs` and `tests/auth.rs`:
 //!
 //! 1. `path_and_query()` is forwarded byte-for-byte and never re-parsed. `http::Uri` stores the
 //!    path as raw bytes and neither decodes nor normalises percent-encoding, so building the
 //!    upstream URI by string concatenation preserves a tag containing `%2F`, `%23` or `%25`.
 //! 2. `Authorization` is removed and then re-inserted, never merged, so a page script cannot
-//!    smuggle a bearer of its own through the proxy. Task 2 rewrites `forward` to unseal a
-//!    session cookie into exactly that header, which is why the guard is a test and not a
-//!    comment.
+//!    smuggle a bearer of its own through the proxy. `authed` below unseals the session cookie
+//!    into exactly that header, which is why the guard is a test and not a comment.
+//! 3. `Cookie` is removed. The session is consumed at this boundary and the API has no use for
+//!    it -- forwarding it would put the sealed blob in the API's access logs and tracing spans
+//!    on every single request, for nothing.
 
 use axum::body::Body;
 use axum::extract::{Request, State};
@@ -104,6 +107,9 @@ pub async fn forward(
     strip_hop_by_hop(&mut parts.headers);
     // Hyper sets Host from the URI; a downstream Host would name the UI, not the API.
     parts.headers.remove(header::HOST);
+    // The session cookie is ours and is spent right here, on the Authorization below. The API
+    // never reads a cookie, so relaying it would only copy the sealed blob into upstream logs.
+    parts.headers.remove(header::COOKIE);
     // Never merge: remove first, then insert only what we decided.
     parts.headers.remove(header::AUTHORIZATION);
     if let Some(t) = token {
@@ -140,9 +146,15 @@ pub async fn forward(
     ))
 }
 
-/// The `/api/v1/**` handler. Task 2 replaces this with a wrapper that unseals the session cookie
-/// and passes the token to `forward`; until then it forwards whatever `Authorization` arrived,
-/// which for the walking skeleton is none.
-pub async fn proxy(State(state): State<AppState>, req: Request) -> Result<Response, UiError> {
-    forward(&state, req, None).await
+/// The authenticated `/api/v1/**` handler: unseal, then forward with the bearer.
+pub async fn authed(
+    State(state): State<AppState>,
+    jar: axum_extra::extract::cookie::PrivateCookieJar,
+    req: Request,
+) -> Result<Response, UiError> {
+    let token = crate::session::unseal(&jar, crate::session::now_unix(), state.cfg.cookie_ttl_days)
+        .map(|s| s.token);
+    // No cookie means no Authorization at all, and the API answers its own 401 -- which is how
+    // the SPA learns it is signed out. There is no /session endpoint.
+    forward(&state, req, token.as_deref()).await
 }

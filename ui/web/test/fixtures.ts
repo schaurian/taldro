@@ -1,0 +1,21 @@
+import type { ErrorBody, InventorySummary, UserDto } from '@/api/types'
+
+export const user: UserDto = {
+  id: '11111111-1111-7111-8111-111111111111',
+  email: 'seed@taldro.test',
+  display_name: 'Seed Owner',
+  created_at: '2026-01-01T00:00:00Z',
+}
+
+export const inventory: InventorySummary = {
+  id: '22222222-2222-7222-8222-222222222222',
+  name: 'Kitchen',
+  role: 'owner',
+  item_count: 3,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-02T00:00:00Z',
+}
+
+export function envelope(code: string, message: string, details: unknown = null): ErrorBody {
+  return { error: { code, message, details, request_id: 'req-test' } } as ErrorBody
+}

@@ -22,6 +22,12 @@
       "matchManagers": ["cargo"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "rust crates"
+    },
+    {
+      "description": "Group npm minor and patch bumps into one PR, mirroring the rust crates rule",
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "web dependencies"
     }
   ]
 }

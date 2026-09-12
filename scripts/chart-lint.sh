@@ -115,6 +115,15 @@ for env in staging prod; do
   grep -qE '^ {8}- podSelector:$' <<<"$np_window" \
     || { echo "chart-lint: the $env -api NetworkPolicy's UI peer is not its own list entry" >&2; exit 1; }
   want_secret_ref "$env"
+  # The one place the render says where the UI reads its AEAD key from. Without it the pod
+  # sits in CreateContainerConfigError and ArgoCD reports the app Progressing for ever.
+  block=$(grep -E -A4 '^ {12}- name: TALDRO_UI_COOKIE_KEY$' "$tmp/$env.ui-deployment.yaml") || true
+  grep -qE "^ {18}name: $name\$" <<<"$block" && grep -qE '^ {18}key: TALDRO_UI_COOKIE_KEY$' <<<"$block" \
+    || { echo "chart-lint: the UI Deployment in the $env render does not read TALDRO_UI_COOKIE_KEY from the $name Secret" >&2; exit 1; }
+  # Anchored to its own name, not to the bare value: `value: "30"` alone would be satisfied by
+  # any other env var that happened to be 30.
+  grep -A1 -E '^ {12}- name: TALDRO_UI_COOKIE_TTL_DAYS$' "$tmp/$env.ui-deployment.yaml" | grep -qE '^ {14}value: "30"$' \
+    || { echo "chart-lint: the UI Deployment in the $env render has no TALDRO_UI_COOKIE_TTL_DAYS: \"30\"" >&2; exit 1; }
   want_in "$env" postgresql-pvc "^ {6}storage: $storage\$" "a $storage Postgres data volume"
   want_in "$env" networkpolicy '^ +- key: k8upjob$' 'the k8up peer in the Postgres NetworkPolicy'
   want_in "$env" deployment '^ {10}startupProbe:$' 'a startupProbe on the API container'

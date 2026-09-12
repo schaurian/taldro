@@ -1,12 +1,18 @@
 pub mod assets;
+pub mod auth;
 pub mod config;
+pub mod csrf;
 pub mod error;
+pub mod headers;
 pub mod proxy;
+pub mod session;
 
 use std::sync::Arc;
 
-use axum::Router;
-use axum::routing::{any, get};
+use axum::extract::FromRef;
+use axum::routing::{any, get, post};
+use axum::{Router, middleware};
+use axum_extra::extract::cookie::Key;
 use tower_http::compression::CompressionLayer;
 use tower_http::trace::TraceLayer;
 
@@ -23,16 +29,43 @@ pub fn version() -> &'static str {
 pub struct AppState {
     pub cfg: Arc<Config>,
     pub client: HttpClient,
+    pub key: Key,
+}
+
+/// What `PrivateCookieJar` extracts its key from.
+impl FromRef<AppState> for Key {
+    fn from_ref(state: &AppState) -> Self {
+        state.key.clone()
+    }
 }
 
 pub fn router(state: AppState) -> Router {
+    // The three auth routes are static and therefore match ahead of the wildcard (matchit
+    // prefers a literal segment). A GET to one of them is a 405 rather than falling through,
+    // which is what the API answers for it too.
+    //
+    // `/api/v1` and `/api/v1/` each need their own route: matchit's `{*rest}` requires at least
+    // one character, so neither matches the wildcard and without these two a mutating request to
+    // either would render the SPA shell and skip the Origin check entirely.
+    let api = Router::new()
+        .route("/api/v1/auth/login", post(auth::auth_exchange))
+        .route("/api/v1/auth/register", post(auth::auth_exchange))
+        .route("/api/v1/auth/logout", post(auth::logout))
+        .route("/api/v1", any(proxy::authed))
+        .route("/api/v1/", any(proxy::authed))
+        .route("/api/v1/{*rest}", any(proxy::authed))
+        // route_layer, not layer: it runs only for requests that matched one of these routes,
+        // so the SPA shell is never subject to it.
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            csrf::require_origin,
+        ));
+
     Router::new()
         .route("/healthz", get(assets::healthz))
-        // `{*rest}` is axum 0.8's wildcard syntax (0.7 used `*rest`). `/api/v1` itself matches
-        // no wildcard, so it gets its own route rather than silently rendering the SPA shell.
-        .route("/api/v1", any(proxy::proxy))
-        .route("/api/v1/{*rest}", any(proxy::proxy))
+        .merge(api)
         .fallback(assets::serve)
+        .layer(middleware::from_fn(headers::security_headers))
         // tower-http's DefaultPredicate already excludes image/* (and gRPC, and SSE, and bodies
         // under 32 bytes), which is exactly the "never compress image bytes" rule of the spec.
         .layer(CompressionLayer::new())

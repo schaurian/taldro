@@ -1,5 +1,20 @@
 # syntax=docker/dockerfile:1@sha256:ecfaec9ed6d810b56388c508f4121597bfbba70d41a6dfeee4d8cad5f295fc32
 
+# ---- the SPA bundle. It has to be built BEFORE the Rust crate, because rust-embed reads
+# ui/web/dist at COMPILE time: a cargo build that ran first would embed whatever was there before.
+FROM node:22.23.2-bookworm-slim@sha256:83f487e0a63425e5b4d146fb5e5be574bcbe1b7b843d3ebafdd95eaf7767a7e5 AS web
+WORKDIR /repo
+# Its own layer: a dependency change is the only thing that should invalidate the install.
+COPY ui/web/package.json ui/web/package-lock.json ui/web/
+RUN cd ui/web && npm ci
+COPY api/openapi.json api/openapi.json
+COPY scripts/ui-client.sh scripts/ui-client.sh
+COPY ui/web/ ui/web/
+# The freshness gate, inside the build: a drifted schema.d.ts cannot be released even by someone
+# who pushed past the pre-push hook and merged past a red CI job.
+RUN bash scripts/ui-client.sh check
+RUN cd ui/web && npm run build
+
 # ---- cargo-chef caches the dependency build as its own layer, exactly as deploy/Dockerfile does
 FROM rust:1.94-bookworm@sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba959f9685b308a55 AS chef
 RUN cargo install cargo-chef --locked
@@ -13,10 +28,9 @@ FROM chef AS builder
 COPY --from=planner /app/recipe.json recipe.json
 RUN cargo chef cook --release --recipe-path recipe.json
 COPY ui/server/ .
-# Task 2 adds, immediately above the build:
-#   COPY --from=web /w/dist /web/dist
 # `#[folder = "../web/dist"]` resolves against CARGO_MANIFEST_DIR, which is /app here and
 # ui/server locally, so /web/dist is the one path that works in both.
+COPY --from=web /repo/ui/web/dist /web/dist
 ARG TALDRO_VERSION=dev
 ENV TALDRO_VERSION=${TALDRO_VERSION}
 RUN cargo build --release --locked --bin taldro-ui \

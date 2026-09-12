@@ -1,0 +1,10 @@
+node_modules
+# `dist/*`, not `dist/`: git does not descend into an excluded directory, so the negation below
+# is inert against `dist/` and the placeholder can never be added. `dist/.gitkeep` has to be
+# committed because rust-embed reads ../web/dist at compile time and fails on a missing folder.
+dist/*
+!dist/.gitkeep
+coverage
+.vite
+playwright-report
+test-results

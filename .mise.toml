@@ -111,23 +111,45 @@ description = "Run taldro-ui on 127.0.0.1:8091 against the API on 127.0.0.1:8090
 dir = "ui/server"
 run = "cargo run -- serve"
 
+[tasks."ui:client"]
+description = "Regenerate ui/web/src/api/schema.d.ts from api/openapi.json"
+run = "scripts/ui-client.sh generate"
+
+[tasks."ui:client:check"]
+description = "Fail when the committed schema has drifted from api/openapi.json"
+run = "scripts/ui-client.sh check"
+
+[tasks."ui:web"]
+description = "Install and build the SPA bundle into ui/web/dist"
+dir = "ui/web"
+run = ["npm ci", "npm run build"]
+
 [tasks."ui:lint"]
-description = "Lint the ui container crate"
-dir = "ui/server"
+description = "eslint, prettier, tsc, cargo fmt, clippy, deny"
 run = [
-  "cargo fmt --check",
-  "cargo clippy --all-targets -- -D warnings",
-  "cargo deny --config ../../deny.toml check",
+  "cd ui/web && npm run lint",
+  "cd ui/web && npm run typecheck",
+  "cd ui/server && cargo fmt --check",
+  "cd ui/server && cargo clippy --all-targets -- -D warnings",
+  "cd ui/server && cargo deny --config ../../deny.toml check",
 ]
 
 [tasks."ui:test"]
-dir = "ui/server"
-run = "cargo nextest run"
+description = "vitest and the ui container suite"
+run = ["cd ui/web && npm run test", "cd ui/server && cargo nextest run"]
 
-# Everything the CI `ui` job runs. Task 2 prepends the ui/web half.
+# Not `depends`: mise may run those in parallel, and the order matters here because rust-embed
+# reads ui/web/dist at COMPILE time -- the bundle has to exist before cargo touches the crate.
+# `run` entries are sequential, so calling the tasks from one keeps the order without copying
+# their commands into a second list that then has to be kept equal by hand.
 [tasks."ui:check"]
-description = "The whole CI ui job: fmt, clippy, deny, tests"
-depends = ["ui:lint", "ui:test"]
+description = "The whole CI ui job, in order"
+run = [
+  "mise run ui:client:check",
+  "cd ui/web && npm run build",
+  "mise run ui:lint",
+  "mise run ui:test",
+]
 
 [tasks."chart:lint"]
 run = "scripts/chart-lint.sh"

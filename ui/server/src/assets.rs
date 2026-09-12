@@ -1,90 +1,123 @@
-//! The walking skeleton's static half: one page and one script, held as constants. Task 2
-//! replaces both with `rust_embed::Embed` over `../web/dist` and keeps these rules verbatim.
+//! The static half: the Vite bundle, embedded at compile time by `rust-embed`, plus the routing
+//! rules the SPA needs and the two that keep a mistake legible:
 //!
-//! No inline script, deliberately. The CSP task 2 adds is `script-src 'self'`, and a page that
-//! works now and breaks then is a page whose breakage nobody attributes to the CSP.
+//! - `/assets/*` is content-hashed by Vite, so it is immutable for a year.
+//! - `index.html` is `no-cache`: it names the current asset hashes and must never be stale.
+//! - A path with **no** file extension and no matching asset is a client-side route and falls
+//!   back to the shell, so a deep link works.
+//! - A path **with** an extension and no matching asset is a 404. Answering HTML there makes a
+//!   mistyped script tag surface as a JavaScript syntax error instead of a missing file.
+
+use std::borrow::Cow;
 
 use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
+use rust_embed::Embed;
 
 use crate::error::UiError;
 
-pub const INDEX_HTML: &str = r#"<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>taldro</title>
-<link rel="icon" href="data:,">
-<link rel="stylesheet" href="/boot.css">
-</head>
-<body>
-<main>
-<h1>taldro</h1>
-<p>This is the walking skeleton. The SPA arrives in task 2.</p>
-<h2>GET /healthz</h2>
-<pre id="health">&hellip;</pre>
-<h2>GET /api/v1/me, through the proxy</h2>
-<pre id="me">&hellip;</pre>
-</main>
-<script src="/boot.js"></script>
-</body>
-</html>
-"#;
+#[derive(Embed)]
+#[folder = "../web/dist"]
+pub struct Assets;
 
-pub const BOOT_CSS: &str = r#":root { color-scheme: light dark }
-body { font: 16px/1.5 system-ui, sans-serif; margin: 0; padding: 1.5rem }
-main { max-width: 46rem; margin: 0 auto }
-pre { padding: .75rem; border-radius: .375rem; overflow-x: auto;
-      background: color-mix(in srgb, currentColor 8%, transparent) }
-"#;
+#[derive(Debug, PartialEq, Eq)]
+pub enum Resolution {
+    Asset(String),
+    Shell,
+    NotFound,
+}
 
-pub const BOOT_JS: &str = r#"const show = (id, text) => { document.getElementById(id).textContent = text };
-fetch('/healthz')
-  .then((r) => r.text())
-  .then((t) => show('health', t))
-  .catch((e) => show('health', 'network: ' + String(e)));
-fetch('/api/v1/me', { headers: { accept: 'application/json' } })
-  .then(async (r) => show('me', r.status + ' ' + (await r.text())))
-  .catch((e) => show('me', 'network: ' + String(e)));
-"#;
+/// The whole routing rule, pure, so the tests need no bundle on disk.
+pub fn resolve(path: &str, exists: impl Fn(&str) -> bool) -> Resolution {
+    let p = path.trim_start_matches('/');
+    let p = if p.is_empty() { "index.html" } else { p };
+    if exists(p) {
+        return Resolution::Asset(p.to_string());
+    }
+    let last = p.rsplit('/').next().unwrap_or("");
+    // A path with an extension and no asset is a mistyped file. Answering the shell there makes
+    // a mistyped <script src> surface as a JavaScript syntax error instead of a missing file.
+    if last.contains('.') {
+        Resolution::NotFound
+    } else {
+        Resolution::Shell
+    }
+}
 
-fn body(content: &'static str, content_type: &'static str, cache: &'static str) -> Response {
-    let mut res = content.into_response();
-    res.headers_mut()
-        .insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
-    res.headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+pub fn cache_control(path: &str) -> &'static str {
+    // Vite content-hashes everything under /assets, so those names never change meaning.
+    // index.html names the current hashes and must never be stale.
+    if path.starts_with("assets/") {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    }
+}
+
+fn respond(path: &str, bytes: Cow<'static, [u8]>, etag: String, inm: Option<&str>) -> Response {
+    if inm.is_some_and(|v| v == etag) {
+        let mut res = StatusCode::NOT_MODIFIED.into_response();
+        res.headers_mut().insert(
+            header::ETAG,
+            HeaderValue::from_str(&etag).expect("ascii etag"),
+        );
+        return res;
+    }
+    let mime = mime_guess::from_path(path).first_or_octet_stream();
+    let mut res = bytes.into_owned().into_response();
+    let h = res.headers_mut();
+    h.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_str(mime.as_ref())
+            .unwrap_or(HeaderValue::from_static("application/octet-stream")),
+    );
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static(cache_control(path)),
+    );
+    if let Ok(v) = HeaderValue::from_str(&etag) {
+        h.insert(header::ETAG, v);
+    }
     res
 }
 
-pub fn index() -> Response {
-    body(INDEX_HTML, "text/html; charset=utf-8", "no-cache")
+fn serve_path(path: &str, inm: Option<&str>) -> Option<Response> {
+    let f = Assets::get(path)?;
+    // A strong ETag, free: rust-embed already hashes every file at compile time.
+    let etag = format!("\"{}\"", hex(&f.metadata.sha256_hash()[..16]));
+    Some(respond(path, f.data, etag, inm))
 }
 
-/// The routing rules the SPA needs, and the two that keep a mistake legible:
-///
-/// - `/assets/*` is content-hashed by Vite, so it is immutable for a year (task 2).
-/// - `index.html` is `no-cache`: it names the current asset hashes and must never be stale.
-/// - A path with **no** file extension and no matching asset is a client-side route and falls
-///   back to the shell, so a deep link works.
-/// - A path **with** an extension and no matching asset is a 404. Answering HTML there makes a
-///   mistyped script tag surface as a JavaScript syntax error instead of a missing file.
-pub async fn serve(uri: Uri) -> Response {
-    let path = uri.path();
-    match path {
-        "/" | "/index.html" => index(),
-        "/boot.js" => body(BOOT_JS, "text/javascript; charset=utf-8", "no-cache"),
-        "/boot.css" => body(BOOT_CSS, "text/css; charset=utf-8", "no-cache"),
-        _ => {
-            let last = path.rsplit('/').next().unwrap_or("");
-            if last.contains('.') {
-                UiError::not_found().into_response()
-            } else {
-                index()
-            }
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    bytes.iter().fold(String::new(), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    })
+}
+
+pub async fn serve(uri: Uri, headers: axum::http::HeaderMap) -> Response {
+    let inm = headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok());
+    match resolve(uri.path(), |p| Assets::get(p).is_some()) {
+        Resolution::Asset(p) => {
+            serve_path(&p, inm).unwrap_or_else(|| UiError::not_found().into_response())
         }
+        Resolution::Shell => {
+            serve_path("index.html", inm).unwrap_or_else(|| bundle_missing().into_response())
+        }
+        Resolution::NotFound => UiError::not_found().into_response(),
     }
+}
+
+/// Only reachable when the crate was compiled without a bundle. Says what to do about it.
+fn bundle_missing() -> UiError {
+    UiError::new(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "internal",
+        "no bundle is embedded: run `npm ci && npm run build` in ui/web and rebuild",
+    )
 }
 
 pub async fn healthz() -> Response {

@@ -32,10 +32,14 @@ pub struct Config {
     /// Origin only, no path, no trailing slash. The proxy concatenates this with the request's
     /// `path_and_query()` verbatim.
     pub api_url: String,
-    /// The exact origin the browser sees. Task 2's CSRF layer compares `Origin` against it.
+    /// The exact origin the browser sees. The CSRF layer compares `Origin` against it.
     pub public_origin: String,
     pub max_body_bytes: usize,
     pub log_format: LogFormat,
+    /// 64 bytes, base64-encoded in the environment. Rotating it signs everyone out, which is
+    /// the intended emergency control.
+    pub cookie_key: Vec<u8>,
+    pub cookie_ttl_days: i64,
 }
 
 impl Config {
@@ -83,12 +87,52 @@ impl Config {
             }
         };
 
+        let cookie_key = {
+            use base64::Engine as _;
+            let raw =
+                get("TALDRO_UI_COOKIE_KEY").ok_or(ConfigError::Missing("TALDRO_UI_COOKIE_KEY"))?;
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(raw.trim())
+                .map_err(|e| ConfigError::Invalid {
+                    var: "TALDRO_UI_COOKIE_KEY",
+                    why: format!("not standard base64: {e}"),
+                })?;
+            // cookie::Key::from panics below 64 bytes, and a short key is a real weakening
+            // rather than a convenience. Refuse it here, where the message can say so.
+            if bytes.len() != 64 {
+                return Err(ConfigError::Invalid {
+                    var: "TALDRO_UI_COOKIE_KEY",
+                    why: format!("decodes to {} bytes; exactly 64 are required", bytes.len()),
+                });
+            }
+            bytes
+        };
+
+        let cookie_ttl_days = match get("TALDRO_UI_COOKIE_TTL_DAYS") {
+            None => DEFAULT_COOKIE_TTL_DAYS,
+            Some(raw) => {
+                let n = raw.parse::<i64>().map_err(|e| ConfigError::Invalid {
+                    var: "TALDRO_UI_COOKIE_TTL_DAYS",
+                    why: format!("{raw:?} is not a day count: {e}"),
+                })?;
+                if !(1..=365).contains(&n) {
+                    return Err(ConfigError::Invalid {
+                        var: "TALDRO_UI_COOKIE_TTL_DAYS",
+                        why: format!("{n} is outside 1..=365"),
+                    });
+                }
+                n
+            }
+        };
+
         Ok(Self {
             bind,
             api_url,
             public_origin,
             max_body_bytes,
             log_format,
+            cookie_key,
+            cookie_ttl_days,
         })
     }
 }

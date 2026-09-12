@@ -18,6 +18,11 @@ use taldro_ui::{AppState, proxy};
 use tower::ServiceExt;
 use wiremock::MockServer;
 
+/// The origin the harness configures, and therefore the only `Origin` the CSRF layer accepts.
+/// Every mutating test request has to carry it; a request without one is a 403 before the
+/// handler runs, which is what `tests/csrf.rs` is about.
+pub const ORIGIN: &str = "https://ui.example";
+
 pub struct Harness {
     pub upstream: MockServer,
     pub app: Router,
@@ -33,13 +38,17 @@ pub async fn harness_with(f: impl FnOnce(Config) -> Config) -> Harness {
         bind: "127.0.0.1:0".parse().expect("bind"),
         // wiremock's uri() carries a trailing slash on some versions; the proxy requires none.
         api_url: upstream.uri().trim_end_matches('/').to_string(),
-        public_origin: "https://ui.example".to_string(),
+        public_origin: ORIGIN.to_string(),
         max_body_bytes: DEFAULT_MAX_BODY_BYTES,
         log_format: LogFormat::Text,
+        cookie_key: vec![7u8; 64],
+        cookie_ttl_days: 30,
     });
+    let key = axum_extra::extract::cookie::Key::from(&cfg.cookie_key);
     let state = AppState {
         cfg: Arc::new(cfg),
         client: proxy::make_client(),
+        key,
     };
     Harness {
         upstream,
