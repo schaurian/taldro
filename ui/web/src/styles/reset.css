@@ -129,3 +129,15 @@ a {
     }
   }
 }
+
+/* --- task 03 --- */
+/* The invite page's Join is the page's primary action but not a form submit, so it cannot pick
+   up the `.card button[type='submit']` rule. */
+.card button.primary {
+  margin-top: var(--gap);
+  background: var(--accent);
+  color: var(--accent-text);
+  border: 0;
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+}

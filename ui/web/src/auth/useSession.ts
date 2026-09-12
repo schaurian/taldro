@@ -7,19 +7,27 @@ import type { ApiError } from '@/api/errors'
 import { qk } from '@/api/queryKeys'
 import type { AuthResponseNoToken, UserDto } from '@/api/types'
 
+/**
+ * The `/me` probe, as a plain function: `null` means signed out, a 401 resolves and anything
+ * else throws. The router's `requireSignedIn` guard runs outside React and cannot use the hook,
+ * so both read `/me` through this one body -- otherwise the guard and the shell could disagree
+ * about what a 401 means while writing the same cache key.
+ */
+export async function fetchSession(): Promise<UserDto | null> {
+  try {
+    return await unwrap(api.GET('/api/v1/me'))
+  } catch (e) {
+    const err = toApiError(e)
+    if (err.code === 'unauthorized') return null
+    throw err
+  }
+}
+
 /** `null` means signed out. A 401 resolves; anything else throws. */
 export function useSession(): UseQueryResult<UserDto | null, ApiError> {
   return useQuery<UserDto | null, ApiError>({
     queryKey: qk.me(),
-    queryFn: async () => {
-      try {
-        return await unwrap(api.GET('/api/v1/me'))
-      } catch (e) {
-        const err = toApiError(e)
-        if (err.code === 'unauthorized') return null
-        throw err
-      }
-    },
+    queryFn: fetchSession,
     // Signed-out is a legitimate answer, not a failure to retry into.
     retry: (attempt, error) => attempt < 2 && error.code !== 'unauthorized',
   })

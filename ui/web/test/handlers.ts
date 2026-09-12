@@ -1,6 +1,6 @@
 import { HttpResponse, http } from 'msw'
 
-import { inventory, user } from './fixtures'
+import { INVITE_CODE, inventory, invitePreview, user } from './fixtures'
 
 const base = 'http://localhost/api/v1'
 
@@ -16,6 +16,25 @@ export const handlers = [
   http.post(`${base}/auth/login`, () => HttpResponse.json({ user })),
   http.post(`${base}/auth/logout`, () => new HttpResponse(null, { status: 204 })),
   http.get(`${base}/inventories`, () => HttpResponse.json([inventory])),
+
+  // --- task 03 ---
+  http.get(`${base}/invites/:code`, ({ params }) =>
+    params.code === INVITE_CODE
+      ? HttpResponse.json(invitePreview)
+      : HttpResponse.json(
+          {
+            error: {
+              code: 'not_found',
+              message: 'no such invite',
+              details: { resource: 'invite' },
+              request_id: 'r',
+            },
+          },
+          { status: 404 },
+        ),
+  ),
+  http.post(`${base}/invites/:code/accept`, () => HttpResponse.json(inventory)),
+  http.post(`${base}/auth/register`, () => HttpResponse.json({ user, inventory }, { status: 201 })),
 ]
 
 export { base }

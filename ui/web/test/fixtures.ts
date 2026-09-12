@@ -1,4 +1,4 @@
-import type { ErrorBody, InventorySummary, UserDto } from '@/api/types'
+import type { ErrorBody, InventorySummary, InvitePreview, UserDto } from '@/api/types'
 
 export const user: UserDto = {
   id: '11111111-1111-7111-8111-111111111111',
@@ -19,3 +19,8 @@ export const inventory: InventorySummary = {
 export function envelope(code: string, message: string, details: unknown = null): ErrorBody {
   return { error: { code, message, details, request_id: 'req-test' } } as ErrorBody
 }
+
+// --- task 03 ---
+
+export const invitePreview: InvitePreview = { inventory_name: 'Garage', role: 'editor' }
+export const INVITE_CODE = 'kx7f2p9q'

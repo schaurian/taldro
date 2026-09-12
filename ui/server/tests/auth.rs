@@ -2,7 +2,7 @@ mod common;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use common::{harness, send};
+use common::{get, harness, send};
 use wiremock::matchers::{method, path, query_param_is_missing};
 use wiremock::{Mock, ResponseTemplate};
 
@@ -178,6 +178,43 @@ async fn a_sealed_cookie_becomes_an_authorization_header() {
         me.headers.get(header::COOKIE).is_none(),
         "the session cookie was relayed upstream: {:?}",
         me.headers.get(header::COOKIE)
+    );
+}
+
+#[tokio::test]
+async fn an_anonymous_invite_preview_carries_no_authorization_at_all() {
+    // The complement of the test above, and the property the whole three-state invite page rests
+    // on: a visitor with no session reaches GET /api/v1/invites/{code} with *no* Authorization
+    // header, so the API answers the preview instead of its own 401.
+    //
+    // Nothing in the SPA suite can observe this -- msw echoes back whatever the request carried,
+    // so a proxy that invented a header would still look right there. It is step 8.2 of the web
+    // plan's task 3, which otherwise only a human with devtools could check.
+    let h = harness().await;
+    Mock::given(method("GET"))
+        .and(path("/api/v1/invites/kx7f2p9q"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            r#"{"inventory_name":"Garage","role":"editor"}"#,
+            "application/json",
+        ))
+        .mount(&h.upstream)
+        .await;
+
+    let (status, _, body) = send(&h.app, get("/api/v1/invites/kx7f2p9q")).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert!(String::from_utf8_lossy(&body).contains(r#""inventory_name":"Garage""#));
+
+    let seen = &h.upstream.received_requests().await.expect("requests")[0];
+    assert!(
+        seen.headers.get(header::AUTHORIZATION).is_none(),
+        "an anonymous preview carried an Authorization header: {:?}",
+        seen.headers.get(header::AUTHORIZATION)
+    );
+    assert!(
+        seen.headers.get(header::COOKIE).is_none(),
+        "a cookie reached the API: {:?}",
+        seen.headers.get(header::COOKIE)
     );
 }
 

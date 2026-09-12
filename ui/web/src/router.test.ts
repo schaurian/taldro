@@ -1,6 +1,13 @@
+import { isRedirect } from '@tanstack/react-router'
+import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 
-import { validateNext } from './router'
+import { makeQueryClient } from '@/api/client'
+import { qk } from '@/api/queryKeys'
+import { envelope, user } from '../test/fixtures'
+import { base } from '../test/handlers'
+import { server } from '../test/server'
+import { requireSignedIn, validateInvite, validateNext } from './router'
 
 /**
  * `?next=` is attacker-controlled: anyone can mail a link to /signin?next=…, and whatever
@@ -64,4 +71,57 @@ describe('validateNext', () => {
       expect(new URL(out.next, window.location.origin).origin).toBe(window.location.origin)
     }
   })
+})
+
+/**
+ * The guard every signed-in route uses from task 4 on. It runs in `beforeLoad`, outside React,
+ * so a mistake here is a route that renders for a signed-out reader rather than a hook that
+ * throws visibly.
+ */
+describe('requireSignedIn', () => {
+  it('returns the user and leaves it under the key the shell reads', async () => {
+    const qc = makeQueryClient()
+    await expect(requireSignedIn(qc, '/inv/x')).resolves.toMatchObject({ email: user.email })
+    // The same key `useSession` uses: a guarded navigation must not cost a second /me.
+    expect(qc.getQueryData(qk.me())).toMatchObject({ email: user.email })
+  })
+
+  it('redirects to /signin carrying the href it was guarding', async () => {
+    server.use(
+      http.get(`${base}/me`, () =>
+        HttpResponse.json(envelope('unauthorized', 'no token'), { status: 401 }),
+      ),
+    )
+    const qc = makeQueryClient()
+    // `redirect()` builds a 307 `Response` and hangs the navigation it wants off `.options`,
+    // so the assertion has to look there rather than at the thrown value's own properties.
+    const thrown: unknown = await requireSignedIn(qc, '/inv/x?tab=items').then(
+      () => null,
+      (e: unknown) => e,
+    )
+    expect(isRedirect(thrown)).toBe(true)
+    expect((thrown as { options: unknown }).options).toMatchObject({
+      to: '/signin',
+      search: { next: '/inv/x?tab=items' },
+    })
+  })
+})
+
+/**
+ * `?invite=` prefills the register form and is posted as `invite_code`. The router JSON-parses
+ * search values, so this has to refuse a value that is not a string at all -- and, like
+ * `validateNext`, it runs again inside the route's component, because a `validateSearch` cannot
+ * remove a key from the match (see the comment in router.tsx and router.navigation.test.tsx).
+ */
+describe('validateInvite', () => {
+  it('keeps a non-empty string', () => {
+    expect(validateInvite({ invite: 'kx7f2p9q' })).toEqual({ invite: 'kx7f2p9q' })
+  })
+
+  it.each([{ invite: '' }, { invite: 42 }, { invite: ['a'] }, { invite: null }, {}])(
+    'drops %o',
+    (search) => {
+      expect(validateInvite(search)).toEqual({})
+    },
+  )
 })
