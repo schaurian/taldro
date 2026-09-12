@@ -1,0 +1,44 @@
+appId: com.taldro.app.debug
+env:
+  FORCE_NO_INDEX: "false"
+---
+# Scan -> Inventories -> create -> Scan -> switch back (spec 9.4). The created inventory's id is minted by the
+# server and is not exported by the runner, so the flow asserts the switch through scan.root and then switches
+# back by the seeded id. The runner's teardown deletes every inventory this user owns, which is this one.
+- runFlow: subflows/sign-in.yaml
+- tapOn:
+    id: "scan.inventoryChip"
+- extendedWaitUntil:
+    visible:
+      id: "inventories.root"
+    timeout: 15000
+- tapOn:
+    id: "inventories.create"
+- tapOn:
+    id: "inventories.createName"
+- inputText: "e2e created ${RUN_ID}"
+- hideKeyboard
+- tapOn:
+    id: "inventories.createConfirm"
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 15000
+- assertVisible:
+    id: "scan.state"
+    text: "Idle"
+- tapOn:
+    id: "scan.inventoryChip"
+- extendedWaitUntil:
+    visible:
+      id: "inventories.root"
+    timeout: 15000
+- tapOn:
+    id: "inventories.row.${E2E_INVENTORY_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 15000
+- assertVisible:
+    id: "scan.state"
+    text: "Idle"

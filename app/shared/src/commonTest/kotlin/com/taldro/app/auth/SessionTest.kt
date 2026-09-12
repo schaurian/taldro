@@ -8,10 +8,16 @@ import com.taldro.app.fake.FakeTokenStore
 import com.taldro.app.fake.TestGraph
 import com.taldro.app.net.BaseUrl
 import com.taldro.app.net.TaldroClient
+import com.taldro.app.scan.ScanSource
 import com.taldro.app.scan.ScannedTag
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -20,11 +26,18 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Instant
 
+// detekt's LargeClass threshold is 600 lines and it excludes no test source set in 1.23.x. Session is one unit
+// with one set of recorders and helpers, and its cases belong beside each other; splitting the class to satisfy a
+// production-code size rule would duplicate that fixture, not simplify anything (task 4).
+@Suppress("LargeClass")
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionTest {
     private val base = "https://staging.api.taldro.com"
@@ -98,8 +111,16 @@ class SessionTest {
     private class RecLists(
         val r: Recorder,
     ) : ListCachePart {
-        override fun clear() {
-            r.calls += "listCache.clear"
+        override fun clear(except: String?) {
+            r.calls += if (except == null) "listCache.clear" else "listCache.clear except $except"
+        }
+
+        override fun <T> put(
+            key: String,
+            value: T,
+            ttl: Duration,
+        ) {
+            r.calls += "listCache.put"
         }
     }
 
@@ -136,6 +157,25 @@ class SessionTest {
         }
     }
 
+    /** A keystore that fails one write, the way a platform store fails: with a Throwable, not an ApiResult. */
+    private class ThrowingStore(
+        val inner: TokenStore,
+    ) : TokenStore {
+        var failNextWrite = false
+
+        override suspend fun read() = inner.read()
+
+        override suspend fun write(session: StoredSession) {
+            if (failNextWrite) {
+                failNextWrite = false
+                error("the keystore is unavailable")
+            }
+            inner.write(session)
+        }
+
+        override suspend fun clear() = inner.clear()
+    }
+
     private fun recordingParts(r: Recorder) =
         SessionParts(
             pipeline = RecPipeline(r),
@@ -147,11 +187,23 @@ class SessionTest {
             scanner = RecScanner(r),
         )
 
+    /**
+     * A scope that stands in for AppGraph's application scope, on the test scheduler but outside `runTest`'s
+     * background work: `advanceUntilIdle` runs what it launches, which `backgroundScope`'s tasks it does not.
+     * The cases that drive `Session.init`'s two collectors need that, and cancel it themselves.
+     */
+    private fun TestScope.appScope(): CoroutineScope =
+        CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+
     /** A Session over a client with the 401 hook wired the way AppGraph wires it. */
+    @Suppress("LongParameterList") // One defaulted seam per Session constructor argument a case may need to reach.
     private fun TestScope.sessionOver(
         server: FakeTaldroServer,
         store: TokenStore,
         parts: SessionParts = SessionParts(),
+        commands: Channel<SessionCommand> = Channel(Channel.UNLIMITED),
+        activeInventory: ActiveInventory = ActiveInventory(),
+        scope: CoroutineScope = backgroundScope,
     ): Session {
         var token: () -> String? = { null }
         val client = TaldroClient(BaseUrl(base).value, token = { token() }, engine = server.engine, debug = true)
@@ -159,10 +211,10 @@ class SessionTest {
             Session(
                 store = store,
                 client = client,
-                activeInventory = ActiveInventory(),
+                activeInventory = activeInventory,
                 parts = parts,
-                commands = Channel<SessionCommand>(Channel.UNLIMITED),
-                scope = backgroundScope,
+                commands = commands,
+                scope = scope,
             )
         token = { session.current.value?.token }
         client.onUnauthorized = { backgroundScope.launch { session.signOut(SignOutReason.Expired) } }
@@ -323,7 +375,7 @@ class SessionTest {
                     "pipeline.reset",
                     "tape.clear",
                     "itemCache.clear",
-                    "listCache.clear",
+                    "listCache.clear except inventories",
                     "store.write",
                     "index.clear",
                     "index.rebuild",
@@ -484,7 +536,7 @@ class SessionTest {
                     "pipeline.reset",
                     "tape.clear",
                     "itemCache.clear",
-                    "listCache.clear",
+                    "listCache.clear except inventories",
                     "store.write",
                     "index.clear",
                     "index.rebuild",
@@ -602,5 +654,303 @@ class SessionTest {
             assertEquals(emptyList(), g.tokenStore.writes)
             assertEquals(emptyList(), g.server.calls())
             g.close()
+        }
+
+    @Test
+    fun selectInventoryByIdRefreshesForAnUnknownIdAndThenSelects() =
+        runTest {
+            val server = FakeTaldroServer()
+            server.respond("GET", "/inventories", 200, inventoriesJson("inv-a" to "A"))
+            val r = Recorder()
+            val session = sessionOver(server, RecStore(FakeTokenStore(), r), recordingParts(r))
+            session.signIn(base, "tal_new", user)
+            r.calls.clear()
+
+            session.selectInventory("inv-a")
+            session.indexRebuild!!.join()
+
+            assertEquals("inv-a", session.active.value?.id)
+            assertEquals(listOf("GET /inventories"), server.calls(), "refreshInventories runs before the mutex")
+            assertEquals(
+                listOf(
+                    "listCache.put",
+                    "pipeline.reset",
+                    "tape.clear",
+                    "itemCache.clear",
+                    "listCache.clear except inventories",
+                    "store.write",
+                    "index.clear",
+                    "index.rebuild",
+                ),
+                r.calls,
+            )
+        }
+
+    @Test
+    fun selectInventoryByIdThrowsInventoryGoneWhenTheRefreshStillDoesNotListIt() =
+        runTest {
+            val server = FakeTaldroServer()
+            server.respond("GET", "/inventories", 200, inventoriesJson("inv-a" to "A"))
+            val session = sessionOver(server, FakeTokenStore())
+            session.signIn(base, "tal_new", user)
+
+            val thrown = assertFailsWith<InventoryGone> { session.selectInventory("inv-x") }
+
+            assertEquals("inv-x", thrown.inventoryId)
+            assertNull(session.active.value)
+        }
+
+    @Test
+    fun onInventoryGoneDoesNothingWhileTheInventoryIsStillListed() =
+        runTest {
+            val server = FakeTaldroServer()
+            server.respond("GET", "/inventories", 200, inventoriesJson("inv-a" to "A"))
+            val r = Recorder()
+            val store = FakeTokenStore()
+            val session = sessionOver(server, RecStore(store, r), recordingParts(r))
+            session.signIn(base, "tal_new", user)
+            session.selectInventory(summary("inv-a", "A"))
+            session.indexRebuild!!.join()
+            r.calls.clear()
+
+            session.onInventoryGone("inv-a")
+
+            assertEquals("inv-a", session.active.value?.id)
+            assertNull(session.notice.value)
+            assertEquals(listOf("listCache.put"), r.calls, "phase one refetched and stopped there (6.8)")
+        }
+
+    @Test
+    fun onInventoryGoneWithSeveralLeftWipesTheActiveOneAndAsksForAPick() =
+        runTest {
+            val server = FakeTaldroServer()
+            server.respond("GET", "/inventories", 200, inventoriesJson("inv-b" to "B", "inv-c" to "C"))
+            val r = Recorder()
+            val store = FakeTokenStore()
+            val session = sessionOver(server, RecStore(store, r), recordingParts(r))
+            session.signIn(base, "tal_new", user)
+            session.selectInventory(summary("inv-a", "A"))
+            session.indexRebuild!!.join()
+            r.calls.clear()
+
+            session.onInventoryGone("inv-a")
+
+            assertNull(session.active.value)
+            assertEquals(SessionNotice.AccessLost("A"), session.notice.value)
+            assertNull(store.stored?.activeInventoryId)
+            assertNull(session.indexRebuild, "nothing is rebuilt without an active inventory")
+            assertEquals(
+                listOf(
+                    "listCache.put",
+                    "pipeline.reset",
+                    "tape.clear",
+                    "itemCache.clear",
+                    "listCache.clear",
+                    "index.clear",
+                    "store.write",
+                ),
+                r.calls,
+            )
+            assertTrue(session.mustPickInventory.value, "the Main graph opens Inventories (6.8 phase three)")
+        }
+
+    @Test
+    fun onInventoryGoneWithOneLeftSelectsItWithoutASelfDeadlock() =
+        runTest {
+            val server = FakeTaldroServer()
+            server.respond("GET", "/inventories", 200, inventoriesJson("inv-b" to "B"))
+            val r = Recorder()
+            val store = FakeTokenStore()
+            val session = sessionOver(server, RecStore(store, r), recordingParts(r))
+            session.signIn(base, "tal_new", user)
+            session.selectInventory(summary("inv-a", "A"))
+            session.indexRebuild!!.join()
+            r.calls.clear()
+
+            // A re-entrant lock would hang here and fail the runTest timeout: phase two releases before phase three.
+            session.onInventoryGone("inv-a")
+            session.indexRebuild!!.join()
+
+            assertEquals("inv-b", session.active.value?.id)
+            assertEquals("inv-b", store.stored?.activeInventoryId)
+            assertEquals(SessionNotice.AccessLost("A"), session.notice.value, "the notice shows on Scan")
+            assertEquals(1, r.calls.count { it == "index.rebuild" })
+        }
+
+    @Test
+    fun aGoneValueReportedByARepositoryRunsTheRuleOnTheSessionScope() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            g.server.respond("GET", "/inventories", 200, inventoriesJson("inv-b" to "B"))
+            g.session.signIn(base, "tal_new", user)
+            g.session.selectInventory(summary("inv-a", "A"))
+            advanceUntilIdle()
+
+            g.active.reportGone("inv-a")
+            g.session.active.first { it?.id == "inv-b" }
+
+            assertEquals(
+                "inv-b",
+                g.session.active.value
+                    ?.id,
+            )
+            assertEquals(SessionNotice.AccessLost("A"), g.session.notice.value)
+            g.close()
+        }
+
+    @Test
+    fun theSwitchInventoryCommandSelectsAndSkipsTheResubmitWithANullPipelinePart() =
+        runTest {
+            val server = FakeTaldroServer()
+            server.respond("GET", "/inventories", 200, inventoriesJson("inv-a" to "A", "inv-b" to "B"))
+            val commands = Channel<SessionCommand>(Channel.UNLIMITED)
+            val session = sessionOver(server, FakeTokenStore(), SessionParts(), commands)
+            session.signIn(base, "tal_new", user)
+            session.selectInventory(summary("inv-a", "A"))
+
+            val tag = ScannedTag("e2e-item-a", ScanSource.NFC, Instant.parse(t))
+            commands.send(SessionCommand.SwitchInventory("inv-b", resubmit = tag))
+            session.active.first { it?.id == "inv-b" }
+
+            assertEquals("inv-b", session.active.value?.id)
+            assertEquals(listOf("GET /inventories"), server.calls())
+            assertNull(session.indexRebuild, "no index part, so nothing to join before the resubmit")
+        }
+
+    @Test
+    fun aRestoreThatSelectsNothingRaisesMustPickInventoryUntilASelection() =
+        runTest {
+            val server = FakeTaldroServer()
+            server.respond("GET", "/me", 200, userJson())
+            server.respond("GET", "/inventories", 200, inventoriesJson("inv-a" to "A", "inv-c" to "C"))
+            val session = sessionOver(server, FakeTokenStore(stored))
+
+            session.restore()
+
+            assertTrue(session.mustPickInventory.value, "held as state: the Main graph subscribes after restore()")
+            session.selectInventory("inv-c")
+            assertFalse(session.mustPickInventory.value, "a selection clears it")
+        }
+
+    @Test
+    fun aRestoreWhoseListFailsStillRaisesMustPickInventory() =
+        runTest {
+            val server = FakeTaldroServer()
+            server.respond("GET", "/me", 200, userJson())
+            // Twice: TaldroClient retries a GET once after a transport failure.
+            server.failNetwork("GET", "/inventories", times = 2)
+            val store = FakeTokenStore(stored)
+            val session = sessionOver(server, store)
+
+            assertEquals(RestoreResult.Restored(stored, activeSelected = false), session.restore())
+            assertTrue(session.mustPickInventory.value, "Inventories refetches on entry")
+            assertEquals(emptyList(), store.writes, "the remembered id survives for the next launch")
+        }
+
+    @Test
+    fun theRefreshAfterALoginRaisesMustPickInventoryUnlessExactlyOneIsListed() =
+        runTest {
+            val server = FakeTaldroServer()
+            server.respond("GET", "/inventories", 200, inventoriesJson("inv-a" to "A"))
+            val session = sessionOver(server, FakeTokenStore())
+            session.signIn(base, "tal_new", user)
+
+            session.refreshInventories()
+            assertFalse(session.mustPickInventory.value, "one listed: SignInViewModel.finish selects it (task 3)")
+
+            server.respond("GET", "/inventories", 200, inventoriesJson("inv-a" to "A", "inv-b" to "B"))
+            session.refreshInventories()
+            assertTrue(session.mustPickInventory.value, "two listed and none active: the user chooses")
+
+            session.signOut(SignOutReason.Expired)
+            assertFalse(session.mustPickInventory.value, "sign-out clears it")
+        }
+
+    @Test
+    fun aRestoreThatSelectsNothingRebuildsNoIndex() =
+        runTest {
+            val server = FakeTaldroServer()
+            server.respond("GET", "/me", 200, userJson())
+            server.respond("GET", "/inventories", 200, inventoriesJson("inv-a" to "A", "inv-c" to "C"))
+            val r = Recorder()
+            val session = sessionOver(server, RecStore(FakeTokenStore(stored), r), recordingParts(r))
+
+            session.restore()
+            advanceUntilIdle()
+
+            assertNull(session.active.value)
+            assertNull(session.indexRebuild, "nothing is rebuilt without an active inventory")
+            assertEquals(emptyList(), r.calls.filter { it.startsWith("index.") })
+            assertTrue(session.mustPickInventory.value)
+        }
+
+    @Test
+    fun aRestoreThatPicksAnInventoryRebuildsTheIndexOnce() =
+        runTest {
+            val server = FakeTaldroServer()
+            server.respond("GET", "/me", 200, userJson())
+            server.respond("GET", "/inventories", 200, inventoriesJson("inv-b" to "B"))
+            val r = Recorder()
+            val session = sessionOver(server, RecStore(FakeTokenStore(stored), r), recordingParts(r))
+
+            session.restore()
+            session.indexRebuild!!.join()
+
+            assertEquals("inv-b", session.active.value?.id)
+            assertEquals(listOf("index.rebuild"), r.calls.filter { it.startsWith("index.") })
+        }
+
+    @Test
+    fun theCommandLoopSurvivesAHandlerThatThrows() =
+        runTest {
+            val server = FakeTaldroServer()
+            server.respond("GET", "/inventories", 200, inventoriesJson("inv-a" to "A", "inv-b" to "B"))
+            val store = ThrowingStore(FakeTokenStore())
+            val commands = Channel<SessionCommand>(Channel.UNLIMITED)
+            val scope = appScope()
+            val session = sessionOver(server, store, SessionParts(), commands, scope = scope)
+            session.signIn(base, "tal_new", user)
+            advanceUntilIdle()
+
+            store.failNextWrite = true
+            commands.send(SessionCommand.SwitchInventory("inv-a", resubmit = null))
+            advanceUntilIdle()
+            assertNull(session.active.value, "the store threw half-way through the selection")
+
+            commands.send(SessionCommand.SwitchInventory("inv-b", resubmit = null))
+            advanceUntilIdle()
+
+            assertEquals("inv-b", session.active.value?.id, "the loop kept receiving: a throw does not end it")
+            scope.cancel()
+        }
+
+    @Test
+    fun theInventoryGoneCollectorSurvivesARuleThatThrows() =
+        runTest {
+            val server = FakeTaldroServer()
+            server.respond("GET", "/inventories", 200, inventoriesJson("inv-b" to "B"))
+            val store = ThrowingStore(FakeTokenStore())
+            val active = ActiveInventory()
+            val scope = appScope()
+            val session = sessionOver(server, store, activeInventory = active, scope = scope)
+            session.signIn(base, "tal_new", user)
+            session.selectInventory(summary("inv-a", "A"))
+            advanceUntilIdle() // `gone` has no replay: the collector must be subscribed before the report
+
+            store.failNextWrite = true
+            active.reportGone("inv-a")
+            advanceUntilIdle()
+            assertEquals(
+                "inv-a",
+                session.current.value?.activeInventoryId,
+                "phase two threw at the store, so the wipe never reached the session",
+            )
+
+            session.selectInventory(summary("inv-a", "A")) // back to where the rule found it
+            active.reportGone("inv-a")
+            advanceUntilIdle()
+
+            assertEquals("inv-b", session.active.value?.id, "the collector kept collecting: a throw does not end it")
+            scope.cancel()
         }
 }

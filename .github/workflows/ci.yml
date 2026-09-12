@@ -264,6 +264,10 @@ jobs:
         run: ./gradlew --no-daemon :shared:compileKotlinIosArm64 :shared:compileKotlinIosSimulatorArm64
       - name: Debug APK and release manifest guard
         run: ./gradlew --no-daemon :androidApp:assembleDebug :androidApp:verifyReleaseManifest
+      # Nothing else in this job reaches the androidTest source set, so a rename in Tags or a changed screen
+      # would break SmokeTest (and task 14's TestTagAuditTest) and stay green here. Compiling it needs no emulator.
+      - name: Instrumented tests compile
+        run: ./gradlew --no-daemon :androidApp:compileDebugAndroidTestKotlin
       # Same quota caveat as api-coverage: the build is the gate, the APK a convenience.
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         continue-on-error: true

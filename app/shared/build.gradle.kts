@@ -13,8 +13,12 @@ kotlin {
     // into a typealias for the still-experimental `kotlin.time.Instant` (stable in Kotlin 2.3). Without this the
     // generated client does not compile at all; the alternative, generating timestamps as `String`, would push the
     // parsing into every caller. Task 2 spike finding, spec 11.6.
+    // `advanceUntilIdle` (kotlinx-coroutines-test 1.10.2) and `Dispatchers.Default.limitedParallelism` are
+    // @ExperimentalCoroutinesApi there; AppGraph.stateDispatcher and every test that drives the scheduler need
+    // them, so the opt-in is module-wide and no file carries an annotation of its own (task 4).
     compilerOptions {
         optIn.add("kotlin.time.ExperimentalTime")
+        optIn.add("kotlinx.coroutines.ExperimentalCoroutinesApi")
     }
 
     androidTarget {

@@ -30,6 +30,35 @@ object Tags {
     const val SIGNIN_ERROR_CODE = "signin.errorCode"
     const val SIGNIN_PROGRESS = "signin.progress"
 
+    // Scan (task 4 adds the chip and the notice line; the rest of Scan is task 7's)
+    const val SCAN_INVENTORY_CHIP = "scan.inventoryChip"
+
+    /** The SessionNotice line on Scan: "You no longer have access to …" / "No connection" (6.2, 6.8). */
+    const val SCAN_NOTICE = "scan.notice"
+
+    /** Dismisses [SCAN_NOTICE]; every interactive node carries a tag, because Maestro selects by `id:` only. */
+    const val SCAN_NOTICE_DISMISS = "scan.noticeDismiss"
+
+    // Inventories (spec 4.2)
+    const val INVENTORIES_ROOT = "inventories.root"
+    const val INVENTORIES_LIST = "inventories.list"
+    const val INVENTORIES_CREATE = "inventories.create"
+    const val INVENTORIES_CREATE_NAME = "inventories.createName"
+    const val INVENTORIES_CREATE_CONFIRM = "inventories.createConfirm"
+    const val INVENTORIES_JOIN = "inventories.join"
+    const val INVENTORIES_JOIN_CODE = "inventories.joinCode"
+    const val INVENTORIES_JOIN_PREVIEW = "inventories.joinPreview"
+    const val INVENTORIES_JOIN_CONFIRM = "inventories.joinConfirm"
+    const val INVENTORIES_REFRESH = "inventories.refresh"
+    const val INVENTORIES_EMPTY = "inventories.empty"
+    const val INVENTORIES_REASON = "inventories.reason"
+    const val INVENTORIES_REASON_DISMISS = "inventories.reasonDismiss"
+    const val INVENTORIES_ERROR = "inventories.error"
+    const val INVENTORIES_ERROR_CODE = "inventories.errorCode"
+
+    /** Qualified by the server id, never by a position or a name (Global Constraints). */
+    fun inventoriesRow(inventoryId: String) = "inventories.row.$inventoryId"
+
     /** Every constant above, for `TagsTest`. Builders for qualified tags are not listed. */
     val all: List<String> =
         listOf(
@@ -48,5 +77,23 @@ object Tags {
             SIGNIN_ERROR,
             SIGNIN_ERROR_CODE,
             SIGNIN_PROGRESS,
+            SCAN_INVENTORY_CHIP,
+            SCAN_NOTICE,
+            SCAN_NOTICE_DISMISS,
+            INVENTORIES_ROOT,
+            INVENTORIES_LIST,
+            INVENTORIES_CREATE,
+            INVENTORIES_CREATE_NAME,
+            INVENTORIES_CREATE_CONFIRM,
+            INVENTORIES_JOIN,
+            INVENTORIES_JOIN_CODE,
+            INVENTORIES_JOIN_PREVIEW,
+            INVENTORIES_JOIN_CONFIRM,
+            INVENTORIES_REFRESH,
+            INVENTORIES_EMPTY,
+            INVENTORIES_REASON,
+            INVENTORIES_REASON_DISMISS,
+            INVENTORIES_ERROR,
+            INVENTORIES_ERROR_CODE,
         )
 }

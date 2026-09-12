@@ -1,0 +1,41 @@
+appId: com.taldro.app.debug
+env:
+  FORCE_NO_INDEX: "false"
+---
+# SignIn -> Inventories -> Scan (spec 9.4). One of the two flows that launch themselves: it is the sign-in
+# screen it exercises, so it cannot start with the subflow.
+- launchApp:
+    clearState: true
+    arguments:
+      base_url: ${BASE_URL}
+      force_no_index: ${FORCE_NO_INDEX}
+- extendedWaitUntil:
+    visible:
+      id: "signin.root"
+    timeout: 15000
+- tapOn:
+    id: "signin.email"
+- inputText: ${E2E_EMAIL}
+- tapOn:
+    id: "signin.password"
+- inputText: ${E2E_PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: "signin.submit"
+- extendedWaitUntil:
+    visible:
+      id: "inventories.root"
+    timeout: 15000
+- assertVisible:
+    id: "inventories.row.${E2E_INVENTORY_ID}"
+- tapOn:
+    id: "inventories.row.${E2E_INVENTORY_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 15000
+- assertVisible:
+    id: "scan.state"
+    text: "Idle"
+- assertVisible:
+    id: "scan.inventoryChip"

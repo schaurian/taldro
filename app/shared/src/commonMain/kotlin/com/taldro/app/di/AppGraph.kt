@@ -8,18 +8,23 @@ import com.taldro.app.auth.SessionCommand
 import com.taldro.app.auth.SessionParts
 import com.taldro.app.auth.SignOutReason
 import com.taldro.app.auth.TokenStore
+import com.taldro.app.cache.ListCache
 import com.taldro.app.net.BaseUrl
 import com.taldro.app.net.TaldroClient
 import com.taldro.app.platform.AppClock
 import com.taldro.app.platform.Haptics
 import com.taldro.app.platform.deviceModel
 import com.taldro.app.repo.AccountRepository
+import com.taldro.app.repo.InventoryRepository
 import com.taldro.app.scan.CodeScanner
 import com.taldro.app.scan.TagScanner
 import com.taldro.app.ui.nav.Navigator
+import com.taldro.app.vm.InventoriesViewModel
 import com.taldro.app.vm.SignInViewModel
 import io.ktor.client.engine.HttpClientEngine
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -42,6 +47,8 @@ class AppGraph(
     val debug: Boolean,
     val forceNoIndex: Boolean,
     private val launchBaseUrl: String? = null,
+    /** The one writer (Global Constraints): every ScanMachine reduction and every cache mutation runs here. */
+    val stateDispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
 ) {
     /** Built first: the send side goes to ScanPipeline (task 7), the receive side into Session. */
     val sessionCommands: Channel<SessionCommand> = Channel(Channel.UNLIMITED)
@@ -59,7 +66,11 @@ class AppGraph(
             debug = debug,
         )
 
+    val listCache: ListCache = ListCache(stateDispatcher, clock = clock)
+
     val account: AccountRepository = AccountRepository(client)
+
+    val inventories: InventoryRepository = InventoryRepository(client, listCache, activeInventory)
 
     val session: Session =
         Session(
@@ -68,6 +79,7 @@ class AppGraph(
             activeInventory = activeInventory,
             parts =
                 SessionParts(
+                    listCache = listCache,
                     scanner = scanner,
                 ),
             commands = sessionCommands,
@@ -75,6 +87,8 @@ class AppGraph(
         )
 
     val navigatorFactory: (NavHostController) -> Navigator = { nav -> Navigator(nav) }
+
+    fun inventoriesViewModel(): InventoriesViewModel = InventoriesViewModel(session, inventories, activeInventory)
 
     fun signInViewModel(): SignInViewModel =
         SignInViewModel(

@@ -42,11 +42,14 @@ class TestGraph(
             debug = true,
             forceNoIndex = forceNoIndex,
             launchBaseUrl = launchBaseUrl,
+            stateDispatcher = dispatcher,
         )
 
     val session get() = graph.session
     val active get() = graph.activeInventory
     val account get() = graph.account
+    val lists get() = graph.listCache
+    val inventories get() = graph.inventories
 
     fun close() = scope.cancel()
 }

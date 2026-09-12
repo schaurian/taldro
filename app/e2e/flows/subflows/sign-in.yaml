@@ -1,0 +1,35 @@
+appId: com.taldro.app.debug
+---
+# The sign-in every flow but 01 and 02 starts with (spec 9.4). The throwaway user is a member of two
+# inventories, so Inventories is always shown after a cleared state and the flow picks the seeded one by id.
+- launchApp:
+    clearState: true
+    arguments:
+      base_url: ${BASE_URL}
+      force_no_index: ${FORCE_NO_INDEX}
+- extendedWaitUntil:
+    visible:
+      id: "signin.root"
+    timeout: 15000
+- tapOn:
+    id: "signin.email"
+- inputText: ${E2E_EMAIL}
+- tapOn:
+    id: "signin.password"
+- inputText: ${E2E_PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: "signin.submit"
+- extendedWaitUntil:
+    visible:
+      id: "inventories.root"
+    timeout: 15000
+- tapOn:
+    id: "inventories.row.${E2E_INVENTORY_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 15000
+- assertVisible:
+    id: "scan.state"
+    text: "Idle"

@@ -2,9 +2,12 @@ package com.taldro.app.auth
 
 import com.taldro.app.api.generated.models.InventorySummary
 import com.taldro.app.api.generated.models.UserDto
+import com.taldro.app.cache.ListKeys
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.TaldroClient
 import com.taldro.app.net.TaldroError
+import com.taldro.app.net.onOk
+import com.taldro.app.repo.upsert
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -15,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.coroutines.cancellation.CancellationException
 
 /** What `restore()` found (spec 6.2). */
 sealed interface RestoreResult {
@@ -62,7 +66,6 @@ class Session(
     private val client: TaldroClient,
     private val activeInventory: ActiveInventory,
     private val parts: SessionParts,
-    @Suppress("UnusedPrivateProperty", "unused")
     private val commands: ReceiveChannel<SessionCommand>,
     private val scope: CoroutineScope,
 ) {
@@ -82,9 +85,49 @@ class Session(
     private val _notice = MutableStateFlow<SessionNotice?>(null)
     val notice: StateFlow<SessionNotice?> = _notice.asStateFlow()
 
-    /** The rebuild the last `selectInventory` launched; task 4's command handler joins it. */
+    /**
+     * True while the signed-in user must choose: nothing is active and there is not exactly one inventory to select
+     * automatically. Raised by [restore], by the refresh that follows a login and by 6.8 phase three; cleared by a
+     * selection and by sign-out. `MainNavHost` keeps Inventories on top while it is true. A state, not an event:
+     * [restore] raises it before the Main graph is composed, and a late subscriber still reads it.
+     */
+    private val _mustPickInventory = MutableStateFlow(false)
+    val mustPickInventory: StateFlow<Boolean> = _mustPickInventory.asStateFlow()
+
+    /** The rebuild the last selection launched; the [SessionCommand.SwitchInventory] handler joins it. */
     var indexRebuild: Job? = null
         private set
+
+    init {
+        // Both run on the application scope for the session's whole life (6.2): they outlive pipeline.reset().
+        // Each body is guarded, because a single throw would end the collector for the rest of the process: the
+        // scope is a SupervisorJob, so nothing restarts it and nothing reports it, and from then on every
+        // SessionCommand and every ActiveInventory.reportGone would be dropped silently.
+        scope.launch {
+            for (command in commands) guarded("a session command") { handle(command) }
+        }
+        scope.launch {
+            activeInventory.gone.collect { id -> guarded("the inventory-gone rule") { onInventoryGone(id) } }
+        }
+    }
+
+    /**
+     * Runs [block], swallowing anything it throws but cancellation — which is the scope shutting down and must
+     * propagate. Used only by the two long-lived collectors of `init`, whose failure would be permanent.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun guarded(
+        what: String,
+        block: suspend () -> Unit,
+    ) {
+        try {
+            block()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (failure: Throwable) {
+            println("taldro: session dropped $what: $failure")
+        }
+    }
 
     /**
      * Launch: the stored token is validated with `GET /me`, then `GET /inventories` picks the active inventory —
@@ -112,15 +155,27 @@ class Session(
             val listed =
                 when (val list = client.call { inventories.listInventories() }) {
                     is ApiResult.Ok -> list.value
-                    // The token is good; only the list failed. Nothing is written, so the memory survives the launch.
-                    is ApiResult.Err -> return@withLock RestoreResult.Restored(stored, activeSelected = false)
+                    // The token is good; only the list failed. Nothing is written, so the memory survives the
+                    // launch; with nothing active the user lands on Inventories, which refetches on entry.
+                    is ApiResult.Err -> {
+                        _mustPickInventory.value = true
+                        return@withLock RestoreResult.Restored(stored, activeSelected = false)
+                    }
                 }
             _inventories.value = listed
+            parts.listCache?.put(ListKeys.INVENTORIES, listed)
             val picked = listed.firstOrNull { it.id == stored.activeInventoryId } ?: listed.singleOrNull()
             val session = stored.copy(activeInventoryId = picked?.id)
             activeInventory.set(picked)
             if (session != stored) store.write(session)
             _current.value = session
+            // Only with something active: a rebuild against no inventory is at best wasted work, and the
+            // selection that follows the pick clears the index and rebuilds it anyway (6.2).
+            if (picked == null) {
+                _mustPickInventory.value = true
+            } else {
+                indexRebuild = parts.index?.let { index -> scope.launch { index.rebuild() } }
+            }
             RestoreResult.Restored(session, activeSelected = picked != null)
         }
 
@@ -144,8 +199,10 @@ class Session(
                     _user.value = user
                     _inventories.value = emptyList()
                     _notice.value = null
+                    // The landing decides: a register selects below, a login is judged by refreshInventories.
+                    _mustPickInventory.value = false
                     if (landing is SignInLanding.AfterRegister) {
-                        applySelection(session, landing.inventory)
+                        applySelection(session, landing.inventory, insert = true)
                     } else {
                         store.write(session)
                         activeInventory.set(null)
@@ -160,24 +217,86 @@ class Session(
             }.await()
     }
 
-    /** `GET /inventories`, never under the mutex (6.2). Task 4 returns the ApiResult and refreshes the ListCache. */
-    suspend fun refreshInventories() {
-        if (_current.value == null) return
-        when (val list = client.call { inventories.listInventories() }) {
-            is ApiResult.Ok -> _inventories.value = list.value
-            is ApiResult.Err -> Unit
+    /**
+     * Never under the mutex (6.2). On 2xx it replaces [inventories], the cache entry and the active summary. Then,
+     * signed in with nothing active and not exactly one inventory listed, it raises [mustPickInventory]: the login
+     * half of the rule, since `SignInViewModel.finish` refreshes and then selects a single inventory itself. The
+     * check reads the list the session holds, so a refresh that fails right after a login, with nothing listed yet,
+     * raises it too. Signed out, `client.call` answers `Unauthorized` without a request (6.1), so nothing here is
+     * touched.
+     */
+    suspend fun refreshInventories(): ApiResult<List<InventorySummary>> {
+        val result =
+            client.call { inventories.listInventories() }.onOk { list ->
+                _inventories.value = list
+                parts.listCache?.put(ListKeys.INVENTORIES, list)
+                activeInventory.id?.let { id -> list.firstOrNull { it.id == id }?.let(activeInventory::set) }
+            }
+        if (_current.value != null && activeInventory.id == null && _inventories.value.size != 1) {
+            _mustPickInventory.value = true
+        }
+        return result
+    }
+
+    /**
+     * The id variant of 6.2: an id the session does not know is refetched once, before the mutex is taken, and an id
+     * that is still not listed is [InventoryGone] — 6.8 takes over from there.
+     */
+    suspend fun selectInventory(id: String) {
+        var summary = _inventories.value.firstOrNull { it.id == id }
+        if (summary == null) {
+            refreshInventories() // before the mutex is taken: no network call runs under it
+            summary = _inventories.value.firstOrNull { it.id == id }
+        }
+        val found = summary ?: throw InventoryGone(id)
+        sessionMutex.withLock {
+            val stored = _current.value ?: return@withLock
+            applySelection(stored, found, insert = false)
         }
     }
 
     /**
      * The summary variant of 6.2: Join (4.2) and the register response already carry the inventory, so there is no
-     * fetch. Order: pipeline, Tape, the two caches, the store and `active`, then the index and its rebuild.
+     * fetch and the summary may be one the list does not have yet. Order: pipeline, Tape, the two caches, the store
+     * and `active`, then the index and its rebuild.
      */
     suspend fun selectInventory(summary: InventorySummary) =
         sessionMutex.withLock {
             val stored = _current.value ?: return@withLock
-            applySelection(stored, summary)
+            applySelection(stored, summary, insert = true)
         }
+
+    /** Section 6.8, three phases; the mutex is held only in the second, so phase three may take it again. */
+    suspend fun onInventoryGone(inventoryId: String) {
+        val refreshed = refreshInventories()
+        if (refreshed !is ApiResult.Ok) return // we cannot tell: the next 404 reports again
+        if (refreshed.value.any { it.id == inventoryId }) return // transient inconsistency
+
+        sessionMutex.withLock {
+            // A sign-out or a switch got there first: nothing to do, and the lock is released on the way out.
+            if (_current.value == null || activeInventory.id != inventoryId) return
+            val gone = activeInventory.current.value
+            parts.pipeline?.reset()
+            parts.tape?.clear()
+            parts.itemCache?.clear()
+            parts.listCache?.clear()
+            parts.index?.clear()
+            indexRebuild = null
+            activeInventory.set(null)
+            _current.value?.copy(activeInventoryId = null)?.let {
+                store.write(it)
+                _current.value = it
+            }
+            _notice.value = SessionNotice.AccessLost(gone?.name.orEmpty())
+        }
+        val remaining = _inventories.value
+        // Unlocked: selectInventory takes the mutex itself, and a re-entrant lock would hang here. Zero or several
+        // left: Inventories takes over, unless a sign-out got in between.
+        when {
+            remaining.size == 1 -> selectInventory(remaining.single().id)
+            _current.value != null -> _mustPickInventory.value = true
+        }
+    }
 
     /** Idempotent (11.4). UserRequested logs out best effort first, off the mutex; Expired sends nothing. */
     suspend fun signOut(reason: SignOutReason) {
@@ -203,16 +322,19 @@ class Session(
     private suspend fun applySelection(
         base: StoredSession,
         summary: InventorySummary,
+        insert: Boolean,
     ) {
         parts.pipeline?.reset()
         parts.tape?.clear()
         parts.itemCache?.clear()
-        parts.listCache?.clear()
-        _inventories.value = _inventories.value.upsert(summary)
+        // Per account, not per inventory: a selection keeps the `inventories` entry (6.2 step 3).
+        parts.listCache?.clear(except = ListKeys.INVENTORIES)
+        if (insert) _inventories.value = _inventories.value.upsert(summary)
         val next = base.copy(activeInventoryId = summary.id)
         store.write(next)
         activeInventory.set(summary)
         _current.value = next
+        _mustPickInventory.value = false
         parts.index?.clear()
         indexRebuild = parts.index?.let { index -> scope.launch { index.rebuild() } }
     }
@@ -233,13 +355,23 @@ class Session(
         _user.value = null
         _inventories.value = emptyList()
         activeInventory.set(null)
+        _mustPickInventory.value = false
         _notice.value = SessionNotice.SignedOut(reason)
     }
 
-    private fun List<InventorySummary>.upsert(summary: InventorySummary): List<InventorySummary> =
-        if (any { it.id == summary.id }) {
-            map { if (it.id == summary.id) summary else it }
-        } else {
-            this + summary
+    /** 6.2 "Commands": one at a time, holding no lock, on the application scope. */
+    private suspend fun handle(command: SessionCommand) {
+        when (command) {
+            is SessionCommand.SwitchInventory -> {
+                try {
+                    selectInventory(command.inventoryId)
+                } catch (gone: InventoryGone) {
+                    activeInventory.reportGone(gone.inventoryId)
+                    return
+                }
+                indexRebuild?.join() // the resubmit takes the index path when the rebuild worked
+                command.resubmit?.let { parts.pipeline?.submit(it) }
+            }
         }
+    }
 }

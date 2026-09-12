@@ -97,12 +97,13 @@ run = "app/e2e/run.sh"
 # same project directory either serialize on Gradle's file-lock or fail with "Timeout waiting to lock".
 # app:build, app:test and app:lint stay for humans who want one slice.
 [tasks."app:check"]
-description = "One Gradle build: ktlint, detekt, unit tests, the iOS compile, the debug APK and the manifest guard"
+description = "One Gradle build: ktlint, detekt, unit tests, the iOS compile, the debug APK, the manifest guard and the instrumented-test compile"
 dir = "app"
 run = '''
 ./gradlew --no-daemon ktlintCheck detekt \
   :shared:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:testReleaseUnitTest \
-  :shared:compileCommonMainKotlinMetadata :androidApp:assembleDebug :androidApp:verifyReleaseManifest
+  :shared:compileCommonMainKotlinMetadata :androidApp:assembleDebug :androidApp:verifyReleaseManifest \
+  :androidApp:compileDebugAndroidTestKotlin
 '''
 
 [tasks."chart:lint"]
