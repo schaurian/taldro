@@ -3,12 +3,13 @@
 **Files:**
 - Create: `app/shared/src/commonMain/kotlin/com/taldro/app/vm/BrowseViewModel.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/BrowseScreen.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/ui/components/ItemRow.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/ui/components/Breadcrumb.kt`
 - Create: `app/e2e/flows/11a-restore.yaml`
-- Modify: `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt` (the Browse constants and builders, appended to `all`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt` (the `BrowseRoute` destination composes `BrowseScreen`; the `ScanRoute` destination passes `ScanScreen` its `onBrowse`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/Navigator.kt` (`popBrowseTo` takes the whole `BrowseRoute`), `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt` (`fun browseViewModel(route: BrowseRoute)`)
+- Modify: `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt` (the Browse constants and builders, appended to `all`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt` (the `BrowseRoute` destination composes `BrowseScreen`; the `ScanRoute` destination passes `ScanScreen` its `onBrowse`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TaldroApp.kt` (the `ScanNavigationCollector` call in the `Main` branch passes the sheet's pickers their way into Browse), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/Navigator.kt` (`popBrowseTo` takes the whole `BrowseRoute`), `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt` (`fun browseViewModel(route: BrowseRoute)`)
 - Test: `app/shared/src/commonTest/kotlin/com/taldro/app/vm/BrowseViewModelTest.kt`
 
 **Interfaces:**
 - Consumes (every name as the README's Shared interfaces and Test harness interface give it, corrected to what tasks 6–8 actually merged — the merged code wins, Global Constraints):
-  - `ui/nav` (tasks 3, 7): `BrowseRoute(parentId, pickMoveOf, pickAttachTag)`; `Navigator.pushItem(id)`, `openBrowse(route: BrowseRoute)`, `popBrowseTo(parentId: String?)` (its only caller is this screen, and step 9 changes it to take the whole route — Plan defects, item 3), `back(): Boolean`; `MainNavHost(graph, nav, navigator)`, whose `composable<ScanRoute>` calls `ScanScreen(vm, navigator, debug, notice, onDismissNotice)` and leaves `onBrowse: () -> Unit = {}` at task 7's default — the wiring point this task fills, so that `scan.browse` reaches this screen.
+  - `ui/nav` (tasks 3, 7): `BrowseRoute(parentId, pickMoveOf, pickAttachTag)`, `ItemRoute(id)`; `Navigator.openBrowse(route: BrowseRoute)`, `popBrowseTo(parentId: String?)` (its only caller is this screen, and step 9 changes it to take the whole route — Plan defects, item 3), `back(): Boolean`, and `pushItem(id)`, which a row body reaches only from task 11 on (below); `MainNavHost(graph, nav, navigator)`, whose `composable<ScanRoute>` calls `ScanScreen(vm, navigator, debug, notice, onDismissNotice)` and leaves `onBrowse: () -> Unit = {}` at task 7's default — the wiring point this task fills, so that `scan.browse` reaches this screen. `MainNavHost` declares no `composable<ItemRoute>` until task 11, and `NavHostController.navigate` throws for a route without a destination, so nothing on `main` may navigate to one before then (Plan defects, item 6).
+  - `ui` (task 8), in `TaldroApp.kt`: `@Composable fun ScanNavigationCollector(navigation: SharedFlow<ScanEffect>, onOpenItem: (String) -> Unit = {}, onOpenBrowse: (BrowseRoute) -> Unit = {})`, composed in `TaldroApp`'s `Main` branch beside `MainNavHost` as `ScanNavigationCollector(graph.pipeline.navigation)`. It turns the sheet's `ScanEffect.PickMoveTarget(itemId)` (**Put in box…**) and `ScanEffect.PickAttachTarget(tag)` (**Attach to an existing item…**) into `BrowseRoute(pickMoveOf = itemId)` / `BrowseRoute(pickAttachTag = tag)` and hands each to `onOpenBrowse`, which task 8 leaves at its `{}` default because `BrowseRoute` has no destination before this task — the wiring point this task fills in the same step as the destination. `onOpenItem` stays at its default for task 11.
   - `repo` (task 6): `ItemRepository.children(parentId: String?, limit: Int = 1000): ApiResult<ItemsPage>` (stores the page under `ListKeys.children(parentId)`), `search(q: String, limit: Int = 50): ApiResult<ItemsPage>`, `get(id): ApiResult<ItemDetail>` (the body is `ItemDto` flattened plus `path: List<PathEntry>`), `restore(id): ApiResult<ItemDto>`; `fun ItemDetail.toItem(): ItemDto` in `com.taldro.app.repo` (the field-by-field copy into `ItemDto`; it takes no argument); `TrashRepository.list(): ApiResult<List<TrashEntry>>`, `purge(id): ApiResult<Unit>`, `purgeAll(): ApiResult<Unit>`.
   - `cache` (tasks 4, 6): `ItemCache.get(id): ItemDto?`; `ListCache.peek<T>(key): Cached<T>?` (`Cached(value, fetchedAt, stale)`), `ListCache.put<T>(key, value, ttl = ListKeys.ttlOf(key))`; `ListKeys.CHILDREN`, `ListKeys.children(parentId)`.
   - `index` (task 6): `TagIndex.isDescendant(itemId, ofId): Boolean`, `byId(itemId): IndexEntry?`.
@@ -16,16 +17,17 @@
   - `scan` (tasks 7, 8): `ScanPipeline.perform(controller: JobController, r: Resolution)`, `ScanPipeline.navigation: SharedFlow<ScanEffect>` carrying `ScanEffect.PickedInBrowse(itemId: String?)` for a **qualifying** `Here` — task 7's `ScanPipeline.pick(tag, context)` runs while `ScanContext.host == Browse` with a pick mode set, applies the moved-item / descendant guard of 4.7 itself, plays `Feedback.RESOLVED` on a qualifying pick and `Feedback.NEUTRAL` on anything else, emits the effect only when it qualifies and leaves `ScanPipeline.state` at `Idle` (task 7's `a_pick_context_selects_the_target_and_leaves_the_state_idle`). This view model therefore only records the selection and plays **no** haptic of its own; `Resolution.Here(tag, item, inventory, elsewhere)`, `Resolution.Unknown(tag)`.
   - `job` / `tape` (tasks 7, 8): `ControllerFactory.from(ref: JobRef): JobController`; `JobRef.Move(itemId, targetParentId)`, `JobRef.Link(itemId)`; `Tape.rows: StateFlow<List<TapeRow>>`; `RowStatus`, `RefusalReason`.
   - `images` (task 6): `fun ItemDto.thumbRef(): ImageRef?`; Coil's singleton loader, installed by `TaldroApplication` from `AppGraph.images` (`SingletonImageLoader.setSafe`), which is what `TapeRowView` (task 7) already draws through — `AppGraph.images` is `ImageLoader?`, so no screen of this task takes a loader parameter (the README's rule under its `ui.components` block).
-  - `ui` (tasks 1, 7, 8), the composables this task calls: `@Composable fun ThumbBar(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit)` (sizes itself to the bottom 40 %); `@Composable fun ErrorBanner(error: TaldroError, tag: String, codeTag: String, modifier: Modifier = Modifier, retryTag: String? = null, onRetry: (() -> Unit)? = null)` (it renders the code on the `codeTag` node and composes **Retry** only when both `retryTag` and `onRetry` are given); `@Composable fun ProgressHairline(visible: Boolean, modifier: Modifier = Modifier)`; `@Composable fun HoldToConfirm(onConfirmed: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, holdMillis: Long = 600L, content: @Composable RowScope.() -> Unit)` (task 8's slot form; every call below names its arguments); `Typography.itemName`, `Typography.body`; `class EditState`, `val LocalEditState`, `@Composable fun ScanContextProvider(graph, nav)` (task 7: it derives `ScanHost.Browse`, `pickMoveOf` and `pickAttachTag` from the `BrowseRoute` entry itself).
+  - `ui` (tasks 1, 7, 8), the composables this task calls: `@Composable fun ThumbBar(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit)` (sizes itself to the bottom 40 %); `@Composable fun ErrorBanner(error: TaldroError, tag: String, codeTag: String, modifier: Modifier = Modifier, retryTag: String? = null, onRetry: (() -> Unit)? = null)` (it renders the code on the `codeTag` node and composes **Retry** only when both `retryTag` and `onRetry` are given); `@Composable fun ProgressHairline(visible: Boolean, modifier: Modifier = Modifier)`; `@Composable fun HoldToConfirm(onConfirmed: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, holdMillis: Long = 600L, content: @Composable RowScope.() -> Unit)` (task 8's slot form; every call below names its arguments); `Typography.itemName`, `Typography.body`; `@Composable fun ScanContextProvider(graph, nav)` (task 7: it derives `ScanHost.Browse`, `pickMoveOf` and `pickAttachTag` from the `BrowseRoute` entry itself); the README's rule for reporting `ScanContext.dirty` — a screen with unsaved text input writes `AppGraph.scanContext` itself and sends `FieldSettled`, and a screen with none reports nothing.
   - Generated models (task 6 records the names the generator emits; the API's struct names win over the README's): `ItemDto` (`id`, `name`, `parentId`, `childCount: Long`, `tags`, `deletedAt`, `image?.thumbUrl`), `ItemDetail` (`ItemDto`'s fields flattened plus `path: List<PathEntry>`), `ItemsPage` (`items`, `nextCursor`), `TrashEntry` (`item`, `contains: Long`), `PathEntry` (`id`, `name`), `InventorySummary`, all in `com.taldro.app.api.generated.models`.
-  - Test harness: `TestGraph` (`graph`, `server`, `clock`, `scanner`, `haptics`, `pipeline`, `tape`, `index`, `items`, `cache`, `lists`, `active`, `signedIn`, `scanContext`), `FakeTaldroServer` (`addUser`, `addItem`, `trashItem`, `addMember`, `item`, `requests` — each `Recorded.path` drops `/api/v1` and keeps its leading slash, `/inventories/{inv}/items` — `clearRequests`, `fail`, `failNetwork`, `gate(method, pathPrefix, exact = false): Gate` with `arrived` / `release`), `FakeTaldroServer.seedInventory(owner, name): Seeded` (`inventory`, `boxA`, `boxB`, `itemInB`, `itemA`, `itemC`, `itemD`, `trashed`), `FakeTagScanner.emit`, `FakeHaptics.playedFeedback()` / `clear()`, `FakeClock.advance`. `MockEngine` answers on its own dispatcher, so `advanceUntilIdle()` is a barrier only for work that stays on the test scheduler, never for a request (task 6's rule).
+  - Test harness: `TestGraph(scheduler, forceNoIndex)` with `graph`, `server`, `clock`, `scanner`, `haptics`, `pipeline`, `tape`, `index`, `items`, `cache`, `lists`, `active`, `signedIn`, `scanContext` (`forceNoIndex` defaults to `true`, task 3, so the tag index stays empty in tests that are not about it; the pickers here read the index — the descendant guard of 4.7, in this view model and in `ScanPipeline.pick` — so every `TestGraph` of this task passes `forceNoIndex = false`); `FakeTaldroServer` (`addUser`, `addItem`, `trashItem`, `addMember`, `item`, `requests` — each `Recorded.path` drops `/api/v1` and keeps its leading slash, `/inventories/{inv}/items` — `clearRequests`, `fail`, `failNetwork`, `gate(method, pathPrefix, exact = false): Gate` with `arrived` / `release`), `FakeTaldroServer.seedInventory(owner, name): Seeded` (`inventory`, `boxA`, `boxB`, `itemInB`, `itemA`, `itemC`, `itemD`, `trashed`), `FakeTagScanner.emit`, `FakeHaptics.playedFeedback()` / `clear()`, `FakeClock.advance`. The fake's `MockEngine` answers on `Dispatchers.Unconfined` (task 3 set it, task 6's replacement keeps it), so `advanceUntilIdle()` is a barrier for a request the fake answers; a request a `Gate` holds stays out until the test completes `release`.
   - Runner (tasks 1, 3, 4): `app/e2e/run.sh --flows 11a`, `subflows/sign-in.yaml`, the exports `E2E_TRASHED_BROWSE_ID`, `E2E_TAG_TRASHED`.
 - Produces:
   - `package com.taldro.app.vm`: `enum class BrowseTab { Items, Trash }`; `sealed interface PickMode { MoveTarget(itemId); AttachTarget(tag) }`; `sealed interface PickSelection { None; Root; Target(id) }`; `data class BrowseRow(item: ItemDto, enterable: Boolean, disabled: Boolean, selected: Boolean)`; `data class BrowseUiState(tab, parentId, pickMode, inventoryName, query, crumbs: List<PathEntry>, rows: List<BrowseRow>, capped: Int?, trash: List<TrashEntry>, trashCapped, loading, selection, targetName: String?, movedItem: ItemDto?, busy, error: TaldroError?, canEdit) { val searching; val canPickHere }`; `sealed interface BrowseEvent { OpenItem(id); EnterLevel(route: BrowseRoute); PopToLevel(route: BrowseRoute); PopBack }`; `class BrowseViewModel(route: BrowseRoute, items: ItemRepository, trashRepo: TrashRepository, cache: ItemCache, index: TagIndex, lists: ListCache, active: ActiveInventory, pipeline: ScanPipeline, controllers: ControllerFactory, tape: Tape) : ViewModel { val state: StateFlow<BrowseUiState>; val events: SharedFlow<BrowseEvent>; fun setQuery(q: String); fun setTab(tab: BrowseTab); fun retry(); fun open(id: String); fun enter(id: String); fun up(); fun crumb(id: String?); fun select(id: String); fun selectRoot(); fun pickHere(); fun cancelPick(); fun restore(id: String); fun purge(id: String); fun emptyTrash() }`, with `companion object { SEARCH_DEBOUNCE_MS; SEARCH_LIMIT; LEVEL_LIMIT; TRASH_CAP; TOP_LEVEL; PATH }`.
   - The `ListCache` key `children:path:<itemId>` holding the crumb list of one level (this task owns it; it shares the `children:` prefix so 6.4's `ListCache.invalidate("children:")` and its 30 s TTL both apply — Plan defects, item 1).
   - `package com.taldro.app.ui.components`: `@Composable fun ItemRow(item: ItemDto, rowTag: String, enterTag: String, onOpen: () -> Unit, onEnter: (() -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true, selected: Boolean = false, subtitle: String? = null, trailing: (@Composable RowScope.() -> Unit)? = null)`; `@Composable fun Breadcrumb(root: String?, rootTag: String?, crumbs: List<PathEntry>, tagFor: (String) -> String, onRoot: () -> Unit, onCrumb: (String) -> Unit, modifier: Modifier = Modifier)` (task 11's `Item` reuses it with `root = null`).
-  - `package com.taldro.app.ui.screens`: `@Composable fun BrowseScreen(vm: BrowseViewModel, navigator: Navigator, modifier: Modifier = Modifier)`.
+  - `package com.taldro.app.ui.screens`: `@Composable fun BrowseScreen(vm: BrowseViewModel, navigator: Navigator, modifier: Modifier = Modifier, onOpenItem: (String) -> Unit = {})` — `onOpenItem` is where a row body and a trash row's body go (spec 4.7's `Navigator.pushItem(id)`). This task's destination leaves it at its `{}` default, because `ItemRoute` has no destination yet; task 11 passes `onOpenItem = navigator::pushItem` when it declares one, exactly as it passes `ScanScreen`'s `onOpenItem`.
   - `package com.taldro.app.ui.nav`: `Navigator.popBrowseTo(route: BrowseRoute)`, replacing task 3's `popBrowseTo(parentId: String?)`; the `composable<BrowseRoute>` destination, and `onBrowse = { navigator.openBrowse(BrowseRoute()) }` on the `composable<ScanRoute>` destination's `ScanScreen` call.
+  - `package com.taldro.app.ui` (`TaldroApp.kt`): `onOpenBrowse = navigator::openBrowse` on the `ScanNavigationCollector` call, so the sheet's **Put in box…** and **Attach to an existing item…** open the two pickers.
   - `package com.taldro.app.di`: `AppGraph.browseViewModel(route: BrowseRoute): BrowseViewModel`.
   - `Tags`: `BROWSE_ROOT`, `BROWSE_SEARCH`, `BROWSE_TAB_ITEMS`, `BROWSE_TAB_TRASH`, `BROWSE_UP`, `BROWSE_CRUMB_ROOT`, `BROWSE_EMPTY_TRASH`, `BROWSE_EMPTY`, `BROWSE_PICK_HERE`, `BROWSE_PICK_ROOT`, `BROWSE_PICK_CANCEL`, `BROWSE_ERROR`, `BROWSE_ERROR_CODE`, `BROWSE_ERROR_RETRY`; builders `browseCrumb(itemId)`, `browseRow(itemId)`, `browseEnter(itemId)`, `browseRestore(itemId)`, `browsePurge(itemId)`.
   - `app/e2e/flows/11a-restore.yaml`.
@@ -46,7 +48,7 @@ Expected: `app/local.properties` written with `sdk.dir=/home/schaurian/Android/S
 
 If `api/openapi.json` changed since the last app task: `mise run app:client` and commit `chore(app): regenerate client from api/openapi.json` first.
 
-Confirm the generated model names, the repository signatures and the task-3 and task-7 seams this task compiles against (the committed client and the merged code are the authority, Global Constraints):
+Confirm the generated model names, the repository signatures and the task-3, task-7 and task-8 seams this task compiles against (the committed client and the merged code are the authority, Global Constraints):
 
 ```bash
 GEN=app/shared/src/commonMain/kotlin/com/taldro/app/api/generated
@@ -56,15 +58,21 @@ REPO=app/shared/src/commonMain/kotlin/com/taldro/app/repo
 grep -nE 'suspend fun (get|children|search|restore)\(' "$REPO/ItemRepository.kt"
 grep -nE 'fun ItemDetail.toItem\(' "$REPO/ItemRepository.kt"
 grep -nE 'suspend fun (list|purge|purgeAll)\(' "$REPO/TrashRepository.kt"
-grep -n 'fun gate(' -A 3 app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeTaldroServer.kt
+FAKE=app/shared/src/commonTest/kotlin/com/taldro/app/fake
+grep -n 'fun gate(' -A 4 "$FAKE/FakeTaldroServer.kt"
+grep -n 'Unconfined' "$FAKE/FakeTaldroServer.kt"
+grep -n 'forceNoIndex' "$FAKE/TestGraph.kt"
 UI=app/shared/src/commonMain/kotlin/com/taldro/app/ui
 grep -n -A 7 'fun ErrorBanner(' "$UI/components/ErrorBanner.kt"
 grep -n -A 3 'fun ProgressHairline(' "$UI/components/ProgressHairline.kt"
 grep -n 'fun popBrowseTo' -A 2 "$UI/nav/Navigator.kt"
 grep -n 'onBrowse' "$UI/nav/TaldroNavHost.kt" "$UI/screens/ScanScreen.kt"
+grep -n 'composable<' "$UI/nav/TaldroNavHost.kt"
+grep -n -A 4 'fun ScanNavigationCollector(' "$UI/TaldroApp.kt"
+grep -n -A 3 '^ *ScanNavigationCollector(' "$UI/TaldroApp.kt"
 ```
 
-Expected: the five model names; the one package line `package com.taldro.app.api.generated.models`; `get(id): ApiResult<ItemDetail>`, `children`, `search`, `restore(id): ApiResult<ItemDto>`; `fun ItemDetail.toItem(): ItemDto`, with no parameter; the three trash calls; `fun gate(` with `method: String`, `pathPrefix: String` and `exact: Boolean = false`, answering a `Gate`; `ErrorBanner(error: TaldroError, tag: String, codeTag: String, modifier: Modifier = Modifier, retryTag: String? = null, onRetry: (() -> Unit)? = null)` and `ProgressHairline(visible: Boolean, modifier: Modifier = Modifier)` (task 7); `fun popBrowseTo(parentId: String?)` with its one `nav.popBackStack(BrowseRoute(parentId = parentId), inclusive = false)` line (task 3; step 9 replaces it); and `onBrowse` in `ScanScreen.kt` only — `TaldroNavHost.kt` prints nothing, because task 7 left the Scan screen's **Browse** button on its `{}` default until this task passes it (step 9).
+Expected: the five model names; the one package line `package com.taldro.app.api.generated.models`; `get(id): ApiResult<ItemDetail>`, `children`, `search`, `restore(id): ApiResult<ItemDto>`; `fun ItemDetail.toItem(): ItemDto`, with no parameter; the three trash calls; `fun gate(` with `method: String`, `pathPrefix: String` and `exact: Boolean = false`, answering a `Gate`; `dispatcher = Dispatchers.Unconfined` in the engine's config, beside the KDoc line that names it (task 3 set it, task 6's replacement keeps it); `val forceNoIndex: Boolean = true,` and the `forceNoIndex = forceNoIndex,` the harness hands its `AppGraph` (task 3); `ErrorBanner(error: TaldroError, tag: String, codeTag: String, modifier: Modifier = Modifier, retryTag: String? = null, onRetry: (() -> Unit)? = null)` and `ProgressHairline(visible: Boolean, modifier: Modifier = Modifier)` (task 7); `fun popBrowseTo(parentId: String?)` with its one `nav.popBackStack(BrowseRoute(parentId = parentId), inclusive = false)` line (task 3; step 9 replaces it); `onBrowse` in `ScanScreen.kt` only — `TaldroNavHost.kt` prints nothing, because task 7 left the Scan screen's **Browse** button on its `{}` default until this task passes it (step 9); `composable<SignInRoute>`, `composable<ScanRoute>` and `composable<InventoriesRoute>` — plus `composable<SettingsRoute>` and `composable<MembersRoute>` if task 13 merged first — and neither `composable<BrowseRoute>` nor `composable<ItemRoute>`; `fun ScanNavigationCollector(` with `navigation: SharedFlow<ScanEffect>`, `onOpenItem: (String) -> Unit = {}` and `onOpenBrowse: (BrowseRoute) -> Unit = {}`, and its one call, in the `Main` branch, handing it `graph.pipeline.navigation` and neither lambda (task 8; step 9 passes `onOpenBrowse`).
 
 Every Kotlin block below is written with those names, and the README's Shared interfaces now pin the same set: `ItemDto` for the list, lookup and write response body, `ItemsPage` for one page, `ItemDetail` (`path` non-null) for what `ItemRepository.get` answers, with `toItem()` converting the second into the first. The package is pinned too: models in `com.taldro.app.api.generated.models`, apis in `…generated.apis` (README Global Constraints, task 2). If the committed client emits a name that still differs, that spelling wins — apply it to every block of this task and to nothing else, since the property names are identical either way.
 
@@ -141,7 +149,8 @@ class BrowseViewModelTest {
     }
 
     private suspend fun TestScope.shelf(): Shelf {
-        val g = TestGraph(scheduler = testScheduler)
+        // The pickers read the index (the descendant guard), so this graph builds it: TestGraph's default is off.
+        val g = TestGraph(scheduler = testScheduler, forceNoIndex = false)
         val owner = g.server.addUser("owner@example.com")
         val seeded = g.server.seedInventory(owner, "Home")
         g.signedIn(owner, seeded.inventory.id)
@@ -159,9 +168,9 @@ class BrowseViewModelTest {
 
     /**
      * Waits until [vm] has no fetch and no write in flight and [until] holds, then runs what that landing queued
-     * on the scheduler (ListCache's writer, the collector of [record]). `MockEngine` answers on its own
-     * dispatcher, so `advanceUntilIdle()` returns while a request is still out (task 6's rule): a case awaits
-     * the state an answer lands in, and pumps the scheduler only for work that stays on it.
+     * on the scheduler (ListCache's writer, the collector of [record]). A case names the state an answer lands
+     * in rather than waiting for the scheduler to go idle, so the wait says what it is for and still holds while
+     * a `Gate` keeps a request out.
      */
     private suspend fun TestScope.settle(
         vm: BrowseViewModel,
@@ -423,7 +432,7 @@ class BrowseViewModelTest {
 
     @Test
     fun a_viewer_gets_no_trash_actions() = runTest(dispatcher) {
-        val g = TestGraph(scheduler = testScheduler)
+        val g = TestGraph(scheduler = testScheduler, forceNoIndex = false)
         val owner = g.server.addUser("owner@example.com")
         val seeded = g.server.seedInventory(owner, "Home")
         val viewer = g.server.addUser("viewer@example.com")
@@ -592,7 +601,7 @@ class BrowseViewModelTest {
 }
 ```
 
-Three harness facts these cases rest on, all already true on `main`. `MockEngine` answers on its own dispatcher (task 6's rule), so every case waits for a fetch or a write through `settle` — the state the answer lands in — and pumps the scheduler only for what never leaves it: the 250 ms debounce, `ListCache`'s writer, the event collector. `TestGraph` builds the app-scoped `ScanViewModel`, which is what collects `TagScanner.tags` and calls `ScanPipeline.submit` (task 7) — without that collector `scanner.emit` reaches nothing and both scan-to-pick cases wait in `settle` until `runTest` times out. And `FakeHaptics.playedFeedback()` records every `play()` in order, so `clear()` before the last two scans is what makes the `[NEUTRAL, RESOLVED]` assertion exact.
+Four harness facts these cases rest on, all already true on `main`. The fake's `MockEngine` answers on `Dispatchers.Unconfined`, so an answer lands within the scheduler's own run; every case still waits for a fetch or a write through `settle` — the state the answer lands in, which also covers the one fetch a `Gate` holds — and pumps the scheduler directly only for the 250 ms debounce, `ListCache`'s writer and the event collector. `TestGraph` defaults `forceNoIndex` to `true`; `shelf()` and the viewer case pass `false`, because `BrowseViewModel` greys out descendants through `TagIndex.isDescendant` and `ScanPipeline.pick` refuses one through the same call — with the index off, `move_target_disables…` finds the rows inside the moved box enabled and the descendant scan is picked with `RESOLVED`. `TestGraph` builds the app-scoped `ScanViewModel`, which is what collects `TagScanner.tags` and calls `ScanPipeline.submit` (task 7) — without that collector `scanner.emit` reaches nothing and both scan-to-pick cases wait in `settle` until `runTest` times out. And `FakeHaptics.playedFeedback()` records every `play()` in order, so `clear()` before the last two scans is what makes the `[NEUTRAL, RESOLVED]` assertion exact.
 
 - [ ] **Step 3: Run to verify failure**
 
@@ -1209,9 +1218,15 @@ class BrowseViewModel(
 ```bash
 cd app
 ./gradlew --no-daemon :shared:testDebugUnitTest --tests 'com.taldro.app.vm.BrowseViewModelTest'
+grep -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' \
+  shared/build/test-results/testDebugUnitTest/TEST-com.taldro.app.vm.BrowseViewModelTest.xml
 ```
 
-Expected: `BUILD SUCCESSFUL`, `20 tests completed, 0 failed` (the view model needs no screen). Two failures that mean a sibling task, not this one:
+Expected: `BUILD SUCCESSFUL` (the view model needs no screen) and `tests="20" skipped="0" failures="0" errors="0"` —
+Gradle prints a test count only when something fails, so the report is where a green run shows its twenty cases.
+If `move_target_disables_the_moved_item_and_its_descendants_and_selects_a_row` finds the rows inside the moved box
+enabled, or the descendant scan comes back `RESOLVED`, a `TestGraph` of this file was built without
+`forceNoIndex = false`. Two failures that mean a sibling task, not this one:
 
 - `a_stale_cached_level_renders_before_the_refetch_lands` showing 0 rows before the gate opens → `ItemRepository.children` (task 6) is not storing its page under `ListKeys.children(parentId)`; fix it there (Plan defects, item 2).
 - either scan-to-pick case waiting in `settle` until `runTest` times out → the selection never arrived: task 7's pipeline is not running `pick()` for a `Browse` context with a pick mode, or nothing collects `TagScanner.tags`; fix it there.
@@ -1429,6 +1444,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -1456,17 +1472,20 @@ private val SECONDARY_DP = 48.dp
 /**
  * Browse (spec 4.7): one level or one search above the `ThumbBar`, the Items / Trash segmented control, and
  * the two pickers. The view model owns every decision; this screen turns `BrowseEvent`s into `Navigator`
- * calls and nothing else. The pick fields of `ScanContext` come from the route through task 7's
- * `ScanContextProvider`, so the screen contributes nothing to it — see the note under this block.
+ * calls and nothing else, except `OpenItem`, which goes to [onOpenItem]: `Navigator.pushItem` navigates to
+ * `ItemRoute`, and the destination passes it only once `ItemRoute` has a destination (task 11). The pick
+ * fields of `ScanContext` come from the route through task 7's `ScanContextProvider`, so the screen
+ * contributes nothing to it — see the note under this block.
  */
 @Composable
 fun BrowseScreen(
     vm: BrowseViewModel,
     navigator: Navigator,
     modifier: Modifier = Modifier,
+    onOpenItem: (String) -> Unit = {},
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    NavigateOnEvent(vm, navigator)
+    NavigateOnEvent(vm, navigator, onOpenItem)
 
     Box(modifier.fillMaxSize().testTag(Tags.BROWSE_ROOT)) {
         Column(Modifier.fillMaxSize()) {
@@ -1484,11 +1503,13 @@ fun BrowseScreen(
 }
 
 @Composable
-private fun NavigateOnEvent(vm: BrowseViewModel, navigator: Navigator) {
+private fun NavigateOnEvent(vm: BrowseViewModel, navigator: Navigator, onOpenItem: (String) -> Unit) {
+    // The effect outlives recompositions; it must call the lambda the destination passes now, not the first one.
+    val openItem by rememberUpdatedState(onOpenItem)
     LaunchedEffect(vm, navigator) {
         vm.events.collect { event ->
             when (event) {
-                is BrowseEvent.OpenItem -> navigator.pushItem(event.id)
+                is BrowseEvent.OpenItem -> openItem(event.id)
                 is BrowseEvent.EnterLevel -> navigator.openBrowse(event.route)
                 is BrowseEvent.PopToLevel -> navigator.popBrowseTo(event.route)
                 BrowseEvent.PopBack -> navigator.back()
@@ -1707,18 +1728,20 @@ grep -n 'hasRoute<BrowseRoute>' -A 4 \
   app/shared/src/commonMain/kotlin/com/taldro/app/ui/TaldroApp.kt
 ```
 
-Expected: the arm
-`ScanContext(ScanHost.Browse, null, dirty, it.pickMoveOf, it.pickAttachTag)`. If task 7 left `Browse` out of
-`scanContextOf`, add exactly that arm here — without it every scan on Browse is `Inert` and both pick modes
-are dead.
+Expected: the `BrowseRoute` arm of `scanContextOf`, building
+`ScanContext(ScanHost.Browse, null, …, it.pickMoveOf, it.pickAttachTag)`, whose third argument is whatever the
+`ScanRoute` arm beside it passes for `dirty`. If task 7 left `Browse` out of `scanContextOf`, add that arm here,
+with the `ScanRoute` arm's third argument — without it every scan on Browse is `Inert` and both pick modes are
+dead.
 
-The screen deliberately does **not** write `LocalEditState.dirty`. `ScanContext.dirty` means "a text field on
-the visible screen has unsaved input", and the search box has none: it applies as you type (debounced 250 ms),
-a sheet opening over Browse loses nothing, and reporting it would make every scan `Queued` (section 4's routing
-table) exactly when the user is filtering the list to find something to pick (the README's rule for reporting
-`ScanContext.dirty` names this screen as one that reports nothing).
+The screen deliberately reports no `ScanContext.dirty`: it neither writes `AppGraph.scanContext` nor sends
+`FieldSettled`. `ScanContext.dirty` means "a text field on the visible screen has unsaved input", and the search
+box has none: it applies as you type (debounced 250 ms), a sheet opening over Browse loses nothing, and reporting
+it would make every scan `Queued` (section 4's routing table) exactly when the user is filtering the list to find
+something to pick (the README's rule for reporting `ScanContext.dirty` names this screen as one that reports
+nothing).
 
-- [ ] **Step 9: The `BrowseRoute` destination, the way in from Scan, the crumb pop and the graph factory**
+- [ ] **Step 9: The `BrowseRoute` destination, the ways in from Scan and from the sheet, the crumb pop and the graph factory**
 
 In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt`, inside `MainNavHost`'s
 `NavHost { … }`:
@@ -1735,6 +1758,12 @@ In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt`, in
 with the imports `androidx.lifecycle.viewmodel.compose.viewModel`, `androidx.navigation.toRoute`,
 `com.taldro.app.ui.screens.BrowseScreen` and `com.taldro.app.vm.BrowseViewModel`.
 
+The call passes no `onOpenItem`, on purpose. A row body and a trash row's body open the item through
+`Navigator.pushItem`, which navigates to `ItemRoute`, and step 1 showed `MainNavHost` has no destination for it:
+`NavHostController.navigate` throws for such a route, and `main` is what staging runs. So until task 11 declares
+`ItemRoute` and passes `onOpenItem = navigator::pushItem` here, those taps do nothing — the pattern task 7 set with
+`ScanScreen`'s `onOpenItem`.
+
 In the same `NavHost`, the `composable<ScanRoute>` block task 7 wrote calls `ScanScreen(...)` without `onBrowse`,
 so the Scan screen's **Browse** button (`scan.browse`) still runs task 7's `{}` default and nothing reaches the
 destination above. Add this one argument to that call and leave every argument already there as it is:
@@ -1745,6 +1774,24 @@ destination above. Add this one argument to that call and leave every argument a
 
 `BrowseRoute` and `Navigator` live in this file's own package, so it needs no import. Flow `11a` (step 10) and
 task 14's audit both start with a tap on `scan.browse`; without this line both stop at `browse.root`.
+
+The sheet's two pickers are the other way in. In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TaldroApp.kt`,
+the `Main` branch composes task 8's `ScanNavigationCollector(graph.pipeline.navigation)` beside `MainNavHost`, and
+its `onOpenBrowse` still runs the `{}` default: **Put in box…** (`resolve.putInBox`) and **Attach to an existing
+item…** (`resolve.attach`) emit `PickMoveTarget` / `PickAttachTarget`, the collector builds the `BrowseRoute`, and
+nothing navigates. Replace that one call with this one, and leave every other line of the branch as it is:
+
+```kotlin
+            ScanNavigationCollector(
+                graph.pipeline.navigation,
+                onOpenBrowse = navigator::openBrowse,
+            )
+```
+
+`navigator` is the local task 7's `Main` branch already holds — the one `MainNavHost` receives — and `BrowseRoute`
+is not named here, so the file needs no new import. `onOpenItem` stays at its default: the sheet's **Open** goes
+to `ItemRoute`, which only task 11 declares. No flow of this task taps either sheet button; task 14's audit opens
+the `AttachTarget` picker through `resolve.attach`.
 
 In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/Navigator.kt`, replace task 3's
 `fun popBrowseTo(parentId: String?)` — this screen is its only caller — with the form that takes the whole route:
@@ -1784,19 +1831,21 @@ Then, from `app/`:
 
 ```bash
 cd app
-./gradlew --no-daemon ktlintFormat
+./gradlew --no-daemon ktlintFormat --no-build-cache
 ./gradlew --no-daemon ktlintCheck detekt
 ./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:assembleDebug
 ./gradlew --no-daemon :shared:compileCommonMainKotlinMetadata
 ```
 
-Expected: four `BUILD SUCCESSFUL` lines. The iOS compile is the standing check that nothing JVM-only leaked
-into `commonMain` (Global Constraints). `ktlintFormat` cannot wrap an over-long line — `max-line-length` is not
-auto-correctable — so if `ktlintCheck` reports `standard:max-line-length`, or detekt reports `MaxLineLength`
-(detekt counts comment lines too), wrap that line by hand. `ktlintFormat` moves every `= runTest(dispatcher) {`
-body onto its own line and indents it four more columns, so a test line that fitted before the format can be the
-one that does not after it. The limit is 120 for `.kt` and `.kts` alike, and no Gradle script is edited by this
-task.
+Expected: four `BUILD SUCCESSFUL` lines. `ktlintFormat` runs alone and uncached so it rewrites the sources before
+anything checks them: in one invocation `org.gradle.parallel` can schedule `ktlintCheck` first, and from the build
+cache `ktlintFormat` is restored without touching a file. The common-metadata compile is the standing check that
+nothing JVM-only leaked into `commonMain` (Global Constraints). `ktlintFormat` cannot wrap an over-long line —
+`max-line-length` is not auto-correctable — so if `ktlintCheck` reports `standard:max-line-length`, or detekt
+reports `MaxLineLength` (detekt counts comment lines too), wrap that line by hand. `ktlintFormat` moves every
+`= runTest(dispatcher) {` body onto its own line and indents it four more columns, so a test line that fitted
+before the format can be the one that does not after it. The limit is 120 for `.kt` and `.kts` alike, and no
+Gradle script is edited by this task.
 
 - [ ] **Step 10: `flows/11a-restore.yaml`**
 
@@ -1868,12 +1917,12 @@ re-runnable against a freshly seeded inventory.
 
 ```bash
 cd app
-./gradlew --no-daemon ktlintFormat
+./gradlew --no-daemon ktlintFormat --no-build-cache
 ./gradlew --no-daemon ktlintCheck detekt
 ./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest
 ```
 
-Expected: `BUILD SUCCESSFUL` three times, with every class tasks 1–8 left green still green.
+Expected: `BUILD SUCCESSFUL` three times, with every test class already on `main` still green.
 
 ```bash
 cd ~/Sync/code/taldro/.claude/worktrees/app-10-browse
@@ -1891,6 +1940,8 @@ re-runs pass 2 (`FORCE_NO_INDEX=true`) for `07` and `08` alone.
 ```bash
 cd app
 ./gradlew --no-daemon :shared:testDebugUnitTest --tests 'com.taldro.app.vm.BrowseViewModelTest'
+grep -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' \
+  shared/build/test-results/testDebugUnitTest/TEST-com.taldro.app.vm.BrowseViewModelTest.xml
 ./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest
 ./gradlew --no-daemon ktlintCheck detekt :shared:compileCommonMainKotlinMetadata :androidApp:verifyReleaseManifest
 cd ..
@@ -1898,11 +1949,11 @@ set -a && . ./.env.e2e && set +a
 app/e2e/run.sh --flows 11a
 ```
 
-Expected, in order: `BrowseViewModelTest` `20 tests completed, 0 failed` — the debounce, the levels and crumbs
-(a picker's crumbs keeping its mode), open versus enter, the trash refresh, the descendant exclusion,
-`AttachTarget` with `Unknown(tag)`, `not_trashed` and both scan-to-pick cases; the whole suite green;
-`BUILD SUCCESSFUL` with `verifyReleaseManifest: AndroidManifest.xml is clean`; and, in `app/e2e/out/<RUN_ID>/`,
-`11a-restore` passing against staging with both screenshots and `[e2e] run <RUN_ID>: OK`.
+Expected, in order: `BrowseViewModelTest` green with `tests="20" skipped="0" failures="0" errors="0"` — the
+debounce, the levels and crumbs (a picker's crumbs keeping its mode), open versus enter, the trash refresh, the
+descendant exclusion, `AttachTarget` with `Unknown(tag)`, `not_trashed` and both scan-to-pick cases; the whole
+suite green; `BUILD SUCCESSFUL` with `verifyReleaseManifest: AndroidManifest.xml is clean`; and, in
+`app/e2e/out/<RUN_ID>/`, `11a-restore` passing against staging with both screenshots and `[e2e] run <RUN_ID>: OK`.
 
 ```bash
 git push -u origin app-10-browse
@@ -1914,8 +1965,9 @@ Task 10 of docs/superpowers/plans/2026-09-11-taldro-app: \`BrowseViewModel\` (le
 debounced 250 ms and capped at 50, the Items / Trash tabs with restore, purge and empty trash, and both
 pickers with selection, **Top level**, the no-selection default and the descendant guard); \`BrowseScreen\`,
 \`ItemRow\` and \`Breadcrumb\`; the \`browse.*\` testTags; the \`BrowseRoute\` destination, the Scan screen's
-\`onBrowse\` and \`AppGraph.browseViewModel\`; \`Navigator.popBrowseTo\` taking the whole route, so a crumb pops
-within a picker; \`app/e2e/flows/11a-restore.yaml\`.
+\`onBrowse\`, the sheet's **Put in box…** and **Attach to an existing item…** reaching the pickers through
+\`ScanNavigationCollector\`, and \`AppGraph.browseViewModel\`; \`Navigator.popBrowseTo\` taking the whole route, so
+a crumb pops within a picker; \`app/e2e/flows/11a-restore.yaml\`.
 
 ## Verified
 - \`:shared:testDebugUnitTest --tests BrowseViewModelTest\` — 20 tests, 0 failures; whole suite green
@@ -1923,10 +1975,11 @@ within a picker; \`app/e2e/flows/11a-restore.yaml\`.
 - \`app/e2e/run.sh --flows 11a\` against staging, RUN_ID ${RUN_ID_DONE}: 11a-restore passed; screenshots attached from app/e2e/out/${RUN_ID_DONE}/
 
 ## Left out
-\`ItemScreen\` (task 11), so a row body and a trash row open a route that only becomes useful there, and flows
-\`10\` and \`11b\` wait for it. The \`AttachTarget\` picker is covered by \`BrowseViewModelTest\` only — spec 9.4
-gives it no flow in v1. The physical NFC read path is untested: every scan here comes through the debug
-injector.
+\`ItemScreen\` (task 11). Until it declares \`ItemRoute\`, a row body and a trash row's body do nothing:
+\`BrowseScreen\`'s \`onOpenItem\` stays at its \`{}\` default, because navigating to a route without a destination
+throws. Flows \`10\` and \`11b\` wait for it too. The \`AttachTarget\` picker is covered by
+\`BrowseViewModelTest\` only — spec 9.4 gives it no flow in v1. The physical NFC read path is untested: every
+scan here comes through the debug injector.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 EOF
@@ -1964,3 +2017,12 @@ Expected: the `app` job green on the PR. The task is done when it is.
    `Breadcrumb(root, rootTag, crumbs, tagFor, onRoot, onCrumb, modifier)`, which is what task 11 consumes; the
    README's `ui.components` block should carry these, and its Browse row of the testTag catalogue
    `browse.errorRetry`.
+6. **Spec 4.7's row body → `Navigator.pushItem(id)` cannot run before task 11.** `pushItem` navigates to
+   `ItemRoute`, which has no destination until task 11, and `NavHostController.navigate` throws for a route the
+   graph does not declare — so on `main`, which staging runs, a tap on any Browse row would crash the app between
+   the two merges. `BrowseScreen` therefore takes `onOpenItem: (String) -> Unit = {}`, the pattern task 7 set with
+   `ScanScreen`'s `onOpenItem`, and this task's destination leaves it at its default; task 11 passes
+   `onOpenItem = navigator::pushItem` when it declares `ItemRoute`. Task 8's `ScanNavigationCollector` follows the
+   same rule: its `onOpenBrowse` stays a no-op until this task declares `BrowseRoute` and passes
+   `navigator::openBrowse` (step 9), and its `onOpenItem` until task 11. The spec's task breakdown and the
+   README's task-index row still say "row body → `pushItem`" for this task; that call arrives with task 11.

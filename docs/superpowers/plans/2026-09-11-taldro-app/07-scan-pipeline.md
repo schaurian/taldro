@@ -6,19 +6,19 @@
 - Create (`commonMain`, `shared/scan/`): `ScanContext.kt`, `ScanState.kt`, `ScanInput.kt`, `ScanEffect.kt`, `ScanMachine.kt`, `ScanEvent.kt`, `ScanPipeline.kt`
 - Create (`commonMain`, `shared/vm/`): `ScanViewModel.kt`
 - Create (`commonMain`, `shared/ui/components/`): `ThumbBar.kt`, `StateBackdrop.kt`, `ProgressHairline.kt`, `QueuedChip.kt`, `ErrorBanner.kt`, `TapeRowView.kt`, `TapeStrip.kt`
-- Modify (`androidApp`): `build.gradle.kts` (`androidTestImplementation(libs.ktor.client.mock)` — `SmokeApi` uses `MockEngine` and no earlier task puts that artifact on the instrumented configuration)
-- Modify (`commonMain`): `shared/ui/screens/ScanScreen.kt` (placeholder from task 1, chip **and notice line** from task 4 → idle mode), `shared/ui/TaldroApp.kt` (`ScanContext` provider, `EditState`, sheet host slot, the hoisted `NavHostController`), `shared/ui/nav/TaldroNavHost.kt` (`MainNavHost` takes the hoisted `nav` and `navigator`; its `ScanRoute` destination composes the idle screen — see "Plan defects found" 8), `shared/ui/TestTags.kt` (`scan.*`, `tape.*`), `shared/di/AppGraph.kt` (`tape`, `undo`, `controllers`, `scanContext`, `machine`, `pipeline`, `scanViewModel`; `SessionParts.pipeline` and `.tape`)
+- Modify (`androidApp`): `build.gradle.kts` (`androidTestImplementation(libs.ktor.client.mock)` — `SmokeApi` uses `MockEngine` and no earlier task puts that artifact on the instrumented configuration), `src/main/kotlin/com/taldro/app/android/TaldroApplication.kt` (`graph(extras)` builds one graph per distinct `Extras`, so each instrumented class that installs `DebugGraph.engineOverride` gets a graph over its own engine — `DebugInjectorTest` launches `MainActivity` too; see step 15)
+- Modify (`commonMain`): `shared/ui/screens/ScanScreen.kt` (placeholder from task 1, chip **and notice line** from task 4 → idle mode), `shared/ui/TaldroApp.kt` (`ScanContextProvider`, sheet host slot, the hoisted `NavHostController`), `shared/ui/nav/TaldroNavHost.kt` (`MainNavHost` takes the hoisted `nav` and `navigator`; its `ScanRoute` destination composes the idle screen — see "Plan defects found" 8), `shared/ui/TestTags.kt` (`scan.*`, `tape.*`), `shared/di/AppGraph.kt` (`tape`, `undo`, `controllers`, `scanContext`, `machine`, `pipeline`, `scanViewModel`; `SessionParts.pipeline` and `.tape`)
 - Test (`commonTest/`): `tape/TapeTest.kt`, `tape/TapeUndoTest.kt`, `scan/ScanMachineTest.kt`, `scan/ScanPipelineTest.kt`; modify `fake/TestGraph.kt` (the `pipeline`, `tape`, `controllers` shortcuts and the `scanContext(ctx)` helper the README's Test harness interface declares), `auth/SessionTest.kt` (one appended case)
 - Test (`androidApp/src/androidTest/`): `kotlin/com/taldro/app/android/SmokeTest.kt` (v2), `kotlin/com/taldro/app/android/SmokeApi.kt` + (a `MockEngine` for the instrumented classpath — see "Plan defects found" 5)
 
 **Interfaces:**
 - Consumes:
-  - task 1 — `Tags`, `AppGraph`, `TaldroApp(graph)`, `TaldroTheme`, `MaterialTheme.extended` (`live`, `trashed`, `unknown`, `refused` + containers), `Typography.itemName` / `.body` / `.scanStatus` / `.tagMono`, `ScanScreen`, `MainActivity`, `SmokeTest` v1, the catalog aliases `libs.kotlin.test`, `libs.kotlinx.coroutines.test`, `libs.turbine`, `libs.ktor.client.mock`, `libs.androidx.compose.ui.test.junit4`.
+  - task 1 — `Tags`, `AppGraph`, `TaldroApp(graph)`, `TaldroTheme`, `MaterialTheme.extended` (`live`, `trashed`, `unknown`, `refused` + containers), `Typography.itemName` / `.body` / `.scanStatus` / `.tagMono`, `ScanScreen`, `MainActivity`, `TaldroApplication.graph(extras)` (memoised for the process: `built ?: AppGraph(…)`), `Extras` (a `data class`), `SmokeTest` v1, the catalog aliases `libs.kotlin.test`, `libs.kotlinx.coroutines.test`, `libs.turbine`, `libs.ktor.client.mock`, `libs.androidx.compose.ui.test.junit4`.
   - task 2 — `ApiResult` (`Ok`, `Err`, `onOk`), `TaldroError` (`message`, `code`; `Overflow`, `Network`, `Timeout`, `Server`, `Validation`, `Cycle`, `Forbidden`, `NotFound.resource`, `Unauthorized`), `ErrorParser.RESOURCE_INVENTORY`, `TaldroClient`; the generated models `ItemDto` (`id`, `name`, `parentId`, `quantity: Int`, `tags`, `deletedAt`, `childCount: Long` — `child_count` is `int64` — `updatedAt: kotlinx.datetime.Instant`, the typealias of `kotlin.time.Instant`, `image?.thumbUrl`), `ItemDetail` (`ItemDto`'s fields flattened plus `path: List<PathEntry>`), `PathEntry(id, name)`, `InventorySummary`, `LookupMatch(inventory, item)`, `UpdateItem(name = …)` in `com.taldro.app.api.generated.models`.
-  - task 3 — `AppClock`, `SystemClock`, `ScannedTag`, `ScanSource`, `ActiveInventory` (`current`, `id`), `SessionCommand.SwitchInventory(inventoryId, resubmit)`, the top-level part seams `PipelinePart` (`suspend fun reset()`, `fun submit(tag: ScannedTag)`) and `ClearablePart` (`suspend fun clear()`) — there is no `SessionPart` namespace — `SessionParts`, `SessionNotice`, `SignOutReason`, `Session` (`signOut`, `current`, `active`), `Navigator` (`openItemFromScan`, `openInventories`, `popToScan`, `onEntryChanged(entry)`), `LocalNavigator`, `Routes` (`ScanRoute`, `ItemRoute`, `BrowseRoute`, `SettingsRoute`, …), `MainNavHost`, `SignInNavHost`, `Tags.SIGNIN_ROOT` / `SIGNIN_EMAIL` / `SIGNIN_PASSWORD` / `SIGNIN_SUBMIT`, `FakeClock`, `FakeTokenStore`, `TestGraph`, `AppGraph.navigatorFactory`.
-  - task 4 — `ListCache`, `Role`, `InventorySummary.role()`, `Role.canEdit`, `Session.selectInventory`, `Session.notice` / `Session.clearNotice()`, `Session.pickInventory`, `Tags.SCAN_INVENTORY_CHIP` and `Tags.SCAN_NOTICE` (both already in `Tags.all`), the inventory chip and the notice line on `Scan`, and `MainNavHost`'s `InventoriesRoute` destination (`AppGraph.inventoriesViewModel()`, `InventoriesScreen`) and `pickInventory` collector.
-  - task 5 — `TagScanner` (`tags`, `state`, `arm`), `ScannerState`, `CodeScanner`, `TagHygiene.check` / `MAX_LENGTH` / `TOO_LONG`, `Haptics`, `Feedback`, `KeepScreenOn`, `ArmScannerWhileResumed`, `DebugGraph.engineOverride`, `DebugScanReceiver.ACTION` / `EXTRA_TAG`, `FakeTagScanner`, `FakeHaptics`, and the instrumented dependency `libs.androidx.test.core.ktx` task 5 put on `:androidApp` (`ActivityScenario`, `ApplicationProvider`).
-  - task 6 — `TagIndex` (`state`, `lookup`, `byId`, `isDescendant`), `IndexEntry` (`childCount: Int`), `IndexState`, `ItemCache`, `ItemRepository` (`get(id): ApiResult<ItemDetail>`, `move`, `trash`, `restore`, `patch`, `setQuantity`, `addTag`, `removeTag`), `fun ItemDetail.toItem(): ItemDto` (`com.taldro.app.repo`, a field-by-field copy with no `Json`), `ImageRef`, `Resolution`, `Resolution.variantName`, `ResolveStep`, `ScanResolver.resolve`, `AppGraph.stateDispatcher`, `AppGraph.images: ImageLoader?`, `FakeTaldroServer` (`engine`, `requests`, `clearRequests`, `addUser`, `addInventory`, `addItem`, `item`, `trashItem`, `fail`, `failNetwork`, and `gate(method, pathPrefix)` returning a `Gate` whose `arrived` completes when the request reaches it and whose `release` lets it go), `seedInventory` → `Seeded(inventory, boxA, boxB, itemInB, itemA, itemC, itemD, trashed)`, `TestGraph.signedIn(user, inventoryId)`, `.items`, `.index`.
+  - task 3 — `AppClock`, `SystemClock`, `ScannedTag`, `ScanSource`, `ActiveInventory` (`current`, `id`), `SessionCommand.SwitchInventory(inventoryId, resubmit)`, the top-level part seams `PipelinePart` (`suspend fun reset()`, `fun submit(tag: ScannedTag)`) and `ClearablePart` (`suspend fun clear()`) — there is no `SessionPart` namespace — `SessionParts`, `SessionNotice`, `SignOutReason`, `Session` (`signOut`, `current`, `active`), `Navigator` (`openItemFromScan`, `openInventories`, `popToScan`, `onEntryChanged(entry)`), `LocalNavigator`, `Routes` (`ScanRoute`, `ItemRoute`, `BrowseRoute`, `SettingsRoute`, …), `MainNavHost`, `SignInNavHost`, `Tags.SIGNIN_ROOT` / `SIGNIN_EMAIL` / `SIGNIN_PASSWORD` / `SIGNIN_SUBMIT`, `FakeClock`, `FakeTokenStore`, `TestGraph` (`forceNoIndex` defaults to `true`, so a case that reads the index passes `forceNoIndex = false`), `AppGraph.navigatorFactory`.
+  - task 4 — `ListCache`, `Role`, `InventorySummary.role()`, `Role.canEdit`, `Session.selectInventory`, `Session.notice` / `Session.clearNotice()`, `Session.mustPickInventory: StateFlow<Boolean>`, `Tags.SCAN_INVENTORY_CHIP` and `Tags.SCAN_NOTICE` (both already in `Tags.all`), the inventory chip and the notice line on `Scan`, and `MainNavHost`'s `InventoriesRoute` destination (`AppGraph.inventoriesViewModel()`, `InventoriesScreen`) and its must-pick navigation (`LaunchedEffect(mustPick, entry)`, which keeps Inventories on top while `mustPickInventory` is true, with the `NavDestination.Companion.hasRoute` import it needs).
+  - task 5 — `TagScanner` (`tags`, `state`, `arm`), `ScannerState`, `CodeScanner`, `TagHygiene.check` / `MAX_LENGTH` / `TOO_LONG`, `Haptics`, `Feedback`, `KeepScreenOn`, `ArmScannerWhileResumed`, `DebugGraph.engineOverride`, `BuildHooks.httpEngine()` (debug: `DebugGraph.engineOverride ?: httpEngine()`, read when `TaldroApplication.graph` builds the graph) and `BuildHooks.tagScanner(nfc)`, `DebugScanReceiver.ACTION` / `EXTRA_TAG`, `DebugInjectorTest` (six cases; `broadcastReachesTheInjectorWhileANonScanRouteIsOnTop` launches `MainActivity` with no extras), `FakeTagScanner`, `FakeHaptics`, and the instrumented dependency `libs.androidx.test.core.ktx` task 5 put on `:androidApp` (`ActivityScenario`, `ApplicationProvider`).
+  - task 6 — `TagIndex` (`state`, `lookup`, `byId`, `isDescendant`), `IndexEntry` (`childCount: Int`), `IndexState`, `ItemCache`, `ItemRepository` (`get(id): ApiResult<ItemDetail>`, `move`, `trash`, `restore`, `patch`, `setQuantity`, `addTag`, `removeTag`), `fun ItemDetail.toItem(): ItemDto` (`com.taldro.app.repo`, a field-by-field copy with no `Json`), `ImageRef`, `Resolution`, `Resolution.variantName`, `ResolveStep`, `ScanResolver.resolve`, `AppGraph.stateDispatcher`, `AppGraph.images: ImageLoader?` (which `TaldroApplication.graph` builds through its `imageLoaderFactory` argument and installs with `SingletonImageLoader.setSafe`), `FakeTaldroServer` (`engine`, `requests`, `clearRequests`, `addUser`, `addInventory`, `addItem`, `item`, `trashItem`, `fail`, `failNetwork`, and `gate(method, pathPrefix)` returning a `Gate` whose `arrived` completes when the request reaches it and whose `release` lets it go), `seedInventory` → `Seeded(inventory, boxA, boxB, itemInB, itemA, itemC, itemD, trashed)`, `TestGraph.signedIn(user, inventoryId)`, `.items`, `.index`.
 - **Generated model names are pinned, not guessed.** The README's Global Constraints now fix them from the API plan's handlers: `ItemDto` (list / lookup / write responses), `ItemDetail` (`ItemDto` + `path`, the separate schema `GET …/items/{id}` answers), `ItemsPage`, `CreateItem` (POST body), `UpdateItem` (PATCH body), `PathEntry`, `InventorySummary`, `MemberDto`, `InviteDto`, `InvitePreview`, `LookupMatch`, `LookupResponse`, `TrashEntry`, `UserDto`, `TokenDto`, `AuthResponse`, `RegisterResponse`, `ErrorBody`; apis `AuthApi`, `AccountApi`, `InventoriesApi`, `MembersApi`, `InvitesApi`, `ItemsApi`, `TrashApi`, `LookupApi`; models in `com.taldro.app.api.generated.models`. Every Kotlin block below is written with these names; where a value came from `ItemRepository.get` it is an `ItemDetail`, and the one reader here (`ScanEffect.FetchPath`) takes `detail.path` off it before converting with `detail.toItem()` (task 6). Step 1 greps the committed client and the PR records any name that still differs.
 
 - Produces:
@@ -26,12 +26,13 @@
   - `package com.taldro.app.tape`: `RowId`, `SessionId` (+ `SessionId.PENDING`), `RowStatus` (+ `RowStatus.className`), `RowEffect`, `JobRef` (+ `kind`), `TapeRow`, `TapeRow.counts`, `List<TapeRow>.countingRows()`, `class Tape(dispatcher, clock = SystemClock, activeInventory) : ClearablePart`, `class TapeUndo(items)`.
   - `package com.taldro.app.scan`: `ScanHost`, `ScanContext` (+ `INITIAL`), `BoxRef`, `ScanState` (+ `name`), `ScanInput`, `ScanEffect`, `Transition`, `ScanMachine(clock)`, `ScanEvent`, `ScanPipeline` (the constructor below) implementing `PipelinePart`, with `state`, `status`, `navigation`, `submit`, `retry`, `undo`, `perform`, `input`, `reset`; constants `CHANNEL_CAPACITY = 16`, `DEDUPE_MS = 1500`, `SKELETON_MS = 150`, `AUTO_DISMISS_MS = 8000`, `QUANTITY_COALESCE_MS = 400`, `MAX_QUANTITY = 1_000_000`, and the status-line copy `TOO_FAST`.
   - `package com.taldro.app.vm`: `class ScanViewModel(pipeline, scanner, codeScanner, tape, index, active, items, clock, scope) : ViewModel()` with `state`, `status`, `scanner`, `index`, `inventory`, `tape`, `stowRows`, `stowCount`, `sessionCount`, `sheet`, `banner`, `navigation`, `input`, `submitManual`, `retryRow`, `undoRow`, `rename`, and the `internal` accessors `codeScannerOrNull()`, `repository()`, `role()`; `data class SheetModel(state, path, writesEnabled, viewer, error)`.
-  - `package com.taldro.app.ui`: `class EditState`, `val LocalEditState`, `@Composable fun ScanContextProvider(graph, nav)`, `@Composable fun ResolveSheetHost(sheet, vm)` (the slot task 8 fills).
+  - `package com.taldro.app.ui`: `@Composable fun ScanContextProvider(graph, nav)` — writes the host half of `AppGraph.scanContext` from the back-stack entry, with `dirty = false` for each new top entry, and sends every change of the context to the pipeline as `ContextChanged`; a screen with unsaved input writes `dirty` itself and sends `FieldSettled` (the README's rule) — and `@Composable fun ResolveSheetHost(sheet, vm)` (the slot task 8 fills).
   - `package com.taldro.app.ui.components`: `ThumbBar(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit)` with `THUMB_FRACTION`, `PRIMARY_TARGET_DP`, `SECONDARY_TARGET_DP`; `StateBackdrop(color, dimmed, modifier, content)` with `DIM_ALPHA`, `DIM_AFTER_MS`; `ProgressHairline(visible: Boolean, modifier: Modifier = Modifier)`; `QueuedChip(modifier)`; `ErrorBanner(error: TaldroError, tag: String, codeTag: String, modifier: Modifier = Modifier, retryTag: String? = null, onRetry: (() -> Unit)? = null)`; `TapeRowView(row: TapeRow, position: Int, onUndo: (RowId) -> Unit, onRetry: (RowId) -> Unit, onOpen: (String) -> Unit, modifier: Modifier = Modifier)`; `TapeStrip(rows, count, expanded, onToggle, onUndo, onRetry, onOpen, modifier)`.
   - `package com.taldro.app.ui.screens`: `ScanScreen(vm, navigator, debug, notice, onDismissNotice, modifier, onCamera, onBrowse, onSettings, onOpenItem)` and `ScanIdleContent(vm, navigator, debug, notice, onDismissNotice, onCamera, onBrowse, onSettings, onOpenItem)` — `notice: SessionNotice?` and `onDismissNotice: () -> Unit` are task 4's parameters, kept verbatim so the `scan.notice` line of 6.2/6.8 survives the rewrite.
   - `package com.taldro.app.ui.nav`: `@Composable fun MainNavHost(graph: AppGraph, nav: NavHostController, navigator: Navigator)` — the controller is hoisted into `TaldroApp` so the sheet host and `ScanContextProvider` can see it; `SignInNavHost(graph)` is untouched. This is the signature tasks 8, 10 and 11 already call (see "Plan defects found" 8).
   - `Tags`: `SCAN_STATUS`, `SCAN_CAMERA`, `SCAN_BROWSE`, `SCAN_SETTINGS`, `SCAN_MANUAL_ENTRY`, `SCAN_MANUAL_SUBMIT`, `SCAN_BANNER`, `SCAN_BANNER_CODE`, `SCAN_BANNER_RETRY`, `SCAN_TAPE_STRIP`, `SCAN_QUEUED_CHIP`, `SCAN_NOTICE_DISMISS` (the tag task 4's Dismiss button lacks), and the builders `tapeRow(n)`, `tapeRowStatus(n)`, `tapeRowUndo(n)`, `tapeRowRetry(n)`, `tapeRowOpen(n)`.
   - `AppGraph`: `tape`, `undo`, `controllers`, `scanContext`, `machine`, `pipeline`, `scanViewModel`; `SessionParts(pipeline = pipeline, tape = tape, …)`.
+  - `package com.taldro.app.android`: `TaldroApplication.graph(extras)` builds one `AppGraph` per distinct `Extras` — a launch whose extras differ from the ones the graph in hand was built with gets a new graph, over the `DebugGraph.engineOverride` installed at that moment. Task 14's audit relies on it.
   - `commonTest/fake`: `TestGraph.pipeline`, `.tape`, `.controllers` and `fun scanContext(ctx: ScanContext)` — the last is the README's Test harness entry, and it can only be written here because `ScanContext` is a task-7 type.
   - Not produced here, on purpose: `ResolveSheet` and the five one-shot controllers (task 8), `StowController` and `StowPanel` (task 9), `CameraPanel` (task 12), the `scan.camera*` permission tags (task 12), `Settings › Haptics` (task 13).
 - Deviations from the README's Shared interfaces, all additive and listed again under "Plan defects found": `ScanState.Resolving` gains `skeleton: Boolean = false` and `ScanState.Resolved` gains `path: List<String>? = null`; `ScanInput.Scanned` gains `guess`, `Confirmed` gains `context`, `ItemRefreshed` gains `inventory` and `path: List<String>? = null`; `ScanEffect.BeginRow(tag, ref: JobRef?)` re-enqueues a released scan and `ScanEffect.Rename(row, name)` drops the `itemId` the reducer cannot know; `ScanEvent.Perform` carries the row, `Undo` carries the `TapeRow` snapshot, and a `Rename` variant is added; `ScanPipeline` takes five trailing constructor parameters (`index`, `items`, `undo`, `scanner`, `active`); `ControllerFactory` is `open`; `MainNavHost` takes the hoisted `nav` and `navigator`, and `ScanScreen` keeps task 4's `notice` and `onDismissNotice` beside the new `vm` and `navigator`.
@@ -231,8 +232,6 @@ class TapeTest {
 }
 ```
 
-`kotlinx.coroutines.flow.first` is needed for `rowsOf`; add `import kotlinx.coroutines.flow.first`.
-
 - [ ] **Step 3: Failing tests — `TapeUndo` and the undo-failure table of 5.6**
 
 Create `app/shared/src/commonTest/kotlin/com/taldro/app/tape/TapeUndoTest.kt`:
@@ -314,8 +313,7 @@ class TapeUndoTest {
     fun each_row_effect_has_its_inverse_call() = runTest(dispatcher) {
         val sh = shelf()
         // One live item per case. An inverse aimed at an item an earlier case trashed answers 404 (a trashed item
-        // is gone to GET, PATCH and DELETE alike), which ends the undo as `Undone` without the call under test and
-        // sets off an index rebuild whose listing lands in the next case's calls.
+        // is gone to GET, PATCH and DELETE alike), which ends the undo as `Undone` without the call under test.
         val moved = sh.live("e2e moved")
         val created = sh.live("e2e created")
         val restored = sh.live("e2e restored")
@@ -1035,8 +1033,12 @@ class ScanPipelineTest {
         fun statuses() = g.tape.rows.value.sortedBy { it.id.value }.map { it.status }
     }
 
+    /**
+     * The pipeline reads the index — the provisional sheet, the row labels, the `MoveTarget` descendant guard —
+     * so the rig opts in to it; `TestGraph` suppresses it by default. `signedIn` waits for the rebuild.
+     */
     private suspend fun TestScope.rig(): Rig {
-        val g = TestGraph(scheduler = testScheduler)
+        val g = TestGraph(scheduler = testScheduler, forceNoIndex = false)
         val owner = g.server.addUser("owner@example.com")
         val seeded = g.server.seedInventory(owner, "Home")
         val other = g.server.addInventory("e2e other", owner)
@@ -1878,7 +1880,10 @@ Create `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanContext.kt`:
 ```kotlin
 package com.taldro.app.scan
 
-/** Where a scan arrives (spec section 4); `TaldroApp` derives it from the back stack and the edit state. */
+/**
+ * Where a scan arrives (spec section 4). `ScanContextProvider` derives the host from the back stack; a screen with
+ * unsaved input sets `dirty` itself.
+ */
 enum class ScanHost { Scan, Item, Browse, Inert }
 
 data class ScanContext(
@@ -3160,7 +3165,7 @@ above `session`, which is built last and must find `pipeline` and `tape` already
     val controllers: ControllerFactory = ControllerFactory(items, index, activeInventory)
     val machine: ScanMachine = ScanMachine(clock)
 
-    /** Written by `TaldroApp` from the back stack and the screens' edit state (section 4). */
+    /** `ScanContextProvider` writes the host from the back stack; a screen with unsaved input writes `dirty` (4). */
     val scanContext: MutableStateFlow<ScanContext> = MutableStateFlow(ScanContext.INITIAL)
 
     val pipeline: ScanPipeline =
@@ -3894,45 +3899,41 @@ private fun backdropOf(state: ScanState): Color =
     }
 ```
 
-In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TaldroApp.kt`, add the edit-state holder, the
-`ScanContext` provider and the sheet host, and compose them around the `MainNavHost` rewritten below:
+In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TaldroApp.kt`, add the `ScanContext` provider and the
+sheet host, and compose them around the `MainNavHost` rewritten below. `AppGraph.scanContext` has two writers
+with one rule each (section 4, and the README's "Reporting `ScanContext.dirty`"): the provider owns the host
+half and writes it on every back-stack change, with `dirty = false`, because the screen that had unsaved input
+is no longer the visible one; a screen with unsaved input writes `dirty` itself and sends `FieldSettled` when it
+settles, so the flag is already clean when the queued scan is released. The provider also forwards every change
+of the flow, from either writer, as `ContextChanged` — the spec's "receives every change of it":
 
 ```kotlin
-/** A screen with an editable text field reports here; `ScanContext.dirty` reads it (section 4). */
-class EditState {
-    val dirty: MutableStateFlow<Boolean> = MutableStateFlow(false)
-}
-
-val LocalEditState: ProvidableCompositionLocal<EditState> = staticCompositionLocalOf { EditState() }
-
 /**
- * Writes `AppGraph.scanContext` from the current back-stack entry and the screens' edit state, and feeds
- * every change to the pipeline as `ContextChanged` — which is what ends a job whose screen has left the
- * top (section 4, 5.9).
+ * Writes the host half of `AppGraph.scanContext` from the current back-stack entry, and feeds every change of the
+ * context to the pipeline as `ContextChanged` — which is what ends a job whose screen has left the top
+ * (section 4, 5.9). `dirty` is the visible screen's to set; a new entry on top starts clean.
  */
 @Composable
 fun ScanContextProvider(graph: AppGraph, nav: NavHostController) {
     val entry by nav.currentBackStackEntryAsState()
-    val dirty by LocalEditState.current.dirty.collectAsStateWithLifecycle()
-    LaunchedEffect(entry, dirty) {
-        val context = scanContextOf(entry, dirty)
-        graph.scanContext.value = context
-        graph.pipeline.input(ScanInput.ContextChanged(context))
+    LaunchedEffect(entry) { graph.scanContext.value = scanContextOf(entry) }
+    LaunchedEffect(graph) {
+        graph.scanContext.collect { graph.pipeline.input(ScanInput.ContextChanged(it)) }
     }
 }
 
-private fun scanContextOf(entry: NavBackStackEntry?, dirty: Boolean): ScanContext {
+private fun scanContextOf(entry: NavBackStackEntry?): ScanContext {
     val destination = entry?.destination ?: return ScanContext.INITIAL
     return when {
-        destination.hasRoute<ScanRoute>() -> ScanContext(ScanHost.Scan, null, dirty, null, null)
+        destination.hasRoute<ScanRoute>() -> ScanContext(ScanHost.Scan, null, false, null, null)
         destination.hasRoute<ItemRoute>() ->
-            ScanContext(ScanHost.Item, entry.toRoute<ItemRoute>().id, dirty, null, null)
+            ScanContext(ScanHost.Item, entry.toRoute<ItemRoute>().id, false, null, null)
         destination.hasRoute<BrowseRoute>() ->
             entry.toRoute<BrowseRoute>().let {
-                ScanContext(ScanHost.Browse, null, dirty, it.pickMoveOf, it.pickAttachTag)
+                ScanContext(ScanHost.Browse, null, false, it.pickMoveOf, it.pickAttachTag)
             }
         // Inventories, Settings, Members and Photo are scan-inert: a scan is dropped with NEUTRAL (4).
-        else -> ScanContext(ScanHost.Inert, null, dirty, null, null)
+        else -> ScanContext(ScanHost.Inert, null, false, null, null)
     }
 }
 
@@ -3945,7 +3946,7 @@ private fun scanContextOf(entry: NavBackStackEntry?, dirty: Boolean): ScanContex
 @Suppress("UnusedParameter")
 fun ResolveSheetHost(sheet: SheetModel?, vm: ScanViewModel) {
     if (sheet == null) return
-    // Task 8: ModalBottomSheet at 45 % height, six variants, resolve.* tags, paused auto-dismiss.
+    // Task 8: an in-tree sheet at 45 % height (no popup window), six variants, resolve.* tags, paused auto-dismiss.
 }
 ```
 
@@ -3955,25 +3956,22 @@ and the one-argument `MainNavHost(graph)` beneath it (task 3 owns the graph swit
 ```kotlin
         val nav = rememberNavController()
         val navigator = remember(nav) { graph.navigatorFactory(nav) }
-        val editState = remember { EditState() }
-        CompositionLocalProvider(LocalEditState provides editState) {
-            ArmScannerWhileResumed(graph.scanner)
-            ScanContextProvider(graph, nav)
-            Box(modifier = Modifier.fillMaxSize()) {
-                MainNavHost(graph, nav, navigator)
-                val sheet by graph.scanViewModel.sheet.collectAsStateWithLifecycle()
-                ResolveSheetHost(sheet, graph.scanViewModel)
-            }
+        ArmScannerWhileResumed(graph.scanner)
+        ScanContextProvider(graph, nav)
+        Box(modifier = Modifier.fillMaxSize()) {
+            MainNavHost(graph, nav, navigator)
+            val sheet by graph.scanViewModel.sheet.collectAsStateWithLifecycle()
+            ResolveSheetHost(sheet, graph.scanViewModel)
         }
 ```
 
-`TaldroApp.kt` gains the imports `androidx.compose.runtime.CompositionLocalProvider`, `LaunchedEffect`,
-`ProvidableCompositionLocal`, `remember`, `staticCompositionLocalOf`, `androidx.navigation.NavBackStackEntry`,
-`androidx.navigation.NavDestination.Companion.hasRoute`, `androidx.navigation.NavHostController`,
-`androidx.navigation.compose.currentBackStackEntryAsState`, `androidx.navigation.compose.rememberNavController`,
-`androidx.navigation.toRoute`, `com.taldro.app.scan.ScanContext`, `ScanHost`, `ScanInput`,
-`com.taldro.app.ui.nav.BrowseRoute`, `ItemRoute`, `ScanRoute`, `com.taldro.app.vm.ScanViewModel`, `SheetModel` and
-`kotlinx.coroutines.flow.MutableStateFlow` beside task 3's; `ArmScannerWhileResumed` is in the same package.
+`TaldroApp.kt` gains the imports `androidx.compose.runtime.LaunchedEffect`, `remember`,
+`androidx.navigation.NavBackStackEntry`, `androidx.navigation.NavDestination.Companion.hasRoute`,
+`androidx.navigation.NavHostController`, `androidx.navigation.compose.currentBackStackEntryAsState`,
+`androidx.navigation.compose.rememberNavController`, `androidx.navigation.toRoute`, `com.taldro.app.scan.ScanContext`,
+`ScanHost`, `ScanInput`, `com.taldro.app.ui.nav.BrowseRoute`, `ItemRoute`, `ScanRoute`,
+`com.taldro.app.vm.ScanViewModel` and `SheetModel` beside task 3's (`Box`, `fillMaxSize`, `Modifier`, `getValue` and
+`collectAsStateWithLifecycle` are already there); `ArmScannerWhileResumed` is in the same package.
 
 `ResolveSheetHost` takes `vm` so task 8 adds no parameter. detekt's `UnusedParameter` reports a parameter the
 body never reads on any function that is not `open`, `override`, `expect` or `actual` — `@Composable` and public
@@ -3986,21 +3984,27 @@ controller. In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNav
 
 ```kotlin
 /**
- * Starts on Scan and never pops it. The `NavHostController` and the `Navigator` are parameters, not locals:
- * `TaldroApp` hoists them so `ScanContextProvider` and the sheet host — both composed *above* this NavHost —
- * read and navigate the same back stack (section 4, spec 5.1). Tasks 8, 10, 11 and 13 add destinations to the
- * body; none of them touches the signature again.
+ * Starts on Scan and never pops it. While `Session.mustPickInventory` is true — a restore or a login that left
+ * nothing selected, or 6.8 phase three with zero or several inventories left — Inventories is kept on top.
+ *
+ * The `NavHostController` and the `Navigator` are parameters, not locals: `TaldroApp` hoists them so
+ * `ScanContextProvider` and the sheet host — both composed *above* this NavHost — read and navigate the same back
+ * stack (section 4, spec 5.1). Tasks 8, 10, 11 and 13 add destinations to the body; none of them touches the
+ * signature again.
  */
 @Composable
 fun MainNavHost(graph: AppGraph, nav: NavHostController, navigator: Navigator) {
     val active by graph.session.active.collectAsStateWithLifecycle()
     val notice by graph.session.notice.collectAsStateWithLifecycle()
+    val mustPick by graph.session.mustPickInventory.collectAsStateWithLifecycle()
     val entry by nav.currentBackStackEntryAsState()
     LaunchedEffect(entry) { navigator.onEntryChanged(entry) }
 
-    // 6.8 phase three, exactly as task 4 wrote it.
-    LaunchedEffect(navigator) {
-        graph.session.pickInventory.collect {
+    // Task 4's must-pick navigation, exactly as task 4 wrote it: the live value decides, so the pop to Scan that
+    // follows a selection never reopens Inventories.
+    LaunchedEffect(mustPick, entry) {
+        val top = entry?.destination ?: return@LaunchedEffect
+        if (graph.session.mustPickInventory.value && !top.hasRoute(InventoriesRoute::class)) {
             navigator.popToScan()
             navigator.openInventories()
         }
@@ -4028,12 +4032,14 @@ fun MainNavHost(graph: AppGraph, nav: NavHostController, navigator: Navigator) {
 
 The only changes are the signature, the two deleted locals (`rememberNavController()` and
 `remember(nav) { graph.navigatorFactory(nav) }`, which move into `TaldroApp`) and the `ScanRoute`
-destination; keep every other line the merged file actually has. Task 3's
-`val entry by nav.currentBackStackEntryAsState()` / `LaunchedEffect(entry) { navigator.onEntryChanged(entry) }`
-pair is written out above whether or not the merged file still has it: `onEntryChanged` is the only writer of
-`Navigator.itemOnTop`, which `openItemFromScan`'s same-item guard reads. Imports: add
-`androidx.navigation.NavHostController`; `rememberNavController`, `remember` and `currentBackStackEntryAsState` stay,
-`SignInNavHost` still uses all three.
+destination; keep every other line the merged file actually has. Task 4's `mustPick` collection and its
+`LaunchedEffect(mustPick, entry)` are written out above as task 4 ships them; where the merged file's differ, the
+merged file's win. Task 3's `val entry by nav.currentBackStackEntryAsState()` /
+`LaunchedEffect(entry) { navigator.onEntryChanged(entry) }` pair is written out above whether or not the merged file
+still has it: `onEntryChanged` is the only writer of `Navigator.itemOnTop`, which `openItemFromScan`'s same-item
+guard reads, and task 4's effect keys on the same `entry`. Imports: add `androidx.navigation.NavHostController`;
+`rememberNavController`, `remember` and `currentBackStackEntryAsState` stay, `SignInNavHost` still uses all three,
+and task 4's `NavDestination.Companion.hasRoute` stays.
 
 Run from `app/`:
 
@@ -4149,10 +4155,12 @@ class SmokeTest {
     @Before
     fun launchAgainstTheCannedApi() {
         DebugGraph.engineOverride = SmokeApi.engine()
-        // A base_url no earlier launch has used matches no stored session, so the `tal_smoke` token the last
-        // run left in DataStore is dropped and this test always starts on SignIn (spec 9.3). Without it the
-        // second connectedDebugAndroidTest restores that session, opens straight on Scan and never sees
-        // signin.root.
+        // A base_url no earlier launch has used does two things. It matches no stored session, so the
+        // `tal_smoke` token the last run left in DataStore is dropped and this test always starts on SignIn
+        // (spec 9.3); without it the second connectedDebugAndroidTest restores that session, opens straight on
+        // Scan and never sees signin.root. And it differs from every earlier launch's extras, so
+        // TaldroApplication.graph builds a fresh graph over the engine installed above, even when another class
+        // (DebugInjectorTest) launched MainActivity first in this process.
         val intent = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             .putExtra("base_url", "https://smoke-${System.nanoTime()}.taldro.test")
@@ -4213,18 +4221,74 @@ entries (the alias is already in the catalog from task 1 — no version moves):
     androidTestImplementation(libs.ktor.client.mock)
 ```
 
-Task 14 step 4(a) adds the same alias when it publishes `shared`'s fakes to `androidTest`; that step becomes a
-no-op for this line and `SmokeApi` compiles unchanged beside the fakes.
-One caveat to carry to task 14: `TaldroApplication.graph(extras)` is still memoised for the process here
-(`built ?: AppGraph(…)`, task 1), so the override only lands because `SmokeTest` is the one class in this
-task's instrumented runs that launches `MainActivity` — `DebugInjectorTest` (task 5) never builds the graph.
-Task 14 step 4(b) replaces that memoisation with one graph per distinct `Extras`, which is what keeps this
-`@Before` working once the audit shares the process; the unique `base_url` above is already written for it.
+Task 14 step 4(a) builds on this line when it publishes `shared`'s fakes to `androidTest`: it adds the three
+artefacts the fakes import after it, and `SmokeApi` compiles unchanged beside them.
 
-Run with the AVD booted (step 1 started it):
+**One graph per distinct launch extras.** `TaldroApplication.graph(extras)` is memoised for the process —
+`built ?: AppGraph(…)`, written by task 1 and kept by tasks 3, 5 and 6 — so the first `MainActivity` of the
+process fixes the engine for every later launch, whatever that launch's `@Before` installed. `SmokeTest` is not
+the only class that launches it: `DebugInjectorTest.broadcastReachesTheInjectorWhileANonScanRouteIsOnTop`
+(task 5) calls `ActivityScenario.launch(MainActivity::class.java)` with no override installed, and
+`connectedDebugAndroidTest` runs every instrumented class in one process, in the order the dex lists them —
+which is what `app/e2e/run.sh` step 2 does in every gate from task 8 on. When `DebugInjectorTest` goes first,
+the graph is built over the real OkHttp engine, the override above is never read, and `SmokeTest` talks to the
+network instead of `SmokeApi` and fails at one of its `waitUntil`s. So the graph is rebuilt whenever a launch's
+extras differ from the ones it was built with. In
+`app/androidApp/src/main/kotlin/com/taldro/app/android/TaldroApplication.kt`, add the second field, replace task
+1's KDoc on `graph()` (it describes the hazard this closes), change the `?:` guard and record the extras beside
+the graph. The argument list and the rest of the `.also { … }` below are what tasks 3, 5 and 6 leave there; keep
+whatever the merged file actually has, because only the KDoc, the guard, the second field and the
+`builtFrom = extras` line are this task's change:
+
+```kotlin
+    private var built: AppGraph? = null
+    private var builtFrom: Extras? = null
+
+    /**
+     * Built once per distinct `Extras`. `base_url` and `force_no_index` arrive with the launch intent, not with the
+     * process, and `BuildHooks.httpEngine()` reads `DebugGraph.engineOverride` at build time — so a launch whose
+     * extras differ from the ones in force gets a graph over the engine that is installed now. In release
+     * `LaunchExtras.read` always answers `Extras(null, false)`, so the graph is still built exactly once there.
+     */
+    fun graph(extras: Extras): AppGraph =
+        synchronized(lock) {
+            built?.takeIf { builtFrom == extras } ?: AppGraph(
+                engine = BuildHooks.httpEngine(),
+                tokenStore = tokenStore(),
+                scanner = BuildHooks.tagScanner(nfc),
+                codeScanner = null,
+                haptics = haptics(),
+                clock = SystemClock,
+                scope = scope,
+                debug = BuildConfig.DEBUG,
+                forceNoIndex = extras.forceNoIndex,
+                launchBaseUrl = extras.baseUrl,
+                imageLoaderFactory = { client, baseUrl ->
+                    imageLoader(this, client, baseUrl, cacheDir.resolve("taldro_images").absolutePath.toPath())
+                },
+            ).also { graph ->
+                built = graph
+                builtFrom = extras
+                graph.images?.let { loader -> SingletonImageLoader.setSafe { loader } }
+            }
+        }
+```
+
+`Extras` is a `data class` (task 1), so `==` is the comparison the rule needs, and no import changes. A rebuild
+leaves the previous graph's coroutines on the application scope, its `ScanViewModel` still collecting
+`DebugGraph.injector`. For the length of an instrumented run that is harmless: a graph whose `Main` branch was
+never composed still holds `ScanContext.INITIAL`, which is `Inert`, so its pipeline drops an injected scan with
+`NEUTRAL`, and a graph that was signed in only reaches the engine it was built over. In release there is only
+ever one graph. A rebuild also leaves Coil's singleton where it was: `SingletonImageLoader.setSafe` does nothing
+once one is set, so after a rebuild the composables that take `graph.images` get the new graph's loader and those
+that read the singleton (`TapeRowView`'s `AsyncImage`) keep the first graph's — thumbnails only. The unique
+`base_url` in the `@Before` above is what forces the rebuild; `DebugInjectorTest`'s launch carries no extras and
+gets a graph over no override, which is all it needs, because it asserts on the injector and never on the
+network.
+
+Run from `app/`, with the AVD booted (step 1 started it):
 
 ```bash
-cd app
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell getprop sys.boot_completed
 ./gradlew --no-daemon :androidApp:installDebug :androidApp:connectedDebugAndroidTest \
@@ -4235,32 +4299,43 @@ Expected: `BUILD SUCCESSFUL`, and the report names one passing test:
 
 ```bash
 grep -o 'tests="[0-9]*" failures="[0-9]*"' \
-  app/androidApp/build/outputs/androidTest-results/connected/**/*.xml | head -2
+  androidApp/build/outputs/androidTest-results/connected/**/*.xml | head -2
 ```
 
 Expected: `tests="1" failures="0"` (the AGP output directory has moved between versions; if the glob finds
-nothing, `find app/androidApp/build -name 'TEST-*.xml'`).
+nothing, `find androidApp/build -name 'TEST-*.xml'`).
+
+Then both instrumented classes in one process, `DebugInjectorTest` first. The runner keeps the order of the
+`class` list, and this is the order in which a memoised graph hands `SmokeTest` the wrong engine:
+
+```bash
+./gradlew --no-daemon :androidApp:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.taldro.app.android.DebugInjectorTest,com.taldro.app.android.SmokeTest
+grep -o 'tests="[0-9]*" failures="[0-9]*"' \
+  androidApp/build/outputs/androidTest-results/connected/**/*.xml | head -2
+```
+
+Expected: `BUILD SUCCESSFUL` and `tests="7" failures="0"` — `DebugInjectorTest`'s six cases and `SmokeTest`. A
+`SmokeTest` failure here that the single-class run did not show means `graph(extras)` still hands back the
+first graph of the process.
 
 - [ ] **Step 16: Lints, release manifest, commits**
 
 Run from `app/`:
 
 ```bash
-./gradlew --no-daemon ktlintFormat
+./gradlew --no-daemon ktlintFormat --no-build-cache
 ./gradlew --no-daemon ktlintCheck detekt :androidApp:verifyReleaseManifest
 ```
 
-Expected: `BUILD SUCCESSFUL` for both. `ktlintFormat` runs alone because nothing orders it before
-`ktlintCheck`. No line in any file this task creates exceeds 120 characters
-(`app/.editorconfig`); check with:
+Expected: `BUILD SUCCESSFUL` for both. `ktlintFormat` runs alone because nothing orders it before `ktlintCheck`
+under `org.gradle.parallel=true`, and with `--no-build-cache` because `org.gradle.caching=true` would otherwise
+let it restore its outputs from the cache without rewriting a source file.
+
+The commits run from the worktree root; every path below is root-relative:
 
 ```bash
-git diff --name-only origin/main -- '*.kt' '*.kts' | xargs awk 'length > 120 {print FILENAME": "FNR}'
-```
-
-Expected: no output.
-
-```bash
+cd ..
 git add app/shared/src/commonMain/kotlin/com/taldro/app/job \
         app/shared/src/commonMain/kotlin/com/taldro/app/tape \
         app/shared/src/commonMain/kotlin/com/taldro/app/scan \
@@ -4275,23 +4350,34 @@ git add app/shared/src/commonMain/kotlin/com/taldro/app/vm \
         app/shared/src/commonTest/kotlin/com/taldro/app/fake
 git commit -m "feat(app): app-scoped ScanViewModel, Scan idle surface and the sheet host"
 
-git add app/androidApp/src/androidTest
+git add app/androidApp/src/main/kotlin/com/taldro/app/android/TaldroApplication.kt
+git commit -m "fix(app): build one AppGraph per distinct launch extras"
+
+git add app/androidApp/build.gradle.kts app/androidApp/src/androidTest
 git commit -m "test(app): smoke test resolves a broadcast scan as Resolved.Unknown"
+
+git status --short
+git diff --name-only origin/main -- '*.kt' '*.kts' | xargs awk 'length > 120 {print FILENAME": "FNR}'
 ```
+
+Expected: four commits, and no output from either of the last two lines. `git status --short` is empty because
+every file this task touched is committed (`app/local.properties` is gitignored). The `awk` line checks that no
+line in any of those files exceeds the 120 characters `app/.editorconfig` sets; it runs after the commits because
+`git diff` against `origin/main` does not list a file that was never added.
 
 - [ ] **Step 17: The gate**
 
-Every command of the README's task-7 gate, in one run, from `app/` with the AVD booted. `mise run app:check` is the
-one Gradle build of everything the CI `app` job runs short of the Apple-target compile: ktlint, detekt, the three
-unit-test tasks (`:androidApp:testReleaseUnitTest` included), the iOS metadata compile, the debug APK and the
-release manifest guard:
+Every command of the README's task-7 gate, in one run, from `app/` (step 16 ends in the worktree root) with the
+AVD booted. `mise run app:check` is the one Gradle build of everything the CI `app` job runs short of the
+Apple-target compile: ktlint, detekt, the three unit-test tasks (`:androidApp:testReleaseUnitTest` included), the
+iOS metadata compile, the debug APK and the release manifest guard:
 
 ```bash
 cd app
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 mise run app:check
 ./gradlew --no-daemon :androidApp:installDebug :androidApp:connectedDebugAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.class=com.taldro.app.android.SmokeTest
+  -Pandroid.testInstrumentationRunnerArguments.class=com.taldro.app.android.DebugInjectorTest,com.taldro.app.android.SmokeTest
 ```
 
 Expected, and what the PR description pastes:
@@ -4301,7 +4387,8 @@ Expected, and what the PR description pastes:
   `:shared:testDebugUnitTest`, no ktlint or detekt finding, `:shared:compileCommonMainKotlinMetadata` and
   `:androidApp:assembleDebug` built, and a release manifest that still carries neither `com.taldro.app.debug.SCAN`
   nor `taldro-debug`.
-- `connectedDebugAndroidTest` — `tests="1" failures="0"`: the debug build signs in against the mock engine,
+- `connectedDebugAndroidTest` — `tests="7" failures="0"`: `DebugInjectorTest`'s six cases, then `SmokeTest` in
+  the same process on the graph rebuilt for its extras. The debug build signs in against the mock engine,
   reports `scan.state` = `Idle`, and after one `com.taldro.app.debug.SCAN` broadcast reports
   `scan.state` = `Resolved.Unknown`. The sheet node belongs to task 8, so this gate does not name it.
 

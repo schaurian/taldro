@@ -20,7 +20,7 @@ Copied from the specs. Every task inherits these.
 - **Paths.** Every path is written without the `/api/v1` prefix; `BaseUrl` holds an origin only (e.g. `https://staging.api.taldro.com`), `TaldroClient` appends `/api/v1/`, and image paths from the API (which already carry `/api/v1/…`) are prefixed with the origin only.
 - **testTags.** Convention `<screen>.<element>[.<qualifier>]`, lower camel after the dot, ASCII. Qualifiers are server ids (`item.child.<itemId>`, `inventories.row.<inventoryId>`) or zero-based positions (`item.tag.0`); a testTag never contains a tag value or a name. Every interactive element has one; a node carries exactly one; no duplicate on one screen (`TestTagAuditTest`). `testTagsAsResourceId = true` is set once, in `androidApp`'s `MainActivity`, on a root semantics `Box` wrapped around `TaldroApp`; `TaldroApp` in `commonMain` sets no root semantics and no `expect` seam exists for it. Debug-only nodes render state verbatim: `scan.state` = `ScanState.name`, `resolve.variant` = the `Resolution` class name, `tape.row.status.<n>` = the `RowStatus` class name; every `*.error` node has a sibling `*.errorCode` carrying the API `code` (or `network` / `timeout`).
 - **Seams.** All platform seams are declared in `commonMain` (spec section 7): `TagScanner`, `CodeScanner`, `Haptics`, `tokenStore()`, `httpEngine()`, `compressForUpload`, `KeepScreenOn`, `rememberImageSource`, `CameraPreview`, `openNfcSystemSettings`, `openAppSystemSettings`. `androidMain` implements them now, `iosMain` later; nothing else in `shared` is platform-specific. `shared/build.gradle.kts` declares `androidTarget()`, `iosArm64()` and `iosSimulatorArm64()` from task 1, so a JVM-only API leaking into `commonMain` fails compilation now; until the port, `iosMain` holds only the not-implemented `actual` of every `expect` seam, one per task that declares a seam. Android actuals that need a `Context` read `PlatformContext`, initialised by `TaldroApplication` before `AppGraph` is built.
-- **No offline sync.** No local database, no persistent on-device store of items, no write queue, no conflict resolution. Reads may be served stale from memory (`ItemCache`, `ListCache`, `TagIndex` are in-memory only and cleared on sign-out and inventory switch); writes need the network and fail visibly as a `Failed(retryable)` Tape row, a `Failed` sheet or a banner with Retry. Writes are never optimistic: the UI shows `Pending` until the server answers, then applies the returned `ItemDto`.
+- **No offline sync.** No local database, no persistent on-device store of items, no write queue, no conflict resolution. Reads may be served stale from memory (`ItemCache`, `ListCache`, `TagIndex` are in-memory only and cleared on sign-out and inventory switch — except `ListCache`'s `inventories` entry, which is per account and survives a switch, spec 6.2 step 3); writes need the network and fail visibly as a `Failed(retryable)` Tape row, a `Failed` sheet or a banner with Retry. Writes are never optimistic: the UI shows `Pending` until the server answers, then applies the returned `ItemDto`.
 - **One writer.** `AppGraph.stateDispatcher = Dispatchers.Default.limitedParallelism(1)`. Every `ScanMachine` reduction and every mutation of `Tape`, `ItemCache`, `ListCache` and `TagIndex` runs on it; reads are immutable `StateFlow` snapshots that never mutate anything, not even recency (write-recency eviction only). No two `PATCH`, `POST` or `DELETE` calls are ever in flight together: `Perform`, `Retry` and `Undo` share the single drain coroutine.
 - **No mutating write on an unconfirmed guess.** The local `TagIndex` only makes the sheet appear instantly; every provisional sheet is confirmed by `GET /inventories/{inv}/lookup/{tag}` before any control that would `PATCH`, `POST` or `DELETE` is enabled. A stale entry costs a `CORRECTED` sheet, never a wrong write.
 - **Read-modify-write for `tags` and `properties`.** `PATCH` replaces both wholesale (API section 9). `ItemRepository.addTag`, `removeTag`, `setProperty`, `removeProperty` and `setProperties` are the only functions that send either field; they take an id, `GET` the item immediately before the `PATCH` and compute the body from the fetched value. `ItemRepository.patch` rejects a body carrying either. Partial bodies use `Json { explicitNulls = false }` plus `patchBody()` for the two meaningful nulls (`parent_id`, `image`); `null` for `name`, `description`, `quantity`, `tags` or `properties` is never sent.
@@ -37,12 +37,19 @@ Copied from the specs. Every task inherits these.
 
 - **Commits** use conventional commit messages with scope `app`: `feat(app): ...`, `test(app): ...`, `chore(app): ...`, `fix(app): ...`. A task that also touches repository tooling (`.mise.toml`, `lefthook.yml`, `.github/workflows/ci.yml`, `.env.e2e.example`) does so in the same PR with separate `ci: ...` / `chore: ...` commits, per the delivery plan's convention. Regenerated client output is always its own commit: `chore(app): regenerate client from api/openapi.json`.
 - **One task = one pull request** against `main`, titled like the commit, from a git worktree named after the task slug (`app-01-gradle-skeleton`, …). The PR description says what the task does, how it was verified (paste every gate command and its summary line; for a task with a flow gate, attach the screenshots from `app/e2e/out/<RUN_ID>/` and name the `RUN_ID`), and what is deliberately left out. Task 2's PR additionally records the outcome of every verification item of spec 11.6 it ran.
-- **TDD:** write the failing test, run it and see it fail for the expected reason, implement, run it and see it pass, commit. Do not skip the failing run. Test code in this plan is complete; copy it as written and adjust only what does not compile. Business-logic tests are `commonTest` and run on the JVM: `shared` has no `jvm()` target, so `commonTest` executes as the Android local unit test task — `./gradlew :shared:testDebugUnitTest` (one class: `--tests 'com.taldro.app.scan.ScanMachineTest'`). Robolectric tests live in `shared/src/androidUnitTest` and run under the same task. `mise run app:test` = `./gradlew :shared:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:testReleaseUnitTest`; `mise run app:check` runs ktlint, detekt, those unit tests, the metadata compile, `assembleDebug` and `verifyReleaseManifest` in one Gradle build, and is what `mise run check` depends on. Instrumented tests (`SmokeTest`, `TestTagAuditTest`, `DebugInjectorTest`) run with `./gradlew :androidApp:connectedDebugAndroidTest` on the booted `taldro-e2e` AVD and need no API: `DebugGraph.engineOverride` hands them `FakeTaldroServer.engine`.
+- **TDD:** write the failing test, run it and see it fail for the expected reason, implement, run it and see it pass, commit. Do not skip the failing run. Test code in this plan is complete; copy it as written and adjust only what does not compile. Business-logic tests are `commonTest` and run on the JVM: `shared` has no `jvm()` target, so `commonTest` executes as the Android local unit test task — `./gradlew :shared:testDebugUnitTest` (one class: `--tests 'com.taldro.app.scan.ScanMachineTest'`). Robolectric tests live in `shared/src/androidUnitTest` and run under the same task. `mise run app:test` = `./gradlew :shared:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:testReleaseUnitTest`; `mise run app:check` runs ktlint, detekt, those unit tests, the metadata compile, `assembleDebug` and `verifyReleaseManifest` in one Gradle build, and is what `mise run check` depends on. Instrumented tests (`SmokeTest`, `TestTagAuditTest`, `DebugInjectorTest`) run with `./gradlew :androidApp:connectedDebugAndroidTest` on the booted `taldro-e2e` AVD and need no API: `DebugGraph.engineOverride` hands them a `MockEngine` (task 7's `SmokeApi`; `FakeTaldroServer.engine` once task 14 puts the fakes on the instrumented classpath). All three classes share one process, so `TaldroApplication.graph(extras)` builds one graph per distinct launch `Extras` (task 7): a class that installs its own engine and launches with a `base_url` no other launch used gets a graph over that engine, whichever class ran first.
 - **Emulator runner:** `mise run app:e2e` runs `app/e2e/run.sh`. It reads `TALDRO_E2E_BASE_URL` (an origin) and `TALDRO_E2E_SEED_TOKEN` from the environment — source `.env.e2e` (gitignored; template `.env.e2e.example`; the staging seed token is the Bitwarden item "taldro staging seed owner" in the AI Access collection) — and `RUN_ID` (default: UTC timestamp). Per-task gates run a subset: `app/e2e/run.sh --flows 04,07` runs pass 1 for those files only; `--skip-build` reuses the installed APK; the runner's pass 2 (`FORCE_NO_INDEX=true` against a freshly seeded inventory) runs when `--flows` names `07` or `08`. Output (Maestro screenshots, the flow report, `adb logcat -d`) lands in `app/e2e/out/<RUN_ID>/`. Boot the AVD by hand when developing: `emulator -avd taldro-e2e -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back virtualscene`; `run.sh` does it when it is not running.
 - **Generated client:** `mise run app:client` runs the openapi-generator command of spec 6.1 into `app/shared/build/openapi-tmp`, copies `src/commonMain/kotlin/**` over `app/shared/src/commonMain/kotlin/com/taldro/app/api/generated` and deletes everything else the generator emits. `mise run app:client:check` generates into a temp directory and diffs against the committed directory; it runs in the `pre-push` hook and in the CI `app` job. Whenever `api/openapi.json` changes on `main`, the next app task starts by running `app:client` and committing the diff. Never edit a generated file; if the generator output is wrong, fix `api/openapi.json` through the API plan.
 - **Staging versus a local API.** `commonTest` needs nothing running. `connectedDebugAndroidTest` needs the AVD only. Task 2's spike (spec 11.6) runs against staging and `api/openapi.json`. Maestro gates run against **staging** (`TALDRO_E2E_BASE_URL=https://staging.api.taldro.com`), which is what every gate below means by "green". A local API is the fallback when staging is down or when a flow needs an API change not yet deployed: `docker compose -f compose.test.yml up -d` publishes the API on host port 8090, the emulator reaches it at `http://10.0.2.2:8090` (`TALDRO_E2E_BASE_URL=http://10.0.2.2:8090`), and the seed token is the one `POST /auth/register` returns for the first (bootstrap) user of that fresh database. A gate run against a local API is reported as such, never as a staging run.
 - **The Android SDK, in every worktree.** `ANDROID_HOME` is exported by no shell profile on this machine and `app/local.properties` is gitignored, so a fresh `git worktree add` gives a tree where every `./gradlew` stops at AGP's *SDK location not found*. Task 1 puts `ANDROID_HOME` in `.mise.toml`'s `[env]`, which covers `mise run app:*` and `mise run check` everywhere; **step 1 of every task that runs Gradle also writes `app/local.properties`** (`printf 'sdk.dir=%s\n' "${ANDROID_HOME:-$HOME/Android/Sdk}" > app/local.properties`) so a bare `./gradlew` from `app/` works too. Scripts address `adb`, `aapt2`, `apksigner` and `emulator` through that root, never bare.
-- **Lints before commit:** `./gradlew ktlintFormat ktlintCheck detekt` from `app/`; `./gradlew :androidApp:verifyReleaseManifest` whenever the manifest or the debug source set changed.
+- **Lints before commit:** from `app/`, two invocations, in this order:
+
+  ```bash
+  ./gradlew --no-daemon ktlintFormat --no-build-cache
+  ./gradlew --no-daemon ktlintCheck detekt
+  ```
+
+  Never name the three tasks in one build: under `org.gradle.parallel=true` nothing orders `ktlintCheck` after `ktlintFormat`, so the check can run first and fail on a line the format was about to rewrite, and with `org.gradle.caching=true` a cache hit restores `ktlintFormat` without rewriting a single file — `--no-build-cache` is what makes it format. `ktlintFormat` cannot wrap a long comment line (`app/.editorconfig` sets `max_line_length = 120`); `ktlintCheck` reports it with its file and column, and it is wrapped by hand. `./gradlew :androidApp:verifyReleaseManifest` whenever the manifest or the debug source set changed.
 - **Paths.** `shared/…` means `app/shared/src/commonMain/kotlin/com/taldro/app/…`; `androidMain/…`, `commonTest/…`, `androidUnitTest/…` are the sibling source sets of `app/shared/src/`; `androidApp/…` means `app/androidApp/src/main/kotlin/com/taldro/app/android/…` (`debug/…`, `androidTest/…` its sibling source sets); `e2e/…` means `app/e2e/…`. Other paths are relative to the repository root.
 
 ## File structure
@@ -73,7 +80,8 @@ app/
         ActiveInventory.kt             read side of the active inventory + gone flow                    (3)
         SessionParts.kt                nullable parts Session resets, filled per task                   (3)
         SessionCommand.kt              SwitchInventory                                                  (3)
-        Session.kt                     restore, signIn, signOut (3); selectInventory ×2, onInventoryGone, command handler (4)
+        Session.kt                     restore, signIn, signOut, selectInventory(summary), clearNotice (3); selectInventory(id),
+                                       onInventoryGone, mustPickInventory, command handler (4)
         SignOutReason.kt  SessionNotice.kt                                                              (3)
       cache/
         ItemCache.kt                   item by id, write-recency bound, pure get                        (6)
@@ -138,7 +146,8 @@ app/
     src/iosMain/                       the not-implemented actual of every expect seam — an expect with no actual
                                        fails the Apple-target compile, so 2, 3, 5, 12 and 13 each add theirs (1)
     src/commonTest/kotlin/com/taldro/app/
-      fake/FakeTaldroServer.kt         Ktor MockEngine handler; canned bodies (2), `clock` parameter (3), full in-memory model (6)
+      fake/FakeTaldroServer.kt         Ktor MockEngine handler; canned bodies (2), `clock` parameter and the engine on
+                                       Dispatchers.Unconfined (3), full in-memory model (6)
       fake/FakeTokenStore.kt  fake/FakeClock.kt +  fake/TestGraph.kt                                    (3)
       fake/FakeHaptics.kt  fake/FakeTagScanner.kt                                                       (5)
       fake/Fixtures.kt +               seedInventory(): the e2e fixture shelf of 9.5 in memory                (6)
@@ -165,7 +174,7 @@ app/
     build.gradle.kts                   applicationId, debug suffix, minSdk 28, signing from env, verifyReleaseManifest  (1)
     src/main/AndroidManifest.xml       NFC (not required), CAMERA, INTERNET; MainActivity singleTask portrait  (1)
     src/main/kotlin/com/taldro/app/android/
-      TaldroApplication.kt             PlatformContext, AppGraph, ImageLoader                           (1)
+      TaldroApplication.kt             PlatformContext, AppGraph, ImageLoader (1); one graph per distinct launch Extras (7)
       MainActivity.kt                  setContent { Box(Modifier.semantics { testTagsAsResourceId = true }) { TaldroApp(graph) } }; NFC adapter state receiver  (1; receiver 5)
     src/debug/AndroidManifest.xml      DebugScanReceiver, DebugScanLinkActivity with the taldro-debug scheme  (5)
     src/release/kotlin/com/taldro/app/android/
@@ -180,7 +189,7 @@ app/
     src/debug/kotlin/com/taldro/app/android/debug/
       DebugScanInjector.kt  DebugScanReceiver.kt  DebugScanLinkActivity.kt  DebugGraph.kt              (5)
     src/androidTest/kotlin/com/taldro/app/android/
-      SmokeTest.kt                     (1: Idle; 7: Resolved.Unknown; 8: resolve.sheet)
+      SmokeTest.kt                     (1: Idle; 3: a cleared launch opens SignIn; 7: Resolved.Unknown; 8: resolve.sheet)
       DebugInjectorTest.kt             (5)
       TestTagAuditTest.kt              (14)
   e2e/
@@ -188,7 +197,8 @@ app/
                                        Maestro pass when flow 09 runs (12); full pass 1 + 2 wiring, report (14 —
                                        which replaces the file whole, so step 6 diffs against 1, 3 and 12 first)
     lib.sh                             set_scene_image, emulator helpers                                (1)
-    seed.sh                            pass1 / pass2 provisioning, fixtures, exports, teardown (3); qr/<RUN_ID>.png (12)
+    seed.sh                            pass1 / pass2 provisioning, fixtures, exports, teardown; every call waits out a 503
+                                       per its Retry-After (3); qr/<RUN_ID>.png (12)
     verify-lookup-encoding.sh          QR payload round trip through GET /lookup/{tag}                  (2)
     README.md                          how to run, what is untested (NFC), attaching screenshots        (14)
     flows/subflows/sign-in.yaml        (4)
@@ -217,15 +227,15 @@ One row per spec section 13 task, in order. The gate is what closes the task's P
 |---|---|---|---|
 | 1 | `01-gradle-skeleton.md` | Gradle skeleton, app shell, runner skeleton: catalog with every version, `shared` with Android + iOS targets and Compose, `androidApp` with ids, minSdk 28, signing from `ANDROID_*`, `verifyReleaseManifest`; manifest; `TaldroApplication`, `MainActivity` with the root semantics node, `LaunchExtras` (main no-op, debug reader); `TaldroApp`, theme; `ScanScreen` placeholder (`scan.root`, `scan.state` = `Idle`); ktlint + detekt; `SmokeTest` v1; `run.sh` steps 1, 2, 6 with `--flows`/`--skip-build`, `lib.sh`; mise tasks `app:e2e`, `app:build`, `app:test`, `app:lint`, `[env] ANDROID_HOME`; CI `app` job | `assembleDebug` and `assembleRelease` green; `verifyReleaseManifest` passes on release and fails on a deliberately added debug receiver; `SmokeTest` asserts `scan.state` through `run.sh` on `taldro-e2e`; CI `app` job green |
 | 2 | `02-generated-client.md` | Generated client committed, `app:client` / `app:client:check` in `lefthook.yml` pre-push and CI; `TaldroClient`, `PatchBody`, `ApiResult`, `TaldroError`, `ErrorParser`, `BaseUrl`, `httpEngine()` + OkHttp actual; `FakeTaldroServer` v1 (canned bodies); the spec 11.6 spike (ApiClient over an external `HttpClient`, PATCH nullability, `verify-lookup-encoding.sh`, restore body, accept body, `GET` on a trashed item, `details.resource` for an inventory) | `ErrorParserTest` (one recorded body per code of API section 11), `PatchBodyTest`, `TaldroClientTest` (bearer, timeout, GET-only retry, `x-request-id`, 401 hook, no-token short-circuit), `app:client:check` clean, spike findings in the PR |
-| 3 | `03-session-signin.md` | `StoredSession`, `TokenStore` + Android envelope, `ActiveInventory`, `SessionParts` (all null), `SessionCommand` + unlimited channel first in `AppGraph`, `Session` in its final signature (restore, signIn, signOut, mutex rules, wipe order, null parts skipped), `SignOutReason`, `SessionNotice`, `AppClock`; `Routes`, `Navigator` (all three functions), `TaldroNavHost`, graph switch; `SignInViewModel`, `SignInScreen`; `AccountRepository` (login, register, logout, me); `seed.sh`, `run.sh` steps 3–5 and 7; `02-register-invite.yaml` | `TokenStoreTest` (Robolectric), `SessionTest` (restore valid / 401 / offline, sign-out wipe and idempotence, null parts skipped), `SignInViewModelTest` (`invalid_credentials`, `email_taken`, `invite_expired`, unknown code, empty code, `validation_failed` per field), `run.sh --flows 02` green against staging with teardown leaving nothing |
-| 4 | `04-inventories.md` | `AppGraph.stateDispatcher` (`ListCache` needs the one writer here, not in 6); `ListCache`, `Cached`, `Bounded`; `InventoryRepository` (list, create, preview, accept → `InventorySummary`, leave; `reportGone`); `Session.selectInventory` ×2 with `indexRebuild`, `onInventoryGone` three phases, `SwitchInventory` handler; `InventoriesViewModel`, `InventoriesScreen` with reason line; inventory chip on `Scan`; `Role` helper; `subflows/sign-in.yaml`, `01-login.yaml`, `03-create-inventory.yaml` | `ListCacheTest` (TTL, stale, invalidate, write-recency, cross-thread), `InventoriesViewModelTest` (create, join by returned `id`, switch, empty, reason), `SessionTest` extended (`selectInventory` order, `onInventoryGone` ×3 without self-deadlock, `gone` collection, `SwitchInventory` with null pipeline), `run.sh --flows 01,03` |
+| 3 | `03-session-signin.md` | `StoredSession`, `TokenStore` + Android envelope, `ActiveInventory`, `SessionParts` (all null), `SessionCommand` + unlimited channel first in `AppGraph`, `Session` in its final signature (restore, signIn, signOut, mutex rules, wipe order, null parts skipped), `SignOutReason`, `SessionNotice`, `AppClock`; `Routes`, `Navigator` (all three functions), `TaldroNavHost`, graph switch; `SignInViewModel`, `SignInScreen`; `AccountRepository` (login, register, logout, me); `FakeClock`, `FakeTokenStore`, `TestGraph` (the index suppressed unless a test passes `forceNoIndex = false`), `FakeTaldroServer`'s engine on `Dispatchers.Unconfined`; `seed.sh` (every call waits out a 503 per its `Retry-After`), `run.sh` steps 3–5 and 7; `02-register-invite.yaml` | `FakeTaldroServerTest` extended (`advanceUntilIdle()` returns with the answer in hand, a gate still holds its request), `TokenStoreTest` (Robolectric), `SessionTest` (restore valid / 401 / offline, sign-out wipe and idempotence, null parts skipped), `SignInViewModelTest` (`invalid_credentials`, `email_taken`, `invite_expired`, unknown code, empty code, `validation_failed` per field), `run.sh --flows 02` green against staging with teardown leaving nothing |
+| 4 | `04-inventories.md` | `AppGraph.stateDispatcher` (`ListCache` needs the one writer here, not in 6); `ListCache`, `Cached`, `Bounded`; `InventoryRepository` (list, create, preview, accept → `InventorySummary`, leave; `reportGone`); `Session.selectInventory` ×2 with `indexRebuild` (the `ListCache` cleared except its `inventories` entry), `onInventoryGone` three phases, `mustPickInventory` (`MainNavHost` keeps Inventories on top while it holds), `SwitchInventory` handler; `InventoriesViewModel`, `InventoriesScreen` with reason line; inventory chip on `Scan`; `Role` helper; `subflows/sign-in.yaml`, `01-login.yaml`, `03-create-inventory.yaml` | `ListCacheTest` (TTL, stale, invalidate, write-recency, cross-thread, `clear(except)`), `InventoriesViewModelTest` (create, join by returned `id`, switch, empty, reason), `SessionTest` extended (`selectInventory` order, `onInventoryGone` ×3 without self-deadlock, `gone` collection, `SwitchInventory` with null pipeline, `mustPickInventory` raised and cleared), `run.sh --flows 01,03` |
 | 5 | `05-scanner-seams.md` | `ScannedTag`, `ScanSource`, `TagScanner`, `ScannerState`, `CodeScanner`, `CodeScannerState`, `InjectedTagScanner`, `CompositeTagScanner`, `TagHygiene`; `Haptics` + Android; `SystemSettings`, `KeepScreenOn` + actuals; `NfcTagScanner`; app-scoped arming in `TaldroApp`; debug source set (`DebugScanInjector`, `DebugScanReceiver`, `DebugScanLinkActivity`, `DebugGraph`, debug manifest); `SessionParts.scanner` | `TagHygieneTest`, `CompositeTagScannerTest` (state merge, `Armed` with only the injector), `DebugInjectorTest` (broadcast and deep link, `source`, `delay_ms`), instrumented case: broadcast on a non-`Scan` route reaches `InjectedTagScanner.tags`; `verifyReleaseManifest` still passing |
 | 6 | `06-index-cache-repos.md` | `TagIndex`, `IndexEntry`, `IndexState`, `IndexJournal`; `ItemCache`; `ItemRepository` (read-modify-write, `move`/`removeImage` nulls, `children` key, invalidation), `LookupRepository`, `TrashRepository`; `Resolution`, `ResolveStep`, `ScanResolver` over `ActiveInventory`; Coil `ImageLoaderFactory`, `ImageRef`, `ImageRefMapper`; `SessionParts.itemCache`, `.index`, `.images`; `FakeTaldroServer` full model | `TagIndexTest` (paging, 5000 cap + `Partial`, `isDescendant`, `updated_at`, tag removal, journal replay, 2000 warning), `TagIndexPropertyTest`, `ItemCacheTest` (write-recency, concurrent pure reads), `ItemRepositoryTest` (GET-before-PATCH, `patch` refusal, explicit nulls, write-through, `children:` invalidation, 6.4, `reportGone`), `ScanResolverTest` (every row of 5.4, `corrected`, `force_no_index`, `Partial`), `TaldroClientTest` Coil case (bearer, 304) |
-| 7 | `07-scan-pipeline.md` | `ScanState`, `ScanInput`, `ScanEffect`, `ScanMachine`, `ScanEvent`, `ScanContext`, `ScanPipeline` (single writer, `seq`, `reset`, hygiene + dedupe in `submit`, command send side); `tape/*` incl. `JobRef`, `TapeUndo`; `JobController`, `JobKind`, `RowOutcome`, `RefusalReason`, `ControllerFactory`; app-scoped `ScanViewModel`; `ScanContext` provider + sheet host slot in `TaldroApp`; `SessionParts.pipeline`, `.tape`; `ScanScreen` idle mode; `ThumbBar`, `StateBackdrop`, `TapeStrip`, `TapeRowView`, `ErrorBanner`, `ProgressHairline`, `QueuedChip` | `ScanMachineTest` (every row of 5.9, timers, context routing, `Queued` resume, `seq` mismatch, silent provisional rows), `ScanPipelineTest` (burst order, rejections create no event/row, `Overflow` rows in Stow and drops outside, taps wait, single write in flight, single-writer, `reset` mid-`PATCH`, rows on submit, haptics), `TapeTest`, `TapeUndoTest` (sessions, count, retry re-resolves, undo-failure table, resume after Retry undo), `SessionTest` with a real pipeline part, `SmokeTest` v2 (`scan.state` = `Resolved.Unknown` after a broadcast) |
-| 8 | `08-resolve-sheet.md` | `ResolveSheet` (six variants, provisional rendering, paused auto-dismiss), `QuantityStepper`, `HoldToConfirm`; `MoveController`, `RestoreController`, `CreateController`, `QuantityController`, `LinkTagController`; `Navigator.openItemFromScan` wired; `Switch` / `Pick(n)` → `SessionCommand.SwitchInventory`; `06-link-unknown-tag.yaml` | `ControllerMatrixTest`, `LinkTagControllerTest` (read-modify-write, `TagTaken` local and server, elsewhere allowed), `ScanMachineTest` extended (sheet actions, `Switch`/`Pick(n)` → `Idle`), `ScanPipelineTest` command send, `SmokeTest` v3 (`resolve.sheet`), `run.sh --flows 06` |
-| 9 | `09-stow.md` | `StowController`, `StowPanel`, Stow mode in `ScanScreen` (header, per-session count, rows, rename, Done, refusal banner with `HoldToConfirm` Switch), `Tape.beginSession` wiring, gesture re-arm, `SwitchInventory` transition, Stow exit on `ContextChanged` and **Open** sending `Done` first; `08-rapid-add.yaml` | `StowControllerTest` (all eleven rows of 5.7), matrix extended, `ScanPipelineTest` (retry/undo in Stow, `Pending` on submit rules, rows finishing after `Done`, `Overflow` under a 20-scan burst), `ScanMachineTest` (`SwitchInventory` leaving Stow, `ContextChanged` ending it), `run.sh --flows 08` in both index modes |
-| 10 | `10-browse.md` | `BrowseViewModel`, `BrowseScreen` (Items/Trash tabs, search capped at 50, row body → `pushItem`, **Enter** → level down, crumbs from the level box's `path`, crumb pop, both pick modes with selection, **Top level**, no-selection default, scan-to-pick, restore, purge, empty trash); `ItemRow`, `Breadcrumb`; `scan.browse` wired (`ScanScreen`'s `onBrowse`); `11a-restore.yaml` | `BrowseViewModelTest` (debounce, levels and crumbs, open vs enter, trash refresh, descendant exclusion, `AttachTarget` with `Unknown(tag)`, `not_trashed`, scan-to-pick), `run.sh --flows 11a` |
-| 11 | `11-item.md` | `ItemViewModel`, `ItemScreen` (inline edits, properties, tags with remove and add-by-scan / `Linking`, refresh on every return, children page, crumbs via `openAncestor`, hairline while resolving over `Item`, Move via `BrowseRoute(pickMoveOf)`, Put things in this, Trash `HoldToConfirm` → trashed variant, viewer variant, `item.gone`, `item.flash`); the Tape rows' **Open** wired (`ScanScreen`'s `onOpenItem`); `04`, `07`, `10`, `11b` flows | `ItemViewModelTest` (one `PATCH` per save, refresh re-fetching `path`, `removeTag`, property read-modify-write with the GET asserted, `validation_failed` → `item.fieldError.*`, 404 → gone, `Linking` refresh, dirty `Queued`, children refetch after a move, trash → trashed variant), `NavigatorTest` (`androidUnitTest`, Robolectric; stack is a descending path), `ScanMachineTest` (`Linking`, same-item flash, silent provisional), `run.sh --flows 04,07,10,11b` and pass 2 with `07` |
+| 7 | `07-scan-pipeline.md` | `ScanState`, `ScanInput`, `ScanEffect`, `ScanMachine`, `ScanEvent`, `ScanContext`, `ScanPipeline` (single writer, `seq`, `reset`, hygiene + dedupe in `submit`, command send side, the gesture re-arm `Arm` performed in the pipeline); `tape/*` incl. `JobRef`, `TapeUndo`; `JobController`, `JobKind`, `RowOutcome`, `RefusalReason`, `ControllerFactory`; app-scoped `ScanViewModel`; `ScanContext` provider + sheet host slot in `TaldroApp`; `SessionParts.pipeline`, `.tape`; `ScanScreen` idle mode; `ThumbBar`, `StateBackdrop`, `TapeStrip`, `TapeRowView`, `ErrorBanner`, `ProgressHairline`, `QueuedChip`; `TaldroApplication.graph(extras)` building one graph per distinct launch `Extras` | `ScanMachineTest` (every row of 5.9, timers, context routing, `Queued` resume, `seq` mismatch, silent provisional rows), `ScanPipelineTest` (burst order, rejections create no event/row, `Overflow` rows in Stow and drops outside, taps wait, single write in flight, single-writer, `reset` mid-`PATCH`, rows on submit, haptics), `TapeTest`, `TapeUndoTest` (sessions, count, retry re-resolves, undo-failure table, resume after Retry undo), `SessionTest` with a real pipeline part, `SmokeTest` v2 (`scan.state` = `Resolved.Unknown` after a broadcast), alone and again after `DebugInjectorTest` in the same process |
+| 8 | `08-resolve-sheet.md` | `ResolveSheet` (six variants, provisional rendering, paused auto-dismiss) in the host's in-tree scrim (`resolve.scrim`) and `Surface`, the `Unknown` name field writing `ScanContext.dirty` itself; `QuantityStepper`, `HoldToConfirm`; `MoveController`, `RestoreController`, `CreateController`, `QuantityController`, `LinkTagController`; `ScanNavigationCollector`, its **Open** and picker arms left as no-ops until tasks 11 and 10 declare `ItemRoute` and `BrowseRoute`; `Switch` / `Pick(n)` → `SessionCommand.SwitchInventory`; `06-link-unknown-tag.yaml` | `ControllerMatrixTest`, `LinkTagControllerTest` (read-modify-write, `TagTaken` local and server, elsewhere allowed), `ScanMachineTest` extended (sheet actions, `Switch`/`Pick(n)` → `Idle`), `ScanPipelineTest` command send, `SmokeTest` v3 (`resolve.sheet`), `run.sh --flows 06` |
+| 9 | `09-stow.md` | `StowController`, `StowPanel`, Stow mode in `ScanScreen` (header, per-session count, rows, rename, Done, refusal banner with `HoldToConfirm` Switch; kept up with the queued chip while a scan waits as `Queued(resume = Stowing)`), `ScanViewModel.setDirty` (the rename field writes `ScanContext.dirty` itself), `Tape.beginSession` wiring, `SwitchInventory` transition, Stow exit on `ContextChanged` and **Open** sending `Done` first; `08-rapid-add.yaml` | `StowControllerTest` (all eleven rows of 5.7), matrix extended, `ScanPipelineTest` (retry/undo in Stow, `Pending` on submit rules, rows finishing after `Done`, `Overflow` under a 20-scan burst), `ScanMachineTest` (`SwitchInventory` leaving Stow, `ContextChanged` ending it), `run.sh --flows 08` in both index modes |
+| 10 | `10-browse.md` | `BrowseViewModel`, `BrowseScreen` (Items/Trash tabs, search capped at 50, row body → `pushItem`, **Enter** → level down, crumbs from the level box's `path`, crumb pop, both pick modes with selection, **Top level**, no-selection default, scan-to-pick, restore, purge, empty trash); `ItemRow`, `Breadcrumb`; `scan.browse` wired (`ScanScreen`'s `onBrowse`) and the sheet's two pickers (`ScanNavigationCollector`'s `onOpenBrowse`); `11a-restore.yaml` | `BrowseViewModelTest` (debounce, levels and crumbs, open vs enter, trash refresh, descendant exclusion, `AttachTarget` with `Unknown(tag)`, `not_trashed`, scan-to-pick), `run.sh --flows 11a` |
+| 11 | `11-item.md` | `ItemViewModel`, `ItemScreen` (inline edits, properties, tags with remove and add-by-scan / `Linking`, refresh on every return, children page, crumbs via `openAncestor`, hairline while resolving over `Item`, Move via `BrowseRoute(pickMoveOf)`, Put things in this, Trash `HoldToConfirm` → trashed variant, viewer variant, `item.gone`, `item.flash`); every way into `Item` wired with its destination: the Tape rows' **Open** (`ScanScreen`'s `onOpenItem`), the sheet's **Open** (`ScanNavigationCollector`'s `onOpenItem`) and Browse's rows (`BrowseScreen`'s `onOpenItem`); `04`, `07`, `10`, `11b` flows | `ItemViewModelTest` (one `PATCH` per save, refresh re-fetching `path`, `removeTag`, property read-modify-write with the GET asserted, `validation_failed` → `item.fieldError.*`, 404 → gone, `Linking` refresh, dirty `Queued`, children refetch after a move, trash → trashed variant), `NavigatorTest` (`androidUnitTest`, Robolectric; stack is a descending path), `ScanMachineTest` (`Linking`, same-item flash, silent provisional), `run.sh --flows 04,07,10,11b` and pass 2 with `07` |
 | 12 | `12-camera-photo.md` | `MlKitCodeScanner`, `CameraPreview.android.kt`, `CameraPanel` (permission states, torch; opened by `scan.camera` from inside `ScanScreen`), `ImageSource` + actual, `ImageCompress.android.kt`, `PhotoViewModel`, `PhotoScreen` (capture, view), `setImage`/`removeImage` wired, the 413 retry; `05-photo.yaml`, `09-qr-virtual-scene.yaml`, `qr/<RUN_ID>.png` in `seed.sh` | `ImageCompressTest` (Robolectric: 2048 px edge, orientation, under 2 MB), `PhotoViewModelTest` (413 retry once, 415 message, explicit `image: null`), `run.sh --flows 05,09` |
 | 13 | `13-settings-members.md` | `ScannerPreferences` + `AppGraph.preferences` (the `settings.keepAwake` / haptics toggles, in memory; `ScanScreen` gains `keepAwake` for `KeepScreenOn`); `scan.settings` wired (`ScanScreen`'s `onSettings`); `SettingsViewModel`, `MembersViewModel`, `SettingsScreen` (current-token revoke as sign-out, token refetch after password change), `MembersScreen`; `InventoryRepository` members + invites; `AccountRepository` display name, password, tokens; leave with `last_owner` and the inventory-gone rule; `12-logout.yaml` | `SettingsViewModelTest` (password field errors + refetch, token revoke, current-token revoke signs out, `last_owner` with ids, leave → `onInventoryGone`, best-effort logout), `MembersViewModelTest` (role change, remove, invite create with expiry and cap, revoke, editor sees no admin controls), `run.sh --flows 12` |
 | 14 | `14-e2e-audit.md` | `TestTagAuditTest` over every route; full pass 1 + pass 2 wiring in `run.sh`; `out/<RUN_ID>/` collection and report; **asserts** the user-b teardown (task 3's `seed.sh` writes it — flow `02` is what creates user b and task 3's gate already requires the run to leave nothing behind); PR screenshot convention; `e2e/README.md` | audit passing on every route; `mise run app:e2e` green on staging twice in a row from a clean emulator; teardown leaving no `e2e-*` inventories on success and all of them on a forced failure |
@@ -334,7 +344,7 @@ object ErrorParser {
 }
 ```
 
-### auth (task 3; `selectInventory`, `onInventoryGone`, command handler task 4; spec 6.2, 6.8)
+### auth (task 3; `selectInventory(id)`, `onInventoryGone`, `mustPickInventory`, the command handler and `Role` task 4; spec 6.2, 6.8)
 
 ```kotlin
 package com.taldro.app.auth
@@ -376,11 +386,16 @@ class ActiveInventory {
  *  `SessionPart` namespace, which nothing declares. Tasks 5–7 make the concrete classes implement them
  *  (`interface TagScanner : ScannerPart`, `class Tape : ClearablePart`, `class ScanPipeline : PipelinePart`,
  *  `class ItemCache : ClearablePart`, `class TagIndex : IndexPart`, `class ListCache : ListCachePart`, and an
- *  `object : ImageCachePart` adapter around Coil). Only `ListCachePart` is ever widened: task 4 adds `put`. */
+ *  `object : ImageCachePart` adapter around Coil). Only `ListCachePart` is ever widened: task 3 ships it as
+ *  `fun interface ListCachePart { fun clear() }`, and task 4 gives `clear` its `except` and adds `put`, which makes it a plain
+ *  `interface`. An override may not repeat a default, so both defaults live on the seam. */
 interface PipelinePart { suspend fun reset(); fun submit(tag: ScannedTag) }              // task 7 implements
 fun interface ClearablePart { suspend fun clear() }                                     // Tape, ItemCache
 interface IndexPart : ClearablePart { suspend fun rebuild() }                            // TagIndex
-interface ListCachePart { fun clear(); fun <T> put(key: String, value: T, ttl: Duration = ListKeys.ttlOf(key)) }  // clear only until task 4 adds put
+interface ListCachePart {                                                               // ListCache; the shape after task 4
+    fun clear(except: String? = null)            // every entry but `except`: sign-out and 6.8 clear all, a selection keeps ListKeys.INVENTORIES
+    fun <T> put(key: String, value: T, ttl: Duration = ListKeys.ttlOf(key))   // how refreshInventories replaces the `inventories` entry
+}
 fun interface ImageCachePart { fun clearAll() }                                          // the Coil adapter
 fun interface ScannerPart { suspend fun disarm() }                                       // TagScanner
 
@@ -415,7 +430,8 @@ sealed interface SessionNotice {
 
 sealed interface RestoreResult {
     data object NoSession : RestoreResult                                          // nothing stored, or GET /me answered 401 and the store was wiped
-    data class Restored(val session: StoredSession, val activeSelected: Boolean) : RestoreResult   // activeSelected = false → Main graph opens on Inventories
+    data class Restored(val session: StoredSession, val activeSelected: Boolean) : RestoreResult   // activeSelected = false → mustPickInventory is up (4),
+                                                                                                   // so the Main graph opens on Inventories
     data class Offline(val session: StoredSession) : RestoreResult                 // GET /me failed on the network; session kept; Scan with SessionNotice.Offline
 }
 
@@ -434,16 +450,22 @@ class Session(
     var indexRebuild: Job?; private set               // the rebuild launched by the last selectInventory; joined by the command handler
     suspend fun restore(): RestoreResult              // read → GET /me → GET /inventories → pick active
     suspend fun signIn(baseUrl: String, token: String, user: UserDto)
-    val pickInventory: SharedFlow<Unit>               // task 4: "the user must choose" — restore/login with nothing
-                                                      // selectable, or onInventoryGone leaving zero or several
+    /** Task 4. True while the signed-in user must choose: nothing is active and there is not exactly one inventory to select
+     *  automatically — a single one is selected without asking, by restore() and by SignInViewModel.finish (3). Raised by
+     *  restore(), by the refreshInventories() that follows a login and by onInventoryGone leaving zero or several; cleared by
+     *  a selection and by signOut. A state, not an event: restore() raises it inside AppGraph.boot(), before the Main graph
+     *  exists, and a late subscriber still reads it. MainNavHost collects it and keeps Inventories on top while it is true. */
+    val mustPickInventory: StateFlow<Boolean>
     suspend fun refreshInventories(): ApiResult<List<InventorySummary>>   // task 4 returns the result: 6.8 phase one has to tell
                                                       // "still listed" from "the refetch failed". GET /inventories, never under
-                                                      // sessionMutex; on 2xx replaces `inventories` and the `inventories` ListCache entry
+                                                      // sessionMutex; on 2xx replaces `inventories` and the `inventories` ListCache entry;
+                                                      // then, signed in with nothing active and not exactly one listed, raises mustPickInventory
     suspend fun selectInventory(id: String)           // `id` looked up in `inventories`; absent → refreshInventories() before the mutex is taken; still absent →
                                                       // throw InventoryGone(id). Then under sessionMutex: 1 parts.pipeline?.reset(); 2 parts.tape?.clear();
-                                                      // 3 itemCache/listCache clear; 4 store + activeInventory; 5 parts.index?.clear(), then
-                                                      // indexRebuild = scope.launch { parts.index?.rebuild() }
-    suspend fun selectInventory(summary: InventorySummary)   // under sessionMutex: steps 1–3, then `summary` inserted into or replacing its id in
+                                                      // 3 parts.itemCache?.clear() and parts.listCache?.clear(except = ListKeys.INVENTORIES) — that
+                                                      // entry is per account, not per inventory (6.2 step 3); 4 store + activeInventory, mustPickInventory
+                                                      // down; 5 parts.index?.clear(), then indexRebuild = scope.launch { parts.index?.rebuild() }
+    suspend fun selectInventory(summary: InventorySummary)   // (3) under sessionMutex: steps 1–3, then `summary` inserted into or replacing its id in
                                                       // `inventories`, then 4–5 with `summary` as the active one; no network call — Join (4.2) hands it
                                                       // the accept response
     suspend fun onInventoryGone(inventoryId: String)  // section 6.8, three phases; also run for every value collected from activeInventory.gone on `scope`
@@ -451,8 +473,9 @@ class Session(
     fun clearNotice()                                 // this plan adds: the screen that showed `notice` clears it
 }
 // signIn(baseUrl, token, user) is called by SignInViewModel after login/register with the response; the view model then
-// calls selectInventory(summary) for a register response (it carries the joined inventory) or restore()'s active-pick rule
-// via refreshInventories() for a login. The `Role` helper every mutating control reads (task 4):
+// calls selectInventory(summary) for a register response (it carries the joined inventory) or, for a login, refreshInventories()
+// and then selectInventory(summary) of the single inventory when exactly one is listed (3); with zero or several, that refresh
+// has raised mustPickInventory (4). The `Role` helper every mutating control reads (task 4):
 enum class Role(val wire: String) { VIEWER("viewer"), EDITOR("editor"), OWNER("owner"); val canEdit get() = this != VIEWER; val isOwner get() = this == OWNER
                                     companion object { fun fromWire(wire: String): Role } }
 fun InventorySummary.role(): Role                    // parses the generated `role` field
@@ -478,7 +501,8 @@ data class Cached<T>(val value: T, val fetchedAt: Instant, val stale: Boolean)
 class ListCache(dispatcher: CoroutineDispatcher, val capacity: Int = 32, clock: AppClock = SystemClock) : ListCachePart {
     fun <T> flow(key: String, ttl: Duration, fetch: suspend () -> T): Flow<Cached<T>>   // reads a snapshot; stores the fetch result on `dispatcher`
     fun invalidate(prefix: String)               // dispatched to `dispatcher`
-    override fun clear()                         // dispatched to `dispatcher`
+    override fun clear(except: String?)          // dispatched; drops every entry but `except` (default null on the seam: all of them);
+                                                 // a selection keeps ListKeys.INVENTORIES, which it does not store again (6.2 step 3)
     override fun <T> put(key: String, value: T, ttl: Duration)   // dispatched; ttl defaults to ListKeys.ttlOf(key) on the seam; used by
                                                  // InventoryRepository.acceptInvite and Session.refreshInventories to replace an entry
     fun <T> peek(key: String): Cached<T>?        // snapshot read of a stored entry, any thread
@@ -702,13 +726,15 @@ class AppGraph(
     val tape: Tape                                                     //                                             (7)
     val undo: TapeUndo; val machine: ScanMachine                       //                                             (7)
     val controllers: ControllerFactory                                 //                                             (7)
-    val scanContext: MutableStateFlow<ScanContext>                     // written by TaldroApp                        (7)
+    val scanContext: MutableStateFlow<ScanContext>                     // host half: ScanContextProvider; `dirty`: the screen with
+                                                                       // unsaved input (8, 9, 11) — "Reporting ScanContext.dirty"  (7)
     val pipeline: ScanPipeline                                         // send side of sessionCommands                (7)
     val images: ImageLoader?                                           // null in commonTest; TaldroApplication installs it as Coil's singleton  (6)
     val scanViewModel: ScanViewModel                                   // app-scoped                                  (7)
     val session: Session                                               // SessionParts(pipeline, tape, itemCache, listCache, index, images, scanner), receive side  (3)
     val navigatorFactory: (NavHostController) -> Navigator             // { nav -> Navigator(nav) }                  (3)
-    var bootResult: RestoreResult?                                     // what boot() answered; read by the Inventories navigation  (3)
+    var bootResult: RestoreResult?                                     // what boot() answered, and answers again on a later call; the
+                                                                       // Inventories navigation reads Session.mustPickInventory (4)  (3)
     suspend fun boot(): RestoreResult                                  // applies launchBaseUrl (wiping a session whose origin differs,
                                                                        // spec 9.3), applies the stored origin, calls session.restore() once
                                                                        // per process and answers the stored result after that  (3)
@@ -716,7 +742,7 @@ class AppGraph(
     fun inventoriesViewModel(): InventoriesViewModel                   // (4)
     fun itemViewModel(itemId: String): ItemViewModel                   // (11)
     fun browseViewModel(route: BrowseRoute): BrowseViewModel           // (10)
-    fun photoViewModel(itemId: String, capture: Boolean): PhotoViewModel   // (12)
+    // (12) has no factory here: the PhotoRoute destination builds PhotoViewModel inline, viewModel(key = "photo:…") { PhotoViewModel(…) }
     fun settingsViewModel(): SettingsViewModel; fun membersViewModel(): MembersViewModel   // (13)
     // last statement of init: client.onUnauthorized = { scope.launch { session.signOut(SignOutReason.Expired) } }
 }
@@ -982,7 +1008,8 @@ package com.taldro.app.vm
 @Suppress("LongParameterList")
 class ScanViewModel(private val pipeline: ScanPipeline, private val tagScanner: TagScanner, private val codeScanner: CodeScanner?,
                     private val tapeStore: Tape, private val tagIndex: TagIndex, private val active: ActiveInventory,
-                    private val items: ItemRepository, private val clock: AppClock, private val scope: CoroutineScope) : ViewModel() {
+                    private val items: ItemRepository, private val clock: AppClock, private val scope: CoroutineScope,
+                    private val scanContext: MutableStateFlow<ScanContext>) : ViewModel() {   // scanContext (9): AppGraph.scanContext
     val state: StateFlow<ScanState>; val status: StateFlow<String?>; val scanner: StateFlow<ScannerState>; val index: StateFlow<IndexState>
     val inventory: StateFlow<InventorySummary?>; val navigation: SharedFlow<ScanEffect>
     val tape: StateFlow<List<TapeRow>>; val stowRows: StateFlow<List<TapeRow>>; val stowCount: StateFlow<Int>; val sessionCount: StateFlow<Int>
@@ -990,7 +1017,8 @@ class ScanViewModel(private val pipeline: ScanPipeline, private val tagScanner: 
     val sheet: StateFlow<SheetModel?>                         // null = closed; provisional / resolved / failed rendering data incl. path
     fun input(i: ScanInput); fun submitManual(value: String); fun retryRow(id: RowId); fun undoRow(id: RowId); fun rename(id: RowId, name: String)
     // (9) val renameError: StateFlow<TaldroError?>; fun switchInventory(inventoryId: String); fun holderName(itemId: String): String?;
-    //     rename trims the name and clears renameError
+    //     rename trims the name and clears renameError; fun setDirty(dirty: Boolean) writes scanContext's `dirty` itself and, when
+    //     clean, sends FieldSettled — what StowPanel's onDirtyChanged calls
     // (12) `codeScanner` loses its `private`; fun submitScanned(tag: ScannedTag) = pipeline.submit(tag)
 }
 data class SheetModel(val state: ScanState, val path: List<String>?, val writesEnabled: Boolean, val viewer: Boolean, val error: TaldroError?)
@@ -1135,17 +1163,27 @@ package com.taldro.app.ui
 /** Arms the scanner while the Main graph is resumed and disarms it on pause; composed once in TaldroApp. (5) */
 @Composable fun ArmScannerWhileResumed(scanner: TagScanner)
 
-/** A screen's editable text field reports here; ScanContextProvider folds it into `ScanContext.dirty`. (7) */
-class EditState { val dirty: MutableStateFlow<Boolean> }
-val LocalEditState: ProvidableCompositionLocal<EditState>
-/** Writes AppGraph.scanContext from the current back-stack entry and LocalEditState, and sends every change to the
- *  pipeline as ContextChanged; composed above the NavHost in TaldroApp.kt beside the sheet host. (7) */
+/** Writes the host half of AppGraph.scanContext (`host`, `itemOnTop`, the pick modes) from the current back-stack entry,
+ *  with `dirty = false` for each new top entry, and forwards every change of the context, from either writer, to the
+ *  pipeline as ContextChanged; composed above the NavHost in TaldroApp.kt beside the sheet host. `dirty` is the visible
+ *  screen's to write ("Reporting ScanContext.dirty" below). (7) */
 @Composable fun ScanContextProvider(graph: AppGraph, nav: NavHostController)
 
-/** The only composable that touches ScanViewModel; composed above the NavHost in TaldroApp.kt. Task 7 declares
- *  it with an empty body, task 8 fills the body in that same file and adds exactly `images`. (7; body 8) */
-@Composable fun ResolveSheetHost(sheet: SheetModel?, vm: ScanViewModel, images: ImageLoader?)
-@Composable fun ScanNavigationCollector(navigation: SharedFlow<ScanEffect>, navigator: Navigator)          // (8)
+/** The sheet slot, composed above the NavHost in TaldroApp.kt: an in-tree scrim (`resolve.scrim`, the tap-outside
+ *  dismiss of 4.4) plus a bottom-aligned Surface at 45 % height holding ResolveSheet — not a ModalBottomSheet, which
+ *  renders in a second Compose window the single `testTagsAsResourceId` node cannot reach, so no `resolve.*` node would
+ *  emit a resource-id and Maestro (id: only) could not select one. Task 7 declares it with an empty body; task 8 fills
+ *  the body in that same file and adds exactly `images` and `scanContext` (AppGraph.scanContext, where the `Unknown`
+ *  name field reports its unsaved input). (7; body 8) */
+@Composable fun ResolveSheetHost(sheet: SheetModel?, vm: ScanViewModel, images: ImageLoader?,
+                                 scanContext: MutableStateFlow<ScanContext>)
+/** The pipeline's navigation effects, composed beside the host in TaldroApp's Main branch. `OpenItem` goes to
+ *  `onOpenItem`, `PickMoveTarget` / `PickAttachTarget` as BrowseRoute(pickMoveOf = …) / BrowseRoute(pickAttachTag = …)
+ *  to `onOpenBrowse`. Both stay at their no-op defaults until the destination exists — NavHostController.navigate
+ *  throws for an undeclared route, and main is what staging runs: onOpenBrowse = navigator::openBrowse (10),
+ *  onOpenItem = navigator::openItemFromScan (11). (8) */
+@Composable fun ScanNavigationCollector(navigation: SharedFlow<ScanEffect>, onOpenItem: (String) -> Unit = {},
+                                        onOpenBrowse: (BrowseRoute) -> Unit = {})
 
 package com.taldro.app.ui.screens
 /** The wrapper that owns the root Box carrying `scan.root`, composed by MainNavHost's ScanRoute destination. `notice` and
@@ -1154,7 +1192,9 @@ package com.taldro.app.ui.screens
  *  something: onBrowse = { navigator.openBrowse(BrowseRoute()) } (10), onOpenItem = navigator::openItemFromScan (11),
  *  onSettings = { navigator.openSettings() } (13). Camera mode is task 12's and lives inside this wrapper: it hands
  *  `{ cameraOpen = true }` to ScanIdleContent's onCamera, so the wrapper's own `onCamera` stays in the signature and is not
- *  forwarded. Task 9 puts the Stowing branch around the ScanIdleContent call; task 13 appends `keepAwake`, which the wrapper
+ *  forwarded. Task 9 puts the Stow branch around the ScanIdleContent call: the Stow panel for `Stowing` and for
+ *  `Queued(resume = Stowing)`, at one call site and with the QueuedChip in the second, so a scan waiting behind the rename
+ *  field stays visible and the field's save or clear releases it (5.9); task 13 appends `keepAwake`, which the wrapper
  *  hands to KeepScreenOn as its first statement, so the screen stays on in every mode. (7) */
 @Composable fun ScanScreen(vm: ScanViewModel, navigator: Navigator, debug: Boolean, notice: SessionNotice?,
                            onDismissNotice: () -> Unit, modifier: Modifier = Modifier, onCamera: () -> Unit = {},
@@ -1165,9 +1205,8 @@ package com.taldro.app.ui.screens
                                 onDismissNotice: () -> Unit, onCamera: () -> Unit = {}, onBrowse: () -> Unit = {},
                                 onSettings: () -> Unit = {}, onOpenItem: (String) -> Unit = {})
 
-/** The sheet body: an in-tree scrim plus a bottom-aligned Surface at 45 % height — not a ModalBottomSheet,
- *  which renders in a second Compose window the single `testTagsAsResourceId` node cannot reach, so no
- *  `resolve.*` node would emit a resource-id and Maestro (id: only) could not select one. (8) */
+/** The sheet body only, composed inside ResolveSheetHost's Surface; the scrim is the host's. `onDirtyChanged` is the
+ *  `Unknown` name field's unsaved input, which the host writes into AppGraph.scanContext. (8) */
 @Composable fun ResolveSheet(model: SheetModel, images: ImageLoader?, onInput: (ScanInput) -> Unit,
                              onDirtyChanged: (Boolean) -> Unit, modifier: Modifier = Modifier)
 
@@ -1212,12 +1251,19 @@ real one as Coil's singleton). Every composable that draws an image therefore ei
 falls back to the singleton, or takes no loader at all — `TapeRowView`, `ItemRow` and `BrowseScreen` take none.
 No screen declares a non-null `images: ImageLoader`: `graph.images` does not type-check against it.
 
-**Reporting `ScanContext.dirty`.** One rule, because `FieldSettled` and the context must not race: a screen with
-unsaved text input writes `AppGraph.scanContext` itself (task 11's `ItemViewModel` does), so the flag is clean
-before `FieldSettled` is sent; a callback that reaches the pipeline a frame later re-queues the scan. `StowPanel`'s
-`onDirtyChanged` is wired the same way. Screens with no unsaved input (`Browse`'s search box) report nothing.
-The `Unknown` sheet's name field participates in `dirty`, which is what pauses the 8 s auto-dismiss of 4.4 — one
-mechanism, both behaviours, no extra `ScanInput`.
+**Reporting `ScanContext.dirty`.** One mechanism, because `FieldSettled` and the context must not race: a screen
+with unsaved text input writes the `dirty` half of `AppGraph.scanContext` itself (`copy(dirty = …)`, so the host
+half `ScanContextProvider` derives from the back stack survives) and, when the input settles, sends `FieldSettled`
+— so the flag is already clean when `FieldSettled` releases a queued scan. A flag forwarded through the
+composition (a composition-local holder a provider folds in on its next run) reaches the pipeline a frame after
+the `FieldSettled` the same tap sends, and the released scan is queued again, so no screen reports that way;
+spec section 4's "the screens' edit state" is this `dirty` half. The three writers: task 11's `ItemViewModel` for
+its inline edits; task 9's `ScanViewModel.setDirty`, which `StowPanel`'s `onDirtyChanged` calls for the rename
+field; and task 8's `ResolveSheetHost`, which takes `ResolveSheet`'s `onDirtyChanged` for the `Unknown` sheet's
+name field. `ScanContextProvider` forwards every change of the flow as `ContextChanged`, and a new top entry
+starts clean. Screens with no unsaved input (`Browse`'s search box) report nothing. The `Unknown` sheet's name
+field participating in `dirty` is also what pauses the 8 s auto-dismiss of 4.4 — one mechanism, both behaviours,
+no extra `ScanInput`.
 
 ### ui.nav (task 3; spec section 4)
 
@@ -1266,7 +1312,10 @@ val LocalNavigator: ProvidableCompositionLocal<Navigator>   // provided by MainN
 // Navigator into TaldroApp (the sheet host and the ScanContext provider sit above the NavHost and need the same
 // controller), so from task 7 on the signature is MainNavHost(graph: AppGraph, nav: NavHostController, navigator: Navigator).
 // Every later task calls that form and none changes it: 10, 11, 12 and 13 add destinations, 10, 11 and 13 add arguments
-// to its ScanScreen call, and 8 composes ScanNavigationCollector beside it in TaldroApp.
+// to its ScanScreen call, and 8 composes ScanNavigationCollector beside it in TaldroApp, where 10 passes it onOpenBrowse
+// and 11 onOpenItem. From task 4 on, MainNavHost collects Session.mustPickInventory and, while it is true and Inventories is
+// not on top, calls navigator.popToScan() then navigator.openInventories() — the spec's popUpTo(ScanRoute), since Scan is
+// never popped; the value is read live, so the pop to Scan after a selection never reopens it. Task 7's rewrite keeps it.
 ```
 
 ### debug injector and launch extras (task 1 extras; task 5 injector; spec 9.1–9.3)
@@ -1288,7 +1337,8 @@ class DebugScanReceiver : BroadcastReceiver()          // exported; action com.t
 class DebugScanLinkActivity : Activity()               // Theme.NoDisplay, noHistory, excludeFromRecents, exported;
                                                        // taldro-debug://scan?tag=<urlencoded>&source=…&delay_ms=…; injects and finishes
 object DebugGraph {
-    @Volatile var engineOverride: HttpClientEngine? = null     // read by TaldroApplication when building AppGraph in debug; androidTest sets FakeTaldroServer.engine
+    @Volatile var engineOverride: HttpClientEngine? = null     // read by TaldroApplication when building AppGraph in debug — a graph per distinct
+                                                               // launch Extras (7); androidTest sets its MockEngine (FakeTaldroServer.engine from 14)
     val injector: InjectedTagScanner                           // the instance CompositeTagScanner(NfcTagScanner, injector) wraps in debug
 }
 // Contract fixed by the delivery design:  adb shell am broadcast -a com.taldro.app.debug.SCAN --es tag e2e-item-a -p com.taldro.app.debug
@@ -1302,11 +1352,11 @@ object DebugGraph {
 |---|---|
 | root (1) | `scan.root`, `scan.state` (debug only; `ScanState.name`) |
 | SignIn (3) | `signin.root`, `signin.baseUrl`, `signin.email`, `signin.password`, `signin.submit`, `signin.registerToggle`, `signin.inviteCode`, `signin.invitePreview`, `signin.displayName`, `signin.register`, `signin.error`, `signin.errorCode`, `signin.progress` |
-| Inventories (4) | `inventories.root`, `inventories.list`, `inventories.row.<inventoryId>`, `inventories.create`, `inventories.createName`, `inventories.createConfirm`, `inventories.join`, `inventories.joinCode`, `inventories.joinPreview`, `inventories.joinConfirm`, `inventories.refresh`, `inventories.empty`, `inventories.reason`, `inventories.error`, `inventories.errorCode` |
+| Inventories (4) | `inventories.root`, `inventories.list`, `inventories.row.<inventoryId>`, `inventories.create`, `inventories.createName`, `inventories.createConfirm`, `inventories.join`, `inventories.joinCode`, `inventories.joinPreview`, `inventories.joinConfirm`, `inventories.refresh`, `inventories.empty`, `inventories.reason`, `inventories.reasonDismiss`, `inventories.error`, `inventories.errorCode` |
 | Scan idle (7, except where marked) | `scan.status`, `scan.notice` (4), `scan.noticeDismiss`, `scan.inventoryChip` (4), `scan.camera`, `scan.cameraClose` (12), `scan.torch` (12), `scan.cameraPermission` (12), `scan.cameraSettings` (12), `scan.browse`, `scan.settings`, `scan.manualEntry`, `scan.manualSubmit`, `scan.banner`, `scan.bannerCode`, `scan.bannerRetry`, `scan.tapeStrip`, `scan.queuedChip` — task 4 declares `SCAN_INVENTORY_CHIP` and `SCAN_NOTICE` and task 7 only composes them |
 | Tape rows (7) | `tape.row.<n>`, `tape.row.status.<n>` (`RowStatus` class name), `tape.row.undo.<n>` (on `Done` rows with effects and, labelled Retry undo, on `UndoFailed(retryable = true)`), `tape.row.retry.<n>` (on `Failed(retryable = true)`), `tape.row.rename.<n>` (task 9: rows that created an item, and only inside Stow — `TapeRowView` does not compose it), `tape.row.open.<n>` (absent when `itemId` is null); `<n>` indexes the visible list: the Stow session's rows inside Stow, the whole Tape in the expanded strip |
 | Stow (9) | `stow.header`, `stow.boxName`, `stow.boxPath`, `stow.count`, `stow.done`, `stow.banner`, `stow.bannerCode` (the code node of the rename-error banner), `stow.bannerSwitch` |
-| ResolveSheet (8) | `resolve.sheet`, `resolve.variant` (`Resolution` class name), `resolve.name`, `resolve.path`, `resolve.thumb`, `resolve.qtyMinus`, `resolve.qtyPlus`, `resolve.qtyValue`, `resolve.primary`, `resolve.open`, `resolve.checkOut`, `resolve.putInBox`, `resolve.stowInto`, `resolve.restore`, `resolve.switch`, `resolve.match.<n>`, `resolve.elsewhereChip`, `resolve.createName`, `resolve.create`, `resolve.attach`, `resolve.retry`, `resolve.dismiss`, `resolve.viewerNote`, `resolve.progress`, `resolve.error`, `resolve.errorCode` |
+| ResolveSheet (8) | `resolve.sheet`, `resolve.scrim` (the tap-outside dismiss), `resolve.variant` (`Resolution` class name), `resolve.name`, `resolve.path`, `resolve.thumb`, `resolve.qtyMinus`, `resolve.qtyPlus`, `resolve.qtyValue`, `resolve.primary`, `resolve.open`, `resolve.checkOut`, `resolve.putInBox`, `resolve.stowInto`, `resolve.restore`, `resolve.switch`, `resolve.match.<n>`, `resolve.elsewhereChip`, `resolve.createName`, `resolve.create`, `resolve.attach`, `resolve.retry`, `resolve.dismiss`, `resolve.viewerNote`, `resolve.progress`, `resolve.error`, `resolve.errorCode` |
 | Item (11) | `item.root`, `item.image`, `item.addPhoto`, `item.name`, `item.nameField`, `item.description`, `item.descriptionField`, `item.quantity`, `item.qtyMinus`, `item.qtyPlus`, `item.save`, `item.cancel`, `item.crumb.<itemId>`, `item.prop.<n>`, `item.propKey.<n>`, `item.propValue.<n>`, `item.propRemove.<n>`, `item.propAdd`, `item.tag.<n>`, `item.tagRemove.<n>`, `item.tagAddByScan`, `item.linkingBanner`, `item.linkingCancel`, `item.child.<itemId>`, `item.move`, `item.stowInto`, `item.trash`, `item.trashedBanner`, `item.restore`, `item.fieldError.<field>`, `item.error`, `item.errorCode`, `item.errorRetry`, `item.gone`, `item.goneBack`, `item.flash` (exists for 600 ms after `ItemViewModel.flash()`) |
 | Photo (12) | `photo.root`, `photo.preview`, `photo.shutter`, `photo.pick`, `photo.confirm`, `photo.retake`, `photo.image`, `photo.replace`, `photo.delete`, `photo.close`, `photo.progress`, `photo.error`, `photo.errorCode` |
 | Browse (10) | `browse.root`, `browse.search`, `browse.tabItems`, `browse.tabTrash`, `browse.up`, `browse.crumbRoot`, `browse.crumb.<itemId>`, `browse.row.<itemId>`, `browse.enter.<itemId>`, `browse.restore.<itemId>`, `browse.purge.<itemId>`, `browse.emptyTrash`, `browse.empty`, `browse.pickHere`, `browse.pickRoot`, `browse.pickCancel`, `browse.error`, `browse.errorCode`, `browse.errorRetry` (no positional `browse.row.<n>`) |
@@ -1320,6 +1370,8 @@ object DebugGraph {
 ## Test harness interface
 
 Defined in the task noted in the comment, used by every later task. All fakes live in `commonTest/fake/` and run on the JVM under `runTest` with a `StandardTestDispatcher`; `TestGraph` builds the real `AppGraph` over them in the order of section 8, which is itself the test that no constructor cycle exists.
+
+**`advanceUntilIdle()` is a barrier for the fake API.** `FakeTaldroServer`'s `MockEngine` runs its handler on `Dispatchers.Unconfined` (task 3), in the coroutine that sent the request, and the answer resumes the caller on the test scheduler — so when `advanceUntilIdle()` returns, every request the scheduler's work sent has been answered and the answer applied, `stateDispatcher` work included. It does not wait for three things: a request a `gate` holds, until the test completes `release` (await `Gate.arrived` to know it got there); work off the test scheduler, which the test joins; and `backgroundScope` work, because `advanceUntilIdle()` returns as soon as only that is left (task 4). Task 6 states the rule for every later task.
 
 ```kotlin
 package com.taldro.app.fake
@@ -1335,7 +1387,8 @@ package com.taldro.app.fake
  *  request and nothing else, whatever a test seeded. A request is recorded before any fault, delay or gate is consulted. */
 class FakeTaldroServer(val clock: FakeClock = FakeClock()) {           // task 2 ships it with no clock (canned bodies need no
                                                                        // timestamps); task 3 adds the parameter with FakeClock, task 6 starts using it
-    val engine: HttpClientEngine                                       // MockEngine bound to the handler; hand it to TaldroClient or DebugGraph.engineOverride
+    val engine: HttpClientEngine                                       // MockEngine bound to the handler, its MockEngineConfig.dispatcher = Dispatchers.Unconfined
+                                                                       // (3); hand it to TaldroClient or DebugGraph.engineOverride
     val requests: List<Recorded>                                       // every request in order, for call-order assertions
     data class Recorded(val method: String, val path: String, val query: Map<String, String>, val body: JsonElement?, val bearer: String?, val requestId: String)
     fun clearRequests()
@@ -1355,7 +1408,9 @@ class FakeTaldroServer(val clock: FakeClock = FakeClock()) {           // task 2
     fun userDto(user: FakeUser): UserDto
     // Over HTTP the model answers as the API does: GET, PATCH and DELETE …/items/{id} see live items only, so a trashed item is
     // 404 not_found naming the item; restore, purge, the image route and both lookups see trashed items too. An unmodelled route
-    // is 404 not_found with details.resource = "route", which no repository mistakes for a gone inventory.
+    // is 404 not_found with details.resource = "route", which no repository mistakes for a gone inventory. The model is as strict as
+    // the API about bearers: an authenticated route no canned answer or fault covers answers 401 unauthorized to a token none of
+    // its users holds (a canned login's `tal_new`, say), and the client's onUnauthorized then signs the graph out (6).
 
     // canned behaviour (task 2) and fault injection
     fun respond(method: String, path: String, status: Int, body: JsonElement?)          // exact path (without /api/v1), no query; replaces the model for that route
@@ -1412,7 +1467,10 @@ class TestGraph(
     val haptics: FakeHaptics = FakeHaptics(),
     val tokenStore: FakeTokenStore = FakeTokenStore(),
     val scheduler: TestCoroutineScheduler,                               // from the test's TestScope
-    val forceNoIndex: Boolean = false,
+    val forceNoIndex: Boolean = true,                                    // task 3: the index is suppressed unless a test opts in with
+                                                                         // false — from task 6 every selection rebuilds it with a real
+                                                                         // listing, which the model refuses (401) for a canned token; the
+                                                                         // tests that read the index (task 6 on) pass forceNoIndex = false
     val launchBaseUrl: String? = null,                                   // task 3: the two boot() cases
 ) {
     val dispatcher: TestDispatcher                                       // StandardTestDispatcher(scheduler); also the graph's stateDispatcher
@@ -1428,12 +1486,13 @@ class TestGraph(
     val cache get() = graph.itemCache; val index get() = graph.index; val items get() = graph.items; val lookup get() = graph.lookup
     val trash get() = graph.trash; val resolver get() = graph.resolver; val images get() = graph.images                        // (6)
     val pipeline get() = graph.pipeline; val tape get() = graph.tape; val controllers get() = graph.controllers                 // (7)
-    suspend fun signedIn(user: FakeTaldroServer.FakeUser, inventoryId: String): TestGraph   // (6) session.signIn + selectInventory(inventoryId) + index.rebuild joined
+    suspend fun signedIn(user: FakeTaldroServer.FakeUser, inventoryId: String): TestGraph   // (6) session.signIn + selectInventory(inventoryId) + index.rebuild
+                                                                                            // joined; under the default forceNoIndex that rebuild lists nothing
     fun scanContext(ctx: ScanContext)                                    // (7) graph.scanContext.value = ctx, then pipeline.input(ContextChanged(ctx)), as ScanContextProvider does
 }
 ```
 
-Fixture helpers used by more than one test class (`fake/Fixtures.kt`, task 6): `fun FakeTaldroServer.seedInventory(owner: FakeUser, name: String = "Home"): Seeded` returning `Seeded(inventory, boxA, boxB, itemInB, itemA, itemC, itemD, trashed)` mirroring the e2e fixtures of spec 9.5, so a `commonTest` case and a Maestro flow describe the same shelf. **`seedInventory` collapses 9.5's three trashed items** (`e2e-item-trashed-stow`, `e2e-item-trashed`, `e2e-item-trashed-browse`) into the single root-level `trashed`; a test that needs a second one adds it itself (task 10 does). Task 6 also **replaces** `FakeTaldroServer.kt` whole rather than extending task 2's file: the canned-body handler becomes the first branch of a routing handler, and task 2's surface is carried over verbatim — the path contract and its `canon` normalisation, `fake-req-N` request ids, `Gate`, `FakeNetworkFailure` and task 3's `clock` — which is the only reason task 2's `FakeTaldroServerTest` and `TaldroClientTest` keep passing. It does not rewrite the path computation; where the file on `main` differs from the brief, `main` wins. Task 14 is the task that puts the fakes on `androidApp`'s instrumented classpath (`kotlin.srcDir` on `androidTest` plus `ktor-client-mock`); before it, an instrumented test carries its own `MockEngine`.
+Fixture helpers used by more than one test class (`fake/Fixtures.kt`, task 6): `fun FakeTaldroServer.seedInventory(owner: FakeUser, name: String = "Home"): Seeded` returning `Seeded(inventory, boxA, boxB, itemInB, itemA, itemC, itemD, trashed)` mirroring the e2e fixtures of spec 9.5, so a `commonTest` case and a Maestro flow describe the same shelf. **`seedInventory` collapses 9.5's three trashed items** (`e2e-item-trashed-stow`, `e2e-item-trashed`, `e2e-item-trashed-browse`) into the single root-level `trashed`; a test that needs a second one adds it itself (task 10 does). Task 6 also **replaces** `FakeTaldroServer.kt` whole rather than extending task 2's file: the canned-body handler becomes the first branch of a routing handler, and task 2's surface is carried over verbatim — the path contract and its `canon` normalisation, `fake-req-N` request ids, `Gate`, `FakeNetworkFailure` — and so is what task 3 changed: the `clock` parameter and the engine on `Dispatchers.Unconfined`. That is the only reason task 2's `FakeTaldroServerTest` (with task 3's two dispatcher cases) and `TaldroClientTest` keep passing. It does not rewrite the path computation; where the file on `main` differs from the brief, `main` wins. Task 14 is the task that puts the fakes on `androidApp`'s instrumented classpath (`kotlin.srcDir` on `androidTest`, a `*Test.kt` exclude so `FakeTaldroServerTest` stays a JVM test, the `kotlin.time.ExperimentalTime` opt-in, and `ktor-client-core`, `kotlinx-serialization-json` and `kotlinx-coroutines-test`). Before it, an instrumented test carries its own `MockEngine`: task 7 puts `ktor-client-mock` on the instrumented configuration for its `SmokeApi`, and task 14 builds on that line. Either way each class gets a graph over the engine it installed because task 7's `TaldroApplication.graph(extras)` builds one graph per distinct launch `Extras`.
 
 ### Maestro and runner variables (spec 9.4, 9.5)
 
@@ -1461,4 +1520,4 @@ Read by `run.sh` from the environment (`.env.e2e`): `TALDRO_E2E_BASE_URL` (origi
 | `E2E_TAG_QR` | item "e2e qr", tag `TALDRO/e2e?run=<RUN_ID>`, a top-level shell variable in `seed.sh` that every function reads (3); poster `qr/<RUN_ID>.png`, rendered from it by task 12 | `09` |
 | `E2E_TAG_NEW` | unused value `e2e-new-<RUN_ID>` | `04`, `05` |
 
-Every flow starts with `runFlow: subflows/sign-in.yaml` (`launchApp` with `clearState: true` and `arguments: { base_url: ${BASE_URL}, force_no_index: ${FORCE_NO_INDEX} }`, types `${E2E_EMAIL}` / `${E2E_PASSWORD}`, taps `signin.submit`, taps `inventories.row.${E2E_INVENTORY_ID}`, asserts `scan.root` and `scan.state` = `Idle`), except `01` and `02`, which launch with `clearState: true` themselves. `appId: com.taldro.app.debug`; selectors `id:` only; screenshots on every assertion failure; injection mid-flow by `openLink: taldro-debug://scan?tag=…&source=…&delay_ms=…`.
+Every flow starts with `runFlow: subflows/sign-in.yaml` (`launchApp` with `clearState: true` and `arguments: { base_url: ${BASE_URL}, force_no_index: ${FORCE_NO_INDEX} }`, types `${E2E_EMAIL}` / `${E2E_PASSWORD}`, taps `signin.submit`, taps `inventories.row.${E2E_INVENTORY_ID}` (user a belongs to two inventories, so the login leaves `Session.mustPickInventory` up and the Main graph opens on Inventories), asserts `scan.root` and `scan.state` = `Idle`), except `01` and `02`, which launch with `clearState: true` themselves. `appId: com.taldro.app.debug`; selectors `id:` only; screenshots on every assertion failure; injection mid-flow by `openLink: taldro-debug://scan?tag=…&source=…&delay_ms=…`.

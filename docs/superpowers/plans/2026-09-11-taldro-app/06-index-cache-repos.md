@@ -7,14 +7,14 @@
 - Create: `app/shared/src/commonMain/kotlin/com/taldro/app/scan/Resolution.kt`, `scan/ResolveStep.kt`, `scan/ScanResolver.kt`
 - Create: `app/shared/src/commonMain/kotlin/com/taldro/app/images/ImageRef.kt`, `images/ImageRefMapper.kt`, `images/ImageLoaderFactory.kt`
 - Modify: `app/shared/build.gradle.kts` (the `coil` bundle in `commonMain`, as `api` — see step 2), `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt` (`itemCache`, `index`, `items`, `lookup`, `trash`, `resolver`, `images`, the three `SessionParts` arguments), `app/androidApp/src/main/kotlin/com/taldro/app/android/TaldroApplication.kt` (the image-loader factory and Coil's singleton)
-- Modify: `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeTaldroServer.kt` (replaced whole: task 2's canned-body form grows into the in-memory model of spec 12.1; task 2's `FakeTaldroServerTest` is not edited and keeps passing), `commonTest/fake/TestGraph.kt` (the task-6 shortcuts and `signedIn`)
+- Modify: `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeTaldroServer.kt` (replaced whole: task 2's canned-body form grows into the in-memory model of spec 12.1; task 2's `FakeTaldroServerTest`, with the two dispatcher cases task 3 appended, is not edited and keeps passing), `commonTest/fake/TestGraph.kt` (the task-6 shortcuts and `signedIn`)
 - Create: `app/shared/src/commonTest/kotlin/com/taldro/app/fake/Fixtures.kt`
 - Test: `app/shared/src/commonTest/kotlin/com/taldro/app/cache/ItemCacheTest.kt`, `index/TagIndexTest.kt`, `index/TagIndexPropertyTest.kt`, `repo/ItemRepositoryTest.kt`, `scan/ScanResolverTest.kt`, `net/TaldroClientTest.kt` (task 2's file; the Coil case is appended)
 
 **Interfaces:**
 - Consumes (task 2, `net`, `api/generated` and `fake`): `TaldroClient(baseUrl: StateFlow<String>, token: () -> String?, engine, debug)` — `json`, `http`, `apis`, `suspend fun <T : Any> call(auth: Boolean = true, block: suspend GeneratedApis.() -> HttpResponse<T>): ApiResult<T>` (the generated `infrastructure.HttpResponse`), `suspend fun <T> raw(block: suspend HttpClient.() -> io.ktor.client.statement.HttpResponse, decode: KSerializer<T>, auth: Boolean = true): ApiResult<T>`; `ApiResult.Ok(value, requestId)` / `ApiResult.Err(error)`; `TaldroError` (`NotFound(resource, …)`, `TagTaken(tag, itemId, …)`, `Cycle`, `NotTrashed`, `Validation(fields, …)`, `BadRequest`, `Server`, `Network`, `Timeout`, `code`); `ErrorParser.RESOURCE_INVENTORY` (the literal `"inventory"` that `api/src/inventories/model.rs` emits; `api/src/items/queries.rs` emits `"item"` and `api/src/items/lookup.rs` `"tag"`); `NullableField.PARENT_ID` / `.IMAGE` and `patchBody(json, write, nulls)`; `BaseUrl`. Generated (the API's struct names win over the README's, Global Constraints): `ItemDto`, `ItemDetail` (`ItemDto`'s thirteen fields, flattened, plus `path` — an independent class, not a subtype), `ItemsPage(items, nextCursor)`, `CreateItem`, `UpdateItem`, `ImageWrite(base64, mime)`, `ImageInfo(url, thumbUrl, mime, size, width, height, updatedAt)`, `PathEntry(id, name)`, `TrashEntry(item, contains)`, `LookupMatch(inventory, item)`, `LookupResponse(matches)`, `InventorySummary`, `UserDto`, `Role`. `GeneratedApis.items: ItemsApi` (`listItems(inv, parent, q, limit: Long?, cursor)` — `limit` is `int64` in the API, so every limit this task publishes stays an `Int` and is converted with `.toLong()` at the call, as `child_count` is converted with `.toInt()`; `createItem(inv, createItem)`, `getItem(inv, id)`, `deleteItem(inv, id)`, `restoreItem(inv, id)`), `trash: TrashApi` (`listTrash(inv)`, `purgeItem(inv, id)`, `purgeAll(inv)`) — operation ids are the API handler names; where task 2 recorded a different generated spelling, that spelling wins and this file is corrected. `GeneratedApis.lookup` is `@Deprecated` and is not used: the generated `LookupApi` substitutes the tag raw and then splits the path on `/`, so a QR payload carrying `/`, `?` or `#` addresses the wrong route. Task 2's KDoc on that property hands both lookup endpoints to this task, which reaches them through `raw {}` with `io.ktor.http.encodeURLPathPart()` on the tag; `TaldroClientTest` pins the broken generated behaviour. `PATCH .../items/{id}` never goes through the generated `updateItem`: spec 6.1 sends the `JsonObject` of `patchBody` through `raw {}`. The test double as task 2 ships it: `FakeTaldroServer` — `Recorded(method, path, query, body, bearer, requestId)` whose `path` drops `/api/v1` and keeps its leading slash (`/inventories/{inv}/items`), every registration normalised to that same form (`respond("GET", "me", …)` and `respond("GET", "/me", …)` are one route), `respond`, `fail`, `failNetwork` (throws `FakeNetworkFailure`), `failTimeout` (throws `SocketTimeoutException`), `delay`, `gate(method, pathPrefix, exact = false): Gate` with `arrived` and `release`, `revokeToken`, `requests`, `clearRequests`, `engine`, and request ids `fake-req-1`, `fake-req-2`, … counted per request — plus `FakeTaldroServerTest`, which pins that contract. Two properties of the generated item model decide how the code below is written: the type of `updatedAt` / `deletedAt` (task 2 generates with `dateLibrary=kotlinx-datetime` and records a documented fallback to `dateLibrary=string`) and the nullability of `tags`. Step 1 reads both out of the committed model and states the one rule every later step follows; nothing below guesses.
-- Consumes (task 3, `auth` / `platform` / `fake`): `ActiveInventory` (`current`, `id`, `gone`, `reportGone`); the **top-level** one-method seams `auth/SessionParts.kt` ships — `fun interface ClearablePart { suspend fun clear() }`, `interface IndexPart : ClearablePart { suspend fun rebuild() }`, `fun interface ImageCachePart { fun clearAll() }` (top level, not nested under a `SessionPart` namespace) — and `class SessionParts(pipeline, tape, itemCache, listCache, index, images, scanner)`, every field defaulted to null and filled by named argument; `Session` (`signIn`, `selectInventory`, `indexRebuild`), `StoredSession`; `AppClock`, `SystemClock`; `FakeClock`, `FakeTokenStore`, the `clock: FakeClock = FakeClock()` constructor parameter task 3 adds to task 2's `FakeTaldroServer`, `TestGraph(server, clock, tokenStore, scheduler, forceNoIndex, launchBaseUrl)` with `dispatcher`, `scope`, `graph`, `session`, `active`, `close()`; `AppGraph(engine, tokenStore, clock, scope, debug, forceNoIndex, launchBaseUrl)` as task 3 ships it — task 4 appends `stateDispatcher`, and task 5, when it merged first, inserts `scanner`, `codeScanner` and `haptics` after `tokenStore`; every call site passes named arguments.
-- Consumes (task 4, `cache` / `auth` / `repo`): `Bounded<K, V>(capacity)` (`get`, `put`, `remove`, `clear`, `snapshot()`, `size`), `Cached<T>(value, fetchedAt, stale)`, `ListCache(dispatcher, capacity, clock)` (`flow`, `invalidate(prefix)`, `clear()`, `put(key, value)`, `peek<T>(key)`, `keys()`), `ListKeys` (`INVENTORIES`, `CHILDREN`, `TRASH`, `children(parentId)`, `CHILDREN_TTL`, `TRASH_TTL`), `AppGraph.stateDispatcher` (declared by task 4 as the last constructor parameter, because `ListCache` needs it), `TestGraph.lists`, `Session.selectInventory(id: String)` (the by-id variant, which refreshes `inventories` first), `Role`, `InventorySummary.role()`, `InventoryRepository`.
+- Consumes (task 3, `auth` / `platform` / `fake`): `ActiveInventory` (`current`, `id`, `gone`, `reportGone`); the **top-level** one-method seams `auth/SessionParts.kt` ships — `fun interface ClearablePart { suspend fun clear() }`, `interface IndexPart : ClearablePart { suspend fun rebuild() }`, `fun interface ImageCachePart { fun clearAll() }` (top level, not nested under a `SessionPart` namespace) — and `class SessionParts(pipeline, tape, itemCache, listCache, index, images, scanner)`, every field defaulted to null and filled by named argument; `Session` (`signIn`, `selectInventory`, `indexRebuild`), `StoredSession`; `AppClock`, `SystemClock`; `FakeClock`, `FakeTokenStore`, the `clock: FakeClock = FakeClock()` constructor parameter task 3 adds to task 2's `FakeTaldroServer` and the `MockEngine` task 3 moves onto `Dispatchers.Unconfined` (which is what makes `advanceUntilIdle()` wait for the fake's answers), `TestGraph(server, clock, tokenStore, scheduler, forceNoIndex = true, launchBaseUrl)` with `dispatcher`, `scope`, `graph`, `session`, `active`, `close()` — `forceNoIndex` defaults to `true`, so a selection in a test lists nothing unless the test opts in with `forceNoIndex = false`; `AppGraph(engine, tokenStore, clock, scope, debug, forceNoIndex, launchBaseUrl)` as task 3 ships it — task 4 appends `stateDispatcher`, and task 5, when it merged first, inserts `scanner`, `codeScanner` and `haptics` after `tokenStore`; every call site passes named arguments.
+- Consumes (task 4, `cache` / `auth` / `repo`): `Bounded<K, V>(capacity)` (`get`, `put`, `remove`, `clear`, `snapshot()`, `size`), `Cached<T>(value, fetchedAt, stale)`, `ListCache(dispatcher, capacity, clock)` (`flow`, `invalidate(prefix)`, `clear(except: String? = null)`, `put(key, value)`, `peek<T>(key)`, `keys()`), `ListKeys` (`INVENTORIES`, `CHILDREN`, `TRASH`, `children(parentId)`, `CHILDREN_TTL`, `TRASH_TTL`), `AppGraph.stateDispatcher` (declared by task 4 as the last constructor parameter, because `ListCache` needs it), `TestGraph.lists`, `Session.selectInventory(id: String)` (the by-id variant, which refreshes `inventories` first), `Role`, `InventorySummary.role()`, `InventoryRepository`.
 - Consumes (task 5, only if it is already merged): nothing. Task 6 does not read `TagScanner`, `Haptics` or the debug injector; `forceNoIndex` reaches `TagIndex` from `AppGraph`, which task 1 already threads through from the `force_no_index` launch extra.
 - Produces:
   - `package com.taldro.app.cache`: `class ItemCache(dispatcher: CoroutineDispatcher, val capacity: Int = 256) : ClearablePart` — `items: StateFlow<Map<String, ItemDto>>`, `get(id): ItemDto?` (pure, any thread), `suspend apply(item)`, `suspend invalidate(id)`, `override suspend clear()`.
@@ -23,7 +23,7 @@
   - `package com.taldro.app.scan`: `sealed interface Resolution { Here(tag, item, inventory, elsewhere); TrashedHere(tag, item, inventory); Elsewhere(tag, match); Several(tag, matches); Unknown(tag); Failed(tag, error, guess) }`, `val Resolution.variantName: String`; `sealed interface ResolveStep { Provisional(entry); Confirmed(resolution, corrected) }`; `class ScanResolver(index, api, active, cache, lookup, items)` — `fun resolve(tag: String): Flow<ResolveStep>` (at most one `Provisional`, then exactly one `Confirmed`).
   - `package com.taldro.app.images`: `data class ImageRef(path)`, `fun ItemDto.thumbRef(): ImageRef?`, `fun ItemDto.imageRef(): ImageRef?`; `class ImageRefMapper(baseUrl: StateFlow<String>) : Mapper<ImageRef, String>`, `fun absoluteImageUrl(origin: String, ref: ImageRef): String`; `fun imageLoader(context: coil3.PlatformContext, client: TaldroClient, baseUrl: StateFlow<String>, diskCacheDir: okio.Path): ImageLoader`.
   - `package com.taldro.app.di`: `AppGraph` gains `itemCache`, `index`, `items`, `lookup`, `trash`, `resolver`, `images: ImageLoader?` and the constructor parameter `imageLoaderFactory: ((TaldroClient, StateFlow<String>) -> ImageLoader)? = null`, inserted before `launchBaseUrl` where the README's `di` block puts it; the existing `SessionParts(…)` call **gains** the three named arguments `itemCache = itemCache`, `index = index`, `images = …` and keeps every argument already there (`listCache = listCache` from task 4, `scanner = scanner` from task 5 when it merged first).
-  - `commonTest/fake`: `FakeTaldroServer` with the in-memory model (`addUser`, `addInventory`, `addMember`, `addInvite`, `addItem`, `trashItem`, `item`, `items`, `userDto`, `calls()`, `requests`, `clearRequests`, `respond`, `fail`, `failNetwork`, `failTimeout`, `delay`, `gate`, `revokeToken`); `Fixtures.kt` with `data class Seeded(...)` and `fun FakeTaldroServer.seedInventory(owner, name = "Home"): Seeded`; `TestGraph.index`, `.items`, `.cache`, `.lookup`, `.trash`, `.resolver`, `.images`, `suspend fun signedIn(user, inventoryId): TestGraph`.
+  - `commonTest/fake`: `FakeTaldroServer` with the in-memory model (`addUser`, `addInventory`, `addMember`, `addInvite`, `addItem`, `trashItem`, `item`, `items`, `userDto`, `calls()`, `requests`, `clearRequests`, `respond`, `fail`, `failNetwork`, `failTimeout`, `delay`, `gate`, `revokeToken`), as strict as the API about bearers: an authenticated route that no canned answer or fault covers answers 401 `unauthorized` to a token none of the model's users holds; `Fixtures.kt` with `data class Seeded(...)` and `fun FakeTaldroServer.seedInventory(owner, name = "Home"): Seeded`; `TestGraph.index`, `.items`, `.cache`, `.lookup`, `.trash`, `.resolver`, `.images`, `suspend fun signedIn(user, inventoryId): TestGraph`.
 
 - [ ] **Step 1: Worktree and SDK location**
 
@@ -76,7 +76,7 @@ Expected: the first command prints `io.coil-kt.coil3:coil-compose:3.3.0`, `io.co
 
 - [ ] **Step 3: Test harness — `FakeTaldroServer` grows into the in-memory model**
 
-Replace `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeTaldroServer.kt` whole. Read the file on `main` first: task 2's surface and its contracts are kept verbatim — `Recorded`, the path contract (`/api/v1` dropped, the leading slash kept, every registration normalised by `canon`), `respond`, `fail`, `failNetwork` with `FakeNetworkFailure`, `failTimeout` with `SocketTimeoutException`, `delay`, `gate` with its `Gate(method, prefix, exact)`, `revokeToken`, `clearRequests`, `requests`, `engine`, the `fake-req-N` request id counted per request — and so is the `clock` parameter task 3 added. That is what keeps task 2's `FakeTaldroServerTest` and `TaldroClientTest` and tasks 3 and 4's tests passing; if any of those members on `main` differs from what is written below, `main` wins. Everything a canned answer does not override now comes from the model of spec 12.1.
+Replace `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeTaldroServer.kt` whole. Read the file on `main` first: task 2's surface and its contracts are kept verbatim — `Recorded`, the path contract (`/api/v1` dropped, the leading slash kept, every registration normalised by `canon`), `respond`, `fail`, `failNetwork` with `FakeNetworkFailure`, `failTimeout` with `SocketTimeoutException`, `delay`, `gate` with its `Gate(method, prefix, exact)`, `revokeToken`, `clearRequests`, `requests`, `engine`, the `fake-req-N` request id counted per request — and so are the two things task 3 changed: the `clock` parameter, and the engine built from a `MockEngineConfig` whose `dispatcher` is `Dispatchers.Unconfined` (task 3's two `FakeTaldroServerTest` cases fail if the replacement loses it). That is what keeps task 2's `FakeTaldroServerTest` and `TaldroClientTest` and tasks 3 and 4's tests passing; if any of those members on `main` differs from what is written below, `main` wins. Everything a canned answer does not override now comes from the model of spec 12.1.
 
 ```kotlin
 package com.taldro.app.fake
@@ -86,6 +86,7 @@ import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.UserDto
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.network.sockets.SocketTimeoutException
@@ -97,6 +98,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.decodeURLPart
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -127,7 +129,10 @@ import kotlin.time.Instant
  * `path.substringAfter("/inventories/$id")` is a suffix rather than the whole string. Registrations are
  * normalised to that form, so `respond("GET", "me", …)` and `respond("GET", "/me", …)` are the same route:
  * a spelling that could never match would be a fault that silently never fires. A canned answer replaces
- * the model for its route; every other route is answered by the model.
+ * the model for its route; every other route is answered by the model, which is as strict as the API: a
+ * bearer none of its users holds is a 401 `unauthorized`, so a test that signs in with a token the model
+ * never issued cans every authenticated route it reaches. A double kinder than the API would pass code
+ * that fails in production.
  *
  * Timestamps come from [clock]; every successful write stamps `updated_at` and then advances the
  * clock by one millisecond, so two writes never share a timestamp and the `updated_at` rule of
@@ -247,7 +252,19 @@ class FakeTaldroServer(val clock: FakeClock = FakeClock()) {
 
     val requests: List<Recorded> get() = recorded.toList()
 
-    val engine: HttpClientEngine = MockEngine { request -> handle(request) }
+    /**
+     * The handler runs on [Dispatchers.Unconfined], in the coroutine that sent the request, and the answer
+     * resumes the caller on the caller's own dispatcher: in a test, once `advanceUntilIdle()` returns, every
+     * request the scheduler's work sent has been answered. A [gate] still holds its request until the test
+     * completes [Gate.release].
+     */
+    val engine: HttpClientEngine =
+        MockEngine(
+            MockEngineConfig().apply {
+                dispatcher = Dispatchers.Unconfined
+                addHandler { request -> handle(request) }
+            },
+        )
 
     fun clearRequests() {
         recorded.clear()
@@ -605,6 +622,7 @@ Insert these members into the same class, immediately before the `private compan
         val s = req.segments
         val anonymous = (s.size == 2 && s[0] == "auth" && (s[1] == "register" || s[1] == "login")) ||
             (req.method == "GET" && s.size == 2 && s[0] == "invites")
+        // The API's answer to a token it never issued, canned-login tokens such as `tal_new` included.
         if (!anonymous && req.caller == null) {
             return error(401, "unauthorized", "Missing or unknown bearer token", req.requestId)
         }
@@ -1113,7 +1131,10 @@ In `app/shared/src/commonTest/kotlin/com/taldro/app/fake/TestGraph.kt`, add the 
     val resolver get() = graph.resolver
     val images get() = graph.images
 
-    /** Sign in as [user], select [inventoryId] and wait for the index rebuild that selection launched. */
+    /**
+     * Sign in as [user], select [inventoryId] and wait for the index rebuild that selection launched: a full
+     * listing on a graph built with `forceNoIndex = false`, and nothing at all under the default.
+     */
     suspend fun signedIn(user: FakeTaldroServer.FakeUser, inventoryId: String): TestGraph {
         session.signIn(graph.baseUrl.value.value, user.token, server.userDto(user))
         session.selectInventory(inventoryId)
@@ -1122,9 +1143,11 @@ In `app/shared/src/commonTest/kotlin/com/taldro/app/fake/TestGraph.kt`, add the 
     }
 ```
 
+`TestGraph` builds its graph with `forceNoIndex = true` unless a test says otherwise (task 3), so the rebuild every selection launches lists nothing in a test that is not about the index. That matters to every test that signs in with a canned token such as `tal_new`: the model answers the listing with a 401 for a token none of its users holds, the client fires `onUnauthorized`, and the graph signs the test's session out. **The index, repository and resolver tests below read the index or resolve tags through it, so every `TestGraph` in them is built with `forceNoIndex = false`**; the two `force_no_index` cases pass `true` so that they say what they test. A later task's test that reads the index opts in the same way.
+
 - [ ] **Step 6: Failing tests — `ItemCacheTest` and `TagIndexTest`**
 
-One rule these tests follow, and every later task inherits: **`advanceUntilIdle()` is only a barrier for work that stays on `stateDispatcher`.** Ktor's `MockEngine` answers on its own engine dispatcher, so anything that crosses the network is awaited directly (a `suspend` call, `Job.join()`, `Gate.arrived.await()`, `state.first { … }`) — never by pumping the scheduler.
+One rule these tests follow, and every later task inherits: **`advanceUntilIdle()` is a barrier for `FakeTaldroServer`.** Its `MockEngine` runs the handler on `Dispatchers.Unconfined` (task 3 set it, step 3 keeps it), in the coroutine that sent the request, and the answer resumes the caller on the caller's own dispatcher — the test scheduler. So when `advanceUntilIdle()` returns, every request the scheduler's work sent has been answered and the answer has been applied, `stateDispatcher` work included. It does not wait for three things: a request a `gate` holds, which stays held until the test completes `release` — await `Gate.arrived` to know the request got there, and after the release await the call or pump again; work that runs off the test scheduler, such as `ItemCacheTest`'s `Dispatchers.Default` writer, which the test joins; and `backgroundScope` work, because `advanceUntilIdle()` returns as soon as only that is left (task 4). Awaiting the real thing directly (a `suspend` call, `Job.join()`, `Gate.arrived.await()`, `state.first { … }`) stays correct everywhere.
 
 Create `app/shared/src/commonTest/kotlin/com/taldro/app/cache/ItemCacheTest.kt`:
 
@@ -1299,7 +1322,7 @@ class TagIndexTest {
 
     @Test
     fun a_rebuild_pages_through_the_listing_indexes_every_tag_and_warns_above_two_thousand() = runTest {
-        val graph = TestGraph(scheduler = testScheduler)
+        val graph = TestGraph(scheduler = testScheduler, forceNoIndex = false)
         val owner = graph.server.addUser("owner@taldro.test")
         val inventory = graph.server.addInventory("Home", owner)
         repeat(2_500) { n -> graph.server.addItem(inventory.id, "item $n", tags = listOf("tag-$n")) }
@@ -1322,13 +1345,13 @@ class TagIndexTest {
 
     @Test
     fun below_the_warning_threshold_nothing_is_logged() = runTest {
-        val f = fixture(TestGraph(scheduler = testScheduler))
+        val f = fixture(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         assertNull(f.index.warning.value)
     }
 
     @Test
     fun past_the_cap_the_index_is_Partial_and_the_rest_take_the_network_path() = runTest {
-        val graph = TestGraph(scheduler = testScheduler)
+        val graph = TestGraph(scheduler = testScheduler, forceNoIndex = false)
         val owner = graph.server.addUser("owner@taldro.test")
         val inventory = graph.server.addInventory("Home", owner)
         repeat(25) { n -> graph.server.addItem(inventory.id, "item $n", tags = listOf("tag-$n")) }
@@ -1354,7 +1377,7 @@ class TagIndexTest {
 
     @Test
     fun isDescendant_walks_parents_and_says_no_when_a_link_is_missing() = runTest {
-        val f = fixture(TestGraph(scheduler = testScheduler))
+        val f = fixture(TestGraph(scheduler = testScheduler, forceNoIndex = false))
 
         assertTrue(f.index.isDescendant(f.seeded.itemInB.id, ofId = f.seeded.boxA.id), "in B, B in A")
         assertTrue(f.index.isDescendant(f.seeded.boxB.id, ofId = f.seeded.boxA.id))
@@ -1368,7 +1391,7 @@ class TagIndexTest {
 
     @Test
     fun apply_honours_updated_at_and_drops_the_tags_the_item_lost() = runTest {
-        val f = fixture(TestGraph(scheduler = testScheduler))
+        val f = fixture(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         val boxA = f.seeded.boxA
 
         f.index.apply(boxA.copy(tags = listOf("e2e-box-a", "extra"), updatedAt = boxA.updatedAt + 1.seconds))
@@ -1385,7 +1408,7 @@ class TagIndexTest {
 
     @Test
     fun remove_and_a_trashed_body_drop_the_entry_with_every_tag() = runTest {
-        val f = fixture(TestGraph(scheduler = testScheduler))
+        val f = fixture(TestGraph(scheduler = testScheduler, forceNoIndex = false))
 
         f.index.remove(f.seeded.itemA.id)
         assertNull(f.index.lookup("e2e-item-a"))
@@ -1401,7 +1424,7 @@ class TagIndexTest {
 
     @Test
     fun writes_during_a_rebuild_are_replayed_onto_the_new_snapshot() = runTest {
-        val f = fixture(TestGraph(scheduler = testScheduler))
+        val f = fixture(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         val gate = f.server.gate("GET", "/inventories/${f.inv}/items")
         val rebuild = async { f.index.rebuild() }
 
@@ -1430,7 +1453,7 @@ class TagIndexTest {
 
     @Test
     fun refresh_is_debounced_and_a_request_after_the_window_builds_again() = runTest {
-        val f = fixture(TestGraph(scheduler = testScheduler))
+        val f = fixture(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         f.server.clearRequests()
 
         val first = f.server.gate("GET", "/inventories/${f.inv}/items")
@@ -1454,7 +1477,7 @@ class TagIndexTest {
 
     @Test
     fun a_rebuild_that_404s_on_the_inventory_reports_it_gone_and_keeps_the_old_snapshot() = runTest {
-        val f = fixture(TestGraph(scheduler = testScheduler))
+        val f = fixture(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         val gone = mutableListOf<String>()
         val collector = launch { f.graph.active.gone.toList(gone) }
         f.server.fail(
@@ -1475,7 +1498,7 @@ class TagIndexTest {
 
     @Test
     fun clear_empties_both_maps() = runTest {
-        val f = fixture(TestGraph(scheduler = testScheduler))
+        val f = fixture(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         f.index.clear()
         assertNull(f.index.lookup("e2e-box-a"))
         assertNull(f.index.byId(f.seeded.boxA.id))
@@ -1519,7 +1542,7 @@ class TagIndexPropertyTest {
     @Test
     fun random_write_sequences_agree_with_a_fresh_rebuild() = runTest(timeout = 120.seconds) {
         for (seed in 1..5) {
-            val graph = TestGraph(scheduler = testScheduler)
+            val graph = TestGraph(scheduler = testScheduler, forceNoIndex = false)
             val owner = graph.server.addUser("owner-$seed@taldro.test")
             val seeded = graph.server.seedInventory(owner)
             graph.signedIn(owner, seeded.inventory.id)
@@ -1554,7 +1577,7 @@ class TagIndexPropertyTest {
 
     @Test
     fun applies_interleaved_into_a_running_rebuild_agree_with_a_fresh_rebuild() = runTest(timeout = 120.seconds) {
-        val graph = TestGraph(scheduler = testScheduler)
+        val graph = TestGraph(scheduler = testScheduler, forceNoIndex = false)
         val owner = graph.server.addUser("owner@taldro.test")
         val seeded = graph.server.seedInventory(owner)
         graph.signedIn(owner, seeded.inventory.id)
@@ -1630,7 +1653,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -1660,7 +1682,7 @@ class ItemRepositoryTest {
 
     @Test
     fun get_returns_the_path_and_applies_the_item_to_the_cache_and_the_index() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
 
         val result = f.items.get(f.seeded.itemInB.id)
 
@@ -1672,7 +1694,7 @@ class ItemRepositoryTest {
 
     @Test
     fun get_on_a_trashed_item_is_a_404_naming_the_item() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         assertTrue(f.server.item(f.inv, f.seeded.trashed.id)?.deletedAt != null, "the model still holds it, trashed")
 
         val result = f.items.get(f.seeded.trashed.id)
@@ -1684,11 +1706,11 @@ class ItemRepositoryTest {
 
     @Test
     fun children_stores_one_page_under_the_children_key() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
 
         f.items.children(f.seeded.boxA.id)
         f.items.children(null)
-        advanceUntilIdle()   // ListCache stores on stateDispatcher; nothing here crosses the engine
+        advanceUntilIdle() // ListCache stores on stateDispatcher, which the test scheduler runs
 
         assertEquals(
             setOf(f.seeded.boxB.id, f.seeded.itemC.id),
@@ -1705,7 +1727,7 @@ class ItemRepositoryTest {
 
     @Test
     fun patch_refuses_a_body_carrying_tags_or_properties() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
 
         assertFailsWith<IllegalArgumentException> { f.items.patch(f.seeded.itemA.id, UpdateItem(tags = listOf("x"))) }
         assertFailsWith<IllegalArgumentException> {
@@ -1716,7 +1738,7 @@ class ItemRepositoryTest {
 
     @Test
     fun tags_and_properties_are_read_modify_write_with_the_GET_immediately_before_the_PATCH() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         val id = f.seeded.itemA.id
 
         f.items.addTag(id, "second-tag")
@@ -1739,7 +1761,7 @@ class ItemRepositoryTest {
 
     @Test
     fun move_to_the_root_and_removeImage_send_explicit_nulls_and_nothing_else_is_ever_null() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         val withImage = f.server.addItem(f.inv, "photographed", parentId = f.seeded.boxA.id, withImage = true)
 
         f.items.move(withImage.id, null)
@@ -1764,7 +1786,7 @@ class ItemRepositoryTest {
 
     @Test
     fun create_move_trash_and_restore_invalidate_the_children_keys_they_touch() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         suspend fun warm() {
             f.items.children(null)
             f.items.children(f.seeded.boxA.id)
@@ -1802,7 +1824,7 @@ class ItemRepositoryTest {
 
     @Test
     fun trashing_a_box_drops_its_whole_subtree_from_the_index_and_the_item_cache() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         f.items.get(f.seeded.itemInB.id)
 
         f.items.trash(f.seeded.boxA.id)
@@ -1819,7 +1841,7 @@ class ItemRepositoryTest {
 
     @Test
     fun purging_a_subtree_trashed_elsewhere_drops_every_entry_the_index_still_holds() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         f.graph.trash.list()
         advanceUntilIdle()
         f.server.trashItem(f.inv, f.seeded.boxA.id)   // another device trashed it; this one never heard
@@ -1835,7 +1857,7 @@ class ItemRepositoryTest {
 
     @Test
     fun a_404_or_409_on_a_write_invalidates_the_item_the_levels_and_the_index() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         f.items.children(f.seeded.boxA.id)
         f.items.get(f.seeded.boxA.id)
         advanceUntilIdle()
@@ -1854,7 +1876,7 @@ class ItemRepositoryTest {
 
     @Test
     fun a_tag_taken_conflict_invalidates_the_holder_named_in_the_details() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         f.items.get(f.seeded.itemA.id)
         // `exact = true`: addTag reads `GET …/items/{id}` immediately before its PATCH (5.8), and a prefix
         // gate would hold that read instead of the rebuild — the call would never return to release it.
@@ -1872,7 +1894,7 @@ class ItemRepositoryTest {
 
     @Test
     fun a_404_naming_the_inventory_is_reported_gone_and_never_refreshes_the_index() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         val gone = mutableListOf<String>()
         val collector = launch { f.graph.active.gone.toList(gone) }
         f.server.fail(
@@ -1944,7 +1966,7 @@ class ScanResolverTest {
 
     @Test
     fun an_index_hit_the_server_agrees_with_is_Here_and_not_corrected() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
 
         val steps = f.steps("e2e-item-a")
 
@@ -1960,7 +1982,7 @@ class ScanResolverTest {
 
     @Test
     fun an_index_hit_the_server_contradicts_is_corrected() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         val holder = f.server.addItem(f.inv, "the real holder")
         f.graph.items.removeTag(f.seeded.itemA.id, "e2e-item-a")
         f.graph.items.addTag(holder.id, "e2e-item-a")
@@ -1976,7 +1998,7 @@ class ScanResolverTest {
 
     @Test
     fun an_index_hit_on_a_trashed_item_is_TrashedHere_and_corrected() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         f.graph.index.apply(f.seeded.trashed.copy(deletedAt = null))
         f.server.clearRequests()
 
@@ -1990,7 +2012,7 @@ class ScanResolverTest {
 
     @Test
     fun a_404_on_the_tag_drops_the_entry_and_falls_back_to_the_global_lookup() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         val other = f.server.addInventory("Other", f.owner)
         f.server.addItem(other.id, "twin", tags = listOf("ghost"))
         f.graph.index.apply(f.seeded.itemA.copy(tags = listOf("e2e-item-a", "ghost")))
@@ -2007,7 +2029,7 @@ class ScanResolverTest {
 
     @Test
     fun a_404_naming_the_inventory_fails_the_scan_and_keeps_the_guess() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         f.server.fail(
             method = "GET",
             pathPrefix = "/inventories/${f.inv}/lookup/",
@@ -2026,7 +2048,7 @@ class ScanResolverTest {
 
     @Test
     fun a_server_failure_on_the_confirmation_is_Failed_with_the_guess() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         f.server.fail("GET", "/inventories/${f.inv}/lookup/", 503, "unavailable")
 
         val step = confirmed(f.steps("e2e-item-a"))
@@ -2039,7 +2061,7 @@ class ScanResolverTest {
 
     @Test
     fun an_index_miss_classifies_the_global_lookup_and_adds_a_Here_to_the_index() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         val fresh = f.server.addItem(f.inv, "arrived after the build", tags = listOf("late"))
 
         val steps = f.steps("late")
@@ -2054,7 +2076,7 @@ class ScanResolverTest {
 
     @Test
     fun one_foreign_match_is_Elsewhere_and_several_are_Several() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         val second = f.server.addInventory("Second", f.owner)
         val third = f.server.addInventory("Third", f.owner)
         f.server.addItem(second.id, "there", tags = listOf("shared"))
@@ -2072,7 +2094,7 @@ class ScanResolverTest {
 
     @Test
     fun no_match_anywhere_is_Unknown_and_a_network_failure_is_Failed_without_a_guess() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
 
         assertEquals(Resolution.Unknown("nobody-holds-this"), confirmed(f.steps("nobody-holds-this")).resolution)
 
@@ -2087,7 +2109,7 @@ class ScanResolverTest {
 
     @Test
     fun a_tag_carrying_a_slash_and_a_question_mark_reaches_the_lookup_as_one_path_segment() = runTest {
-        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
         val payload = "TALDRO/e2e?run=1"
         val labelled = f.server.addItem(f.inv, "QR labelled", tags = listOf(payload))
 
@@ -2112,7 +2134,7 @@ class ScanResolverTest {
 
     @Test
     fun a_tag_past_a_Partial_cap_takes_the_miss_path() = runTest {
-        val graph = TestGraph(scheduler = testScheduler)
+        val graph = TestGraph(scheduler = testScheduler, forceNoIndex = false)
         val owner = graph.server.addUser("owner@taldro.test")
         val inventory = graph.server.addInventory("Home", owner)
         repeat(25) { n -> graph.server.addItem(inventory.id, "item $n", tags = listOf("tag-$n")) }
@@ -3052,8 +3074,8 @@ Create `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanResolver.kt`:
 package com.taldro.app.scan
 
 import com.taldro.app.api.generated.models.InventorySummary
-import com.taldro.app.cache.ItemCache
 import com.taldro.app.auth.ActiveInventory
+import com.taldro.app.cache.ItemCache
 import com.taldro.app.index.IndexEntry
 import com.taldro.app.index.TagIndex
 import com.taldro.app.net.ApiResult
@@ -3368,24 +3390,23 @@ Then the whole suite, so nothing tasks 1 to 5 left behind regressed:
 ./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:testReleaseUnitTest
 ```
 
-Expected: `BUILD SUCCESSFUL`. Task 2's `FakeTaldroServerTest` and `TaldroClientTest` and the task-3 and task-4 tests still pass because the path contract, the `fake-req-N` request ids, the fault, delay and gate matching and `respond(...)` overriding the model are task 2's code, unchanged, and because `GET /me`, `GET /inventories`, `POST /auth/logout` and the invite routes now answer from the model when a test seeded one. A failure there that names a path without its leading slash, or a request id other than `fake-req-N`, means step 3 drifted from `main`: restore task 2's member rather than editing the test.
+Expected: `BUILD SUCCESSFUL`. Task 2's `FakeTaldroServerTest` and `TaldroClientTest` and the task-3 and task-4 tests still pass because the path contract, the `fake-req-N` request ids, the fault, delay and gate matching and `respond(...)` overriding the model are task 2's code, unchanged, and the `Dispatchers.Unconfined` engine is task 3's; because a canned answer or a fault is served before the model reads the bearer, so a test that cans the authenticated routes it reaches never meets the model's 401, and the anonymous invite preview answers an unknown code with a 404 as task 2's fake did; and because `TestGraph`'s default `forceNoIndex = true` keeps the selection those tests make from listing anything. A failure there that names a path without its leading slash, or a request id other than `fake-req-N`, means step 3 drifted from `main`: restore task 2's member rather than editing the test. A task-3 or task-4 test that ends `SignedOut(Expired)` instead reached an authenticated route it does not can, with a token the model never issued (`tal_new`); the model is right to refuse it, so stop and report the route rather than making the model accept the token.
 
 Two failures to expect while iterating, and what they mean:
 
-- A test that hangs until `runTest`'s timeout: something background crossed `MockEngine` and was awaited with `advanceUntilIdle()`. Await the real thing instead (`Gate.arrived`, `Job.join()`, `state.first { … }`).
-- `ItemRepositoryTest.tags_and_properties_are_read_modify_write…` failing with an extra `GET`: `readModifyWrite` calls `get(id)`, which applies to the cache; it must not be short-circuited by a cached copy. The rule is a fetch every time (5.8, 11.2).
+- A test that hangs until `runTest`'s timeout: it awaits something that never happens — most often a gate that caught a request nothing releases (a prefix gate on the listing also catches the read-modify-write `GET …/items/{id}`; pass `exact = true`), or `state.first { … }` on a state the code under test never reaches. `advanceUntilIdle()` itself never hangs on the fake: it returns with the gated request still held.
+- `ItemRepositoryTest.tags_and_properties_are_read_modify_write…` failing with a `PATCH` that no `GET` precedes: `readModifyWrite` calls `get(id)`, which applies to the cache; it must not be short-circuited by a cached copy. The rule is a fetch every time (5.8, 11.2).
 
 - [ ] **Step 16: Lints and commit**
 
-Run from `app/`, in separate invocations (the format task and the check task have no `mustRunAfter` between them and the build is parallel), formatting twice:
+Run from `app/`, in two invocations. Nothing orders the check task after the format task, so under `org.gradle.parallel=true` one invocation can run the check first; and the format task is cacheable, so without `--no-build-cache` a cache hit restores its output without rewriting a single source file:
 
 ```bash
-./gradlew --no-daemon ktlintFormat
-./gradlew --no-daemon ktlintFormat
+./gradlew --no-daemon ktlintFormat --no-build-cache
 ./gradlew --no-daemon ktlintCheck detekt
 ```
 
-Expected: the first `ktlintFormat` may end `BUILD FAILED` with `Exceeded max line length (120) (cannot be auto-corrected)` in the test files, at positions no line of the rewritten file reaches. The blocks in this file are not all in `ktlint_official` layout, and ktlint measures an intermediate state of its own rewrite: moving a `= runTest {` body or a `val x =` initializer onto its own line indents it four columns before the argument lists inside it are wrapped. The files are rewritten all the same. The second `ktlintFormat` and `ktlintCheck detekt` must each end `BUILD SUCCESSFUL`; a max-line-length the second run still reports is a real one, to wrap by hand. `api/generated/**` is excluded from both by task 1; nothing in this task edits a generated file. Every Kotlin line written here is inside the 120 characters `app/.editorconfig` sets, which ktlint also applies to `.kts`.
+Expected: `BUILD SUCCESSFUL` from each. The format run may instead end `BUILD FAILED` with `Exceeded max line length (120) (cannot be auto-corrected)` in the test files (`TaldroClientTest.kt` for one), although no line of the rewritten files is longer than 120 characters. The blocks in this file are not all in `ktlint_official` layout, and ktlint measures an intermediate state of its own rewrite: moving a `= runTest {` body or a `val x =` initializer onto its own line indents it four columns before the argument lists inside it are wrapped. The files are rewritten all the same, so run `./gradlew --no-daemon ktlintFormat --no-build-cache` once more; that run and `ktlintCheck detekt` must each end `BUILD SUCCESSFUL`, and a max-line-length the repeated run still reports is a real one, to wrap by hand. `api/generated/**` is excluded from both by task 1; nothing in this task edits a generated file. Every Kotlin line written here is inside the 120 characters `app/.editorconfig` sets, which ktlint also applies to `.kts`.
 
 ```bash
 cd ..

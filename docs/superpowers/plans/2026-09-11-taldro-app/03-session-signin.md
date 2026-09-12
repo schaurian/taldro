@@ -7,14 +7,14 @@
 - Create: `app/shared/src/androidMain/kotlin/com/taldro/app/auth/TokenStore.android.kt`, `androidMain/.../platform/DeviceModel.android.kt`
 - Create: `app/shared/src/iosMain/kotlin/com/taldro/app/auth/TokenStore.ios.kt`, `iosMain/.../platform/DeviceModel.ios.kt` (not-implemented actuals: an `expect` with no `actual` does not compile for the Apple targets, and the CI `app` job compiles them)
 - Create: `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeClock.kt`, `fake/FakeTokenStore.kt`, `fake/TestGraph.kt`
-- Modify: `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeTaldroServer.kt` (task 2's; the `clock` constructor parameter the README assigns to this task)
+- Modify: `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeTaldroServer.kt` (task 2's; the engine's dispatcher, and the `clock` constructor parameter the README assigns to this task), `commonTest/.../fake/FakeTaldroServerTest.kt` (task 2's; two cases for that dispatcher)
 - Create: `app/e2e/seed.sh`, `app/e2e/flows/02-register-invite.yaml`
 - Modify: `app/shared/build.gradle.kts` (navigation, lifecycle, DataStore dependencies), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt` (SignIn tags), `ui/TaldroApp.kt` (boot, graph switch), `di/AppGraph.kt` (task 3 wiring), `app/androidApp/src/main/kotlin/com/taldro/app/android/TaldroApplication.kt` (token store, clock, `base_url`), `app/androidApp/src/androidTest/kotlin/com/taldro/app/android/SmokeTest.kt` (a cleared launch now opens SignIn), `app/e2e/run.sh` (steps 3–5 and 7)
 - Test: `app/shared/src/androidUnitTest/kotlin/com/taldro/app/auth/TokenStoreTest.kt` (Robolectric), `app/shared/src/commonTest/kotlin/com/taldro/app/auth/SessionTest.kt`, `commonTest/.../vm/SignInViewModelTest.kt`
 
 **Interfaces:**
 - Consumes (task 1): `Tags` (`SCAN_ROOT`, `SCAN_STATE`, `all`), `TaldroTheme`, `ScanScreen(debug)`, `PlatformContext.context`, `TaldroApplication.graph(extras)`, `Extras`, `LaunchExtras.read`, `MainActivity`, `app/e2e/lib.sh` (`log`, `die`, `ensure_sdk`, `ANDROID_SERIAL`), `app/e2e/run.sh` (steps 1, 2, 6, `--flows`, `--skip-build`, `.env.e2e` sourcing, `RUN_ID`, `OUT_DIR`), the catalog aliases `libs.navigation.compose`, `libs.lifecycle.viewmodel.compose`, `libs.lifecycle.runtime.compose`, `libs.datastore.preferences.core`, `libs.datastore.preferences`, `libs.androidx.test.core.ktx`, `libs.kotlinx.coroutines.test`.
-- Consumes (task 2): `TaldroClient(baseUrl: StateFlow<String>, token: () -> String?, engine, debug)` with `call {}`, **`call(auth = false) {}`** (`suspend fun <T : Any> call(auth: Boolean = true, block: suspend GeneratedApis.() -> HttpResponse<T>): ApiResult<T>`) — the anonymous form for the three unauthenticated endpoints of API section 7 (`POST /auth/login`, `POST /auth/register`, `GET /invites/{code}`), which is the only way past the no-token short-circuit of spec 6.1/11.4 (`call {}` with `token() == null` returns `Err(Unauthorized)` with no request); `04-inventories.md` records the same spelling, and step 1 verifies it in `net/TaldroClient.kt` before anything is written — and `onUnauthorized`; a transport failure on a GET is retried once (`HttpRequestRetry`, `maxRetries = 1`, never on a status), so a test that wants a GET to fail on the network injects the fault twice; `GeneratedApis` with the properties named after the generated classes — the API's utoipa tags are `auth`, `account`, `inventories`, `members`, `invites`, `items`, `trash`, `lookup`, so the classes are `AuthApi`, `AccountApi`, `InventoriesApi`, `InvitesApi`, … and the properties `auth`, `account`, `inventories`, `invites`, … (the README writes `me: MeApi`; the generated name wins, Global Constraints); operations `AuthApi.register(RegisterRequest)`, `AuthApi.login(LoginRequest)`, `AuthApi.logout()`, `AccountApi.me()`, `InventoriesApi.listInventories()`, `InvitesApi.previewInvite(code)` (operationIds are the API's handler names); generated models `UserDto`, `AuthResponse`, `RegisterResponse`, `LoginRequest`, `RegisterRequest`, `InventorySummary`, `Role`, `InvitePreview` (the API's struct names, pinned in the README's Global Constraints); `ApiResult.Ok/Err`, `TaldroError` (+ `code`, `Validation.fields`, `NotFound.resource`), `ErrorParser.RESOURCE_INVENTORY`, `BaseUrl(initial)` with `value: StateFlow<String>`, `set(origin): Result<Unit>`, `DEFAULT`; `httpEngine()`; `AppGraph(engine, scope, debug, forceNoIndex)` with `baseUrl` and `client`; `FakeTaldroServer` v1 (`engine`, `requests: List<Recorded>` whose `path` drops `/api/v1` and keeps its leading slash — `/me`, `/auth/login`, `/invites/abc` — `respond`, `fail`, `failNetwork(method, pathPrefix, times = 1)`, `clearRequests`), shipped with no constructor parameter.
+- Consumes (task 2): `TaldroClient(baseUrl: StateFlow<String>, token: () -> String?, engine, debug)` with `call {}`, **`call(auth = false) {}`** (`suspend fun <T : Any> call(auth: Boolean = true, block: suspend GeneratedApis.() -> HttpResponse<T>): ApiResult<T>`) — the anonymous form for the three unauthenticated endpoints of API section 7 (`POST /auth/login`, `POST /auth/register`, `GET /invites/{code}`), which is the only way past the no-token short-circuit of spec 6.1/11.4 (`call {}` with `token() == null` returns `Err(Unauthorized)` with no request); `04-inventories.md` records the same spelling, and step 1 verifies it in `net/TaldroClient.kt` before anything is written — and `onUnauthorized`; a transport failure on a GET is retried once (`HttpRequestRetry`, `maxRetries = 1`, never on a status), so a test that wants a GET to fail on the network injects the fault twice; `GeneratedApis` with the properties named after the generated classes — the API's utoipa tags are `auth`, `account`, `inventories`, `members`, `invites`, `items`, `trash`, `lookup`, so the classes are `AuthApi`, `AccountApi`, `InventoriesApi`, `InvitesApi`, … and the properties `auth`, `account`, `inventories`, `invites`, … (the README writes `me: MeApi`; the generated name wins, Global Constraints); operations `AuthApi.register(RegisterRequest)`, `AuthApi.login(LoginRequest)`, `AuthApi.logout()`, `AccountApi.me()`, `InventoriesApi.listInventories()`, `InvitesApi.previewInvite(code)` (operationIds are the API's handler names); generated models `UserDto`, `AuthResponse`, `RegisterResponse`, `LoginRequest`, `RegisterRequest`, `InventorySummary`, `Role`, `InvitePreview` (the API's struct names, pinned in the README's Global Constraints); `ApiResult.Ok/Err`, `TaldroError` (+ `code`, `Validation.fields`, `NotFound.resource`), `ErrorParser.RESOURCE_INVENTORY`, `BaseUrl(initial)` with `value: StateFlow<String>`, `set(origin): Result<Unit>`, `DEFAULT`; `httpEngine()`; `AppGraph(engine, scope, debug, forceNoIndex)` with `baseUrl` and `client`; `FakeTaldroServer` v1 (`engine`, `requests: List<Recorded>` whose `path` drops `/api/v1` and keeps its leading slash — `/me`, `/auth/login`, `/invites/abc` — `respond`, `fail`, `failNetwork(method, pathPrefix, times = 1)`, `gate(method, pathPrefix, exact = false): Gate` with `arrived` and `release`, `clearRequests`), shipped with no constructor parameter and with `engine` built as `MockEngine { request -> reply(this, request) }`, Ktor's default engine config, whose handler runs on Ktor's IO dispatcher; `FakeTaldroServerTest` (four cases) with its `OK` body and its private helpers `client(server)` and `TaldroClient.fetch(path)`.
 - Produces (`commonMain`, verbatim from the README's auth block unless noted):
   - `data class StoredSession(baseUrl, token, userId, activeInventoryId: String?)`; `interface TokenStore { read(); write(session); clear() }`; `expect fun tokenStore(): TokenStore`.
   - `class ActiveInventory { current: StateFlow<InventorySummary?>; id; gone: SharedFlow<String>; reportGone(id); internal set(summary) }`.
@@ -25,12 +25,12 @@
   - `class AccountRepository(client) { login(email, password, tokenName): ApiResult<AuthResponse>; register(email, password, displayName, inviteCode: String?, tokenName): ApiResult<RegisterResponse>; logout(): ApiResult<Unit>; me(): ApiResult<UserDto>; previewInvite(code): ApiResult<InvitePreview> }` (`previewInvite` added here because SignIn needs it and `InventoryRepository` is task 4's).
   - `class SignInViewModel(account, session, baseUrl: BaseUrl, tokenName) : ViewModel()` with `state: StateFlow<SignInUiState>`, `notice`, `setBaseUrl/setEmail/setPassword/setInviteCode/setDisplayName`, `toggleRegister()`, `submit()`, `register()`, `clearNotice()`; `data class SignInUiState(baseUrl, email, password, registering, inviteCode, displayName, invitePreview: InvitePreview?, inviteMessage, busy, error: TaldroError?, errorMessage, fieldErrors: Map<String, String>)`; `const val PREVIEW_DEBOUNCE_MS = 400L`.
   - `ui/nav/Routes.kt`: the eight `@Serializable` routes verbatim. `class Navigator(nav: NavHostController)` with `itemOnTop`, `openItemFromScan`, `pushItem`, `openAncestor`, `openBrowse`, `popBrowseTo`, `openPhoto`, `openInventories`, `openSettings`, `openMembers`, `popToScan`, `back()`, `var onSameItem`; `val LocalNavigator: ProvidableCompositionLocal<Navigator>`. `@Composable fun SignInNavHost(graph)`, `@Composable fun MainNavHost(graph)` (start `ScanRoute`; later tasks add destinations). `@Composable fun SignInScreen(viewModel, modifier)`.
-  - `AppGraph(engine, tokenStore, clock, scope, debug, forceNoIndex, launchBaseUrl: String? = null)`, carrying the README's `@Suppress("LongParameterList")` from this task on (seven parameters reach detekt's `constructorThreshold`), with `sessionCommands`, `activeInventory`, `baseUrl`, `client`, `account`, `session`, `navigatorFactory`, `clock`, `fun signInViewModel()`, `suspend fun boot(): RestoreResult` (applies the launch extra or the stored base URL, wipes on a mismatch, then `session.restore()`; runs once per process) and `val bootResult: RestoreResult?` (what `boot()` returned, so task 4 can open `Inventories` when `Restored(activeSelected = false)`).
+  - `AppGraph(engine, tokenStore, clock, scope, debug, forceNoIndex, launchBaseUrl: String? = null)`, carrying the README's `@Suppress("LongParameterList")` from this task on (seven parameters reach detekt's `constructorThreshold`), with `sessionCommands`, `activeInventory`, `baseUrl`, `client`, `account`, `session`, `navigatorFactory`, `clock`, `fun signInViewModel()`, `suspend fun boot(): RestoreResult` (applies the launch extra or the stored base URL, wipes on a mismatch, then `session.restore()`; runs once per process) and `var bootResult: RestoreResult?` with a private setter (what `boot()` returned, answered again by every later call; task 4's Inventories navigation reads the `Session.mustPickInventory` its `restore()` sets).
   - `Tags.SIGNIN_ROOT … SIGNIN_PROGRESS` (13 constants) appended to `Tags.all`.
-  - `commonTest/fake`: `FakeClock`, `FakeTokenStore`, `TestGraph(server, clock, tokenStore, scheduler, forceNoIndex, launchBaseUrl)` with `dispatcher`, `scope`, `graph`, `session`, `active`, `account`, `close()` (task 5 inserts `scanner` and `haptics`); `FakeTaldroServer(val clock: FakeClock = FakeClock())` — the parameter task 2 left to this task, which nothing reads until task 6 stamps its timestamps with it.
+  - `commonTest/fake`: `FakeClock`, `FakeTokenStore`, `TestGraph(server, clock, tokenStore, scheduler, forceNoIndex = true, launchBaseUrl)` with `dispatcher`, `scope`, `graph`, `session`, `active`, `account`, `close()` (task 5 inserts `scanner` and `haptics`) — `forceNoIndex` defaults to `true`, so once task 6 wires in the tag index, the rebuild every inventory selection launches sends no request in a test that is not about the index, and the index's own tests pass `forceNoIndex = false`; `FakeTaldroServer(val clock: FakeClock = FakeClock())` — the parameter task 2 left to this task, which nothing reads until task 6 stamps its timestamps with it — with its `engine` on `Dispatchers.Unconfined`, so `advanceUntilIdle()` returns with the fake's answer in hand while a `Gate` still holds its request until `release` completes. This task's tests and every later task's rely on that; task 6's replacement fake keeps the config, and two new `FakeTaldroServerTest` cases pin both halves.
   - `androidMain`: `AndroidTokenStore(dataStore: DataStore<Preferences>, cipher: TokenCipher)`, `interface TokenCipher`, `class AesGcmTokenCipher(key: () -> SecretKey)`, `internal fun keystoreKey(): SecretKey` (alias `taldro_token`), the process-wide `Context.sessionDataStore` (`taldro_session.preferences_pb`).
   - `iosMain`: `actual fun tokenStore()` and `actual fun deviceModel()`, both throwing `NotImplementedError` until the port (spec 7.5), the way task 2's `httpEngine()` does.
-  - `app/e2e/seed.sh pass1 | pass2 | teardown` writing `out/<RUN_ID>/env.pass1` / `env.pass2` with every variable of the README's "Maestro and runner variables" table; `run.sh` steps 3–5 and 7 with `run_maestro` and `select_flows`; `flows/02-register-invite.yaml`.
+  - `app/e2e/seed.sh pass1 | pass2 | teardown` writing `out/<RUN_ID>/env.pass1` / `env.pass2` with every variable of the README's "Maestro and runner variables" table, every API call of it waiting out a 503 `unavailable` for as long as its `Retry-After` says, five attempts at most; `run.sh` steps 3–5 and 7 with `run_maestro` and `select_flows`; `flows/02-register-invite.yaml`.
 
 - [ ] **Step 1: Worktree, SDK location, and confirm the names task 2 generated**
 
@@ -62,16 +62,17 @@ grep -rhoE 'data class (UserDto|AuthResponse|RegisterResponse|LoginRequest|Regis
 grep -rhoE 'enum class Role\b' "$GEN" | sort -u
 grep -nE 'val (auth|account|inventories|invites): ' app/shared/src/commonMain/kotlin/com/taldro/app/net/TaldroClient.kt
 grep -nE -A2 'suspend fun <T : Any> call\(' app/shared/src/commonMain/kotlin/com/taldro/app/net/TaldroClient.kt
-grep -n 'class FakeTaldroServer' app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeTaldroServer.kt
+grep -n 'class FakeTaldroServer\|val engine' app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeTaldroServer.kt
 ls app/shared/src/commonMain/kotlin/com/taldro/app/platform/Clock.kt app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeClock.kt 2>&1
 ```
 
-Expected: the four `*Api` classes, the six operations, the seven models and `enum class Role`, each once; the four `GeneratedApis` properties `auth`, `account`, `inventories`, `invites`; the `call` signature carrying the anonymous flag over three lines, `suspend fun <T : Any> call(`, `auth: Boolean = true,`, `block: suspend GeneratedApis.() -> HttpResponse<T>,`; `class FakeTaldroServer {` with no constructor parameter; and `No such file or directory` for both clock files (the README assigns them to this task).
+Expected: the four `*Api` classes, the six operations, the seven models and `enum class Role`, each once; the four `GeneratedApis` properties `auth`, `account`, `inventories`, `invites`; the `call` signature carrying the anonymous flag over three lines, `suspend fun <T : Any> call(`, `auth: Boolean = true,`, `block: suspend GeneratedApis.() -> HttpResponse<T>,`; `class FakeTaldroServer {` with no constructor parameter and `val engine: HttpClientEngine = MockEngine { request -> reply(this, request) }`; and `No such file or directory` for both clock files (the README assigns them to this task).
 
-Three things the output settles, here and nowhere else:
+Four things the output settles, here and nowhere else:
 
 - **The anonymous form.** `POST /auth/login`, `POST /auth/register` and `GET /invites/{code}` are `Auth: none` (API section 7) and run before any token exists, while `call {}` short-circuits to `Err(Unauthorized)` with no request when `token()` is null (spec 6.1, 11.4). Task 2 ships the anonymous form as `call(auth = false) { … }`: it runs the operation on a second Ktor client over the same engine whose token is always null, so no `Authorization` header goes out and a stale token cannot trip the 401 hook in the middle of signing in. Every `client.call(auth = false) { … }` in steps 7 and 9 uses that spelling. If the grep prints anything else, `TaldroClient` changed after this brief was written: stop and report it rather than adapting the calls.
 - **The clock files.** Task 2 shipped `FakeTaldroServer()` with no clock, because its canned bodies need no timestamps, and created neither clock file; the README gives both files and the constructor parameter to this task. Steps 3 and 5 create `FakeClock.kt` and `Clock.kt` as written, and step 3 adds `clock` to `FakeTaldroServer`, which `TestGraph` reads.
+- **The engine's dispatcher.** `MockEngine { … }` takes Ktor's default engine config, which runs the handler on Ktor's IO dispatcher: a request launched on the test dispatcher is answered on another thread, and `advanceUntilIdle()` returns before the answer arrives. Step 3 moves the handler to `Dispatchers.Unconfined` before it writes anything else, so the pump carries a request to the fake and back; the tests of this task and of every later one rely on it. If the `val engine` line reads differently, the fake changed after this brief was written: stop and report it.
 - **`Role`'s entries.** `enumPropertyNaming=UPPERCASE` (spec 6.1) makes them `Role.VIEWER/EDITOR/OWNER`; `grep -A8 'enum class Role' "$GEN"/models/Role.kt` confirms it. If the generator emitted another casing, `SessionTest.summary()` and nothing else changes.
 
 - [ ] **Step 2: Dependencies**
@@ -109,9 +110,89 @@ Run from `app/` (the first-level entries only, so transitive repeats and `datast
 
 Expected: four lines, `androidx.datastore:datastore-preferences:1.1.7`, `org.jetbrains.androidx.navigation:navigation-compose:2.9.0`, `org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.9.2 -> 2.9.4 (*)` and `org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.9.2 -> 2.9.4 (*)`. The two `-> 2.9.4` are Gradle taking the lifecycle version navigation-compose 2.9.0 depends on over the catalog's 2.9.2; that is expected, and the catalog stays as it is.
 
-- [ ] **Step 3: Failing tests for the auth layer (fakes, TokenStoreTest, SessionTest)**
+- [ ] **Step 3: The fake answers inside the pump; failing tests for the auth layer (fakes, TokenStoreTest, SessionTest)**
 
-Create `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeClock.kt`:
+The fake's dispatcher first, while `commonTest` still compiles: everything after it in this step names types that arrive in step 5. Append two cases to task 2's `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeTaldroServerTest.kt`, before the class's closing brace. They use the file's own `OK`, `client(server)` and `fetch(path)`; add the imports `kotlinx.coroutines.launch`, `kotlinx.coroutines.test.advanceUntilIdle`, `kotlin.test.assertNull` and `kotlin.test.assertTrue` to the ones there:
+
+```kotlin
+    @Test
+    fun advance_until_idle_returns_with_the_answer_in_hand() =
+        runTest {
+            val server = FakeTaldroServer()
+            server.respond("GET", "/me", 200, OK)
+            val subject = client(server)
+            var answer: ApiResult<JsonObject>? = null
+            launch { answer = subject.fetch("me") }
+
+            advanceUntilIdle()
+
+            // The engine runs on Dispatchers.Unconfined, so the round trip happens inside the pump: every later
+            // task asserts on a fake's answer straight after advanceUntilIdle() because of this.
+            assertIs<ApiResult.Ok<*>>(answer)
+        }
+
+    @Test
+    fun a_gate_still_holds_its_request_across_advance_until_idle() =
+        runTest {
+            val server = FakeTaldroServer()
+            server.respond("GET", "/me", 200, OK)
+            val subject = client(server)
+            val gate = server.gate("GET", "/me")
+            var answer: ApiResult<JsonObject>? = null
+            launch { answer = subject.fetch("me") }
+
+            advanceUntilIdle()
+            assertTrue(gate.arrived.isCompleted, "the request reached the handler inside the pump")
+            assertNull(answer, "the handler holds it until release completes")
+
+            gate.release.complete(Unit)
+            advanceUntilIdle()
+            assertIs<ApiResult.Ok<*>>(answer)
+        }
+```
+
+Run from `app/`:
+
+```bash
+./gradlew --no-daemon :shared:testDebugUnitTest --tests 'com.taldro.app.fake.FakeTaldroServerTest'
+```
+
+Expected: `BUILD FAILED` with `6 tests completed, 2 failed` — `advance_until_idle_returns_with_the_answer_in_hand` on `Expected value to be of type <com.taldro.app.net.ApiResult$Ok<*> (Kotlin reflection is not available)>, actual <null>.` and `a_gate_still_holds_its_request_across_advance_until_idle` on `the request reached the handler inside the pump` (the messages are in `shared/build/test-results/testDebugUnitTest/TEST-com.taldro.app.fake.FakeTaldroServerTest.xml`). Task 2's engine answers on Ktor's IO dispatcher, so the pump returns while the request is still on its way.
+
+In `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeTaldroServer.kt`, replace the line `val engine: HttpClientEngine = MockEngine { request -> reply(this, request) }` with the block below and add the imports `io.ktor.client.engine.mock.MockEngineConfig` and `kotlinx.coroutines.Dispatchers`:
+
+```kotlin
+    /**
+     * The handler runs on [Dispatchers.Unconfined]: a request made from the test dispatcher is answered on the test
+     * thread before its caller resumes, so `advanceUntilIdle()` returns with the answer in hand, while a [Gate]
+     * still holds its request until the test completes [Gate.release]. Ktor's default is its IO dispatcher, on which
+     * the pump returns first.
+     */
+    val engine: HttpClientEngine =
+        MockEngine(
+            MockEngineConfig().apply {
+                dispatcher = Dispatchers.Unconfined
+                addHandler { request -> reply(this, request) }
+            },
+        )
+```
+
+Run the same command. Expected: `BUILD SUCCESSFUL`, 6 tests, 0 failures. Then the whole shared suite, which must not notice the change:
+
+```bash
+./gradlew --no-daemon :shared:testDebugUnitTest
+```
+
+Expected: `BUILD SUCCESSFUL`, 42 tests (the 40 tasks 1 and 2 left, and these two), 0 failures.
+
+What the two cases pin is the rule this task's tests and every later task's rely on: **`advanceUntilIdle()` is a barrier for the fake.** A call launched on the test dispatcher goes through the handler on the test thread and resumes its caller on the test scheduler, all inside the pump, so the assertions after it see the answer and whatever the answer queued; a `Gate` still holds its request until the test completes `release`, so a concurrency test can look at a request in flight. Task 6 replaces `FakeTaldroServer.kt` whole and keeps this config; these two cases, in a file task 6 does not edit, fail if it does not. Commit the two files on their own (the `pre-commit` hook's `ktlint` passes both as written):
+
+```bash
+git add app/shared/src/commonTest/kotlin/com/taldro/app/fake
+git commit -m "test(app): run the fake API's handler on Dispatchers.Unconfined"
+```
+
+Then the fakes this task adds. Create `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeClock.kt`:
 
 ```kotlin
 package com.taldro.app.fake
@@ -192,13 +273,17 @@ import kotlinx.coroutines.test.TestDispatcher
 /**
  * The real AppGraph over the fakes, built with plain constructors in the order of spec section 8 — the proof that
  * no constructor cycle exists. Task 5 inserts `scanner` and `haptics`; task 6 the image loader factory.
+ *
+ * [forceNoIndex] defaults to true. From task 6 on, every inventory selection rebuilds the tag index with
+ * `GET /inventories/{id}/items`, which a test that is not about the index neither cans nor wants, and task 6's
+ * model answers a bearer it does not know with 401, which signs the session out. The index's tests pass false.
  */
 class TestGraph(
     val server: FakeTaldroServer = FakeTaldroServer(),
     val clock: FakeClock = server.clock,
     val tokenStore: FakeTokenStore = FakeTokenStore(),
     val scheduler: TestCoroutineScheduler,
-    val forceNoIndex: Boolean = false,
+    val forceNoIndex: Boolean = true,
     val launchBaseUrl: String? = null,
 ) {
     val dispatcher: TestDispatcher = StandardTestDispatcher(scheduler)
@@ -1514,7 +1599,7 @@ class AppGraph(
 
     private val bootMutex = Mutex()
 
-    /** What [boot] returned; task 4 opens Inventories when it is `Restored(activeSelected = false)`. */
+    /** What [boot] returned, answered again by every later call: the restore runs once per process. */
     var bootResult: RestoreResult? = null
         private set
 
@@ -1555,14 +1640,14 @@ Expected: `BUILD SUCCESSFUL`, 22 tests, 0 failures (17 in `SessionTest`, 5 in `T
 The `pre-commit` hook runs `ktlint` in check mode on the staged files, and the blocks above are not all in `ktlint_official` layout (one-line class signatures, import order); `ktlintFormat` rewrites every one of those, so run it before staging. Run it with `--no-build-cache`: the ktlint plugin's format tasks are cacheable, and a cache hit — the same unformatted files formatted once before on this machine, by an earlier attempt at this task for instance — restores the task's report without rewriting a single source file, so the hook still fails:
 
 ```bash
-./gradlew --no-daemon --no-build-cache ktlintFormat
+./gradlew --no-daemon ktlintFormat --no-build-cache
 git add app/shared/src app/shared/build.gradle.kts
 git commit -m "feat(app): token storage, session, account repository and the app graph"
 ```
 
 - [ ] **Step 8: Failing test for `SignInViewModel`**
 
-Create `app/shared/src/commonTest/kotlin/com/taldro/app/vm/SignInViewModelTest.kt` — the six gate cases of spec section 13 plus the debounce of 4.1. The view model is built by hand rather than through `graph.signInViewModel()`: that one calls `deviceModel()`, whose Android actual reads `android.os.Build`, which is an unmocked stub in a local unit test. One rule these tests follow, as every later view-model test does: **`advanceUntilIdle()` is only a barrier for work that stays on the test dispatcher.** `FakeTaldroServer`'s `MockEngine` answers on its own engine dispatcher (Ktor's IO dispatcher), so a call `viewModelScope` launched is still in flight when the scheduler goes idle; `awaitState` waits for the state that call ends in, then pumps the scheduler for what the answer queued:
+Create `app/shared/src/commonTest/kotlin/com/taldro/app/vm/SignInViewModelTest.kt` — the six gate cases of spec section 13 plus the debounce of 4.1. The view model is built by hand rather than through `graph.signInViewModel()`: that one calls `deviceModel()`, whose Android actual reads `android.os.Build`, which is an unmocked stub in a local unit test. The tests lean on step 3's rule, as every later view-model test does: **`advanceUntilIdle()` is a barrier for the fake.** `viewModelScope` runs on `Dispatchers.Main`, which `setUp` points at the test dispatcher, and the fake's handler runs on `Dispatchers.Unconfined`, so when the pump returns, a call the view model launched has been answered and everything the answer queued has run. `awaitState` pumps, then names the state the case is waiting for:
 
 ```kotlin
 package com.taldro.app.vm
@@ -1623,8 +1708,8 @@ class SignInViewModelTest {
         SignInViewModel(account = g.account, session = g.session, baseUrl = g.graph.baseUrl, tokenName = tokenName)
 
     /**
-     * Runs what is queued (the launched call reaches the fake), waits until the state is [done] — the answer arrives
-     * on the engine's dispatcher, so pumping the scheduler alone would assert too early — then runs what it queued.
+     * Runs what is queued — the launched call goes to the fake and back inside the pump (step 3) — then reads the
+     * state the case waits for: `first` returns at once when the pump got there.
      */
     private suspend fun TestScope.awaitState(
         vm: SignInViewModel,
@@ -1632,7 +1717,6 @@ class SignInViewModelTest {
     ) {
         advanceUntilIdle()
         vm.state.first(done)
-        advanceUntilIdle()
     }
 
     private fun TestGraph.bodyOf(path: String) = server.requests.first { it.path == path }.body?.jsonObject
@@ -1983,8 +2067,8 @@ class SignInViewModel(
 
     /**
      * The register response carries the joined inventory, so it is selected without a fetch (4.2); a login applies
-     * restore()'s active-pick rule over `GET /inventories`. Task 4 moves the rule into `Session.refreshInventories`
-     * and raises `pickInventory` when the user must choose.
+     * restore()'s active-pick rule over `GET /inventories`. When that leaves nothing selected, task 4's
+     * `Session.mustPickInventory` turns true and the Main graph opens Inventories.
      */
     private suspend fun finish(
         token: String,
@@ -2078,7 +2162,7 @@ Run from `app/`: `./gradlew --no-daemon :shared:testDebugUnitTest --tests 'com.t
 Expected: `BUILD SUCCESSFUL`, 8 tests, 0 failures. If `anEmptyCodeSendsNoInviteCodeAndSaysInviteCodeNeeded` fails on the body assertion, the generated `RegisterRequest` is serialised with `explicitNulls = true` somewhere other than `TaldroClient.json` — fix it there, not by hand-writing a body (Global Constraints).
 
 ```bash
-./gradlew --no-daemon --no-build-cache ktlintFormat
+./gradlew --no-daemon ktlintFormat --no-build-cache
 git add app/shared/src
 git commit -m "feat(app): SignInViewModel with register, invite preview and the 6.7 error lines"
 ```
@@ -2595,7 +2679,7 @@ class SmokeTest {
 Run from `app/`:
 
 ```bash
-./gradlew --no-daemon --no-build-cache ktlintFormat
+./gradlew --no-daemon ktlintFormat --no-build-cache
 ./gradlew --no-daemon ktlintCheck detekt
 ./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:testReleaseUnitTest
 ./gradlew --no-daemon :shared:compileCommonMainKotlinMetadata \
@@ -2603,7 +2687,7 @@ Run from `app/`:
   :androidApp:verifyReleaseManifest :androidApp:assembleDebug
 ```
 
-Expected: `BUILD SUCCESSFUL` from each, with 70 shared tests (the 40 tasks 1 and 2 left, the 22 of step 7, the 8 of step 9) and 0 failures; `verifyReleaseManifest: AndroidManifest.xml is clean`. `ktlintFormat` gets an invocation of its own because nothing orders the plugin's check tasks after its format tasks: named together, Gradle can run `ktlintCheck` first and fail on the step 10 files the format is about to rewrite. The two Apple compile tasks are the CI `app` job's "iosMain compiles for the Apple targets" step and the only check that step 6's iOS actuals exist; they run on this Linux host (spec 7.5). `ktlintFormat` cannot fix a long comment line, so if `ktlintCheck` reports `max-line-length` on a KDoc, wrap it by hand.
+Expected: `BUILD SUCCESSFUL` from each, with 72 shared tests (the 40 tasks 1 and 2 left, the 2 of step 3, the 22 of step 7, the 8 of step 9) and 0 failures; `verifyReleaseManifest: AndroidManifest.xml is clean`. `ktlintFormat` gets an invocation of its own because nothing orders the plugin's check tasks after its format tasks: named together, Gradle can run `ktlintCheck` first and fail on the step 10 files the format is about to rewrite. The two Apple compile tasks are the CI `app` job's "iosMain compiles for the Apple targets" step and the only check that step 6's iOS actuals exist; they run on this Linux host (spec 7.5). `ktlintFormat` cannot fix a long comment line, so if `ktlintCheck` reports `max-line-length` on a KDoc, wrap it by hand.
 
 ```bash
 git add app/shared/src app/androidApp/src
@@ -2612,7 +2696,7 @@ git commit -m "feat(app): SignIn screen, routes, navigation host and the graph s
 
 - [ ] **Step 12: `seed.sh`**
 
-Create `app/e2e/seed.sh` (`chmod +x`). It is the only place that talks to the API directly, through the seed owner's token and the throwaway user's token; every path is one of API section 7's and every body one of section 8's:
+Create `app/e2e/seed.sh` (`chmod +x`). It is the only place that talks to the API directly, through the seed owner's token and the throwaway user's token; every path is one of API section 7's and every body one of section 8's. Every call goes through `request`, which waits out a 503: while it is at capacity, API 0.2.0 answers any call with 503 `unavailable` and a `Retry-After` in whole seconds, and a call answered that way has changed nothing, so asking again is safe for a `POST` too. `request` sleeps as long as the header says and asks again, five attempts in all — the loop task 14's `run.sh` uses for its own teardown calls — and after the fifth the status stands: `api` dies naming it, `api_try` returns 1. `login` goes through `api`, so it waits the same way:
 
 ```bash
 #!/usr/bin/env bash
@@ -2637,13 +2721,34 @@ E2E_TAG_QR="TALDRO/e2e?run=$RUN_ID"
 command -v jq >/dev/null || die "jq is required (sudo apt install jq)"
 mkdir -p "$OUT_DIR"
 
-# api <method> <path> <token|-> [json] -> response body; dies on a non-2xx, naming the API error code.
-api() {
-  local method="$1" path="$2" token="$3" body="${4:-}" response status
+# request <method> <path> <token|-> [json] -> the response body, then its HTTP status on a line of its own;
+# returns 1 when curl itself fails. A 503 `unavailable` is the API at capacity (0.2.0): the call changed nothing,
+# and Retry-After (whole seconds) says when to come back. That is a wait, not a refusal, so the call is asked
+# again after that long, five attempts in all; the fifth answer stands, whatever it is.
+request() {
+  local method="$1" path="$2" token="$3" body="${4:-}" headers response status delay attempt
   local args=(-sS -X "$method" -H 'Accept: application/json' -w $'\n%{http_code}')
   [ "$token" = "-" ] || args+=(-H "Authorization: Bearer $token")
   [ -z "$body" ] || args+=(-H 'Content-Type: application/json' -d "$body")
-  response="$(curl "${args[@]}" "$API$path")" || die "$method $path: curl failed"
+  headers="$(mktemp)"
+  for attempt in 1 2 3 4 5; do
+    response="$(curl "${args[@]}" -D "$headers" "$API$path")" || { rm -f "$headers"; return 1; }
+    status="$(printf '%s' "$response" | tail -n1)"
+    if [ "$status" != "503" ] || [ "$attempt" -eq 5 ]; then break; fi
+    delay="$(tr -d '\r' <"$headers" | awk 'tolower($1) == "retry-after:" { print $2 }' | tail -n1)"
+    case "$delay" in '' | *[!0-9]*) delay=1 ;; esac
+    log "$method $path: 503 unavailable (attempt $attempt of 5); asking again in ${delay}s"
+    sleep "$delay"
+  done
+  rm -f "$headers"
+  printf '%s' "$response"
+}
+
+# api <method> <path> <token|-> [json] -> response body; dies on a non-2xx (a 503 once request has asked five
+# times included), naming the status and the API error code.
+api() {
+  local method="$1" path="$2" response status
+  response="$(request "$@")" || die "$method $path: curl failed"
   status="$(printf '%s' "$response" | tail -n1)"
   response="$(printf '%s' "$response" | sed '$d')"
   case "$status" in
@@ -2654,19 +2759,15 @@ api() {
 
 # api_try: like api, but prints nothing and returns 1 on a non-2xx (teardown uses it).
 api_try() {
-  local method="$1" path="$2" token="$3" body="${4:-}" response status
-  local args=(-sS -X "$method" -H 'Accept: application/json' -w $'\n%{http_code}')
-  [ "$token" = "-" ] || args+=(-H "Authorization: Bearer $token")
-  [ -z "$body" ] || args+=(-H 'Content-Type: application/json' -d "$body")
-  response="$(curl "${args[@]}" "$API$path")" || return 1
-  status="$(printf '%s' "$response" | tail -n1)"
-  case "$status" in
+  local response
+  response="$(request "$@")" || return 1
+  case "$(printf '%s' "$response" | tail -n1)" in
     2*) printf '%s' "$response" | sed '$d' ;;
     *) return 1 ;;
   esac
 }
 
-login() { # <email> <password> -> token
+login() { # <email> <password> -> token; through api, so it waits out a 503 like every other call
   api POST /auth/login - "$(jq -nc --arg e "$1" --arg p "$2" '{email:$e,password:$p,token_name:"e2e runner"}')" |
     jq -r .token
 }
@@ -2993,12 +3094,12 @@ The gate of the task index, executed and pasted into the PR description. First t
 ```bash
 cd app
 ./gradlew --no-daemon ktlintCheck detekt :shared:testDebugUnitTest :androidApp:testDebugUnitTest
-grep -ho 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*"' \
-  shared/build/test-results/testDebugUnitTest/*.xml | sort | uniq -c
+grep -ho 'testsuite name="[^"]*" tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*"' \
+  shared/build/test-results/testDebugUnitTest/*.xml | sort
 cd ..
 ```
 
-Expected: `BUILD SUCCESSFUL`; `TokenStoreTest` 5, `SessionTest` 17, `SignInViewModelTest` 8, 0 failures anywhere.
+Expected: `BUILD SUCCESSFUL`; one line per suite, among them `FakeTaldroServerTest` 6, `TokenStoreTest` 5, `SessionTest` 17 and `SignInViewModelTest` 8, and `failures="0"` on every line.
 
 Then the flow, against staging, from a clean emulator:
 
@@ -3032,11 +3133,15 @@ unlimited channel built first in \`AppGraph\`, \`Session\` in its final signatur
 selectInventory(summary), refreshInventories, signOut, the 11.4 wipe order, null parts skipped), \`SignOutReason\`,
 \`SessionNotice\`, \`AppClock\`; \`Routes\`, \`Navigator\`, \`TaldroNavHost\` and the SignIn/Main graph switch with
 \`AppGraph.boot()\`; \`SignInViewModel\` and \`SignInScreen\` (login, register with an optional code, debounced invite
-preview, base URL); \`AccountRepository\`; \`app/e2e/seed.sh\`, \`run.sh\` steps 3-5 and 7, \`02-register-invite.yaml\`.
+preview, base URL); \`AccountRepository\`; \`FakeTaldroServer\`'s handler on \`Dispatchers.Unconfined\`, so
+\`advanceUntilIdle()\` waits for the fake's answers, and \`TestGraph\` with \`forceNoIndex = true\` by default;
+\`app/e2e/seed.sh\` (every call waits out a 503 per its Retry-After), \`run.sh\` steps 3-5 and 7,
+\`02-register-invite.yaml\`.
 
 ## Verified
-- \`:shared:testDebugUnitTest\` — TokenStoreTest 5 (Robolectric round trip, fresh IV, clear, decrypt failure,
-  tokenless record), SessionTest 17, SignInViewModelTest 8; 0 failures
+- \`:shared:testDebugUnitTest\` — FakeTaldroServerTest 6 (two new: \`advanceUntilIdle()\` returns with the answer,
+  a gate still holds), TokenStoreTest 5 (Robolectric round trip, fresh IV, clear, decrypt failure, tokenless
+  record), SessionTest 17, SignInViewModelTest 8; 0 failures
 - \`ktlintCheck detekt :shared:compileCommonMainKotlinMetadata :shared:compileKotlinIosArm64
   :shared:compileKotlinIosSimulatorArm64 :androidApp:verifyReleaseManifest\` — BUILD SUCCESSFUL
 - \`app/e2e/run.sh --flows 02\` RUN_ID ${RUN_ID_DONE} against staging: SmokeTest 1/0, \`02-register-invite\`
@@ -3074,13 +3179,13 @@ Expected: the `app` job green on the PR. The task is done when it is.
 3. **`Session.selectInventory(summary)` and `clearNotice()` are pulled forward from task 4.** Spec section 13 leaves
    every `selectInventory` to task 4, but SignIn's register path needs the summary variant now: the register response
    carries the joined inventory and 4.2 forbids a fetch for it. `04-inventories.md` lists both under `Produces`; it
-   should be reduced to `selectInventory(id)`, `onInventoryGone`, `pickInventory` and the `SwitchInventory` handler,
-   and the README's `auth` block should mark the summary variant and `clearNotice()` as task 3's.
+   should be reduced to `selectInventory(id)`, `onInventoryGone`, `mustPickInventory` and the `SwitchInventory`
+   handler, and the README's `auth` block should mark the summary variant and `clearNotice()` as task 3's.
 4. **`AppGraph` grows `launchBaseUrl` and `boot()`, which the README's `di` block does not list.** Spec 9.3 gives the
    `base_url` extra a rule ("if it differs from the stored session's base URL the session is wiped") and no home; this
    task puts it in `AppGraph.boot()`, which also applies the stored origin, calls `Session.restore()` once per process
-   and keeps the result in `bootResult` for task 4's Inventories navigation. Both are additive and `launchBaseUrl` is
-   trailing with a default, so later tasks using named arguments still compile, and the README's `di` block lists
+   and keeps the result in `bootResult`, which every later call answers again. Both are additive and `launchBaseUrl`
+   is trailing with a default, so later tasks using named arguments still compile, and the README's `di` block lists
    `launchBaseUrl`, `boot()` and `bootResult`.
 5. **`deviceModel()` lives in `platform/DeviceModel.kt`, not in task 5's `SystemSettings.kt`.** `SystemSettings.kt` is
    a file task 5 creates for `openNfcSystemSettings()` / `openAppSystemSettings()`; SignIn needs the device name in

@@ -212,10 +212,15 @@ navigation, so a 401 wipe can swap graphs from anywhere.
 
 Pick modes are two nullable strings rather than a sealed type because
 type-safe Navigation serialises route arguments as primitives; at most one of
-them is set. `ResolveSheet` is a `ModalBottomSheet` composed in `TaldroApp`
-above the `NavHost`, driven by `ScanViewModel`, so it can open over whichever
-screen is on top; it is not a route. `Stow` and the camera are modes of
-`ScanRoute`.
+them is set. `ResolveSheet` is an in-tree modal sheet composed in `TaldroApp`
+above the `NavHost` — a scrim plus a bottom-aligned surface at 45 % height, in
+the same composition — driven by `ScanViewModel`, so it can open over
+whichever screen is on top; a tap on the scrim dismisses it. It is not a
+route, and it is not a `ModalBottomSheet`: that renders in a window of its
+own, a second Compose root which the one `testTagsAsResourceId` node in
+`MainActivity` (9.3) does not reach, so no `resolve.*` tag would become a
+resource id and Maestro, which selects by `id:` only, could address none of
+them. `Stow` and the camera are modes of `ScanRoute`.
 
 Opening an item goes through one function:
 
@@ -248,11 +253,21 @@ to where I came from". `launchSingleTop` is not used: it matches the
 destination, not its arguments, and would collapse every `Item` → `Item`
 navigation into one entry.
 
-Scans are routed by where they arrive. `TaldroApp` maintains a
-`StateFlow<ScanContext>` from the current back-stack entry and the screens'
-edit state; the pipeline reads it when a tag arrives and receives every
-change of it as `ScanInput.ContextChanged`, which is what ends a job whose
-screen has left the top (section 5.9):
+Scans are routed by where they arrive. `AppGraph.scanContext` is a
+`MutableStateFlow<ScanContext>` with two writers and one rule each.
+`TaldroApp` writes the host half from the current back-stack entry, with
+`dirty = false` for every new top entry, because the screen that held unsaved
+input is no longer the visible one. Whatever holds unsaved text input —
+`ItemViewModel`, the Stow panel's rename field through `ScanViewModel`, the
+`Unknown` sheet's name field; not `Browse`'s search field, which holds none —
+writes `dirty` into the flow itself and, once the flag is clear again, sends
+`ScanInput.FieldSettled`, so the context is already clean when the scan
+queued behind the field is released (5.9). A flag handed to a composable
+that folds it into the context on its next run would reach the pipeline a
+frame after the `FieldSettled` of the same tap, and the released scan would
+queue again. The pipeline reads the context when a tag arrives and receives
+every change of it, from either writer, as `ScanInput.ContextChanged`, which
+is what ends a job whose screen has left the top (section 5.9):
 
 ```kotlin
 data class ScanContext(
@@ -311,14 +326,15 @@ tag. Maestro flows select by `id:` only.
 ### 4.2 Inventories
 
 - Purpose: choose the active inventory; create one; join one by invite code.
-  Shown after sign-in when no active inventory is remembered, when the active
-  inventory stops being visible (section 6.8), and from the inventory chip on
-  `Scan`.
+  Shown while `Session.mustPickInventory` is true (6.2) — after a sign-in or
+  a restore that could not pick an active inventory, and when the active
+  inventory stops being visible with zero or several left (section 6.8) —
+  and from the inventory chip on `Scan`.
 - Elements: rows from `GET /inventories` (name, role chip, `item_count`), the
   active one marked; **Create** with a name field; **Join with a code** with a
   code field, preview from `GET /invites/{code}` and **Join**; refresh; a
-  reason line when the screen was entered because the active inventory went
-  away ("You no longer have access to *name*").
+  reason line with **Dismiss** when the screen was entered because the active
+  inventory went away ("You no longer have access to *name*").
 - API: `GET /inventories`; `POST /inventories`; `GET /invites/{code}`;
   `POST /invites/{code}/accept`. Selecting a row calls
   `Session.selectInventory(id)` (section 6.2). **Join** calls
@@ -338,7 +354,7 @@ tag. Maestro flows select by `id:` only.
   `inventories.createName`, `inventories.createConfirm`, `inventories.join`,
   `inventories.joinCode`, `inventories.joinPreview`, `inventories.joinConfirm`,
   `inventories.refresh`, `inventories.empty`, `inventories.reason`,
-  `inventories.error`, `inventories.errorCode`.
+  `inventories.reasonDismiss`, `inventories.error`, `inventories.errorCode`.
 - Back: to `Scan` when an active inventory exists; otherwise disabled (the app
   cannot run without one) and the screen says so.
 
@@ -364,7 +380,10 @@ tag. Maestro flows select by `id:` only.
   session's Tape rows newest first, each with thumbnail, name, status icon,
   **Undo** / **Retry** / **Open**, and for rows that created an item an inline
   rename field; a persistent "Scanning into *box*" banner; **Done**; refusal
-  banner slot with **Switch** (`HoldToConfirm`) for foreign matches.
+  banner slot with **Switch** (`HoldToConfirm`) for foreign matches. A scan
+  that arrives while a rename field holds text waits as
+  `Queued(resume = Stowing)`: the panel stays up, the field keeps its text,
+  and the queued chip shows until the field is saved or cleared (5.9).
 - testTags: `scan.root`, `scan.state`, `scan.status`, `scan.notice`,
   `scan.inventoryChip`,
   `scan.camera`, `scan.cameraClose`, `scan.torch`, `scan.cameraPermission`,
@@ -404,15 +423,16 @@ tag. Maestro flows select by `id:` only.
   stepper with value (clamped to 0…1 000 000, API section 10); primary action;
   secondary actions; also-elsewhere chip; the `Several` chooser rows; the
   `Unknown` name field; the `Failed` message with the provisional hint;
-  dismiss handle.
-- testTags: `resolve.sheet`, `resolve.variant` (text: the `Resolution` class
-  name), `resolve.name`, `resolve.path`, `resolve.thumb`, `resolve.qtyMinus`,
-  `resolve.qtyPlus`, `resolve.qtyValue`, `resolve.primary`, `resolve.open`,
-  `resolve.checkOut`, `resolve.putInBox`, `resolve.stowInto`,
-  `resolve.restore`, `resolve.switch`, `resolve.match.<n>`,
-  `resolve.elsewhereChip`, `resolve.createName`, `resolve.create`,
-  `resolve.attach`, `resolve.retry`, `resolve.dismiss`, `resolve.viewerNote`,
-  `resolve.progress`, `resolve.error`, `resolve.errorCode`.
+  dismiss handle; the scrim behind the sheet, whose tap dismisses it.
+- testTags: `resolve.sheet`, `resolve.scrim`, `resolve.variant` (text: the
+  `Resolution` class name), `resolve.name`, `resolve.path`, `resolve.thumb`,
+  `resolve.qtyMinus`, `resolve.qtyPlus`, `resolve.qtyValue`,
+  `resolve.primary`, `resolve.open`, `resolve.checkOut`, `resolve.putInBox`,
+  `resolve.stowInto`, `resolve.restore`, `resolve.switch`,
+  `resolve.match.<n>`, `resolve.elsewhereChip`, `resolve.createName`,
+  `resolve.create`, `resolve.attach`, `resolve.retry`, `resolve.dismiss`,
+  `resolve.viewerNote`, `resolve.progress`, `resolve.error`,
+  `resolve.errorCode`.
 - Back: dismisses the sheet; state → `Idle`. The sheet also dismisses itself
   8 s after the last interaction in any resolved variant except `Unknown` with
   text typed; the timer is paused while a write from the sheet is in flight.
@@ -668,7 +688,7 @@ cycle.
 | `Failed(tag, error, guess?)` | `Failed` | Lookup failed | sheet `Failed` |
 | `Stowing(box: BoxRef, session: SessionId, activeRow: RowId?)` | `Stowing` | Rapid add; every scan goes to `StowController`; ends when the Stow panel leaves the top (5.9) | Scan stow |
 | `Linking(itemId, activeRow: RowId?)` | `Linking` | `Item › Add tag by scan` armed; next scan goes to `LinkTagController` | Item with banner |
-| `Queued(tag, resume: ScanState)` | `Queued` | A scan arrived while a text field was dirty; resolved on save or cancel | chip "1 scan waiting" |
+| `Queued(tag, resume: ScanState)` | `Queued` | A scan arrived while a text field was dirty; resolved on save or cancel | chip "1 scan waiting"; over the Stow panel, which stays up, when `resume` is `Stowing` (5.9) |
 
 `seq` is a monotonically increasing scan generation assigned by the pipeline;
 a `Confirmed` step carries the `seq` of the scan that produced it and is
@@ -1161,7 +1181,7 @@ blank apply on every host except `Inert`.
 |---|---|---|---|
 | any | `Scanned(tag)`, `host == Inert` | `NEUTRAL`; dropped | unchanged |
 | `Idle`, `Resolved.*`, `Failed` | `Scanned(tag)`, `dirty` | chip `scan.queuedChip` | `Queued(tag, resume = Idle)` |
-| `Stowing`, `Linking` | `Scanned(tag)`, `dirty` | chip; no row is begun (5.6) | `Queued(tag, resume = that state)` |
+| `Stowing`, `Linking` | `Scanned(tag)`, `dirty` | chip; no row is begun (5.6); from `Stowing` the Stow panel stays up (below) | `Queued(tag, resume = that state)` |
 | `Queued` | `Scanned(tag2)` | `NEUTRAL`; `tag2` replaces `tag` | `Queued` |
 | `Queued(tag, resume)` | `FieldSettled` (save or cancel) | as `resume` + `Scanned(tag)` | per the row for `resume` |
 | `Queued(tag, resume)` | `ContextChanged` that would end `resume` (the exit rows for `Stowing` and `Linking` below) | — | `Queued(tag, resume = Idle)` |
@@ -1210,6 +1230,15 @@ while a sheet write is in flight); quantity coalesce 400 ms; backdrop dim
 outlive the Stow panel and `Linking` cannot outlive its `Item`. The three
 rows that name it are the only ones that read it, and a scan that arrives on
 `Item` after Stow was left this way takes the ordinary sheet path.
+
+`Queued(resume = Stowing)` keeps the Stow panel on screen. The scan waits
+because a row's rename field holds text, so the panel stays up — header,
+count, rows and that field with its text — and shows the queued chip; the
+field's save or clear sends `FieldSettled` (section 4), which releases the
+scan into `Stowing`, where it gets its row. Moving between the two states
+neither disposes the panel nor clears the field. A panel shown for
+`Stowing` alone would take the field away with the scan still queued behind
+it, and nothing on screen could release it.
 
 Scan while `Item` is on top and the resolved item is the same: no sheet, no
 navigation, the header flashes (`item.flash`) and `RESOLVED` plays. Scan
@@ -1413,9 +1442,16 @@ class Session(
     val active: StateFlow<InventorySummary?> get() = activeInventory.current   // role comes from here
     val notice: StateFlow<SessionNotice?>             // "Signed out — …", "You no longer have access to …"
     val indexRebuild: Job?                            // the rebuild launched by the last selectInventory; joined by the command handler
+    val mustPickInventory: StateFlow<Boolean>         // "the user must choose": raised by restore() when GET /me accepts the token and no
+                                                      // inventory can be picked, by the refreshInventories() that follows a login when
+                                                      // nothing is active and not exactly one inventory is listed, and by 6.8 phase three
+                                                      // with zero or several left; cleared by a selection and by sign-out. The Main graph
+                                                      // keeps Inventories on top while it is true (4.2)
     suspend fun restore(): RestoreResult              // read → GET /me → GET /inventories → pick active
     suspend fun signIn(baseUrl: String, token: String, user: User)
-    suspend fun refreshInventories()                  // GET /inventories, never under sessionMutex; on 2xx replaces `inventories` and the `inventories` ListCache entry
+    suspend fun refreshInventories(): ApiResult<List<InventorySummary>>   // GET /inventories, never under sessionMutex; on 2xx replaces
+                                                      // `inventories` and the `inventories` ListCache entry. Returns the result, so
+                                                      // 6.8 phase one can tell "still listed" from "the refetch failed"
     suspend fun selectInventory(id: String)           // `id` looked up in `inventories`; absent → refreshInventories() before the mutex is taken; still absent →
                                                       // throw InventoryGone(id). Then under sessionMutex: 1 parts.pipeline?.reset(); 2 parts.tape?.clear();
                                                       // 3 itemCache clear and listCache clear except the `inventories` key, which is
@@ -1436,17 +1472,23 @@ class Session(
 `TaldroClient.onUnauthorized` is assigned after construction (6.1), an
 inventory that has disappeared arrives as a value on `ActiveInventory.gone`,
 and a switch requested by a scan arrives as a `SessionCommand`. There is no
-`lateinit`, no lazy proxy and no constructor cycle, and the signature of
-`Session`, `TagIndex`, `ScanResolver` and `ItemRepository` is the same in
-task 3 as in task 14.
+`lateinit`, no lazy proxy and no constructor cycle, and the constructor
+signature of `Session`, `TagIndex`, `ScanResolver` and `ItemRepository` is
+the same in task 3 as in task 14.
 
 `restore()` runs on launch: a stored token is validated with `GET /me`; a
 401 wipes it, and nothing else does: a network failure, a timeout or a 5xx —
 503 `unavailable` included, which only means the server is at capacity —
 keeps the session and shows `Scan` with a banner ("No connection") so the app
 still opens at the shelf. The active inventory is the remembered id if it is
-still in `GET /inventories`, else the only inventory, else `Inventories` is
-shown.
+still in `GET /inventories`, else the only inventory; when neither applies,
+or the token is good but that list cannot be read, nothing is selected,
+`mustPickInventory` is raised and the `Main` graph opens on `Inventories`,
+which fetches the list again on entry. A login applies the same rule after
+`refreshInventories()`: `SignInViewModel` selects the only inventory itself,
+and with several or none the refresh raises the flag. It is a state, not an
+event, because `restore()` runs before the `Main` graph is composed; a
+subscriber that arrives later still reads it.
 
 **Locking.** One non-reentrant `Mutex`, `sessionMutex`, serialises every
 mutation of the session. `signIn`, `selectInventory(summary)` and `signOut`
@@ -1499,8 +1541,10 @@ data class Cached<T>(val value: T, val fetchedAt: Instant, val stale: Boolean)
 
 class ListCache(dispatcher: CoroutineDispatcher, val capacity: Int = 32) {
     fun <T> flow(key: String, ttl: Duration, fetch: suspend () -> T): Flow<Cached<T>>   // reads a snapshot; stores the fetch result on `dispatcher`
+    fun <T> put(key: String, value: T, ttl: Duration)   // dispatched to `dispatcher`; how Session replaces the `inventories` entry (6.2);
+                                                 // the TTL defaults to the key's row in the table below
     fun invalidate(prefix: String)               // dispatched to `dispatcher`
-    fun clear()                                  // dispatched to `dispatcher`
+    fun clear(except: String? = null)            // dispatched to `dispatcher`; a selection keeps the per-account `inventories` key (6.2)
 }
 ```
 
@@ -1692,16 +1736,19 @@ rebuild, every confirmation, every browse level, every write. The rule:
    calls `Session.onInventoryGone(inv)` directly.
 2. `onInventoryGone` runs in three phases and holds `sessionMutex` (6.2)
    only in the second. Phase one, unlocked: refetch `GET /inventories`; if
-   `inv` is still listed (a transient inconsistency), nothing happens. Phase
-   two, under the lock: if `current` is null or `activeInventory.id != inv`
-   (a sign-out or a switch got there first), return; otherwise
-   `pipeline.reset()`, `Tape.clear()`, `ItemCache`/`ListCache`/`TagIndex`
-   cleared, `active` set to `null`, the stored `active_inventory_id` cleared,
-   `notice` set to "You no longer have access to *name*"; release the lock.
+   `inv` is still listed (a transient inconsistency), nothing happens, and
+   if the refetch fails nothing happens either — the next 404 reports the
+   inventory again. Phase two, under the lock: if `current` is null or
+   `activeInventory.id != inv` (a sign-out or a switch got there first),
+   return; otherwise `pipeline.reset()`, `Tape.clear()`,
+   `ItemCache`/`ListCache`/`TagIndex` cleared, `active` set to `null`, the
+   stored `active_inventory_id` cleared, `notice` set to "You no longer have
+   access to *name*"; release the lock.
    Phase three, unlocked: with exactly one remaining inventory,
    `selectInventory(remaining.id)` — which takes the lock itself, which is
-   why phase two released it — and the notice shows on `Scan`; otherwise the
-   `Main` graph navigates to `Inventories` with `popUpTo(ScanRoute)`.
+   why phase two released it — and the notice shows on `Scan`; otherwise
+   `mustPickInventory` is raised (6.2) and the `Main` graph, which follows
+   it, navigates to `Inventories` with `popUpTo(ScanRoute)`.
    `onInventoryGone` never holds the mutex while calling `selectInventory`;
    `SessionTest`'s one-remaining case runs under `runTest`, where a
    re-entrant `lock()` hangs past the timeout and fails.
@@ -1948,8 +1995,9 @@ app/
       di/AppGraph.kt                   constructor wiring of everything above, in this order, with no lateinit and no
                                        lazy proxy: sessionCommands (Channel<SessionCommand>(UNLIMITED)), ActiveInventory,
                                        BaseUrl, TaldroClient, stateDispatcher, ItemCache, ListCache, TagIndex, repositories,
-                                       ScanResolver, Tape, ControllerFactory, scanContext (MutableStateFlow<ScanContext>,
-                                       written by TaldroApp), ScanPipeline (send side of sessionCommands), ImageLoader,
+                                       ScanResolver, Tape, ControllerFactory, scanContext (MutableStateFlow<ScanContext>;
+                                       its host half written by TaldroApp, its `dirty` by whatever holds unsaved input,
+                                       section 4), ScanPipeline (send side of sessionCommands), ImageLoader,
                                        ScanViewModel, Session(SessionParts, receive side of sessionCommands), then
                                        client.onUnauthorized = { scope.launch { session.signOut(Expired) } };
                                        `debug` and `forceNoIndex` flags
@@ -2344,7 +2392,7 @@ wipe cannot re-enter `signOut`. `invalid_credentials` never signs out.
 | no camera | `CodeScannerState.NoCamera` | Camera button hidden; Photo capture hidden, gallery pick remains |
 | no network on launch | `restore()` network failure | `Scan` opens with the stored session and a "No connection" banner; scans go to `Failed` with Retry; `Browse` serves the last children lists |
 | slow lookup | 150 ms without an index hit | skeleton sheet; the status line says "Looking up…"; after 30 s `Timeout` → `Failed` |
-| scan while a text field is dirty | `Queued` | chip "1 scan waiting"; resolved after save or cancel; a second scan replaces the queued one with `NEUTRAL`; `Stowing` and `Linking` are resumed, not lost |
+| scan while a text field is dirty | `Queued` | chip "1 scan waiting"; resolved after save or cancel; a second scan replaces the queued one with `NEUTRAL`; `Stowing` and `Linking` are resumed, not lost, and the Stow panel stays up with its rename field while the scan waits (5.9) |
 | scan on `Inventories`, `Settings`, `Members`, `Photo` | `ScanContext.host == Inert` | dropped with `NEUTRAL`; no sheet |
 | scan of the item already open | `ItemRoute` on top with the same id | header flash (`item.flash`), `RESOLVED`, no sheet and no skeleton — decided from the index guess before anything opens (`Provisional(silent)`, 5.9), or from the confirmation when the index missed; the sheet opens only if the server says the tag now belongs to something else (`CORRECTED`) |
 | scan of a different item over `Item` or `Browse` | `host == Item` / `Browse` | sheet opens over that screen; `Open` pops to `Scan` first (section 4) |
@@ -2446,8 +2494,11 @@ Runs on the JVM with `kotlinx-coroutines-test` and Turbine; no emulator.
 - `ErrorParserTest`: one recorded body per code of section 11 of the API
   design, plus unparsable bodies, timeouts and IO failures, and
   `details.resource`.
-- `SessionTest`: restore paths (valid, 401, network), inventory selection
-  order, sign-out idempotence and wiping order over a `SessionParts` of fakes
+- `SessionTest`: restore paths (valid, 401, network), `mustPickInventory`
+  (raised by a restore or a login that leaves nothing to select
+  automatically and by 6.8 with several left, cleared by a selection and by
+  sign-out), inventory selection order, sign-out idempotence and wiping
+  order over a `SessionParts` of fakes
   (recorded call order equals 11.4's list; every null part is skipped without
   error), `onInventoryGone` in all three outcomes (still listed; gone with
   several left; gone with one left, which must complete under `runTest` — a
@@ -2507,7 +2558,11 @@ delivers the runner skeleton, task 2 the encoding check, task 3 the seeding
 and the one flow its own screens can satisfy, task 4 the sign-in subflow;
 each screen task adds its own flow files and its gate runs them with
 `run.sh --flows`. Every gate below names only tests and flows whose screens
-and hooks that task or an earlier one delivers.
+and hooks that task or an earlier one delivers. Likewise no task navigates to
+a destination a later task declares: `NavHostController.navigate` throws for
+a route the graph does not have, and every merge to `main` reaches staging,
+so a control whose destination arrives later does nothing until the task
+that declares the destination wires it.
 
 1. **Gradle skeleton, app shell, runner skeleton.** `app/settings.gradle.kts`,
    `app/build.gradle.kts`, `app/gradle/libs.versions.toml` with every version
@@ -2557,11 +2612,12 @@ and hooks that task or an earlier one delivers.
    (DataStore + Keystore envelope), `ActiveInventory.kt`, `SessionParts.kt`
    (every field null in this task), `SessionCommand.kt` and the unlimited
    command channel built first in `AppGraph`, `scan/ScannedTag.kt` and
-   `ScanSource.kt` (which `SwitchInventory` carries), `Session.kt` in its final
-   signature (restore, signIn, signOut with `sessionMutex` and the locking
-   rules of 6.2, the wiping order over `SessionParts`, skipping null parts,
-   the command channel taken by constructor; `selectInventory`,
-   `onInventoryGone` and the command handler arrive in task 4),
+   `ScanSource.kt` (which `SwitchInventory` carries), `Session.kt` with its
+   final constructor (restore, signIn, signOut with `sessionMutex` and the
+   locking rules of 6.2, the wiping order over `SessionParts`, skipping null
+   parts, the command channel taken by constructor; `selectInventory`,
+   `onInventoryGone`, `mustPickInventory` and the command handler arrive in
+   task 4),
    `SignOutReason.kt`,
    `SessionNotice.kt`; `ui/nav/Routes.kt`, `Navigator.kt` (all three
    functions, section 4), `TaldroNavHost.kt`, the graph switch in
@@ -2585,10 +2641,12 @@ and hooks that task or an earlier one delivers.
    `Bounded.kt`, `repo/InventoryRepository.kt` (list, create, preview,
    accept returning `InventorySummary`, leave; a gone inventory reported
    through `ActiveInventory.reportGone`), `Session.selectInventory` (with
-   `indexRebuild`), `Session.onInventoryGone` in its three phases (6.8) and
-   the `SwitchInventory` command handler (6.2; `SessionParts.listCache`
-   filled in `AppGraph`, the pipeline, Tape and index steps skipped while
-   those parts are null), `vm/InventoriesViewModel.kt`,
+   `indexRebuild`), `Session.onInventoryGone` in its three phases (6.8),
+   `Session.mustPickInventory`, which the `Main` graph follows to
+   `Inventories` (6.2), and the `SwitchInventory` command handler (6.2;
+   `SessionParts.listCache` filled in `AppGraph`, the pipeline, Tape and
+   index steps skipped while those parts are null),
+   `vm/InventoriesViewModel.kt`,
    `screens/InventoriesScreen.kt`
    with the reason line, the inventory chip on `Scan`, a `Role` helper that
    every mutating control reads (hidden for viewers),
@@ -2599,9 +2657,10 @@ and hooks that task or an earlier one delivers.
    `InventoriesViewModelTest` (create, join selecting the returned `id`,
    switch, empty, reason line), `SessionTest` extended for `selectInventory`
    order, `onInventoryGone` (still a member; gone with several left; gone
-   with one left, completing without a self-deadlock), `gone` values
-   collected from `ActiveInventory` and the `SwitchInventory` handler with a
-   null pipeline part, `run.sh --flows 01,03`.
+   with one left, completing without a self-deadlock), `mustPickInventory`
+   raised and cleared, `gone` values collected from `ActiveInventory` and the
+   `SwitchInventory` handler with a null pipeline part,
+   `run.sh --flows 01,03`.
 
 5. **Scanner seams, NFC, injector, haptics.** `scan/TagScanner.kt`,
    `ScannerState.kt`, `CodeScanner.kt`, `CodeScannerState.kt`,
@@ -2646,11 +2705,13 @@ and hooks that task or an earlier one delivers.
 7. **Scan machine, pipeline, Tape, Scan screen, sheet host.**
    `scan/ScanState.kt`, `ScanInput.kt`, `ScanEffect.kt`, `ScanMachine.kt`,
    `ScanEvent.kt`, `ScanContext.kt`, `ScanPipeline.kt` (single writer,
-   `seq`, `reset`, hygiene and dedupe in `submit`, the command send side);
+   `seq`, `reset`, hygiene and dedupe in `submit`, the command send side,
+   the re-arm after each finished Stow row on gesture platforms);
    `tape/*` including `JobRef.kt`; `job/JobController.kt`, `JobKind.kt`,
    `RowOutcome.kt`, `RefusalReason.kt`, `ControllerFactory.kt`;
-   `vm/ScanViewModel.kt` (app-scoped); the `ScanContext` provider (feeding
-   `ContextChanged`) and the `ResolveSheet` host slot in `TaldroApp`;
+   `vm/ScanViewModel.kt` (app-scoped); the `ScanContext` provider (the host
+   half of `AppGraph.scanContext`, every change fed as `ContextChanged`,
+   section 4) and the `ResolveSheet` host slot in `TaldroApp`;
    `SessionParts.pipeline` and
    `.tape` filled in `AppGraph` (no change to `Session`);
    `screens/ScanScreen.kt` idle mode with status line, `scan.state`, chip,
@@ -2678,8 +2739,11 @@ and hooks that task or an earlier one delivers.
    `components/QuantityStepper.kt` (clamped), `HoldToConfirm.kt`;
    `job/MoveController.kt`, `RestoreController.kt`, `CreateController.kt`,
    `QuantityController.kt`, `LinkTagController.kt` (used by Attach and,
-   later, Item); `Navigator.openItemFromScan`; the `Switch` and `Pick(n)`
-   transitions sending `SessionCommand.SwitchInventory` (6.2);
+   later, Item); the collector of the pipeline's navigation effects, so that
+   **Open**, **Put in box…** and **Attach to an existing item…** close the
+   sheet and open nothing until tasks 10 and 11 declare `BrowseRoute` and
+   `ItemRoute`; the `Switch` and `Pick(n)` transitions sending
+   `SessionCommand.SwitchInventory` (6.2);
    `flows/06-link-unknown-tag.yaml`. Gated by: `ControllerMatrixTest` (every
    `Resolution` × every controller), `LinkTagControllerTest`
    (read-modify-write, `TagTaken` local and server, elsewhere allowed),
@@ -2690,10 +2754,12 @@ and hooks that task or an earlier one delivers.
 
 9. **Stow.** `job/StowController.kt`, `screens/StowPanel.kt`, Stow mode in
    `ScanScreen` (header, per-session count, session rows, rename field,
-   Done, refusal banner with `HoldToConfirm` Switch), `Tape.beginSession`
-   wiring, `Stowing` re-arm rule for gesture platforms, the `SwitchInventory`
-   transition (a command, 6.2), the Stow exit on `ContextChanged` and
-   **Open** sending `Done` first (4.3), `flows/08-rapid-add.yaml`. Gated by:
+   Done, refusal banner with `HoldToConfirm` Switch; kept up with the queued
+   chip while a scan waits behind the rename field, 5.9), the rename field's
+   `dirty` written into `AppGraph.scanContext` (section 4),
+   `Tape.beginSession` wiring, the `SwitchInventory` transition (a command,
+   6.2), the Stow exit on `ContextChanged` and **Open** sending `Done` first
+   (4.3), `flows/08-rapid-add.yaml`. Gated by:
    `StowControllerTest` (all eleven rows of 5.7 including restore-then-move
    with the returned `parent_id`, quick-create, `tag_taken`), the matrix
    extended, `ScanPipelineTest` for retry and undo in Stow, for `Pending`
@@ -2705,11 +2771,13 @@ and hooks that task or an earlier one delivers.
    `08`).
 
 10. **Browse.** `vm/BrowseViewModel.kt`, `screens/BrowseScreen.kt` with
-    Items and Trash tabs, search (capped at 50), row body → `pushItem` and
-    **Enter** → one level down, the crumb from the level box's `path` and
-    crumb pop, both pick modes with row selection, **Top level**, the
-    no-selection default and scan-to-pick, restore, purge one, empty trash;
-    `components/ItemRow.kt` (two targets), `Breadcrumb.kt`;
+    Items and Trash tabs, search (capped at 50), row body → `pushItem`
+    (wired by task 11, which declares `ItemRoute`) and **Enter** → one level
+    down, the crumb from the level box's `path` and crumb pop, both pick
+    modes with row selection, **Top level**, the no-selection default and
+    scan-to-pick, restore, purge one, empty trash; `components/ItemRow.kt`
+    (two targets), `Breadcrumb.kt`; the sheet's **Put in box…** and **Attach
+    to an existing item…** wired to the two pickers;
     `flows/11a-restore.yaml`, which needs only this screen and task 8's
     sheet. Gated by: `BrowseViewModelTest` (search debounce and escaping left
     to the server, levels and crumbs, open versus enter, trash refresh after
@@ -2726,7 +2794,9 @@ and hooks that task or an earlier one delivers.
     hairline instead of a skeleton while a scan resolves over `Item`, Move
     via `BrowseRoute(pickMoveOf)`, Put things in this, Trash with
     `HoldToConfirm` re-rendering as the trashed variant, trashed and viewer
-    variants, `item.gone`, `item.flash`;
+    variants, `item.gone`, `item.flash`; the sheet's **Open**, the Tape
+    rows' **Open** and Browse's row bodies wired to `Item` in the step that
+    declares `ItemRoute`;
     `flows/04-create-item-properties.yaml`, `07-open-known-tag.yaml`,
     `10-move-item.yaml`, `11b-trash-item.yaml`. Gated by: `ItemViewModelTest`
     (one `PATCH` per save with only the changed field, the refresh on return
@@ -2799,10 +2869,13 @@ and hooks that task or an earlier one delivers.
 | Tape rows | begun only when `submit` accepts the scan (after hygiene and dedupe, not dirty) or when `FieldSettled` releases a queued one; a row-carrying event runs against its `JobRef` whatever the state | a row on every submit (orphans on dedupe, hygiene and `Queued`) |
 | Inventory switch from a scan | `SessionCommand.SwitchInventory` on an unlimited channel; the pipeline goes `Idle`, `Session` switches on its own scope, joins the rebuild and resubmits the tag | `Session.selectInventory` as a pipeline effect (`reset()` cancels the coroutine performing it) |
 | Job lifetime | `Stowing` and `Linking` end on `ContextChanged` when their panel leaves the top; **Open** in Stow sends `Done` first | `Stowing` surviving navigation (a later scan re-parents with no Stow UI visible) |
+| Reporting unsaved input | whatever holds it writes `ScanContext.dirty` into `AppGraph.scanContext` itself and sends `FieldSettled` once it is clear; the Stow panel stays up for `Queued(resume = Stowing)` | a flag folded into the context by a composable on its next run (a frame after `FieldSettled`, so the released scan queues again); a Stow panel shown for `Stowing` only (the field goes while the scan waits behind it) |
 | `JobRef` | each variant carries its controller's constructor arguments (`Stow(box)`, `Quantity(id, from, to)`) | ids only (`Stow(boxId)`, `Quantity(id, to)`: two controllers unbuildable for Retry) |
 | `testTagsAsResourceId` | set in `androidApp`'s `MainActivity` around `TaldroApp`; no seam | on the root node in `commonMain` (an Android-only API; does not compile) |
+| Sheet host | an in-tree scrim plus a bottom-aligned surface above the `NavHost`; the scrim is a control and carries `resolve.scrim` | `ModalBottomSheet` (a window of its own: no `resource-id` for any `resolve.*` tag); an untagged scrim (fails the audit) or one with its semantics cleared (hides a real control from it) |
 | `Item` after a picker | re-fetch on every `ON_RESUME` of the entry | passing a result back from the picker; trusting the `PATCH` response (no `path`) |
 | Join | accept returns `InventorySummary`; `selectInventory(summary)` from it, identified by `id` | matching the preview's non-unique name; diffing `GET /inventories` |
+| Picking an inventory | `Session.mustPickInventory`, a state the `Main` graph follows to `Inventories`; a single inventory is selected without asking | an event emitted during `restore()`, before the `Main` graph subscribes (lost) |
 | Selecting an unlisted inventory | two `selectInventory` entry points: the summary variant inserts into `inventories` and selects with no network; the `id` variant runs `refreshInventories()` before taking the mutex and throws `InventoryGone` when the id is still absent | `selectInventory(id)` after an invalidate-only accept (no summary for `ActiveInventory.current`); fetching the summary under the mutex (forbidden by the locking rule) |
 | Session locking | one non-reentrant mutex; no network and no nested public call under it; `onInventoryGone` wipes locked, selects unlocked | a reentrant lock; calling `selectInventory` under the lock (self-deadlock) |
 | Wholesale fields | GET immediately before every `PATCH` with `tags` or `properties`; repositories refuse a cached item | PATCH from cache; the rule for `tags` only |
