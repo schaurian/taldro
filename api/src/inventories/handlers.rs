@@ -13,6 +13,8 @@ use crate::validate::Validator;
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct InventoryWrite {
+    /// Trimmed; no control characters.
+    #[schema(min_length = 1, max_length = 100)]
     pub name: String,
 }
 

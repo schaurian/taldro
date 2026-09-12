@@ -5,6 +5,9 @@ use uuid::Uuid;
 use crate::error::{AppError, AppResult};
 use crate::validate::Validator;
 
+/// Spec section 9: a tag is 1 to 128 characters. `TAG_MIN` exists so `tags_schema` in
+/// `items::model` and this validator read the same number.
+pub const TAG_MIN: usize = 1;
 pub const TAG_MAX: usize = 128;
 /// Mirrors the property cap of spec section 10. Without it one request could carry the whole
 /// body limit's worth of tags: validation is synchronous, so it would pin a worker thread, and
@@ -24,10 +27,10 @@ pub fn validate_tags(v: &mut Validator, tags: &[String]) -> Vec<String> {
     for (i, raw) in tags.iter().enumerate() {
         let tag = raw.trim().to_owned();
         let n = tag.chars().count();
-        if n == 0 || n > TAG_MAX {
+        if !(TAG_MIN..=TAG_MAX).contains(&n) {
             v.fail(
                 &format!("tags[{i}]"),
-                &format!("must be 1 to {TAG_MAX} characters"),
+                &format!("must be {TAG_MIN} to {TAG_MAX} characters"),
             );
             continue;
         }

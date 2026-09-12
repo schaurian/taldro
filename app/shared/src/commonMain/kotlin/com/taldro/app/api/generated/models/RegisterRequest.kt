@@ -23,8 +23,8 @@ import kotlinx.serialization.encoding.*
 /**
  * 
  *
- * @param displayName 
- * @param email 
+ * @param displayName Trimmed; no control characters.
+ * @param email Trimmed and lowercased before the bounds are read, so the 3 to 254 is the address after normalisation. It must also carry an `@` with a non-empty local part and a dot in the domain, and no control character; `format: email` is the schema's word for that half.
  * @param password 
  * @param inviteCode Required unless this is the very first user of the instance.
  * @param tokenName Name for the token issued with the account, e.g. the device. Defaults to \"first login\".
@@ -33,8 +33,10 @@ import kotlinx.serialization.encoding.*
 
 data class RegisterRequest (
 
+    /* Trimmed; no control characters. */
     @SerialName(value = "display_name") @Required val displayName: kotlin.String,
 
+    /* Trimmed and lowercased before the bounds are read, so the 3 to 254 is the address after normalisation. It must also carry an `@` with a non-empty local part and a dot in the domain, and no control character; `format: email` is the schema's word for that half. */
     @SerialName(value = "email") @Required val email: kotlin.String,
 
     @SerialName(value = "password") @Required val password: kotlin.String,

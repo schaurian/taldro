@@ -89,10 +89,12 @@ const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
 /// from the spec -- the roles of section 7, the failures of sections 5 and 9, the table of
 /// section 11 -- rather than from the handlers or the document, which are what it checks.
 ///
-/// One omission, deliberately visible: `GET /invites/{code}`, `POST /invites/{code}/accept` and
-/// `GET /lookup/{tag}` also answer 400 `bad_request` when the path segment percent-decodes to
-/// something that is not UTF-8 (`/lookup/%FF`), and the document does not list a 400 on any of
-/// the three yet. Add `bad_request` to their rows once it does.
+/// The three operations taking a `String` path parameter -- `GET /invites/{code}`,
+/// `POST /invites/{code}/accept` and `GET /lookup/{tag}` -- answer 400 `bad_request` when the
+/// segment percent-decodes to something that is not UTF-8 (`/lookup/%FF`), because axum's `Path`
+/// extractor rejects before the handler runs. That is the "unparsable path value" row of spec
+/// section 11 and it is now on their rows;
+/// `a_path_segment_that_is_not_utf8_is_a_documented_400` holds the behaviour to it.
 const RETURNS: [&str; 34] = [
     "POST   /auth/register                        bad_request not_found email_taken invite_expired payload_too_large validation_failed",
     "POST   /auth/login                           bad_request invalid_credentials payload_too_large validation_failed",
@@ -103,7 +105,7 @@ const RETURNS: [&str; 34] = [
     "DELETE /me                                   bad_request unauthorized invalid_credentials last_owner payload_too_large",
     "GET    /me/tokens                            unauthorized",
     "DELETE /me/tokens/{id}                       bad_request unauthorized not_found",
-    "GET    /lookup/{tag}                         unauthorized validation_failed",
+    "GET    /lookup/{tag}                         bad_request unauthorized validation_failed",
     "GET    /inventories                          unauthorized",
     "POST   /inventories                          bad_request unauthorized payload_too_large validation_failed",
     "GET    /inventories/{inv}                    bad_request unauthorized not_found",
@@ -115,8 +117,8 @@ const RETURNS: [&str; 34] = [
     "GET    /inventories/{inv}/invites            bad_request unauthorized forbidden not_found",
     "POST   /inventories/{inv}/invites            bad_request unauthorized forbidden not_found payload_too_large validation_failed",
     "DELETE /inventories/{inv}/invites/{id}       bad_request unauthorized forbidden not_found",
-    "GET    /invites/{code}                       not_found invite_expired validation_failed",
-    "POST   /invites/{code}/accept                unauthorized not_found invite_expired validation_failed",
+    "GET    /invites/{code}                       bad_request not_found invite_expired validation_failed",
+    "POST   /invites/{code}/accept                bad_request unauthorized not_found invite_expired validation_failed",
     "GET    /inventories/{inv}/items              bad_request unauthorized not_found validation_failed",
     "POST   /inventories/{inv}/items              bad_request unauthorized forbidden not_found tag_taken payload_too_large unsupported_media_type validation_failed",
     "GET    /inventories/{inv}/items/{id}         bad_request unauthorized not_found",
@@ -319,5 +321,143 @@ async fn capacity_statuses_are_documented_where_they_are_reachable(pool: PgPool)
             too_large.contains("8 000 000 pixels"),
             "{method} {path}: the 413 must name the pixel budget, not only the byte limit: {too_large}"
         );
+    }
+}
+
+/// True when `schema` admits an explicit JSON `null`. utoipa writes that two ways: a scalar gets
+/// `"type": ["string", "null"]`, a `$ref` gets a `oneOf` with a `{"type": "null"}` branch beside
+/// it, and a client reading only one of the two forms would misread half the document.
+fn accepts_null(schema: &serde_json::Value) -> bool {
+    let type_says = match &schema["type"] {
+        serde_json::Value::String(t) => t == "null",
+        serde_json::Value::Array(ts) => ts.iter().any(|t| t == "null"),
+        _ => false,
+    };
+    let branch_says = ["oneOf", "anyOf"].iter().any(|key| {
+        schema[key]
+            .as_array()
+            .is_some_and(|branches| branches.iter().any(accepts_null))
+    });
+    type_says || branch_says
+}
+
+/// Spec section 9: `null` is a value for `parent_id` and `image` -- the root, and no image -- and
+/// a 422 on the other five fields, on `POST` and `PATCH` alike. Three statements have to agree
+/// about that: the API's answer, the property's nullability in the document, and the prose on the
+/// schema that carries the properties. They did not. `UpdateItem`'s description said "only
+/// `parent_id` takes it as a value" while the `image` property beside it said "`null` removes the
+/// image", so a client believing the schema could not remove an image and a client believing the
+/// property could.
+#[sqlx::test]
+async fn the_item_schemas_mark_exactly_the_fields_that_take_an_explicit_null(pool: PgPool) {
+    const TAKES_NULL: [&str; 2] = ["parent_id", "image"];
+    const REFUSES_NULL: [&str; 5] = ["name", "description", "quantity", "tags", "properties"];
+
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let doc = app
+        .req("GET", "/openapi.json", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let items = format!("/inventories/{}/items", s.inventory_id);
+    let id = app
+        .post(&items, &s.token, serde_json::json!({ "name": "Box" }))
+        .await
+        .expect(StatusCode::CREATED)
+        .id();
+
+    for field in TAKES_NULL.iter().chain(REFUSES_NULL.iter()) {
+        let takes_null = TAKES_NULL.contains(field);
+        // `name` is the one field a create may not omit, so the create body carries it and then
+        // has it overwritten when it is the field under test.
+        let mut create = serde_json::Map::new();
+        create.insert("name".to_owned(), serde_json::json!("Box"));
+        create.insert((*field).to_owned(), serde_json::Value::Null);
+        let mut patch = serde_json::Map::new();
+        patch.insert((*field).to_owned(), serde_json::Value::Null);
+        for (schema_name, res) in [
+            (
+                "CreateItem",
+                app.post(&items, &s.token, serde_json::Value::Object(create))
+                    .await,
+            ),
+            (
+                "UpdateItem",
+                app.patch(
+                    &format!("{items}/{id}"),
+                    &s.token,
+                    serde_json::Value::Object(patch),
+                )
+                .await,
+            ),
+        ] {
+            let accepted = res.status.is_success();
+            assert_eq!(
+                accepted,
+                takes_null,
+                "{schema_name}.{field}: section 9 says null is {}, the API answered {}: {}",
+                if takes_null { "a value" } else { "a 422" },
+                res.status,
+                res.text()
+            );
+            if !accepted {
+                expect_field(&res, field);
+            }
+            let property = &doc["components"]["schemas"][schema_name]["properties"][field];
+            assert!(!property.is_null(), "{schema_name} has no {field} property");
+            assert_eq!(
+                accepts_null(property),
+                accepted,
+                "{schema_name}.{field}: the document says nullable={}, the API answered {}",
+                accepts_null(property),
+                res.status
+            );
+        }
+    }
+
+    // And the prose on the schema has to name the same pair the properties do. Nothing else in
+    // this test reads the description, so nothing else would have caught it contradicting them.
+    for schema_name in ["CreateItem", "UpdateItem"] {
+        let described = doc["components"]["schemas"][schema_name]["description"]
+            .as_str()
+            .unwrap_or_default();
+        for field in TAKES_NULL {
+            assert!(
+                names(described, field),
+                "{schema_name}: {field} takes an explicit null, but the schema description does not say so: {described:?}"
+            );
+        }
+    }
+}
+
+/// axum's `Path` extractor percent-decodes a `String` segment and rejects the request before the
+/// handler runs when the result is not UTF-8, which the error layer maps to 400 `bad_request` --
+/// the "unparsable path value" row of spec section 11. `%FF` is the shape: a legal URI escape and
+/// not a legal UTF-8 sequence. Three operations take such a segment and documented no 400 at all,
+/// so a generated client had no branch for a status it can be sent. The document now lists it;
+/// this is what holds the document to the behaviour.
+#[sqlx::test]
+async fn a_path_segment_that_is_not_utf8_is_a_documented_400(pool: PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let targets = [
+        ("GET", "/api/v1/invites/%FF".to_owned()),
+        ("POST", "/api/v1/invites/%FF/accept".to_owned()),
+        ("GET", "/api/v1/lookup/%FF".to_owned()),
+        (
+            "GET",
+            format!("/api/v1/inventories/{}/lookup/%FF", s.inventory_id),
+        ),
+    ];
+    for (method, path) in &targets {
+        let res = app.req(method, path, Some(&s.token), None).await;
+        assert_eq!(
+            res.status,
+            StatusCode::BAD_REQUEST,
+            "{method} {path}: {}",
+            res.text()
+        );
+        assert_eq!(res.code(), "bad_request", "{method} {path}");
     }
 }

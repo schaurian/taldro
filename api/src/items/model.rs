@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::items::{queries, tags};
+
 /// One row of `items_view`.
 pub struct ItemRow {
     pub id: Uuid,
@@ -151,30 +153,83 @@ pub struct ImageWrite {
 /// no image, so a plain `Option` says everything they need.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CreateItem {
-    /// Required. `null` is a 422 on `name`, an absent field a 400.
+    /// Required. Trimmed, 1 to 200 characters, no control characters. `null` is a 422 on `name`,
+    /// an absent field a 400.
     #[serde(deserialize_with = "patch_of_a_required_field")]
-    #[schema(value_type = String)]
+    #[schema(value_type = String, min_length = 1, max_length = 200)]
     pub name: Patch<String>,
-    /// Defaults to `""` when absent; `null` is a 422.
+    /// Defaults to `""` when absent; `null` is a 422. Up to 10 000 characters, control
+    /// characters kept.
     #[serde(default)]
-    #[schema(value_type = String, required = false)]
+    #[schema(value_type = String, required = false, max_length = 10000)]
     pub description: Patch<String>,
     /// Defaults to 1 when absent; `null` is a 422.
     #[serde(default)]
-    #[schema(value_type = i32, required = false)]
+    #[schema(value_type = i32, required = false, minimum = 0, maximum = 1000000)]
     pub quantity: Patch<i32>,
     /// Absent or `null` both mean the root.
     pub parent_id: Option<Uuid>,
     /// Defaults to the empty set when absent; `null` is a 422.
     #[serde(default)]
-    #[schema(value_type = Vec<String>, required = false)]
+    #[schema(schema_with = tags_schema, required = false)]
     pub tags: Patch<Vec<String>>,
     /// Defaults to the empty map when absent; `null` is a 422.
     #[serde(default)]
-    #[schema(value_type = BTreeMap<String, String>, required = false)]
+    #[schema(schema_with = properties_schema, required = false)]
     pub properties: Patch<BTreeMap<String, String>>,
     /// Absent or `null` both mean no image.
     pub image: Option<ImageWrite>,
+}
+
+/// Spec section 9's tag rule and spec section 10's tag count, as one array schema.
+///
+/// Written by hand rather than left to `value_type = Vec<String>` plus `max_items`, because
+/// utoipa's field attributes bound the array and never its items: the "1 to 128 characters" half
+/// of the rule has no field attribute at all, and it is the half a client trips over first.
+fn tags_schema() -> utoipa::openapi::schema::Array {
+    utoipa::openapi::schema::ArrayBuilder::new()
+        .items(
+            utoipa::openapi::schema::Object::builder()
+                .schema_type(utoipa::openapi::schema::Type::String)
+                .min_length(Some(tags::TAG_MIN))
+                .max_length(Some(tags::TAG_MAX))
+                .build(),
+        )
+        .max_items(Some(tags::MAX_TAGS))
+        .description(Some(concat!(
+            "Trimmed and stored as sent, 1 to 128 characters each, no control characters, ",
+            "at most 100 per item. Unique per inventory: a tag another item holds is a ",
+            "409 `tag_taken`."
+        )))
+        .build()
+}
+
+/// Spec section 9's property rule and spec section 10's key, value and count limits, as one
+/// object schema. Hand-written for the same reason `tags_schema` is: `max_properties` and
+/// `propertyNames` are not field attributes, and the key and value bounds live in neither the
+/// map's key type nor its value type.
+fn properties_schema() -> utoipa::openapi::schema::Object {
+    utoipa::openapi::schema::ObjectBuilder::new()
+        .schema_type(utoipa::openapi::schema::Type::Object)
+        .property_names(Some(
+            utoipa::openapi::schema::Object::builder()
+                .schema_type(utoipa::openapi::schema::Type::String)
+                .min_length(Some(queries::PROPERTY_KEY_MIN))
+                .max_length(Some(queries::PROPERTY_KEY_MAX))
+                .build(),
+        ))
+        .additional_properties(Some(
+            utoipa::openapi::schema::Object::builder()
+                .schema_type(utoipa::openapi::schema::Type::String)
+                .max_length(Some(queries::PROPERTY_VALUE_MAX)),
+        ))
+        .max_properties(Some(queries::MAX_PROPERTIES))
+        .description(Some(concat!(
+            "A flat object of string keys to string values. Keys are trimmed, 1 to 64 ",
+            "characters, and reject control characters; values are up to 4096 characters, ",
+            "may be empty, and keep the control characters they are sent. At most 100 keys."
+        )))
+        .build()
 }
 
 /// `Patch<T>` for a field serde must refuse to default. `Patch`'s own impl reads a missing field
@@ -203,6 +258,7 @@ pub struct ListQuery {
     /// Case-insensitive substring of name or description.
     pub q: Option<String>,
     /// 1 to 1000, default 100.
+    #[param(minimum = 1, maximum = 1000)]
     pub limit: Option<i64>,
     /// Id of the last item of the previous page.
     pub cursor: Option<Uuid>,
@@ -244,29 +300,36 @@ impl<T> Patch<T> {
 }
 
 /// Every field is optional: absent leaves the column alone. `null` is a 422 on the five
-/// required fields, the same rule `CreateItem` follows, and only `parent_id` takes it as a
-/// value. The schema therefore documents the five as optional but not nullable and
-/// `parent_id` as both, so a generated client cannot send a `null` the API refuses.
+/// required fields -- `name`, `description`, `quantity`, `tags` and `properties` -- the same rule
+/// `CreateItem` follows. `parent_id` and `image` are the two that take `null` as a value, moving
+/// the item to the root and removing the image; section 9 names both, and `CreateItem` says the
+/// same of the same pair. The schema therefore documents the five as optional but not nullable
+/// and those two as optional and nullable, so a generated client cannot send a `null` the API
+/// refuses, nor be told a `null` the API accepts is forbidden.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct UpdateItem {
+    /// Trimmed, 1 to 200 characters, no control characters.
     #[serde(default)]
-    #[schema(value_type = String, required = false)]
+    #[schema(value_type = String, required = false, min_length = 1, max_length = 200)]
     pub name: Patch<String>,
+    /// Up to 10 000 characters, control characters kept.
     #[serde(default)]
-    #[schema(value_type = String, required = false)]
+    #[schema(value_type = String, required = false, max_length = 10000)]
     pub description: Patch<String>,
     #[serde(default)]
-    #[schema(value_type = i32, required = false)]
+    #[schema(value_type = i32, required = false, minimum = 0, maximum = 1000000)]
     pub quantity: Patch<i32>,
     /// `null` moves the item to the root.
     #[serde(default)]
     #[schema(value_type = Option<Uuid>, nullable, required = false)]
     pub parent_id: Patch<Uuid>,
+    /// Replaces the previous set wholesale.
     #[serde(default)]
-    #[schema(value_type = Vec<String>, required = false)]
+    #[schema(schema_with = tags_schema, required = false)]
     pub tags: Patch<Vec<String>>,
+    /// Replaces the previous map wholesale.
     #[serde(default)]
-    #[schema(value_type = BTreeMap<String, String>, required = false)]
+    #[schema(schema_with = properties_schema, required = false)]
     pub properties: Patch<BTreeMap<String, String>>,
     /// `null` removes the image.
     #[serde(default)]

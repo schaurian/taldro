@@ -23,12 +23,13 @@ import kotlinx.serialization.encoding.*
 /**
  * 
  *
- * @param password 
+ * @param password Unbounded: verified, not validated; a wrong one is a 401.
  */
 @Serializable
 
 data class DeleteMeRequest (
 
+    /* Unbounded: verified, not validated; a wrong one is a 401. */
     @SerialName(value = "password") @Required val password: kotlin.String
 
 ) {

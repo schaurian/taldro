@@ -73,12 +73,38 @@ done
 #   unsupported_method wants 405 plus an Allow header for a method a path does not have. This API
 #     answers a wrong method the way it answers an unknown path, because spec section 11 has no
 #     405 row -- see the `method_not_allowed_fallback` in api/src/lib.rs.
-#   positive_data_acceptance wants every schema-compliant body accepted. It cannot hold here: the
-#     schemas carry no section-10 limits, so `{"name": ""}` is schema-compliant and a 422, and
-#     rules like "a registration that is not the first needs an invite code" are not expressible
-#     in a schema at all. The missing limits are issue #30 -- they are why the run warns that most
-#     operations rejected the generated data, and why this job proves less than green suggests.
-#     The exclusion stays once they land; the coverage it costs does not.
+#   positive_data_acceptance wants every schema-compliant body accepted. Section 10's limits are in
+#     the document as of issue #30 and the check was tried without this exclusion; it still fails,
+#     on three rules of that section no JSON Schema keyword states:
+#       - short text refuses every Unicode control character, `Cc` in both of its ranges. Measured:
+#         `PATCH /me` with display_name "\u008c..." and `POST /auth/login` with token_name
+#         "\u008a0" are 422s the schema calls legal. A `pattern` could say it, at the price of a
+#         second encoding of `validate::has_control` beside the first.
+#       - an address needs a dot in its domain. `format: email` generates RFC-valid addresses whose
+#         domain is a bare top-level one, so `0@com` is schema-compliant and a 422.
+#       - short text is trimmed before its bounds are read, so a name of nothing but spaces is a
+#         422 while `minLength: 1` calls it legal. Only a lookahead expresses that.
+#     Two more are structural: an inline image is "base64 of a JPEG or a PNG", which is a 400 for
+#     anything that is not base64 and a 415 for base64 that is not one of the two, and neither
+#     status is one this check allows; and rules like "a registration that is not the first needs
+#     an invite code" are not expressible at all.
+#     What the limits did buy is measured, not assumed: one API binary, seed 4242, the exclusions
+#     above, and the two documents as the only difference, each arm starting from an emptied
+#     database. Before them 23 operations "mostly rejected generated data"; after them 20 to 21.
+#     The three that consistently drop off are `PATCH /inventories/{inv}/items/{id}`, `PATCH /me`
+#     and `POST /inventories`; `POST /inventories/{inv}/invites` sometimes joins the list in their
+#     place, which is why the net is 2 to 3 operations rather than a flat 3.
+#     The range is not sloppiness, it is the measurement: `--workers 4` schedules generation across
+#     threads, so the seed does not pin the run. Two runs of the same arm at seed 4242 gave 21 and
+#     20, with 3316 and 3110 cases generated. The control is the stable half -- main's document
+#     gave 23 twice -- so the direction is solid and the exact figure is not. Anyone re-measuring
+#     should run each arm more than once and compare ranges, not single numbers.
+#     What is left is not the schemas. The other warning, "missing test data", names 24 operations
+#     with either document, and contains every operation that still warns here: the generated
+#     `{inv}`, `{id}` and `{code}` name nothing that exists, so the request is answered before its
+#     body is worth anything. That warning is what keeps this job thinner than a green tick
+#     suggests; seeding a real inventory, item and invite and feeding their ids in is the next
+#     piece of work.
 # Everything that guards the contract stays on: 5xx, status-code and response-schema conformance,
 # content type, response headers, negative-data rejection, resource lifecycle and ignored_auth.
 # The exit code is captured rather than left to `set -e` because the EXIT trap tears the project

@@ -100,8 +100,10 @@ pub async fn redeem(
 pub struct InviteWrite {
     pub role: Role,
     /// 1 to 8760; omitted means the invite never expires.
+    #[schema(minimum = 1, maximum = 8760)]
     pub expires_in_hours: Option<i64>,
     /// 1 to 1000; omitted means unlimited.
+    #[schema(minimum = 1, maximum = 1000)]
     pub max_uses: Option<i32>,
 }
 
@@ -235,6 +237,7 @@ pub async fn revoke_invite(
 /// Preview an invite: the inventory name and the role it grants.
 #[utoipa::path(get, path = "/invites/{code}", tag = "invites", params(("code" = String, Path)),
     responses((status = 200, description = "What the code invites the caller to", body = InvitePreview),
+              (status = 400, description = "bad_request: the code does not percent-decode to UTF-8", body = ErrorBody),
               (status = 404, description = "not_found: no invite with that code", body = ErrorBody),
               (status = 410, description = "invite_expired", body = ErrorBody),
               (status = 422, description = "validation_failed: the code carries a character no code can hold", body = ErrorBody)))]
@@ -265,6 +268,7 @@ pub async fn preview_invite(
 /// Join the invite's inventory; idempotent once a member.
 #[utoipa::path(post, path = "/invites/{code}/accept", tag = "invites", security(("bearer" = [])), params(("code" = String, Path)),
     responses((status = 200, description = "The inventory the caller just joined", body = InventorySummary),
+              (status = 400, description = "bad_request: the code does not percent-decode to UTF-8", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 404, description = "not_found: no invite with that code", body = ErrorBody),
               (status = 410, description = "invite_expired", body = ErrorBody),

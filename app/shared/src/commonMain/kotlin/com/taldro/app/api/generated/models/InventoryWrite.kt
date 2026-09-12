@@ -23,12 +23,13 @@ import kotlinx.serialization.encoding.*
 /**
  * 
  *
- * @param name 
+ * @param name Trimmed; no control characters.
  */
 @Serializable
 
 data class InventoryWrite (
 
+    /* Trimmed; no control characters. */
     @SerialName(value = "name") @Required val name: kotlin.String
 
 ) {

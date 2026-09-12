@@ -23,13 +23,14 @@ import kotlinx.serialization.encoding.*
 /**
  * 
  *
- * @param currentPassword 
+ * @param currentPassword Unbounded for the reason `LoginRequest::password` is: it is verified, not validated, and a wrong one is a 401.
  * @param newPassword 
  */
 @Serializable
 
 data class ChangePasswordRequest (
 
+    /* Unbounded for the reason `LoginRequest::password` is: it is verified, not validated, and a wrong one is a 401. */
     @SerialName(value = "current_password") @Required val currentPassword: kotlin.String,
 
     @SerialName(value = "new_password") @Required val newPassword: kotlin.String

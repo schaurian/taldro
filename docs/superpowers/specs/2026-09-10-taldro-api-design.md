@@ -380,8 +380,11 @@ Absent optional values are `null`, never omitted.
 ```
 
 Image URLs are absolute paths with a version query so clients can cache them
-as immutable: `/api/v1/inventories/{inv}/items/{id}/image?v=<unix seconds>`
-and the same with `&size=thumb`.
+as immutable: `/api/v1/inventories/{inv}/items/{id}/image?v=<unix nanoseconds>`
+and the same with `&size=thumb`. Nanoseconds, not seconds: two writes inside
+the same second would otherwise share a cache-busted URL for different bytes.
+The read endpoint's `ETag` is derived from the same `updated_at` at the same
+resolution, so the two agree on what counts as a new version.
 
 ## 9. Item semantics
 

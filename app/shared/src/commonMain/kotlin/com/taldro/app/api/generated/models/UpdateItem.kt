@@ -22,34 +22,38 @@ import kotlinx.serialization.descriptors.*
 import kotlinx.serialization.encoding.*
 
 /**
- * Every field is optional: absent leaves the column alone. `null` is a 422 on the five required fields, the same rule `CreateItem` follows, and only `parent_id` takes it as a value. The schema therefore documents the five as optional but not nullable and `parent_id` as both, so a generated client cannot send a `null` the API refuses.
+ * Every field is optional: absent leaves the column alone. `null` is a 422 on the five required fields -- `name`, `description`, `quantity`, `tags` and `properties` -- the same rule `CreateItem` follows. `parent_id` and `image` are the two that take `null` as a value, moving the item to the root and removing the image; section 9 names both, and `CreateItem` says the same of the same pair. The schema therefore documents the five as optional but not nullable and those two as optional and nullable, so a generated client cannot send a `null` the API refuses, nor be told a `null` the API accepts is forbidden.
  *
- * @param description 
+ * @param description Up to 10 000 characters, control characters kept.
  * @param image `null` removes the image.
- * @param name 
+ * @param name Trimmed, 1 to 200 characters, no control characters.
  * @param parentId `null` moves the item to the root.
- * @param properties 
+ * @param properties A flat object of string keys to string values. Keys are trimmed, 1 to 64 characters, and reject control characters; values are up to 4096 characters, may be empty, and keep the control characters they are sent. At most 100 keys.
  * @param quantity 
- * @param tags 
+ * @param tags Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another item holds is a 409 `tag_taken`.
  */
 @Serializable
 
 data class UpdateItem (
 
+    /* Up to 10 000 characters, control characters kept. */
     @SerialName(value = "description") val description: kotlin.String? = null,
 
     /* `null` removes the image. */
     @SerialName(value = "image") val image: ImageWrite? = null,
 
+    /* Trimmed, 1 to 200 characters, no control characters. */
     @SerialName(value = "name") val name: kotlin.String? = null,
 
     /* `null` moves the item to the root. */
     @SerialName(value = "parent_id") val parentId: kotlin.String? = null,
 
+    /* A flat object of string keys to string values. Keys are trimmed, 1 to 64 characters, and reject control characters; values are up to 4096 characters, may be empty, and keep the control characters they are sent. At most 100 keys. */
     @SerialName(value = "properties") val properties: kotlin.collections.Map<kotlin.String, kotlin.String>? = null,
 
     @SerialName(value = "quantity") val quantity: kotlin.Int? = null,
 
+    /* Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another item holds is a 409 `tag_taken`. */
     @SerialName(value = "tags") val tags: kotlin.collections.List<kotlin.String>? = null
 
 ) {

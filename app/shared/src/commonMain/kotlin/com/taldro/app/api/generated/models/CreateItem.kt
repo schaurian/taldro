@@ -24,22 +24,22 @@ import kotlinx.serialization.encoding.*
 /**
  * Spec section 9: \"Sending `null` for `name`, `description`, `quantity`, `tags` or `properties` is a 422.\" An `Option<T>` cannot tell an absent field from an explicit `null`, so those five use the same `Patch<T>` as `UpdateItem` and the same `Patch::required` to answer the rule — one encoding for both DTOs. What differs is the meaning of `Absent`: here it takes the documented default, in `UpdateItem` it leaves the column alone.  `name` is the exception that needs a `deserialize_with`. Serde offers a missing field to `Patch`'s `Option`-based impl, which answers `visit_none` and would make an absent `name` indistinguishable from `\"name\": null`; a field carrying a `deserialize_with` is never implicitly defaulted, so a missing `name` stays a deserialisation failure, hence a 400.  `parent_id` and `image` are outside the rule: `null` is a value for both, meaning the root and no image, so a plain `Option` says everything they need.
  *
- * @param name Required. `null` is a 422 on `name`, an absent field a 400.
- * @param description Defaults to `\"\"` when absent; `null` is a 422.
+ * @param name Required. Trimmed, 1 to 200 characters, no control characters. `null` is a 422 on `name`, an absent field a 400.
+ * @param description Defaults to `\"\"` when absent; `null` is a 422. Up to 10 000 characters, control characters kept.
  * @param image Absent or `null` both mean no image.
  * @param parentId Absent or `null` both mean the root.
- * @param properties Defaults to the empty map when absent; `null` is a 422.
+ * @param properties A flat object of string keys to string values. Keys are trimmed, 1 to 64 characters, and reject control characters; values are up to 4096 characters, may be empty, and keep the control characters they are sent. At most 100 keys.
  * @param quantity Defaults to 1 when absent; `null` is a 422.
- * @param tags Defaults to the empty set when absent; `null` is a 422.
+ * @param tags Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another item holds is a 409 `tag_taken`.
  */
 @Serializable
 
 data class CreateItem (
 
-    /* Required. `null` is a 422 on `name`, an absent field a 400. */
+    /* Required. Trimmed, 1 to 200 characters, no control characters. `null` is a 422 on `name`, an absent field a 400. */
     @SerialName(value = "name") @Required val name: kotlin.String,
 
-    /* Defaults to `\"\"` when absent; `null` is a 422. */
+    /* Defaults to `\"\"` when absent; `null` is a 422. Up to 10 000 characters, control characters kept. */
     @SerialName(value = "description") val description: kotlin.String? = null,
 
     /* Absent or `null` both mean no image. */
@@ -48,13 +48,13 @@ data class CreateItem (
     /* Absent or `null` both mean the root. */
     @SerialName(value = "parent_id") val parentId: kotlin.String? = null,
 
-    /* Defaults to the empty map when absent; `null` is a 422. */
+    /* A flat object of string keys to string values. Keys are trimmed, 1 to 64 characters, and reject control characters; values are up to 4096 characters, may be empty, and keep the control characters they are sent. At most 100 keys. */
     @SerialName(value = "properties") val properties: kotlin.collections.Map<kotlin.String, kotlin.String>? = null,
 
     /* Defaults to 1 when absent; `null` is a 422. */
     @SerialName(value = "quantity") val quantity: kotlin.Int? = null,
 
-    /* Defaults to the empty set when absent; `null` is a 422. */
+    /* Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another item holds is a 409 `tag_taken`. */
     @SerialName(value = "tags") val tags: kotlin.collections.List<kotlin.String>? = null
 
 ) {

@@ -31,7 +31,7 @@ pub struct LookupResponse {
 #[utoipa::path(get, path = "/inventories/{inv}/lookup/{tag}", tag = "lookup", security(("bearer" = [])),
     params(("inv" = uuid::Uuid, Path), ("tag" = String, Path)),
     responses((status = 200, description = "The item holding the tag", body = ItemDto),
-              (status = 400, description = "bad_request: the inventory id is not a UUID", body = ErrorBody),
+              (status = 400, description = "bad_request: the inventory id is not a UUID, or the tag does not percent-decode to UTF-8", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory, or no item holds the tag", body = ErrorBody),
               (status = 422, description = "validation_failed: the tag carries a character no tag can hold", body = ErrorBody)))]
@@ -67,6 +67,7 @@ pub async fn lookup_in_inventory(
 #[utoipa::path(get, path = "/lookup/{tag}", tag = "lookup", security(("bearer" = [])),
     params(("tag" = String, Path)),
     responses((status = 200, description = "Every match across the caller's memberships, possibly none", body = LookupResponse),
+              (status = 400, description = "bad_request: the tag does not percent-decode to UTF-8", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 422, description = "validation_failed: the tag carries a character no tag can hold", body = ErrorBody)))]
 pub async fn lookup_everywhere(

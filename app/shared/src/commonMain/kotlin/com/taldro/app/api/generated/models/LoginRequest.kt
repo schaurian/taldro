@@ -23,16 +23,18 @@ import kotlinx.serialization.encoding.*
 /**
  * 
  *
- * @param email 
- * @param password 
+ * @param email Verified, not validated: this route looks the address up rather than checking its shape, so one it cannot make sense of is the same 401 as a wrong password. No `format` and no bounds, deliberately -- spec section 10 has login keep its own answer and map every address error onto a 401, so that an unauthenticated caller cannot tell a malformed address from a wrong password. Either would promise a 422 this route never sends for this field, and would stop a generated client sending an address the API would have accepted. `RegisterRequest::email` carries them, because that route does answer 422 on the address.
+ * @param password No bounds, and deliberately none: login never validates the password, it verifies it, and an address or a password it cannot make sense of is the same 401 as a wrong one. Bounding the field here would promise a 422 that spec section 5 says this route must never send.
  * @param tokenName 
  */
 @Serializable
 
 data class LoginRequest (
 
+    /* Verified, not validated: this route looks the address up rather than checking its shape, so one it cannot make sense of is the same 401 as a wrong password. No `format` and no bounds, deliberately -- spec section 10 has login keep its own answer and map every address error onto a 401, so that an unauthenticated caller cannot tell a malformed address from a wrong password. Either would promise a 422 this route never sends for this field, and would stop a generated client sending an address the API would have accepted. `RegisterRequest::email` carries them, because that route does answer 422 on the address. */
     @SerialName(value = "email") @Required val email: kotlin.String,
 
+    /* No bounds, and deliberately none: login never validates the password, it verifies it, and an address or a password it cannot make sense of is the same 401 as a wrong one. Bounding the field here would promise a 422 that spec section 5 says this route must never send. */
     @SerialName(value = "password") @Required val password: kotlin.String,
 
     @SerialName(value = "token_name") @Required val tokenName: kotlin.String

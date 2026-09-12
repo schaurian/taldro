@@ -902,7 +902,9 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "format": "int64"
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 1
             }
           },
           {
@@ -1654,7 +1656,7 @@
             }
           },
           "400": {
-            "description": "bad_request: the inventory id is not a UUID",
+            "description": "bad_request: the inventory id is not a UUID, or the tag does not percent-decode to UTF-8",
             "content": {
               "application/json": {
                 "schema": {
@@ -2229,6 +2231,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request: the code does not percent-decode to UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "404": {
             "description": "not_found: no invite with that code",
             "content": {
@@ -2286,6 +2298,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InventorySummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: the code does not percent-decode to UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -2362,6 +2384,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LookupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: the tag does not percent-decode to UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -2805,10 +2837,13 @@
         ],
         "properties": {
           "current_password": {
-            "type": "string"
+            "type": "string",
+            "description": "Unbounded for the reason `LoginRequest::password` is: it is verified, not validated, and a\nwrong one is a 401."
           },
           "new_password": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8
           }
         }
       },
@@ -2821,7 +2856,8 @@
         "properties": {
           "description": {
             "type": "string",
-            "description": "Defaults to `\"\"` when absent; `null` is a 422."
+            "description": "Defaults to `\"\"` when absent; `null` is a 422. Up to 10 000 characters, control\ncharacters kept.",
+            "maxLength": 10000
           },
           "image": {
             "oneOf": [
@@ -2836,7 +2872,9 @@
           },
           "name": {
             "type": "string",
-            "description": "Required. `null` is a 422 on `name`, an absent field a 400."
+            "description": "Required. Trimmed, 1 to 200 characters, no control characters. `null` is a 422 on `name`,\nan absent field a 400.",
+            "maxLength": 200,
+            "minLength": 1
           },
           "parent_id": {
             "type": [
@@ -2848,25 +2886,34 @@
           },
           "properties": {
             "type": "object",
-            "description": "Defaults to the empty map when absent; `null` is a 422.",
+            "description": "A flat object of string keys to string values. Keys are trimmed, 1 to 64 characters, and reject control characters; values are up to 4096 characters, may be empty, and keep the control characters they are sent. At most 100 keys.",
             "additionalProperties": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 4096
             },
             "propertyNames": {
-              "type": "string"
-            }
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "maxProperties": 100
           },
           "quantity": {
             "type": "integer",
             "format": "int32",
-            "description": "Defaults to 1 when absent; `null` is a 422."
+            "description": "Defaults to 1 when absent; `null` is a 422.",
+            "maximum": 1000000,
+            "minimum": 0
           },
           "tags": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 128,
+              "minLength": 1
             },
-            "description": "Defaults to the empty set when absent; `null` is a 422."
+            "description": "Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another item holds is a 409 `tag_taken`.",
+            "maxItems": 100
           }
         }
       },
@@ -2877,7 +2924,8 @@
         ],
         "properties": {
           "password": {
-            "type": "string"
+            "type": "string",
+            "description": "Unbounded: verified, not validated; a wrong one is a 401."
           }
         }
       },
@@ -3035,7 +3083,10 @@
         ],
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "Trimmed; no control characters.",
+            "maxLength": 100,
+            "minLength": 1
           }
         }
       },
@@ -3110,7 +3161,9 @@
               "null"
             ],
             "format": "int64",
-            "description": "1 to 8760; omitted means the invite never expires."
+            "description": "1 to 8760; omitted means the invite never expires.",
+            "maximum": 8760,
+            "minimum": 1
           },
           "max_uses": {
             "type": [
@@ -3118,7 +3171,9 @@
               "null"
             ],
             "format": "int32",
-            "description": "1 to 1000; omitted means unlimited."
+            "description": "1 to 1000; omitted means unlimited.",
+            "maximum": 1000,
+            "minimum": 1
           },
           "role": {
             "$ref": "#/components/schemas/Role"
@@ -3263,13 +3318,17 @@
         ],
         "properties": {
           "email": {
-            "type": "string"
+            "type": "string",
+            "description": "Verified, not validated: this route looks the address up rather than checking its shape,\nso one it cannot make sense of is the same 401 as a wrong password. No `format` and no\nbounds, deliberately -- spec section 10 has login keep its own answer and map every\naddress error onto a 401, so that an unauthenticated caller cannot tell a malformed\naddress from a wrong password. Either would promise a 422 this route never sends for this\nfield, and would stop a generated client sending an address the API would have accepted.\n`RegisterRequest::email` carries them, because that route does answer 422 on the address."
           },
           "password": {
-            "type": "string"
+            "type": "string",
+            "description": "No bounds, and deliberately none: login never validates the password, it verifies it, and\nan address or a password it cannot make sense of is the same 401 as a wrong one. Bounding\nthe field here would promise a 422 that spec section 5 says this route must never send."
           },
           "token_name": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
           }
         }
       },
@@ -3356,10 +3415,17 @@
         ],
         "properties": {
           "display_name": {
-            "type": "string"
+            "type": "string",
+            "description": "Trimmed; no control characters.",
+            "maxLength": 100,
+            "minLength": 1
           },
           "email": {
-            "type": "string"
+            "type": "string",
+            "format": "email",
+            "description": "Trimmed and lowercased before the bounds are read, so the 3 to 254 is the address after\nnormalisation. It must also carry an `@` with a non-empty local part and a dot in the\ndomain, and no control character; `format: email` is the schema's word for that half.",
+            "maxLength": 254,
+            "minLength": 3
           },
           "invite_code": {
             "type": [
@@ -3369,14 +3435,18 @@
             "description": "Required unless this is the very first user of the instance."
           },
           "password": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8
           },
           "token_name": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Name for the token issued with the account, e.g. the device. Defaults to \"first login\"."
+            "description": "Name for the token issued with the account, e.g. the device. Defaults to \"first login\".",
+            "maxLength": 100,
+            "minLength": 1
           }
         }
       },
@@ -3469,10 +3539,12 @@
       },
       "UpdateItem": {
         "type": "object",
-        "description": "Every field is optional: absent leaves the column alone. `null` is a 422 on the five\nrequired fields, the same rule `CreateItem` follows, and only `parent_id` takes it as a\nvalue. The schema therefore documents the five as optional but not nullable and\n`parent_id` as both, so a generated client cannot send a `null` the API refuses.",
+        "description": "Every field is optional: absent leaves the column alone. `null` is a 422 on the five\nrequired fields -- `name`, `description`, `quantity`, `tags` and `properties` -- the same rule\n`CreateItem` follows. `parent_id` and `image` are the two that take `null` as a value, moving\nthe item to the root and removing the image; section 9 names both, and `CreateItem` says the\nsame of the same pair. The schema therefore documents the five as optional but not nullable\nand those two as optional and nullable, so a generated client cannot send a `null` the API\nrefuses, nor be told a `null` the API accepts is forbidden.",
         "properties": {
           "description": {
-            "type": "string"
+            "type": "string",
+            "description": "Up to 10 000 characters, control characters kept.",
+            "maxLength": 10000
           },
           "image": {
             "oneOf": [
@@ -3486,7 +3558,10 @@
             ]
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "Trimmed, 1 to 200 characters, no control characters.",
+            "maxLength": 200,
+            "minLength": 1
           },
           "parent_id": {
             "type": [
@@ -3498,22 +3573,33 @@
           },
           "properties": {
             "type": "object",
+            "description": "A flat object of string keys to string values. Keys are trimmed, 1 to 64 characters, and reject control characters; values are up to 4096 characters, may be empty, and keep the control characters they are sent. At most 100 keys.",
             "additionalProperties": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 4096
             },
             "propertyNames": {
-              "type": "string"
-            }
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "maxProperties": 100
           },
           "quantity": {
             "type": "integer",
-            "format": "int32"
+            "format": "int32",
+            "maximum": 1000000,
+            "minimum": 0
           },
           "tags": {
             "type": "array",
             "items": {
-              "type": "string"
-            }
+              "type": "string",
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "description": "Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another item holds is a 409 `tag_taken`.",
+            "maxItems": 100
           }
         }
       },
@@ -3524,7 +3610,10 @@
         ],
         "properties": {
           "display_name": {
-            "type": "string"
+            "type": "string",
+            "description": "Trimmed; no control characters.",
+            "maxLength": 100,
+            "minLength": 1
           }
         }
       },

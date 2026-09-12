@@ -145,6 +145,13 @@ impl Validator {
     }
 }
 
+/// Spec section 10's address bounds, counted on the trimmed and lowercased value. Public because
+/// the schema in `api/openapi.json` states the same two numbers and a test compares them: the low
+/// bound is the one limit no request can isolate, since a three-character address breaks the shape
+/// rule as well, so that pair is checked against these rather than against the API's answer.
+pub const EMAIL_MIN: usize = 3;
+pub const EMAIL_MAX: usize = 254;
+
 /// Trims and lowercases. Accepts `local@domain.tld` shapes only.
 pub fn normalize_email(raw: &str) -> Result<String, &'static str> {
     let email = raw.trim().to_lowercase();
@@ -159,7 +166,7 @@ pub fn normalize_email(raw: &str) -> Result<String, &'static str> {
         return Err(NO_CONTROL);
     }
     let n = email.chars().count();
-    if !(3..=254).contains(&n) {
+    if !(EMAIL_MIN..=EMAIL_MAX).contains(&n) {
         return Err("must be 3 to 254 characters");
     }
     let Some((local, domain)) = email.split_once('@') else {

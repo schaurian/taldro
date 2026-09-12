@@ -107,6 +107,9 @@ pub const DESCRIPTION_MAX: usize = 10_000;
 pub const QUANTITY_MIN: i32 = 0;
 pub const QUANTITY_MAX: i32 = 1_000_000;
 pub const MAX_PROPERTIES: usize = 100;
+pub const PROPERTY_KEY_MIN: usize = 1;
+pub const PROPERTY_KEY_MAX: usize = 64;
+pub const PROPERTY_VALUE_MAX: usize = 4096;
 
 pub fn validate_properties(
     v: &mut Validator,
@@ -142,17 +145,17 @@ pub fn validate_properties(
             continue;
         }
         let n = k.chars().count();
-        if !(1..=64).contains(&n) {
+        if !(PROPERTY_KEY_MIN..=PROPERTY_KEY_MAX).contains(&n) {
             v.fail(
                 &format!("properties.{key}"),
-                "key must be 1 to 64 characters",
+                &format!("key must be {PROPERTY_KEY_MIN} to {PROPERTY_KEY_MAX} characters"),
             );
             continue;
         }
-        if value.chars().count() > 4096 {
+        if value.chars().count() > PROPERTY_VALUE_MAX {
             v.fail(
                 &format!("properties.{k}"),
-                "value must be at most 4096 characters",
+                &format!("value must be at most {PROPERTY_VALUE_MAX} characters"),
             );
             continue;
         }

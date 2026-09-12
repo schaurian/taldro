@@ -23,12 +23,13 @@ import kotlinx.serialization.encoding.*
 /**
  * 
  *
- * @param displayName 
+ * @param displayName Trimmed; no control characters.
  */
 @Serializable
 
 data class UpdateMeRequest (
 
+    /* Trimmed; no control characters. */
     @SerialName(value = "display_name") @Required val displayName: kotlin.String
 
 ) {
