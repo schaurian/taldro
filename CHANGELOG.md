@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.0](https://github.com/schaurian/taldro/compare/v0.2.0...v0.3.0) (2026-09-12)
+
+
+### Features
+
+* **api:** publish the validation limits and fix the contract drift ([#51](https://github.com/schaurian/taldro/issues/51)) ([fbadfb6](https://github.com/schaurian/taldro/commit/fbadfb62ee42a2ffe2af165bba53f2be257a013a))
+* **app:** inventories, the active-inventory rule and the picker ([#53](https://github.com/schaurian/taldro/issues/53)) ([7fd6a42](https://github.com/schaurian/taldro/commit/7fd6a42e98560ffe08394a728bfd980c1255a6e1))
+* **app:** scanner seams, NFC reader mode and the debug scan injector ([#52](https://github.com/schaurian/taldro/issues/52)) ([5c983b6](https://github.com/schaurian/taldro/commit/5c983b6f21a5f0e4085510d734ae2bf5ca3b9fa2))
+* **app:** session, token store and sign-in ([#46](https://github.com/schaurian/taldro/issues/46)) ([c91e834](https://github.com/schaurian/taldro/commit/c91e834b036af271f503569877ce471a4e7f4893))
+
+
+### Bug Fixes
+
+* **api:** close the review findings left open at release ([#50](https://github.com/schaurian/taldro/issues/50)) ([5f35e45](https://github.com/schaurian/taldro/commit/5f35e45db1212ae7d732822a321a3ba58c6f64cc))
+
 ## [0.2.0](https://github.com/schaurian/taldro/compare/v0.1.0...v0.2.0) (2026-09-11)
 
 
