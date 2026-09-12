@@ -12,13 +12,23 @@ UIDs, QR payloads), hold free **properties**, and have one **image**.
 Several **users** share several **inventories**; each membership has a
 **role**. Registration is **invite-only**.
 
-The first client is a Kotlin Multiplatform app (Android first, iOS later).
-There is no web UI in this version.
+The first client is a Kotlin Multiplatform app (Android first, iOS later). A
+web UI was added on 2026-09-12 and is specified separately in
+`docs/superpowers/specs/2026-09-12-taldro-web-design.md`: a React SPA served by
+a second container, `ui`, which reverse-proxies `/api/v1/**` same-origin and
+swaps an httpOnly cookie for the `Authorization: Bearer` header. This API is
+unchanged by it — no CORS, no new route, no new representation. Both clients
+speak exactly what is documented below.
 
-Explicitly out of scope for v1: offline sync, web UI, OIDC or any external
-identity provider, email of any kind (verification, password reset), rate
-limiting, per-item permissions, typed properties, multiple images per item,
-item history or audit log, CORS.
+Explicitly out of scope for v1: offline sync, OIDC or any external identity
+provider, email of any kind (verification, password reset), rate limiting,
+per-item permissions, typed properties, multiple images per item, item history
+or audit log, CORS. CORS stays out of scope deliberately now that a browser
+client exists: the web UI is same-origin behind its own proxy, for the reason
+recorded in section 15 of the web design — `error_finalizer` below rebuilds
+every error response with a one-header allowlist, so a `CorsLayer` under it
+would strip `Access-Control-Allow-Origin` from every 4xx and turn real 401,
+404 and 422 answers into opaque browser network failures.
 
 ## 2. Stack
 
