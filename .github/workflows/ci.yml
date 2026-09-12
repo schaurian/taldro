@@ -54,8 +54,13 @@ jobs:
             on api; on app; on chart
             exit 0
           fi
-          if ! files=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" 2>/dev/null); then
-            echo "could not diff $BASE_SHA..$HEAD_SHA: running every area"
+          # Three dots, not two. `git diff A B` is "what turns A into B", so when the base branch has
+          # advanced past this branch it also reports the REVERSE of everything merged meanwhile --
+          # the first run of this job saw .github/, .mise.toml and 40 api/ and app/ files on a
+          # docs-only pull request and ran every area. `A...B` diffs from the merge base, which is
+          # what this branch actually changed.
+          if ! files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" 2>/dev/null); then
+            echo "could not diff $BASE_SHA...$HEAD_SHA: running every area"
             on api; on app; on chart
             exit 0
           fi
