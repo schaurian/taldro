@@ -10,19 +10,19 @@
 - Modify (`commonMain`): `shared/ui/TaldroApp.kt` (app-scoped arming inside the `Main` graph), `shared/di/AppGraph.kt` (`scanner`, `codeScanner`, `haptics` parameters and properties; `SessionParts(scanner = scanner)`)
 - Modify: `app/shared/build.gradle.kts` (`lifecycle-runtime-compose` in `commonMain`, `activity-compose` and `kotlinx-coroutines-android` in `androidMain`), `app/gradle/libs.versions.toml` (the `kotlinx-coroutines-android` alias, at the version already pinned there)
 - Create (`androidApp`): `src/release/kotlin/com/taldro/app/android/BuildHooks.kt` +, `src/debug/kotlin/com/taldro/app/android/BuildHooks.kt` +, `src/debug/AndroidManifest.xml`, `src/debug/kotlin/com/taldro/app/android/debug/DebugGraph.kt`, `DebugScanInjector.kt`, `DebugScanReceiver.kt`, `DebugScanLinkActivity.kt`
-- Modify (`androidApp`): `src/main/kotlin/com/taldro/app/android/TaldroApplication.kt` (foreground-activity tracking, `nfc`, graph arguments), `MainActivity.kt` (NFC adapter-state receiver), `build.gradle.kts` (androidTest dependencies)
+- Modify (`androidApp`): `src/main/kotlin/com/taldro/app/android/TaldroApplication.kt` (foreground-activity tracking, `nfc`, graph arguments), `MainActivity.kt` (NFC adapter-state receiver), `build.gradle.kts` (the androidTest `androidx.test:core-ktx` dependency)
 - Test (`commonTest/`): `fake/FakeTagScanner.kt`, `fake/FakeHaptics.kt`, `scan/TagHygieneTest.kt`, `scan/CompositeTagScannerTest.kt`, `scan/InjectedTagScannerTest.kt` +, `scan/ScannedTagTest.kt` +; modify `fake/TestGraph.kt` (task 3) to pass the scanner and the haptics
 - Test (`androidUnitTest/`): `platform/AndroidHapticsTest.kt` + (Robolectric)
 - Test (`androidTest/`): `app/androidApp/src/androidTest/kotlin/com/taldro/app/android/DebugInjectorTest.kt`
 
 **Interfaces:**
-- Consumes: from task 1 — `AppGraph`, `TaldroApp`, `TaldroApplication.graph(extras)`, `MainActivity`, `Extras`/`LaunchExtras`, `PlatformContext`, `Tags`, the version catalog aliases `libs.lifecycle.runtime.compose`, `libs.androidx.activity.compose`, `libs.androidx.test.core.ktx`, `libs.kotlinx.coroutines.core`, `libs.ktor.client.core`, `app/e2e/lib.sh` (`log`, `die`, `ensure_sdk`, `ensure_avd`, `ensure_emulator`, `ANDROID_SERIAL`), `app/e2e/run.sh`; from task 2 — `expect fun httpEngine(): HttpClientEngine` (`platform/HttpEngine.kt`) and `AppGraph.engine`; from task 3 — `AppClock`, `SystemClock` (`platform/Clock.kt`), `deviceModel()` (`platform/DeviceModel.kt`), `ScanSource`, `ScannedTag` (the `data class` without a companion), `FakeClock`, `TestGraph`, `ScannerPart` (`fun interface ScannerPart { suspend fun disarm() }`, top level in `auth/SessionParts.kt` — there is no `SessionPart` namespace), `SessionParts` (with its `scanner: ScannerPart?` field), `Session.signOut` calling `parts.scanner?.disarm()`, `AppGraph(engine, tokenStore, clock, scope, debug, forceNoIndex, launchBaseUrl)` with `boot()`, the `SignIn` / `Main` graph switch in `TaldroApp`. **This task therefore starts from `main` with tasks 1, 2 and 3 merged** (the README's "5 needs 1" is defect 1 below).
+- Consumes: from task 1 — `AppGraph`, `TaldroApp`, `TaldroApplication.graph(extras)`, `MainActivity`, `Extras`/`LaunchExtras`, `PlatformContext`, `Tags`, the version catalog aliases `libs.lifecycle.runtime.compose`, `libs.androidx.activity.compose`, `libs.androidx.test.core.ktx`, `libs.kotlinx.coroutines.core`, `libs.ktor.client.core`, `app/e2e/lib.sh` (`log`, `die`, `ensure_sdk`, `ensure_avd`, `ensure_emulator`, `ANDROID_SERIAL`), `app/e2e/run.sh`; from task 2 — `expect fun httpEngine(): HttpClientEngine` (`platform/HttpEngine.kt`) and `AppGraph.engine`; from task 3 — `AppClock`, `SystemClock` (`platform/Clock.kt`), `deviceModel()` (`platform/DeviceModel.kt`), `ScanSource`, `ScannedTag` (the `data class` without a companion), `FakeClock`, `TestGraph`, `ScannerPart` (`fun interface ScannerPart { suspend fun disarm() }`, top level in `auth/SessionParts.kt` — there is no `SessionPart` namespace), `SessionParts` (with its `scanner: ScannerPart?` field), `Session.signOut` calling `parts.scanner?.disarm()`, `AppGraph(engine, tokenStore, clock, scope, debug, forceNoIndex, launchBaseUrl)` with `boot()`, the `SignIn` / `Main` graph switch in `TaldroApp`. **This task therefore starts from `main` with tasks 1, 2 and 3 merged** (defect 1 below). Task 4 may or may not be merged by then; when it is, its trailing `AppGraph` parameter `stateDispatcher`, its `SessionParts(listCache = …)` argument and its `TestGraph` lines stay exactly as they are (step 13).
 - Produces (all signatures verbatim from the README's Shared interfaces unless the deviation is noted here and in "Plan defects found"):
   - `package com.taldro.app.scan`: `sealed interface ScannerState { Unavailable, Disabled, Disarmed, Armed, RequiresGesture, Reading }`; `interface TagScanner : ScannerPart { val tags: Flow<ScannedTag>; val state: StateFlow<ScannerState>; suspend fun arm(); override suspend fun disarm() }` (the supertype is this task's answer to defect 4, and it is the same shape task 7 uses for `ScanPipeline : PipelinePart`); `ScannedTag.companion object { fun nfc(uid: ByteArray, at: Instant): ScannedTag; fun uidHex(uid: ByteArray): String }`; `sealed interface CodeScannerState { NoCamera, PermissionRequired, PermissionDenied, Ready, Active }`; `interface CodeScanner { val codes: Flow<ScannedTag>; val state: StateFlow<CodeScannerState>; val torchAvailable: StateFlow<Boolean>; suspend fun requestPermission(): Boolean; fun setTorch(on: Boolean) }`; `class InjectedTagScanner(scope: CoroutineScope, clock: AppClock) : TagScanner { override val tags: SharedFlow<ScannedTag>; fun inject(value: String, source: ScanSource = ScanSource.NFC, delay: Duration = Duration.ZERO) }`; `class CompositeTagScanner(private val delegates: List<TagScanner>, scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)) : TagScanner { override val tags: SharedFlow<ScannedTag>; companion object { fun mergeStates(states: List<ScannerState>): ScannerState } }` (the trailing `scope` default is this task's: `state` is a `combine(…).stateIn` and `tags` a `merge(…)` republished through the 7.1 `SharedFlow`); `object TagHygiene { const val MAX_LENGTH = 128; const val EMPTY, TOO_LONG, CONTROL: String; sealed interface Result { Accepted(value), Rejected(message) }; fun check(raw: String): Result }`.
   - `package com.taldro.app.scan` (`androidMain`): `class NfcTagScanner(activityProvider: () -> ComponentActivity?, clock: AppClock = SystemClock) : TagScanner { override val tags: SharedFlow<ScannedTag>; fun onAdapterStateChanged() }`.
   - `package com.taldro.app.platform`: `enum class Feedback { RESOLVED, ADDED, CORRECTED, REFUSED, NEUTRAL, ERROR }`; `interface Haptics { var enabled: Boolean; fun play(feedback: Feedback, intensity: Float = 1f) }`; `expect fun haptics(): Haptics`; `expect fun openNfcSystemSettings()`; `expect fun openAppSystemSettings()`; `@Composable expect fun KeepScreenOn(enabled: Boolean)`; Android: `class AndroidHaptics(context: Context) : Haptics`, plus the `internal` seam `VibratorSeam`, the `internal sealed interface HapticPattern` and `internal fun patternFor(feedback, intensity, primitives)` the Robolectric test asserts on; iOS: no-op stub actuals.
   - `package com.taldro.app.ui`: `@Composable fun ArmScannerWhileResumed(scanner: TagScanner)` (called by `TaldroApp` inside the `Main` graph).
-  - `package com.taldro.app.di`: `AppGraph(engine, tokenStore, scanner: TagScanner, codeScanner: CodeScanner?, haptics: Haptics, clock, scope, debug, forceNoIndex, launchBaseUrl: String? = null)` with `val scanner: TagScanner; val codeScanner: CodeScanner?; val haptics: Haptics`, and `SessionParts(scanner = scanner)` in the `Session` construction. Task 3's trailing `launchBaseUrl` stays — it carries the `base_url` launch extra of spec 9.3 and delivery design section 7 (see "Plan defects found" 6). The README's `di` block also lists a trailing `imageLoaderFactory`; that parameter does **not** exist yet and arrives in task 6.
+  - `package com.taldro.app.di`: `AppGraph(engine, tokenStore, scanner: TagScanner, codeScanner: CodeScanner?, haptics: Haptics, clock, scope, debug, forceNoIndex, launchBaseUrl: String? = null)` (followed by task 4's `stateDispatcher` when task 4 is already on `main`) with `val scanner: TagScanner; val codeScanner: CodeScanner?; val haptics: Haptics`, and `SessionParts(scanner = scanner)` in the `Session` construction. Task 3's trailing `launchBaseUrl` stays — it carries the `base_url` launch extra of spec 9.3 and delivery design section 7 (see "Plan defects found" 6). The README's `di` block also lists an `imageLoaderFactory` before `launchBaseUrl`; that parameter does **not** exist yet and arrives in task 6.
   - `package com.taldro.app.android`: `object BuildHooks { fun tagScanner(nfc: NfcTagScanner): TagScanner; fun httpEngine(): HttpClientEngine }` — one copy per build type, release in `src/release/`, debug in `src/debug/` (`main` cannot see the `debug` package; task 1 set the same precedent for `LaunchExtras`). Release: the NFC scanner alone and `com.taldro.app.platform.httpEngine()`. Debug: `CompositeTagScanner(listOf(nfc, DebugGraph.injector))` and `DebugGraph.engineOverride ?: com.taldro.app.platform.httpEngine()`. `BuildHooks.httpEngine()` is a build-type wrapper around task 2's seam, never a second engine implementation. Also `TaldroApplication.nfc: NfcTagScanner` and `TaldroApplication.foregroundActivity: ComponentActivity?`.
   - `package com.taldro.app.android.debug`: `object DebugScanInjector { fun inject(context: Context, tag: String, source: String?, delayMs: Long?) }`; `class DebugScanReceiver : BroadcastReceiver()` with `ACTION = "com.taldro.app.debug.SCAN"`, `EXTRA_TAG = "tag"`, `EXTRA_SOURCE = "source"`, `EXTRA_DELAY_MS = "delay_ms"`; `class DebugScanLinkActivity : Activity()` for `taldro-debug://scan?tag=…&source=…&delay_ms=…`; `object DebugGraph { @Volatile var engineOverride: HttpClientEngine?; val injector: InjectedTagScanner }`.
   - `package com.taldro.app.fake`: `class FakeTagScanner(clock: FakeClock, initial: ScannerState = ScannerState.Armed) : TagScanner { override val tags: SharedFlow<ScannedTag>; override val state: MutableStateFlow<ScannerState>; val armCalls: Int; val disarmCalls: Int; fun emit(value: String, source: ScanSource = ScanSource.NFC) }`; `class FakeHaptics : Haptics { val played: List<Pair<Feedback, Float>>; fun playedFeedback(): List<Feedback>; fun clear() }`; `TestGraph(server, clock, scanner: FakeTagScanner = FakeTagScanner(clock), haptics: FakeHaptics = FakeHaptics(), tokenStore, scheduler, forceNoIndex, launchBaseUrl)` with the `scanner` and `haptics` shortcuts.
@@ -62,7 +62,7 @@ grep -n 'lifecycle.runtime.compose' app/shared/build.gradle.kts || echo "lifecyc
 grep -n 'interface ScannerPart' app/shared/src/commonMain/kotlin/com/taldro/app/auth/SessionParts.kt
 ```
 
-Expected: `base ok: task 3 is on main`; `expect fun deviceModel(): String` in `platform/DeviceModel.kt` — this task does **not** declare it and `platform/SystemSettings.kt` holds only the two `open*SystemSettings()` seams (defect 5); `ScannerPart` present with `suspend fun disarm()`. The two remaining `grep`s tell step 2 which of its "add if absent" lines apply.
+Expected: `base ok: task 3 is on main`; `expect fun deviceModel(): String` in `platform/DeviceModel.kt` — this task does **not** declare it and `platform/SystemSettings.kt` holds only the two `open*SystemSettings()` seams (defect 5); `ScannerPart` present with `suspend fun disarm()`. The two remaining `grep`s tell step 2 which of its "add if absent" lines apply; the first prints task 2's `optIn.add("kotlin.time.ExperimentalTime")`, which is already on `main`.
 
 Boot the AVD now so step 15 does not wait for it. The emulator binary is at `$ANDROID_HOME/emulator/emulator` and is **not** on `PATH`, so address it through task 1's `lib.sh`, which resolves the SDK itself and boots with the flags the delivery design fixes:
 
@@ -77,16 +77,14 @@ Expected: `[e2e] booting taldro-e2e headless …` then `[e2e] emulator emulator-
 In `app/shared/build.gradle.kts`:
 
 - `commonMain.dependencies { … }`: add `implementation(libs.lifecycle.runtime.compose)` unless the line is already there (task 3 adds it for the NavHost). It provides `androidx.lifecycle.compose.LocalLifecycleOwner` and `Lifecycle.currentStateFlow` for the arming composable.
-- Add an `androidMain.dependencies` block inside `sourceSets { … }` (or extend the existing one):
+- Inside the existing `androidMain.dependencies { … }` (task 2 created it for `ktor-client-okhttp`), add:
 
 ```kotlin
-        androidMain.dependencies {
             // ComponentActivity for NfcTagScanner's activity provider (spec 7.1);
             // task 12 reuses it for the camera launchers.
             implementation(libs.androidx.activity.compose)
             // Dispatchers.Main: NfcTagScanner touches the NfcAdapter on the main thread.
             implementation(libs.kotlinx.coroutines.android)
-        }
 ```
 
 `libs.kotlinx.coroutines.android` is a new alias for the version already pinned in the catalog (Global Constraints:
@@ -100,7 +98,7 @@ kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutine
 `activity-compose` happens to pull the same artifact in transitively today; the explicit line is what keeps
 `Dispatchers.Main` from disappearing the day a transitive edge moves.
 
-- `ScannedTag.at` is `kotlin.time.Instant`, the type task 3's `AppClock.now()` returns. If step 1's `grep` found no `ExperimentalTime` opt-in, add inside `kotlin { … }`, after `sourceSets { … }`:
+- `ScannedTag.at` is `kotlin.time.Instant`, the type task 3's `AppClock.now()` returns. Task 2 already opts the whole module in (`compilerOptions { optIn.add("kotlin.time.ExperimentalTime") }` inside `kotlin { … }`), so on `main` nothing is added here. Only if step 1's `grep` found no `ExperimentalTime` opt-in, add inside `kotlin { … }`, after `sourceSets { … }`:
 
 ```kotlin
     sourceSets.all {
@@ -108,11 +106,10 @@ kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutine
     }
 ```
 
-In `app/androidApp/build.gradle.kts`, inside `dependencies { … }`, add the two the instrumented injector test compiles against (the app's own `implementation` dependencies are runtime-only for `androidTest`):
+In `app/androidApp/build.gradle.kts`, inside `dependencies { … }`, after the three existing `androidTestImplementation` lines, add the one artifact the instrumented injector test names that this module does not declare — `androidx.test:core`, for `ActivityScenario` and `ApplicationProvider` (it arrives today only transitively, through `androidx.test.ext:junit`). The coroutines and `:shared` classes the test uses need no line: the tested variant's `implementation` dependencies are on the `androidTest` compile classpath, which is how task 1's `SmokeTest` already imports `com.taldro.app.ui.Tags`, and `libs.kotlinx.coroutines.core` is an `implementation` dependency of this module.
 
 ```kotlin
     androidTestImplementation(libs.androidx.test.core.ktx)
-    androidTestImplementation(libs.kotlinx.coroutines.core)
 ```
 
 ```bash
@@ -185,35 +182,9 @@ class FakeTagScanner(
 }
 ```
 
-Create `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeHaptics.kt`:
+`FakeHaptics` is created in step 9, beside the `Haptics` interface it implements: every file under `commonTest` is in the one test compilation every `--tests` filter below runs through, so a fake that cannot resolve would fail step 6 as well.
 
-```kotlin
-package com.taldro.app.fake
-
-import com.taldro.app.platform.Feedback
-import com.taldro.app.platform.Haptics
-
-/** Records every play() in order, whether or not enabled, so pipeline tests (task 7) assert the haptic table. */
-class FakeHaptics : Haptics {
-    override var enabled: Boolean = true
-
-    private val calls = mutableListOf<Pair<Feedback, Float>>()
-    val played: List<Pair<Feedback, Float>> get() = calls.toList()
-
-    fun playedFeedback(): List<Feedback> = calls.map { it.first }
-
-    fun clear() = calls.clear()
-
-    override fun play(
-        feedback: Feedback,
-        intensity: Float,
-    ) {
-        calls += feedback to intensity
-    }
-}
-```
-
-Create `app/shared/src/commonTest/kotlin/com/taldro/app/scan/TagHygieneTest.kt` (spec 5.4: trim; reject empty; reject over 128; reject control characters. The API counts Unicode scalars and rejects `char::is_control` — `api/src/items/tags.rs::validate_tags`, `tag.chars().count()` and `tag.chars().any(char::is_control)`, written by the API plan's `06-items.md`; Kotlin's common `Char.isISOControl()` is exactly that set, U+0000–U+001F and U+007F–U+009F):
+Create `app/shared/src/commonTest/kotlin/com/taldro/app/scan/TagHygieneTest.kt` (spec 5.4: trim; reject empty; reject over 128; reject control characters. The API counts Unicode scalars and rejects `char::is_control` — `api/src/items/tags.rs::validate_tags` counts `tag.chars().count()` and calls `Validator::no_control`, which is `value.chars().any(char::is_control)` in `api/src/validate.rs`; Kotlin's common `Char.isISOControl()` is exactly that set, U+0000–U+001F and U+007F–U+009F):
 
 ```kotlin
 package com.taldro.app.scan
@@ -249,7 +220,7 @@ class TagHygieneTest {
 
     @Test
     fun lengthCountsCodePointsNotUtf16Units() {
-        val emoji = "😀" // U+1F600, two UTF-16 units, one character to the API
+        val emoji = "\uD83D\uDE00" // U+1F600 as its surrogate pair: two UTF-16 units, one character to the API
         assertEquals(TagHygiene.Result.Accepted(emoji.repeat(128)), TagHygiene.check(emoji.repeat(128)))
         assertEquals(TagHygiene.Result.Rejected(TagHygiene.TOO_LONG), TagHygiene.check(emoji.repeat(129)))
     }
@@ -496,7 +467,7 @@ cd ~/Sync/code/taldro/.claude/worktrees/app-05-scanner-seams/app
 ./gradlew --no-daemon :shared:testDebugUnitTest --tests 'com.taldro.app.scan.*' 2>&1 | grep -E '^e: |BUILD' | head -20
 ```
 
-Expected: `BUILD FAILED` on `:shared:compileDebugUnitTestKotlinAndroid` with `e: … FakeTagScanner.kt:… Unresolved reference 'ScannerState'`, `… 'TagScanner'`, `… FakeHaptics.kt:… Unresolved reference 'Feedback'`, `… 'Haptics'`, `… TagHygieneTest.kt:… Unresolved reference 'TagHygiene'`, `… InjectedTagScannerTest.kt:… Unresolved reference 'InjectedTagScanner'`, `… CompositeTagScannerTest.kt:… Unresolved reference 'CompositeTagScanner'`, and `… ScannedTagTest.kt:… Unresolved reference 'uidHex'`. `ScannedTag` and `ScanSource` themselves resolve — task 3 created both (defect 2), and this task only adds `ScannedTag`'s companion.
+Expected: `BUILD FAILED` on `:shared:compileDebugUnitTestKotlinAndroid` with `e: … FakeTagScanner.kt:… Unresolved reference 'ScannerState'`, `… 'TagScanner'`, `… TagHygieneTest.kt:… Unresolved reference 'TagHygiene'`, `… InjectedTagScannerTest.kt:… Unresolved reference 'InjectedTagScanner'`, `… CompositeTagScannerTest.kt:… Unresolved reference 'CompositeTagScanner'`, and `… ScannedTagTest.kt:… Unresolved reference 'uidHex'`. `ScannedTag` and `ScanSource` themselves resolve — task 3 created both (defect 2), and this task only adds `ScannedTag`'s companion.
 
 - [ ] **Step 5: The shared scan seams**
 
@@ -553,15 +524,15 @@ interface TagScanner : ScannerPart {
 }
 ```
 
-Replace `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScannedTag.kt` (task 3's file, `data class` unchanged, companion added):
+Replace `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScannedTag.kt` (task 3's file, KDoc and `data class` unchanged, companion added):
 
 ```kotlin
 package com.taldro.app.scan
 
 import kotlin.time.Instant
 
+/** One scan (spec 5.2): NFC UIDs arrive as lower-case hex, QR payloads verbatim. */
 data class ScannedTag(
-    // NFC: lower-case hex UID; QR: payload verbatim
     val value: String,
     val source: ScanSource,
     val at: Instant,
@@ -846,7 +817,7 @@ grep -ho 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*"' \
   shared/build/test-results/testDebugUnitTest/TEST-com.taldro.app.scan.*.xml
 ```
 
-Expected: `BUILD SUCCESSFUL`; `TagHygieneTest` 7 tests, `ScannedTagTest` 2, `InjectedTagScannerTest` 4, `CompositeTagScannerTest` 5, `failures="0"` on each. `FakeHaptics` still does not compile against anything — `Haptics` arrives in step 9 — so run only the `scan` package here.
+Expected: `BUILD SUCCESSFUL`; `TagHygieneTest` 7 tests, `ScannedTagTest` 2, `InjectedTagScannerTest` 4, `CompositeTagScannerTest` 5, `failures="0"` on each. The filter narrows what runs, not what compiles: the whole test compilation builds here, which is why `FakeHaptics` waits for step 9.
 
 - [ ] **Step 7: Failing test — `AndroidHaptics`**
 
@@ -855,6 +826,7 @@ Create `app/shared/src/androidUnitTest/kotlin/com/taldro/app/platform/AndroidHap
 ```kotlin
 package com.taldro.app.platform
 
+import android.content.Context
 import android.os.VibrationEffect
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
@@ -969,7 +941,9 @@ class AndroidHapticsTest {
     @Test
     @Config(sdk = [28])
     fun minSdkResolvesAVibratorAndPlays() {
-        val haptics = AndroidHaptics(ApplicationProvider.getApplicationContext())
+        // The type argument is required: the test also sees the internal VibratorSeam constructor, so without it
+        // Kotlin cannot pick T for getApplicationContext<T : Context>() between the two overloads.
+        val haptics = AndroidHaptics(ApplicationProvider.getApplicationContext<Context>())
         haptics.play(Feedback.ERROR)
         haptics.play(Feedback.CORRECTED)
     }
@@ -1009,6 +983,34 @@ interface Haptics {
 expect fun haptics(): Haptics
 ```
 
+Create `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeHaptics.kt`, now that the interface it implements exists:
+
+```kotlin
+package com.taldro.app.fake
+
+import com.taldro.app.platform.Feedback
+import com.taldro.app.platform.Haptics
+
+/** Records every play() in order, whether or not enabled, so pipeline tests (task 7) assert the haptic table. */
+class FakeHaptics : Haptics {
+    override var enabled: Boolean = true
+
+    private val calls = mutableListOf<Pair<Feedback, Float>>()
+    val played: List<Pair<Feedback, Float>> get() = calls.toList()
+
+    fun playedFeedback(): List<Feedback> = calls.map { it.first }
+
+    fun clear() = calls.clear()
+
+    override fun play(
+        feedback: Feedback,
+        intensity: Float,
+    ) {
+        calls += feedback to intensity
+    }
+}
+```
+
 Create `app/shared/src/commonMain/kotlin/com/taldro/app/platform/SystemSettings.kt`:
 
 ```kotlin
@@ -1018,9 +1020,8 @@ package com.taldro.app.platform
  * The two system-settings deep links (spec 7.1, 7.2): `Scan` offers the first when the scanner is `Disabled`, the
  * camera panel the second when the permission is denied permanently.
  *
- * Spec 7.1 writes `openNfcSystemSettings()` inside a `package com.taldro.app.scan` block; the README's file structure
- * and platform block put both seams in `com.taldro.app.platform`, and this task follows the README (defect 14), so
- * tasks 7 and 12 import `com.taldro.app.platform.openNfcSystemSettings`.
+ * Both live in `com.taldro.app.platform`, beside `haptics()` and `KeepScreenOn` (spec 7.1: they open a system
+ * screen rather than scan anything), so tasks 7 and 12 import `com.taldro.app.platform.openNfcSystemSettings`.
  *
  * `deviceModel()` is *not* here: task 3 put it in `platform/DeviceModel.kt` (defect 5).
  */
@@ -1036,7 +1037,7 @@ package com.taldro.app.platform
 
 import androidx.compose.runtime.Composable
 
-/** Holds the screen awake while composed (spec 7.4); Stow and the camera use it. Idempotent and self-clearing. */
+/** Holds the screen awake while composed (spec 3.3, 7.4); `Scan` uses it. Idempotent and self-clearing. */
 @Composable
 expect fun KeepScreenOn(enabled: Boolean)
 ```
@@ -1161,21 +1162,20 @@ class AndroidHaptics internal constructor(
         }
     }
 
+    /** The ids go to the seam as varargs, not as a spread array: detekt's SpreadOperator is active on main code. */
     private fun supportsPrimitives(feedback: Feedback): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
-        val ids =
-            when (feedback) {
-                Feedback.RESOLVED -> intArrayOf(VibrationEffect.Composition.PRIMITIVE_CLICK)
-                Feedback.ADDED, Feedback.NEUTRAL -> intArrayOf(VibrationEffect.Composition.PRIMITIVE_TICK)
-                Feedback.CORRECTED ->
-                    intArrayOf(
-                        VibrationEffect.Composition.PRIMITIVE_TICK,
-                        VibrationEffect.Composition.PRIMITIVE_CLICK,
-                    )
-                Feedback.REFUSED -> intArrayOf(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
-                Feedback.ERROR -> return false
-            }
-        return vibrator.supportsPrimitives(*ids)
+        return when (feedback) {
+            Feedback.RESOLVED -> vibrator.supportsPrimitives(VibrationEffect.Composition.PRIMITIVE_CLICK)
+            Feedback.ADDED, Feedback.NEUTRAL -> vibrator.supportsPrimitives(VibrationEffect.Composition.PRIMITIVE_TICK)
+            Feedback.CORRECTED ->
+                vibrator.supportsPrimitives(
+                    VibrationEffect.Composition.PRIMITIVE_TICK,
+                    VibrationEffect.Composition.PRIMITIVE_CLICK,
+                )
+            Feedback.REFUSED -> vibrator.supportsPrimitives(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
+            Feedback.ERROR -> false
+        }
     }
 }
 
@@ -1378,11 +1378,7 @@ class NfcTagScanner(
     override suspend fun arm() {
         armed = true
         withContext(Dispatchers.Main.immediate) {
-            val activity = activityProvider()
-            val adapter = adapter()
-            if (activity != null && adapter != null && adapter.isEnabled) {
-                adapter.enableReaderMode(activity, callback, FLAGS, null)
-            }
+            bindReaderMode()
             mutableState.value = readState(armed)
         }
     }
@@ -1398,12 +1394,17 @@ class NfcTagScanner(
 
     /** Called by MainActivity on ACTION_ADAPTER_STATE_CHANGED and on resume (7.1). */
     fun onAdapterStateChanged() {
-        val adapter = adapter()
+        if (armed) bindReaderMode()
+        mutableState.value = readState(armed)
+    }
+
+    /** Binds reader mode to the foreground Activity, when there is one and the radio is on. */
+    private fun bindReaderMode() {
         val activity = activityProvider()
-        if (armed && activity != null && adapter != null && adapter.isEnabled) {
+        val adapter = adapter()
+        if (activity != null && adapter != null && adapter.isEnabled) {
             adapter.enableReaderMode(activity, callback, FLAGS, null)
         }
-        mutableState.value = readState(armed)
     }
 
     private fun adapter(): NfcAdapter? = NfcAdapter.getDefaultAdapter(PlatformContext.context)
@@ -1472,27 +1473,32 @@ fun ArmScannerWhileResumed(scanner: TagScanner) {
 }
 ```
 
-Modify `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TaldroApp.kt`: inside the `Main` branch of task 3's graph
-switch, above `MainNavHost(graph)`, add the one call
+Modify `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TaldroApp.kt`: task 3 wrote the `Main` branch of its graph
+switch as the single expression `else -> MainNavHost(graph)`. Turn it into a block that arms above the NavHost:
 
 ```kotlin
+            else -> {
                 ArmScannerWhileResumed(graph.scanner)
+                MainNavHost(graph)
+            }
 ```
 
-and the import `com.taldro.app.ui.ArmScannerWhileResumed` is not needed (same package). Nothing else in `TaldroApp`
-changes: the `SignIn` graph deliberately does not arm, so a signed-out app never reads a tag.
+The import `com.taldro.app.ui.ArmScannerWhileResumed` is not needed (same package). Nothing else in `TaldroApp`
+changes: the `!booted` and `SignIn` branches deliberately do not arm, so a signed-out app never reads a tag.
 
 - [ ] **Step 13: `AppGraph`, `SessionParts`, `TestGraph`**
 
 Modify `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt`. The constructor keeps the order the README's
-`di` section fixes and this task inserts three parameters after `tokenStore`; task 3's trailing `launchBaseUrl` stays,
-because `boot()` applies it and it is the `base_url` launch extra of spec 9.3 (defect 6):
+`di` section fixes and this task inserts three parameters after `tokenStore`; everything else in task 3's header stays
+as written. `tokenStore` and `launchBaseUrl` remain `private val`, because `boot()` reads both after construction, and
+the trailing `launchBaseUrl` is the `base_url` launch extra of spec 9.3 (defect 6). Task 3's KDoc stays above the class,
+which carries exactly one `@Suppress("LongParameterList")` — keep task 3's if its header already has it:
 
 ```kotlin
 @Suppress("LongParameterList") // The graph is a constructor-wiring class by design (Global Constraints, "Graph shape").
 class AppGraph(
     engine: HttpClientEngine,
-    tokenStore: TokenStore,
+    private val tokenStore: TokenStore,
     val scanner: TagScanner,
     val codeScanner: CodeScanner?,
     val haptics: Haptics,
@@ -1500,11 +1506,15 @@ class AppGraph(
     val scope: CoroutineScope,
     val debug: Boolean,
     val forceNoIndex: Boolean,
-    launchBaseUrl: String? = null,
+    private val launchBaseUrl: String? = null,
 ) {
 ```
 
-and, in the `Session` construction task 3 wrote, fill the scanner part:
+Add the imports `com.taldro.app.platform.Haptics`, `com.taldro.app.scan.CodeScanner` and
+`com.taldro.app.scan.TagScanner`. If task 4 is already on `main`, its `stateDispatcher` parameter follows
+`launchBaseUrl` unchanged: only the three `scanner`, `codeScanner` and `haptics` lines are inserted.
+
+In the `Session` construction, fill the scanner part:
 
 ```kotlin
             parts =
@@ -1513,13 +1523,18 @@ and, in the `Session` construction task 3 wrote, fill the scanner part:
                 ),
 ```
 
-(keeping whichever other named arguments task 3 already passes). `codeScanner` is `null` until task 12 builds
-`MlKitCodeScanner`; nothing in this task reads it.
+(keeping whichever other named arguments are already there — task 4, when it is on `main`, passes
+`listCache = listCache`). `codeScanner` is `null` until task 12 builds `MlKitCodeScanner`; nothing in this task
+reads it.
 
 Modify `app/shared/src/commonTest/kotlin/com/taldro/app/fake/TestGraph.kt` — insert the two fakes in the README's
-order (after `clock`) and pass them. Every existing call site uses named arguments, so no task-3 test changes:
+order (after `clock`) and pass them. Every existing call site uses named arguments, so no task-3 test changes. The two
+fakes take the constructor from six parameters to eight, over detekt's `constructorThreshold` of 7 (reported at 7 and
+above; `app/config/detekt/detekt.yml` does not change it, and detekt reads `src/commonTest` too), so the class carries
+the same suppression task 2 put on `FakeTaldroServer.fail` in this package. Task 3's KDoc stays above it:
 
 ```kotlin
+@Suppress("LongParameterList") // The harness mirrors AppGraph's constructor; every call site names its arguments.
 class TestGraph(
     val server: FakeTaldroServer = FakeTaldroServer(),
     val clock: FakeClock = server.clock,
@@ -1547,6 +1562,10 @@ class TestGraph(
         )
 ```
 
+Task 3's shortcuts (`session`, `active`, `account`) and `close()` below the graph stay. If task 4 is already on `main`,
+keep its `stateDispatcher = dispatcher` as the last argument of that `AppGraph(…)` call and its `lists` and
+`inventories` shortcuts: without the first, `ListCache` writes on a real thread instead of the test scheduler.
+
 Run the whole shared suite, which is the proof that the graph still builds in one pass with no cycle:
 
 ```bash
@@ -1554,8 +1573,9 @@ cd ~/Sync/code/taldro/.claude/worktrees/app-05-scanner-seams/app
 ./gradlew --no-daemon :shared:testDebugUnitTest
 ```
 
-Expected: `BUILD SUCCESSFUL`, every class of tasks 2–4 still green (`SessionTest` in particular: its `SessionParts`
-cases now run with a real `FakeTagScanner` in the scanner slot, and `signOut` disarms it).
+Expected: `BUILD SUCCESSFUL`, every class of tasks 2–4 still green (`SessionTest` in particular: its `TestGraph`
+cases now run with a real `FakeTagScanner` in the scanner slot, and `signOut` disarms it; its recorder cases keep
+their own `RecScanner`).
 
 - [ ] **Step 14: The debug source set, `BuildHooks` and the Android shell**
 
@@ -1762,7 +1782,9 @@ import io.ktor.client.engine.HttpClientEngine
 object BuildHooks {
     fun tagScanner(nfc: NfcTagScanner): TagScanner = nfc
 
-    fun httpEngine(): HttpClientEngine = com.taldro.app.platform.httpEngine()
+    fun httpEngine(): HttpClientEngine =
+        com.taldro.app.platform
+            .httpEngine()
 }
 ```
 
@@ -1785,9 +1807,15 @@ import io.ktor.client.engine.HttpClientEngine
 object BuildHooks {
     fun tagScanner(nfc: NfcTagScanner): TagScanner = CompositeTagScanner(listOf(nfc, DebugGraph.injector))
 
-    fun httpEngine(): HttpClientEngine = DebugGraph.engineOverride ?: com.taldro.app.platform.httpEngine()
+    fun httpEngine(): HttpClientEngine =
+        DebugGraph.engineOverride ?: com.taldro.app.platform
+            .httpEngine()
 }
 ```
+
+Both `httpEngine()` bodies are written the way ktlint's `chain-method-continuation` rule wants them: it counts
+the package segments of a fully qualified call as chain operators, and at four it requires the break before the last
+`.` — which `ktlintFormat` would otherwise have to add.
 
 Modify `app/androidApp/src/main/kotlin/com/taldro/app/android/TaldroApplication.kt` — foreground-activity tracking
 (the provider `NfcTagScanner` needs, and the one task 12 reuses for CameraX), the `nfc` instance, and the three new
@@ -1851,8 +1879,18 @@ class TaldroApplication : Application() {
 }
 ```
 
+The KDoc already on `scope` and `graph()` stays. Add the imports `android.app.Activity`, `android.os.Bundle`,
+`androidx.activity.ComponentActivity`, `com.taldro.app.platform.haptics` and `com.taldro.app.scan.NfcTagScanner`, and
+drop `com.taldro.app.platform.httpEngine`: `BuildHooks` (same package, no import) calls it now.
+
 Modify `app/androidApp/src/main/kotlin/com/taldro/app/android/MainActivity.kt` — the adapter-state receiver of spec
-7.1, so switching NFC off in the system settings moves the scanner to `Disabled` while the app is in front:
+7.1, so switching NFC off in the system settings moves the scanner to `Disabled` while the app is in front. Add these
+members above `onCreate`, with the imports `android.content.BroadcastReceiver`, `android.content.Context`,
+`android.content.Intent`, `android.content.IntentFilter`, `android.nfc.NfcAdapter` and
+`androidx.core.content.ContextCompat`. `androidx.core` needs no dependency line: `MainActivity`'s superclass
+`androidx.activity.ComponentActivity` extends `androidx.core.app.ComponentActivity`, and `activity` publishes
+`androidx.core:core-ktx` as an `api` dependency, so it is part of the compile classpath `activity-compose` already
+defines rather than a transitive accident:
 
 ```kotlin
     private val nfcStateReceiver =
@@ -1905,7 +1943,6 @@ import com.taldro.app.android.debug.DebugGraph
 import com.taldro.app.android.debug.DebugScanReceiver
 import com.taldro.app.scan.ScanSource
 import com.taldro.app.scan.ScannedTag
-import kotlin.system.measureTimeMillis
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -1915,6 +1952,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.system.measureTimeMillis
 
 @RunWith(AndroidJUnit4::class)
 class DebugInjectorTest {
@@ -1967,7 +2005,7 @@ class DebugInjectorTest {
     @Test
     fun delayMsPostponesTheEmission() {
         val elapsed = measureTimeMillis { nextTag { broadcast("e2e-item-a", delayMs = 400L) } }
-        assertTrue(elapsed >= 350, "emitted after ${elapsed}ms, expected the 400ms delay")
+        assertTrue("emitted after ${elapsed}ms, expected the 400ms delay", elapsed >= 350)
     }
 
     @Test
@@ -2009,7 +2047,7 @@ grep -ho 'tests="[0-9]*" failures="[0-9]*" errors="[0-9]*"' \
 ```
 
 Expected: `BUILD SUCCESSFUL`, `tests="6" failures="0" errors="0"` on the `taldro-e2e` AVD booted in step 1.
-`SmokeTest` (task 1, launch + `scan.state` = `Idle`) must still pass in the same run of step 16.
+`SmokeTest` (task 3's second form: a cleared launch opens SignIn) must still pass in step 18's unfiltered run.
 
 - [ ] **Step 16: Full verification**
 
@@ -2039,13 +2077,17 @@ AAPT2="$ANDROID_HOME/build-tools/36.0.0/aapt2"
 
 Expected: `0` for the release APK, a non-zero count for the debug one.
 
-The iOS stubs (spec 7.5). Kotlin/Native cannot build Apple targets on a Linux host, so this command is expected to
-fail here with `Unable to find a Kotlin/Native distribution for iosArm64` or an unsupported-host message; record the
-outcome either way and see "Plan defects found" 3:
+The iOS stubs (spec 7.5; "Plan defects found" 3). `:shared:compileCommonMainKotlinMetadata` is the common-only gate
+of the Global Constraints; the two Apple compile tasks are what type-check the `iosMain` actuals, and they run on this
+Linux host — Kotlin/Native ships Linux-hosted `ios_arm64` and `ios_simulator_arm64` platform libraries — exactly as
+the CI `app` job's "iosMain compiles for the Apple targets" step runs them:
 
 ```bash
-./gradlew --no-daemon :shared:compileCommonMainKotlinMetadata || echo "iOS target not buildable on this host (defect 3)"
+./gradlew --no-daemon :shared:compileCommonMainKotlinMetadata :shared:compileKotlinIosArm64 \
+  :shared:compileKotlinIosSimulatorArm64
 ```
+
+Expected: `BUILD SUCCESSFUL`. The first run on a machine without `~/.konan` downloads the Kotlin/Native distribution.
 
 - [ ] **Step 17: Commit**
 
@@ -2096,14 +2138,16 @@ manifest, and a `BuildHooks` pair that keeps all of it out of the release varian
 - `ktlintCheck`, `detekt`, `:androidApp:verifyReleaseManifest` — BUILD SUCCESSFUL,
   `verifyReleaseManifest: AndroidManifest.xml is clean`
 - `aapt2 dump xmltree` on the release APK: 0 hits for `taldro-debug` / `debug.SCAN`; non-zero on the debug APK
+- `:shared:compileCommonMainKotlinMetadata`, `:shared:compileKotlinIosArm64`, `:shared:compileKotlinIosSimulatorArm64`
+  — BUILD SUCCESSFUL (the iOS stubs type-check)
 - `:androidApp:connectedDebugAndroidTest` on `taldro-e2e`: DebugInjectorTest 6 (broadcast, deep link, `source`,
   `delay_ms`, percent-encoded QR payload, and a broadcast while SignIn is on top), SmokeTest 1, 0 failures
 
 ## Left out
 `MlKitCodeScanner` and `CameraPreview` (task 12 declares the `expect` together with its `actual`), so
 `AppGraph.codeScanner` is null for now. `ScanViewModel`'s collection of `TagScanner.tags` and everything hygiene
-feeds (task 7). `Settings › Haptics` (task 13). The iOS actuals are no-op stubs and were not compiled: Kotlin/Native
-cannot build Apple targets on this Linux host. **The physical NFC read path is untested** — there is no phone in the
+feeds (task 7). `Settings › Haptics` (task 13). The iOS actuals are no-op stubs: they compile for both Apple targets,
+and nothing on iOS runs them until the port. **The physical NFC read path is untested** — there is no phone in the
 loop; every scan in this PR came from the injector, and `CompositeTagScannerTest` stands in for the emulator's
 missing radio with `FakeTagScanner(initial = Unavailable)`.
 
@@ -2116,40 +2160,40 @@ Expected: the `app` job green on the PR. The task is done when it is.
 
 ## Plan defects found
 
-1. **The dependency graph says "5 needs 1"; task 5 needs 1, 2 and 3.** Both the README's "Dependencies" line and spec
-   13 say "5 needs 1" and "5 can run beside 2–4". This task consumes `AppClock` / `SystemClock`, `ScannedTag`,
-   `ScanSource`, `ScannerPart`, `SessionParts`, `FakeClock`, `TestGraph`, the `SignIn` / `Main` graph switch
-   and `AppGraph(engine, tokenStore, clock, …, launchBaseUrl)` from task 3, and `httpEngine()` from task 2. Correct the
-   README line and spec 13 to "5 needs 3" in the same change.
-2. **`ScannedTag.kt` and `ScanSource.kt` are task 3's, not task 5's.** The README's file structure assigns both to (5),
-   but `03-session-signin.md:5` creates them because `SessionCommand.SwitchInventory(resubmit: ScannedTag?)` needs
-   them. Task 5 therefore *modifies* `ScannedTag.kt` (adding the companion) and does not touch `ScanSource.kt`; the
-   README's file-structure rows should carry `(3; companion 5)` and `(3)`.
-3. **The iOS stub actuals, and the fact that nothing here compiles them.** `haptics()`, `openNfcSystemSettings()`,
-   `openAppSystemSettings()` and `KeepScreenOn` are `expect` declarations, and the iOS targets are declared from task 1
-   (Global Constraints), so every one of them needs an `actual` in `iosMain` for the source set to be well-formed —
-   even though spec 7.5 defers the real implementations. This task ships four no-op stubs. They are *not* verified:
-   Kotlin/Native cannot produce Apple targets on a Linux host, so `:shared:compileCommonMainKotlinMetadata` cannot run here,
-   which also weakens the Global Constraint that declaring the iOS targets makes a JVM-only API in `commonMain` "fail
-   compilation now". The plan should say once, for every task, that the Apple compile is a macOS-only gate, and tasks 1
-   and 8 should stop listing `:shared:compileCommonMainKotlinMetadata` as an expected-green step on this machine.
-4. **`SessionParts.scanner` is typed `ScannerPart?`, not `TagScanner?`.** The README's `auth` block writes
-   `scanner: TagScanner?`; task 3 actually ships the narrow seam `ScannerPart` so `SessionParts` compiles
-   before task 5 exists. This task resolves it by declaring `interface TagScanner : ScannerPart` — the field
-   type never changes, `AppGraph` can write `SessionParts(scanner = scanner)`, and it is the same shape task 7 uses for
-   `ScanPipeline : PipelinePart` and `Tape : ClearablePart`. The README's `auth` and `scan` blocks
-   should both say so.
-5. **`deviceModel()` lives in `platform/DeviceModel.kt`.** The README's file structure and this task's original Files
-   list put it in task 5's `SystemSettings.kt`; task 3 declared it in its own file with an Android actual
-   (`03-session-signin.md:5,7,22`). Task 5 does not declare it, and `SystemSettings.kt` holds only the two
-   `open*SystemSettings()` seams. Fix the README's `platform/` rows.
-6. **The README's `di` block omits `launchBaseUrl` and lists an `imageLoaderFactory` that does not exist yet.** Task 3
-   shipped `AppGraph(…, forceNoIndex, launchBaseUrl: String? = null)` and `boot()` applies it — it is the `base_url`
-   launch extra of spec 9.3 and a delivery-design section 7 obligation, and `TestGraph`,
-   `TaldroApplication.graph(extras)` and two `SessionTest` cases pass it. Deleting it, as an earlier draft of this
-   task's Produces line did, would break all three. The trailing `imageLoaderFactory` in the README's block is task 6's
-   and is not a parameter at the end of task 5. The README should show the parameter list with the task number that
-   inserts each one, including `launchBaseUrl (3)`.
+1. **Task 5 needs 1, 2 and 3 — and "5 can run beside 4" leaves `AppGraph` to whichever of the two lands second.**
+   This task consumes `AppClock` / `SystemClock`, `ScannedTag`, `ScanSource`, `ScannerPart`, `SessionParts`,
+   `FakeClock`, `TestGraph`, the `SignIn` / `Main` graph switch and `AppGraph(engine, tokenStore, clock, …,
+   launchBaseUrl)` from task 3, and `httpEngine()` from task 2, which is what the README's "Dependencies" line and spec
+   13 say ("5 needs 3"). Both also say "5 can run beside 4", but tasks 4 and 5 edit the same `AppGraph` constructor,
+   the same `SessionParts(…)` call and the same `TestGraph`: task 4 appends `stateDispatcher`, this task inserts
+   three parameters after `tokenStore`. The merged constructor is `(engine, tokenStore, scanner, codeScanner, haptics,
+   clock, scope, debug, forceNoIndex, launchBaseUrl = null, stateDispatcher = …)`, and step 13 says what to keep when
+   task 4 lands first. The README should either order the two (4 → 5) or state that merged signature once.
+2. **`ScannedTag.kt` and `ScanSource.kt` are task 3's, not task 5's.** `03-session-signin.md` creates them because
+   `SessionCommand.SwitchInventory(resubmit: ScannedTag?)` needs them, and the README's file-structure rows carry
+   `(3; companion nfc/uidHex 5)` and `(3)`. Task 5 therefore *modifies* `ScannedTag.kt` (adding the companion) and does
+   not touch `ScanSource.kt`. Spec 13's task-5 entry (and its section 8 layout, which carries no task numbers) still
+   lists both files among this task's; the entry should say what the README says.
+3. **The iOS stub actuals.** `haptics()`, `openNfcSystemSettings()`, `openAppSystemSettings()` and `KeepScreenOn` are
+   `expect` declarations, and the iOS targets are declared from task 1 (Global Constraints), so every one of them
+   needs an `actual` in `iosMain` — even though spec 7.5 defers the real implementations. This task ships four no-op
+   actuals in three files, the pattern task 2 set with `HttpEngine.ios.kt`. They are type-checked by
+   `:shared:compileKotlinIosArm64` and `:shared:compileKotlinIosSimulatorArm64`, which run on a Linux host and in the
+   CI `app` job (step 16); `:shared:compileCommonMainKotlinMetadata` proves only that `commonMain` uses the common
+   stdlib, and a missing `actual` passes it.
+4. **`SessionParts.scanner` is typed `ScannerPart?`, not `TagScanner?`.** Task 3 ships the narrow seam `ScannerPart`
+   so `SessionParts` compiles before task 5 exists, and the README's `auth` block says so. This task declares
+   `interface TagScanner : ScannerPart` — the field type never changes, `AppGraph` can write
+   `SessionParts(scanner = scanner)`, and it is the same shape task 7 uses for `ScanPipeline : PipelinePart` and
+   `Tape : ClearablePart`. The README's `scan` block still writes `interface TagScanner` without the supertype.
+5. **`deviceModel()` lives in `platform/DeviceModel.kt`.** Task 3 declared it in its own file with an Android actual,
+   and the README's `platform/` rows give `DeviceModel.kt` its own row, marked (3). Task 5 does not declare it, and
+   `SystemSettings.kt` holds only the two `open*SystemSettings()` seams.
+6. **`launchBaseUrl` stays; `imageLoaderFactory` does not exist yet.** Task 3 shipped
+   `AppGraph(…, forceNoIndex, launchBaseUrl: String? = null)` and `boot()` applies it — it is the `base_url` launch
+   extra of spec 9.3 and a delivery-design section 7 obligation, and `TestGraph`, `TaldroApplication.graph(extras)`
+   and two `SessionTest` cases pass it; removing it would break all three. The README's `di` block lists it, marked
+   (3), after task 6's `imageLoaderFactory`, which is not a parameter at the end of task 5.
 7. **`CompositeTagScanner` deviates from the README in three ways.** It gains a `scope` parameter (its `state` is a
    `combine(…).stateIn` and its `tags` a collected `merge`), a `companion object { fun mergeStates(…) }`, and an
    explicit `SharedFlow` for `tags` — spec 7.1 requires the 8-slot DROP_OLDEST buffer in *every* implementation and the
@@ -2159,7 +2203,8 @@ Expected: the `app` job green on the PR. The task is done when it is.
    beside `mergeStates` and asserted row by row in `CompositeTagScannerTest`. Amend the README's `scan` block.
 8. **`ScannedTag.nfc` and `ScannedTag.uidHex` are not in the README's `data class ScannedTag`.** They are this plan's:
    the NFC read path needs one place that turns a UID into the lower-case hex the API stores, and `NfcTagScanner` has
-   no unit test, so the conversion is tested through the companion. Add them to the README.
+   no unit test, so the conversion is tested through the companion. The README's file-structure row names the
+   companion; its `scan` block still shows the bare `data class`. Add them there.
 9. **Two of `TagHygiene`'s three message constants have no copy in any spec.** Spec 5.4 fixes only "That code is too
    long to use as a tag"; `EMPTY` and `CONTROL` render on `scan.status` just like it. This task fixes them as "That
    code was empty" and "That code has characters a tag cannot hold". Also worth recording: Rust's `str::trim` treats
@@ -2169,29 +2214,34 @@ Expected: the `app` job green on the PR. The task is done when it is.
     `NfcTagScanner(activityProvider: () -> ComponentActivity?)`. The emission timestamp has to come from the same
     `AppClock` seam as everything else, so the constructor is
     `(activityProvider, clock: AppClock = SystemClock)`. Additive; record it in the README.
-11. **`ArmScannerWhileResumed(scanner: TagScanner)` is a new cross-task public name** in `com.taldro.app.ui`. Task 7
-    composes over it (its Consumes list already names it) but the README's Shared interfaces do not declare it. Add it
-    to the `ui` names.
-12. **`BuildHooks` and `androidApp/src/release/` are not in the README's file structure.** The README lists only
-    `src/main`, `src/debug` and `src/androidTest` for `androidApp` (task 1 already added `src/release/LaunchExtras.kt`
-    without amending it), and its "debug injector and launch extras" block has `TaldroApplication` reading
-    `DebugGraph.engineOverride` directly — which `main` cannot do, because `main` cannot see the `debug` package. The
-    per-build-type `BuildHooks` pair is the fix. Its `httpEngine()` is a *wrapper* around task 2's
-    `com.taldro.app.platform.httpEngine()`, never a second engine: release delegates, debug prefers the override. Both
-    the file structure and the debug block need updating.
-13. **Three of this task's test files are missing from the README's file structure**, which lists only
-    `scan/TagHygieneTest.kt` and `scan/CompositeTagScannerTest.kt` for (5): add `commonTest/scan/ScannedTagTest.kt`,
-    `commonTest/scan/InjectedTagScannerTest.kt` and `androidUnitTest/platform/AndroidHapticsTest.kt`.
-14. **`openNfcSystemSettings()` has two packages in the documents.** Spec 7.1 declares it inside a
-    `package com.taldro.app.scan` block; the README's file structure and `platform` block put it in
-    `com.taldro.app.platform` (`platform/SystemSettings.kt`). This task follows the README, so tasks 7 and 12 import
-    `com.taldro.app.platform.openNfcSystemSettings`. The spec should be corrected to match.
-15. **`AppGraph` outgrows detekt's `LongParameterList`.** The default `constructorThreshold` is 7 and
-    `app/config/detekt/detekt.yml` (task 1) overrides only `ignoreAnnotated: ['Composable']` for it. Task 3's graph
-    already sits at 7 parameters and this task takes it to 10, so the class carries `@Suppress("LongParameterList")`
-    with the reason. Either keep the suppression as the plan's convention for the graph, or raise
-    `complexity.LongParameterList.constructorThreshold` in `detekt.yml` — but decide it once, in the README, because
-    tasks 6 and 12 add parameters too.
+11. **`ArmScannerWhileResumed(scanner: TagScanner)` is a cross-task public name** in `com.taldro.app.ui`. Task 7
+    composes over it (its Consumes list names it), and the README's `ui` Shared interfaces and its file structure both
+    declare it, marked (5); it is called inside the `Main` branch, which step 12 turns from an expression into a block.
+12. **`main` reaches the debug-only pieces through `BuildHooks`.** `main` cannot see the `debug` package, so
+    `TaldroApplication` can neither read `DebugGraph.engineOverride` nor name `DebugGraph.injector` itself — yet the
+    README's "debug injector and launch extras" block describes `engineOverride` as "read by TaldroApplication when
+    building AppGraph in debug". The per-build-type `BuildHooks` pair, in `src/release/` and `src/debug/` like
+    `LaunchExtras`, is how it does both. Its `httpEngine()` is a *wrapper* around task 2's
+    `com.taldro.app.platform.httpEngine()`, never a second engine: release delegates, debug prefers the override. Task
+    14 consumes `BuildHooks.httpEngine()` by name, so the README's file structure and that block should both name it.
+13. **The task index names three of this task's six test classes.** Its gate row lists `TagHygieneTest`,
+    `CompositeTagScannerTest` and `DebugInjectorTest`; `ScannedTagTest`, `InjectedTagScannerTest` and
+    `AndroidHapticsTest` appear only in the README's file structure, marked (5). Step 18 runs all six.
+14. **`openNfcSystemSettings()` and `openAppSystemSettings()` have two packages in the README.** Spec 7.1 places
+    `openNfcSystemSettings()` in `com.taldro.app.platform` beside `haptics()` and `KeepScreenOn`, and the README's file
+    structure and `platform` block agree — but the README's `scan` block also declares `expect fun
+    openNfcSystemSettings()` and `expect fun openAppSystemSettings()` under `package com.taldro.app.scan`, which,
+    followed literally, is a second declaration in a second package. This task declares both in
+    `com.taldro.app.platform` only, which is what tasks 7 and 12 import. The two lines should leave the `scan` block.
+15. **`AppGraph` and `TestGraph` both outgrow detekt's `LongParameterList`.** The default `constructorThreshold` is 7,
+    reported at 7 and above, and `app/config/detekt/detekt.yml` (task 1) overrides only `ignoreAnnotated:
+    ['Composable']` for it; detekt reads `src/commonTest` as well as `src/commonMain`. Task 3's graph already sits at 7
+    parameters and this task takes it to 10, and takes `TestGraph` from 6 to 8, so both carry
+    `@Suppress("LongParameterList")` with the reason. The README calls the suppression "this plan's convention for
+    `AppGraph` and for nothing else", which `main` already contradicts — task 1's `ExtendedColors` and task 2's
+    `FakeTaldroServer.fail` carry it — and `TestGraph` contradicts it again here. The README should state the
+    per-declaration suppression as the convention (or raise `complexity.LongParameterList.constructorThreshold` in
+    `detekt.yml`) once, because later tasks add constructors over the threshold too.
 16. **The gate's "non-`Scan` route" needed a name.** The README and spec 13 ask for an instrumented case where a
     broadcast arrives "while a non-`Scan` route is on top". After task 3 the only other destination is `SignIn`
     (task 4's `Inventories` is not a dependency of this task), so `DebugInjectorTest` launches `MainActivity` on a

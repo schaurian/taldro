@@ -7,22 +7,22 @@
 - Create: `app/shared/src/commonMain/kotlin/com/taldro/app/scan/Resolution.kt`, `scan/ResolveStep.kt`, `scan/ScanResolver.kt`
 - Create: `app/shared/src/commonMain/kotlin/com/taldro/app/images/ImageRef.kt`, `images/ImageRefMapper.kt`, `images/ImageLoaderFactory.kt`
 - Modify: `app/shared/build.gradle.kts` (the `coil` bundle in `commonMain`, as `api` — see step 2), `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt` (`itemCache`, `index`, `items`, `lookup`, `trash`, `resolver`, `images`, the three `SessionParts` arguments), `app/androidApp/src/main/kotlin/com/taldro/app/android/TaldroApplication.kt` (the image-loader factory and Coil's singleton)
-- Modify: `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeTaldroServer.kt` (replaced whole: task 2's canned-body form grows into the in-memory model of spec 12.1), `commonTest/fake/TestGraph.kt` (the task-6 shortcuts and `signedIn`)
+- Modify: `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeTaldroServer.kt` (replaced whole: task 2's canned-body form grows into the in-memory model of spec 12.1; task 2's `FakeTaldroServerTest` is not edited and keeps passing), `commonTest/fake/TestGraph.kt` (the task-6 shortcuts and `signedIn`)
 - Create: `app/shared/src/commonTest/kotlin/com/taldro/app/fake/Fixtures.kt`
 - Test: `app/shared/src/commonTest/kotlin/com/taldro/app/cache/ItemCacheTest.kt`, `index/TagIndexTest.kt`, `index/TagIndexPropertyTest.kt`, `repo/ItemRepositoryTest.kt`, `scan/ScanResolverTest.kt`, `net/TaldroClientTest.kt` (task 2's file; the Coil case is appended)
 
 **Interfaces:**
-- Consumes (task 2, `net` and `api/generated`): `TaldroClient` — `json`, `http`, `apis`, `suspend fun <T> call(block: suspend GeneratedApis.() -> HttpResponse<T>): ApiResult<T>`, `suspend fun <T> raw(block: suspend HttpClient.() -> io.ktor.client.statement.HttpResponse, decode: KSerializer<T>): ApiResult<T>`; `ApiResult.Ok(value, requestId)` / `ApiResult.Err(error)`; `TaldroError` (`NotFound(resource, …)`, `TagTaken(tag, itemId, …)`, `Cycle`, `NotTrashed`, `Validation(fields, …)`, `BadRequest`, `Server`, `Network`, `Timeout`, `code`); `ErrorParser.RESOURCE_INVENTORY` (the literal `"inventory"` that `api/src/inventories/model.rs` emits; `api/src/items/queries.rs` emits `"item"` and `api/src/items/lookup.rs` `"tag"`); `NullableField.PARENT_ID` / `.IMAGE` and `patchBody(json, write, nulls)`; `BaseUrl`. Generated (the API's struct names win over the README's, Global Constraints): `ItemDto`, `ItemDetail` (the item's fields flattened plus `path`), `ItemsPage(items, nextCursor)`, `CreateItem`, `UpdateItem`, `ImageWrite(base64, mime)`, `ImageInfo(url, thumbUrl, mime, size, width, height, updatedAt)`, `PathEntry(id, name)`, `TrashEntry(item, contains)`, `LookupMatch(inventory, item)`, `LookupResponse(matches)`, `InventorySummary`, `UserDto`, `Role`. `GeneratedApis.items: ItemsApi` (`listItems(inv, parent, q, limit, cursor)`, `createItem(inv, createItem)`, `getItem(inv, id)`, `deleteItem(inv, id)`, `restoreItem(inv, id)`), `trash: TrashApi` (`listTrash(inv)`, `purgeItem(inv, id)`, `purgeAll(inv)`), `lookup: LookupApi` (`lookupInInventory(inv, tag)`, `lookupEverywhere(tag)`) — operation ids are the API handler names; where task 2 recorded a different generated spelling, that spelling wins and this file is corrected. `PATCH .../items/{id}` never goes through the generated `updateItem`: spec 6.1 sends the `JsonObject` of `patchBody` through `raw {}`. Two properties of the generated item model are **not** fixed by task 2 and decide how the code below is written: the type of `updatedAt` / `deletedAt` (task 2 generates with `dateLibrary=kotlinx-datetime` and records a documented fallback to `dateLibrary=string`) and the nullability of `tags`. Step 1 reads both out of the committed model and states the one rule every later step follows; nothing below guesses.
-- Consumes (task 3, `auth` / `platform` / `fake`): `ActiveInventory` (`current`, `id`, `gone`, `reportGone`); the **top-level** one-method seams `auth/SessionParts.kt` ships — `fun interface ClearablePart { suspend fun clear() }`, `interface IndexPart : ClearablePart { suspend fun rebuild() }`, `fun interface ImageCachePart { fun clearAll() }` (top level, not nested under a `SessionPart` namespace — see "Plan defects found" 2) — and `class SessionParts(pipeline, tape, itemCache, listCache, index, images, scanner)`, every field defaulted to null and filled by named argument; `Session` (`signIn`, `selectInventory`, `indexRebuild`), `StoredSession`; `AppClock`, `SystemClock`; `FakeClock`, `FakeTokenStore`, `TestGraph(server, clock, tokenStore, scheduler, forceNoIndex, launchBaseUrl)` with `dispatcher`, `scope`, `graph`, `session`, `active`, `close()`; `AppGraph(engine, tokenStore, clock, scope, debug, forceNoIndex, launchBaseUrl)`.
-- Consumes (task 4, `cache` / `auth` / `repo`): `Bounded<K, V>(capacity)` (`get`, `put`, `remove`, `clear`, `snapshot()`, `size`), `Cached<T>(value, fetchedAt, stale)`, `ListCache(dispatcher, capacity, clock)` (`flow`, `invalidate(prefix)`, `clear()`, `put(key, value)`, `peek<T>(key)`, `keys()`), `ListKeys` (`INVENTORIES`, `CHILDREN`, `TRASH`, `children(parentId)`, `CHILDREN_TTL`, `TRASH_TTL`), `AppGraph.stateDispatcher` (declared by task 4 because `ListCache` needs it — see "Plan defects found"), `Role`, `InventorySummary.role()`, `InventoryRepository`.
+- Consumes (task 2, `net`, `api/generated` and `fake`): `TaldroClient(baseUrl: StateFlow<String>, token: () -> String?, engine, debug)` — `json`, `http`, `apis`, `suspend fun <T : Any> call(auth: Boolean = true, block: suspend GeneratedApis.() -> HttpResponse<T>): ApiResult<T>` (the generated `infrastructure.HttpResponse`), `suspend fun <T> raw(block: suspend HttpClient.() -> io.ktor.client.statement.HttpResponse, decode: KSerializer<T>, auth: Boolean = true): ApiResult<T>`; `ApiResult.Ok(value, requestId)` / `ApiResult.Err(error)`; `TaldroError` (`NotFound(resource, …)`, `TagTaken(tag, itemId, …)`, `Cycle`, `NotTrashed`, `Validation(fields, …)`, `BadRequest`, `Server`, `Network`, `Timeout`, `code`); `ErrorParser.RESOURCE_INVENTORY` (the literal `"inventory"` that `api/src/inventories/model.rs` emits; `api/src/items/queries.rs` emits `"item"` and `api/src/items/lookup.rs` `"tag"`); `NullableField.PARENT_ID` / `.IMAGE` and `patchBody(json, write, nulls)`; `BaseUrl`. Generated (the API's struct names win over the README's, Global Constraints): `ItemDto`, `ItemDetail` (`ItemDto`'s thirteen fields, flattened, plus `path` — an independent class, not a subtype), `ItemsPage(items, nextCursor)`, `CreateItem`, `UpdateItem`, `ImageWrite(base64, mime)`, `ImageInfo(url, thumbUrl, mime, size, width, height, updatedAt)`, `PathEntry(id, name)`, `TrashEntry(item, contains)`, `LookupMatch(inventory, item)`, `LookupResponse(matches)`, `InventorySummary`, `UserDto`, `Role`. `GeneratedApis.items: ItemsApi` (`listItems(inv, parent, q, limit: Long?, cursor)` — `limit` is `int64` in the API, so every limit this task publishes stays an `Int` and is converted with `.toLong()` at the call, as `child_count` is converted with `.toInt()`; `createItem(inv, createItem)`, `getItem(inv, id)`, `deleteItem(inv, id)`, `restoreItem(inv, id)`), `trash: TrashApi` (`listTrash(inv)`, `purgeItem(inv, id)`, `purgeAll(inv)`) — operation ids are the API handler names; where task 2 recorded a different generated spelling, that spelling wins and this file is corrected. `GeneratedApis.lookup` is `@Deprecated` and is not used: the generated `LookupApi` substitutes the tag raw and then splits the path on `/`, so a QR payload carrying `/`, `?` or `#` addresses the wrong route. Task 2's KDoc on that property hands both lookup endpoints to this task, which reaches them through `raw {}` with `io.ktor.http.encodeURLPathPart()` on the tag; `TaldroClientTest` pins the broken generated behaviour. `PATCH .../items/{id}` never goes through the generated `updateItem`: spec 6.1 sends the `JsonObject` of `patchBody` through `raw {}`. The test double as task 2 ships it: `FakeTaldroServer` — `Recorded(method, path, query, body, bearer, requestId)` whose `path` drops `/api/v1` and keeps its leading slash (`/inventories/{inv}/items`), every registration normalised to that same form (`respond("GET", "me", …)` and `respond("GET", "/me", …)` are one route), `respond`, `fail`, `failNetwork` (throws `FakeNetworkFailure`), `failTimeout` (throws `SocketTimeoutException`), `delay`, `gate(method, pathPrefix, exact = false): Gate` with `arrived` and `release`, `revokeToken`, `requests`, `clearRequests`, `engine`, and request ids `fake-req-1`, `fake-req-2`, … counted per request — plus `FakeTaldroServerTest`, which pins that contract. Two properties of the generated item model decide how the code below is written: the type of `updatedAt` / `deletedAt` (task 2 generates with `dateLibrary=kotlinx-datetime` and records a documented fallback to `dateLibrary=string`) and the nullability of `tags`. Step 1 reads both out of the committed model and states the one rule every later step follows; nothing below guesses.
+- Consumes (task 3, `auth` / `platform` / `fake`): `ActiveInventory` (`current`, `id`, `gone`, `reportGone`); the **top-level** one-method seams `auth/SessionParts.kt` ships — `fun interface ClearablePart { suspend fun clear() }`, `interface IndexPart : ClearablePart { suspend fun rebuild() }`, `fun interface ImageCachePart { fun clearAll() }` (top level, not nested under a `SessionPart` namespace) — and `class SessionParts(pipeline, tape, itemCache, listCache, index, images, scanner)`, every field defaulted to null and filled by named argument; `Session` (`signIn`, `selectInventory`, `indexRebuild`), `StoredSession`; `AppClock`, `SystemClock`; `FakeClock`, `FakeTokenStore`, the `clock: FakeClock = FakeClock()` constructor parameter task 3 adds to task 2's `FakeTaldroServer`, `TestGraph(server, clock, tokenStore, scheduler, forceNoIndex, launchBaseUrl)` with `dispatcher`, `scope`, `graph`, `session`, `active`, `close()`; `AppGraph(engine, tokenStore, clock, scope, debug, forceNoIndex, launchBaseUrl)` as task 3 ships it — task 4 appends `stateDispatcher`, and task 5, when it merged first, inserts `scanner`, `codeScanner` and `haptics` after `tokenStore`; every call site passes named arguments.
+- Consumes (task 4, `cache` / `auth` / `repo`): `Bounded<K, V>(capacity)` (`get`, `put`, `remove`, `clear`, `snapshot()`, `size`), `Cached<T>(value, fetchedAt, stale)`, `ListCache(dispatcher, capacity, clock)` (`flow`, `invalidate(prefix)`, `clear()`, `put(key, value)`, `peek<T>(key)`, `keys()`), `ListKeys` (`INVENTORIES`, `CHILDREN`, `TRASH`, `children(parentId)`, `CHILDREN_TTL`, `TRASH_TTL`), `AppGraph.stateDispatcher` (declared by task 4 as the last constructor parameter, because `ListCache` needs it), `TestGraph.lists`, `Session.selectInventory(id: String)` (the by-id variant, which refreshes `inventories` first), `Role`, `InventorySummary.role()`, `InventoryRepository`.
 - Consumes (task 5, only if it is already merged): nothing. Task 6 does not read `TagScanner`, `Haptics` or the debug injector; `forceNoIndex` reaches `TagIndex` from `AppGraph`, which task 1 already threads through from the `force_no_index` launch extra.
 - Produces:
   - `package com.taldro.app.cache`: `class ItemCache(dispatcher: CoroutineDispatcher, val capacity: Int = 256) : ClearablePart` — `items: StateFlow<Map<String, ItemDto>>`, `get(id): ItemDto?` (pure, any thread), `suspend apply(item)`, `suspend invalidate(id)`, `override suspend clear()`.
-  - `package com.taldro.app.index`: `data class IndexEntry(itemId, name, parentId, thumbUrl, childCount, tags, updatedAt)`; `sealed interface IndexState { Empty; Loading(pages); Ready(builtAt, itemCount); Partial(builtAt, itemCount); Disabled }`; `internal class IndexJournal` with `Op.Apply(item)` / `Op.Remove(itemId)`; `class TagIndex(api, active, dispatcher, debug, forceNoIndex = false, clock = SystemClock, maxItems = MAX_ITEMS) : IndexPart` — `state: StateFlow<IndexState>`, `warning: StateFlow<String?>`, `val maxItems`, `lookup(tag)`, `byId(itemId)`, `isDescendant(itemId, ofId)`, `suspend rebuild()`, `refresh()`, `suspend apply(item)`, `suspend remove(itemId)`, `suspend removeSubtree(rootId): Set<String>` (the ids it dropped; see "Plan defects found" 12), `suspend clear()`; constants `MAX_ITEMS = 5000`, `WARN_ABOVE = 2000`, `PAGE_LIMIT = 1000`, `REBUILD_DEBOUNCE = 5.seconds`, `MAX_DEPTH = 64`.
-  - `package com.taldro.app.repo`: `class ItemRepository(client, cache, index, lists, active)` — `get(id): ApiResult<ItemDetail>`, `children(parentId, limit = 1000): ApiResult<ItemsPage>`, `search(q, limit = 50): ApiResult<ItemsPage>`, `create(body: CreateItem): ApiResult<ItemDto>`, `patch(id, body: UpdateItem, nulls = emptySet()): ApiResult<ItemDto>` (throws `IllegalArgumentException` on a body carrying `tags` or `properties`), `move(id, parentId)`, `setQuantity(id, quantity)`, `addTag(id, tag)`, `removeTag(id, tag)`, `setProperty(id, key, value)`, `removeProperty(id, key)`, `setProperties(id, mutate)`, `setImage(id, jpeg)`, `removeImage(id)`, `trash(id): ApiResult<Unit>`, `restore(id): ApiResult<ItemDto>`; `fun ItemDetail.toItem(json: Json): ItemDto`. `class LookupRepository(client, cache, index, active)` — `inInventory(tag): ApiResult<ItemDto>`, `everywhere(tag): ApiResult<LookupResponse>`. `class TrashRepository(client, cache, index, lists, active)` — `list(): ApiResult<List<TrashEntry>>`, `purge(id): ApiResult<Unit>`, `purgeAll(): ApiResult<Unit>`.
+  - `package com.taldro.app.index`: `data class IndexEntry(itemId, name, parentId, thumbUrl, childCount, tags, updatedAt)`; `sealed interface IndexState { Empty; Loading(pages); Ready(builtAt, itemCount); Partial(builtAt, itemCount); Disabled }`; `internal class IndexJournal` with `Op.Apply(item)` / `Op.Remove(itemId)`; `class TagIndex(api, active, dispatcher, debug, forceNoIndex = false, clock = SystemClock, maxItems = MAX_ITEMS) : IndexPart` — `state: StateFlow<IndexState>`, `warning: StateFlow<String?>`, `val maxItems`, `lookup(tag)`, `byId(itemId)`, `isDescendant(itemId, ofId)`, `suspend rebuild()`, `refresh()`, `suspend apply(item)`, `suspend remove(itemId)`, `suspend removeSubtree(rootId): Set<String>` (the ids it dropped; see "Plan defects found" 8), `suspend clear()`; constants `MAX_ITEMS = 5000`, `WARN_ABOVE = 2000`, `PAGE_LIMIT = 1000`, `REBUILD_DEBOUNCE = 5.seconds`, `MAX_DEPTH = 64`.
+  - `package com.taldro.app.repo`: `class ItemRepository(client, cache, index, lists, active)` — `get(id): ApiResult<ItemDetail>`, `children(parentId, limit = 1000): ApiResult<ItemsPage>`, `search(q, limit = 50): ApiResult<ItemsPage>`, `create(body: CreateItem): ApiResult<ItemDto>`, `patch(id, body: UpdateItem, nulls = emptySet()): ApiResult<ItemDto>` (throws `IllegalArgumentException` on a body carrying `tags` or `properties`), `move(id, parentId)`, `setQuantity(id, quantity)`, `addTag(id, tag)`, `removeTag(id, tag)`, `setProperty(id, key, value)`, `removeProperty(id, key)`, `setProperties(id, mutate)`, `setImage(id, jpeg)`, `removeImage(id)`, `trash(id): ApiResult<Unit>`, `restore(id): ApiResult<ItemDto>`; `fun ItemDetail.toItem(): ItemDto` — a field-by-field copy, no `Json`: a caller reads `path` off the `ItemDetail` and then converts. `class LookupRepository(client, cache, index, active)` — `inInventory(tag): ApiResult<ItemDto>`, `everywhere(tag): ApiResult<LookupResponse>`. `class TrashRepository(client, cache, index, lists, active)` — `list(): ApiResult<List<TrashEntry>>`, `purge(id): ApiResult<Unit>`, `purgeAll(): ApiResult<Unit>`.
   - `package com.taldro.app.scan`: `sealed interface Resolution { Here(tag, item, inventory, elsewhere); TrashedHere(tag, item, inventory); Elsewhere(tag, match); Several(tag, matches); Unknown(tag); Failed(tag, error, guess) }`, `val Resolution.variantName: String`; `sealed interface ResolveStep { Provisional(entry); Confirmed(resolution, corrected) }`; `class ScanResolver(index, api, active, cache, lookup, items)` — `fun resolve(tag: String): Flow<ResolveStep>` (at most one `Provisional`, then exactly one `Confirmed`).
   - `package com.taldro.app.images`: `data class ImageRef(path)`, `fun ItemDto.thumbRef(): ImageRef?`, `fun ItemDto.imageRef(): ImageRef?`; `class ImageRefMapper(baseUrl: StateFlow<String>) : Mapper<ImageRef, String>`, `fun absoluteImageUrl(origin: String, ref: ImageRef): String`; `fun imageLoader(context: coil3.PlatformContext, client: TaldroClient, baseUrl: StateFlow<String>, diskCacheDir: okio.Path): ImageLoader`.
-  - `package com.taldro.app.di`: `AppGraph` gains `itemCache`, `index`, `items`, `lookup`, `trash`, `resolver`, `images: ImageLoader?` and the constructor parameter `imageLoaderFactory: ((TaldroClient, StateFlow<String>) -> ImageLoader)? = null`; the existing `SessionParts(…)` call **gains** the three named arguments `itemCache = itemCache`, `index = index`, `images = …` and keeps every argument already there (`listCache = listCache` from task 4, `scanner = scanner` from task 5 when it merged first).
+  - `package com.taldro.app.di`: `AppGraph` gains `itemCache`, `index`, `items`, `lookup`, `trash`, `resolver`, `images: ImageLoader?` and the constructor parameter `imageLoaderFactory: ((TaldroClient, StateFlow<String>) -> ImageLoader)? = null`, inserted before `launchBaseUrl` where the README's `di` block puts it; the existing `SessionParts(…)` call **gains** the three named arguments `itemCache = itemCache`, `index = index`, `images = …` and keeps every argument already there (`listCache = listCache` from task 4, `scanner = scanner` from task 5 when it merged first).
   - `commonTest/fake`: `FakeTaldroServer` with the in-memory model (`addUser`, `addInventory`, `addMember`, `addInvite`, `addItem`, `trashItem`, `item`, `items`, `userDto`, `calls()`, `requests`, `clearRequests`, `respond`, `fail`, `failNetwork`, `failTimeout`, `delay`, `gate`, `revokeToken`); `Fixtures.kt` with `data class Seeded(...)` and `fun FakeTaldroServer.seedInventory(owner, name = "Home"): Seeded`; `TestGraph.index`, `.items`, `.cache`, `.lookup`, `.trash`, `.resolver`, `.images`, `suspend fun signedIn(user, inventoryId): TestGraph`.
 
 - [ ] **Step 1: Worktree and SDK location**
@@ -34,11 +34,11 @@ git worktree add .claude/worktrees/app-06-index-cache-repos -b app-06-index-cach
 cd .claude/worktrees/app-06-index-cache-repos
 printf 'sdk.dir=%s\n' "$HOME/Android/Sdk" > app/local.properties
 ls app/shared/src/commonMain/kotlin/com/taldro/app/cache/ListCache.kt \
-   app/shared/src/commonMain/kotlin/com/taldro/app/api/generated/ItemDto.kt
+   app/shared/src/commonMain/kotlin/com/taldro/app/api/generated/models/ItemDto.kt
 cd app && ./gradlew --no-daemon :shared:testDebugUnitTest && cd ..
 ```
 
-Expected: both files listed (tasks 2 and 4 are on `main`) and `BUILD SUCCESSFUL`. `app/local.properties` is gitignored and is what makes every bare `./gradlew` below find the SDK; `ANDROID_HOME` is not exported on this machine. If the generated file is called something other than `ItemDto.kt`, read `app/shared/src/commonMain/kotlin/com/taldro/app/api/generated/` and use the names that are there — the generated client wins over this file (Global Constraints). If `api/openapi.json` changed since the last app task: `mise run app:client` and commit `chore(app): regenerate client from api/openapi.json` before anything else.
+Expected: both files listed (tasks 2 and 4 are on `main`) and `BUILD SUCCESSFUL`. `app/local.properties` is gitignored and is what makes every bare `./gradlew` below find the SDK; `ANDROID_HOME` is not exported on this machine. If the generated file is called something other than `ItemDto.kt`, read `app/shared/src/commonMain/kotlin/com/taldro/app/api/generated/models/` and use the names that are there — the generated client wins over this file (Global Constraints). If `api/openapi.json` changed since the last app task: `mise run app:client` and commit `chore(app): regenerate client from api/openapi.json` before anything else.
 
 **Then settle the two generated shapes every step below depends on**, so nothing further down guesses:
 
@@ -65,15 +65,18 @@ In `app/shared/build.gradle.kts`, inside `commonMain.dependencies { … }`, add 
 Run from `app/`:
 
 ```bash
-./gradlew --no-daemon :shared:dependencies --configuration debugRuntimeClasspath | grep -E 'coil' | head -4
-./gradlew --no-daemon :androidApp:dependencies --configuration debugCompileClasspath | grep -E 'coil|okio' | head -6
+./gradlew --no-daemon :shared:dependencies --configuration debugRuntimeClasspath \
+  | grep -oE 'io\.coil-kt\.coil3:coil-(compose|network-ktor3|network-cache-control):[0-9][^ ]*' | sort -u
+./gradlew --no-daemon :androidApp:dependencies --configuration debugCompileClasspath \
+  | grep -oE '(io\.coil-kt\.coil3:coil-(compose|network-ktor3|network-cache-control)|com\.squareup\.okio:okio):[0-9][^ ]*( -> [0-9][^ ]*)?' \
+  | sort -u
 ```
 
-Expected: the first command names `io.coil-kt.coil3:coil-compose:3.3.0`, `io.coil-kt.coil3:coil-network-ktor3:3.3.0` and `io.coil-kt.coil3:coil-network-cache-control:3.3.0`; the second names the same three artifacts **and** `com.squareup.okio:okio`, which `coil-core` exposes as an `api` dependency (its `DiskCache.Builder().directory(…)` takes an `okio.Path`) and which is what lets `TaldroApplication` call `toPath()` in step 14. If `okio` is absent from the second list, add it to the catalog at the version the first report prints — `okio = { module = "com.squareup.okio:okio", version.ref = "okio" }` in `app/gradle/libs.versions.toml` — and `implementation(libs.okio)` to `app/androidApp/build.gradle.kts`; never hard-code a version outside the catalog (Global Constraints).
+Expected: the first command prints `io.coil-kt.coil3:coil-compose:3.3.0`, `io.coil-kt.coil3:coil-network-cache-control:3.3.0` and `io.coil-kt.coil3:coil-network-ktor3:3.3.0`; the second prints the same three lines **and** `com.squareup.okio:okio:…` (with a `->` to the version Gradle resolved), which `coil-core` exposes as an `api` dependency (its `DiskCache.Builder().directory(…)` takes an `okio.Path`) and which is what lets `TaldroApplication` call `toPath()` in step 14. The trees are deep and these artifacts sit far below their first `coil` line, so read them through the `grep -o` above rather than the top of the report. If `okio` is absent from the second list, add it to the catalog at the version `:shared`'s runtime classpath resolves for it (the first command with `okio` in its pattern) — `okio = { module = "com.squareup.okio:okio", version.ref = "okio" }` in `app/gradle/libs.versions.toml` — and `implementation(libs.okio)` to `app/androidApp/build.gradle.kts`; never hard-code a version outside the catalog (Global Constraints).
 
 - [ ] **Step 3: Test harness — `FakeTaldroServer` grows into the in-memory model**
 
-Replace `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeTaldroServer.kt` whole. Task 2's canned-body surface (`respond`, `fail`, `failNetwork`, `clearRequests`, `requests`, `engine`, `clock`) is kept verbatim, so tasks 3 and 4's tests keep passing; everything a route does not override now comes from the model of spec 12.1.
+Replace `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeTaldroServer.kt` whole. Read the file on `main` first: task 2's surface and its contracts are kept verbatim — `Recorded`, the path contract (`/api/v1` dropped, the leading slash kept, every registration normalised by `canon`), `respond`, `fail`, `failNetwork` with `FakeNetworkFailure`, `failTimeout` with `SocketTimeoutException`, `delay`, `gate` with its `Gate(method, prefix, exact)`, `revokeToken`, `clearRequests`, `requests`, `engine`, the `fake-req-N` request id counted per request — and so is the `clock` parameter task 3 added. That is what keeps task 2's `FakeTaldroServerTest` and `TaldroClientTest` and tasks 3 and 4's tests passing; if any of those members on `main` differs from what is written below, `main` wins. Everything a canned answer does not override now comes from the model of spec 12.1.
 
 ```kotlin
 package com.taldro.app.fake
@@ -85,7 +88,7 @@ import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
-import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.Headers
@@ -94,8 +97,6 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.decodeURLPart
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.delay
-import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -121,11 +122,18 @@ import kotlin.time.Instant
  * members, invites, items, tags and trash. The generated client runs unchanged over [engine], so
  * these tests also exercise the generated (de)serialisation. Every request is recorded, in order.
  *
+ * Paths drop the `/api/v1` prefix and keep their leading slash — `/me`, `/auth/login`,
+ * `/inventories/{id}/items` — both in [Recorded.path] and in what the registrations below match on, so that
+ * `path.substringAfter("/inventories/$id")` is a suffix rather than the whole string. Registrations are
+ * normalised to that form, so `respond("GET", "me", …)` and `respond("GET", "/me", …)` are the same route:
+ * a spelling that could never match would be a fault that silently never fires. A canned answer replaces
+ * the model for its route; every other route is answered by the model.
+ *
  * Timestamps come from [clock]; every successful write stamps `updated_at` and then advances the
  * clock by one millisecond, so two writes never share a timestamp and the `updated_at` rule of
  * spec 5.5 is exercised by ordinary test flows.
  */
-@Suppress("TooManyFunctions", "LargeClass")
+@Suppress("LargeClass")
 class FakeTaldroServer(val clock: FakeClock = FakeClock()) {
 
     data class Recorded(
@@ -137,6 +145,9 @@ class FakeTaldroServer(val clock: FakeClock = FakeClock()) {
         val requestId: String,
     )
 
+    /** Thrown by `failNetwork`. `ErrorParser` maps anything that is not a timeout to `TaldroError.Network`. */
+    class FakeNetworkFailure(message: String) : Exception(message)
+
     data class FakeUser(
         val id: String,
         val email: String,
@@ -146,9 +157,10 @@ class FakeTaldroServer(val clock: FakeClock = FakeClock()) {
     )
 
     /**
-     * A gate held by the handler: [arrived] completes when the request reaches it, [release] lets it go.
-     * [exact] matches that one path and nothing below it, so a gate on the listing
-     * `/inventories/{inv}/items` does not also catch the read-modify-write `GET …/items/{id}`.
+     * A gate held by the handler: [arrived] completes when the matching request reaches it, [release] lets it
+     * go. Waiting for [arrived] before completing [release] is what makes a gate usable in a concurrency test.
+     * [exact] matches that one path and nothing below it, so a gate on the listing `/inventories/{id}/items`
+     * does not also catch the read-modify-write `GET …/items/{id}` and hold a request nothing will release.
      */
     class Gate(val method: String, val prefix: String, val exact: Boolean = false) {
         val arrived: CompletableDeferred<Unit> = CompletableDeferred()
@@ -158,6 +170,21 @@ class FakeTaldroServer(val clock: FakeClock = FakeClock()) {
             method == this.method && if (exact) path == prefix else path.startsWith(prefix)
     }
 
+    private class Envelope(val status: Int, val code: String, val message: String, val details: JsonElement?)
+
+    private enum class Kind { ERROR, NETWORK, TIMEOUT }
+
+    private class Fault(val method: String, val prefix: String, val kind: Kind, val envelope: Envelope?) {
+        var remaining: Int = 1
+
+        fun matches(method: String, path: String): Boolean = method == this.method && path.startsWith(prefix)
+    }
+
+    private class Delayed(val method: String, val prefix: String, val by: Duration) {
+        fun matches(method: String, path: String): Boolean = method == this.method && path.startsWith(prefix)
+    }
+
+    @Suppress("LongParameterList")
     private class Row(
         val id: String,
         val inventoryId: String,
@@ -178,6 +205,7 @@ class FakeTaldroServer(val clock: FakeClock = FakeClock()) {
 
     private class Membership(val inventoryId: String, val userId: String, var role: String)
 
+    @Suppress("LongParameterList")
     private class InviteRow(
         val id: String,
         val inventoryId: String,
@@ -189,33 +217,23 @@ class FakeTaldroServer(val clock: FakeClock = FakeClock()) {
         val createdAt: Instant,
     )
 
-    private class Failure(
-        val method: String,
-        val prefix: String,
-        val status: Int,
-        val code: String,
-        val message: String,
-        val details: JsonElement?,
-        var times: Int,
-        val kind: Kind,
-    ) {
-        enum class Kind { ENVELOPE, NETWORK, TIMEOUT }
-    }
-
-    private class Delay(val method: String, val prefix: String, val by: Duration)
-
     private val usersModel = mutableListOf<FakeUser>()
     private val inventoriesModel = mutableListOf<Inv>()
     private val membershipsModel = mutableListOf<Membership>()
     private val invitesModel = mutableListOf<InviteRow>()
     private val itemsModel = mutableListOf<Row>()
     private val revokedTokens = mutableSetOf<String>()
-    private val overrides = mutableMapOf<Pair<String, String>, Pair<Int, JsonElement?>>()
-    private val failures = mutableListOf<Failure>()
-    private val delays = mutableListOf<Delay>()
+    private val canned = mutableMapOf<String, Pair<Int, JsonElement?>>()
+    private val faults = mutableListOf<Fault>()
+    private val delays = mutableListOf<Delayed>()
     private val gates = mutableListOf<Gate>()
     private val recorded = mutableListOf<Recorded>()
+
+    /** Counts requests and nothing else: the ids are `fake-req-1`, `fake-req-2`, … whatever a test seeded. */
     private var sequence = 0
+
+    /** Counts model entities, apart from [sequence], so seeding never shifts a request id. */
+    private var ids = 0
 
     /**
      * The model's own reader and writer: every `decode` below and every recorded request body goes through it.
@@ -340,11 +358,12 @@ class FakeTaldroServer(val clock: FakeClock = FakeClock()) {
 
     // ------------------------------------------------------- canned answers
 
-    /** Exact decoded path without `/api/v1`, no query; replaces the model for that route. */
+    /** Canned answer for one exact route (no query), replacing the model for it. */
     fun respond(method: String, path: String, status: Int, body: JsonElement?) {
-        overrides[method.uppercase() to path] = status to body
+        canned[key(method, path)] = status to body
     }
 
+    /** The next `times` matching requests answer with the error envelope and a request id. */
     @Suppress("LongParameterList")
     fun fail(
         method: String,
@@ -355,20 +374,22 @@ class FakeTaldroServer(val clock: FakeClock = FakeClock()) {
         details: JsonElement? = null,
         times: Int = 1,
     ) {
-        failures +=
-            Failure(method.uppercase(), pathPrefix, status, code, message, details, times, Failure.Kind.ENVELOPE)
+        faults +=
+            Fault(method.uppercase(), canon(pathPrefix), Kind.ERROR, Envelope(status, code, message, details))
+                .also { it.remaining = times }
     }
 
     fun failNetwork(method: String, pathPrefix: String, times: Int = 1) {
-        failures += Failure(method.uppercase(), pathPrefix, 0, "network", "network", null, times, Failure.Kind.NETWORK)
+        faults += Fault(method.uppercase(), canon(pathPrefix), Kind.NETWORK, null).also { it.remaining = times }
     }
 
     fun failTimeout(method: String, pathPrefix: String, times: Int = 1) {
-        failures += Failure(method.uppercase(), pathPrefix, 0, "timeout", "timeout", null, times, Failure.Kind.TIMEOUT)
+        faults += Fault(method.uppercase(), canon(pathPrefix), Kind.TIMEOUT, null).also { it.remaining = times }
     }
 
+    /** Suspends the handler; used with the test scheduler for ordering tests. */
     fun delay(method: String, pathPrefix: String, by: Duration) {
-        delays += Delay(method.uppercase(), pathPrefix, by)
+        delays += Delayed(method.uppercase(), canon(pathPrefix), by)
     }
 
     /**
@@ -377,16 +398,26 @@ class FakeTaldroServer(val clock: FakeClock = FakeClock()) {
      * same call makes — the listing versus `…/items/{id}` is the case `ItemRepositoryTest` hits.
      */
     fun gate(method: String, pathPrefix: String, exact: Boolean = false): Gate {
-        val gate = Gate(method.uppercase(), pathPrefix, exact)
+        val gate = Gate(method.uppercase(), canon(pathPrefix), exact)
         gates += gate
         return gate
     }
 
     // ------------------------------------------------------------ plumbing
 
+    private fun key(method: String, path: String) = "${method.uppercase()} ${canon(path)}"
+
+    /** The canonical spelling of a path: no `/api/v1`, exactly one leading slash. */
+    private fun canon(path: String) = "/" + path.removePrefix(API_PREFIX).trimStart('/')
+
+    private fun bodyOf(request: HttpRequestData): JsonElement? {
+        val text = (request.body as? TextContent)?.text ?: return null
+        return runCatching { bodyJson.parseToJsonElement(text) }.getOrNull()
+    }
+
     private fun nextId(prefix: String): String {
-        sequence += 1
-        return "$prefix-" + sequence.toString().padStart(6, '0')
+        ids += 1
+        return "$prefix-" + ids.toString().padStart(6, '0')
     }
 
     private fun <T> decode(serializer: kotlinx.serialization.KSerializer<T>, element: JsonElement): T =
@@ -394,6 +425,17 @@ class FakeTaldroServer(val clock: FakeClock = FakeClock()) {
 
     private fun row(inventoryId: String, itemId: String): Row? =
         itemsModel.firstOrNull { it.inventoryId == inventoryId && it.id == itemId }
+
+    /**
+     * What the API's `GET`, `PATCH` and `DELETE …/items/{id}` see: live items only, so a trashed one is a 404
+     * naming the item. Restore, purge, the image route and both lookups read [row] and see trashed items too.
+     */
+    private fun liveRow(inventoryId: String, itemId: String): Row? =
+        row(inventoryId, itemId)?.takeIf { it.deletedAt == null }
+
+    /** The API's image version: nanoseconds, so two writes inside one second never share a `?v=` or an ETag. */
+    private fun version(row: Row): Long =
+        row.updatedAt.epochSeconds * NANOS_PER_SECOND + row.updatedAt.nanosecondsOfSecond
 
     private fun subtree(inventoryId: String, itemId: String): List<Row> {
         val out = mutableListOf<Row>()
@@ -440,8 +482,7 @@ class FakeTaldroServer(val clock: FakeClock = FakeClock()) {
     }
 
     private fun imageJson(row: Row): JsonObject {
-        val version = row.updatedAt.epochSeconds
-        val base = "/api/v1/inventories/${row.inventoryId}/items/${row.id}/image?v=$version"
+        val base = "/api/v1/inventories/${row.inventoryId}/items/${row.id}/image?v=${version(row)}"
         return buildJsonObject {
             put("url", base)
             put("thumb_url", "$base&size=thumb")
@@ -490,7 +531,7 @@ class FakeTaldroServer(val clock: FakeClock = FakeClock()) {
         const val API_PREFIX = "/api/v1"
         const val PATH_DEPTH = 64
         const val DEFAULT_LIMIT = 100
-        const val REQUEST_TIMEOUT_MS = 30_000L
+        const val NANOS_PER_SECOND = 1_000_000_000L
         val IMAGE_BYTES = ByteArray(64) { it.toByte() }
         val PROTECTED_FIELDS = listOf("name", "description", "quantity", "tags", "properties")
     }
@@ -504,6 +545,7 @@ The routing half of the same file follows in step 4; write both before running a
 Insert these members into the same class, immediately before the `private companion object` block written in step 3.
 
 ```kotlin
+    @Suppress("LongParameterList")
     private class Req(
         val method: String,
         val segments: List<String>,
@@ -514,44 +556,51 @@ Insert these members into the same class, immediately before the `private compan
         val ifNoneMatch: String?,
     )
 
+    /**
+     * Task 2's order, unchanged: record, gate, delay, fault, revoked token, canned answer. Only what reaches the
+     * end is new — the model answers it instead of a 404 for a route nothing registered.
+     */
     private suspend fun MockRequestHandleScope.handle(request: HttpRequestData): HttpResponseData {
-        sequence += 1
-        val requestId = "req-" + sequence.toString().padStart(6, '0')
-        val segments = request.url.encodedPath.removePrefix(API_PREFIX).trim('/')
-            .split('/').filter { it.isNotEmpty() }.map { it.decodeURLPart() }
-        val path = "/" + segments.joinToString("/")
         val method = request.method.value.uppercase()
-        val query = request.url.parameters.entries().associate { (key, values) -> key to values.first() }
-        val text = (request.body as? TextContent)?.text?.takeIf { it.isNotBlank() }
-        val body = text?.let { bodyJson.parseToJsonElement(it) }
+        val path = canon(request.url.encodedPath)
+        val query = request.url.parameters.entries().associate { it.key to it.value.first() }
+        val body = bodyOf(request)
         val bearer = request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")
+        sequence += 1
+        val requestId = "fake-req-$sequence"
         recorded += Recorded(method, path, query, body, bearer, requestId)
 
         gates.firstOrNull { it.matches(method, path) }?.let { gate ->
-            gates.remove(gate)
+            gates -= gate
             gate.arrived.complete(Unit)
             gate.release.await()
         }
-        delays.firstOrNull { it.method == method && path.startsWith(it.prefix) }?.let { delay(it.by) }
-        failures.firstOrNull { it.method == method && path.startsWith(it.prefix) && it.times > 0 }?.let { failure ->
-            failure.times -= 1
-            if (failure.times == 0) failures.remove(failure)
-            when (failure.kind) {
-                Failure.Kind.NETWORK -> throw IOException("fake network failure on $method $path")
-                Failure.Kind.TIMEOUT -> throw HttpRequestTimeoutException(request.url.toString(), REQUEST_TIMEOUT_MS)
-                Failure.Kind.ENVELOPE ->
-                    return error(failure.status, failure.code, failure.message, requestId, failure.details)
+        delays.firstOrNull { it.matches(method, path) }?.let { kotlinx.coroutines.delay(it.by) }
+        faults.firstOrNull { it.matches(method, path) }?.let { fault ->
+            fault.remaining -= 1
+            if (fault.remaining <= 0) faults -= fault
+            when (fault.kind) {
+                Kind.NETWORK -> throw FakeNetworkFailure("fake network failure for $method $path")
+                Kind.TIMEOUT -> throw SocketTimeoutException("fake timeout for $method $path", null)
+                Kind.ERROR -> {
+                    val envelope = checkNotNull(fault.envelope)
+                    return error(envelope.status, envelope.code, envelope.message, requestId, envelope.details)
+                }
             }
         }
-        overrides[method to path]?.let { (status, canned) ->
-            return json(HttpStatusCode.fromValue(status), canned, requestId)
+        if (bearer != null && bearer in revokedTokens) {
+            return error(401, "unauthorized", "Your session ended", requestId)
         }
-        val caller = usersModel.firstOrNull { it.token == bearer && it.token !in revokedTokens }
-        val req = Req(method, segments, query, body, caller, requestId, request.headers[HttpHeaders.IfNoneMatch])
-        return route(req)
+        canned[key(method, path)]?.let { (status, answer) ->
+            return json(HttpStatusCode.fromValue(status), answer, requestId)
+        }
+        // The model routes on decoded segments, so a tag sent through `encodeURLPathPart()` is one segment.
+        val segments = path.trim('/').split('/').filter { it.isNotEmpty() }.map { it.decodeURLPart() }
+        val caller = usersModel.firstOrNull { it.token == bearer }
+        return route(Req(method, segments, query, body, caller, requestId, request.headers[HttpHeaders.IfNoneMatch]))
     }
 
-    @Suppress("ReturnCount", "CyclomaticComplexMethod", "LongMethod")
+    @Suppress("CyclomaticComplexMethod", "LongMethod")
     private fun MockRequestHandleScope.route(req: Req): HttpResponseData {
         val s = req.segments
         val anonymous = (s.size == 2 && s[0] == "auth" && (s[1] == "register" || s[1] == "login")) ||
@@ -589,7 +638,7 @@ Insert these members into the same class, immediately before the `private compan
         }
     }
 
-    @Suppress("ReturnCount", "CyclomaticComplexMethod")
+    @Suppress("CyclomaticComplexMethod")
     private fun MockRequestHandleScope.inInventory(req: Req, inv: String, rest: List<String>): HttpResponseData {
         val role = roleOf(inv, req.caller!!.id)
             ?: return notFound("inventory", req.requestId)
@@ -603,7 +652,7 @@ Insert these members into the same class, immediately before the `private compan
             rest == listOf("items") && req.method == "GET" -> listItems(req, inv)
             rest == listOf("items") && req.method == "POST" -> createItem(req, inv)
             rest.size == 2 && rest[0] == "items" && req.method == "GET" ->
-                row(inv, rest[1])?.let { json(HttpStatusCode.OK, detailJson(it), req.requestId) }
+                liveRow(inv, rest[1])?.let { json(HttpStatusCode.OK, detailJson(it), req.requestId) }
                     ?: notFound("item", req.requestId)
             rest.size == 2 && rest[0] == "items" && req.method == "PATCH" -> updateItem(req, inv, rest[1])
             rest.size == 2 && rest[0] == "items" && req.method == "DELETE" -> deleteItem(req, inv, rest[1])
@@ -627,13 +676,19 @@ Insert these members into the same class, immediately before the `private compan
         val email = obj["email"]?.jsonPrimitive?.contentOrNull?.trim()?.lowercase().orEmpty()
         val password = obj["password"]?.jsonPrimitive?.contentOrNull.orEmpty()
         val displayName = obj["display_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val code = obj["invite_code"]?.jsonPrimitive?.contentOrNull?.trim()
+        val code = obj["invite_code"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
         if (usersModel.any { it.email == email }) {
             return error(409, "email_taken", "That email is already registered", req.requestId)
         }
-        val invite = code?.let { wanted -> invitesModel.firstOrNull { it.code.equals(wanted, ignoreCase = true) } }
-        if (code != null && invite == null) return notFound("invite", req.requestId)
-        if (invite == null && usersModel.isNotEmpty()) return notFound("invite", req.requestId)
+        // The API's order: the first account bootstraps its own Home and ignores any code; after that an absent
+        // or blank code is a 422 on `invite_code` and an unknown one a 404 naming the invite.
+        val invite = if (usersModel.isEmpty()) {
+            null
+        } else {
+            val wanted = code ?: return validation(listOf("invite_code" to "is required"), req.requestId)
+            invitesModel.firstOrNull { it.code.equals(wanted, ignoreCase = true) }
+                ?: return notFound("invite", req.requestId)
+        }
         val user = addUser(email, password, displayName)
         val inventoryId = if (invite != null) {
             invite.uses += 1
@@ -793,12 +848,12 @@ Insert these members into the same class, immediately before the `private compan
         return json(HttpStatusCode.Created, itemJson(row), req.requestId)
     }
 
-    @Suppress("ReturnCount", "CyclomaticComplexMethod")
+    @Suppress("CyclomaticComplexMethod")
     private fun MockRequestHandleScope.updateItem(req: Req, inv: String, id: String): HttpResponseData {
         val obj = req.body as? JsonObject ?: return error(400, "bad_request", "Malformed JSON", req.requestId)
         val nulls = PROTECTED_FIELDS.filter { obj[it] is JsonNull }
         if (nulls.isNotEmpty()) return validation(nulls.map { it to "must not be null" }, req.requestId)
-        val row = row(inv, id) ?: return notFound("item", req.requestId)
+        val row = liveRow(inv, id) ?: return notFound("item", req.requestId)
         if (obj.containsKey("parent_id")) {
             val parentId = obj["parent_id"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content
             if (parentId != null) {
@@ -832,7 +887,7 @@ Insert these members into the same class, immediately before the `private compan
     }
 
     private fun MockRequestHandleScope.deleteItem(req: Req, inv: String, id: String): HttpResponseData {
-        row(inv, id) ?: return notFound("item", req.requestId)
+        liveRow(inv, id) ?: return notFound("item", req.requestId)
         trashItem(inv, id)
         return json(HttpStatusCode.NoContent, null, req.requestId)
     }
@@ -863,9 +918,10 @@ Insert these members into the same class, immediately before the `private compan
             parent == null || parent.deletedAt == null || parent.deletionId != candidate.deletionId
         }.sortedBy { it.id }
         val entries = roots.map { root ->
+            val contains = subtree(inv, root.id).count { it.id != root.id && it.deletionId == root.deletionId }
             buildJsonObject {
                 put("item", itemJson(root))
-                put("contains", subtree(inv, root.id).count { it.id != root.id && it.deletionId == root.deletionId })
+                put("contains", contains)
             }
         }
         return json(HttpStatusCode.OK, JsonArray(entries), req.requestId)
@@ -909,9 +965,8 @@ Insert these members into the same class, immediately before the `private compan
     }
 
     private fun MockRequestHandleScope.image(req: Req, inv: String, id: String): HttpResponseData {
-        val row = row(inv, id) ?: return notFound("item", req.requestId)
-        if (!row.image) return notFound("item", req.requestId)
-        val etag = "\"${row.updatedAt.epochSeconds}\""
+        val row = row(inv, id)?.takeIf { it.image } ?: return notFound("image", req.requestId)
+        val etag = "\"${version(row)}\""
         val headers = Headers.build {
             append(HttpHeaders.ETag, etag)
             append(HttpHeaders.CacheControl, "private, max-age=31536000, immutable")
@@ -1616,6 +1671,18 @@ class ItemRepositoryTest {
     }
 
     @Test
+    fun get_on_a_trashed_item_is_a_404_naming_the_item() = runTest {
+        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        assertTrue(f.server.item(f.inv, f.seeded.trashed.id)?.deletedAt != null, "the model still holds it, trashed")
+
+        val result = f.items.get(f.seeded.trashed.id)
+
+        val error = (result as ApiResult.Err).error as TaldroError.NotFound
+        assertEquals("item", error.resource, "GET …/items/{id} is live-only; only the lookups include trashed items")
+        assertNull(f.graph.cache.get(f.seeded.trashed.id))
+    }
+
+    @Test
     fun children_stores_one_page_under_the_children_key() = runTest {
         val f = fixtureOf(TestGraph(scheduler = testScheduler))
 
@@ -1817,6 +1884,7 @@ class ItemRepositoryTest {
         )
 
         val result = f.items.patch(f.seeded.itemA.id, UpdateItem(name = "nope"))
+        advanceUntilIdle() // `reportGone` only buffers the id; the collector appends it when the scheduler runs it
 
         assertTrue(result is ApiResult.Err)
         assertEquals(listOf(f.inv), gone)
@@ -2018,6 +2086,19 @@ class ScanResolverTest {
     }
 
     @Test
+    fun a_tag_carrying_a_slash_and_a_question_mark_reaches_the_lookup_as_one_path_segment() = runTest {
+        val f = fixtureOf(TestGraph(scheduler = testScheduler))
+        val payload = "TALDRO/e2e?run=1"
+        val labelled = f.server.addItem(f.inv, "QR labelled", tags = listOf(payload))
+
+        val step = confirmed(f.steps(payload))
+
+        assertEquals(labelled.id, (step.resolution as Resolution.Here).item.id)
+        // The generated LookupApi would send `/lookup/TALDRO/e2e` and lose `?run=1` to the query (task 2's pin).
+        assertEquals(2, f.paths().single().count { it == '/' }, "the payload travels as one encoded segment")
+    }
+
+    @Test
     fun force_no_index_sends_every_scan_down_the_miss_path() = runTest {
         val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = true))
 
@@ -2076,15 +2157,12 @@ Append to task 2's `app/shared/src/commonTest/kotlin/com/taldro/app/net/TaldroCl
     }
 ```
 
-and the imports it needs, next to the ones task 2 left:
+and the three imports it needs that task 2's file does not already carry (`io.ktor.client.request.get`, `HttpHeaders` and `HttpStatusCode` are there; a second copy is a duplicate import):
 
 ```kotlin
 import com.taldro.app.images.absoluteImageUrl
 import com.taldro.app.images.thumbRef
-import io.ktor.client.request.get
 import io.ktor.client.request.header
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpStatusCode
 ```
 
 - [ ] **Step 8: Run to verify failure**
@@ -2097,7 +2175,7 @@ Run from `app/`:
   --tests 'com.taldro.app.scan.ScanResolverTest' --tests 'com.taldro.app.net.TaldroClientTest'
 ```
 
-Expected: `BUILD FAILED` on `:shared:compileDebugUnitTestKotlinAndroid` with `e: … Unresolved reference 'ItemCache'`, `'TagIndex'`, `'IndexState'`, `'ItemRepository'`, `'ScanResolver'`, `'ResolveStep'`, `'Resolution'`, `'absoluteImageUrl'` and `'thumbRef'` — every symbol steps 9 to 13 create. `FakeTaldroServer` and `Fixtures.kt` compile already; if they do not, fix them before writing any production code.
+Expected: `BUILD FAILED` on `:shared:compileDebugUnitTestKotlinAndroid` with `e: … Unresolved reference 'ItemCache'`, `'TagIndex'`, `'IndexState'`, `'ItemRepository'`, `'ScanResolver'`, `'ResolveStep'`, `'Resolution'`, `'absoluteImageUrl'` and `'thumbRef'` — every symbol steps 9 to 13 create — and, in `TestGraph.kt`, `'itemCache'`, `'index'`, `'items'`, `'lookup'`, `'trash'`, `'resolver'` and `'images'` on `AppGraph`, which step 14 adds. `FakeTaldroServer` and `Fixtures.kt` compile already; if they do not, fix them before writing any production code.
 
 - [ ] **Step 9: `ItemCache`**
 
@@ -2352,7 +2430,7 @@ class TagIndex(
      * Drops [rootId] and every descendant the index knows, which is what one `DELETE` does on the server:
      * trashing or purging a box takes its whole subtree with it (API 9), and the response names the root
      * alone. Returns the ids it dropped — [rootId] included even when nothing was indexed for it — so the
-     * caller invalidates exactly the same items in `ItemCache`. See "Plan defects found" 12.
+     * caller invalidates exactly the same items in `ItemCache`. See "Plan defects found" 8.
      */
     suspend fun removeSubtree(rootId: String): Set<String> = withContext(dispatcher) {
         val doomed = subtreeIds(snapshot.value, rootId)
@@ -2369,6 +2447,8 @@ class TagIndex(
         _state.value = if (forceNoIndex) IndexState.Disabled else IndexState.Empty
     }
 
+    /** One pass of 5.5 — page, cap, replay the journal, swap — kept whole so the journal window has one owner. */
+    @Suppress("LongMethod", "CyclomaticComplexMethod", "NestedBlockDepth")
     private suspend fun build() {
         val inventoryId = active.id
         if (inventoryId == null) {
@@ -2385,7 +2465,7 @@ class TagIndex(
         var pages = 0
         var capped = false
         while (true) {
-            val page = api.call { items.listItems(inventoryId, limit = PAGE_LIMIT, cursor = cursor) }
+            val page = api.call { items.listItems(inventoryId, limit = PAGE_LIMIT.toLong(), cursor = cursor) }
             when (page) {
                 is ApiResult.Err -> {
                     val error = page.error
@@ -2489,7 +2569,7 @@ class TagIndex(
 }
 ```
 
-`childCount` is `i64` in the API, so the generated property is a `Long` and `toInt()` is the projection; if task 2's generator emitted an `Int`, drop the conversion.
+`childCount` and the listing's `limit` are `int64` in the API, so the generated property and parameter are `Long`: `toInt()` is the projection on the way in and `PAGE_LIMIT.toLong()` the conversion on the way out, and the published constants stay `Int`.
 
 Run from `app/`: `./gradlew --no-daemon :shared:compileDebugKotlinAndroid`
 
@@ -2523,7 +2603,6 @@ import io.ktor.client.request.patch
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
-import kotlinx.serialization.json.Json
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -2533,7 +2612,6 @@ import kotlin.io.encoding.ExperimentalEncodingApi
  * a 404 whose `details.resource` names the inventory goes to [ActiveInventory.reportGone] (6.8).
  * The repository never holds or calls `Session`.
  */
-@Suppress("TooManyFunctions")
 class ItemRepository(
     private val client: TaldroClient,
     private val cache: ItemCache,
@@ -2544,13 +2622,13 @@ class ItemRepository(
 
     suspend fun get(id: String): ApiResult<ItemDetail> {
         val inv = active.id ?: return noInventory()
-        return finish(client.call { items.getItem(inv, id) }, inv) { applyItem(it.toItem(client.json)) }
+        return finish(client.call { items.getItem(inv, id) }, inv) { applyItem(it.toItem()) }
     }
 
     /** One page of a level; stored under `children:<parentId ?: "root">` for Browse and Item (6.3). */
     suspend fun children(parentId: String?, limit: Int = CHILDREN_LIMIT): ApiResult<ItemsPage> {
         val inv = active.id ?: return noInventory()
-        val result = client.call { items.listItems(inv, parent = parentId ?: ROOT, limit = limit) }
+        val result = client.call { items.listItems(inv, parent = parentId ?: ROOT, limit = limit.toLong()) }
         return finish(result, inv) { page ->
             page.items.forEach { index.apply(it) }
             lists.put(ListKeys.children(parentId), page)
@@ -2559,7 +2637,7 @@ class ItemRepository(
 
     suspend fun search(q: String, limit: Int = SEARCH_LIMIT): ApiResult<ItemsPage> {
         val inv = active.id ?: return noInventory()
-        return finish(client.call { items.listItems(inv, q = q, limit = limit) }, inv) { page ->
+        return finish(client.call { items.listItems(inv, q = q, limit = limit.toLong()) }, inv) { page ->
             page.items.forEach { index.apply(it) }
         }
     }
@@ -2669,7 +2747,7 @@ class ItemRepository(
     private suspend fun readModifyWrite(id: String, body: (ItemDto) -> UpdateItem): ApiResult<ItemDto> =
         when (val fresh = get(id)) {
             is ApiResult.Err -> fresh
-            is ApiResult.Ok -> send(id, body(fresh.value.toItem(client.json)), emptySet())
+            is ApiResult.Ok -> send(id, body(fresh.value.toItem()), emptySet())
         }
 
     /** The one place a `PATCH` body is sent: the `JsonObject` of [patchBody] through `raw {}` (6.1). */
@@ -2737,12 +2815,27 @@ class ItemRepository(
 }
 
 /**
- * `GET …/items/{id}` answers `ItemDetail`: the item's fields flattened, plus `path`. The round trip
- * through the shared `Json` keeps the cache and the index storing plain `ItemDto`s whatever shape the
- * generator gave the composed schema.
+ * `GET …/items/{id}` answers `ItemDetail`: `ItemDto`'s thirteen fields, flattened into an independent class, plus
+ * `path`. A field-by-field copy keeps the cache and the index storing plain `ItemDto`s and needs no `Json`, so any
+ * caller can use it; read `path` off the `ItemDetail` before converting. A required field the generator adds to
+ * `ItemDto` stops this compiling, which is the signal wanted.
  */
-fun ItemDetail.toItem(json: Json): ItemDto =
-    json.decodeFromJsonElement(ItemDto.serializer(), json.encodeToJsonElement(ItemDetail.serializer(), this))
+fun ItemDetail.toItem(): ItemDto =
+    ItemDto(
+        childCount = childCount,
+        createdAt = createdAt,
+        description = description,
+        id = id,
+        inventoryId = inventoryId,
+        name = name,
+        properties = properties,
+        quantity = quantity,
+        tags = tags,
+        updatedAt = updatedAt,
+        deletedAt = deletedAt,
+        image = image,
+        parentId = parentId,
+    )
 ```
 
 Create `app/shared/src/commonMain/kotlin/com/taldro/app/repo/LookupRepository.kt`:
@@ -2759,8 +2852,15 @@ import com.taldro.app.net.ApiResult
 import com.taldro.app.net.ErrorParser
 import com.taldro.app.net.TaldroClient
 import com.taldro.app.net.TaldroError
+import io.ktor.client.request.get
+import io.ktor.http.encodeURLPathPart
 
-/** The two lookup endpoints (API 7). No screen calls them: `ScanResolver` is the only caller (5.1). */
+/**
+ * The two lookup endpoints (API 7). No screen calls them: `ScanResolver` is the only caller (5.1). Both go through
+ * `raw {}` with the tag percent-encoded as one path segment, never through the generated `LookupApi`: a QR payload
+ * carries `/`, `?` or `#`, which the generated operation splits into the wrong route (task 2 deprecates
+ * `GeneratedApis.lookup` for exactly this, and `TaldroClientTest` pins it).
+ */
 class LookupRepository(
     private val client: TaldroClient,
     private val cache: ItemCache,
@@ -2771,7 +2871,8 @@ class LookupRepository(
     /** `GET /inventories/{inv}/lookup/{tag}` — trashed items included, which is what makes 5.4's case two possible. */
     suspend fun inInventory(tag: String): ApiResult<ItemDto> {
         val inv = active.id ?: return ApiResult.Err(TaldroError.BadRequest(null, "No inventory is selected", null))
-        val result = client.call { lookup.lookupInInventory(inv, tag) }
+        val path = "inventories/$inv/lookup/${tag.encodeURLPathPart()}"
+        val result = client.raw({ get(path) }, ItemDto.serializer())
         when (result) {
             is ApiResult.Ok -> {
                 cache.apply(result.value)
@@ -2790,7 +2891,7 @@ class LookupRepository(
 
     /** `GET /lookup/{tag}` — every inventory the caller is a member of; an empty match list is a 200. */
     suspend fun everywhere(tag: String): ApiResult<LookupResponse> {
-        val result = client.call { lookup.lookupEverywhere(tag) }
+        val result = client.raw({ get("lookup/${tag.encodeURLPathPart()}") }, LookupResponse.serializer())
         if (result is ApiResult.Ok) {
             val activeId = active.id
             result.value.matches.forEach { match ->
@@ -3159,14 +3260,14 @@ import com.taldro.app.scan.ScanResolver
 import kotlinx.coroutines.flow.StateFlow
 ```
 
-Add the last constructor parameter, after `launchBaseUrl`:
+Add one constructor parameter, immediately before `launchBaseUrl` — the position the README's `di` block gives it. `stateDispatcher` stays last, where task 4 put it, and every call site passes named arguments, so none of them changes:
 
 ```kotlin
     /** Android supplies `imageLoader(context, client, baseUrl, cacheDir)`; commonTest supplies nothing. */
     imageLoaderFactory: ((TaldroClient, StateFlow<String>) -> ImageLoader)? = null,
 ```
 
-Immediately after the `stateDispatcher` property (task 4 declares it), add:
+Immediately after the `client` property, add — `stateDispatcher` is task 4's last constructor parameter, not a body property, so it is in scope in every initializer:
 
 ```kotlin
     val itemCache: ItemCache = ItemCache(stateDispatcher)
@@ -3231,10 +3332,13 @@ In `fun graph(extras: Extras): AppGraph`, keep every argument the call already p
             },
 ```
 
-and, on the line after the graph is assigned, register it as Coil's singleton so composables can call `AsyncImage` without threading a loader through every signature:
+The function is a single `synchronized(lock) { built ?: AppGraph(…).also { built = it } }` expression, so there is no statement after the assignment to add a line to. Replace the `).also { built = it }` that closes the constructor call with the block below, which registers the graph's loader as Coil's singleton in the same step, so composables can call `AsyncImage` without threading a loader through every signature:
 
 ```kotlin
-        graph.images?.let { loader -> SingletonImageLoader.setSafe { loader } }
+            ).also { graph ->
+                built = graph
+                graph.images?.let { loader -> SingletonImageLoader.setSafe { loader } }
+            }
 ```
 
 Run from `app/`:
@@ -3256,15 +3360,15 @@ Run from `app/`:
   --tests 'com.taldro.app.scan.ScanResolverTest' --tests 'com.taldro.app.net.TaldroClientTest'
 ```
 
-Expected: `BUILD SUCCESSFUL`. Counts: `ItemCacheTest` 5, `TagIndexTest` 11, `TagIndexPropertyTest` 2, `ItemRepositoryTest` 11, `ScanResolverTest` 11, `TaldroClientTest` task 2's cases plus one. Read `shared/build/reports/tests/testDebugUnitTest/index.html` for the per-class list.
+Expected: `BUILD SUCCESSFUL`. Counts: `ItemCacheTest` 5, `TagIndexTest` 11, `TagIndexPropertyTest` 2, `ItemRepositoryTest` 12, `ScanResolverTest` 12, `TaldroClientTest` task 2's cases plus one. Read `shared/build/reports/tests/testDebugUnitTest/index.html` for the per-class list.
 
 Then the whole suite, so nothing tasks 1 to 5 left behind regressed:
 
 ```bash
-./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest
+./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:testReleaseUnitTest
 ```
 
-Expected: `BUILD SUCCESSFUL`. The task-3 and task-4 tests still pass because `respond(...)` overrides still win over the model, and because `GET /me`, `GET /inventories`, `POST /auth/logout` and the invite routes now answer from the model when a test seeded one.
+Expected: `BUILD SUCCESSFUL`. Task 2's `FakeTaldroServerTest` and `TaldroClientTest` and the task-3 and task-4 tests still pass because the path contract, the `fake-req-N` request ids, the fault, delay and gate matching and `respond(...)` overriding the model are task 2's code, unchanged, and because `GET /me`, `GET /inventories`, `POST /auth/logout` and the invite routes now answer from the model when a test seeded one. A failure there that names a path without its leading slash, or a request id other than `fake-req-N`, means step 3 drifted from `main`: restore task 2's member rather than editing the test.
 
 Two failures to expect while iterating, and what they mean:
 
@@ -3273,14 +3377,15 @@ Two failures to expect while iterating, and what they mean:
 
 - [ ] **Step 16: Lints and commit**
 
-Run from `app/`, in two invocations (the format task and the check task have no `mustRunAfter` between them and the build is parallel):
+Run from `app/`, in separate invocations (the format task and the check task have no `mustRunAfter` between them and the build is parallel), formatting twice:
 
 ```bash
+./gradlew --no-daemon ktlintFormat
 ./gradlew --no-daemon ktlintFormat
 ./gradlew --no-daemon ktlintCheck detekt
 ```
 
-Expected: `BUILD SUCCESSFUL` twice. `api/generated/**` is excluded from both by task 1; nothing in this task edits a generated file. Every Kotlin line written here is inside the 120 characters `app/.editorconfig` sets, which ktlint also applies to `.kts`.
+Expected: the first `ktlintFormat` may end `BUILD FAILED` with `Exceeded max line length (120) (cannot be auto-corrected)` in the test files, at positions no line of the rewritten file reaches. The blocks in this file are not all in `ktlint_official` layout, and ktlint measures an intermediate state of its own rewrite: moving a `= runTest {` body or a `val x =` initializer onto its own line indents it four columns before the argument lists inside it are wrapped. The files are rewritten all the same. The second `ktlintFormat` and `ktlintCheck detekt` must each end `BUILD SUCCESSFUL`; a max-line-length the second run still reports is a real one, to wrap by hand. `api/generated/**` is excluded from both by task 1; nothing in this task edits a generated file. Every Kotlin line written here is inside the 120 characters `app/.editorconfig` sets, which ktlint also applies to `.kts`.
 
 ```bash
 cd ..
@@ -3300,7 +3405,7 @@ MSG
 )"
 ```
 
-Expected: the commit lists the 13 new `commonMain` files, the 6 test files, `Fixtures.kt`, the rewritten `FakeTaldroServer.kt`, `TestGraph.kt`, `AppGraph.kt`, `TaldroApplication.kt` and `shared/build.gradle.kts` — and no `app/local.properties` (gitignored).
+Expected: the commit lists the 14 new `commonMain` files, the 6 test files, `Fixtures.kt`, the rewritten `FakeTaldroServer.kt`, `TestGraph.kt`, `AppGraph.kt`, `TaldroApplication.kt` and `shared/build.gradle.kts` — and no `app/local.properties` (gitignored).
 
 - [ ] **Step 17: Gate**
 
@@ -3322,7 +3427,7 @@ cd .. && mise run app:test
 
 Expected, in order:
 
-1. `BUILD SUCCESSFUL` for the six gate classes: `TagIndexTest` (paging over three pages, the 5000 cap as `Partial`, `isDescendant`, the `updated_at` ordering, tag removal on apply, journal replay, the 2000-item warning), `TagIndexPropertyTest`, `ItemCacheTest` (write-recency bound, concurrent pure reads), `ItemRepositoryTest` (`GET` before every `PATCH` that carries `tags` or `properties`, `patch` refusing both, the two explicit nulls, write-through, `children:` invalidation on create, move, trash and restore, the subtree a trash and a purge drop from the index and the item cache, 6.4 invalidation, `reportGone` on an inventory 404), `ScanResolverTest` (every row of 5.4 with its `corrected` flag, `force_no_index`, the `Partial` miss) and `TaldroClientTest` with the Coil case (bearer header on the image request, 304 on `If-None-Match`).
+1. `BUILD SUCCESSFUL` for the six gate classes: `TagIndexTest` (paging over three pages, the 5000 cap as `Partial`, `isDescendant`, the `updated_at` ordering, tag removal on apply, journal replay, the 2000-item warning), `TagIndexPropertyTest`, `ItemCacheTest` (write-recency bound, concurrent pure reads), `ItemRepositoryTest` (`GET` before every `PATCH` that carries `tags` or `properties`, `patch` refusing both, the two explicit nulls, write-through, `children:` invalidation on create, move, trash and restore, the subtree a trash and a purge drop from the index and the item cache, 6.4 invalidation, `reportGone` on an inventory 404, the 404 a trashed item answers on `GET`), `ScanResolverTest` (every row of 5.4 with its `corrected` flag, `force_no_index`, the `Partial` miss, a tag carrying `/` and `?` sent as one path segment) and `TaldroClientTest` with the Coil case (bearer header on the image request, 304 on `If-None-Match`).
 2. `failures="0"` on every line of the XML summary.
 3. `BUILD SUCCESSFUL` for `ktlintCheck detekt :shared:compileCommonMainKotlinMetadata` — the iOS compilation is the standing proof that `commonMain` stayed platform-free.
 4. `mise run app:test` green, so nothing tasks 1 to 5 left behind regressed.
@@ -3333,17 +3438,13 @@ The PR says what is deliberately left out: nothing calls `ScanResolver` yet (the
 
 Reported, not worked around; each one is a correction the README needs.
 
-1. **`stateDispatcher` is assigned to this task but task 4 cannot compile without it.** The README's `di` block comments `stateDispatcher` as task 6 while `ListCache(dispatcher, …)` — task 4's — needs a dispatcher, and task 4's draft already declares it. This task therefore consumes `AppGraph.stateDispatcher` and does not declare it. Move the `(6)` to `(4)` in the README's `di` block.
-2. **`SessionParts` cannot take the concrete types the README gives it, and its seams are top-level names.** The README types it `SessionParts(pipeline: ScanPipeline?, tape: Tape?, itemCache: ItemCache?, listCache: ListCache?, index: TagIndex?, images: ImageLoader?, scanner: TagScanner?)`, but task 3 creates the file long before those classes exist, so `auth/SessionParts.kt` ships six **top-level** one-method seams: `PipelinePart`, `fun interface ClearablePart { suspend fun clear() }`, `interface IndexPart : ClearablePart { suspend fun rebuild() }`, `ListCachePart`, `fun interface ImageCachePart { fun clearAll() }` and `ScannerPart`. Those are what this task implements — `ItemCache : ClearablePart`, `TagIndex : IndexPart`, and an `object : ImageCachePart` adapter around Coil whose method is `clearAll()`, not `clear()`. Tasks 4 and 5 used to write the same seams in a **nested** spelling (`SessionPart.Lists`, `SessionPart.Scanner`, `SessionPart.Pipeline`), which names a type nobody declares; task 3 creates the file, so its spelling wins, and the whole-plan consistency pass rewrote every occurrence in `04-inventories.md` and `05-scanner-seams.md` to the top-level names. An earlier draft of this file stated that attribution the other way round and is the reason the two spellings survived as long as they did.
-3. **The generated item models are not the names the README used.** `api/src/items/model.rs` and `api/src/items/lookup.rs` emit `ItemDto`, `ItemDetail`, `ItemsPage`, `CreateItem`, `UpdateItem`, `ImageWrite`, `ImageInfo`, `PathEntry`, `TrashEntry`, `LookupMatch`, `LookupResponse`; the README's older spellings have since been corrected to these throughout the plan. More than a rename: **`GET …/items/{id}` answers `ItemDetail`** (the item's fields flattened plus `path`), so there is no single item model with a nullable `path` — the README's task-10 Consumes block described one. `ItemRepository.get` returns `ApiResult<ItemDetail>` and this task adds `fun ItemDetail.toItem(json: Json): ItemDto` for the cache and the index. Tasks 8, 10 and 11 must be corrected to read `detail.path` and `detail.toItem(json)`.
-4. **`imageLoader` and `AppGraph.images` cannot have the signatures the README gives.** `commonMain` has no way to ask a `coil3.PlatformContext` for a cache directory, so `imageLoader` takes `diskCacheDir: okio.Path`; `AppGraph`'s factory needs the origin as well as the client, so it is `((TaldroClient, StateFlow<String>) -> ImageLoader)?`; and `images` is **nullable**, because `coil3.PlatformContext` is `android.content.Context` on the Android target and `commonTest` (a local unit test, no Robolectric) cannot build an `ImageLoader`. Task 10's `ItemRow(images: ImageLoader, …)` should take `ImageLoader?` or read Coil's singleton, which step 14 sets.
-5. **`TagIndex.maxItems` is a constructor parameter here.** The README declares `val maxItems: Int = 5000` in the class body, which would force the cap test to seed 5001 items through the fake on every run. It keeps the default and the property, and `TagIndexTest` still asserts `index.maxItems == 5000` for the shipped value.
-6. **`TagIndex.refresh()` has no scope and the 2000-item warning has no surface.** `refresh()` is not `suspend` and must launch something, so `TagIndex` owns `CoroutineScope(dispatcher + SupervisorJob())`; and spec 5.5's "logs a warning above 2000 items" is unobservable from a test, so this task adds `val warning: StateFlow<String?>`, which the gate asserts and a debug screen can render later.
-7. **`FakeTaldroServer.gate` cannot be a bare `CompletableDeferred<Unit>`, and a prefix is not enough.** The harness contract gives the test a way to release a request but no way to learn it arrived, which is exactly what the journal-replay and 6.4 cases need; it returns `Gate(arrived, release)` here. It also takes one parameter the README's signature does not have — `gate(method, pathPrefix, exact = false)` — because a prefix gate on the listing `/inventories/{inv}/items` also matches the read-modify-write `GET …/items/{id}` of 5.8. Gating a rebuild that a write triggers then deadlocks: the handler holds the read the write is waiting for, the write never returns, and the test never reaches `release`. `exact = true` matches that one path and nothing under it.
-8. **Listing pages do not write `ItemCache`.** Spec 6.6 says every repository applies returned items to `ItemCache` and `TagIndex`, but 6.3 bounds `ItemCache` at 256 entries and 5.5 already excludes rebuild pages from it; a 1000-row `children` page would evict every item a screen is showing. `children`, `search` and the trash listing apply to the index only (the trash listing to neither, since the index holds live items). 6.6 should say so.
-9. **`ScanResolver` keeps two parameters it cannot use.** The README fixes the signature as `ScanResolver(index, api, active, cache, lookup, items)` and says `api` "stays for the verbatim shape"; `cache` is equally unused once the repositories write the cache, and `items` is unused until task 8's `FetchPath`. They are kept with `@property:Suppress("unused", "UnusedPrivateProperty")` rather than dropped, so the signature stays the one later tasks read.
-10. **File naming drift.** The README's task index calls this file `06-index-cache-repos.md`; the file on disk is `06-index-cache-repos.md`, as for tasks 1, 3, 4, 5, 9 and 10. Harmless, but every cross-reference in the README is wrong (`critique-01.md` raised the same point for task 1).
-11. **The README's file table should say this task replaces `FakeTaldroServer.kt`, not extends it.** "task 6 grows the model" reads as an addition; the canned-body handler of task 2 becomes one branch (`respond` overrides) of a routing handler, so the file is rewritten whole and task 2's tests keep passing only because that branch is checked first.
-12. **`TagIndex.remove(itemId)` alone cannot keep the index honest across a trash or a purge.** Spec 5.5 lists `remove(itemId)` and nothing else, but one `DELETE …/items/{id}` trashes the item *and every live descendant* (API 9) and answers 204, and `DELETE …/trash/{id}` purges the same subtree — so an index that drops the root only keeps resolving every descendant's tag to an item the server has already trashed, and a fresh rebuild and the write-through index disagree for the rest of the session. This task therefore adds `suspend fun removeSubtree(rootId): Set<String>`, used by `ItemRepository.trash` and `TrashRepository.purge`, which also invalidate the returned ids in `ItemCache`. **Restore is the mirror image and is left stale on purpose:** the server restores every row of the deletion while `POST …/restore` answers with the root alone, so restored descendants are missing from the index until the next rebuild and 5.4's miss path answers for them — one extra round trip, never a wrong answer. Spec 5.5 should name `removeSubtree`, and 6.6 should state the restore asymmetry; `TagIndexPropertyTest` restores only a trashed leaf for exactly this reason.
-13. **Coil must be an `api` dependency of `shared`, not an `implementation` one.** The README's file table assigns the `coil` bundle to `shared`'s `commonMain` and stops there, but `:androidApp` depends on the module as `implementation(project(":shared"))` and `TaldroApplication` names `coil3.SingletonImageLoader`, `okio.Path.Companion.toPath` and the `coil3.ImageLoader` type of `AppGraph.images`. With `implementation`, `:androidApp:compileDebugKotlin` fails on all three; with `api(libs.bundles.coil)` the artifacts and the okio that `coil-core` exposes reach the app module. The same reasoning applies to any later task that puts a third-party type in `shared`'s public API.
-14. **Task 2 leaves two shapes of the generated item model open and every later task has to pin them.** `dateLibrary=kotlinx-datetime` is the generated default of spec 6.1, with a documented fallback to `dateLibrary=string` recorded in task 2's step 3, so `updatedAt` / `deletedAt` are either an `Instant` or a `String`; the OpenAPI document likewise decides whether `tags` and `properties` are nullable. Both decide how `IndexEntry`, the two `apply` guards, `addTag` / `removeTag` and five test files are written. Step 1 reads the answer out of the committed model and states the one rule; the README's Global Constraints should say that the generated model's *shapes*, not only its names, win over a task file.
+1. **`GET …/items/{id}` answers `ItemDetail`, and the bridge to `ItemDto` must not need a `Json`.** `ItemDetail` is `ItemDto`'s thirteen fields flattened into an independent class, plus `path`, so there is no single item model with a nullable `path`. `ItemRepository.get` returns `ApiResult<ItemDetail>` and this task adds `fun ItemDetail.toItem(): ItemDto`, a field-by-field copy, for the cache and the index. It takes no `Json`: the two models share every field, so there is nothing to serialise, and most of the controllers and view models that hold an `ItemDetail` in tasks 7 to 12 have no `Json` to pass. The README's `repo` block should declare it next to `get`; every consumer reads `detail.path` and calls `detail.toItem()`.
+2. **`imageLoader` and `AppGraph.images` cannot have the signatures the README gives.** `commonMain` has no way to ask a `coil3.PlatformContext` for a cache directory, so `imageLoader` takes `diskCacheDir: okio.Path`; `AppGraph`'s factory needs the origin as well as the client, so it is `((TaldroClient, StateFlow<String>) -> ImageLoader)?`; and `images` is **nullable**, because `coil3.PlatformContext` is `android.content.Context` on the Android target and `commonTest` (a local unit test, no Robolectric) cannot build an `ImageLoader`. Task 10's `ItemRow(images: ImageLoader, …)` should take `ImageLoader?` or read Coil's singleton, which step 14 sets.
+3. **`TagIndex.maxItems` is a constructor parameter here.** The README declares `val maxItems: Int = 5000` in the class body, which would force the cap test to seed 5001 items through the fake on every run. It keeps the default and the property, and `TagIndexTest` still asserts `index.maxItems == 5000` for the shipped value.
+4. **`TagIndex.refresh()` has no scope and the 2000-item warning has no surface.** `refresh()` is not `suspend` and must launch something, so `TagIndex` owns `CoroutineScope(dispatcher + SupervisorJob())`; and spec 5.5's "logs a warning above 2000 items" is unobservable from a test, so this task adds `val warning: StateFlow<String?>`, which the gate asserts and a debug screen can render later.
+5. **Listing pages do not write `ItemCache`.** Spec 6.6 says every repository applies returned items to `ItemCache` and `TagIndex`, but 6.3 bounds `ItemCache` at 256 entries and 5.5 already excludes rebuild pages from it; a 1000-row `children` page would evict every item a screen is showing. `children`, `search` and the trash listing apply to the index only (the trash listing to neither, since the index holds live items). 6.6 should say so.
+6. **`ScanResolver` keeps two parameters it cannot use.** The README fixes the signature as `ScanResolver(index, api, active, cache, lookup, items)` and says `api` "stays for the verbatim shape"; `cache` is equally unused once the repositories write the cache, and `items` is unused until task 8's `FetchPath`. They are kept with `@property:Suppress("unused", "UnusedPrivateProperty")` rather than dropped, so the signature stays the one later tasks read.
+7. **The README's file table should say this task replaces `FakeTaldroServer.kt`, not extends it.** "task 6 grows the model" reads as an addition; the canned-body handler of task 2 becomes one branch (`respond` overrides) of a routing handler, so the file is rewritten whole, and task 2's tests keep passing only because the rewrite keeps task 2's members, its path contract, its request ids and its order verbatim, with the canned branch checked before the model.
+8. **`TagIndex.remove(itemId)` alone cannot keep the index honest across a trash or a purge.** Spec 5.5 lists `remove(itemId)` and nothing else, but one `DELETE …/items/{id}` trashes the item *and every live descendant* (API 9) and answers 204, and `DELETE …/trash/{id}` purges the same subtree — so an index that drops the root only keeps resolving every descendant's tag to an item the server has already trashed, and a fresh rebuild and the write-through index disagree for the rest of the session. This task therefore adds `suspend fun removeSubtree(rootId): Set<String>`, used by `ItemRepository.trash` and `TrashRepository.purge`, which also invalidate the returned ids in `ItemCache`. **Restore is the mirror image and is left stale on purpose:** the server restores every row of the deletion while `POST …/restore` answers with the root alone, so restored descendants are missing from the index until the next rebuild and 5.4's miss path answers for them — one extra round trip, never a wrong answer. Spec 5.5 should name `removeSubtree`, and 6.6 should state the restore asymmetry; `TagIndexPropertyTest` restores only a trashed leaf for exactly this reason.
+9. **Coil must be an `api` dependency of `shared`, not an `implementation` one.** The README's file table assigns the `coil` bundle to `shared`'s `commonMain` and stops there, but `:androidApp` depends on the module as `implementation(project(":shared"))` and `TaldroApplication` names `coil3.SingletonImageLoader`, `okio.Path.Companion.toPath` and the `coil3.ImageLoader` type of `AppGraph.images`. With `implementation`, `:androidApp:compileDebugKotlin` fails on all three; with `api(libs.bundles.coil)` the artifacts and the okio that `coil-core` exposes reach the app module. The same reasoning applies to any later task that puts a third-party type in `shared`'s public API.
+10. **Task 2 leaves two shapes of the generated item model open and every later task has to pin them.** `dateLibrary=kotlinx-datetime` is the generated default of spec 6.1, with a documented fallback to `dateLibrary=string` recorded in task 2's step 3, so `updatedAt` / `deletedAt` are either an `Instant` or a `String`; the OpenAPI document likewise decides whether `tags` and `properties` are nullable. Both decide how `IndexEntry`, the two `apply` guards, `addTag` / `removeTag` and five test files are written. Step 1 reads the answer out of the committed model and states the one rule; the README's Global Constraints should say that the generated model's *shapes*, not only its names, win over a task file.

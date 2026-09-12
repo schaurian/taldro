@@ -5,28 +5,28 @@
 - Create: `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/SettingsScreen.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/MembersScreen.kt`
 - Create: `app/shared/src/commonMain/kotlin/com/taldro/app/platform/ScannerPreferences.kt`
 - Create: `app/e2e/flows/12-logout.yaml`
-- Modify: `app/shared/src/commonMain/kotlin/com/taldro/app/repo/AccountRepository.kt` (`setDisplayName`, `changePassword`, `tokens`, `revokeToken`), `app/shared/src/commonMain/kotlin/com/taldro/app/repo/InventoryRepository.kt` (`members`, `setRole`, `remove`, `invites`, `createInvite`, `revokeInvite`), `app/shared/src/commonMain/kotlin/com/taldro/app/auth/Role.kt` (`toWire`, `toRole`), `app/shared/src/commonMain/kotlin/com/taldro/app/platform/SystemSettings.kt` (`expect fun appVersion()`, `expect fun shareText(text)`), `app/shared/src/androidMain/kotlin/com/taldro/app/platform/SystemSettings.android.kt` (both actuals), `app/shared/src/iosMain/kotlin/com/taldro/app/platform/SystemSettings.ios.kt` (both actuals, so `compileCommonMainKotlinMetadata` still passes), `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt` (`val preferences`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt` (the Settings and Members constants and builders, appended to `all`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt` (the `SettingsRoute` and `MembersRoute` destinations)
+- Modify: `app/shared/src/commonMain/kotlin/com/taldro/app/repo/AccountRepository.kt` (`setDisplayName`, `changePassword`, `tokens`, `revokeToken`), `app/shared/src/commonMain/kotlin/com/taldro/app/repo/InventoryRepository.kt` (`members`, `setRole`, `remove`, `invites`, `createInvite`, `revokeInvite`), `app/shared/src/commonMain/kotlin/com/taldro/app/auth/Role.kt` (`toWire`, `toRole`), `app/shared/src/commonMain/kotlin/com/taldro/app/platform/SystemSettings.kt` (`expect fun appVersion()`, `expect fun shareText(text)`), `app/shared/src/androidMain/kotlin/com/taldro/app/platform/SystemSettings.android.kt` (both actuals), `app/shared/src/iosMain/kotlin/com/taldro/app/platform/SystemSettings.ios.kt` (both actuals, so `compileCommonMainKotlinMetadata` still passes), `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt` (`val preferences`, `settingsViewModel()`, `membersViewModel()`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt` (the Settings and Members constants and builders, appended to `all`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt` (`MainNavHost`: the `SettingsRoute` and `MembersRoute` destinations, and `onSettings` and `keepAwake` on the `ScanRoute` destination), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/ScanScreen.kt` (`keepAwake` into `KeepScreenOn`)
 - Test: `app/shared/src/commonTest/kotlin/com/taldro/app/fake/AccountBodies.kt` (+ canned member, invite, token and user bodies for the task-2 `FakeTaldroServer`), `app/shared/src/commonTest/kotlin/com/taldro/app/vm/SettingsViewModelTest.kt`, `app/shared/src/commonTest/kotlin/com/taldro/app/vm/MembersViewModelTest.kt`
 
 **Interfaces:**
 - Consumes (every name as the README's Shared interfaces and Test harness interface give it):
-  - `net` (task 2): `TaldroClient.call { … }` over `GeneratedApis` — `account: AccountApi` (every `/me` route is tagged `account`; there is no `MeApi`) (`updateMe(UpdateMeRequest)`, `changePassword(ChangePasswordRequest)`, `listTokens()`, `revokeToken(id)`), `members: MembersApi` (`listMembers(inv)`, `updateMember(inv, user, RoleWrite)`, `removeMember(inv, user)`), `invites: InvitesApi` (`listInvites(inv)`, `createInvite(inv, InviteWrite)`, `revokeInvite(inv, id)`), `auth: AuthApi` (`logout()`, already called by task 3). The receiver names are whatever task 2 committed: `AccountRepository` already calls `me()` and `logout()`, so copy the receiver spelling out of that file. `ApiResult.Ok/Err`, `onErr`; `TaldroError.Validation(fields)`, `InvalidCredentials`, `LastOwner(inventoryIds)`, `NotFound(resource)`, `Forbidden`, `Network`, `Timeout`, `Server`, `BadRequest`, `code`; `ErrorParser.RESOURCE_INVENTORY`; `BaseUrl.value: StateFlow<String>`.
-  - Generated models (task 2, the names pinned in the README's Global Constraints): `UserDto` (`id`, `email`, `displayName`), `TokenDto` (`id`, `name`, `createdAt`, `lastUsedAt`, `current`), `MemberDto` (`userId`, `email`, `displayName`, `role`, `joinedAt`), `InviteDto` (`id`, `code`, `role`, `expiresAt`, `maxUses`, `uses`, `createdAt`), `InventorySummary`, `UpdateMeRequest(displayName)`, `ChangePasswordRequest(currentPassword, newPassword)`, `RoleWrite(role)`, `InviteWrite(role, expiresInHours, maxUses)`, and the role enum `com.taldro.app.api.generated.models.Role` with its `value: String`. Where a generated name differs, the generator wins (Global Constraint) and only the import line changes: step 1 greps the committed client for all eight names, the package prefix and the receiver spellings — see Plan defects, item 6.
-  - `auth` (tasks 3, 4): `Session` — `current: StateFlow<StoredSession?>` (`userId`), `user: StateFlow<UserDto?>`, `inventories: StateFlow<List<InventorySummary>>`, `notice`, `signOut(SignOutReason)`, `onInventoryGone(inventoryId)`; `SignOutReason.UserRequested`; `SessionNotice.AccessLost`; `ActiveInventory.current`, `.id`; `Role(VIEWER, EDITOR, OWNER)` with `wire`, `canEdit`, `isOwner`, `fromWire(wire)`, `InventorySummary.role()`, `InventorySummary?.isOwner`.
-  - `repo` (tasks 3, 4): `AccountRepository(client)` — `logout()`, `me()`; `InventoryRepository(client, lists, active)` — `leave(userId)`.
-  - `platform` (task 5): `Haptics.enabled`; `PlatformContext.context` (task 1).
-  - `ui` (tasks 1, 7, 8) — the composables this task calls, with the signatures task 10's file fixed (the README's Shared interfaces do not fix them; Plan defects, item 2): `@Composable fun ThumbBar(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit)`; `@Composable fun HoldToConfirm(onConfirmed: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit)`; `object Tags` with `val all: List<String>`; `Typography.itemName`, `.body`, `.tagMono` (task 1).
-  - `ui.nav` (task 3): `SettingsRoute`, `MembersRoute`, `InventoriesRoute`, `ScanRoute`; `Navigator.openMembers()`, `openInventories()`, `popToScan()`, `back()`; `TaldroNavHost`'s existing `composable<…>` blocks.
-  - Test harness (tasks 2, 3, 6): `TestGraph(server, clock, scanner, haptics, tokenStore, scheduler, forceNoIndex)` with `graph`, `scope`, `session`, `active`, `tokenStore`, `server`, and `suspend fun signedIn(user, inventoryId)`; `FakeTaldroServer.addUser`, `addInventory`, `addMember`, `requests`, `clearRequests()`, `respond(method, path, status, body)`, `fail(method, pathPrefix, status, code, message, details, times)`; `FakeTokenStore.stored`.
+  - `net` (task 2): `TaldroClient.call { … }` over `GeneratedApis` — `account: AccountApi` (every `/me` route is tagged `account`; there is no `MeApi`) (`updateMe(UpdateMeRequest)`, `changePassword(ChangePasswordRequest)`, `listTokens()`, `revokeToken(id)`), `members: MembersApi` (`listMembers(inv)`, `updateMember(inv, user, RoleWrite)`, `removeMember(inv, user)`), `invites: InvitesApi` (`listInvites(inv)`, `createInvite(inv, InviteWrite)`, `revokeInvite(inv, id)`), `auth: AuthApi` (`logout()`, which task 3's `Session.signOut(UserRequested)` already sends; this task never calls it itself). These are the four `GeneratedApis` properties in `net/TaldroClient.kt` on `main`, and `AccountRepository.me()` already calls `account.me()` through the same receiver. `ApiResult.Ok/Err`; `TaldroError.Validation(fields)`, `InvalidCredentials`, `LastOwner(inventoryIds)`, `NotFound(resource)`, `Forbidden`, `Network`, `Timeout`, `Server`, `code`; `BaseUrl.value: StateFlow<String>`.
+  - Generated models (task 2, the names pinned in the README's Global Constraints): `UserDto` (`id`, `email`, `displayName`), `TokenDto` (`id`, `name`, `createdAt`, `lastUsedAt`, `current`), `MemberDto` (`userId`, `email`, `displayName`, `role`, `joinedAt`), `InviteDto` (`id`, `code`, `role`, `expiresAt`, `maxUses`, `uses`, `createdAt`), `InventorySummary`, `UpdateMeRequest(displayName)`, `ChangePasswordRequest(currentPassword, newPassword)`, `RoleWrite(role)`, `InviteWrite(role, expiresInHours, maxUses)`, and the role enum `com.taldro.app.api.generated.models.Role` with its `value: String`. Where a generated name differs, the generator wins (Global Constraint) and only the import line changes: step 1 greps the committed client for all eight names, the package prefix and the receiver spellings.
+  - `auth` (tasks 3, 4): `Session` — `current: StateFlow<StoredSession?>` (`userId`), `user: StateFlow<UserDto?>`, `inventories: StateFlow<List<InventorySummary>>`, `notice`, `signOut(SignOutReason)` (for `UserRequested` it sends `POST /auth/logout` best effort itself, then wipes — 11.4), `onInventoryGone(inventoryId)`; `SignOutReason.UserRequested`; `SessionNotice.AccessLost`; `ActiveInventory.current`, `.id`; `Role(VIEWER, EDITOR, OWNER)` with `wire`, `canEdit`, `isOwner`, `fromWire(wire)`, `InventorySummary.role()`, `InventorySummary?.isOwner`.
+  - `repo` (tasks 3, 4): `AccountRepository(client)` — `me()`, whose `client.call { account.me() }` is the shape step 5 follows; `InventoryRepository(client, lists, active)` — `leave(userId)` and the two private helpers step 5's calls reuse, `ApiResult<T>.reportGone(inventoryId: String): ApiResult<T>` and `noActiveInventory(): TaldroError.NotFound`.
+  - `platform` (task 5): `Haptics.enabled`; `@Composable fun KeepScreenOn(enabled: Boolean)`; `PlatformContext.context` (task 1).
+  - `ui` (tasks 1, 7, 8) — the composables this task calls, as the README's `ui.components` block fixes them: `@Composable fun ThumbBar(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit)`; `@Composable fun HoldToConfirm(onConfirmed: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit)` (task 8's slot form, which also carries a defaulted `holdMillis: Long = 600L` before `content`; every call here names its arguments); `ScanScreen(vm, navigator, debug, notice, onDismissNotice, modifier, onCamera, onBrowse, onSettings, onOpenItem)` and `ScanIdleContent` (task 7) — `onSettings` is the `scan.settings` button's `onClick`, left at its `{}` default until this task, and `ScanIdleContent` holds task 7's `KeepScreenOn(enabled = true)`; `object Tags` with `val all: List<String>`; `Typography.itemName`, `.body`, `.tagMono` (task 1).
+  - `ui.nav` (tasks 3, 7): `SettingsRoute`, `MembersRoute`, `InventoriesRoute`, `ScanRoute`; `Navigator.openSettings()`, `openMembers()`, `openInventories()`, `popToScan()`, `back()`; `MainNavHost(graph: AppGraph, nav: NavHostController, navigator: Navigator)` in `ui/nav/TaldroNavHost.kt` — task 7 hoisted the controller and the navigator into `TaldroApp`, so both are parameters in scope in every `composable<…>` block — with its `composable<ScanRoute>` and `composable<InventoriesRoute>` destinations.
+  - Test harness (tasks 2, 3, 5, 6): `TestGraph(server, clock, scanner, haptics, tokenStore, scheduler, forceNoIndex)` with `graph`, `scope`, `session`, `active`, `tokenStore`, `server`, `haptics`, `close()` and `suspend fun signedIn(user, inventoryId)`; `FakeTaldroServer.addUser`, `addInventory`, `addMember` (task 6), `requests` (each `Recorded.path` drops `/api/v1` and keeps its leading slash: `/me/tokens`), `clearRequests()`, `respond(method, path, status, body)`, `fail(method, pathPrefix, status, code, message, details, times)` (task 2); `FakeTokenStore.stored`. The fake's `MockEngine` answers on its own dispatcher, so `advanceUntilIdle()` is no barrier for a call a view model launched (task 6's rule): the tests below wait for the state the answer produces.
   - Runner (tasks 1, 3, 4): `app/e2e/run.sh --flows 12`, `app/e2e/flows/subflows/sign-in.yaml`, the exports `BASE_URL`, `FORCE_NO_INDEX`, `E2E_EMAIL`, `E2E_PASSWORD`, `E2E_INVENTORY_ID`.
 - Produces:
   - `package com.taldro.app.platform`: `class ScannerPreferences(haptics: Haptics)` — `hapticsEnabled: StateFlow<Boolean>`, `keepAwake: StateFlow<Boolean>`, `setHaptics(on)`, `setKeepAwake(on)`; `expect fun appVersion(): String`; `expect fun shareText(text: String)` and the two Android actuals.
   - `package com.taldro.app.auth`: `fun Role.toWire(): com.taldro.app.api.generated.models.Role`; `fun com.taldro.app.api.generated.models.Role.toRole(): Role`.
   - `package com.taldro.app.repo`: `AccountRepository.setDisplayName(name): ApiResult<UserDto>`, `.changePassword(current, new): ApiResult<Unit>`, `.tokens(): ApiResult<List<TokenDto>>`, `.revokeToken(id): ApiResult<Unit>`; `InventoryRepository.members(): ApiResult<List<MemberDto>>`, `.setRole(userId, role): ApiResult<MemberDto>`, `.remove(userId): ApiResult<Unit>`, `.invites(): ApiResult<List<InviteDto>>`, `.createInvite(role, expiresInHours: Int?, maxUses: Int?): ApiResult<InviteDto>`, `.revokeInvite(id): ApiResult<Unit>`.
   - `package com.taldro.app.vm`: `data class SettingsUiState` (with `displayNameDirty`, `passwordDirty`, `busy`); `sealed interface SettingsEvent { data object Left }`; `class SettingsViewModel(session, account, inventories, active, preferences, baseUrl, version, scope: CoroutineScope? = null) : ViewModel` — `state`, `events`, `setDisplayName`, `cancelDisplayName`, `saveDisplayName`, `setCurrentPassword`, `setNewPassword`, `cancelPassword`, `savePassword`, `refreshTokens`, `revokeToken`, `leave`, `signOut`, `setHaptics`, `setKeepAwake`, `clearError`; `data class MembersUiState`; `class MembersViewModel(session, inventories, active, scope: CoroutineScope? = null) : ViewModel` — `state`, `refresh`, `cycleRole`, `remove`, `toggleCompose`, `cycleInviteRole`, `setExpiryHours`, `setMaxUses`, `createInvite`, `revokeInvite`, `clearError`.
-  - `package com.taldro.app.ui.screens`: `@Composable fun SettingsScreen(vm, onMembers, onSwitch, onLeft, modifier)`; `@Composable fun MembersScreen(vm, modifier)`.
+  - `package com.taldro.app.ui.screens`: `@Composable fun SettingsScreen(vm, onMembers, onSwitch, onLeft, modifier)`; `@Composable fun MembersScreen(vm, modifier)`; task 7's `ScanScreen` gains a last parameter `keepAwake: Boolean = true`, which it hands to `KeepScreenOn`.
   - `Tags`: `SETTINGS_ROOT`, `SETTINGS_INVENTORY_NAME`, `SETTINGS_INVENTORY_ROLE`, `SETTINGS_MEMBERS`, `SETTINGS_LEAVE`, `SETTINGS_SWITCH`, `SETTINGS_DISPLAY_NAME`, `SETTINGS_DISPLAY_NAME_FIELD`, `SETTINGS_DISPLAY_NAME_SAVE`, `SETTINGS_PASSWORD_CURRENT`, `SETTINGS_PASSWORD_NEW`, `SETTINGS_PASSWORD_SAVE`, `SETTINGS_HAPTICS`, `SETTINGS_KEEP_AWAKE`, `SETTINGS_BASE_URL`, `SETTINGS_SIGN_OUT`, `SETTINGS_VERSION`, `SETTINGS_ERROR`, `SETTINGS_ERROR_CODE`, `MEMBERS_ROOT`, `MEMBERS_INVITE_CREATE`, `MEMBERS_INVITE_ROLE`, `MEMBERS_INVITE_EXPIRY`, `MEMBERS_INVITE_MAX_USES`, `MEMBERS_INVITE_CONFIRM`, `MEMBERS_NEW_CODE`, `MEMBERS_NEW_CODE_COPY`, `MEMBERS_NEW_CODE_SHARE`, `MEMBERS_ERROR`, `MEMBERS_ERROR_CODE`; builders `settingsToken(id)`, `settingsTokenRevoke(id)`, `settingsFieldError(field)`, `membersRow(userId)`, `membersRole(userId)`, `membersRemove(userId)`, `membersInvite(id)`, `membersInviteCode(id)`, `membersInviteCopy(id)`, `membersInviteRevoke(id)`.
-  - `di`: `AppGraph.preferences: ScannerPreferences`.
+  - `di`: `AppGraph.preferences: ScannerPreferences`; `fun settingsViewModel(): SettingsViewModel`; `fun membersViewModel(): MembersViewModel`.
   - `e2e`: `app/e2e/flows/12-logout.yaml`.
 
 - [ ] **Step 1: Worktree, SDK location, and the names task 2 generated**
@@ -39,9 +39,12 @@ cd .claude/worktrees/app-13-settings-members
 printf 'sdk.dir=%s\n' "$HOME/Android/Sdk" > app/local.properties
 git check-ignore -v app/local.properties
 git log --oneline -1 -- app/shared/src/commonMain/kotlin/com/taldro/app/ui/components/HoldToConfirm.kt
+grep -n 'KeepScreenOn' app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/ScanScreen.kt
+grep -n -A3 'fun MainNavHost' app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt
+grep -c 'onSettings' app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt
 ```
 
-Expected: `.gitignore:<n>:/app/local.properties	app/local.properties` (it is never committed) and one commit — task 8 is merged. (The README's dependency line says "13 needs 7", which is wrong: every destructive control on these two screens is a `HoldToConfirm`, and that composable is task 8's. See Plan defects, item 1.)
+Expected: `.gitignore:<n>:/app/local.properties	app/local.properties` (it is never committed); one commit — task 8 is merged, and every destructive control on these two screens is a `HoldToConfirm`, which is task 8's (the README's dependency line: "13 needs 8"); `KeepScreenOn` twice in `ScanScreen.kt`, the import and task 7's `KeepScreenOn(enabled = true)` inside `ScanIdleContent`, which step 12 turns into the setting; in `TaldroNavHost.kt`, `fun MainNavHost(` followed by `graph: AppGraph,`, `nav: NavHostController,` and `navigator: Navigator,` — task 7's hoisted signature in ktlint's layout; and `0` for `onSettings` — task 7 left the `scan.settings` button's lambda at its `{}` default and nothing has passed it since, so until step 12 the tap does nothing.
 
 `ANDROID_HOME` is not exported by any shell profile on this machine and `app/local.properties` is gitignored, so a fresh worktree has no SDK location until the `printf` above writes one; every Gradle invocation below fails with "SDK location not found" otherwise. Any direct `adb` call is addressed as `"$HOME/Android/Sdk/platform-tools/adb"`, never bare.
 
@@ -74,8 +77,8 @@ Expected, and what each line settles:
 - **The four request models and `InventorySummary`,** each once, under the names written throughout this file.
 - **One `*Api` class per receiver:** `AccountApi` for the `/me` operations — the API tags them `account`, so `AccountApi` is pinned in the README's Global Constraints and there is no `MeApi`; plus `MembersApi`, `InvitesApi`, `AuthApi`.
 - **The ten operations,** each once. These are the API's handler fn names (`update_me`, `change_password`, `list_tokens`, `revoke_token`, `list_members`, `update_member`, `remove_member`, `list_invites`, `create_invite`, `revoke_invite`), so they are the lowest-risk line here.
-- **The field types the code blocks read:** `val current: kotlin.Boolean`, `val lastUsedAt: kotlin.String?`, `val uses: kotlin.Int`, `val maxUses: kotlin.Int?`, `val expiresInHours: kotlin.Long?` (`expires_in_hours` is `i64` in `api/src/inventories/invites.rs`; if it printed `kotlin.Int?`, drop step 5's `.toLong()`), `val userId: kotlin.String`.
-- **The package prefix:** one line, either flat `com.taldro.app.api.generated` or nested `…generated.models` / `…generated.apis` — which is the layout task 2's step-1 listing expects and what task 3's `SessionTest` imports. The last two greps print the receiver property that carries the `/me` operations (`me` per task 2's `GeneratedApis`, `account` per task 3's step 1 — use the spelling `TaldroClient.kt` prints, which is the one `AccountRepository.me()` already calls) and the prefix the two already-merged files import with.
+- **The field types the code blocks read,** five lines: `val current: kotlin.Boolean`, `val expiresInHours: kotlin.Long?` (`expires_in_hours` is `i64` in `api/src/inventories/invites.rs`, hence step 5's `.toLong()`), `val maxUses: kotlin.Int?`, `val userId: kotlin.String`, `val uses: kotlin.Int`. `lastUsedAt` prints nothing: it is a `kotlinx.datetime.Instant?`, which the `kotlin\.` pattern does not match, and no code block reads it.
+- **The package prefix:** four lines, `package com.taldro.app.api.generated.apis`, `….auth`, `….infrastructure` and `….models` — the nested layout, so every model import below reads `com.taldro.app.api.generated.models.…`. The last two greps print the four receiver properties of `GeneratedApis` — `val auth: AuthApi`, `val account: AccountApi`, `val members: MembersApi`, `val invites: InvitesApi`; there is no `me`, the `/me` operations are `account`'s, the receiver `AccountRepository.me()` already calls — and the `…generated.models.` imports the two already-merged files carry.
 
 **The rule every code block below follows.** They write `UserDto`, `TokenDto`, `MemberDto`, `InviteDto` and `WireRole` unqualified in about twenty places — signatures, state fields, composable parameters. The first four are the generated names themselves and take a plain import; only the role enum is aliased, because `com.taldro.app.auth.Role` already owns that name in every one of these files:
 
@@ -87,11 +90,11 @@ import com.taldro.app.api.generated.models.InviteDto
 import com.taldro.app.api.generated.models.Role as WireRole
 ```
 
-Write the prefix and the names the greps printed: drop `models.` if the layout is flat, and add an `as` clause for any model the generator emitted under a different name. `InventorySummary`, `UpdateMeRequest`, `ChangePasswordRequest`, `RoleWrite` and `InviteWrite` are used under their own names and take the prefix only. Record what the greps printed in the PR description, as task 2's PR did (Global Constraint: where this plan and the generated client disagree, the generated client is right; Plan defects, item 6).
+Write the names the greps printed, and add an `as` clause for any model the generator emitted under a different name. `InventorySummary`, `UpdateMeRequest`, `ChangePasswordRequest`, `RoleWrite` and `InviteWrite` are used under their own names and take the prefix only. Record what the greps printed in the PR description, as task 2's PR did (Global Constraint: where this plan and the generated client disagree, the generated client is right).
 
 - [ ] **Step 2: Failing tests**
 
-Create `app/shared/src/commonTest/kotlin/com/taldro/app/fake/AccountBodies.kt`. Task 2's `FakeTaldroServer` answers `respond`-registered routes with canned bodies; its in-memory model (task 6) covers items, tags, trash, lookups and `GET /inventories`, and never covers members, invites or `/me/tokens` (Plan defects, item 5), so this task drives those six routes with canned bodies. Every name here is distinct from task 4's `fake/Bodies.kt` so the two files can share the package.
+Create `app/shared/src/commonTest/kotlin/com/taldro/app/fake/AccountBodies.kt`. Task 2's `FakeTaldroServer` answers `respond`-registered routes with canned bodies, and a canned route takes precedence over the in-memory model task 6 adds. That model answers `GET …/members` and `DELETE …/members/{user}` but not `PATCH …/members/{user}`, the three invite routes, `PATCH /me`, `POST /me/password` or `/me/tokens` (Plan defects, item 2), so this task drives every route it tests with canned bodies. Every name here is distinct from task 4's `fake/Bodies.kt` so the two files can share the package.
 
 ```kotlin
 package com.taldro.app.fake
@@ -180,7 +183,7 @@ fun fieldDetails(vararg fields: Pair<String, String>): JsonArray =
     )
 ```
 
-Create `app/shared/src/commonTest/kotlin/com/taldro/app/vm/SettingsViewModelTest.kt`:
+Create `app/shared/src/commonTest/kotlin/com/taldro/app/vm/SettingsViewModelTest.kt`. One rule these tests follow, which task 6 states for every later task: **`advanceUntilIdle()` is only a barrier for work that stays on the test dispatcher.** `FakeTaldroServer`'s `MockEngine` answers on its own engine dispatcher (Ktor's IO dispatcher), so a call the view model launched is still in flight when the scheduler goes idle; `awaitState` waits for the state that call ends in, then pumps the scheduler for what the answer queued. A step with no network call behind it (the two toggles) keeps a plain `advanceUntilIdle()`:
 
 ```kotlin
 package com.taldro.app.vm
@@ -193,7 +196,10 @@ import com.taldro.app.fake.summaries
 import com.taldro.app.fake.tokenBody
 import com.taldro.app.fake.userBody
 import com.taldro.app.net.TaldroError
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -217,6 +223,19 @@ class SettingsViewModelTest {
         scope = g.scope,
     )
 
+    /**
+     * Runs what is queued (the launched call reaches the fake), waits until [flow] is [done] — the answer arrives on
+     * the engine's dispatcher, so pumping the scheduler alone would assert too early — then runs what it queued.
+     */
+    private suspend fun <T> TestScope.awaitState(
+        flow: StateFlow<T>,
+        done: (T) -> Boolean,
+    ) {
+        advanceUntilIdle()
+        flow.first { done(it) }
+        advanceUntilIdle()
+    }
+
     @Test
     fun a_password_change_reports_its_field_error_and_a_success_refetches_the_token_list() = runTest {
         val g = TestGraph(scheduler = testScheduler)
@@ -230,7 +249,7 @@ class SettingsViewModelTest {
             bodies(tokenBody("t-1", "phone", current = true), tokenBody("t-2", "tablet", current = false)),
         )
         val vm = settings(g)
-        advanceUntilIdle()
+        awaitState(vm.state) { !it.tokensLoading }
         assertEquals(listOf("t-1", "t-2"), vm.state.value.tokens.map { it.id })
 
         g.server.clearRequests()
@@ -244,7 +263,7 @@ class SettingsViewModelTest {
         vm.setCurrentPassword("correct horse")
         vm.setNewPassword("short")
         vm.savePassword()
-        advanceUntilIdle()
+        awaitState(vm.state) { it.error != null }
 
         assertEquals("must be 8 to 128 characters", vm.state.value.fieldErrors["new_password"])
         assertEquals("validation_failed", vm.state.value.error?.code)
@@ -256,7 +275,7 @@ class SettingsViewModelTest {
         g.server.respond("GET", "/me/tokens", 200, bodies(tokenBody("t-1", "phone", current = true)))
         vm.setNewPassword("a longer password")
         vm.savePassword()
-        advanceUntilIdle()
+        awaitState(vm.state) { it.tokens.size == 1 }
 
         assertTrue(vm.state.value.passwordChanged)
         assertEquals("", vm.state.value.newPassword)
@@ -264,6 +283,7 @@ class SettingsViewModelTest {
         assertTrue(vm.state.value.fieldErrors.isEmpty())
         assertEquals(listOf("t-1"), vm.state.value.tokens.map { it.id }, "the server revoked every other token")
         assertEquals(listOf("/me/password", "/me/tokens"), g.server.requests.map { it.path })
+        g.close()
     }
 
     @Test
@@ -274,18 +294,19 @@ class SettingsViewModelTest {
         g.signedIn(owner, home.id)
         g.server.respond("GET", "/me/tokens", 200, bodies(tokenBody("t-1", "phone", current = true)))
         val vm = settings(g)
-        advanceUntilIdle()
+        awaitState(vm.state) { !it.tokensLoading }
 
         g.server.fail("POST", "/me/password", 401, "invalid_credentials")
         vm.setCurrentPassword("wrong")
         vm.setNewPassword("a longer password")
         vm.savePassword()
-        advanceUntilIdle()
+        awaitState(vm.state) { it.error != null }
 
         assertEquals("Current password is wrong", vm.state.value.fieldErrors["current_password"])
         assertEquals("invalid_credentials", vm.state.value.error?.code)
         assertFalse(vm.state.value.passwordChanged)
         assertTrue(g.session.current.value != null, "invalid_credentials never signs out (11.4)")
+        g.close()
     }
 
     @Test
@@ -296,25 +317,26 @@ class SettingsViewModelTest {
         g.signedIn(owner, home.id)
         g.server.respond("GET", "/me/tokens", 200, bodies())
         val vm = settings(g)
-        advanceUntilIdle()
+        awaitState(vm.state) { !it.tokensLoading }
 
         g.server.clearRequests()
         g.server.fail("PATCH", "/me", 422, "validation_failed", details = fieldDetails("display_name" to "is required"))
         vm.setDisplayName("")
         vm.saveDisplayName()
-        advanceUntilIdle()
+        awaitState(vm.state) { it.error != null }
         assertEquals("is required", vm.state.value.fieldErrors["display_name"])
 
         g.server.respond("PATCH", "/me", 200, userBody(owner.id, owner.email, "New Name"))
         vm.setDisplayName(" New Name ")
         vm.saveDisplayName()
-        advanceUntilIdle()
+        awaitState(vm.state) { it.savedDisplayName == "New Name" }
 
         assertEquals("New Name", vm.state.value.savedDisplayName)
         assertEquals("New Name", vm.state.value.displayName)
         assertFalse(vm.state.value.displayNameDirty)
         assertEquals(listOf("/me", "/me"), g.server.requests.map { it.path }, "one PATCH per save, no refetch")
         assertEquals("New Name", g.server.requests.last().body?.fieldText("display_name"), "the trimmed name")
+        g.close()
     }
 
     @Test
@@ -330,18 +352,19 @@ class SettingsViewModelTest {
             bodies(tokenBody("t-1", "phone", current = true), tokenBody("t-2", "tablet", current = false)),
         )
         val vm = settings(g)
-        advanceUntilIdle()
+        awaitState(vm.state) { !it.tokensLoading }
 
         g.server.clearRequests()
         g.server.respond("DELETE", "/me/tokens/t-2", 204, null)
         g.server.respond("GET", "/me/tokens", 200, bodies(tokenBody("t-1", "phone", current = true)))
         vm.revokeToken("t-2")
-        advanceUntilIdle()
+        awaitState(vm.state) { it.tokens.size == 1 }
 
         assertEquals(listOf("t-1"), vm.state.value.tokens.map { it.id })
         assertNull(vm.state.value.busyTokenId)
         assertEquals(listOf("/me/tokens/t-2", "/me/tokens"), g.server.requests.map { it.path })
         assertEquals(listOf("DELETE", "GET"), g.server.requests.map { it.method })
+        g.close()
     }
 
     @Test
@@ -352,16 +375,17 @@ class SettingsViewModelTest {
         g.signedIn(owner, home.id)
         g.server.respond("GET", "/me/tokens", 200, bodies(tokenBody("t-1", "phone", current = true)))
         val vm = settings(g)
-        advanceUntilIdle()
+        awaitState(vm.state) { !it.tokensLoading }
 
         g.server.clearRequests()
         g.server.respond("POST", "/auth/logout", 204, null)
         vm.revokeToken("t-1")
-        advanceUntilIdle()
+        awaitState(g.session.current) { it == null }
 
         assertEquals(listOf("/auth/logout"), g.server.requests.map { it.path })
         assertNull(g.session.current.value)
         assertNull(g.tokenStore.stored)
+        g.close()
     }
 
     @Test
@@ -372,47 +396,46 @@ class SettingsViewModelTest {
         g.signedIn(owner, home.id)
         g.server.respond("GET", "/me/tokens", 200, bodies())
         val vm = settings(g)
-        advanceUntilIdle()
+        awaitState(vm.state) { !it.tokensLoading }
 
         g.server.clearRequests()
         g.server.fail("POST", "/auth/logout", 500, "internal")
         vm.signOut()
-        advanceUntilIdle()
+        awaitState(g.session.current) { it == null }
 
         assertEquals(listOf("/auth/logout"), g.server.requests.map { it.path }, "best effort, once")
         assertNull(g.session.current.value)
         assertNull(g.tokenStore.stored)
         assertNull(g.active.current.value)
+        g.close()
     }
 
     @Test
-    fun leave_refused_by_last_owner_names_the_inventories_and_changes_nothing() = runTest {
+    fun leave_refused_by_last_owner_names_the_inventory_and_changes_nothing() = runTest {
         val g = TestGraph(scheduler = testScheduler)
         val owner = g.server.addUser("owner@taldro.test")
         val home = g.server.addInventory("Home", owner)
-        val garage = g.server.addInventory("Garage", owner)
         g.signedIn(owner, home.id)
         g.server.respond("GET", "/me/tokens", 200, bodies())
         val vm = settings(g)
-        advanceUntilIdle()
+        awaitState(vm.state) { !it.tokensLoading }
 
         g.server.fail(
             "DELETE",
             "/inventories/${home.id}/members/${owner.id}",
             409,
             "last_owner",
-            details = inventoryIdsDetails(home.id, garage.id),
+            details = inventoryIdsDetails(home.id),
         )
         vm.leave()
-        advanceUntilIdle()
+        awaitState(vm.state) { it.error != null }
 
         val error = assertIs<TaldroError.LastOwner>(vm.state.value.error)
-        assertEquals(listOf(home.id, garage.id), error.inventoryIds)
+        assertEquals(listOf(home.id), error.inventoryIds, "a member route names only its own inventory")
         assertEquals("last_owner", error.code)
-        val message = vm.state.value.errorMessage.orEmpty()
-        assertContains(message, "Home")
-        assertContains(message, "Garage")
+        assertContains(vm.state.value.errorMessage.orEmpty(), "Home")
         assertEquals(home.id, g.active.id, "a refused leave keeps the active inventory")
+        g.close()
     }
 
     @Test
@@ -426,17 +449,18 @@ class SettingsViewModelTest {
         val vm = settings(g)
         val events = mutableListOf<SettingsEvent>()
         g.scope.launch { vm.events.collect { events += it } }
-        advanceUntilIdle()
+        awaitState(vm.state) { !it.tokensLoading }
 
         g.server.respond("DELETE", "/inventories/${home.id}/members/${owner.id}", 204, null)
         g.server.respond("GET", "/inventories", 200, summaries(garage))
         vm.leave()
-        advanceUntilIdle()
+        awaitState(g.active.current) { it?.id == garage.id }
 
         assertEquals(listOf(SettingsEvent.Left), events)
         assertEquals(garage.id, g.active.id, "one inventory left, so 6.8 phase three selects it")
         assertIs<com.taldro.app.auth.SessionNotice.AccessLost>(g.session.notice.value)
         assertNull(vm.state.value.error)
+        g.close()
     }
 
     @Test
@@ -447,7 +471,7 @@ class SettingsViewModelTest {
         g.signedIn(owner, home.id)
         g.server.respond("GET", "/me/tokens", 200, bodies())
         val vm = settings(g)
-        advanceUntilIdle()
+        awaitState(vm.state) { !it.tokensLoading }
 
         assertTrue(vm.state.value.hapticsEnabled)
         assertTrue(vm.state.value.keepAwake)
@@ -460,6 +484,7 @@ class SettingsViewModelTest {
         assertFalse(g.haptics.enabled, "the Haptics seam is the one the pipeline plays through")
         assertEquals("Home", vm.state.value.inventoryName)
         assertEquals("1.4.0", vm.state.value.version)
+        g.close()
     }
 }
 
@@ -471,7 +496,7 @@ private fun kotlinx.serialization.json.JsonElement.fieldText(name: String): Stri
         ?.content
 ```
 
-Create `app/shared/src/commonTest/kotlin/com/taldro/app/vm/MembersViewModelTest.kt`:
+Create `app/shared/src/commonTest/kotlin/com/taldro/app/vm/MembersViewModelTest.kt`, waiting on the state the same way:
 
 ```kotlin
 package com.taldro.app.vm
@@ -481,6 +506,9 @@ import com.taldro.app.fake.TestGraph
 import com.taldro.app.fake.bodies
 import com.taldro.app.fake.inviteBody
 import com.taldro.app.fake.memberBody
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
@@ -499,6 +527,16 @@ class MembersViewModelTest {
         active = g.active,
         scope = g.scope,
     )
+
+    /** As in `SettingsViewModelTest`: the fake answers on the engine's dispatcher, so wait for the state it ends in. */
+    private suspend fun <T> TestScope.awaitState(
+        flow: StateFlow<T>,
+        done: (T) -> Boolean,
+    ) {
+        advanceUntilIdle()
+        flow.first { done(it) }
+        advanceUntilIdle()
+    }
 
     @Test
     fun an_owner_sees_the_member_list_and_the_invites() = runTest {
@@ -524,7 +562,7 @@ class MembersViewModelTest {
             bodies(inviteBody("i-1", "ABCDEFGHJK", maxUses = 3, uses = 1)),
         )
         val vm = members(g)
-        advanceUntilIdle()
+        awaitState(vm.state) { !it.loading }
 
         assertTrue(vm.state.value.isOwner)
         assertEquals("Home", vm.state.value.inventoryName)
@@ -541,6 +579,7 @@ class MembersViewModelTest {
             g.server.requests.isEmpty(),
             "the caller's own row renders neither control; leaving is Settings' job, so 6.8 runs (4.8)",
         )
+        g.close()
     }
 
     @Test
@@ -559,7 +598,7 @@ class MembersViewModelTest {
         )
         g.server.respond("GET", "/inventories/${home.id}/invites", 200, bodies())
         val vm = members(g)
-        advanceUntilIdle()
+        awaitState(vm.state) { !it.loading }
 
         g.server.clearRequests()
         g.server.respond(
@@ -569,7 +608,7 @@ class MembersViewModelTest {
             memberBody(mate.id, mate.email, "owner"),
         )
         vm.cycleRole(mate.id)
-        advanceUntilIdle()
+        awaitState(vm.state) { state -> state.members.any { it.userId == mate.id && it.role.value == "owner" } }
 
         assertEquals(listOf("/inventories/${home.id}/members/${mate.id}"), g.server.requests.map { it.path })
         assertEquals(listOf("PATCH"), g.server.requests.map { it.method })
@@ -577,6 +616,7 @@ class MembersViewModelTest {
         assertEquals("owner", (sent["role"] as JsonPrimitive).content)
         assertEquals("owner", vm.state.value.members.first { it.userId == mate.id }.role.value)
         assertNull(vm.state.value.busyUserId)
+        g.close()
     }
 
     @Test
@@ -595,14 +635,15 @@ class MembersViewModelTest {
         )
         g.server.respond("GET", "/inventories/${home.id}/invites", 200, bodies())
         val vm = members(g)
-        advanceUntilIdle()
+        awaitState(vm.state) { !it.loading }
 
         g.server.respond("DELETE", "/inventories/${home.id}/members/${mate.id}", 204, null)
         vm.remove(mate.id)
-        advanceUntilIdle()
+        awaitState(vm.state) { it.members.size == 1 }
 
         assertEquals(listOf(owner.id), vm.state.value.members.map { it.userId })
         assertNull(vm.state.value.error)
+        g.close()
     }
 
     @Test
@@ -619,7 +660,7 @@ class MembersViewModelTest {
         )
         g.server.respond("GET", "/inventories/${home.id}/invites", 200, bodies())
         val vm = members(g)
-        advanceUntilIdle()
+        awaitState(vm.state) { !it.loading }
 
         vm.toggleCompose()
         vm.setExpiryHours("24")
@@ -637,7 +678,7 @@ class MembersViewModelTest {
             inviteBody("i-9", "MNPQRSTUVW", role = "viewer", maxUses = 3),
         )
         vm.createInvite()
-        advanceUntilIdle()
+        awaitState(vm.state) { it.newInvite != null }
 
         val body = g.server.requests.last().body as JsonObject
         assertEquals("viewer", (body["role"] as JsonPrimitive).content)
@@ -655,6 +696,7 @@ class MembersViewModelTest {
         advanceUntilIdle()
         assertEquals("Hours must be a whole number", vm.state.value.errorMessage)
         assertTrue(g.server.requests.isEmpty(), "an unparsable expiry never reaches the API")
+        g.close()
     }
 
     @Test
@@ -676,16 +718,17 @@ class MembersViewModelTest {
             bodies(inviteBody("i-1", "ABCDEFGHJK"), inviteBody("i-2", "KLMNPQRSTU")),
         )
         val vm = members(g)
-        advanceUntilIdle()
+        awaitState(vm.state) { !it.loading }
 
         g.server.clearRequests()
         g.server.respond("DELETE", "/inventories/${home.id}/invites/i-1", 204, null)
         vm.revokeInvite("i-1")
-        advanceUntilIdle()
+        awaitState(vm.state) { it.invites.size == 1 }
 
         assertEquals(listOf("/inventories/${home.id}/invites/i-1"), g.server.requests.map { it.path })
         assertEquals(listOf("i-2"), vm.state.value.invites.map { it.id })
         assertNull(vm.state.value.busyInviteId)
+        g.close()
     }
 
     @Test
@@ -703,7 +746,7 @@ class MembersViewModelTest {
             bodies(memberBody(owner.id, owner.email, "owner"), memberBody(editor.id, editor.email, "editor")),
         )
         val vm = members(g)
-        advanceUntilIdle()
+        awaitState(vm.state) { !it.loading }
 
         assertFalse(vm.state.value.isOwner)
         assertEquals(2, vm.state.value.members.size)
@@ -720,6 +763,7 @@ class MembersViewModelTest {
             g.server.requests.none { it.method == "PATCH" || it.method == "DELETE" },
             "the view model refuses admin actions it does not render",
         )
+        g.close()
     }
 }
 ```
@@ -736,7 +780,7 @@ cd app
 Expected: `BUILD FAILED` on `:shared:compileDebugUnitTestKotlinAndroid` with
 `e: … SettingsViewModelTest.kt:… Unresolved reference 'SettingsViewModel'` and
 `e: … MembersViewModelTest.kt:… Unresolved reference 'MembersViewModel'`, plus
-`Unresolved reference 'preferences'` on `g.graph.preferences`.
+`Unresolved reference 'SettingsEvent'` and `Unresolved reference 'preferences'` on `g.graph.preferences`.
 
 - [ ] **Step 4: testTags**
 
@@ -825,7 +869,7 @@ Task 1's `TagsTest` cannot run here, and `--tests 'com.taldro.app.ui.TagsTest'` 
 
 - [ ] **Step 5: Role conversion and the repository calls**
 
-Append to `app/shared/src/commonMain/kotlin/com/taldro/app/auth/Role.kt` (task 4). `WireRole` is the generated role enum; only this import moves if task 2 recorded a different generated name:
+Append the two functions below to `app/shared/src/commonMain/kotlin/com/taldro/app/auth/Role.kt` (task 4), and put the import with the file's others at the top. `WireRole` is the generated role enum; only this import moves if task 2 recorded a different generated name:
 
 ```kotlin
 import com.taldro.app.api.generated.models.Role as WireRole
@@ -842,53 +886,53 @@ Append to `app/shared/src/commonMain/kotlin/com/taldro/app/repo/AccountRepositor
 ```kotlin
     /** `PATCH /me` (spec 4.8). 422 lands on `settings.fieldError.display_name`. */
     suspend fun setDisplayName(name: String): ApiResult<UserDto> =
-        client.call { me.updateMe(UpdateMeRequest(displayName = name.trim())) }
+        client.call { account.updateMe(UpdateMeRequest(displayName = name.trim())) }
 
     /** `POST /me/password`; on success the server revoked every other token, so the caller refetches. */
     suspend fun changePassword(current: String, new: String): ApiResult<Unit> =
         client.call {
-            me.changePassword(ChangePasswordRequest(currentPassword = current, newPassword = new))
+            account.changePassword(ChangePasswordRequest(currentPassword = current, newPassword = new))
         }
 
     /** `GET /me/tokens`; exactly one entry carries `current = true`. */
-    suspend fun tokens(): ApiResult<List<TokenDto>> = client.call { me.listTokens() }
+    suspend fun tokens(): ApiResult<List<TokenDto>> = client.call { account.listTokens() }
 
     /** `DELETE /me/tokens/{id}`. Revoking the current token is a sign-out and never comes here. */
-    suspend fun revokeToken(id: String): ApiResult<Unit> = client.call { me.revokeToken(id) }
+    suspend fun revokeToken(id: String): ApiResult<Unit> = client.call { account.revokeToken(id) }
 ```
 
-with the imports `com.taldro.app.api.generated.models.ChangePasswordRequest`, `.TokenDto`, `.UpdateMeRequest`, `.UserDto`.
+with the imports `com.taldro.app.api.generated.models.ChangePasswordRequest`, `.TokenDto` and `.UpdateMeRequest` (`UserDto` is already imported for task 3's `me()`). Inside `client.call { … }` the receiver is `GeneratedApis`, whose `account` property carries every `/me` operation — the same `account.` prefix `me()` uses.
 
-Append to `app/shared/src/commonMain/kotlin/com/taldro/app/repo/InventoryRepository.kt` (task 4), inside the class. Task 4 already declares a private helper that turns a 404 naming the inventory into `active.reportGone(inv)`; if it does, call that one and delete `reportGone` below — two identical private helpers in one file is a redeclaration error:
+Append to `app/shared/src/commonMain/kotlin/com/taldro/app/repo/InventoryRepository.kt` (task 4), inside the class, after `leave`. Every call goes through task 4's two private helpers exactly as `leave` does: `reportGone(inventoryId)`, which turns a 404 naming the inventory into `active.reportGone(inventoryId)` (6.8), and `noActiveInventory()`, the `TaldroError.NotFound` naming the inventory resource that a call with no active inventory answers. Neither is declared again here: a second `noActiveInventory()` with the same empty parameter list is a *Conflicting overloads* error whatever it returns, and a second `reportGone` a redeclaration:
 
 ```kotlin
     /** `GET /inventories/{inv}/members` — viewer and up (API section 7). */
     suspend fun members(): ApiResult<List<MemberDto>> {
-        val inv = active.id ?: return noActiveInventory()
+        val inv = active.id ?: return ApiResult.Err(noActiveInventory())
         return client.call { members.listMembers(inv) }.reportGone(inv)
     }
 
     /** `PATCH /inventories/{inv}/members/{user}` — owner only; 409 `last_owner` on demoting the last owner. */
     suspend fun setRole(userId: String, role: Role): ApiResult<MemberDto> {
-        val inv = active.id ?: return noActiveInventory()
+        val inv = active.id ?: return ApiResult.Err(noActiveInventory())
         return client.call { members.updateMember(inv, userId, RoleWrite(role = role.toWire())) }.reportGone(inv)
     }
 
     /** `DELETE /inventories/{inv}/members/{user}` — owner, or self (`leave`). */
     suspend fun remove(userId: String): ApiResult<Unit> {
-        val inv = active.id ?: return noActiveInventory()
+        val inv = active.id ?: return ApiResult.Err(noActiveInventory())
         return client.call { members.removeMember(inv, userId) }.reportGone(inv)
     }
 
     /** `GET /inventories/{inv}/invites` — owner only; the screen asks only when the role is owner. */
     suspend fun invites(): ApiResult<List<InviteDto>> {
-        val inv = active.id ?: return noActiveInventory()
+        val inv = active.id ?: return ApiResult.Err(noActiveInventory())
         return client.call { invites.listInvites(inv) }.reportGone(inv)
     }
 
     /** `POST /inventories/{inv}/invites`; `expires_in_hours` 1…8760 and `max_uses` 1…1000 when given. */
     suspend fun createInvite(role: Role, expiresInHours: Int?, maxUses: Int?): ApiResult<InviteDto> {
-        val inv = active.id ?: return noActiveInventory()
+        val inv = active.id ?: return ApiResult.Err(noActiveInventory())
         val body = InviteWrite(
             role = role.toWire(),
             expiresInHours = expiresInHours?.toLong(),
@@ -899,25 +943,14 @@ Append to `app/shared/src/commonMain/kotlin/com/taldro/app/repo/InventoryReposit
 
     /** `DELETE /inventories/{inv}/invites/{id}`. */
     suspend fun revokeInvite(id: String): ApiResult<Unit> {
-        val inv = active.id ?: return noActiveInventory()
+        val inv = active.id ?: return ApiResult.Err(noActiveInventory())
         return client.call { invites.revokeInvite(inv, id) }.reportGone(inv)
     }
-
-    /** 6.8: a 404 whose `details.resource` names the inventory kind starts the inventory-gone rule. */
-    private fun <T> ApiResult<T>.reportGone(inv: String): ApiResult<T> = onErr { error ->
-        if (error is TaldroError.NotFound && error.resource == ErrorParser.RESOURCE_INVENTORY) {
-            active.reportGone(inv)
-        }
-    }
-
-    /** Settings and Members are only reachable with an inventory selected; this is the impossible branch. */
-    private fun <T> noActiveInventory(): ApiResult<T> =
-        ApiResult.Err(TaldroError.BadRequest(status = null, message = "No inventory is selected", requestId = null))
 ```
 
-with the imports `com.taldro.app.api.generated.models.InviteDto`, `.InviteWrite`, `.MemberDto`, `.RoleWrite`, `com.taldro.app.auth.toWire`, `com.taldro.app.net.ErrorParser`, `com.taldro.app.net.TaldroError`, `com.taldro.app.net.onErr`.
+with the imports `com.taldro.app.api.generated.models.InviteDto`, `.InviteWrite`, `.MemberDto`, `.RoleWrite`, `com.taldro.app.auth.Role` and `com.taldro.app.auth.toWire` (`ApiResult` is already imported by task 4's file, as are the `ErrorParser`, `TaldroError` and `onErr` its two helpers use).
 
-`expires_in_hours` is `i64` in the API (`api/src/inventories/invites.rs`), so the generated field is `Long?`; drop the `.toLong()` if the generator emitted `Int?`.
+`expires_in_hours` is `i64` in the API (`api/src/inventories/invites.rs`), so the generated `InviteWrite.expiresInHours` is `kotlin.Long?` (step 1's grep) and the app-facing `Int?` converts at this boundary with `.toLong()`; `max_uses` is `int32`, so `maxUses` passes through as `Int?`.
 
 - [ ] **Step 6: Preferences, version and share seams, graph wiring**
 
@@ -985,7 +1018,7 @@ actual fun shareText(text: String) {
 
 with the imports `android.content.Intent` and `com.taldro.app.platform.PlatformContext` (already imported by the file's other actuals).
 
-Every `expect` in `commonMain` needs an iOS actual or `:shared:compileCommonMainKotlinMetadata` fails with *expected declaration has no actual declaration in module*, and that task is what `mise run app:lint` and the CI `app` job run (the README's "`src/iosMain/` empty in v1" is about screens, not seams: task 5's `openNfcSystemSettings`, `openAppSystemSettings` and `deviceModel` already have iOS actuals). Append to `app/shared/src/iosMain/kotlin/com/taldro/app/platform/SystemSettings.ios.kt` — the file task 5 created for exactly that reason; if task 5 named it differently, append to the file that holds `actual fun deviceModel()`:
+Every `expect` in `commonMain` needs an iOS actual or `:shared:compileCommonMainKotlinMetadata` fails with *expected declaration has no actual declaration in module*, and that task is what `mise run app:lint` and the CI `app` job run (the README's "`src/iosMain/` empty in v1" is about screens, not seams: task 5's `openNfcSystemSettings` and `openAppSystemSettings` and task 3's `deviceModel` already have iOS actuals). Append to `app/shared/src/iosMain/kotlin/com/taldro/app/platform/SystemSettings.ios.kt` — the file task 5 created for exactly that reason; if task 5 named it differently, append to the file that holds `actual fun openNfcSystemSettings()`:
 
 ```kotlin
 actual fun appVersion(): String =
@@ -998,7 +1031,7 @@ actual fun shareText(text: String) = Unit
 
 with the import `platform.Foundation.NSBundle`. Step 9's `git add` stages `app/shared/src/iosMain` for exactly this file; without it the tree compiles and `main` does not.
 
-In `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt`, after the `val haptics: Haptics` property (the last of the seam properties, so the construction order of section 8 is untouched), add:
+In `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt`, in the class body immediately after the `val itemCache: ItemCache` property (task 6) — the slot the README's `di` block gives it, between `itemCache` and `listCache` — add the property below. It reads only `haptics`, a constructor property since task 5, so nothing in the construction order of section 8 moves:
 
 ```kotlin
     /** Scanner preferences (task 13); in memory, built over the haptics seam. */
@@ -1074,6 +1107,7 @@ sealed interface SettingsEvent {
 }
 
 /** Spec 4.8. Every mutating control is hidden for a role that may not use it; the view model refuses anyway. */
+@Suppress("LongParameterList")
 class SettingsViewModel(
     private val session: Session,
     private val account: AccountRepository,
@@ -1252,12 +1286,11 @@ class SettingsViewModel(
         }
     }
 
-    /** `POST /auth/logout` best effort, then the wipe of 11.4. */
+    /** `Session.signOut(UserRequested)` is the whole of 11.4: `POST /auth/logout` best effort, then the wipe. */
     fun signOut() {
         if (mutable.value.signOutBusy) return
         work.launch {
             mutable.update { it.copy(signOutBusy = true) }
-            account.logout()
             session.signOut(SignOutReason.UserRequested)
             mutable.update { it.copy(signOutBusy = false) }
         }
@@ -1579,8 +1612,12 @@ grep -h -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' \
 
 Expected: `tests="9" skipped="0" failures="0" errors="0"`, `tests="6" skipped="0" failures="0" errors="0"`, and a third line whose `tests="…"` is whatever tasks 1 and 8 left in `TagsTest` (four cases as the plan stands — this task writes none) with `failures="0" errors="0"`.
 
+The `pre-commit` hook runs `ktlint` in check mode on the staged files, and the blocks above are not all in `ktlint_official` layout (one-line signatures, expression bodies that open a multi-line call); `ktlintFormat` rewrites every one of those, so run it before staging:
+
 ```bash
-cd /home/schaurian/Sync/code/taldro/.claude/worktrees/app-13-settings-members
+cd /home/schaurian/Sync/code/taldro/.claude/worktrees/app-13-settings-members/app
+./gradlew --no-daemon ktlintFormat
+cd ..
 git add app/shared/src/commonTest app/shared/src/commonMain/kotlin/com/taldro/app/vm \
   app/shared/src/commonMain/kotlin/com/taldro/app/repo app/shared/src/commonMain/kotlin/com/taldro/app/auth \
   app/shared/src/commonMain/kotlin/com/taldro/app/platform app/shared/src/androidMain app/shared/src/iosMain \
@@ -1589,7 +1626,7 @@ git status --porcelain app/shared/src/iosMain
 git commit -m "feat(app): settings and members view models, account and member repository calls"
 ```
 
-`app/shared/src/iosMain` is in that list because step 6's two iOS actuals live there and no other step stages it: step 13 adds `…/commonMain/…/ui` and step 15 the flow. `git status --porcelain` must print `A  app/shared/src/iosMain/kotlin/com/taldro/app/platform/SystemSettings.ios.kt` (or `M `, if task 5's file already held `deviceModel`) before the commit — step 12's `compileCommonMainKotlinMetadata` compiles the **working tree**, so an unstaged actual is invisible locally and reaches `main` as `expected declaration has no actual declaration in module` for both new `expect`s.
+`app/shared/src/iosMain` is in that list because step 6's two iOS actuals live there and no other step stages it: step 13 adds `…/commonMain/…/ui` and `…/di`, and step 15 the flow. `git status --porcelain` must print `M  app/shared/src/iosMain/kotlin/com/taldro/app/platform/SystemSettings.ios.kt` (task 5's file, grown by the two actuals) before the commit — step 12's `compileCommonMainKotlinMetadata` compiles the **working tree**, so an unstaged actual is invisible locally and reaches `main` as `expected declaration has no actual declaration in module` for both new `expect`s.
 
 - [ ] **Step 10: SettingsScreen**
 
@@ -1616,13 +1653,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.api.generated.models.TokenDto
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.HoldToConfirm
@@ -1641,7 +1678,7 @@ fun SettingsScreen(
     onLeft: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val state by vm.state.collectAsState()
+    val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(vm) {
         vm.events.collect { event -> if (event is SettingsEvent.Left) onLeft() }
     }
@@ -1850,7 +1887,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1859,6 +1895,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.api.generated.models.InviteDto
 import com.taldro.app.api.generated.models.MemberDto
 import com.taldro.app.platform.shareText
@@ -1873,7 +1910,7 @@ import com.taldro.app.vm.MembersViewModel
 
 @Composable
 fun MembersScreen(vm: MembersViewModel, modifier: Modifier = Modifier) {
-    val state by vm.state.collectAsState()
+    val state by vm.state.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     Column(modifier.fillMaxSize().testTag(Tags.MEMBERS_ROOT)) {
         Column(
@@ -2031,43 +2068,88 @@ private fun MembersThumbBar(state: MembersUiState, vm: MembersViewModel) {
 }
 ```
 
-- [ ] **Step 12: The two destinations**
+- [ ] **Step 12: The two destinations, the way in from Scan, and keep-screen-on**
 
-In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt`, next to the existing `composable<InventoriesRoute>` block, add:
+In `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt`, after `fun inventoriesViewModel()` (task 4), add the two factories the README's `di` block names, in the style of `signInViewModel()`:
 
 ```kotlin
-        composable<SettingsRoute> {
-            val settings = viewModel {
-                SettingsViewModel(
-                    session = graph.session,
-                    account = graph.account,
-                    inventories = graph.inventories,
-                    active = graph.activeInventory,
-                    preferences = graph.preferences,
-                    baseUrl = graph.baseUrl,
-                    version = appVersion(),
-                )
-            }
-            SettingsScreen(
-                vm = settings,
-                onMembers = { navigator.openMembers() },
-                onSwitch = { navigator.openInventories() },
-                onLeft = { navigator.popToScan() },
-            )
-        }
-        composable<MembersRoute> {
-            val members = viewModel {
-                MembersViewModel(
-                    session = graph.session,
-                    inventories = graph.inventories,
-                    active = graph.activeInventory,
-                )
-            }
-            MembersScreen(vm = members)
-        }
+    /** Settings (4.8). The version is read here, so the view model itself stays buildable in `commonTest`. */
+    fun settingsViewModel(): SettingsViewModel =
+        SettingsViewModel(
+            session = session,
+            account = account,
+            inventories = inventories,
+            active = activeInventory,
+            preferences = preferences,
+            baseUrl = baseUrl,
+            version = appVersion(),
+        )
+
+    /** Members (4.9). */
+    fun membersViewModel(): MembersViewModel =
+        MembersViewModel(
+            session = session,
+            inventories = inventories,
+            active = activeInventory,
+        )
 ```
 
-with the imports `androidx.lifecycle.viewmodel.compose.viewModel`, `com.taldro.app.platform.appVersion`, `com.taldro.app.ui.screens.MembersScreen`, `com.taldro.app.ui.screens.SettingsScreen`, `com.taldro.app.vm.MembersViewModel`, `com.taldro.app.vm.SettingsViewModel`. `graph` and `navigator` are the parameters `TaldroNavHost` already takes (task 3); use its spelling.
+with the imports `com.taldro.app.platform.appVersion`, `com.taldro.app.vm.MembersViewModel` and `com.taldro.app.vm.SettingsViewModel`.
+
+In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt`, inside `MainNavHost(graph: AppGraph, nav: NavHostController, navigator: Navigator)` — task 7's signature, so `graph` and `navigator` are in scope in every destination — make three changes. First, next to the `active` and `notice` collectors at the top of its body:
+
+```kotlin
+    val keepAwake by graph.preferences.keepAwake.collectAsStateWithLifecycle()
+```
+
+Second, in the `composable<ScanRoute>` destination, give the `ScanScreen(...)` call the two arguments this task owns, after the ones already there. Task 7 left `onSettings` at its `{}` default, so `scan.settings` renders and does nothing until this line; any lambda tasks 10–12 already pass stays as it is:
+
+```kotlin
+                    onSettings = { navigator.openSettings() },
+                    keepAwake = keepAwake,
+```
+
+Third, next to the existing `composable<InventoriesRoute>` block, add the two destinations:
+
+```kotlin
+            composable<SettingsRoute> {
+                val settings = viewModel { graph.settingsViewModel() }
+                SettingsScreen(
+                    vm = settings,
+                    onMembers = { navigator.openMembers() },
+                    onSwitch = { navigator.openInventories() },
+                    onLeft = { navigator.popToScan() },
+                )
+            }
+            composable<MembersRoute> {
+                val members = viewModel { graph.membersViewModel() }
+                MembersScreen(vm = members)
+            }
+```
+
+with the imports `com.taldro.app.ui.screens.MembersScreen` and `com.taldro.app.ui.screens.SettingsScreen`. `viewModel`, `collectAsStateWithLifecycle` and `getValue` are imported already, and the routes live in this package.
+
+In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/ScanScreen.kt`, turn task 7's hard-coded `KeepScreenOn(enabled = true)` into the setting. Add a last parameter to `ScanScreen`, after `onOpenItem`:
+
+```kotlin
+    keepAwake: Boolean = true,
+```
+
+make this the first statement of `ScanScreen`'s body, ahead of anything tasks 9 and 12 put there:
+
+```kotlin
+    // Keep the screen on while Scan is visible, in every mode it has (3.3); Settings owns the switch (4.8).
+    KeepScreenOn(enabled = keepAwake)
+```
+
+and delete the two lines task 7 wrote at the top of `ScanIdleContent`:
+
+```kotlin
+    // Keep the screen on while Scan is visible; task 13 turns the setting into the argument (3.3).
+    KeepScreenOn(enabled = true)
+```
+
+The call belongs to the wrapper because the wrapper is composed in every mode of `Scan` — idle, task 9's `Stowing` branch, task 12's camera panel — while `ScanIdleContent` is swapped out in Stow. `keepAwake` defaults to `true`, the setting's own default (3.3), so no other caller of `ScanScreen` changes; `ScanIdleContent`'s signature does not change at all, and `KeepScreenOn` is already imported.
 
 Back from `Settings` goes to `Scan` and from `Members` to `Settings` through the system back button, which the `NavHost` already handles; neither screen composes a back control, so neither needs a testTag for one.
 
@@ -2086,7 +2168,7 @@ cd app
 ./gradlew --no-daemon ktlintCheck detekt
 ```
 
-Expected: `BUILD SUCCESSFUL` twice (they are two invocations because `org.gradle.parallel=true` can schedule `ktlintCheck` before `ktlintFormat` rewrote a file). No line in any file this task touches exceeds 120 characters — `app/.editorconfig` sets `max_line_length = 120` and ktlint applies it to `.kts` too.
+Expected: `BUILD SUCCESSFUL` twice (they are two invocations because `org.gradle.parallel=true` can schedule `ktlintCheck` before `ktlintFormat` rewrote a file). No line in any file this task touches exceeds 120 characters — `app/.editorconfig` sets `max_line_length = 120` and ktlint applies it to `.kts` too. `SettingsViewModel`'s eight constructor parameters are over detekt's `constructorThreshold` of 7 (`app/config/detekt/detekt.yml` exempts only `@Composable` functions), which is what its `@Suppress("LongParameterList")` is for.
 
 ```bash
 cd /home/schaurian/Sync/code/taldro/.claude/worktrees/app-13-settings-members
@@ -2096,7 +2178,7 @@ mise run app:test
 Expected: `BUILD SUCCESSFUL`; every `commonTest` and `androidUnitTest` class of tasks 1–12 still green alongside the two new ones.
 
 ```bash
-git add app/shared/src/commonMain/kotlin/com/taldro/app/ui
+git add app/shared/src/commonMain/kotlin/com/taldro/app/ui app/shared/src/commonMain/kotlin/com/taldro/app/di
 git commit -m "feat(app): settings and members screens"
 ```
 
@@ -2168,7 +2250,8 @@ keep-screen-on, read-only server URL, Sign out, version); `MembersScreen` (membe
 chip and Remove for owners on every row but their own, invites with Copy and Revoke, Create invite with role, optional
 expiry hours and optional max uses, the new code with Copy and Share); `InventoryRepository`
 members and invites calls; `AccountRepository` display name, password and tokens; leave with
-`last_owner` and the inventory-gone rule of 6.8; `app/e2e/flows/12-logout.yaml`.
+`last_owner` and the inventory-gone rule of 6.8; the way in from Scan (`scan.settings` opens
+Settings) and the keep-screen-on switch driving `KeepScreenOn` on Scan; `app/e2e/flows/12-logout.yaml`.
 
 **Verified:**
 - `./gradlew --no-daemon :shared:testDebugUnitTest --tests '…SettingsViewModelTest' --tests '…MembersViewModelTest'` → BUILD SUCCESSFUL, 9 + 6 tests.
@@ -2177,8 +2260,7 @@ members and invites calls; `AccountRepository` display name, password and tokens
 - `app/e2e/run.sh --flows 12` against staging → `1/1 Flow Passed`, RUN_ID `<RUN_ID>`; screenshots from `app/e2e/out/<RUN_ID>/` attached.
 
 **Deliberately left out:** the two scanner preferences are in memory (nothing in the design
-persists them) and `KeepScreenOn` still has no call site — see Plan defects in the task file;
-`Session.user` keeps the pre-change display name until the next `restore()`, and only Settings
+persists them); `Session.user` keeps the pre-change display name until the next `restore()`, and only Settings
 renders it; removing yourself is not a `Members` control (the caller's own row shows its role
 only) because leaving must go through `Settings` › Leave inventory, the one path that runs the
 inventory-gone rule of 6.8; `settings.version` is not asserted by `12-logout.yaml` (below the
@@ -2192,11 +2274,6 @@ Expected: the PR URL. The task closes when the gate of the README's task index r
 
 ## Plan defects found
 
-1. **Task 13 depends on task 8, not task 7.** The README's dependency line ("13 needs 7 … 13 beside 8–12") and spec 13's ("13 needs 7 (its screens are reached through `Scan`'s `ThumbBar`)") are both wrong: spec 3.3 makes *leave inventory*, *remove member* and *revoke token* `HoldToConfirm`, and `components/HoldToConfirm.kt` is delivered by task 8 (README file structure and task-index row 8). Correct to "13 needs 8" and "13 can run beside 9–12".
-2. **The `ui.components` signatures are not fixed anywhere.** `ThumbBar`, `HoldToConfirm`, `ErrorBanner`, `ProgressHairline` are named in the README's file structure but have no entry in Shared interfaces, so tasks 10, 11, 12 and 13 each assume a signature independently (task 10's file already recorded this). Add a `ui.components` block to Shared interfaces with the four signatures.
-3. **Nothing owns the keep-screen-on preference or calls `KeepScreenOn`.** Spec 4.8 gives Settings a `settings.keepAwake` toggle and 3.3 says "keep the screen on while `Scan` is visible (setting, default on)", but no task in the README creates a holder, `AppGraph` has no property for it, and task 5's `KeepScreenOn` composable has no named call site. This task creates `platform/ScannerPreferences.kt` and `AppGraph.preferences` because the toggle must move something real; the README should list the file and assign `KeepScreenOn(preferences.keepAwake)` to task 7's `ScanScreen`/`TaldroApp`. The preference is in memory — no task persists it and the only persistent store in the design is the token store.
-4. **`settings.version` and `members.newCodeShare` have no seam.** Neither the app version nor a share sheet is reachable from `commonMain`. This task adds `expect fun appVersion(): String` and `expect fun shareText(text: String)` to `platform/SystemSettings.kt` (task 5's file, already merged) with Android actuals; the README's file-structure comment for `SystemSettings.kt` should name them alongside `openNfcSystemSettings`, `openAppSystemSettings` and `deviceModel`.
-5. **`FakeTaldroServer` never covers members, invites or `/me/tokens`.** Spec 12.1 enumerates the semantics the in-memory model implements (tags, cycle, trash, paging, lookups, `details.resource`, `updated_at`, the envelope) and none of the three appear; the README assigns the model to task 6, whose gate names none of them either. This task therefore drives those six routes with task 2's `respond` / `fail` canned bodies, which is sufficient for two view models but would not be for a repository-level test. Either say so in the Test harness interface or assign the routes to task 6.
-6. **`GeneratedApis.me: MeApi` and the README's four short model names are not what the generator emits; the README now pins the real ones (`AccountApi`, `MemberDto`, `InviteDto`, `TokenDto`, `UserDto`).** The API tags `/me`, `/me/password` and `/me/tokens` `account` (`#[utoipa::path(… tag = "account")]` in `api/src/auth/handlers.rs`), so openapi-generator emits `AccountApi`, and utoipa names schemas after the Rust types, so the models are likely `UserDto`, `TokenDto`, `MemberDto`, `InviteDto`. The Global Constraint settles the conflict in the generator's favour; the README's `GeneratedApis` block and the model list in Shared interfaces should be corrected from what task 2 recorded. Step 1 greps the committed client for all eight names, the package prefix and the receiver spellings before a line is written; every code block below is written with the pinned names, so only an import line changes if the generator disagrees. The PR records what it printed.
-7. **`Session` cannot be told about a changed user.** `Session.user` is a `StateFlow<UserDto?>` with no setter in the README's block, so after `PATCH /me` the session's copy is stale until the next `restore()`. `SettingsViewModel` keeps the `UserDto` the response returned. Either add `Session.applyUser(user: UserDto)` to Shared interfaces or record that the staleness is accepted because Settings is the only reader of `displayName`.
-8. **File naming.** The README task index names this file `13-settings-members.md`; every task file on disk is double-numbered (`01-01-…`, `03-03-…`, `04-04-…`, `05-05-…`, `09-09-…`, `10-10-…`), and this one follows that convention as `13-settings-members.md`. Fix the index or the file names so cross-references resolve.
+1. **The two scanner preferences are not persisted.** Spec 4.8 gives Settings `settings.haptics` and `settings.keepAwake`, and 3.3 says "keep the screen on while `Scan` is visible (setting, default on)", but nothing in the design persists a preference — the only persistent store is the token store. `ScannerPreferences` therefore holds both in memory, and a restart puts them back to their defaults. The keep-awake value reaches the screen through `MainNavHost` into `ScanScreen`'s `KeepScreenOn(enabled = keepAwake)` (step 12), where task 7 left a hard-coded `true` for this task to replace.
+2. **`FakeTaldroServer`'s model covers only part of what Settings and Members call.** Spec 12.1 enumerates the semantics the in-memory model implements (tags, cycle, trash, paging, lookups, `details.resource`, `updated_at`, the envelope); task 6's model answers the member list and `DELETE …/members/{user}` besides, but not `PATCH …/members/{user}`, the three invite routes, `PATCH /me`, `POST /me/password` or `/me/tokens`. This task therefore drives every route it tests with task 2's `respond` / `fail` canned bodies, which is sufficient for two view models but would not be for a repository-level test. Either say so in the Test harness interface or give the model those routes.
+3. **`Session` cannot be told about a changed user.** `Session.user` is a `StateFlow<UserDto?>` with no setter in the README's block, so after `PATCH /me` the session's copy is stale until the next `restore()`. `SettingsViewModel` keeps the `UserDto` the response returned. Either add `Session.applyUser(user: UserDto)` to Shared interfaces or record that the staleness is accepted because Settings is the only reader of `displayName`.

@@ -4,24 +4,24 @@
 - Create: `app/androidApp/src/androidTest/kotlin/com/taldro/app/android/TestTagAuditTest.kt`
 - Create: `app/e2e/README.md`
 - Modify: `app/e2e/run.sh` (final form: steps 3–7 of spec 9.5 fully wired — full pass 1 **including task 12's step-4a `set_scene_image` block**, pass 2 with `07` and `08` together against `e2e-<RUN_ID>-p2`, the `out/<RUN_ID>/` collection, `report.md`, the teardown of user b)
-- Modify: `app/androidApp/build.gradle.kts` (the `androidTest` source set: the `commonTest` fakes of `com/taldro/app/fake` and the four dependencies they compile against)
+- Modify: `app/androidApp/build.gradle.kts` (the `androidTest` source set: the `commonTest` fakes of `com/taldro/app/fake` without that package's own `*Test.kt`, the `kotlin.time.ExperimentalTime` opt-in they need, and the three dependencies they import that the instrumented configuration does not declare yet)
 - Modify: `app/androidApp/src/main/kotlin/com/taldro/app/android/TaldroApplication.kt` (`graph(extras)` rebuilds when the launch extras differ from the ones the graph in hand was built with, so each instrumented test class gets a graph over the engine *it* installed)
 - Modify: the screen and component files the audit names as carrying an untagged interactive node, plus `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt` when a name from spec section 4 is missing a constant. The list is whatever Step 4's first run prints; it is empty for a screen whose task tagged everything.
 - Test: `app/androidApp/src/androidTest/kotlin/com/taldro/app/android/TestTagAuditTest.kt` (the audit is the test), and the whole Maestro suite through `app/e2e/run.sh`.
 
 **Interfaces:**
 - Consumes (every name as the README's Shared interfaces, Test harness interface and testTag catalogue give it):
-  - Runner (task 1): `app/e2e/run.sh` steps 1, 2 and 6, its `--flows` / `--skip-build` parsing, `.env.e2e` sourcing, `RUN_ID` and `OUT_DIR`; `app/e2e/lib.sh` — `log`, `die`, `ensure_sdk` (sets `SDK`, `ADB`, `EMULATOR_BIN`, `AVDMANAGER`, exports `ANDROID_HOME`), `ensure_avd`, `ensure_emulator`, `kill_emulator`, `set_scene_image`, `AVD_NAME`, `ANDROID_SERIAL`; the mise tasks `app:e2e`, `app:test`, `app:lint`, `app:build`; the catalog aliases `libs.androidx.test.runner`, `libs.androidx.test.ext.junit`, `libs.androidx.compose.ui.test.junit4` and, already on the instrumented configuration from task 5, `libs.androidx.test.core.ktx` (`ActivityScenario`, `ApplicationProvider`) and `libs.kotlinx.coroutines.core`; for the fakes this task adds `libs.ktor.client.core`, `libs.ktor.client.mock`, `libs.kotlinx.serialization.json` and `libs.kotlinx.coroutines.test`, all already in the catalog (Global Constraints: no task moves a version).
+  - Runner (task 1): `app/e2e/run.sh` steps 1, 2 and 6, its `--flows` / `--skip-build` parsing, `.env.e2e` sourcing, `RUN_ID` and `OUT_DIR`; `app/e2e/lib.sh` — `log`, `die`, `ensure_sdk` (sets `SDK`, `ADB`, `EMULATOR_BIN`, `AVDMANAGER`, exports `ANDROID_HOME`), `ensure_avd`, `ensure_emulator`, `kill_emulator`, `set_scene_image`, `AVD_NAME`, `ANDROID_SERIAL`; the mise tasks `app:e2e`, `app:test`, `app:lint`, `app:build` and, from task 2, `app:client`; the catalog aliases `libs.androidx.test.runner`, `libs.androidx.test.ext.junit` and `libs.androidx.compose.ui.test.junit4`; already on the instrumented configuration, `libs.androidx.test.core.ktx` (`ActivityScenario`, `ApplicationProvider`) from task 5 and `libs.ktor.client.mock` from task 7 (for its `SmokeApi`), beside the module's own `implementation` dependencies, which the `androidTest` compile classpath inherits; for the fakes this task adds `libs.ktor.client.core`, `libs.kotlinx.serialization.json` and `libs.kotlinx.coroutines.test`, all already in the catalog (Global Constraints: no task moves a version).
   - Seeding (task 3): `app/e2e/seed.sh pass1 | pass2 | teardown`, writing `out/<RUN_ID>/env.pass1` and `out/<RUN_ID>/env.pass2` as `KEY=VALUE` lines holding every variable of the README's "Maestro and runner variables" table; `run_maestro` and `select_flows` in `run.sh` (this task replaces both with their final form, keeping the names).
   - Poster (task 12): `seed.sh pass1` renders `app/e2e/qr/<RUN_ID>.png`, and task 12 added to `run.sh`, immediately before the pass-1 `run_maestro` call, the step-4a block `set_scene_image "$E2E_DIR/qr/$RUN_ID.png"` guarded by `[ -z "$FLOWS" ] || printf ',%s,' "$FLOWS" | grep -q ',09,'`. Step 6's replacement keeps that block verbatim: without it `09-qr-virtual-scene.yaml` scans an unset virtual scene and the Step 8 and Step 9 full runs cannot pass.
   - Flows (tasks 3, 4, 8–13): `flows/subflows/sign-in.yaml`, `01-login.yaml`, `02-register-invite.yaml`, `03-create-inventory.yaml`, `04-create-item-properties.yaml`, `05-photo.yaml`, `06-link-unknown-tag.yaml`, `07-open-known-tag.yaml`, `08-rapid-add.yaml`, `09-qr-virtual-scene.yaml`, `10-move-item.yaml`, `11a-restore.yaml`, `11b-trash-item.yaml`, `12-logout.yaml`.
   - Debug hooks (tasks 1, 5): `MainActivity` with the root semantics node (`testTagsAsResourceId = true`); `TaldroApplication.graph(extras)` and `BuildHooks.httpEngine()` (debug: `DebugGraph.engineOverride ?: httpEngine()`) — **the memoisation rule is this task's to fix, in Step 4**; `DebugGraph.engineOverride: HttpClientEngine?`; `DebugScanInjector.inject(context: Context, tag: String, source: String?, delayMs: Long?)`; the launch extra `base_url`.
-  - Test harness (tasks 2, 3, 6): `FakeTaldroServer()` with `engine`, `addUser(email, password, displayName)`, `addInventory(name, owner)`, `addItem(inventoryId, name, parentId, tags, quantity, properties, withImage)`, `failNetwork(method, pathPrefix, times)`; `FakeTaldroServer.seedInventory(owner, name): Seeded` with `inventory`, `boxA`, `boxB`, `itemInB`, `itemA`, `itemC`, `itemD`, `trashed`. No task before this one puts `shared`'s `commonTest` on `androidApp`'s instrumented classpath (task 7's `SmokeTest` uses its own `SmokeApi` `MockEngine` instead), so **this task publishes the fakes itself**, in Step 4; task 7's `SmokeApi` compiles unchanged beside them, on the `ktor-client-mock` the same step adds.
+  - Test harness (tasks 2, 3, 6): `FakeTaldroServer()` with `engine`, `addUser(email, password, displayName)`, `addInventory(name, owner)`, `addItem(inventoryId, name, parentId, tags, quantity, properties, withImage)`, `failNetwork(method, pathPrefix, times)` — the prefix is matched against the path with `/api/v1` dropped and the leading slash kept (`/lookup/`), and `TaldroClient` retries a GET once on a transport failure, so a fault on a GET takes `times = 2`; `FakeTaldroServer.seedInventory(owner, name): Seeded` with `inventory`, `boxA`, `boxB`, `itemInB`, `itemA`, `itemC`, `itemD`, `trashed`. No task before this one puts `shared`'s `commonTest` on `androidApp`'s instrumented classpath (task 7's `SmokeTest` uses its own `SmokeApi` `MockEngine` instead), so **this task publishes the fakes itself**, in Step 4; task 7's `SmokeApi` compiles unchanged beside them, on the `ktor-client-mock` task 7 already added.
   - testTag constants (tasks 1, 3, 4, 7–13), in `object Tags` in `shared/ui/TestTags.kt`, screaming-snake of the tag with builders for the qualified ones: `SIGNIN_ROOT`, `SIGNIN_EMAIL`, `SIGNIN_PASSWORD`, `SIGNIN_SUBMIT`, `SIGNIN_REGISTER_TOGGLE`, `SIGNIN_REGISTER`; `INVENTORIES_ROOT`, `INVENTORIES_CREATE`, `INVENTORIES_CREATE_CONFIRM`, `INVENTORIES_JOIN`, `INVENTORIES_JOIN_CONFIRM`, `inventoriesRow(id)`; `SCAN_ROOT`, `SCAN_STATE`, `SCAN_CAMERA`, `SCAN_CAMERA_CLOSE`, `SCAN_BROWSE`, `SCAN_SETTINGS`, `SCAN_INVENTORY_CHIP`, `SCAN_TAPE_STRIP`; `tapeRowStatus(n)`, `tapeRowRename(n)`, `tapeRowRetry(n)`; `STOW_DONE`, `STOW_BANNER_SWITCH`; `RESOLVE_SHEET`, `RESOLVE_OPEN`, `RESOLVE_STOW_INTO`, `RESOLVE_RESTORE`, `RESOLVE_CREATE`, `RESOLVE_ATTACH`, `RESOLVE_SWITCH`, `RESOLVE_ELSEWHERE_CHIP`, `RESOLVE_RETRY`, `resolveMatch(n)`, `RESOLVE_DISMISS`; `ITEM_ROOT`, `ITEM_NAME`, `ITEM_SAVE`, `ITEM_CANCEL`, `ITEM_IMAGE`, `ITEM_ADD_PHOTO`, `ITEM_MOVE`, `ITEM_TAG_ADD_BY_SCAN`, `ITEM_LINKING_CANCEL`, `ITEM_TRASHED_BANNER`; `PHOTO_SHUTTER`, `PHOTO_CONFIRM`, `PHOTO_RETAKE`, `PHOTO_CLOSE`; `BROWSE_ROOT`, `BROWSE_UP`, `BROWSE_TAB_TRASH`, `BROWSE_PICK_HERE`, `BROWSE_PICK_CANCEL`, `browseEnter(id)`, `browseRestore(id)`; `SETTINGS_ROOT`, `SETTINGS_MEMBERS`; `MEMBERS_ROOT`, `MEMBERS_INVITE_CREATE`, `MEMBERS_INVITE_CONFIRM`.
-  - API (spec sections 7, 8, 11), used by the teardown and the leftover check only: `POST /auth/login` `{email, password, token_name}` → `{token, user}`; `DELETE /me` `{password}` → 204, 409 `last_owner` with `details.inventory_ids`; `GET /inventories` → a bare array of `InventorySummary` (`id`, `name`, `role`, `item_count`, …); `DELETE /inventories/{inv}` → 204. Every path is prefixed with `/api/v1`.
+  - API (spec sections 7, 8, 11), used by the teardown and the leftover check only: `POST /auth/login` `{email, password, token_name}` → `{token, user}`, 401 `invalid_credentials` for an account that no longer exists; `DELETE /me` `{password}` → 204, 409 `last_owner` with `details.inventory_ids`; both answer 503 `unavailable` with a `Retry-After` header (whole seconds) while the server is at capacity (API 0.2.0), which is a wait, never a refusal; `GET /inventories` → a bare array of `InventorySummary` (`id`, `name`, `role`, `item_count`, …); `DELETE /inventories/{inv}` → 204. Every path is prefixed with `/api/v1`.
 - Produces:
   - `app/androidApp/src/androidTest/kotlin/com/taldro/app/android/TestTagAuditTest.kt`: `class TestTagAuditTest` with `@Test fun everyRouteCarriesATestTagOnEveryInteractiveNode()` — visits SignIn, Inventories (list, create, join), Scan (idle, expanded Tape, camera, Stow with a created row's rename field, a `Failed` row's Retry and the foreign refusal banner), **all six ResolveSheet variants of spec 3.2** (`Here` plain and again with the also-elsewhere chip, `TrashedHere`, `Elsewhere`, `Several`, `Unknown` with its `resolve.attach`, `Failed`), Item (read, editing a field, `Linking`, the trashed variant), Browse (root level, a level, Trash tab, `MoveTarget`, `AttachTarget`), Photo (capture with `photo.pick`, after the shutter with `photo.confirm` / `photo.retake`, view), Settings and Members, and after each walks every semantics root.
-  - `app/e2e/run.sh` in its final form: `select_flows`, `run_maestro <label> <env-file> <flow-file>…`, `pass2_wanted`, `flow_summary <junit.xml>`, `teardown_user_b`, `seed_owner_inventories`, `note <line>`, `write_report <leftovers>`; the artefacts `out/<RUN_ID>/report.md`, `out/<RUN_ID>/maestro/pass1/`, `out/<RUN_ID>/maestro/pass2/`, `out/<RUN_ID>/logcat.txt`, `out/<RUN_ID>/instrumented/`, `out/<RUN_ID>/notes.txt`.
+  - `app/e2e/run.sh` in its final form: `select_flows`, `run_maestro <label> <env-file> <flow-file>…`, `pass2_wanted`, `ran_flow_02`, `flow_summary <junit.xml>`, `curl_status <body-file> <curl-args>…`, `teardown_user_b`, `seed_owner_inventories`, `note <line>`, `write_report <leftovers>`; the artefacts `out/<RUN_ID>/report.md`, `out/<RUN_ID>/maestro/pass1/`, `out/<RUN_ID>/maestro/pass2/`, `out/<RUN_ID>/logcat.txt`, `out/<RUN_ID>/instrumented/`, `out/<RUN_ID>/notes.txt`, `out/<RUN_ID>/teardown-user-b.json`.
   - `app/e2e/README.md`: how to run, the prerequisites, the flow table, the two passes, the output layout, the PR convention (attach `app/e2e/out/<RUN_ID>/report.md` and the screenshots, name the `RUN_ID`), and what this suite does not test.
 
 - [ ] **Step 1: Worktree, the SDK location, preconditions**
@@ -64,7 +64,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -75,7 +74,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.taldro.app.android.debug.DebugGraph
 import com.taldro.app.android.debug.DebugScanInjector
-import com.taldro.app.api.generated.models.InventorySummary
 import com.taldro.app.fake.FakeTaldroServer
 import com.taldro.app.fake.Seeded
 import com.taldro.app.fake.seedInventory
@@ -110,11 +108,9 @@ class TestTagAuditTest {
 
     private lateinit var server: FakeTaldroServer
     private lateinit var seeded: Seeded
-    private lateinit var second: InventorySummary
     private lateinit var scenario: ActivityScenario<MainActivity>
 
     private val failures = mutableListOf<String>()
-    private var photoItemId = ""
 
     @Before
     fun launchAgainstTheFake() {
@@ -125,19 +121,19 @@ class TestTagAuditTest {
         seeded = server.seedInventory(user, "Audit inventory")
         // Three inventories: more than one makes Inventories the screen after sign-in, and the two extra ones are
         // where the global lookup finds the matches that make `Elsewhere` (one) and `Several` (two) — spec 5.3.
-        second = server.addInventory("Audit second", user)
+        val second = server.addInventory("Audit second", user)
         val third = server.addInventory("Audit third", user)
         server.addItem(inventoryId = second.id, name = "audit foreign", tags = listOf(FOREIGN_TAG))
         server.addItem(inventoryId = second.id, name = "audit elsewhere", tags = listOf(ELSEWHERE_TAG))
         server.addItem(inventoryId = second.id, name = "audit several", tags = listOf(SEVERAL_TAG))
         server.addItem(inventoryId = third.id, name = "audit several", tags = listOf(SEVERAL_TAG))
         server.addItem(inventoryId = second.id, name = "audit both", tags = listOf(BOTH_TAG))
-        photoItemId = server.addItem(
+        server.addItem(
             inventoryId = seeded.inventory.id,
             name = "audit photo",
             tags = listOf(PHOTO_TAG),
             withImage = true,
-        ).id
+        )
         DebugGraph.engineOverride = server.engine
         // A base_url no other launch in this process has used does two things: it differs from the Extras the
         // graph in hand was built with, so TaldroApplication rebuilds over the engine just installed (Step 4b),
@@ -155,6 +151,9 @@ class TestTagAuditTest {
         DebugGraph.engineOverride = null
     }
 
+    // One method, not one per screen: each leg starts where the last one left the app, and the test fails only
+    // after every screen has been walked, so one run prints the whole work list.
+    @Suppress("LongMethod")
     @Test
     fun everyRouteCarriesATestTagOnEveryInteractiveNode() {
         // SignIn, both halves
@@ -195,8 +194,9 @@ class TestTagAuditTest {
         inject(STOW_NEW_TAG)
         awaitTag(Tags.tapeRowRename(0))
         audit("Scan stow with a created row")
-        // A failed lookup is `Failed(retryable = true)`, so the row carries Retry (5.7, 4.3)
-        server.failNetwork("GET", "lookup")
+        // A failed lookup is `Failed(retryable = true)`, so the row carries Retry (5.7, 4.3). An index miss asks
+        // `GET /lookup/{tag}` (5.4), and TaldroClient retries a GET once on a transport failure: fail both attempts.
+        server.failNetwork("GET", "/lookup/", times = 2)
         inject(STOW_FAILED_TAG)
         awaitTag(Tags.tapeRowRetry(0))
         audit("Scan stow with a failed row")
@@ -249,8 +249,9 @@ class TestTagAuditTest {
         audit("ResolveSheet Here with the also-elsewhere chip")
         compose.onNodeWithTag(Tags.RESOLVE_DISMISS).performClick()
 
-        // Failed: the lookup itself fails, so the sheet offers Retry beside resolve.error / resolve.errorCode
-        server.failNetwork("GET", "lookup")
+        // Failed: the lookup itself fails, so the sheet offers Retry beside resolve.error / resolve.errorCode.
+        // Both attempts again, or the client's one GET retry answers the scan and the sheet reads Unknown.
+        server.failNetwork("GET", "/lookup/", times = 2)
         inject(FAILED_TAG)
         awaitTag(Tags.RESOLVE_RETRY)
         audit("ResolveSheet Failed")
@@ -343,7 +344,10 @@ class TestTagAuditTest {
         }
     }
 
-    /** Walks every semantics root of the screen on top: the NavHost window and the sheet's own window. */
+    /**
+     * Walks every semantics root on screen. The sheet is composed in the Activity's own tree (task 8), so that is
+     * usually one; a dialog or a popup window would add its own, and it is walked too.
+     */
     private fun audit(screen: String) {
         compose.waitForIdle()
         val seen = mutableMapOf<String, Int>()
@@ -467,7 +471,7 @@ e: …/TestTagAuditTest.kt:(…) Unresolved reference 'seedInventory'.
 
 (The line and column are this file's; match on the message, not on the position.) `app/shared/src/commonTest/` is `:shared`'s own test source set and is on no other module's compile classpath, and no task before this one publishes it — task 7's `SmokeTest` hand-rolls a `SmokeApi` `MockEngine` in `androidTest` precisely because of that. Step 4 owns the arrangement; nothing here is blocked on another task.
 
-The same run may also report `Unresolved reference 'mock'` in `SmokeApi.kt`: task 7 uses `io.ktor.client.engine.mock.MockEngine` without putting `ktor-client-mock` on this configuration. That is the same missing-dependency defect and Step 4(a) fixes both at once; it is not a reason to stop.
+`SmokeApi.kt` (task 7) is not in that list: task 7 put `ktor-client-mock` on this configuration for its `MockEngine`, and Step 4(a) builds on that line rather than adding a second one.
 
 `androidx.test.core.app.ActivityScenario` and `ApplicationProvider` must already resolve: task 5 put `androidTestImplementation(libs.androidx.test.core.ktx)` on this module for `DebugInjectorTest`. Confirm which lines are there before writing any:
 
@@ -475,7 +479,7 @@ The same run may also report `Unresolved reference 'mock'` in `SmokeApi.kt`: tas
 grep -n 'androidTestImplementation' androidApp/build.gradle.kts
 ```
 
-Expected: `androidx.test.runner`, `androidx.test.ext.junit`, `androidx.compose.ui.test.junit4` (task 1), `androidx.test.core.ktx` and `kotlinx.coroutines.core` (task 5). If `core.ktx` is missing, the compiler also reports `Unresolved reference 'core'` above and Step 4 adds it with the rest.
+Expected: `androidx.test.runner`, `androidx.test.ext.junit`, `androidx.compose.ui.test.junit4` (task 1), `androidx.test.core.ktx` (task 5), `ktor.client.mock` (task 7). If `core.ktx` is missing, the compiler also reports `Unresolved reference 'core'` above and Step 4 adds it with the rest; if `ktor.client.mock` is missing, `SmokeApi.kt` reports `Unresolved reference 'mock'` and Step 4(a) adds that line too.
 
 - [ ] **Step 4: The fakes on the instrumented classpath, the graph rebuild rule, then the audit**
 
@@ -492,24 +496,40 @@ Expected: `androidx.test.runner`, `androidx.test.ext.junit`, `androidx.compose.u
 
 (If this AGP/KGP pair has no `kotlin` set on an Android source set, `java.srcDir` with the same path works: the Kotlin compile task reads the variant's `java` directories too.)
 
-and in `dependencies { … }`, after `androidTestImplementation(libs.androidx.compose.ui.test.junit4)`, the four artefacts the fakes compile against — `:shared` declares each of them `implementation`, so on this classpath they are runtime-only:
+The `fake` package holds one JVM test of its own, task 2's `FakeTaldroServerTest.kt`. Taken along, it fails this compile on `kotlin.test`, and given that dependency it would run under `AndroidJUnitRunner` as a fourth class. Keep it out in the module's existing top-level `kotlin { … }` block, and add there the opt-in the fakes need: `FakeClock` and the fake's timestamps are `kotlin.time.Instant`, still experimental on Kotlin 2.2, and the `optIn` task 2 put in `:shared`'s `compilerOptions` does not travel with a `srcDir`. The block becomes:
+
+```kotlin
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+        optIn.add("kotlin.time.ExperimentalTime")
+    }
+    sourceSets.getByName("androidTest") {
+        // No `**/`: the pattern matches a file at the root of a source directory only, which is the fake
+        // package's own tests and never a class under src/androidTest/kotlin/com/taldro/app/android/.
+        kotlin.exclude("*Test.kt")
+    }
+}
+```
+
+and in `dependencies { … }`, after task 7's `androidTestImplementation(libs.ktor.client.mock)`, the three artefacts the fakes import that this configuration does not declare yet:
 
 ```kotlin
     androidTestImplementation(libs.ktor.client.core)
-    androidTestImplementation(libs.ktor.client.mock)
     androidTestImplementation(libs.kotlinx.serialization.json)
     androidTestImplementation(libs.kotlinx.coroutines.test)
 ```
 
-Every alias is already in `app/gradle/libs.versions.toml` (task 1), so no version moves outside the catalog, and no line comes near the 120 characters `app/.editorconfig` caps `.kts` at. Add whatever further alias the compiler then names — `libs.kotlin.test` if a fake asserts, `libs.turbine` if one collects — and, if `FakeClock`'s `kotlin.time.Instant` trips the experimental-API error, `optIn.add("kotlin.time.ExperimentalTime")` in this module's existing `kotlin { compilerOptions { … } }` block, which is what task 5 did for `:shared`.
+`ktor-client-core` and `kotlinx-serialization-json` already reach this classpath through `:shared`'s `api` Ktor bundle (task 2); the fakes import both directly, so they are declared rather than borrowed. `kotlinx-coroutines-test` (`TestGraph`'s `StandardTestDispatcher`) is `commonTest`-only in `:shared` and reaches it no other way. Every alias is already in `app/gradle/libs.versions.toml` (task 1), so no version moves outside the catalog, and no line comes near the 120 characters `app/.editorconfig` caps `.kts` at. Add whatever further alias the compiler then names.
 
 ```bash
 ./gradlew --no-daemon :androidApp:compileDebugAndroidTestKotlin
+find androidApp/build/tmp/kotlin-classes/debugAndroidTest -name 'FakeTaldroServer*.class' | sort
 ```
 
-Expected: `BUILD SUCCESSFUL`, `SmokeApi.kt` (task 7) compiling beside the fakes on the `ktor-client-mock` this step adds — it is a different class in a different package and nothing here replaces it.
+Expected: `BUILD SUCCESSFUL`, `SmokeApi.kt` (task 7) compiling beside the fakes on task 7's `ktor-client-mock` — it is a different class in a different package and nothing here replaces it — and `find` listing `FakeTaldroServer.class` and its nested classes (`FakeTaldroServer$Gate.class`, …) but no `FakeTaldroServerTest.class`.
 
-**(b) Make `TaldroApplication.graph(extras)` rebuild when the extras change.** Task 1 wrote `built ?: AppGraph(…)` and task 5 kept it, so the first Activity of the process fixes the graph and every later `graph(extras)` call returns it whatever it is handed. `connectedDebugAndroidTest` runs `SmokeTest`, `DebugInjectorTest` and `TestTagAuditTest` in one process, and each installs its own `DebugGraph.engineOverride` before launching — which `BuildHooks.httpEngine()` reads *when the graph is built*. Without this change the first class to launch decides the engine for all three and this task's `@Before` does nothing. In `app/androidApp/src/main/kotlin/com/taldro/app/android/TaldroApplication.kt`, add the second field and change the `?:` guard. The `AppGraph(…)` argument list below is task 5's; keep whatever the merged file actually has (task 12 fills in `codeScanner`), because only the guard and the two fields are this task's change:
+**(b) Make `TaldroApplication.graph(extras)` rebuild when the extras change.** Task 1 wrote `built ?: AppGraph(…)` and tasks 3, 5, 6 and 12 kept it, so the first Activity of the process fixes the graph and every later `graph(extras)` call returns it whatever it is handed. `connectedDebugAndroidTest` runs `SmokeTest`, `DebugInjectorTest` and `TestTagAuditTest` in one process. `SmokeTest` (task 7) and this task's `@Before` each install their own `DebugGraph.engineOverride` before launching — which `BuildHooks.httpEngine()` reads *when the graph is built* — and `DebugInjectorTest` launches `MainActivity` once with no override at all. Without this change the first class to launch decides the engine for all three and this task's `@Before` does nothing. In `app/androidApp/src/main/kotlin/com/taldro/app/android/TaldroApplication.kt`, add the second field, change the `?:` guard and record the extras beside the graph. The argument list and the rest of the `.also { … }` below are what tasks 3, 5, 6 and 12 leave there; keep whatever the merged file actually has, because only the guard, the second field and the `builtFrom = extras` line are this task's change:
 
 ```kotlin
     private var built: AppGraph? = null
@@ -527,21 +547,25 @@ Expected: `BUILD SUCCESSFUL`, `SmokeApi.kt` (task 7) compiling beside the fakes 
                 engine = BuildHooks.httpEngine(),
                 tokenStore = tokenStore(),
                 scanner = BuildHooks.tagScanner(nfc),
-                codeScanner = null, // whatever the merged file passes here (task 12)
+                codeScanner = code,
                 haptics = haptics(),
                 clock = SystemClock,
                 scope = scope,
                 debug = BuildConfig.DEBUG,
                 forceNoIndex = extras.forceNoIndex,
                 launchBaseUrl = extras.baseUrl,
-            ).also {
-                built = it
+                imageLoaderFactory = { client, baseUrl ->
+                    imageLoader(this, client, baseUrl, cacheDir.resolve("taldro_images").absolutePath.toPath())
+                },
+            ).also { graph ->
+                built = graph
                 builtFrom = extras
+                graph.images?.let { loader -> SingletonImageLoader.setSafe { loader } }
             }
         }
 ```
 
-`Extras` is a `data class`, so `==` is the comparison the rule needs. A rebuild leaves the previous graph's coroutines on the application scope; that is harmless for the length of an instrumented run (the old scanner is disarmed with the Activity that armed it) and unreachable in release. This is why the audit's `@Before` puts a `base_url` no other launch has used into the intent: it is what forces the rebuild, so `SmokeTest`'s and `DebugInjectorTest`'s launches — which pass no extras — keep sharing a graph exactly as they do today.
+`Extras` is a `data class`, so `==` is the comparison the rule needs. A rebuild leaves the previous graph's coroutines on the application scope; that is harmless for the length of an instrumented run (the old scanner is disarmed with the Activity that armed it) and unreachable in release. It also leaves Coil's singleton where it was: `SingletonImageLoader.setSafe` does nothing once Coil has built the singleton, so after a rebuild the composables that take `graph.images` as a parameter get the new graph's loader and the ones that read the singleton keep the first graph's — thumbnails only, and in release there is one graph. This is why the audit's `@Before` puts a `base_url` no other launch has used into the intent, exactly as task 7's `SmokeTest` does: it is what forces the rebuild. `DebugInjectorTest`'s one launch carries no extras and gets a graph over no override, which is all it needs: it asserts on the injector, never on the network.
 
 **(c) Run the audit alone.** `--tests` does not filter an instrumented run; the runner argument does:
 
@@ -557,7 +581,7 @@ com.taldro.app.android.TestTagAuditTest > everyRouteCarriesATestTagOnEveryIntera
     java.lang.AssertionError: testTag audit failed on 2 screen(s):
 
     screen "Settings"
-      untagged interactive node: node=214 role=null actions=[onClick] bounds=Rect.fromLTRB(48,1620,432,1668) text="Change password"
+      untagged interactive node: node=214 role=Button actions=[onClick] bounds=Rect.fromLTRB(48,1620,432,1668) text="Change password"
 
     screen "Members create invite"
       untagged interactive node: node=337 role=Button actions=[onClick] bounds=Rect.fromLTRB(48,900,432,948) text="7 days"
@@ -565,36 +589,37 @@ com.taldro.app.android.TestTagAuditTest > everyRouteCarriesATestTagOnEveryIntera
 
 The list the run prints is this task's work list; the screen count and the node ids are this machine's. Fix every line by its class, then re-run until the test passes:
 
-1. **A control spec section 4 names but the screen never tagged.** Add the constant to `object Tags` (and to `Tags.all`, which `TagsTest` checks) and the modifier to the control:
+1. **A control spec section 4 names but the screen never tagged.** Put the modifier on the control, and when the constant itself is missing add it to `object Tags` (and to `Tags.all`, which `TagsTest` checks). Spec 4.8's `settings.passwordSave` is the shape:
 
 ```kotlin
-// shared/ui/TestTags.kt, beside the other Settings constants
-const val SETTINGS_PASSWORD_TOGGLE = "settings.passwordToggle"
+// shared/ui/TestTags.kt, beside the other Settings constants, when it is not there yet
+const val SETTINGS_PASSWORD_SAVE = "settings.passwordSave"
 ```
 
 ```kotlin
 // shared/ui/screens/SettingsScreen.kt
-TextButton(
-    onClick = { expanded = !expanded },
-    modifier = Modifier.testTag(Tags.SETTINGS_PASSWORD_TOGGLE),
+Button(
+    onClick = vm::savePassword,
+    enabled = !state.passwordBusy,
+    modifier = Modifier.fillMaxWidth().height(56.dp).testTag(Tags.SETTINGS_PASSWORD_SAVE),
 ) { Text("Change password") }
 ```
 
 2. **A control spec section 4 does not name.** It is a control the design did not intend: either it belongs to a row (`<screen>.<element>.<qualifier>`, the qualifier a server id or a zero-based position, never a tag value or a name) and gets a builder in `Tags`, or it duplicates a `ThumbBar` action and must go — the thumb rules of spec 3.3 put every primary and destructive action in the bar. Record which of the two the fix was in the PR description.
 
-3. **A Compose-provided node that is interactive but is not a control**, for example a `ModalBottomSheet` drag handle that carries an `onClick`, or a clickable `Card` wrapping an already-tagged row. Tag the outermost node the user actually presses (then the inner one inherits it), and delete the inner `clickable` if it is redundant:
+3. **A Compose-provided node that is interactive but is not a control**, for example a clickable `Card` wrapping an already-tagged row: the `Card` carries the `OnClick`, and the tag sits on a `Row` the user never presses by itself. Tag the outermost node the user actually presses (then the inner one inherits it), and delete the inner `clickable` if it is redundant:
 
 ```kotlin
-ModalBottomSheet(
-    onDismissRequest = onDismiss,
-    sheetState = sheetState,
-    dragHandle = { BottomSheetDefaults.DragHandle(Modifier.testTag(Tags.RESOLVE_DISMISS)) },
-    modifier = Modifier.testTag(Tags.RESOLVE_SHEET),
-    content = content,
-)
-```
+// Before: the Card's OnClick has no tag on itself or above it.
+Card(onClick = { onOpen(item.id) }) {
+    Row(Modifier.testTag(Tags.browseRow(item.id))) { Text(item.name) }
+}
 
-If `resolve.dismiss` is already on an explicit control in the sheet, the audit reports it as a duplicate instead; in that case leave the handle untagged by giving the explicit control the tag and wrapping the handle in the sheet's own tagged node.
+// After: the tag is on the node that takes the press, and the Row inherits it.
+Card(onClick = { onOpen(item.id) }, modifier = Modifier.testTag(Tags.browseRow(item.id))) {
+    Row { Text(item.name) }
+}
+```
 
 4. **A duplicate testTag on one screen.** Two nodes carry the same string: keep it on the one the flows tap and give the other its own name from spec section 4, or remove it. A node carries exactly one tag (Global Constraints), so a positional and an id-qualified tag on the same node is never the answer.
 
@@ -620,20 +645,21 @@ grep -ho 'classname="[^"]*"' \
   androidApp/build/outputs/androidTest-results/connected/debug/*.xml | sort -u
 ```
 
-prints `tests="8" failures="0" errors="0"` and the three class names. The JUnit `tests` attribute counts `@Test` **methods**, not classes: eight is one from `SmokeTest` (task 1, grown by tasks 7 and 8 without a second method), six from `DebugInjectorTest` (task 5: broadcast, lower-casing, `delay_ms`, deep link, source and percent-encoding, non-`Scan` route) and one from `TestTagAuditTest`. What the gate asserts is `failures="0" errors="0"` and those three `classname=` values; if task 5's or task 7's class has gained a method since, the total moves with it and that is not a failure.
+prints `tests="8" failures="0" errors="0"` and the three class names — not `FakeTaldroServerTest`, which Step 4(a) keeps off this source set. The JUnit `tests` attribute counts `@Test` **methods**, not classes: eight is one from `SmokeTest` (task 1, grown by tasks 7 and 8 without a second method), six from `DebugInjectorTest` (task 5: broadcast, lower-casing, `delay_ms`, deep link, source and percent-encoding, non-`Scan` route) and one from `TestTagAuditTest`. What the gate asserts is `failures="0" errors="0"` and those three `classname=` values; if task 5's or task 7's class has gained a method since, the total moves with it and that is not a failure.
 
 ```bash
-./gradlew --no-daemon ktlintFormat ktlintCheck detekt :androidApp:verifyReleaseManifest
+./gradlew --no-daemon --no-build-cache ktlintFormat
+./gradlew --no-daemon ktlintCheck detekt :androidApp:verifyReleaseManifest
 cd ..
 git add app/androidApp app/shared
 git commit -m "test(app): testTag audit over every route"
 ```
 
-Expected: `BUILD SUCCESSFUL` with `verifyReleaseManifest: AndroidManifest.xml is clean`, then one commit.
+Expected: `BUILD SUCCESSFUL` from both, the second with `verifyReleaseManifest: AndroidManifest.xml is clean`, then one commit. `ktlintFormat` runs alone because nothing orders it before `ktlintCheck`, and the test file above is not in `ktlint_official` layout throughout (chained calls, multiline expressions), so in one invocation the check can run first and fail on what the format would have rewritten. It runs without the build cache because a cache hit restores the format task's report without rewriting a single file.
 
 - [ ] **Step 6: The runner's final form**
 
-Replace `app/e2e/run.sh` with the version below. It keeps task 1's steps 1, 2 and 6, task 3's `select_flows`, `run_maestro` and `seed.sh` calls by name **and task 12's step-4a `set_scene_image` block verbatim**, and completes them: pass 1 over every flow (or the `--flows` subset), pass 2 with `07` and `08` together against `e2e-<RUN_ID>-p2` at `FORCE_NO_INDEX=true`, the collection into `out/<RUN_ID>/`, `report.md`, and the teardown including user b. Before overwriting, `diff` the merged file against the version below and check that nothing the merged file has is missing here — a wholesale replacement is how a line an earlier task appended (task 12's step 4a is exactly that) gets lost without anything failing loudly.
+Replace `app/e2e/run.sh` with the version below. It keeps task 1's steps 1, 2 and 6, task 3's exports, `select_flows`, `run_maestro` (with its `--device`) and `seed.sh` calls by name **and task 12's step-4a `set_scene_image` block verbatim**, and completes them: pass 1 over every flow (or the `--flows` subset), pass 2 with `07` and `08` together against `e2e-<RUN_ID>-p2` at `FORCE_NO_INDEX=true`, the collection into `out/<RUN_ID>/`, `report.md`, and the teardown including user b. Before overwriting, `diff` the merged file against the version below and check that nothing the merged file has is missing here — a wholesale replacement is how a line an earlier task appended (task 12's step 4a is exactly that) gets lost without anything failing loudly.
 
 ```bash
 #!/usr/bin/env bash
@@ -689,8 +715,9 @@ log "run $RUN_ID (flows: ${FLOWS:-all}, skip-build: $SKIP_BUILD) -> $OUT_DIR"
 
 : "${TALDRO_E2E_BASE_URL:?set TALDRO_E2E_BASE_URL — see .env.e2e.example}"
 : "${TALDRO_E2E_SEED_TOKEN:?set TALDRO_E2E_SEED_TOKEN — see .env.e2e.example}"
+export TALDRO_E2E_BASE_URL TALDRO_E2E_SEED_TOKEN OUT_DIR # seed.sh reads these three and RUN_ID
 API="$TALDRO_E2E_BASE_URL/api/v1"
-for tool in curl jq python3 maestro; do
+for tool in curl jq python3 maestro qrencode; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool is not on PATH (prerequisites: app/e2e/README.md)"
 done
 
@@ -738,8 +765,8 @@ run_maestro() {
   mkdir -p "$shots/debug"
   log "$label: maestro test over $# flow file(s)"
   # Run from the screenshot directory so takeScreenshot lands there; the flow paths are absolute.
-  (cd "$shots" && maestro test "${args[@]}" --format junit --output "$shots/report.xml" \
-    --debug-output "$shots/debug" "$@")
+  (cd "$shots" && maestro --device "$ANDROID_SERIAL" test "${args[@]}" --format junit \
+    --output "$shots/report.xml" --debug-output "$shots/debug" "$@")
 }
 
 # Pass 2 exists for the two index-sensitive flows only (spec 9.4).
@@ -759,7 +786,8 @@ ran_flow_02() {
   return 1
 }
 
-# One markdown bullet per flow, from Maestro's JUnit report.
+# One markdown bullet per flow, from Maestro's JUnit report: one <testsuite> for the device and one <testcase> per
+# flow, named by the flow's `name:` or else by its file name without `.yaml`.
 flow_summary() {
   local xml="$1"
   if [ ! -f "$xml" ]; then
@@ -771,10 +799,9 @@ import sys
 import xml.etree.ElementTree as ET
 
 root = ET.parse(sys.argv[1]).getroot()
-for suite in root.iter('testsuite'):
-    bad = int(suite.get('failures', 0)) + int(suite.get('errors', 0))
-    mark = 'PASS' if bad == 0 else 'FAIL'
-    print(f"- {mark} {suite.get('name', '?')} ({suite.get('tests', 0)} step group(s), {bad} failure(s))")
+for case in root.iter('testcase'):
+    failed = case.find('failure') is not None or case.get('status') in ('ERROR', 'CANCELED', 'STOPPED')
+    print(f"- {'FAIL' if failed else 'PASS'} {case.get('name', '?')}")
 PY
 }
 
@@ -784,25 +811,62 @@ seed_owner_inventories() {
     jq -r '.[] | select(.name | startswith("e2e-")) | "\(.name) \(.id)"'
 }
 
-# Spec 9.5 step 7: the account flow 02 registered. Idempotent — a refused login means it is already gone.
+# curl_status <body-file> <curl-args>...: one API call; prints its HTTP status and leaves the body in <body-file>.
+# POST /auth/login and DELETE /me answer 503 `unavailable` with Retry-After while the server is at capacity
+# (API 0.2.0). That is a wait, not a refusal: sleep as long as it says and ask again, five attempts in all.
+curl_status() {
+  local out="$1" code delay attempt
+  shift
+  for attempt in 1 2 3 4 5; do
+    code="$(curl -sS -o "$out" -D "$out.headers" -w '%{http_code}' "$@")" || code="000"
+    if [ "$code" != "503" ] || [ "$attempt" -eq 5 ]; then break; fi
+    delay="$(tr -d '\r' <"$out.headers" | awk 'tolower($1) == "retry-after:" { print $2 }' | tail -n 1)"
+    log "teardown: 503 unavailable (attempt $attempt of 5); asking again in ${delay:-1}s"
+    sleep "${delay:-1}"
+  done
+  rm -f "$out.headers"
+  printf '%s' "$code"
+}
+
+# Spec 9.5 step 7: the account flow 02 registered. Idempotent — a 401 on login means it is already gone.
+# A failure returns 1 rather than dying, so step 7 notes it and the report is still written.
 teardown_user_b() {
-  local email="${E2E_EMAIL_B:-}" password="${E2E_PASSWORD:-}" token code
+  local email="${E2E_EMAIL_B:-}" password="${E2E_PASSWORD:-}" body token code
   if ! ran_flow_02; then
     log "teardown: flow 02 did not run; no user b was registered"
     return 0
   fi
-  [ -n "$email" ] && [ -n "$password" ] || die "teardown: E2E_EMAIL_B / E2E_PASSWORD missing from env.pass1"
-  token="$(curl -sS -X POST "$API/auth/login" -H 'content-type: application/json' \
-    -d "$(jq -nc --arg e "$email" --arg p "$password" \
-      '{email:$e,password:$p,token_name:"e2e teardown"}')" | jq -r '.token // empty')"
-  if [ -z "$token" ]; then
-    log "teardown: $email is already gone (login refused)"
-    return 0
+  if [ -z "$email" ] || [ -z "$password" ]; then
+    log "teardown: E2E_EMAIL_B / E2E_PASSWORD missing from env.pass1"
+    return 1
   fi
-  code="$(curl -sS -o "$OUT_DIR/teardown-user-b.json" -w '%{http_code}' -X DELETE "$API/me" \
+  body="$(mktemp)" # the login answer carries a token: keep it out of out/<RUN_ID>/
+  code="$(curl_status "$body" -X POST "$API/auth/login" -H 'content-type: application/json' \
+    -d "$(jq -nc --arg e "$email" --arg p "$password" '{email:$e,password:$p,token_name:"e2e teardown"}')")"
+  token="$(jq -r '.token // empty' "$body" 2>/dev/null || true)"
+  rm -f "$body"
+  case "$code" in
+    200) ;;
+    401)
+      log "teardown: $email is already gone (login refused)"
+      return 0
+      ;;
+    *)
+      log "teardown: POST /auth/login for $email answered $code"
+      return 1
+      ;;
+  esac
+  if [ -z "$token" ]; then
+    log "teardown: POST /auth/login for $email answered 200 without a token"
+    return 1
+  fi
+  code="$(curl_status "$OUT_DIR/teardown-user-b.json" -X DELETE "$API/me" \
     -H "authorization: Bearer $token" -H 'content-type: application/json' \
     -d "$(jq -nc --arg p "$password" '{password:$p}')")"
-  [ "$code" = "204" ] || die "DELETE /me for $email answered $code (body: $OUT_DIR/teardown-user-b.json)"
+  if [ "$code" != "204" ]; then
+    log "teardown: DELETE /me for $email answered $code (body: $OUT_DIR/teardown-user-b.json)"
+    return 1
+  fi
   log "teardown: deleted $email"
 }
 
@@ -960,7 +1024,7 @@ chmod +x app/e2e/run.sh
 bash -n app/e2e/run.sh && shellcheck app/e2e/run.sh || true
 ```
 
-Expected: `bash -n` prints nothing. `shellcheck` is not pinned by `.mise.toml`; when it is installed, expect no warnings above `info` (the two `# shellcheck disable=SC1091` comments cover the sourced env files).
+Expected: `bash -n` prints nothing. `shellcheck` is pinned by `.mise.toml` (for `workflows:lint`), so `mise install` put it on `PATH`; expect no warnings above `info` (the `# shellcheck disable=SC1091` comments cover the sourced env files).
 
 - [ ] **Step 7: `app/e2e/README.md`**
 
@@ -1060,11 +1124,15 @@ has no shell step, so the deep link, not the broadcast, is what a flow uses.
 ```
 app/e2e/out/<RUN_ID>/
   report.md          result, commit, APK, per-flow pass/fail, teardown, what is untested
+  notes.txt          which step failed and what teardown left, repeated under report.md's Notes
   env.pass1 env.pass2  the seeded ids and credentials handed to Maestro
   maestro/pass1/     report.xml, debug/ (commands, screenshots), takeScreenshot output
   maestro/pass2/     the same for the FORCE_NO_INDEX pass
+  maestro/<timestamp>/  Maestro's own ~/.maestro/tests/ directories from this run, copied in
   instrumented/      the connectedDebugAndroidTest HTML report
-  logcat.txt emulator.log
+  teardown-user-b.json  the DELETE /me answer, when flow 02 ran and user b was still there
+  logcat.txt         adb logcat -d after the passes
+  emulator.log emulator.pid  when this run booted the emulator itself
 ```
 
 ## PR convention
@@ -1140,13 +1208,13 @@ Expected, on the console:
 [e2e] pass2: maestro test over 2 flow file(s)
 [e2e] step 6: collecting logcat, the instrumented report and the Maestro output
 [e2e] step 7: teardown
-[e2e] teardown: deleted e2e-audit-140000-b@taldro.test
+[e2e] teardown: e2e-audit-140000-b@taldro.test is already gone (login refused)
 [e2e] report: …/app/e2e/out/audit-140000/report.md
 [e2e] run audit-140000: OK
 ```
 
 ```bash
-sed -n '1,30p' app/e2e/out/audit-*/report.md
+sed -n '1,45p' app/e2e/out/audit-*/report.md
 ```
 
 Expected: `| result | PASS |`, `tests="8" failures="0" errors="0"` under the instrumented heading (eight `@Test` methods in the three classes — Step 5), thirteen `- PASS` bullets under "Pass 1", two under "Pass 2", and "No `e2e-*` inventory is left". The `09-qr-virtual-scene` bullet is the one that proves the step-4a poster survived the `run.sh` replacement; if it reads `- FAIL`, check that the poster exists (`ls app/e2e/qr/audit-*.png`) and that the console carried the `restarting the emulator with poster` line above before looking at the camera pipeline.
@@ -1207,7 +1275,8 @@ Expected: `e2e-forced` and `e2e-forced-other` before the teardown; `0` after it;
 
 ```bash
 cd app
-./gradlew --no-daemon ktlintFormat ktlintCheck detekt :androidApp:verifyReleaseManifest
+./gradlew --no-daemon --no-build-cache ktlintFormat
+./gradlew --no-daemon ktlintCheck detekt :androidApp:verifyReleaseManifest
 cd ..
 mise run app:test
 mise run app:lint
@@ -1224,7 +1293,7 @@ Task 14 of docs/superpowers/plans/2026-09-11-taldro-app: \`TestTagAuditTest\` ov
 Verified:
 - \`./gradlew --no-daemon :androidApp:connectedDebugAndroidTest\` on \`taldro-e2e\`: tests="8" failures="0" errors="0" across the three classes SmokeTest (1), DebugInjectorTest (6) and TestTagAuditTest (1) — \`tests\` counts @Test methods.
 - The audit named these untagged nodes on its first run and they are fixed here: <paste the list from step 4, or "none">.
-- The \`commonTest\` fakes are now on the instrumented classpath (\`androidTest\` source set + four catalog aliases) and \`TaldroApplication.graph(extras)\` rebuilds when the launch extras differ, so each instrumented class runs against the engine it installed.
+- The \`commonTest\` fakes are now on the instrumented classpath (\`androidTest\` source set without the package's own \`FakeTaldroServerTest\`, three catalog aliases and the \`ExperimentalTime\` opt-in) and \`TaldroApplication.graph(extras)\` rebuilds when the launch extras differ, so each instrumented class runs against the engine it installed.
 - \`mise run app:e2e\` green twice in a row from a killed emulator: RUN_IDs \`twice-1\` and \`twice-2\`, 13 pass-1 flows and 2 pass-2 flows PASS in both.
 - Teardown: \`GET /inventories\` as the seed owner lists 0 \`e2e-*\` inventories after a green run; the forced-failure run \`forced\` left \`e2e-forced\` and \`e2e-forced-other\` in place and named them in \`report.md\`.
 - \`mise run app:test\`, \`mise run app:lint\` green.
@@ -1242,11 +1311,11 @@ Attach the screenshots from `app/e2e/out/twice-2/maestro/pass1/` and paste the `
 
 ## Plan defects found
 
-1. **`FakeTaldroServer` had no path from `commonTest` to `androidApp`'s `androidTest`; this task builds it.** Spec section 8 and the README's file structure put the fakes in `app/shared/src/commonTest/kotlin/com/taldro/app/fake/`; task 1's `androidApp/build.gradle.kts` gives the instrumented source set only `androidx.test.runner`, `androidx.test.ext.junit` and `compose.ui.test.junit4`, task 5 adds `androidx.test.core.ktx` and `kotlinx-coroutines-core`, and no task publishes `shared`'s test source set. Spec 9.3 and 12.2 nonetheless say both `SmokeTest` and `TestTagAuditTest` run "against `FakeTaldroServer`", and task 7 worked around it with its own `SmokeApi` `MockEngine` in `androidTest`. Step 4(a) here adds the arrangement — `kotlin.srcDir("../shared/src/commonTest/kotlin/com/taldro/app/fake")` on the `androidTest` source set plus `ktor-client-core`, `ktor-client-mock`, `kotlinx-serialization-json` and `kotlinx-coroutines-test`. The same hole bites task 7 itself: its `SmokeApi` imports `io.ktor.client.engine.mock.MockEngine` and no task puts `ktor-client-mock` on `androidTest`, so `:androidApp:compileDebugAndroidTestKotlin` does not compile as the plan stands. Task 7's file should add that alias and note that `SmokeApi` becomes redundant once task 14 lands, and the README's Test harness interface should say which task publishes the fakes.
+1. **`FakeTaldroServer` had no path from `commonTest` to `androidApp`'s `androidTest`; this task builds it.** Spec section 8 and the README's file structure put the fakes in `app/shared/src/commonTest/kotlin/com/taldro/app/fake/`; task 1's `androidApp/build.gradle.kts` gives the instrumented source set only `androidx.test.runner`, `androidx.test.ext.junit` and `compose.ui.test.junit4`, task 5 adds `androidx.test.core.ktx`, task 7 adds `ktor-client-mock` for its own `SmokeApi` `MockEngine`, and no task before this one publishes `shared`'s test source set. Spec 9.3 and 12.2 nonetheless say both `SmokeTest` and `TestTagAuditTest` run "against `FakeTaldroServer`", and task 7 worked around it with that `SmokeApi` in `androidTest`. Step 4(a) here adds the arrangement — `kotlin.srcDir("../shared/src/commonTest/kotlin/com/taldro/app/fake")` on the `androidTest` source set, `kotlin.exclude("*Test.kt")` so that task 2's `FakeTaldroServerTest` stays a JVM test, the `kotlin.time.ExperimentalTime` opt-in the fakes' `Instant`s need, and `ktor-client-core`, `kotlinx-serialization-json` and `kotlinx-coroutines-test`. The README's Test harness interface names this task as the one that publishes the fakes, and task 7's `SmokeApi` becomes redundant once it lands.
 2. **`TaldroApplication.graph(extras)` was memoised for the process; this task changes the rule.** Task 1 wrote `built ?: AppGraph(…)` with the comment "Later calls return the same graph whatever extras they carry", and task 5 kept it while making `BuildHooks.httpEngine()` read `DebugGraph.engineOverride` at build time. The two cannot both hold in an instrumented run: `SmokeTest`, `DebugInjectorTest` and `TestTagAuditTest` share one process, so the first launch would fix the engine for all three. Step 4(b) replaces the memoisation with "one graph per distinct `Extras`", which is invisible in release (`LaunchExtras.read` always answers `Extras(null, false)` there) and is what makes this task's unique `base_url` per launch work. Task 1's and task 5's doc comments on `graph(extras)` should be corrected to the new rule.
 3. **`ANDROID_HOME` is exported by no shell profile on this machine.** Task 1 step 11 already puts `ANDROID_HOME` in `.mise.toml`'s `[env]` block, so `mise run app:build|test|lint|e2e` and `mise run check` carry the SDK root in every worktree; an earlier draft of this file said the entry was missing, which was true of the draft of task 1 it was written against and is not true of the task 1 on disk. What is still per-worktree is `app/local.properties`, which is gitignored and so absent from every fresh `git worktree add` and is what a bare `./gradlew` from `app/` reads. The README's "Conventions for every task" now states both once, for every Gradle-running task, so Step 1 here is the convention rather than this task's discovery.
-4. **`jq` and `qrencode` are not pinned.** `seed.sh` (task 3) needs `curl` and `jq`; the poster rendering (task 12) needs `qrencode`; `.mise.toml`'s `[tools]` pins java, ktlint and maestro only, and `qrencode` is not installed on this machine. `run.sh` now fails early with a named prerequisite and `app/e2e/README.md` lists them, but the pins belong in `.mise.toml` alongside the others.
-5. **The teardown of user b was assigned twice and is now assigned once.** Task 3's gate says its run leaves nothing behind, which is what `seed.sh`'s teardown must already do for flow `02` to be re-runnable; spec section 13 and the README's row for this task also claimed "the teardown of user b". The split that holds: **task 3 writes the user-b teardown in `seed.sh`** (flow `02` is its gate and nothing else can leave a user b behind), and **this task only asserts it** — idempotently, so a refused login reads as "already gone" — as part of the full-run sweep. The README's row 14 was corrected to "asserts the teardown of user b".
+4. **`jq` and `qrencode` are not pinned.** `seed.sh` (task 3) needs `curl` and `jq`; the poster rendering (task 12) needs `qrencode`; `.mise.toml`'s `[tools]` pins java, ktlint, maestro and shellcheck but neither `jq` nor `qrencode`, and `qrencode` is not installed on this machine. `run.sh` now fails early with a named prerequisite and `app/e2e/README.md` lists them, but the pins belong in `.mise.toml` alongside the others.
+5. **The teardown of user b was assigned twice and is now assigned once.** Task 3's gate says its run leaves nothing behind, which is what `seed.sh`'s teardown must already do for flow `02` to be re-runnable; spec section 13 and the README's row for this task also claimed "the teardown of user b". The split that holds: **task 3 writes the user-b teardown in `seed.sh`** (flow `02` is its gate and nothing else can leave a user b behind), and **this task only asserts it** — idempotently, so a 401 on login reads as "already gone" and a 503 as a wait — as part of the full-run sweep. The README's row 14 was corrected to "asserts the teardown of user b".
 6. **Nothing delivers the "clean emulator" the gate names.** The task-index gate for this task reads "`mise run app:e2e` green on staging twice in a row from a clean emulator". `lib.sh` has `kill_emulator`, but no script calls it and `run.sh` reuses a running AVD by design (that is what makes `--skip-build` fast). Step 9 therefore kills the AVD between the two runs by sourcing `lib.sh` by hand; if "clean" was meant as `-wipe-data`, the plan needs a `--fresh-emulator` flag on `run.sh` and the gate should name it.
 7. **`app/e2e/run.sh` is written by four tasks and this one replaces it wholesale.** Tasks 1 (steps 1, 2, 6), 3 (steps 3–5, 7), 12 (step 4a, the virtual scene poster) and 14 (the final form) all edit the same file, and only 14 replaces it rather than appending. Task 12's `set_scene_image` block is the piece a replacement silently drops, and nothing fails loudly when it does: flow 09 just scans an unset scene. The final form below carries it, and Step 6 says to diff before replacing — but a plan whose last task retypes a file three earlier tasks wrote should either say "append these functions" or make task 14 the only author of `run.sh`, with tasks 1, 3 and 12 writing the stubs they need into `lib.sh` and `seed.sh`.
 8. **Flow 03's created inventory is only swept through the throwaway user.** The seed owner's sweep matches `e2e-*`, and spec 9.5 step 7 deletes the inventories flow 03 created through the throwaway user's own `role == owner` listing before `DELETE /me` (which would otherwise be refused with `last_owner`). That works, but it makes the ordering load-bearing and invisible: task 4's `03-create-inventory.yaml` should type a name beginning with `e2e-${RUN_ID}` so both sweeps catch it and a half-finished teardown cannot orphan it.

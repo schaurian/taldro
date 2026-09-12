@@ -8,7 +8,7 @@
 - Create: `scripts/app-client.sh`, `app/e2e/verify-lookup-encoding.sh`
 - Modify: `app/shared/build.gradle.kts` (ktor in `commonMain`, OkHttp in `androidMain`, MockEngine in `commonTest`), `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt` (`engine` parameter, `baseUrl`, `client`), `app/androidApp/src/main/kotlin/com/taldro/app/android/TaldroApplication.kt` (passes `httpEngine()`)
 - Modify: `.mise.toml` (tasks `app:client`, `app:client:check`; `check` depends on the latter), `lefthook.yml` (pre-push `app-client-fresh`), `.github/workflows/ci.yml` (freshness step in the `app` job)
-- Test: `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeTaldroServer.kt` (v1: canned bodies and fault injection), `commonTest/kotlin/com/taldro/app/net/ErrorParserTest.kt`, `net/PatchBodyTest.kt`, `net/TaldroClientTest.kt`; temporary `commonTest/kotlin/com/taldro/app/net/SpikeTest.kt` (deleted at the end of step 4)
+- Test: `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeTaldroServer.kt` (v1: canned bodies and fault injection), `fake/FakeTaldroServerTest.kt` (its path and gate contracts), `commonTest/kotlin/com/taldro/app/net/ErrorParserTest.kt`, `net/PatchBodyTest.kt`, `net/TaldroClientTest.kt`; temporary `commonTest/kotlin/com/taldro/app/net/SpikeTest.kt` (deleted at the end of step 4)
 
 **Interfaces:**
 - Consumes, from task 1: `AppGraph(scope, debug, forceNoIndex)`, `TaldroApplication.graph(extras)`, `app/gradle/libs.versions.toml` (`libs.bundles.ktor.client`, `libs.ktor.client.okhttp`, `libs.ktor.client.mock`, `libs.versions.openapi.generator` = `7.15.0`), `app/build.gradle.kts` (ktlint and detekt already exclude `**/api/generated/**`), `app/.editorconfig` (`max_line_length = 120` for `*.kt` and `*.kts`), the CI `app` job, the mise tasks `app:build`/`app:test`/`app:lint`, `lefthook.yml`'s `pre-push` job list, `app/e2e/lib.sh`. From the API plan, on `main`: `api/openapi.json`. From the delivery plan: a reachable API — staging (`TALDRO_E2E_BASE_URL`, `TALDRO_E2E_SEED_TOKEN` in `.env.e2e`) or the local fallback `compose.test.yml` on host port 8090.
@@ -16,7 +16,7 @@
   - `com.taldro.app.net`: `class BaseUrl(initial: String = DEFAULT)` with `val value: StateFlow<String>`, `fun set(origin: String): Result<Unit>`, `companion object { const val DEFAULT = "https://api.taldro.com"; fun normalize(origin: String): Result<String> }`; `sealed interface ApiResult<out T>` with `Ok<T>(value, requestId)` / `Err(error)` and `map`, `onOk`, `onErr`; `data class FieldError(field, message)`; `sealed interface TaldroError` with the seventeen data classes and `Overflow` of the README plus `val code: String`; `object ErrorParser { fun parse(status, body, requestId); fun fromThrowable(t); const val RESOURCE_INVENTORY }`; `enum class NullableField(val json: String)`; `fun patchBody(json, write: UpdateItem, nulls): JsonObject`; `class GeneratedApis(http, baseUrl)` — `baseUrl` is the **origin**, never `apiRoot()`, because `api/openapi.json`'s path keys already carry `/api/v1` — with `auth`, `account`, `inventories`, `members`, `invites`, `items`, `trash`, `lookup`; `class TaldroClient(baseUrl, token, engine, debug)` with `json`, `http`, `apis`, `onUnauthorized`, `suspend fun <T> call(auth: Boolean = true, block)`, `suspend fun <T> raw(block, decode, auth: Boolean = true)`, `companion object { const val API_PREFIX = "/api/v1" }`.
   - `com.taldro.app.platform`: `expect fun httpEngine(): HttpClientEngine` with the Android (OkHttp) and iOS (not-implemented) actuals.
   - `com.taldro.app.di`: `AppGraph(engine, scope, debug, forceNoIndex)` with `val baseUrl: BaseUrl` and `val client: TaldroClient`.
-  - `com.taldro.app.fake.FakeTaldroServer` v1: `engine`, `requests`, `Recorded`, `clearRequests`, `respond`, `fail`, `failNetwork`, `failTimeout`, `delay`, `gate`, `revokeToken`, `FakeNetworkFailure`.
+  - `com.taldro.app.fake.FakeTaldroServer` v1: `engine`, `requests`, `Recorded`, `clearRequests`, `respond`, `fail`, `failNetwork`, `failTimeout`, `delay`, `fun gate(method, pathPrefix, exact: Boolean = false): Gate` with `class Gate(method, prefix, exact = false)` carrying `val arrived` and `val release` (both `CompletableDeferred<Unit>`), `revokeToken`, `FakeNetworkFailure`. `Recorded.path` drops the `/api/v1` prefix and keeps its leading slash — `/me`, `/auth/login`, `/inventories/{id}/items` — so `path.substringAfter("/inventories/$id")` is a suffix; every registration (`respond`, `fail`, `failNetwork`, `failTimeout`, `delay`, `gate`) is normalised to that form, so `"me"` and `"/me"` name the same route; request ids are `fake-req-N`, counted per request.
   - Tooling: `mise run app:client`, `mise run app:client:check`, `scripts/app-client.sh generate|check`, `app/e2e/verify-lookup-encoding.sh`, the `pre-push` job `app-client-fresh` and the CI step "Generated client is fresh".
   - Recorded for every later task: the generated package layout (`…api.generated.apis`, `.models`, `.infrastructure`), the generated `*Api` class names and the generated model names. Two of those are already fixed by the API and are written here rather than discovered: every `/me` route carries `tag = "account"` with the handler `me` (API plan `03-auth.md` lines 846–927), so the class is `AccountApi` with `me()` and the `GeneratedApis` property is `account` — the README's `me: MeApi` is wrong and tasks 3, 4 and 13 already consume `account.me()`; and the item write side is **two** schemas, `CreateItem` (`request_body = CreateItem`, API plan `06-items.md` line 584) and `UpdateItem` (`request_body = UpdateItem`, `07-items-update.md` line 217), so no `ItemWrite` is emitted — `patchBody` takes `UpdateItem` and task 6's `ItemRepository.create` takes `CreateItem`. **Where this task's code and the generator disagree on a name, the generator is right** (README Global Constraints): the name is corrected here and the correction is written into the PR description so tasks 3–13 follow it.
 
@@ -499,7 +499,12 @@ import kotlin.time.Duration
 /**
  * The fake API: a Ktor MockEngine handler the generated client and `TaldroClient` run over unchanged (spec 12.1).
  * Task 2 answers from canned bodies registered per route; task 6 replaces that with the in-memory model.
- * Paths are matched without the `/api/v1` prefix and without a leading slash, exactly as the specs write them.
+ *
+ * Paths drop the `/api/v1` prefix and keep their leading slash — `/me`, `/auth/login`,
+ * `/inventories/{id}/items` — both in [Recorded.path] and in what the registrations below match on, so that
+ * `path.substringAfter("/inventories/$id")` is a suffix rather than the whole string. Registrations are
+ * normalised to that form, so `respond("GET", "me", …)` and `respond("GET", "/me", …)` are the same route:
+ * a spelling that could never match would be a fault that silently never fires.
  */
 class FakeTaldroServer {
     data class Recorded(
@@ -512,24 +517,62 @@ class FakeTaldroServer {
     )
 
     /** Thrown by `failNetwork`. `ErrorParser` maps anything that is not a timeout to `TaldroError.Network`. */
-    class FakeNetworkFailure(message: String) : Exception(message)
+    class FakeNetworkFailure(
+        message: String,
+    ) : Exception(message)
 
-    private class Envelope(val status: Int, val code: String, val message: String, val details: JsonElement?)
+    private class Envelope(
+        val status: Int,
+        val code: String,
+        val message: String,
+        val details: JsonElement?,
+    )
 
     private enum class Kind { ERROR, NETWORK, TIMEOUT }
 
-    private class Fault(val method: String, val prefix: String, val kind: Kind, val envelope: Envelope?) {
+    private class Fault(
+        val method: String,
+        val prefix: String,
+        val kind: Kind,
+        val envelope: Envelope?,
+    ) {
         var remaining: Int = 1
 
-        fun matches(method: String, path: String): Boolean = method == this.method && path.startsWith(prefix)
+        fun matches(
+            method: String,
+            path: String,
+        ): Boolean = method == this.method && path.startsWith(prefix)
     }
 
-    private class Delayed(val method: String, val prefix: String, val by: Duration) {
-        fun matches(method: String, path: String): Boolean = method == this.method && path.startsWith(prefix)
+    private class Delayed(
+        val method: String,
+        val prefix: String,
+        val by: Duration,
+    ) {
+        fun matches(
+            method: String,
+            path: String,
+        ): Boolean = method == this.method && path.startsWith(prefix)
     }
 
-    private class Gate(val method: String, val prefix: String, val deferred: CompletableDeferred<Unit>) {
-        fun matches(method: String, path: String): Boolean = method == this.method && path.startsWith(prefix)
+    /**
+     * A gate held by the handler: [arrived] completes when the matching request reaches it, [release] lets it
+     * go. Waiting for [arrived] before completing [release] is what makes a gate usable in a concurrency test.
+     * [exact] matches that one path and nothing below it, so a gate on the listing `/inventories/{id}/items`
+     * does not also catch the read-modify-write `GET …/items/{id}` and hold a request nothing will release.
+     */
+    class Gate(
+        val method: String,
+        val prefix: String,
+        val exact: Boolean = false,
+    ) {
+        val arrived: CompletableDeferred<Unit> = CompletableDeferred()
+        val release: CompletableDeferred<Unit> = CompletableDeferred()
+
+        internal fun matches(
+            method: String,
+            path: String,
+        ): Boolean = method == this.method && if (exact) path == prefix else path.startsWith(prefix)
     }
 
     private val canned = mutableMapOf<String, Pair<Int, JsonElement?>>()
@@ -550,7 +593,12 @@ class FakeTaldroServer {
     }
 
     /** Canned answer for one exact route (no query), replacing the model for it. */
-    fun respond(method: String, path: String, status: Int, body: JsonElement?) {
+    fun respond(
+        method: String,
+        path: String,
+        status: Int,
+        body: JsonElement?,
+    ) {
         canned[key(method, path)] = status to body
     }
 
@@ -565,28 +613,49 @@ class FakeTaldroServer {
         details: JsonElement? = null,
         times: Int = 1,
     ) {
-        faults += Fault(method.uppercase(), trim(pathPrefix), Kind.ERROR, Envelope(status, code, message, details))
-            .also { it.remaining = times }
+        faults +=
+            Fault(method.uppercase(), canon(pathPrefix), Kind.ERROR, Envelope(status, code, message, details))
+                .also { it.remaining = times }
     }
 
-    fun failNetwork(method: String, pathPrefix: String, times: Int = 1) {
-        faults += Fault(method.uppercase(), trim(pathPrefix), Kind.NETWORK, null).also { it.remaining = times }
+    fun failNetwork(
+        method: String,
+        pathPrefix: String,
+        times: Int = 1,
+    ) {
+        faults += Fault(method.uppercase(), canon(pathPrefix), Kind.NETWORK, null).also { it.remaining = times }
     }
 
-    fun failTimeout(method: String, pathPrefix: String, times: Int = 1) {
-        faults += Fault(method.uppercase(), trim(pathPrefix), Kind.TIMEOUT, null).also { it.remaining = times }
+    fun failTimeout(
+        method: String,
+        pathPrefix: String,
+        times: Int = 1,
+    ) {
+        faults += Fault(method.uppercase(), canon(pathPrefix), Kind.TIMEOUT, null).also { it.remaining = times }
     }
 
     /** Suspends the handler; used with the test scheduler for ordering tests. */
-    fun delay(method: String, pathPrefix: String, by: Duration) {
-        delays += Delayed(method.uppercase(), trim(pathPrefix), by)
+    fun delay(
+        method: String,
+        pathPrefix: String,
+        by: Duration,
+    ) {
+        delays += Delayed(method.uppercase(), canon(pathPrefix), by)
     }
 
-    /** The next matching request suspends until the returned deferred completes. */
-    fun gate(method: String, pathPrefix: String): CompletableDeferred<Unit> {
-        val deferred = CompletableDeferred<Unit>()
-        gates += Gate(method.uppercase(), trim(pathPrefix), deferred)
-        return deferred
+    /**
+     * The next matching request completes [Gate.arrived] and suspends until [Gate.release] completes; the gate
+     * is consumed by that one request. Pass `exact = true` when the prefix would also catch a longer path the
+     * same call makes — the listing versus `…/items/{id}` is the case task 6's `ItemRepositoryTest` hits.
+     */
+    fun gate(
+        method: String,
+        pathPrefix: String,
+        exact: Boolean = false,
+    ): Gate {
+        val gate = Gate(method.uppercase(), canon(pathPrefix), exact)
+        gates += gate
+        return gate
     }
 
     /** Subsequent calls carrying this token answer 401 `unauthorized`. */
@@ -594,19 +663,29 @@ class FakeTaldroServer {
         revoked += token
     }
 
-    private fun key(method: String, path: String) = "${method.uppercase()} ${trim(path)}"
+    private fun key(
+        method: String,
+        path: String,
+    ) = "${method.uppercase()} ${canon(path)}"
 
-    private fun trim(path: String) = path.removePrefix(API_PREFIX).trimStart('/')
+    /** The canonical spelling of a path: no `/api/v1`, exactly one leading slash. */
+    private fun canon(path: String) = "/" + path.removePrefix(API_PREFIX).trimStart('/')
 
     private fun bodyOf(request: HttpRequestData): JsonElement? {
         val text = (request.body as? TextContent)?.text ?: return null
         return runCatching { Json.parseToJsonElement(text) }.getOrNull()
     }
 
-    private suspend fun reply(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData {
+    private suspend fun reply(
+        scope: MockRequestHandleScope,
+        request: HttpRequestData,
+    ): HttpResponseData {
         val method = request.method.value.uppercase()
-        val path = trim(request.url.encodedPath)
-        val query = request.url.parameters.entries().associate { it.key to it.value.first() }
+        val path = canon(request.url.encodedPath)
+        val query =
+            request.url.parameters
+                .entries()
+                .associate { it.key to it.value.first() }
         val bearer = request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")
         sequence += 1
         val id = "fake-req-$sequence"
@@ -614,15 +693,16 @@ class FakeTaldroServer {
 
         gates.firstOrNull { it.matches(method, path) }?.let { gate ->
             gates -= gate
-            gate.deferred.await()
+            gate.arrived.complete(Unit)
+            gate.release.await()
         }
         delays.firstOrNull { it.matches(method, path) }?.let { kotlinx.coroutines.delay(it.by) }
         faults.firstOrNull { it.matches(method, path) }?.let { fault ->
             fault.remaining -= 1
             if (fault.remaining <= 0) faults -= fault
             when (fault.kind) {
-                Kind.NETWORK -> throw FakeNetworkFailure("fake network failure for $method /$path")
-                Kind.TIMEOUT -> throw SocketTimeoutException("fake timeout for $method /$path", null)
+                Kind.NETWORK -> throw FakeNetworkFailure("fake network failure for $method $path")
+                Kind.TIMEOUT -> throw SocketTimeoutException("fake timeout for $method $path", null)
                 Kind.ERROR -> {
                     val envelope = checkNotNull(fault.envelope)
                     return scope.error(envelope, id)
@@ -632,41 +712,151 @@ class FakeTaldroServer {
         if (bearer != null && bearer in revoked) {
             return scope.error(Envelope(401, "unauthorized", "Your session ended", null), id)
         }
-        val answer = canned[key(method, path)]
-            ?: return scope.error(
-                Envelope(404, "not_found", "no canned response for $method /$path", resource("route")),
-                id,
-            )
+        val answer =
+            canned[key(method, path)]
+                ?: return scope.error(
+                    Envelope(404, "not_found", "no canned response for $method $path", resource("route")),
+                    id,
+                )
         return scope.body(answer.first, answer.second, id)
     }
 
     private fun resource(kind: String): JsonElement = buildJsonObject { put("resource", kind) }
 
-    private fun MockRequestHandleScope.error(envelope: Envelope, requestId: String): HttpResponseData {
-        val body = buildJsonObject {
-            putJsonObject("error") {
-                put("code", envelope.code)
-                put("message", envelope.message)
-                put("details", envelope.details ?: JsonNull)
-                put("request_id", requestId)
+    private fun MockRequestHandleScope.error(
+        envelope: Envelope,
+        requestId: String,
+    ): HttpResponseData {
+        val document =
+            buildJsonObject {
+                putJsonObject("error") {
+                    put("code", envelope.code)
+                    put("message", envelope.message)
+                    put("details", envelope.details ?: JsonNull)
+                    put("request_id", requestId)
+                }
             }
-        }
-        return body(envelope.status, body, requestId)
+        return body(envelope.status, document, requestId)
     }
 
-    private fun MockRequestHandleScope.body(status: Int, body: JsonElement?, requestId: String): HttpResponseData =
+    private fun MockRequestHandleScope.body(
+        status: Int,
+        body: JsonElement?,
+        requestId: String,
+    ): HttpResponseData =
         respond(
             content = body?.toString() ?: "",
             status = HttpStatusCode.fromValue(status),
-            headers = headersOf(
-                HttpHeaders.ContentType to listOf(ContentType.Application.Json.toString()),
-                "x-request-id" to listOf(requestId),
-            ),
+            headers =
+                headersOf(
+                    HttpHeaders.ContentType to listOf(ContentType.Application.Json.toString()),
+                    "x-request-id" to listOf(requestId),
+                ),
         )
 
     private companion object {
         const val API_PREFIX = "/api/v1"
     }
+}
+```
+
+Create `app/shared/src/commonTest/kotlin/com/taldro/app/fake/FakeTaldroServerTest.kt` — the double's own contract, which every later task's tests are written against: the recorded path, the lenient registration and the gate.
+
+```kotlin
+package com.taldro.app.fake
+
+import com.taldro.app.net.ApiResult
+import com.taldro.app.net.TaldroClient
+import io.ktor.client.request.get
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+
+private val OK = buildJsonObject { put("ok", true) }
+
+/** The test double's own contract, which every later task's tests are written against. */
+class FakeTaldroServerTest {
+    private fun client(server: FakeTaldroServer) =
+        TaldroClient(MutableStateFlow("https://api.example.test"), { "tal_test" }, server.engine, debug = false)
+
+    private suspend fun TaldroClient.fetch(path: String) = raw({ get(path) }, JsonObject.serializer())
+
+    @Test
+    fun a_recorded_path_drops_the_api_prefix_and_keeps_its_leading_slash() =
+        runTest {
+            val server = FakeTaldroServer()
+            server.respond("GET", "/inventories/inv-1/items", 200, OK)
+            client(server).fetch("inventories/inv-1/items")
+            val path = server.requests.single().path
+            assertEquals("/inventories/inv-1/items", path)
+            // The idiom every later task's assertions use. Without the leading slash `substringAfter` finds no
+            // match and hands back the whole string, so the assertion passes while testing nothing.
+            assertEquals("/items", path.substringAfter("/inventories/inv-1"))
+        }
+
+    @Test
+    fun a_registration_matches_with_or_without_the_leading_slash() =
+        runTest {
+            val server = FakeTaldroServer()
+            val subject = client(server)
+            server.respond("GET", "me", 200, OK)
+            assertIs<ApiResult.Ok<*>>(subject.fetch("me"))
+            server.fail("GET", "/me", 500, "internal")
+            assertIs<ApiResult.Err>(subject.fetch("me"))
+            server.fail("GET", "me", 500, "internal")
+            assertIs<ApiResult.Err>(subject.fetch("me"))
+            assertIs<ApiResult.Ok<*>>(subject.fetch("me"))
+        }
+
+    @Test
+    fun a_gate_reports_arrival_before_it_is_released() =
+        runTest {
+            val server = FakeTaldroServer()
+            server.respond("GET", "/inventories/inv-1/items", 200, OK)
+            val subject = client(server)
+            val gate = server.gate("GET", "/inventories/inv-1/items")
+
+            val call = async { subject.fetch("inventories/inv-1/items") }
+            gate.arrived.await()
+
+            assertEquals("/inventories/inv-1/items", server.requests.single().path)
+            assertFalse(call.isCompleted, "the handler holds the request until release completes")
+            gate.release.complete(Unit)
+            assertIs<ApiResult.Ok<*>>(call.await())
+        }
+
+    @Test
+    fun an_exact_gate_holds_the_listing_and_lets_the_item_below_it_through() =
+        runTest {
+            val server = FakeTaldroServer()
+            server.respond("GET", "/inventories/inv-1/items", 200, OK)
+            server.respond("GET", "/inventories/inv-1/items/item-1", 200, OK)
+            val subject = client(server)
+
+            val loose = server.gate("GET", "/inventories/inv-1/items")
+            val read = async { subject.fetch("inventories/inv-1/items/item-1") }
+            loose.arrived.await()
+            assertEquals("/inventories/inv-1/items/item-1", server.requests.single().path)
+            loose.release.complete(Unit)
+            assertIs<ApiResult.Ok<*>>(read.await())
+
+            server.clearRequests()
+            val exact = server.gate("GET", "/inventories/inv-1/items", exact = true)
+            assertIs<ApiResult.Ok<*>>(subject.fetch("inventories/inv-1/items/item-1"))
+            assertFalse(exact.arrived.isCompleted, "an exact gate ignores the read-modify-write below the listing")
+
+            val listing = async { subject.fetch("inventories/inv-1/items") }
+            exact.arrived.await()
+            exact.release.complete(Unit)
+            assertIs<ApiResult.Ok<*>>(listing.await())
+        }
 }
 ```
 
@@ -926,11 +1116,11 @@ class TaldroClientTest {
     @Test
     fun an_authenticated_call_carries_the_bearer_token() = runTest {
         val server = FakeTaldroServer()
-        server.respond("GET", "me", 200, USER)
+        server.respond("GET", "/me", 200, USER)
         val ok = assertIs<ApiResult.Ok<*>>(client(server).me())
         assertEquals(USER, ok.value)
         assertEquals("tal_test", server.requests.single().bearer)
-        assertEquals("me", server.requests.single().path)
+        assertEquals("/me", server.requests.single().path)
     }
 
     @Test
@@ -948,7 +1138,7 @@ class TaldroClientTest {
     @Test
     fun an_unauthenticated_call_goes_out_without_a_token() = runTest {
         val server = FakeTaldroServer()
-        server.respond("POST", "auth/login", 200, buildJsonObject { put("token", "tal_new") })
+        server.respond("POST", "/auth/login", 200, buildJsonObject { put("token", "tal_new") })
         val result = client(server, token = null)
             .raw({ post("auth/login") }, JsonObject.serializer(), auth = false)
         assertIs<ApiResult.Ok<*>>(result)
@@ -959,9 +1149,9 @@ class TaldroClientTest {
     @Test
     fun the_request_id_header_is_captured_on_success_and_on_failure() = runTest {
         val server = FakeTaldroServer()
-        server.respond("GET", "me", 200, USER)
+        server.respond("GET", "/me", 200, USER)
         assertEquals("fake-req-1", assertIs<ApiResult.Ok<*>>(client(server).me()).requestId)
-        server.fail("GET", "inventories", 500, "internal", "Sorry")
+        server.fail("GET", "/inventories", 500, "internal", "Sorry")
         val failed = client(server).raw({ get("inventories") }, JsonObject.serializer())
         assertEquals("fake-req-2", assertIs<ApiResult.Err>(failed).error.requestId)
     }
@@ -980,7 +1170,7 @@ class TaldroClientTest {
     @Test
     fun a_401_invalid_credentials_does_not_invoke_the_hook() = runTest {
         val server = FakeTaldroServer()
-        server.fail("POST", "auth/login", 401, "invalid_credentials", "Email or password is wrong")
+        server.fail("POST", "/auth/login", 401, "invalid_credentials", "Email or password is wrong")
         var hook = 0
         val subject = client(server, token = null)
         subject.onUnauthorized = { hook += 1 }
@@ -992,8 +1182,8 @@ class TaldroClientTest {
     @Test
     fun a_get_is_retried_once_on_a_transport_failure() = runTest {
         val server = FakeTaldroServer()
-        server.respond("GET", "me", 200, USER)
-        server.failNetwork("GET", "me", times = 1)
+        server.respond("GET", "/me", 200, USER)
+        server.failNetwork("GET", "/me", times = 1)
         assertIs<ApiResult.Ok<*>>(client(server).me())
         assertEquals(2, server.requests.size)
     }
@@ -1001,8 +1191,8 @@ class TaldroClientTest {
     @Test
     fun a_post_is_never_retried() = runTest {
         val server = FakeTaldroServer()
-        server.respond("POST", "auth/logout", 204, null)
-        server.failNetwork("POST", "auth/logout", times = 1)
+        server.respond("POST", "/auth/logout", 204, null)
+        server.failNetwork("POST", "/auth/logout", times = 1)
         val result = client(server).raw({ post("auth/logout") }, Unit.serializer())
         assertIs<TaldroError.Network>(assertIs<ApiResult.Err>(result).error)
         assertEquals(1, server.requests.size)
@@ -1011,7 +1201,7 @@ class TaldroClientTest {
     @Test
     fun a_timeout_maps_to_timeout() = runTest {
         val server = FakeTaldroServer()
-        server.failTimeout("POST", "auth/logout")
+        server.failTimeout("POST", "/auth/logout")
         val result = client(server).raw({ post("auth/logout") }, Unit.serializer())
         val error = assertIs<ApiResult.Err>(result).error
         assertIs<TaldroError.Timeout>(error)
@@ -1021,7 +1211,7 @@ class TaldroClientTest {
     @Test
     fun an_empty_2xx_body_decodes_as_unit() = runTest {
         val server = FakeTaldroServer()
-        server.respond("DELETE", "me/tokens/t1", 204, null)
+        server.respond("DELETE", "/me/tokens/t1", 204, null)
         val result = client(server).raw({ delete("me/tokens/t1") }, Unit.serializer())
         assertIs<ApiResult.Ok<*>>(result)
     }
@@ -1031,7 +1221,7 @@ class TaldroClientTest {
         val server = FakeTaldroServer()
         server.fail(
             method = "PATCH",
-            pathPrefix = "inventories/inv-1/items",
+            pathPrefix = "/inventories/inv-1/items",
             status = 409,
             code = "tag_taken",
             message = "Already on Drill",
@@ -1051,13 +1241,13 @@ class TaldroClientTest {
         // The permanent form of Spike A (step 4). When Spike A rejected the generated apis, step 10 replaces
         // this test with the `Requests.kt` equivalent and `call {}` does not exist.
         val server = FakeTaldroServer()
-        server.respond("GET", "me", 200, USER)
+        server.respond("GET", "/me", 200, USER)
         val result = client(server).call { account.me() }
         val ok = assertIs<ApiResult.Ok<*>>(result)
         assertEquals("fake-req-1", ok.requestId)
         assertEquals(1, server.requests.size)
-        // `trim` strips one `/api/v1`: "api/v1/me" here would mean the apis were built with apiRoot() (step 8).
-        assertEquals("me", server.requests.single().path)
+        // `canon` strips one `/api/v1`: "/api/v1/me" here would mean the apis were built with apiRoot() (step 8).
+        assertEquals("/me", server.requests.single().path)
         assertEquals("tal_test", server.requests.single().bearer)
     }
 
@@ -1091,7 +1281,7 @@ cd app
 cd ..
 ```
 
-Expected: `BUILD FAILED` with `e: ... Unresolved reference: ErrorParser`, `Unresolved reference: patchBody`, `Unresolved reference: TaldroClient`, `Unresolved reference: BaseUrl` — the three test classes compile against a `net` package that does not exist yet. `FakeTaldroServer` itself must compile; if it does not, fix it now, because nothing in step 8 depends on it.
+Expected: `BUILD FAILED` with `e: ... Unresolved reference: ErrorParser`, `Unresolved reference: patchBody`, `Unresolved reference: TaldroClient`, `Unresolved reference: BaseUrl` — the three test classes, and `FakeTaldroServerTest` with them, compile against a `net` package that does not exist yet. `FakeTaldroServer` itself must compile; if it does not, fix it now, because nothing in step 8 depends on it.
 
 - [ ] **Step 8: The net layer**
 
@@ -1762,7 +1952,7 @@ grep -ho 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*"' shared/build/test-r
 cd ..
 ```
 
-Expected: `BUILD SUCCESSFUL` and four lines — `tests="11" skipped="0" failures="0"` (`ErrorParserTest`), `tests="5" skipped="0" failures="0"` (`PatchBodyTest`), `tests="15" skipped="0" failures="0"` (`TaldroClientTest`) and `tests="3" skipped="0" failures="0"` (task 1's `TagsTest`).
+Expected: `BUILD SUCCESSFUL` and five lines — `tests="4" skipped="0" failures="0"` (`FakeTaldroServerTest`), `tests="11" skipped="0" failures="0"` (`ErrorParserTest`), `tests="5" skipped="0" failures="0"` (`PatchBodyTest`), `tests="15" skipped="0" failures="0"` (`TaldroClientTest`) and `tests="3" skipped="0" failures="0"` (task 1's `TagsTest`).
 
 Then the whole module, including the shell task 1 built and the iOS compile that keeps `commonMain` portable:
 
@@ -1915,10 +2105,10 @@ Replace the `a_generated_operation_runs_through_call` test in `TaldroClientTest`
     @Test
     fun a_hand_written_request_runs_through_raw() = runTest {
         val server = FakeTaldroServer()
-        server.respond("GET", "me", 200, USER)
+        server.respond("GET", "/me", 200, USER)
         val result = client(server).raw({ me() }, JsonObject.serializer())
         assertIs<ApiResult.Ok<*>>(result)
-        assertEquals("me", server.requests.single().path)
+        assertEquals("/me", server.requests.single().path)
     }
 ```
 

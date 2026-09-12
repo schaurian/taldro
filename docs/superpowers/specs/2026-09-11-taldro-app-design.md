@@ -297,8 +297,11 @@ tag. Maestro flows select by `id:` only.
   `"<device model> (taldro)"`); `POST /auth/register` (email, password, display
   name, invite code, token name); `GET /invites/{code}`. **Register** with the
   code field empty sends the request without an invite code: the server ignores
-  the code when bootstrapping the first user (API section 5) and answers 404
-  `not_found` otherwise, which renders inline as "Invite code needed".
+  the code when bootstrapping the first user (API section 5) and otherwise
+  answers 422 `validation_failed` with a field error on `invite_code`, which
+  renders inline as "Invite code needed". A code that is filled in but
+  unknown is a different answer, 404 `not_found`, rendered as "Unknown code"
+  (6.7).
 - testTags: `signin.root`, `signin.baseUrl`, `signin.email`, `signin.password`,
   `signin.submit`, `signin.registerToggle`, `signin.inviteCode`,
   `signin.invitePreview`, `signin.displayName`, `signin.register`,
@@ -370,7 +373,8 @@ tag. Maestro flows select by `id:` only.
   `scan.tapeStrip`, `scan.queuedChip`, `tape.row.<n>`, `tape.row.status.<n>`,
   `tape.row.undo.<n>`, `tape.row.retry.<n>`, `tape.row.rename.<n>`,
   `tape.row.open.<n>`, `stow.header`, `stow.boxName`, `stow.boxPath`,
-  `stow.count`, `stow.done`, `stow.banner`, `stow.bannerSwitch`.
+  `stow.count`, `stow.done`, `stow.banner`, `stow.bannerCode`,
+  `stow.bannerSwitch`.
 - `tape.row.<n>` indexes the list that is visible: the current Stow session's
   rows inside Stow, the whole Tape in the expanded strip on Idle. Only one of
   the two is composed at a time. `tape.row.open.<n>` calls
@@ -395,7 +399,8 @@ tag. Maestro flows select by `id:` only.
 - Purpose: answer "what did I just scan?" and offer the actions of section 3.2.
 - Elements: 64 dp thumbnail; name at `headlineSmall`; ancestor path
   ("Garage › Shelf 2 › Bin 4", parent name from the index immediately, full
-  path from `GET /inventories/{inv}/items/{id}` when it arrives); quantity
+  path from `GET /inventories/{inv}/items/{id}` when it arrives, for a live
+  item only: that read answers 404 for a trashed one, 6.6); quantity
   stepper with value (clamped to 0…1 000 000, API section 10); primary action;
   secondary actions; also-elsewhere chip; the `Several` chooser rows; the
   `Unknown` name field; the `Failed` message with the provisional hint;
@@ -448,12 +453,17 @@ tag. Maestro flows select by `id:` only.
   `children:` key (6.6). The cached copy renders meanwhile (6.3).
 - API: `GET /inventories/{inv}/items/{id}` on entry and on every return to
   the top (the rule above; the item, its `path` and
-  its `child_count`; the single-item representation carries no children);
+  its `child_count`; the single-item representation carries no children).
+  That read serves live items only (6.6): on a 404 naming the item the screen
+  looks the id up in `GET .../trash` before it shows `item.gone`; an item the
+  listing holds renders as the trashed variant from its entry's `item`, and
+  because the listing holds only the roots of trashed subtrees, an item
+  trashed with its box is `item.gone`;
   `GET /inventories/{inv}/items?parent={id}&limit=1000` for the children list;
   `PATCH .../items/{id}` per save; `DELETE .../items/{id}` for trash, followed
-  by `GET .../items/{id}` so the screen re-renders in place as the trashed
-  variant with **Restore** one tap away; tag and property changes follow the
-  read-modify-write rule (section 5.8).
+  by the same `GET`, whose 404 goes through the trash listing, so the screen
+  re-renders in place as the trashed variant with **Restore** one tap away;
+  tag and property changes follow the read-modify-write rule (section 5.8).
 - testTags: `item.root`, `item.goneBack`, `item.image`, `item.addPhoto`,
   `item.name`,
   `item.nameField`, `item.description`, `item.descriptionField`,
@@ -464,7 +474,7 @@ tag. Maestro flows select by `id:` only.
   `item.linkingBanner`, `item.linkingCancel`, `item.child.<itemId>`,
   `item.move`, `item.stowInto`, `item.trash`, `item.trashedBanner`,
   `item.restore`, `item.fieldError.<field>`, `item.error`, `item.errorCode`,
-  `item.gone`, `item.flash`.
+  `item.errorRetry`, `item.gone`, `item.flash`.
 - Trashed variant: amber banner "In trash since *date*", edits hidden,
   **Restore** in the `ThumbBar`. Viewer variant: edits hidden, caption
   "Viewer in *inventory*". `item.flash` is a node that exists for 600 ms after
@@ -540,8 +550,9 @@ pops without a call.
   `browse.row.<itemId>`, `browse.enter.<itemId>`, `browse.restore.<itemId>`,
   `browse.purge.<itemId>`, `browse.emptyTrash`, `browse.empty`,
   `browse.pickHere`, `browse.pickRoot`, `browse.pickCancel`, `browse.error`,
-  `browse.errorCode`. There is no positional `browse.row.<n>`: a node carries
-  one `testTag` (9.3), and rows are keyed by the server id the runner exports.
+  `browse.errorCode`, `browse.errorRetry`. There is no positional
+  `browse.row.<n>`: a node carries one `testTag` (9.3), and rows are keyed by
+  the server id the runner exports.
 - Back: pops one level while drilled in (the same as **Up**); at the root
   level, pops to the caller (`Scan`, or `Item` for **Move…**).
 
@@ -1430,10 +1441,12 @@ and a switch requested by a scan arrives as a `SessionCommand`. There is no
 task 3 as in task 14.
 
 `restore()` runs on launch: a stored token is validated with `GET /me`; a
-401 wipes it; a network failure keeps the session and shows `Scan` with a
-banner ("No connection") so the app still opens at the shelf. The active
-inventory is the remembered id if it is still in `GET /inventories`, else the
-only inventory, else `Inventories` is shown.
+401 wipes it, and nothing else does: a network failure, a timeout or a 5xx —
+503 `unavailable` included, which only means the server is at capacity —
+keeps the session and shows `Scan` with a banner ("No connection") so the app
+still opens at the shelf. The active inventory is the remembered id if it is
+still in `GET /inventories`, else the only inventory, else `Inventories` is
+shown.
 
 **Locking.** One non-reentrant `Mutex`, `sessionMutex`, serialises every
 mutation of the session. `signIn`, `selectInventory(summary)` and `signOut`
@@ -1597,12 +1610,18 @@ renders (6.3), and runs 6.4 on failure. A 404 whose `details.resource` names
 the inventory is reported through `ActiveInventory.reportGone` instead (6.8);
 a repository never holds or calls `Session`.
 
-Verification item for task 2: the API design does not state the response body
-of `POST .../items/{id}/restore`. The app expects the restored `Item`
-(`restore` above); if `api/openapi.json` declares 204, `restore` issues
-`GET .../items/{id}` afterwards and the spec is amended. The same task
-confirms that `GET .../items/{id}` succeeds on a trashed item (the `Item`
-trashed variant and the fallback above both assume it).
+`POST .../items/{id}/restore` answers 200 with the restored `Item`,
+reattached to its nearest live ancestor (`api/openapi.json`), so `restore`
+above needs no follow-up `GET`. Which routes serve a trashed item is fixed by
+the same document, and the single-item read is not one of them:
+`GET .../items/{id}` serves live items only and answers 404 `not_found`
+naming the item for a trashed one, exactly as for a purged one. Both lookups
+do serve trashed items — `GET /inventories/{inv}/lookup/{tag}` and every
+match of `GET /lookup/{tag}` carry the item whether or not `deleted_at` is
+set, which is what makes `TrashedHere` possible (5.4) — and so do the trash
+listing, whose entries carry the roots of the trashed subtrees as `item`, and
+`GET .../items/{id}/image`. The `Item` trashed variant is therefore fed from
+the trash listing (4.5).
 
 ### 6.7 Error mapping
 
@@ -1645,8 +1664,8 @@ codes, not copy.
 | 403 `forbidden` | any write | mutating controls are hidden for viewers; if it arrives anyway: banner "You can only view this inventory", `GET /inventories` to refresh the role, logged as a bug signal |
 | 404 `not_found` | scanned tag | unknown-tag path (5.4), not an error |
 | 404 `not_found`, `details.resource` = inventory | any `/inventories/{inv}/…` call | the inventory-gone rule (6.8) |
-| 404 `not_found`, item | item write, open | "That item is gone"; invalidate (6.4); `Item` shows `item.gone` with Back |
-| 404 / 410 on invite | SignIn, Inventories | inline on the code field: "Unknown code" / "That invite is used up"; on register with an empty code: "Invite code needed" |
+| 404 `not_found`, item | item write, open | "That item is gone"; invalidate (6.4); `Item` shows `item.gone` with Back — on open, only once the trash listing turns out not to hold the item (4.5) |
+| 404 / 410 on invite | SignIn, Inventories | inline on the code field: "Unknown code" / "That invite is used up" |
 | 408 `timeout`, 503 `unavailable`, 500 `internal`, `Network`, `Timeout` | any | retryable: Tape row `Failed(retryable)` with Retry; sheet `Failed` with Retry; screen banner with Retry; `internal` shows the request id |
 | 409 `email_taken` | SignIn register | inline on the email field |
 | 409 `tag_taken` | link, create, Stow unknown | `Refused(TagTaken)` row or banner "Already on *name*" with **Open** (`details.item_id`); name from the cache or a `GET` |
@@ -1655,6 +1674,7 @@ codes, not copy.
 | 409 `not_trashed` | restore | silent refresh; `Done` with no effects |
 | 413 `payload_too_large` | Photo | "Photo is too big — retrying smaller" then one retry at 1536 px |
 | 415 `unsupported_media_type` | Photo | "That image format isn't supported" |
+| 422 `validation_failed`, field `invite_code` | SignIn register with the code field empty | inline on the code field: "Invite code needed" (4.1) |
 | 422 `validation_failed` | any form | each `details[].field` onto `<screen>.fieldError.<field>`; unmapped fields into the screen's error line |
 
 ### 6.8 The active inventory stops being visible
@@ -2052,8 +2072,9 @@ emulator even though `NfcAdapter.getDefaultAdapter()` is null there.
   `FakeTaldroServer` through the same hook, signs in, asserts
   `scan.state == Idle`, broadcasts one tag, asserts `scan.state ==
   Resolved.Unknown` and then that `resolve.sheet` is visible; it grows in
-  three steps (task 1: `Idle`; task 7: the state; task 8: the sheet), so no
-  gate asserts a node before the task that composes it. Both run with
+  four steps (task 1: `Idle`; task 3: a cleared launch opens `SignIn`;
+  task 7: sign-in and the state; task 8: the sheet), so no gate asserts a
+  node before the task that composes it. Both run with
   `connectedDebugAndroidTest` as step 2 of the runner.
 
 ### 9.4 Maestro flows
@@ -2127,7 +2148,9 @@ per-task gates of section 13); `--skip-build` reuses the installed APK.
 5. `seed.sh pass2`: create `e2e-<RUN_ID>-p2` with an editor invite, accept it
    as the throwaway user, seed the same fixtures there (tags may repeat:
    uniqueness is per inventory), export `E2E_INVENTORY_ID` and the fixture
-   ids for that inventory; run
+   ids for that inventory, and `E2E_TAG_OTHER` again (flow 08 scans it in
+   both passes, and the throwaway user is still a member of
+   `e2e-<RUN_ID>-other`); run
    `maestro test -e FORCE_NO_INDEX=true app/e2e/flows/07-*.yaml
    app/e2e/flows/08-*.yaml`.
 6. Collect Maestro screenshots, the flow report and `adb logcat -d` into
@@ -2153,7 +2176,7 @@ Seed fixtures (created in `e2e-<RUN_ID>` by pass 1 and again in
 | item "e2e trashed for stow", then `DELETE` | `e2e-item-trashed-stow` | `E2E_TAG_TRASHED_STOW` | 08 |
 | item "e2e trashed", then `DELETE` | `e2e-item-trashed` | `E2E_TAG_TRASHED`, `E2E_TRASHED_ID` | 11a (sheet restore) |
 | item "e2e trashed for browse", then `DELETE` | `e2e-item-trashed-browse` | `E2E_TAG_TRASHED_BROWSE`, `E2E_TRASHED_BROWSE_ID` | 11a (trash tab restore) |
-| item "e2e other" in `e2e-<RUN_ID>-other` (pass 1 only) | `e2e-item-other` | `E2E_TAG_OTHER`, `E2E_OTHER_INVENTORY_ID` | 08 (foreign) |
+| item "e2e other" in `e2e-<RUN_ID>-other` (created by pass 1 only; `E2E_TAG_OTHER` is exported by both passes) | `e2e-item-other` | `E2E_TAG_OTHER`, `E2E_OTHER_INVENTORY_ID` | 08 (foreign) |
 | item "e2e qr" | `TALDRO/e2e?run=<RUN_ID>` | `E2E_TAG_QR`; file `qr/<RUN_ID>.png` | 09 |
 | unused tag value | `e2e-new-<RUN_ID>` | `E2E_TAG_NEW` | 04, 05 |
 | — | — | `BASE_URL`, `RUN_ID`, `E2E_EMAIL`, `E2E_PASSWORD`, `E2E_EMAIL_B`, `E2E_INVITE_CODE`, `E2E_INVITE_CODE_B`, `E2E_INVENTORY_ID`, `E2E_INVENTORY_NAME` | sign-in subflow, 01, 02, 03 |
@@ -2341,7 +2364,7 @@ Assumptions the design rests on that task 2 confirms against staging and
 | QR payloads containing `/`, `?`, `#` and a space round-trip through `GET /api/v1/lookup/{tag}` as one percent-encoded path segment (`app/e2e/verify-lookup-encoding.sh`) | ask the API for `GET /lookup?tag=` before `api/openapi.json` is frozen |
 | `POST .../items/{id}/restore` returns the restored `Item` | `restore` issues `GET .../items/{id}` afterwards |
 | `POST /invites/{code}/accept` returns the joined inventory as `InventorySummary` (the register response's shape), so **Join** identifies it by `id` (4.2) | ask the API to return that body before `api/openapi.json` is frozen; the register response already carries the representation and the name in the preview is not unique |
-| `GET .../items/{id}` succeeds on a trashed item | the `Item` trashed variant is fed from the trash listing's `item` and the restore fallback above uses it too |
+| `GET .../items/{id}` succeeds on a trashed item. It does not: it serves live items only and answers 404 `not_found` naming the item, while both lookups and the trash listing return trashed items (6.6) | taken: the `Item` trashed variant is fed from the trash listing's `item` (4.5) |
 | The 404 envelope's `details.resource` distinguishes the inventory from an item, member, invite, token and tag | 6.8 is triggered by a 404 on `GET /inventories/{inv}/items` (the rebuild) and on the leave call only |
 | The emulator's virtual scene accepts a custom poster image | v4l2loopback with ffmpeg |
 
@@ -2357,12 +2380,13 @@ Runs on the JVM with `kotlinx-coroutines-test` and Turbine; no emulator.
   `tag_taken` and `details.item_id`, `cycle`, `not_trashed`, restore
   re-parenting, wholesale `tags` and `properties` replacement, 422 on a null
   for the five protected fields, cursor paging over live items only, both
-  lookups (404 on the per-inventory miss, `matches: []` on the global miss),
-  404 with `details.resource` for a non-member inventory, `updated_at`
-  bumping on every write, the error envelope with `request_id`. It records
-  every request so tests assert call order. It is the "fake client": the
-  generated client runs unchanged over it, so the tests also exercise the
-  generated (de)serialisation.
+  lookups (404 on the per-inventory miss, `matches: []` on the global miss,
+  trashed items returned like live ones), 404 `not_found` naming the item on
+  the single-item `GET` of a trashed item (6.6), 404 with `details.resource`
+  for a non-member inventory, `updated_at` bumping on every write, the error
+  envelope with `request_id`. It records every request so tests assert call
+  order. It is the "fake client": the generated client runs unchanged over it,
+  so the tests also exercise the generated (de)serialisation.
 - `PatchBodyTest`: quantity-only encodes to one key; `PARENT_ID` and `IMAGE`
   nulls are explicit; nothing else is ever null.
 - `ScanMachineTest`: every row of the transition table in 5.9, including the
@@ -2532,7 +2556,8 @@ and hooks that task or an earlier one delivers.
    `auth/StoredSession.kt`, `TokenStore.kt`, `TokenStore.android.kt`
    (DataStore + Keystore envelope), `ActiveInventory.kt`, `SessionParts.kt`
    (every field null in this task), `SessionCommand.kt` and the unlimited
-   command channel built first in `AppGraph`, `Session.kt` in its final
+   command channel built first in `AppGraph`, `scan/ScannedTag.kt` and
+   `ScanSource.kt` (which `SwitchInventory` carries), `Session.kt` in its final
    signature (restore, signIn, signOut with `sessionMutex` and the locking
    rules of 6.2, the wiping order over `SessionParts`, skipping null parts,
    the command channel taken by constructor; `selectInventory`,
@@ -2578,11 +2603,12 @@ and hooks that task or an earlier one delivers.
    collected from `ActiveInventory` and the `SwitchInventory` handler with a
    null pipeline part, `run.sh --flows 01,03`.
 
-5. **Scanner seams, NFC, injector, haptics.** `scan/ScannedTag.kt`,
-   `ScanSource.kt`, `TagScanner.kt`, `ScannerState.kt`, `CodeScanner.kt`,
-   `CodeScannerState.kt`, `InjectedTagScanner.kt`, `CompositeTagScanner.kt`,
-   `TagHygiene.kt`; `platform/Haptics.kt`, `Haptics.android.kt`,
-   `SystemSettings.kt` and actual, `KeepScreenOn.kt` and actual;
+5. **Scanner seams, NFC, injector, haptics.** `scan/TagScanner.kt`,
+   `ScannerState.kt`, `CodeScanner.kt`, `CodeScannerState.kt`,
+   `InjectedTagScanner.kt`, `CompositeTagScanner.kt`, `TagHygiene.kt`, the
+   `nfc` / `uidHex` companion on task 3's `ScannedTag`; `platform/Haptics.kt`,
+   `Haptics.android.kt`, `SystemSettings.kt` and actual, `KeepScreenOn.kt` and
+   actual;
    `androidMain/scan/NfcTagScanner.kt`; the app-scoped arming in `TaldroApp`
    (`ON_RESUME` / `ON_PAUSE` on the `Main` graph); `androidApp/src/debug`
    with `DebugScanInjector.kt`, `DebugScanReceiver.kt`,

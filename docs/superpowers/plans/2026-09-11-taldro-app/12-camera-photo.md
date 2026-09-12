@@ -16,14 +16,14 @@
 - Test (`androidUnitTest/`): `platform/ImageCompressTest.kt` (Robolectric)
 
 **Interfaces:**
-- Consumes: from task 1 — `Tags`, `TaldroTheme`, `MaterialTheme.extended`, `PlatformContext`, `TaldroApplication.graph(extras)`, `app/e2e/lib.sh` (`log`, `die`, `set_scene_image`, `ensure_sdk`, `ADB`, `ANDROID_SERIAL`), `app/e2e/run.sh` (`FLOWS`, `RUN_ID`, `E2E_DIR`, `OUT_DIR`), the catalog aliases `libs.bundles.camerax`, `libs.mlkit.barcode.scanning`, `libs.androidx.activity.compose`, `libs.robolectric`, `libs.junit`. From task 2 — `ApiResult.Ok` / `ApiResult.Err`, `TaldroError` (`PayloadTooLarge`, `UnsupportedMedia`, `Network`, `Timeout`, `code`, `message`), `NullableField.IMAGE`. From task 3 — `AppClock`, `SystemClock`, `Navigator` (`openPhoto`, `back`), `LocalNavigator`, `PhotoRoute(itemId, capture)`, `MainNavHost(graph)`, `TestGraph`, `FakeClock`. From task 4 — `Role`, `InventorySummary.role()`, `ActiveInventory.current`. From task 5 — `CodeScanner`, `CodeScannerState`, `ScannedTag`, `ScanSource.QR`, `Haptics`, `Feedback`, `openAppSystemSettings()`, `AppGraph(… codeScanner: CodeScanner? …)`, `TaldroApplication`'s foreground-activity provider. From task 6 — `ItemRepository.get` / `setImage` / `removeImage`, `ItemCache.get`, `ImageRef`, `ItemDto.imageRef()`, `ItemDto.thumbRef()`, `AppGraph.images: ImageLoader`, `FakeTaldroServer` full model (it must accept `image` on `PATCH .../items/{id}` and echo the stored `ItemDto`), `Fixtures.seedInventory`. From task 7 — `ScanViewModel`, `ScanScreen`, `Tags.SCAN_CAMERA`. From task 8 — `HoldToConfirm`. From task 11 — `ItemScreen(vm, navigator, images, modifier)` and its `private fun ItemHeader(state, images)`, which composes `item.image` (an `AsyncImage` of `fillMaxWidth().height(180.dp)`) and `item.addPhoto` (a `TextButton` of `height(48.dp)`, `enabled = state.editable`) with an inert `onClick = { }`; `ItemViewModel.itemId`; `ItemUiState.item` / `.editable`.
-- **Generated model names are pinned, not guessed.** The README's Global Constraints now fix them from the API plan's handlers: `ItemDto` (list / lookup / write responses), `ItemDetail` (`ItemDto` + `path`, the separate schema `GET …/items/{id}` answers), `ItemsPage`, `CreateItem` (POST body), `UpdateItem` (PATCH body), `PathEntry`, `InventorySummary`, `MemberDto`, `InviteDto`, `InvitePreview`, `LookupMatch`, `LookupResponse`, `TrashEntry`, `UserDto`, `TokenDto`, `AuthResponse`, `RegisterResponse`, `ErrorBody`; apis `AuthApi`, `AccountApi`, `InventoriesApi`, `MembersApi`, `InvitesApi`, `ItemsApi`, `TrashApi`, `LookupApi`; models in `com.taldro.app.api.generated.models`. Every Kotlin block below is written with these names; where a value came from `ItemRepository.get` it is an `ItemDetail` (`detail.path`, `detail.toItem(json)` for the cache and the index — task 6). Step 1 greps the committed client and the PR records any name that still differs.
+- Consumes: from task 1 — `Tags`, `TaldroTheme`, `MaterialTheme.extended`, `PlatformContext`, `TaldroApplication.graph(extras)`, `app/e2e/lib.sh` (`log`, `die`, `set_scene_image`, `ensure_sdk`, `ADB`, `ANDROID_SERIAL`), `app/e2e/run.sh` (`FLOWS`, `RUN_ID`, `E2E_DIR`, `OUT_DIR`), the catalog aliases `libs.bundles.camerax`, `libs.mlkit.barcode.scanning`, `libs.androidx.activity.compose`, `libs.robolectric`, `libs.junit`. From task 2 — `ApiResult.Ok` / `ApiResult.Err`, `TaldroError` (`PayloadTooLarge`, `UnsupportedMedia`, `Network`, `Timeout`, `code`, `message`), `NullableField.IMAGE`. From task 3 — `AppClock`, `SystemClock`, `Navigator` (`openPhoto`, `back`), `LocalNavigator`, `PhotoRoute(itemId, capture)`, `MainNavHost(graph: AppGraph, nav: NavHostController, navigator: Navigator)` (task 7 hoisted the controller and the navigator into `TaldroApp`; both are parameters of the host, in scope in every `composable<…>` block), `TestGraph`, `FakeClock`. From task 4 — `Role`, `InventorySummary.role()`, `ActiveInventory.current`. From task 5 — `CodeScanner`, `CodeScannerState`, `ScannedTag`, `ScanSource.QR`, `Haptics`, `Feedback`, `openAppSystemSettings()`, `AppGraph(… codeScanner: CodeScanner? …)`, `TaldroApplication.foregroundActivity: ComponentActivity?` (the provider `NfcTagScanner` already reads). From task 6 — `ItemRepository.get(id): ApiResult<ItemDetail>` (`ItemDetail` is `ItemDto`'s fields flattened plus `path`; `fun ItemDetail.toItem(): ItemDto` in `com.taldro.app.repo` is the field-by-field copy into `ItemDto`, and it takes no argument) / `setImage` / `removeImage`, `ItemCache.get`, `ImageRef`, `ItemDto.imageRef()`, `ItemDto.thumbRef()`, `AppGraph.images: ImageLoader?` (null in `commonTest`; `TaldroApplication` installs the real one as Coil's singleton), `FakeTaldroServer` full model (it must accept `image` on `PATCH .../items/{id}` and echo the stored `ItemDto`), `Fixtures.seedInventory`. From task 7 — `ScanViewModel`; `ScanScreen(vm, navigator, debug, notice, onDismissNotice, modifier, onCamera, onBrowse, onSettings, onOpenItem)`, a wrapper whose root `Box` carries `Tags.SCAN_ROOT` and whose only child is `ScanIdleContent(vm, navigator, debug, notice, onDismissNotice, onCamera, onBrowse, onSettings, onOpenItem)` — every `remember` and the `Tags.SCAN_CAMERA` button live in `ScanIdleContent`, whose `onClick = onCamera` is hoisted and left at its `{}` default until this task; `Tags.SCAN_CAMERA`. From task 8 — `HoldToConfirm`. From task 11 — `ItemScreen(vm, navigator, images: ImageLoader?, modifier)` and its `private fun ItemHeader(state: ItemUiState, images: ImageLoader?)`, which composes `item.image` (an `AsyncImage` of `fillMaxWidth().height(180.dp)` whose loader is `images ?: SingletonImageLoader.get(LocalPlatformContext.current)`) and `item.addPhoto` (a `TextButton` of `height(48.dp)`, `enabled = state.editable`) with an inert `onClick = { }`; `ItemViewModel.itemId`; `ItemUiState.item` / `.editable`.
+- **Generated model names are pinned, not guessed.** The README's Global Constraints now fix them from the API plan's handlers: `ItemDto` (list / lookup / write responses), `ItemDetail` (`ItemDto` + `path`, the separate schema `GET …/items/{id}` answers), `ItemsPage`, `CreateItem` (POST body), `UpdateItem` (PATCH body), `ImageWrite(base64, mime)` (the PATCH body's `image`), `ImageInfo(url, thumbUrl, mime, size, width, height, updatedAt)` (`ItemDto.image`), `PathEntry`, `InventorySummary`, `MemberDto`, `InviteDto`, `InvitePreview`, `LookupMatch`, `LookupResponse`, `TrashEntry`, `UserDto`, `TokenDto`, `AuthResponse`, `RegisterResponse`, `ErrorBody`; apis `AuthApi`, `AccountApi`, `InventoriesApi`, `MembersApi`, `InvitesApi`, `ItemsApi`, `TrashApi`, `LookupApi`; models in `com.taldro.app.api.generated.models`. Every Kotlin block below is written with these names; where a value came from `ItemRepository.get` it is an `ItemDetail` (`detail.path`, `detail.toItem()` for the cache and the index — task 6). Step 1 greps the committed client and the PR records any name that still differs.
 
 - Produces:
   - `package com.taldro.app.platform`: `expect suspend fun compressForUpload(bytes: ByteArray, maxEdge: Int, quality: Int): ByteArray` (Android actual applies EXIF orientation, scales the longest edge and re-encodes JPEG); `interface ImageSource { suspend fun capture(): ByteArray?; suspend fun pick(): ByteArray? }`; `@Composable expect fun rememberImageSource(): ImageSource`; Android: `class AndroidImageSource(context: Context, lifecycleOwnerProvider: () -> LifecycleOwner?, pickUri: suspend () -> Uri?) : ImageSource` (the provider answers the host Activity, the owner the preview binds to; `capture()` throws on a refusal and answers null only on a cancellation).
   - `package com.taldro.app.scan`: `@Composable expect fun CameraPreview(scanner: CodeScanner, modifier: Modifier = Modifier)`; Android: `class MlKitCodeScanner(context: Context, lifecycleOwnerProvider: () -> LifecycleOwner?, clock: AppClock = SystemClock) : CodeScanner` with `suspend fun bindPreview(surfaceProvider: Preview.SurfaceProvider)`, `fun unbindPreview()`, `fun refreshState()`, `fun onPermissionResult(granted: Boolean)`, `internal val permissionRequests: ReceiveChannel<Unit>`, `companion object { const val DEDUPE_MS = 1500L }`.
   - `package com.taldro.app.vm`: `data class PhotoUiState(itemId, item: ItemDto?, capturing: Boolean, pending: ByteArray?, busy: Boolean, canEdit: Boolean, error: TaldroError?, errorCode: String?, errorMessage: String?)`; `sealed interface PhotoEvent { data object Close : PhotoEvent }`; `class PhotoViewModel(itemId: String, capture: Boolean, items: ItemRepository, cache: ItemCache, active: ActiveInventory, haptics: Haptics, compress: suspend (ByteArray, Int, Int) -> ByteArray = ::compressForUpload) : ViewModel()` with `val state: StateFlow<PhotoUiState>`, `val events: SharedFlow<PhotoEvent>`, `fun refresh()`, `fun captured(bytes: ByteArray?)`, `fun captureFailed(failure: Throwable)`, `fun retake()`, `fun replace()`, `fun confirm()`, `fun delete()`, `fun dismissError()` and `companion object { MAX_EDGE = 2048; QUALITY = 85; RETRY_MAX_EDGE = 1280; RETRY_QUALITY = 70; MESSAGE_UNSUPPORTED; MESSAGE_TOO_LARGE; MESSAGE_OFFLINE; MESSAGE_TIMEOUT; MESSAGE_CAPTURE_FAILED; ERROR_CODE_CAPTURE }`.
-  - `package com.taldro.app.ui.screens`: `@Composable fun CameraPanel(scanner: CodeScanner, onCode: (ScannedTag) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier)`; `@Composable fun PhotoScreen(viewModel: PhotoViewModel, imageSource: ImageSource, codeScanner: CodeScanner?, imageLoader: ImageLoader, onClose: () -> Unit, modifier: Modifier = Modifier)`.
+  - `package com.taldro.app.ui.screens`: `@Composable fun CameraPanel(scanner: CodeScanner, onCode: (ScannedTag) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier)`; `@Composable fun PhotoScreen(viewModel: PhotoViewModel, imageSource: ImageSource, codeScanner: CodeScanner?, imageLoader: ImageLoader?, onClose: () -> Unit, modifier: Modifier = Modifier)` (the loader is nullable because `AppGraph.images` is — task 6 — and falls back to Coil's singleton, exactly as task 11's header does).
   - `package com.taldro.app.vm` (grown, task 7's class): `val codeScanner: CodeScanner?` and `fun submitScanned(tag: ScannedTag)`.
   - `package com.taldro.app.ui`: `Tags.SCAN_CAMERA_CLOSE`, `SCAN_TORCH`, `SCAN_CAMERA_PERMISSION`, `SCAN_CAMERA_SETTINGS`, `PHOTO_ROOT`, `PHOTO_PREVIEW`, `PHOTO_SHUTTER`, `PHOTO_PICK`, `PHOTO_CONFIRM`, `PHOTO_RETAKE`, `PHOTO_IMAGE`, `PHOTO_REPLACE`, `PHOTO_DELETE`, `PHOTO_CLOSE`, `PHOTO_PROGRESS`, `PHOTO_ERROR`, `PHOTO_ERROR_CODE`.
   - `package com.taldro.app.fake`: `class FakeImageSource(var captureBytes: ByteArray? = null, var pickBytes: ByteArray? = null) : ImageSource { val captures: Int; val picks: Int }`.
@@ -50,7 +50,7 @@ grep -n 'openPhoto' app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/I
 grep -n 'PhotoRoute' app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt
 grep -n 'ScanHost' app/shared/src/commonMain/kotlin/com/taldro/app/ui/TaldroApp.kt
 grep -n 'codeScanner' app/shared/src/commonMain/kotlin/com/taldro/app/vm/ScanViewModel.kt
-grep -n 'activityProvider\|currentActivity' app/androidApp/src/main/kotlin/com/taldro/app/android/TaldroApplication.kt
+grep -n 'foregroundActivity\|codeScanner' app/androidApp/src/main/kotlin/com/taldro/app/android/TaldroApplication.kt
 grep -n 'setImage\|removeImage' app/shared/src/commonMain/kotlin/com/taldro/app/repo/ItemRepository.kt
 grep -n 'sdk = \[' app/shared/src/androidUnitTest/kotlin/com/taldro/app/auth/TokenStoreTest.kt
 grep -n 'E2E_TAG_QR' app/e2e/seed.sh
@@ -58,11 +58,14 @@ grep -n 'ExperimentalTime' app/shared/build.gradle.kts
 command -v qrencode >/dev/null && echo "qrencode ok" || echo "STOP: sudo apt install qrencode (flow 09 poster)"
 ```
 
-Expected: `base ok: tasks 5, 6, 7, 8, 11 are on main`; `qrencode ok`. The greps decide four things later steps need:
+Expected: `base ok: tasks 5, 6, 7, 8, 11 are on main`; `qrencode ok`. The greps decide eight things later steps need:
 - `SCAN_CAMERA` exists (task 7's ThumbBar), `PHOTO_*` do not — step 5 adds only what is missing.
 - `ItemScreen` calls `navigator.openPhoto(...)` from `item.addPhoto` and `item.image`; if it does not, step 12 gives `ItemHeader` an `onOpenPhoto` parameter and passes the call in from `ItemScreen`, where `navigator` and `vm` are in scope.
+- `TaldroNavHost.kt` prints **no** `PhotoRoute` line: task 3 hosts one destination per graph and tasks 10, 11 and 13 add only their own, so `PhotoRoute` has no destination yet and step 12 **adds** the block after the `composable<ItemRoute>` task 11 added. If a `composable<PhotoRoute>` is already there, replace its body rather than adding a second one.
 - `TaldroApp` maps routes to `ScanHost` with `else -> ScanHost.Inert`, so `PhotoRoute` is `Inert` (spec 11.5) and needs no change; if `PhotoRoute` is listed explicitly with another host, change that arm to `ScanHost.Inert`.
+- `ScanViewModel` holds `private val codeScanner: CodeScanner?`; step 12 drops the `private`.
 - `TokenStoreTest`'s `@Config(sdk = [...])` value; step 3 uses the same number so both Robolectric classes run on one emulated SDK.
+- `build.gradle.kts` carries the module-wide `languageSettings.optIn("kotlin.time.ExperimentalTime")` tasks 3, 4 and 5 added. `MlKitCodeScanner` reads `clock.now().toEpochMilliseconds()`, which needs it; if the grep prints nothing, add it inside `kotlin { … }` after `sourceSets { … }` exactly as task 5 wrote it.
 - `seed.sh` exports `E2E_TAG_QR` (spec 9.5 fixture table, task 3). If it does not, **stop**: the fixture belongs to task 3's `seed.sh`, not here — see "Plan defects found" 4.
 
 Boot the AVD now so the gate does not wait for it:
@@ -74,13 +77,13 @@ Boot the AVD now so the gate does not wait for it:
 
 - [ ] **Step 2: Dependencies**
 
-In `app/gradle/libs.versions.toml`, add to `[versions]` (alphabetical, next to `androidx-test`):
+In `app/gradle/libs.versions.toml`, add to `[versions]` next to `androidx-test` (the block is grouped by subsystem, not sorted):
 
 ```toml
 androidx-exifinterface = "1.4.1"
 ```
 
-and to `[libraries]`:
+and to `[libraries]`, next to the other `androidx-*` entries:
 
 ```toml
 androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "androidx-exifinterface" }
@@ -350,7 +353,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ImageCompressTest {
 
@@ -469,7 +472,7 @@ In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt`, add to `obj
 
 Run: `./gradlew --no-daemon :shared:testDebugUnitTest --tests 'com.taldro.app.ui.TagsTest'`
 
-Expected: `BUILD SUCCESSFUL`, 2 tests (task 1's convention and uniqueness checks) still green with the 17 new constants.
+Expected: `BUILD SUCCESSFUL`, 3 tests (task 1's convention, uniqueness and root/state checks) still green with the 17 new constants.
 
 - [ ] **Step 6: The commonMain seams**
 
@@ -1003,7 +1006,7 @@ class AndroidImageSource(
         }
 }
 
-/** The Activity under the composition: `MainActivity`, which is what `currentActivity` also returns. */
+/** The Activity under the composition: `MainActivity`, which is what `foregroundActivity` also returns. */
 private tailrec fun Context.hostActivity(): ComponentActivity? = when (this) {
     is ComponentActivity -> this
     is ContextWrapper -> baseContext.hostActivity()
@@ -1029,7 +1032,7 @@ actual fun rememberImageSource(): ImageSource {
 }
 ```
 
-`hostActivity()` and `TaldroApplication`'s `currentActivity` resolve to the same `MainActivity` instance (one
+`hostActivity()` and `TaldroApplication`'s `foregroundActivity` resolve to the same `MainActivity` instance (one
 Activity, `launchMode="singleTask"`), and that shared owner is what makes this one CameraX session rather than
 two: `bindToLifecycle` with a second owner makes the newest `LifecycleCamera` the active one and suspends the
 preview's. Sanity check on the emulator during step 16: while `photo.shutter` is tapped the preview must keep
@@ -1054,6 +1057,7 @@ import com.taldro.app.platform.Feedback
 import com.taldro.app.platform.Haptics
 import com.taldro.app.platform.compressForUpload
 import com.taldro.app.repo.ItemRepository
+import com.taldro.app.repo.toItem
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -1114,9 +1118,11 @@ class PhotoViewModel(
 
     fun refresh() {
         viewModelScope.launch {
+            // `get` answers `ItemDetail` — the item's fields flattened plus `path`, which this screen does
+            // not render; `toItem()` is task 6's field-by-field copy into the `ItemDto` the state holds.
             when (val result = items.get(itemId)) {
                 is ApiResult.Ok -> mutable.update {
-                    it.copy(item = result.value, canEdit = canEdit()).cleared()
+                    it.copy(item = result.value.toItem(), canEdit = canEdit()).cleared()
                 }
                 is ApiResult.Err -> mutable.update { it.failed(result.error) }
             }
@@ -1394,7 +1400,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.images.imageRef
 import com.taldro.app.images.thumbRef
@@ -1423,7 +1431,7 @@ fun PhotoScreen(
     viewModel: PhotoViewModel,
     imageSource: ImageSource,
     codeScanner: CodeScanner?,
-    imageLoader: ImageLoader,
+    imageLoader: ImageLoader?,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1582,9 +1590,14 @@ private fun PendingShot(bytes: ByteArray, modifier: Modifier = Modifier) {
     }
 }
 
-/** The thumb renders first and the full image over it; both go through the authenticated loader (6.5). */
+/**
+ * The thumb renders first and the full image over it; both go through the authenticated loader (6.5).
+ * `AppGraph.images` is null in `commonTest`, so the fallback is Coil's singleton — the same one task 11's
+ * header falls back to, which `TaldroApplication` installs as the authenticated loader on Android.
+ */
 @Composable
-private fun StoredImage(item: ItemDto?, imageLoader: ImageLoader, modifier: Modifier = Modifier) {
+private fun StoredImage(item: ItemDto?, imageLoader: ImageLoader?, modifier: Modifier = Modifier) {
+    val loader = imageLoader ?: SingletonImageLoader.get(LocalPlatformContext.current)
     var scale by remember { mutableFloatStateOf(1f) }
     Box(
         modifier.pointerInput(item?.id) {
@@ -1595,7 +1608,7 @@ private fun StoredImage(item: ItemDto?, imageLoader: ImageLoader, modifier: Modi
             AsyncImage(
                 model = thumb,
                 contentDescription = null,
-                imageLoader = imageLoader,
+                imageLoader = loader,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -1604,7 +1617,7 @@ private fun StoredImage(item: ItemDto?, imageLoader: ImageLoader, modifier: Modi
             AsyncImage(
                 model = full,
                 contentDescription = null,
-                imageLoader = imageLoader,
+                imageLoader = loader,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
                     .graphicsLayer(scaleX = scale, scaleY = scale)
@@ -1626,37 +1639,49 @@ In `app/shared/src/commonMain/kotlin/com/taldro/app/vm/ScanViewModel.kt`, make t
     fun submitScanned(tag: ScannedTag) = pipeline.submit(tag)
 ```
 
-and change the constructor parameter `codeScanner: CodeScanner?` to `val codeScanner: CodeScanner?`.
+and drop the `private` from the constructor parameter `private val codeScanner: CodeScanner?` so the screen can read it.
 
-In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/ScanScreen.kt`, add camera mode. Declare the state at the top of the composable body, next to the other `remember`s:
+In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/ScanScreen.kt`, add camera mode to `ScanScreen` — the wrapper, not `ScanIdleContent`: it is the one that owns the root `Box` and has `vm` in scope, and the panel covers every mode of the screen. The whole change is inside `ScanScreen`'s body; `ScanIdleContent` is untouched. Declare the state first:
 
 ```kotlin
     // Camera mode (spec 4.3). Back and Close return to Idle; the panel covers the backdrop, nothing else.
     var cameraOpen by rememberSaveable { mutableStateOf(false) }
-    val codeScanner = viewModel.codeScanner
+    val codeScanner = vm.codeScanner
 ```
 
-change the `Tags.SCAN_CAMERA` action's `onClick` to `{ cameraOpen = true }`, and add as the last child of the screen's root `Box`:
+then hand `{ cameraOpen = true }` down as the `onCamera` of the `ScanIdleContent(...)` call — that lambda is what task 7 left defaulted to `{}` on the `Tags.SCAN_CAMERA` button — and add the panel as the last child of the root `Box`, so the body reads (whatever task 9 put around the `ScanIdleContent` call stays exactly where it is; only its `onCamera` argument and the trailing `if` are this task's):
 
 ```kotlin
+    Box(modifier = modifier.fillMaxSize().testTag(Tags.SCAN_ROOT)) {
+        ScanIdleContent(
+            vm = vm,
+            navigator = navigator,
+            debug = debug,
+            notice = notice,
+            onDismissNotice = onDismissNotice,
+            onCamera = { cameraOpen = true },
+            onBrowse = onBrowse,
+            onSettings = onSettings,
+            onOpenItem = onOpenItem,
+        )
         if (cameraOpen && codeScanner != null) {
             CameraPanel(
                 scanner = codeScanner,
-                onCode = viewModel::submitScanned,
+                onCode = vm::submitScanned,
                 onClose = { cameraOpen = false },
                 modifier = Modifier.fillMaxSize(),
             )
         }
+    }
 ```
 
-with the imports `androidx.compose.runtime.saveable.rememberSaveable`, `androidx.compose.runtime.getValue`, `androidx.compose.runtime.setValue`, `androidx.compose.runtime.mutableStateOf`, `com.taldro.app.ui.screens.CameraPanel` (same package: no import needed).
+`ScanScreen`'s own `onCamera` parameter stays in the signature — task 7 published it and nothing passes it — it is simply no longer forwarded, because the screen now opens the panel itself. The only new import is `androidx.compose.runtime.saveable.rememberSaveable`; `getValue`, `setValue` and `mutableStateOf` are already imported by task 7's file, and `CameraPanel` is in the same package.
 
-In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt`, replace the `PhotoRoute` destination (task 3 left it a placeholder) with:
+In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt`, inside `MainNavHost`'s `NavHost { … }`, after the `composable<ItemRoute>` task 11 added, add the destination `PhotoRoute` has never had (`navigator` is `MainNavHost`'s own parameter, task 7):
 
 ```kotlin
         composable<PhotoRoute> { entry ->
             val route = entry.toRoute<PhotoRoute>()
-            val navigator = LocalNavigator.current
             val photoViewModel = viewModel(key = "photo:${route.itemId}:${route.capture}") {
                 PhotoViewModel(
                     itemId = route.itemId,
@@ -1677,9 +1702,9 @@ In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt`, re
         }
 ```
 
-with the imports `androidx.lifecycle.viewmodel.compose.viewModel`, `androidx.navigation.toRoute`, `com.taldro.app.platform.rememberImageSource`, `com.taldro.app.ui.screens.PhotoScreen`, `com.taldro.app.vm.PhotoViewModel`.
+with the imports `androidx.lifecycle.viewmodel.compose.viewModel`, `androidx.navigation.toRoute`, `com.taldro.app.platform.rememberImageSource`, `com.taldro.app.ui.screens.PhotoScreen`, `com.taldro.app.vm.PhotoViewModel` (tasks 10 and 11 already added the first two).
 
-If step 1's grep found no `openPhoto` in `ItemScreen.kt`, wire task 11's header to the route it left inert (task 11, "Plan defects found" 8). Both nodes live in `private fun ItemHeader(state: ItemUiState, images: ImageLoader)`, which has neither `navigator` nor `vm` and whose `item` is nullable, so the click comes in as a parameter and the header keeps every size and testTag task 11 gave it. At the call site in `ItemScreen`'s `LazyColumn`, replace
+If step 1's grep found no `openPhoto` in `ItemScreen.kt`, wire task 11's header to the route it left inert (task 11, "Plan defects found" 8). Both nodes live in `private fun ItemHeader(state: ItemUiState, images: ImageLoader?)`, which has neither `navigator` nor `vm` and whose `item` is nullable, so the click comes in as a parameter and the header keeps every size and testTag task 11 gave it. At the call site in `ItemScreen`'s `LazyColumn`, replace
 
 ```kotlin
                 item { ItemHeader(state, images) }
@@ -1695,17 +1720,17 @@ with
                 }
 ```
 
-and change the header itself — the signature, the `AsyncImage` modifier and the `TextButton`'s inert `onClick = { }`; nothing else in the function moves:
+and change the header itself — the signature gains a third parameter, the `AsyncImage` gains a modifier and the `TextButton`'s inert `onClick = { }` becomes the callback; `images` keeps its `?` and its `SingletonImageLoader` fallback, and nothing else in the function moves:
 
 ```kotlin
 @Composable
-private fun ItemHeader(state: ItemUiState, images: ImageLoader, onOpenPhoto: () -> Unit) {
+private fun ItemHeader(state: ItemUiState, images: ImageLoader?, onOpenPhoto: () -> Unit) {
     val item = state.item
     Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
         if (item?.image != null) {
             AsyncImage(
                 model = item.imageRef(),
-                imageLoader = images,
+                imageLoader = images ?: SingletonImageLoader.get(LocalPlatformContext.current),
                 contentDescription = "Photo of ${item.name}",
                 modifier = Modifier.fillMaxWidth().height(180.dp)
                     .testTag(Tags.ITEM_IMAGE)
@@ -1731,13 +1756,13 @@ private fun ItemHeader(state: ItemUiState, images: ImageLoader, onOpenPhoto: () 
 }
 ```
 
-`androidx.compose.foundation.clickable` is already imported by task 11's file. Viewing the photo is not a mutation, so the image is clickable for viewers too; `state.editable` still gates **Add photo**, and `PhotoScreen` hides Replace and Delete when `canEdit` is false.
+`androidx.compose.foundation.clickable`, `coil3.SingletonImageLoader` and `coil3.compose.LocalPlatformContext` are all already imported by task 11's file, so this edit adds no import. Viewing the photo is not a mutation, so the image is clickable for viewers too; `state.editable` still gates **Add photo**, and `PhotoScreen` hides Replace and Delete when `canEdit` is false.
 
 In `app/androidApp/src/main/kotlin/com/taldro/app/android/TaldroApplication.kt`, build the code scanner once and hand it to the graph. Task 5 already tracks the foreground activity for `NfcTagScanner`; reuse the same provider expression step 1's grep printed:
 
 ```kotlin
     /** One CameraX session per process: the QR scanner, the Photo preview and ImageCapture share it. */
-    val code: MlKitCodeScanner by lazy { MlKitCodeScanner(this, { currentActivity }) }
+    val code: MlKitCodeScanner by lazy { MlKitCodeScanner(this, { foregroundActivity }) }
 ```
 
 and in the `AppGraph(...)` call replace `codeScanner = null` with `codeScanner = code`.
@@ -1765,7 +1790,7 @@ cd app
 ./gradlew --no-daemon :androidApp:assembleDebug :androidApp:assembleRelease :androidApp:verifyReleaseManifest
 ```
 
-Expected: four times `BUILD SUCCESSFUL`. The iOS compile is what proves the three stub actuals cover the new `expect` declarations; `verifyReleaseManifest` proves the camera work added no debug receiver and no `taldro-debug` scheme.
+Expected: four times `BUILD SUCCESSFUL`. The metadata compile is what proves the three new `expect` declarations are `commonMain`-clean — no Android type leaked into their signatures; the three iOS actuals themselves are compiled on a Mac when the port starts, never on this host (README conventions), so write them carefully. `verifyReleaseManifest` proves the camera work added no debug receiver and no `taldro-debug` scheme.
 
 ```bash
 cd ..
@@ -1788,20 +1813,25 @@ render_qr() {
 }
 ```
 
-and call it in `pass1`, right after the line that writes `E2E_TAG_QR` into the env file:
+and call it in `pass1`, after the `{ … } > "$OUT_DIR/env.pass1"` group and before that function's closing `log` line. `E2E_TAG_QR` is `seed_fixtures`'s, not `pass1`'s, so read it back out of the file `seed_fixtures` just wrote — the one place the payload is defined — with the idiom `pass2` already uses:
 
 ```bash
-render_qr "$E2E_TAG_QR" "$E2E_DIR/qr/$RUN_ID.png"
+  # The poster flow 09 scans (spec 9.5 step 3): the payload is the `e2e qr` fixture's tag, verbatim.
+  # shellcheck disable=SC1091
+  set -a && . "$OUT_DIR/env.pass1" && set +a
+  render_qr "$E2E_TAG_QR" "$E2E_DIR/qr/$RUN_ID.png"
 ```
 
-In `app/e2e/run.sh`, immediately before step 4 (the `run_maestro` call for pass 1 that task 3 added), add:
+In `app/e2e/run.sh`, inside step 4's `if [ "$STATUS" -eq 0 ]` block (the `run_maestro` call for pass 1 that task 3 added), between the `[ "${#PASS1_FLOWS[@]}" -gt 0 ]` check and the `log "step 4: …"` line, add:
 
 ```bash
-# 4a. The virtual scene poster (task 12). Setting it restarts the emulator, so only do it for flow 09.
-if [ -z "$FLOWS" ] || printf ',%s,' "$FLOWS" | grep -q ',09,'; then
-  set_scene_image "$E2E_DIR/qr/$RUN_ID.png"
-fi
+  # 4a. The virtual scene poster (task 12). Setting it restarts the emulator, so only do it for flow 09.
+  if [ -z "$FLOWS" ] || printf ',%s,' "$FLOWS" | grep -q ',09,'; then
+    set_scene_image "$E2E_DIR/qr/$RUN_ID.png"
+  fi
 ```
+
+It goes **inside** that block, not before it: `set_scene_image` dies when the poster is missing (`lib.sh`), and outside the `STATUS` guard a failed step 3 would exit the runner there — before step 6 collects logcat and before step 7 decides about teardown — reporting a missing poster instead of the seeding error that caused it.
 
 Create `app/e2e/flows/05-photo.yaml`:
 
@@ -1920,6 +1950,10 @@ env:
     id: "resolve.name"
 - tapOn:
     id: "resolve.dismiss"
+# Close the camera before asserting Idle: the panel is a full-screen Box over the idle content, and a
+# decoded code does not close it — only Close and Back do (spec 4.3).
+- tapOn:
+    id: "scan.cameraClose"
 - assertVisible:
     id: "scan.state"
     text: "Idle"
@@ -1970,4 +2004,4 @@ Open the PR: `feat(app): camera and photo`, describing what the task does, the t
 5. **Setting the virtual-scene poster costs an emulator restart per run.** `-virtualscene-poster` is a command-line option only (task 1's `lib.sh` says so), and the payload contains `RUN_ID`, so every run boots twice when flow 09 is selected. The alternative — deriving the poster path from `RUN_ID` before step 1 and booting once — would move the rendering out of `seed.sh`, against spec 9.5 step 3. Worth a line in the README's runner section either way.
 6. **A refused capture has no API code to render.** The global testTag rule says every `*.error` node has a sibling `*.errorCode` carrying the API `code` "or `network` / `timeout`", but a camera or picker refusal never reaches the API: `TaldroError.Overflow`'s `overflow` is the only client-side code the README names. This task adds a second one, `capture_failed`, and carries it in `PhotoUiState.errorCode` rather than deriving the node from `error.code`, so a refusal is distinguishable from a cancelled capture (which changes nothing) and from a failed write (which has an envelope). The README's testTag rule should list the client-side codes it allows.
 7. **Flow 05's dependence on flow 04 contradicts "every flow is independent".** Spec 9.4 says `04` creates the item `05` opens, and also that no flow relies on another. Task 12's gate runs `--flows 05,09` without `04`, so `05-photo.yaml` creates the item itself when the sheet says `Unknown`. The spec's flow table should describe `05` that way.
-8. **`PhotoUiState.item` was defaulted to `ItemDto`.** Two of its three sources — `ItemCache.get` and the `setImage` / `removeImage` responses that `finish` folds in — are `ItemDto`; the third, `refresh()`'s `items.get`, answers `ItemDetail` (task 6), so that one assignment needs `detail.toItem(json)` and `PhotoViewModel` holds no `Json`. Task 11's `ItemUiState.item` has the identical seam; task 6 owns it.
+8. **`PhotoUiState.item` holds `ItemDto`, and one of its three sources does not.** Two of them — `ItemCache.get` and the `setImage` / `removeImage` responses that `finish` folds in — are `ItemDto`; the third, `refresh()`'s `items.get`, answers `ItemDetail` (task 6), so that one assignment goes through `detail.toItem()`. The bridge takes no `Json`: `ItemDetail` carries `ItemDto`'s fields plus `path`, so the copy is field by field and nothing is serialised — which is why no view model needs a `Json`. Task 11's `ItemUiState.item` has the identical seam and the identical answer; task 6 owns the extension.

@@ -10,16 +10,16 @@
 
 **Interfaces:**
 - Consumes (names exactly as the README's Shared interfaces and Test harness interface give them; where task 2's generated client differs from a model name below, the generated name wins and this file is corrected):
-  - `scan` (tasks 5–7): `Resolution.Here(tag, item, inventory, elsewhere)`, `TrashedHere(tag, item, inventory)`, `Elsewhere(tag, match)`, `Several(tag, matches)`, `Unknown(tag)`, `Failed(tag, error, guess)`, `val Resolution.variantName`; `ScannedTag(value, source, at)`, `ScanSource`; `ScanState.Idle / Resolving / Provisional(seq, tag, guess, silent) / Resolved(tag, resolution, pendingQuantity) / Failed(tag, error, guess)`; `ScanInput.Open / CheckOut / PutInBox / StowInto / Quantity(delta) / QuantityFlush / Restore / Switch / Pick(n) / Create(name) / Attach / Retry / Dismiss / Performed(row, outcome) / ItemRefreshed(item, inventory: InventorySummary?) / ContextChanged(context)` — `ItemRefreshed` carries the active inventory because task 7 added it (its "Deviations" line); there is no default, so both arguments are always passed; `ScanEffect.Perform(ref, resolution, row) / FetchPath(itemId) / SendCommand(command) / OpenItem(itemId) / PickMoveTarget(itemId) / PickAttachTarget(tag) / StartAutoDismiss / CancelAutoDismiss / StartQuantityTimer / Haptic(feedback)`; `Transition(state, effects)`; `ScanMachine.reduce(state, input)`; `ScanPipeline.state`, `status`, `submit`, `input`, `perform`, `navigation: SharedFlow<ScanEffect>`; `ScanContext(host, itemOnTop, dirty, pickMoveOf, pickAttachTag)`, `ScanHost`.
+  - `scan` (tasks 5–7): `Resolution.Here(tag, item, inventory, elsewhere)`, `TrashedHere(tag, item, inventory)`, `Elsewhere(tag, match)`, `Several(tag, matches)`, `Unknown(tag)`, `Failed(tag, error, guess)`, `val Resolution.variantName`; `ScannedTag(value, source, at)`, `ScanSource`; `ScanState.Idle / Resolving / Provisional(seq, tag, guess, silent) / Resolved(tag, resolution, pendingQuantity) / Failed(tag, error, guess)`; `ScanInput.Open / CheckOut / PutInBox / StowInto / Quantity(delta) / QuantityFlush / Restore / Switch / Pick(n) / Create(name) / Attach / Retry / Dismiss / Performed(row, outcome) / ItemRefreshed(item, inventory: InventorySummary?, path: List<String>? = null) / ContextChanged(context)` — `ItemRefreshed` carries the active inventory because task 7 added it (its "Deviations" line), and the ancestor names the pipeline reads off the single-item GET's `ItemDetail` before `toItem()`; `item` and `inventory` have no default, so both are always passed, and this task never passes `path`; `ScanEffect.Perform(ref, resolution, row) / FetchPath(itemId) / SendCommand(command) / OpenItem(itemId) / PickMoveTarget(itemId) / PickAttachTarget(tag) / StartAutoDismiss / CancelAutoDismiss / StartQuantityTimer / Haptic(feedback)`; `Transition(state, effects)`; `ScanMachine.reduce(state, input)`; `ScanPipeline.state`, `status`, `submit`, `input`, `perform`, `navigation: SharedFlow<ScanEffect>`; `ScanContext(host, itemOnTop, dirty, pickMoveOf, pickAttachTag)`, `ScanHost`.
   - `tape` / `job` (task 7): `JobController { val ref; suspend fun onResolution(r): RowOutcome }`, `open class ControllerFactory(protected val items, protected val index, protected val active) { open fun from(ref): JobController }` — `open`, `protected` and the `open fun` are load-bearing: task 7's `ScanPipelineTest.TestControllers` subclasses it and reads `items`, so this task keeps all three; `JobKind`, `RefusalReason.Self / AlreadyThere / Cycle / Foreign(matches) / Viewer / TagTaken(holderId)`, `RowOutcome(status, effects, label, itemId, thumbUrl)`, `RowStatus.Pending / Done / Failed(error, retryable) / Refused(reason) / Undoing / UndoFailed / Undone`, `RowEffect.Moved / Created / Restored / Linked / Quantity`, `JobRef.Move(itemId, targetParentId) / Restore(itemId) / Link(itemId) / Create(name, parentId) / Quantity(itemId, from, to) / Stow(box)`, `RowId`, `Tape.rows`.
-  - `repo` / `index` / `cache` (task 6): `ItemRepository.get(id)`, `move(id, parentId)`, `create(body: CreateItem)`, `setQuantity(id, quantity)`, `addTag(id, tag)`, `restore(id)`; `TagIndex.byId(itemId): IndexEntry?`, `isDescendant(itemId, ofId): Boolean`; `ItemDto.thumbRef(): ImageRef?`, `ImageRef(path)`.
+  - `repo` / `index` / `images` (task 6): `ItemRepository.get(id): ApiResult<ItemDetail>`, `move(id, parentId)`, `create(body: CreateItem)`, `setQuantity(id, quantity)`, `addTag(id, tag)`, `restore(id)` — every write answers `ApiResult<ItemDto>`; `fun ItemDetail.toItem(): ItemDto` in `com.taldro.app.repo`, a field-by-field copy that takes no `Json`; `TagIndex.byId(itemId): IndexEntry?`, `isDescendant(itemId, ofId): Boolean`; `ItemDto.thumbRef(): ImageRef?` and `ImageRef(path)` in `com.taldro.app.images`.
   - `auth` (tasks 3, 4): `ActiveInventory.current: StateFlow<InventorySummary?>`; `val InventorySummary?.canEdit: Boolean`; `SessionCommand.SwitchInventory(inventoryId, resubmit: ScannedTag?)`.
   - `net` (task 2): `ApiResult.Ok(value, requestId)` / `Err(error)`; `TaldroError.Cycle / TagTaken(tag, itemId, …) / NotTrashed / NotFound(resource, …) / Validation(fields, …) / Timeout / Network / Server / Overflow`, `TaldroError.code`.
-  - `ui` (tasks 1, 4, 7): `Tags` with `all`; `Typography.itemName`, `.body`, `.tagMono`; `MaterialTheme.extended` (`live`, `trashed`, `unknown`, `refused`, and their containers); `@Composable fun ErrorBanner(message: String, code: String, tag: String, codeTag: String, modifier: Modifier = Modifier, retryTag: String? = null, onRetry: (() -> Unit)? = null)` — **no** `error` parameter: the caller passes `error.message` and `error.code`; `@Composable fun ProgressHairline(modifier: Modifier = Modifier)` — **no** `visible` parameter: the caller composes it or does not; `ScanViewModel.sheet: StateFlow<SheetModel?>` and `SheetModel(state, path, writesEnabled, viewer, error)`, `ScanViewModel.input(i)`; `class EditState { val dirty: MutableStateFlow<Boolean> }` and `val LocalEditState` (the seam `ScanContextProvider` reads to build `ScanContext.dirty`); `@Composable fun ResolveSheetHost(sheet: SheetModel?, vm: ScanViewModel)` in `com.taldro.app.ui` (`TaldroApp.kt`), whose empty body this task replaces; `AppGraph.scanViewModel`, `.pipeline`, `.images`, `.scanContext`; `Navigator.openItemFromScan(id)`, `openBrowse(route)`; `BrowseRoute(parentId, pickMoveOf, pickAttachTag)`.
+  - `ui` (tasks 1, 4, 7): `Tags` with `all`; `Typography.itemName`, `.body`, `.tagMono`; `MaterialTheme.extended` (`live`, `trashed`, `unknown`, `refused`, and their containers); `@Composable fun ErrorBanner(error: TaldroError, tag: String, codeTag: String, modifier: Modifier = Modifier, retryTag: String? = null, onRetry: (() -> Unit)? = null)` — the caller passes the error whole; the banner renders its message and, on the `codeTag` node, its `code`; `@Composable fun ProgressHairline(visible: Boolean, modifier: Modifier = Modifier)` — the sheet composes it only where it shows, always with `visible = true`; `ScanViewModel.sheet: StateFlow<SheetModel?>` and `SheetModel(state, path, writesEnabled, viewer, error)`, `ScanViewModel.input(i)`; `class EditState { val dirty: MutableStateFlow<Boolean> }` and `val LocalEditState` (the seam `ScanContextProvider` reads to build `ScanContext.dirty`); `@Composable fun ResolveSheetHost(sheet: SheetModel?, vm: ScanViewModel)` in `com.taldro.app.ui` (`TaldroApp.kt`), whose empty body this task replaces; `AppGraph.scanViewModel`, `.pipeline`, `.images`, `.scanContext`; `Navigator.openItemFromScan(id)`, `openBrowse(route)`; `BrowseRoute(parentId, pickMoveOf, pickAttachTag)`.
   - Generated models (task 2): `ItemDto` (`id`, `name`, `parentId`, `quantity`, `tags`, `deletedAt`), `ItemDetail` (`ItemDto`'s fields flattened plus `path`, what `ItemRepository.get` answers), `CreateItem(name, parentId, tags)` (POST) and `UpdateItem(name, parentId, tags, quantity)` (PATCH) — there is no `ItemWrite`, `InventorySummary` (`id`, `name`, `role`), `LookupMatch(inventory, item)`.
-  - Test harness (tasks 2–6): `TestGraph(scheduler, forceNoIndex)` with `server`, `clock`, `items`, `index`, `active`, `pipeline`, `tape`, `signedIn(user, inventoryId)`, `scanContext(ctx)`; `FakeTaldroServer.addUser`, `addInventory`, `addMember`, `addItem`, `trashItem`, `item`, `requests`, `clearRequests`, `fail`, `failNetwork`; `FakeTaldroServer.seedInventory(owner): Seeded` (`inventory`, `boxA`, `boxB`, `itemInB`, `itemA`, `itemC`, `itemD`, `trashed`); `FakeHaptics.playedFeedback()`; `FakeClock`.
+  - Test harness (tasks 2–7): `TestGraph(scheduler, forceNoIndex)` with `graph` (the `AppGraph`, whose `controllers` the matrix rebuilds from), `server`, `clock`, `haptics`, `items`, `index`, `active`, `pipeline`, `tape`, `signedIn(user, inventoryId)`, `scanContext(ctx)`; `FakeTaldroServer()` (its `clock` defaulted), `FakeTaldroServer.FakeUser`, `addUser`, `addInventory`, `addMember`, `addItem`, `trashItem`, `item`, `requests` (`Recorded.method`, `.path` — the `/api/v1` prefix dropped, the leading slash kept — and `.body`), `clearRequests`, `fail`, `failNetwork`; `FakeTaldroServer.seedInventory(owner): Seeded` (`inventory`, `boxA`, `boxB`, `itemInB`, `itemA`, `itemC`, `itemD`, `trashed`); `FakeHaptics.playedFeedback()`; `FakeClock`.
   - Runner (tasks 1, 3, 4): `app/e2e/run.sh --flows 06`, `flows/subflows/sign-in.yaml`, the exports `BASE_URL`, `FORCE_NO_INDEX`, `E2E_EMAIL`, `E2E_PASSWORD`, `E2E_INVENTORY_ID`.
-- **Generated model names are pinned, not guessed.** The README's Global Constraints now fix them from the API plan's handlers: `ItemDto` (list / lookup / write responses), `ItemDetail` (`ItemDto` + `path`, the separate schema `GET …/items/{id}` answers), `ItemsPage`, `CreateItem` (POST body), `UpdateItem` (PATCH body), `PathEntry`, `InventorySummary`, `MemberDto`, `InviteDto`, `InvitePreview`, `LookupMatch`, `LookupResponse`, `TrashEntry`, `UserDto`, `TokenDto`, `AuthResponse`, `RegisterResponse`, `ErrorBody`; apis `AuthApi`, `AccountApi`, `InventoriesApi`, `MembersApi`, `InvitesApi`, `ItemsApi`, `TrashApi`, `LookupApi`; models in `com.taldro.app.api.generated.models`. Every Kotlin block below is written with these names; where a value came from `ItemRepository.get` it is an `ItemDetail` (`detail.path`, `detail.toItem(json)` for the cache and the index — task 6). Step 1 greps the committed client and the PR records any name that still differs.
+- **Generated model names are pinned, not guessed.** The README's Global Constraints now fix them from the API plan's handlers: `ItemDto` (list / lookup / write responses), `ItemDetail` (`ItemDto` + `path`, the separate schema `GET …/items/{id}` answers), `ItemsPage`, `CreateItem` (POST body), `UpdateItem` (PATCH body), `PathEntry`, `InventorySummary`, `MemberDto`, `InviteDto`, `InvitePreview`, `LookupMatch`, `LookupResponse`, `TrashEntry`, `UserDto`, `TokenDto`, `AuthResponse`, `RegisterResponse`, `ErrorBody`; apis `AuthApi`, `AccountApi`, `InventoriesApi`, `MembersApi`, `InvitesApi`, `ItemsApi`, `TrashApi`, `LookupApi`; models in `com.taldro.app.api.generated.models`. Every Kotlin block below is written with these names; where a value came from `ItemRepository.get` it is an `ItemDetail` (`detail.path`, and `detail.toItem()` wherever an `ItemDto` is wanted — task 6). Step 1 greps the committed client and the PR records any name that still differs.
 
 - Produces:
   - `package com.taldro.app.job`: `class MoveController(val itemId: String, val targetParentId: String?, items: ItemRepository, index: TagIndex, active: ActiveInventory) : JobController`; `class RestoreController(val itemId: String, items, index, active) : JobController`; `class CreateController(val name: String, val parentId: String?, items, index, active) : JobController`; `class QuantityController(val itemId: String, val from: Int, val to: Int, items, index, active) : JobController` with `companion object { const val MIN = 0; const val MAX = 1_000_000 }`; `class LinkTagController(val itemId: String, items, index, active) : JobController`; `ControllerFactory.from(ref)` total over every `JobRef` but `JobRef.Stow` (task 9); the shared helpers `internal fun TaldroError.isRetryable(): Boolean`, `internal fun TagIndex.labelFor(itemId: String?, tag: String): String`, `internal fun ActiveInventory.canWrite(): Boolean`, `internal fun doneOutcome(item: ItemDto, effects: List<RowEffect>): RowOutcome`, `internal fun refusedOutcome(reason: RefusalReason, label: String, itemId: String?): RowOutcome`, `internal fun failedOutcome(error: TaldroError, label: String, itemId: String?, retryable: Boolean = error.isRetryable()): RowOutcome`.
@@ -44,8 +44,8 @@ cd .claude/worktrees/app-08-resolve-sheet
 `app/local.properties` is gitignored, so every fresh worktree needs its own before Gradle can configure the Android plugin (`ANDROID_HOME` is not exported by any shell profile on this machine):
 
 ```bash
-printf 'sdk.dir=%s/Android/Sdk\n' "$HOME" > app/local.properties
-ls "$HOME/Android/Sdk/platform-tools/adb" "$HOME/Android/Sdk/build-tools/36.0.0/aapt2"
+printf 'sdk.dir=%s\n' "${ANDROID_HOME:-$HOME/Android/Sdk}" > app/local.properties
+ls "${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools/adb" "${ANDROID_HOME:-$HOME/Android/Sdk}/build-tools/36.0.0/aapt2"
 ```
 
 Expected: both paths print. Then read what task 7 actually left open. Every line below is a *contract check*: this
@@ -81,12 +81,14 @@ Expected, and each one matters for a later step:
 - `ScanMachine` is `class ScanMachine(private val clock: AppClock)` and already has `resolved()`, `refreshed()`,
   `perform()`, `quantity()`, `quantityFlush()`, `switchTo()`, `stowInto()` and `performed()`. Step 9 edits four
   lines inside two of them; it adds no constructor parameter and no second reducer.
-- `ItemRefreshed` is `data class ItemRefreshed(val item: ItemDto, val inventory: InventorySummary?)` — two
-  parameters, no default. Every call site in this task passes both.
+- `ItemRefreshed` is `data class ItemRefreshed(val item: ItemDto, val inventory: InventorySummary?, val path:
+  List<String>? = null)` — `item` and `inventory` without a default, `path` defaulted. Every call site in this task
+  passes the first two and leaves `path` out.
 - `TaldroApp.kt` declares `ResolveSheetHost(sheet: SheetModel?, vm: ScanViewModel)` with an empty body, plus
   `class EditState`, `LocalEditState` and `ScanContextProvider`. Step 14 fills that body in place.
-- `ErrorBanner(message, code, tag, codeTag, modifier, retryTag, onRetry)` and `ProgressHairline(modifier)` — no
-  `error` parameter and no `visible` parameter anywhere.
+- `ErrorBanner(error: TaldroError, tag, codeTag, modifier, retryTag, onRetry)` and
+  `ProgressHairline(visible: Boolean, modifier)` — the banner takes the error whole, not a message and a code, and
+  the hairline takes its visibility first, so neither accepts a `Modifier` as its first positional argument.
 
 - [ ] **Step 2: Failing tests — the one-shot controllers**
 
@@ -299,7 +301,9 @@ class ControllerMatrixTest {
                 .onResolution(c.trashedHere(c.s.itemD))
             assertEquals(RowStatus.Done, out.status)
             assertTrue(out.effects.isEmpty(), "someone restored it first (5.7)")
-            assertEquals(listOf("POST", "GET"), c.g.server.requests.map { it.method })
+            // The 409 also runs 6.4's index rebuild, whose listing GET can land in `requests` before this line.
+            val onItem = c.g.server.requests.filter { c.s.itemD.id in it.path }
+            assertEquals(listOf("POST", "GET"), onItem.map { it.method }, "the restore, then the silent refresh")
             assertEquals(c.s.itemD.name, out.label)
         }
 
@@ -693,7 +697,7 @@ open class ControllerFactory(
         }
 }
 
-/** Transport and 5xx failures are worth a **Retry**; a refused body would be refused again (5.6, 6.7). */
+/** Transport failures, 408 and 5xx (503 `unavailable` included) are worth a **Retry**; a refused body is not (6.7). */
 internal fun TaldroError.isRetryable(): Boolean =
     this is TaldroError.Network ||
         this is TaldroError.Timeout ||
@@ -728,7 +732,10 @@ internal fun failedOutcome(
 ): RowOutcome = RowOutcome(RowStatus.Failed(error, retryable), emptyList(), label, itemId, null)
 ```
 
-Create `app/shared/src/commonMain/kotlin/com/taldro/app/job/MoveController.kt`:
+Create `app/shared/src/commonMain/kotlin/com/taldro/app/job/MoveController.kt`. Its `onResolution` carries
+`@Suppress("CyclomaticComplexMethod")`: the local guards and the two answer tables score 17 against detekt's
+default threshold of 15, which `app/config/detekt/detekt.yml` leaves in force — the same trade task 7's `resolved()`
+makes.
 
 ```kotlin
 package com.taldro.app.job
@@ -756,6 +763,7 @@ class MoveController(
 ) : JobController {
     override val ref: JobRef = JobRef.Move(itemId, targetParentId)
 
+    @Suppress("CyclomaticComplexMethod")
     override suspend fun onResolution(r: Resolution): RowOutcome {
         val scanned = (r as? Resolution.Here)?.item?.takeIf { it.id == itemId }
         val label = scanned?.name ?: index.labelFor(itemId, r.tag)
@@ -794,6 +802,7 @@ import com.taldro.app.index.TagIndex
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.TaldroError
 import com.taldro.app.repo.ItemRepository
+import com.taldro.app.repo.toItem
 import com.taldro.app.scan.Resolution
 import com.taldro.app.tape.JobRef
 import com.taldro.app.tape.RowEffect
@@ -801,7 +810,8 @@ import com.taldro.app.tape.RowEffect
 /**
  * Spec 5.7. `POST …/items/{id}/restore`; the effect records the parent the server gave back, because restore
  * re-parents to the nearest live ancestor (API section 9). 409 `not_trashed` means someone restored it first:
- * `Done` with no effects and a silent refresh, per 6.7.
+ * `Done` with no effects and a silent refresh, per 6.7. That refresh is a `GET` of an item the server has just
+ * called live, so it answers `ItemDetail`; `toItem()` copies it into the `ItemDto` the outcome is built from.
  */
 class RestoreController(
     val itemId: String,
@@ -823,7 +833,7 @@ class RestoreController(
                 when (val e = res.error) {
                     is TaldroError.NotTrashed -> {
                         when (val fresh = items.get(itemId)) {
-                            is ApiResult.Ok -> doneOutcome(fresh.value, emptyList())
+                            is ApiResult.Ok -> doneOutcome(fresh.value.toItem(), emptyList())
                             is ApiResult.Err -> failedOutcome(fresh.error, label, itemId)
                         }
                     }
@@ -1012,7 +1022,7 @@ cd app
 ./gradlew --no-daemon :shared:testDebugUnitTest --tests 'com.taldro.app.job.*' --tests 'com.taldro.app.ui.TagsTest'
 ```
 
-Expected: `BUILD SUCCESSFUL`, `26 tests completed, 0 failed` (17 in `ControllerMatrixTest`, 9 in `LinkTagControllerTest`) plus the four `TagsTest` cases. If `everyControllerAnswersEveryResolutionWithAFinishedRow` reports `Unresolved reference 'controllers'` on `g.graph.controllers`, task 7 named the `AppGraph` property differently — use the name it has and record it in the PR.
+Expected: `BUILD SUCCESSFUL`, `27 tests completed, 0 failed` (18 in `ControllerMatrixTest`, 9 in `LinkTagControllerTest`) plus the four `TagsTest` cases. If `everyControllerAnswersEveryResolutionWithAFinishedRow` reports `Unresolved reference 'controllers'` on `g.graph.controllers`, task 7 named the `AppGraph` property differently — use the name it has and record it in the PR.
 
 - [ ] **Step 7: Failing tests — the four sheet-row amendments, over task 7's rows as regression cover**
 
@@ -1159,7 +1169,7 @@ class ScanMachineSheetTest {
         val f = fx()
         val t = f.machine.reduce(f.trashed(f.s.trashed), ScanInput.Open)
         assertEquals(ScanState.Idle, t.state)
-        assertTrue(ScanEffect.OpenItem(f.s.trashed.id) in t.effects, "TrashedHere × Open is a row of 5.9")
+        assertTrue(ScanEffect.OpenItem(f.s.trashed.id) in t.effects, "3.2 gives TrashedHere a read-only Open")
         assertTrue(ScanEffect.CancelAutoDismiss in t.effects)
         assertTrue(t.effects.none { it is ScanEffect.Perform })
     }
@@ -1272,7 +1282,11 @@ class ScanMachineSheetTest {
 }
 ```
 
-Add the imports the new class needs at the top of `ScanMachineTest.kt` (the file already imports the machine's own types):
+The new class needs these imports at the top of `ScanMachineTest.kt`. The machine's own types share its package,
+and task 7's cases already import twelve of the fifteen (`ItemDto`, `LookupMatch`, `SessionCommand`, `FakeClock`,
+`FakeTaldroServer`, `IndexEntry`, `RefusalReason`, `RowOutcome`, `JobRef`, `RowEffect`, `RowId`, `RowStatus`);
+`Seeded`, `seedInventory` and `assertNull` are the new ones. Add only the lines the file does not already carry —
+ktlint reports a repeated import:
 
 ```kotlin
 import com.taldro.app.api.generated.models.ItemDto
@@ -1356,7 +1370,8 @@ class ScanPipelineSheetTest {
 }
 ```
 
-Add to `ScanPipelineTest.kt`'s imports what the new class needs:
+The new class needs these four imports in `ScanPipelineTest.kt`. Task 7's own cases already import all four, so
+check before adding any — ktlint reports a repeated import:
 
 ```kotlin
 import com.taldro.app.platform.Feedback
@@ -1378,8 +1393,9 @@ Expected: the suites **compile** — every type they touch is task 7's — and `
 
 - `openOnATrashedItemOpensItWithoutRestoringIt` — `expected:<Idle> but was:<Resolved(…TrashedHere…)>`; task 7's
   `Open` arm answers for `Here` only.
-- `createPerformsWithTheTypedNameAndABlankNameIsIgnored` — the trimmed case passes, the blank case fails with a
-  `Perform(Create("   ", null))` in `effects`.
+- `createPerformsWithTheTypedNameAndABlankNameIsIgnored` — `expected:<Create(name=Drill, parentId=null)> but
+  was:<Create(name=  Drill  , parentId=null)>`; task 7's arm passes the typed name through untrimmed, and it would
+  send the blank one too.
 - `aFinishedCreateFlipsUnknownToHere` — the final assertion fails: today any refreshed item flips `Unknown`.
 - `typingInTheUnknownNameFieldPausesAndResumesTheAutoDismiss` — `expected:<[CancelAutoDismiss]> but was:<[]>`.
 
@@ -1401,8 +1417,10 @@ before task 9 ever touched it).
 Four edits, all inside `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanMachine.kt`. Nothing else in
 the file changes, and the class header stays `class ScanMachine(private val clock: AppClock)`.
 
-**9a. `Resolved.TrashedHere × Open`.** 5.9 gives **Open** to the trashed variant too — the sheet composes
-`resolve.open` for it and flow `11a` (task 10) taps it. In `resolved()`, replace
+**9a. `Resolved.TrashedHere × Open`.** Spec 3.2 gives the trashed variant a read-only **Open** beside **Restore**
+— the sheet composes `resolve.open` for it, and task 14's audit taps it to reach the trashed `Item` variant of
+4.5 — but 5.9's table carries no `TrashedHere × Open` row, so task 7 answers `Open` for `Here` only. In
+`resolved()`, replace
 
 ```kotlin
             ScanInput.Open ->
@@ -1417,7 +1435,7 @@ the file changes, and the class header stays `class ScanMachine(private val cloc
 with
 
 ```kotlin
-            // Open is a read: `Here` and `TrashedHere` both have an item to open (5.9).
+            // Open is a read: `Here` and `TrashedHere` both have an item to open (3.2).
             ScanInput.Open ->
                 openable(resolution)?.let { id ->
                     Transition(
@@ -1522,8 +1540,9 @@ grep -c 'private fun feedbackFor' app/shared/src/commonMain/kotlin/com/taldro/ap
 ```
 
 Expected: the `Perform` arm builds `controllers.from(effect.ref)`, begins the row when `effect.row` is null and
-`events.send(ScanEvent.Perform(...))`s it; the `FetchPath` arm calls `items.get` and reduces
-`ScanInput.ItemRefreshed(answer.value, active.current.value)`; the `SendCommand` arm is a single
+`events.send(ScanEvent.Perform(...))`s it; the `FetchPath` arm calls `items.get`, reads the path names off the
+`ItemDetail` and reduces `ScanInput.ItemRefreshed(detail.toItem(), active.current.value, path)`; the
+`SendCommand` arm is a single
 `sessionCommands.trySend`; `feedbackFor` is declared exactly once. Every one of these was dead before this task only because
 `ControllerFactory.from` threw — step 5 is what brings them to life, which is what `ScanPipelineSheetTest`
 proves. If an arm is genuinely missing, add it in the shape above (through `events`, never inline) and say so
@@ -1566,8 +1585,8 @@ const val MIN_QUANTITY = 0
 const val MAX_QUANTITY = 1_000_000
 
 /**
- * The ± stepper of spec 4.4 and 4.5. The caller passes the three testTags because the sheet and `Item` compose
- * the same control under different names (`resolve.qty*`, `item.qty*`), and a node carries exactly one tag.
+ * The ± stepper of spec 4.4. The caller passes the three testTags (the sheet's are `resolve.qty*`), so the control
+ * names no screen of its own and each of its nodes carries exactly one tag.
  */
 @Composable
 fun QuantityStepper(
@@ -1825,10 +1844,10 @@ fun ResolveSheet(
                 modifier = Modifier.testTag(Tags.RESOLVE_VIEWER_NOTE),
             )
         }
-        model.error?.let { error ->
+        // The Failed body renders its own resolve.error beside Retry; a second banner would repeat both tags.
+        model.error?.takeUnless { showsOwnError(model.state) }?.let { error ->
             ErrorBanner(
-                message = error.message,
-                code = error.code,
+                error = error,
                 tag = Tags.RESOLVE_ERROR,
                 codeTag = Tags.RESOLVE_ERROR_CODE,
             )
@@ -1838,7 +1857,8 @@ fun ResolveSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when (val state = model.state) {
-                is ScanState.Resolving -> ProgressHairline(Modifier.testTag(Tags.RESOLVE_PROGRESS))
+                is ScanState.Resolving ->
+                    ProgressHairline(visible = true, modifier = Modifier.testTag(Tags.RESOLVE_PROGRESS))
                 is ScanState.Provisional -> ProvisionalBody(state, model, images, onInput)
                 is ScanState.Resolved -> ResolvedBody(state, model, images, writes, onInput, onDirtyChanged)
                 is ScanState.Failed -> FailedBody(state, onInput)
@@ -1877,6 +1897,13 @@ private fun SheetTopRow(
         }
     }
 }
+
+/**
+ * `SheetModel.error` is the state's own error on a `Failed` sheet and the newest failed Tape row's on a resolved one
+ * (task 7). A `Failed` body shows its error itself, so the sheet-level banner stands down for it.
+ */
+private fun showsOwnError(state: ScanState): Boolean =
+    state is ScanState.Failed || (state is ScanState.Resolved && state.resolution is Resolution.Failed)
 
 /** `resolve.variant` renders the `Resolution` class name verbatim (spec 3.2); a provisional sheet is a `Here`. */
 private fun variantOf(state: ScanState): String? =
@@ -1949,7 +1976,7 @@ private fun ProvisionalBody(
     onInput: (ScanInput) -> Unit,
 ) {
     SheetHeader(state.guess.name, model.path, state.guess.thumbUrl?.let { ImageRef(it) }, images)
-    ProgressHairline(Modifier.testTag(Tags.RESOLVE_PROGRESS))
+    ProgressHairline(visible = true, modifier = Modifier.testTag(Tags.RESOLVE_PROGRESS))
     PrimarySlot {
         Button(
             onClick = { onInput(ScanInput.Open) },
@@ -2114,7 +2141,6 @@ private fun UnknownBody(
 ) {
     var name by remember(r.tag) { mutableStateOf("") }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(r.tag) { focus.requestFocus() }
     DisposableEffect(r.tag) { onDispose { onDirtyChanged(false) } }
     Text(
         text = "New tag",
@@ -2123,6 +2149,8 @@ private fun UnknownBody(
     )
     Text(text = r.tag, style = MaterialTheme.typography.tagMono)
     if (writes) {
+        // Inside the branch: a viewer's sheet has no field, and requesting focus with nothing attached throws.
+        LaunchedEffect(r.tag) { focus.requestFocus() }
         OutlinedTextField(
             value = name,
             onValueChange = {
@@ -2165,8 +2193,7 @@ private fun FailedBody(
         modifier = Modifier.testTag(Tags.RESOLVE_NAME),
     )
     ErrorBanner(
-        message = state.error.message,
-        code = state.error.code,
+        error = state.error,
         tag = Tags.RESOLVE_ERROR,
         codeTag = Tags.RESOLVE_ERROR_CODE,
     )
@@ -2198,8 +2225,8 @@ Two decisions this step makes, both verified in step 15:
    Maestro selects by `id:` only, so every assertion in flow 06 (step 16) and every `resolve.*` row of the
    testTag catalogue would fail to resolve. An in-tree scrim plus a bottom-aligned `Surface` gives the same
    modal behaviour — 45 % height, tap-outside to dismiss, content above the `NavHost` on `Scan`, `Item` and
-   `Browse` alike — inside the one semantics tree the constraint names. This is a deliberate deviation from the
-   README's "the sheet is a `ModalBottomSheet`"; see Plan defects 3.
+   `Browse` alike — inside the one semantics tree the constraint names. It is what the README's Navigation
+   constraint prescribes: an in-tree modal sheet above the `NavHost`, not a `ModalBottomSheet` (Plan defects 3).
 2. **Dirty goes through `LocalEditState`, not through `AppGraph.scanContext`.** Writing `graph.scanContext`
    directly sends no `ContextChanged` to the pipeline (task 7's `ScanContextProvider` is what does that) and is
    overwritten by that provider's next run. `LocalEditState.current.dirty` is the seam task 7 built for exactly
@@ -2293,12 +2320,14 @@ and update the two lines of task 7's `Main` branch — the collector beside the 
 ```
 
 `navigator` and `nav` are the locals task 7's branch already holds; `LocalEditState` and `ScanContextProvider`
-are already in this file. `TaldroApp.kt`'s imports grow by `androidx.compose.foundation.background`,
+are already in this file. The new code needs `androidx.compose.foundation.background`,
 `androidx.compose.foundation.clickable`, `androidx.compose.foundation.interaction.MutableInteractionSource`,
-`androidx.compose.foundation.layout.fillMaxHeight`, `androidx.compose.material3.Surface`,
-`androidx.compose.ui.Alignment`, `androidx.compose.ui.unit.dp`, `coil3.ImageLoader`,
-`com.taldro.app.scan.ScanEffect`, `com.taldro.app.ui.nav.BrowseRoute` and
-`com.taldro.app.ui.screens.ResolveSheet`. Nothing imports `kotlinx.coroutines.flow.update`, and
+`androidx.compose.foundation.layout.fillMaxHeight`, `androidx.compose.foundation.layout.fillMaxWidth`,
+`androidx.compose.material3.MaterialTheme`, `androidx.compose.material3.Surface`, `androidx.compose.ui.Alignment`,
+`androidx.compose.ui.unit.dp`, `coil3.ImageLoader`, `com.taldro.app.scan.ScanEffect`,
+`com.taldro.app.ui.nav.BrowseRoute`, `com.taldro.app.ui.nav.Navigator`, `com.taldro.app.ui.screens.ResolveSheet`
+and `kotlinx.coroutines.flow.SharedFlow`; add each one `TaldroApp.kt` does not already import (task 7's
+`scanContextOf` already brings `BrowseRoute`). Nothing imports `kotlinx.coroutines.flow.update`, and
 `graph.scanContext` is not written here — `ScanContextProvider` owns it.
 
 ```bash
@@ -2316,8 +2345,9 @@ scrim, and by the 8 s auto-dismiss.
 
 - [ ] **Step 15: `SmokeTest` v3 on the emulator**
 
-In `app/androidApp/src/androidTest/kotlin/com/taldro/app/android/SmokeTest.kt`, task 7's test broadcasts one tag and asserts `scan.state`. Add three assertions right after its
-`compose.onNodeWithTag(Tags.SCAN_STATE).assertTextEquals("Resolved.Unknown")` line:
+In `app/androidApp/src/androidTest/kotlin/com/taldro/app/android/SmokeTest.kt`, task 7's test broadcasts one tag and waits until `scan.state` reads `Resolved.Unknown`. Its `signs_in_and_a_broadcast_scan_resolves_as_unknown` ends with that `compose.waitUntil { … }` and the comment
+`// The sheet node is task 8's; this gate asserts the state only.` — replace the comment with three assertions
+(`assertIsDisplayed`, `assertTextEquals` and `onNodeWithTag` are already imported):
 
 ```kotlin
         compose.onNodeWithTag(Tags.RESOLVE_SHEET).assertIsDisplayed()
@@ -2451,7 +2481,7 @@ The gate of the task index, executed and pasted into the PR description:
 
 ```bash
 cd app
-./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest
+./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:testReleaseUnitTest
 ./gradlew --no-daemon ktlintCheck detekt :shared:compileCommonMainKotlinMetadata :androidApp:verifyReleaseManifest
 ./gradlew --no-daemon :androidApp:connectedDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=com.taldro.app.android.SmokeTest
@@ -2460,7 +2490,7 @@ set -a && . ./.env.e2e && set +a
 app/e2e/run.sh --flows 06
 ```
 
-Expected, in order: `BUILD SUCCESSFUL` with `0 failed` across `ControllerMatrixTest` (17), `LinkTagControllerTest` (9), `ScanMachineSheetTest` (14), `ScanPipelineSheetTest` (2) and every class tasks 1–7 left green — `ScanMachineTest`, `ScanPipelineTest` and `TapeUndoTest` included, which is what proves the four reducer amendments and the filled-in `ControllerFactory` arms broke none of task 7's rows; `BUILD SUCCESSFUL` with `verifyReleaseManifest: AndroidManifest.xml is clean`; `SmokeTest` `tests="1" failures="0"` asserting `resolve.sheet`; step 15's `uiautomator dump` printing a `resource-id` for every `resolve.*` node the flow selects; `[e2e] run <RUN_ID>: OK` for `06-link-unknown-tag` against `https://staging.api.taldro.com`.
+Expected, in order: `BUILD SUCCESSFUL` with `0 failed` across `ControllerMatrixTest` (18), `LinkTagControllerTest` (9), `ScanMachineSheetTest` (14), `ScanPipelineSheetTest` (2) and every class tasks 1–7 left green — `ScanMachineTest`, `ScanPipelineTest` and `TapeUndoTest` included, which is what proves the four reducer amendments and the filled-in `ControllerFactory` arms broke none of task 7's rows; `BUILD SUCCESSFUL` with `verifyReleaseManifest: AndroidManifest.xml is clean`; `SmokeTest` `tests="1" failures="0"` asserting `resolve.sheet`; step 15's `uiautomator dump` printing a `resource-id` for every `resolve.*` node the flow selects; `[e2e] run <RUN_ID>: OK` for `06-link-unknown-tag` against `https://staging.api.taldro.com`.
 
 ```bash
 git push -u origin app-08-resolve-sheet
@@ -2479,7 +2509,7 @@ with task 7's \`ScanMachineTest\` and \`ScanPipelineTest\` re-run unchanged as p
 its \`resolve.*\` nodes carry a \`resource-id\` (Plan defects 3).
 
 ## Verified
-- \`:shared:testDebugUnitTest\` — ControllerMatrixTest 17, LinkTagControllerTest 9, ScanMachineSheetTest 13, ScanPipelineSheetTest 2, 0 failures
+- \`:shared:testDebugUnitTest\`, \`:androidApp:testDebugUnitTest\`, \`:androidApp:testReleaseUnitTest\` — ControllerMatrixTest 18, LinkTagControllerTest 9, ScanMachineSheetTest 14, ScanPipelineSheetTest 2, 0 failures
 - \`ktlintCheck\`, \`detekt\`, \`:shared:compileCommonMainKotlinMetadata\`, \`:androidApp:verifyReleaseManifest\` — BUILD SUCCESSFUL
 - \`SmokeTest\` on \`taldro-e2e\`: \`scan.state\` = \`Resolved.Unknown\` and \`resolve.sheet\` / \`resolve.variant\` = \`Unknown\` — 1 test, 0 failures
 - \`uiautomator dump\` on the booted AVD: a \`resource-id\` for \`resolve.sheet\`, \`resolve.variant\`, \`resolve.createName\`, \`resolve.create\` and \`resolve.dismiss\` — the sheet is in the root semantics tree, so Maestro's \`id:\` selectors resolve
@@ -2508,11 +2538,10 @@ Expected: the `app` job green on the PR. The task is done when it is.
    unnecessary because task 7 already extended the input to `ItemRefreshed(item, inventory: InventorySummary?)`
    and the pipeline already fills it with `active.current.value`; dangerous because the trailing default meant a
    graph that never passed the lambda would ship `{ null }` and silently stop flipping `Unknown → Here` — the
-   exact assertion flow 06 makes — while every reducer unit test passed. The README's `scan` block still shows
-   `ItemRefreshed(item)` and `ScanMachine(clock)` without the `inventory` parameter; it should record task 7's
-   two-parameter `ItemRefreshed`, which is what makes the snapshot reach the reducer.
+   exact assertion flow 06 makes — while every reducer unit test passed. The README's `scan` block records task
+   7's two-parameter `ItemRefreshed`, which is what makes the snapshot reach the reducer.
 
-2. **`HoldToConfirm` has two incompatible signatures in the plan.** `09-stow.md` calls `HoldToConfirm(label, onConfirm, modifier, enabled)`; `10-browse.md` calls `HoldToConfirm(onConfirmed, modifier, enabled, content)`. This task ships both (the content form is primary, the label form delegates to it) so neither sibling task has to change, but the README's Shared interfaces should fix one signature — it names neither today, and the same gap exists for `ThumbBar`, `ErrorBanner`, `ProgressHairline`, `TapeRowView` and `ScanScreen`, which three task files now each assume independently.
+2. **`HoldToConfirm` has two incompatible signatures in the plan.** `09-stow.md` calls `HoldToConfirm(label, onConfirm, modifier, enabled)`; `10-browse.md` calls `HoldToConfirm(onConfirmed, modifier, enabled, content)`. This task ships both (the content form is primary, the label form delegates to it) so neither sibling task has to change; the README's `ui.components` block records both forms and names the slot form as the one a new call site uses.
 3. **The sheet cannot be a `ModalBottomSheet` and still be Maestro-addressable.** Two Global Constraints
    collide: "the sheet is a `ModalBottomSheet` hosted in `TaldroApp`" (Navigation) and "`testTagsAsResourceId =
    true` is set **once**, in `androidApp`'s `MainActivity`, on a root semantics `Box` … no `expect` seam exists
@@ -2521,20 +2550,17 @@ Expected: the `app` job green on the PR. The task is done when it is.
    selects by `id:` only. Every assertion in flow 06 and every `resolve.*` row of the testTag catalogue would
    fail to resolve. This task resolves it by composing the sheet in the tree (scrim plus a bottom-aligned
    `Surface` at 45 %, step 14) and verifying a real `resource-id` on the device before the flow runs (step 15).
-   The README's Navigation constraint should say "an in-tree modal sheet above the `NavHost`", or the testTag
-   constraint should gain a second semantics node for popup windows — one or the other, not both as written.
-   Tasks 9–13 inherit whichever wins for every dialog-like surface they add.
+   The README's Navigation constraint takes that way out — an in-tree modal sheet above the `NavHost`, not a
+   `ModalBottomSheet` — rather than a second semantics node for popup windows, and tasks 9–13 follow the same rule
+   for every dialog-like surface they add.
 4. **`ResolveSheetHost` has an owner but not a signature.** Task 7 declares
    `ResolveSheetHost(sheet: SheetModel?, vm: ScanViewModel)` in `com.taldro.app.ui` with an empty body and says
    task 8 "replaces the body" and "adds no parameter" — but the body needs the `ImageLoader` for the thumb, so
    one parameter is unavoidable. An earlier draft of this task instead created a six-parameter
    `ResolveSheetHost` in `com.taldro.app.ui.screens`, a package `TaldroApp.kt` imports from, leaving two
    same-named composables and one dead declaration. This task keeps task 7's function, in task 7's file, and
-   adds exactly `images`. The README's Shared interfaces name neither host nor body; they should name both, with
-   `ResolveSheet` as the body and the host as the only composable that touches `ScanViewModel` — the same gap
-   Plan defect 2 records for `HoldToConfirm`, `ThumbBar`, `ErrorBanner` and `ProgressHairline`, whose real
-   task-7 signatures (`ErrorBanner(message, code, …)`, `ProgressHairline(modifier)`) differ from what two later
-   task files assumed.
+   adds exactly `images`. The README's Shared interfaces name both, with `ResolveSheet` as the body and the host
+   as the only composable that touches `ScanViewModel`.
 5. **Ownership of the `ScanMachine` rows and the `ControllerFactory` arms is stated twice and differently.** The
    task index gives task 7 "`ScanMachineTest` (every row of 5.9)" and task 8 "`ScanMachineTest` extended (sheet
    actions)", while this file's own Delivers line reads "`ResolveSheet` … the sheet rows of 5.9" — which an
@@ -2543,10 +2569,10 @@ Expected: the `app` job green on the PR. The task is done when it is.
    "total over `JobRef`" in task 7, though five of its six arms land here and the sixth in task 9, and task 7
    fills them with a throwing `unbuilt(ref)`. The rule that resolves both, and that this file now follows: the
    task that ships a *file* owns its shape; a later task *amends named rows or arms inside it* and re-runs the
-   earlier task's suite unchanged as proof. The README should split the ownership per row and per arm, so
-   "extended" is never read as "re-implemented".
-6. **The auto-dismiss pause has no input in the README's `ScanInput` union.** Spec 4.4 pauses the 8 s timer while an `Unknown` sheet has text typed, and the union has no "typing" input. This task routes it through `ScanContext.dirty` / `ContextChanged`, which is the same flag that makes a scan during typing `Queued` (5.9) — one mechanism, both behaviours — so no input is added. The README should say that the sheet's name field participates in `ScanContext.dirty`.
+   earlier task's suite unchanged as proof. The README's `job` block states that rule beside `open class
+   ControllerFactory`, so the task index's "extended" reads as the rule applied, never as "re-implemented".
+6. **The auto-dismiss pause has no input in the README's `ScanInput` union.** Spec 4.4 pauses the 8 s timer while an `Unknown` sheet has text typed, and the union has no "typing" input. This task routes it through `ScanContext.dirty` / `ContextChanged`, which is the same flag that makes a scan during typing `Queued` (5.9) — one mechanism, both behaviours — so no input is added. The README's rule for reporting `ScanContext.dirty` records that the sheet's name field participates.
 7. **Flow 06 has no tag exported for it.** Spec 9.4 says flow 06 opens "a random tag", and the runner's variable table exports only `E2E_TAG_NEW`, which flow 04 turns into a live item, so a shared value would make 06 fail whenever 04 ran first in the same inventory. This flow generates `e2e-06-<epoch>` with `evalScript`; alternatively `seed.sh` could export an `E2E_TAG_06`. The README's variable table should name whichever is chosen.
-8. **`resolve.primary` and the variant-specific primary tags collide under the one-tag rule.** The catalogue lists `resolve.primary` beside `resolve.open`, `resolve.restore`, `resolve.switch`, `resolve.create` and `resolve.retry`, each of which *is* the primary action of its variant, while the Global Constraints say a node carries exactly one testTag and no screen repeats one. This task makes `resolve.primary` the slot that wraps the variant's primary button, so both selectors resolve and neither node carries two tags; the catalogue should say so, and `TestTagAuditTest` (task 14) should expect the nesting.
-9. **`SheetModel.error` has no stated source.** The README gives `ScanViewModel.sheet: StateFlow<SheetModel?>` with an `error` field to task 7, but nothing says where the error comes from once the sheet's own write fails — the reducer keeps the state and the outcome lives on the Tape row the pipeline just finished. This task renders `model.error` and expects task 7 to fill it from the newest row of the sheet's job; if task 7 left it always null, the sheet still works and the failure shows only as a Tape row, which flow 06 does not exercise.
-10. **`RestoreController`'s `not_trashed` fallback feeds an `ItemDetail` into `doneOutcome(item: ItemDto, …)`.** `doneOutcome` was defaulted to `ItemDto` because four of its five call sites pass a write response; the fifth passes `items.get(itemId)`, which answers `ItemDetail` (task 6). It needs `detail.toItem(json)`, and the controller holds no `Json` — either `JobHelpers` should read the flattened `id` / `name` / `thumbRef()` off both shapes, or the five controllers need the client's `json`. A naming pass cannot decide that.
+8. **`resolve.primary` and the variant-specific primary tags collide under the one-tag rule.** The catalogue lists `resolve.primary` beside `resolve.open`, `resolve.restore`, `resolve.switch`, `resolve.create` and `resolve.retry`, each of which *is* the primary action of its variant, while the Global Constraints say a node carries exactly one testTag and no screen repeats one. This task makes `resolve.primary` the slot that wraps the variant's primary button, so both selectors resolve and neither node carries two tags; the README's catalogue says so, and `TestTagAuditTest` (task 14) expects the nesting.
+9. **`SheetModel.error` has two sources, and the README states neither.** The README gives `ScanViewModel.sheet: StateFlow<SheetModel?>` an `error` field without saying where it comes from once the sheet's own write fails — the reducer keeps the state and the outcome lives on the Tape row the pipeline just finished. Task 7 fills it with the newest failed Tape row's error on a resolved sheet, whichever job that row belongs to, and with the state's own error on a `Failed` sheet. The second is also what the `Failed` body renders beside **Retry**, so `ResolveSheet` composes the sheet-level banner only when the body shows no error of its own: at most one `resolve.error` and one `resolve.errorCode` on any variant.
+10. **`RestoreController`'s `not_trashed` fallback is the one outcome built from an `ItemDetail`.** `doneOutcome` takes `ItemDto` because four of its five call sites pass a write response; the fifth passes `items.get(itemId)`, which answers `ItemDetail` (task 6), so it goes through `detail.toItem()`. The bridge takes no `Json`: `ItemDetail` carries `ItemDto`'s fields plus `path`, so the copy is field by field and nothing is serialised — which is why no controller needs the client's `json`. The `GET` itself addresses an item the server has just reported live; the API answers 404 for a trashed one, and nothing in this task fetches a trashed item.

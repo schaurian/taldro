@@ -5,20 +5,20 @@
 - Create: `app/shared/src/commonMain/kotlin/com/taldro/app/auth/Role.kt`
 - Create: `app/shared/src/commonMain/kotlin/com/taldro/app/repo/InventoryRepository.kt`
 - Create: `app/shared/src/commonMain/kotlin/com/taldro/app/vm/InventoriesViewModel.kt`, `ui/screens/InventoriesScreen.kt`
-- Modify: `app/shared/src/commonMain/kotlin/com/taldro/app/auth/SessionParts.kt` (one change only: `ListCachePart` gains the `put` the session needs; the `SessionParts` constructor and task 3's other five seams are untouched), `auth/Session.kt` (`selectInventory` ×2, `onInventoryGone`, the command handler, `refreshInventories`, `pickInventory`; the file is given whole), `di/AppGraph.kt` (`stateDispatcher`, `listCache`, `inventories`, `SessionParts(listCache = …)`), `ui/TestTags.kt` (Inventories and chip tags), `ui/screens/ScanScreen.kt` (inventory chip, notice line), `ui/nav/TaldroNavHost.kt` (`InventoriesRoute`, the pick-an-inventory navigation)
+- Modify: `app/shared/src/commonMain/kotlin/com/taldro/app/auth/SessionParts.kt` (one change only: `ListCachePart` gains the `put` the session needs; the `SessionParts` constructor and task 3's other five seams are untouched), `auth/Session.kt` (`selectInventory` ×2, `onInventoryGone`, the command handler, `refreshInventories`, `pickInventory`; the file is given whole), `di/AppGraph.kt` (`stateDispatcher`, `listCache`, `inventories`, `SessionParts(listCache = …)`), `ui/TestTags.kt` (Inventories and chip tags), `ui/screens/ScanScreen.kt` (inventory chip, notice line), `ui/nav/TaldroNavHost.kt` (`InventoriesRoute`, the pick-an-inventory navigation), `app/shared/build.gradle.kts` (the `kotlinx.coroutines.ExperimentalCoroutinesApi` opt-in)
 - Modify: `app/shared/src/commonTest/kotlin/com/taldro/app/fake/TestGraph.kt` (`stateDispatcher`, `lists`, `inventories` shortcuts)
 - Create: `app/e2e/flows/subflows/sign-in.yaml`, `app/e2e/flows/01-login.yaml`, `app/e2e/flows/03-create-inventory.yaml`
 - Test: `app/shared/src/commonTest/kotlin/com/taldro/app/fake/Bodies.kt` (+ canned `InventorySummary` / `UserDto` / `InvitePreview` bodies for the task-2 `FakeTaldroServer`), `cache/ListCacheTest.kt`, `auth/RoleTest.kt` (+), `repo/InventoryRepositoryTest.kt` (+), `vm/InventoriesViewModelTest.kt`, `auth/SessionTest.kt` (extended)
 
 **Interfaces:**
-- Consumes (task 2, `net`): `TaldroClient` — `call { … }` over `GeneratedApis` (`inventories: InventoriesApi` with `listInventories()` / `createInventory(InventoryWrite)` — operation ids `list_inventories` / `create_inventory` on `main`; `invites: InvitesApi` with `previewInvite(code)` / `acceptInvite(code)`; `members: MembersApi` with `removeMember(inv, user)` — the generated names win where they differ), `call`'s anonymous form for `GET /invites/{code}` (written here as `client.call(auth = false) { … }`, the spelling task 2 fixed for login and register), `json`, `onUnauthorized`; `ApiResult.Ok/Err`, `map`, `onOk`, `onErr`; `TaldroError.NotFound(resource, …)`, `LastOwner`, `InviteExpired`, `Validation`, `Network`, `Timeout`, `Unauthorized`, `code`; `ErrorParser.RESOURCE_INVENTORY == "inventory"` (the literal `api/src/inventories/model.rs` emits); `BaseUrl`; generated models `InventorySummary` (fields `id`, `name`, `role`, `itemCount`, `createdAt`, `updatedAt`; `role` is the generated enum with a `value` string), `InventoryWrite(name)`, `InvitePreview(inventoryName, role)`, `UserDto` (the API's struct name, pinned in the README's Global Constraints; task 3 already records and uses it in `Session.signIn` and `SessionTest`). Task-2 `FakeTaldroServer`: `engine`, `requests`, `clearRequests()`, `respond(method, path, status, body)`, `fail(method, pathPrefix, status, code, message, details, times)`, `failNetwork`.
-- Consumes (task 3, `auth`, `ui.nav`, `fake`, `platform`): `StoredSession`, `TokenStore`, `ActiveInventory` (`current`, `id`, `gone`, `reportGone`, `internal set`), `SessionCommand.SwitchInventory(inventoryId, resubmit: ScannedTag?)`, `InventoryGone`, `SignOutReason`, `SessionNotice`, `RestoreResult`, `Session`'s constructor `(store, client, activeInventory, parts, commands, scope)`; `AccountRepository(client)` with `me()` and `logout()`; `Navigator` (`openInventories()`, `popToScan()`), `Routes` (`ScanRoute`, `InventoriesRoute`); `AppClock`, `SystemClock`; `FakeClock`, `FakeTokenStore`, `TestGraph(server, clock, tokenStore, scheduler, forceNoIndex)`; `AppGraph(engine, tokenStore, clock, scope, debug, forceNoIndex)` as task 3 left it; `Tags` with `all`; `ScanScreen(debug, modifier)`; `ScannedTag` (declared by task 3 for `SessionCommand`).
+- Consumes (task 2, `net`): `TaldroClient` — `call { … }` over `GeneratedApis` (`inventories: InventoriesApi` with `listInventories()` / `createInventory(InventoryWrite)` — operation ids `list_inventories` / `create_inventory` on `main`; `invites: InvitesApi` with `previewInvite(code)` / `acceptInvite(code)`; `members: MembersApi` with `removeMember(inv, user)` — the generated names win where they differ), `call`'s anonymous form for `GET /invites/{code}` (written here as `client.call(auth = false) { … }`, the spelling task 2 fixed for login and register), `json`, `onUnauthorized`; `ApiResult.Ok/Err`, `map`, `onOk`, `onErr`; `TaldroError.NotFound(resource, …)`, `LastOwner`, `InviteExpired`, `Validation`, `Network`, `Timeout`, `Unauthorized`, `code`; `ErrorParser.RESOURCE_INVENTORY == "inventory"` (the literal `api/src/inventories/model.rs` emits); `BaseUrl`; generated models in `com.taldro.app.api.generated.models` (the apis are in `…generated.apis`): `InventorySummary` (fields `id`, `name`, `role`, `itemCount: Long`, `createdAt`, `updatedAt`; `role` is the generated enum with a `value` string), `InventoryWrite(name)`, `InvitePreview(inventoryName, role)`, `UserDto` (the API's struct name, pinned in the README's Global Constraints; task 3 already records and uses it in `Session.signIn` and `SessionTest`). The client's `HttpRequestRetry` retries a **GET** once on a transport failure, so a GET that must fail on the network is registered with `failNetwork(…, times = 2)`. Task-2 `FakeTaldroServer`: `engine`, `requests` (`Recorded.path` drops `/api/v1` and keeps its leading slash, `/inventories`), `clearRequests()`, `respond(method, path, status, body)`, `fail(method, pathPrefix, status, code, message, details, times)`, `failNetwork(method, pathPrefix, times)` — registrations match with or without the leading slash; its `MockEngine` answers on its own engine dispatcher, not on the test scheduler. `mise run app:client` (regenerates the client from `api/openapi.json`).
+- Consumes (task 3, `auth`, `ui.nav`, `fake`, `platform`): `StoredSession`, `TokenStore`, `ActiveInventory` (`current`, `id`, `gone`, `reportGone`, `internal set`), `SessionCommand.SwitchInventory(inventoryId, resubmit: ScannedTag?)`, `InventoryGone`, `SignOutReason`, `SessionNotice`, `RestoreResult`, `Session`'s constructor `(store, client, activeInventory, parts, commands, scope)` and task 3's body of it (`restore`, `signIn`, `selectInventory(summary)`, `signOut` over the private `wipe(reason)` of 11.4, `clearNotice`), the seams `PipelinePart`, `ClearablePart`, `IndexPart`, `ListCachePart { clear() }`, `ImageCachePart { clearAll() }`, `ScannerPart`; `AccountRepository(client)` with `me()` and `logout()`; `Navigator` (`openInventories()`, `popToScan()`, `onEntryChanged(entry)`), `Routes` (`ScanRoute`, `InventoriesRoute`), `MainNavHost(graph)` with its `currentBackStackEntryAsState()` → `navigator.onEntryChanged(entry)` wiring; `AppClock`, `SystemClock`; `FakeClock`, `FakeTokenStore`, `TestGraph(server, clock, tokenStore, scheduler, forceNoIndex, launchBaseUrl)` with `dispatcher`, `scope`, `graph`, `session`, `active`, `account`, `close()`; `SessionTest`'s `Recorder`, `RecStore`, `RecLists`, `recordingParts`, `sessionOver`, `calls()`, `inventoriesJson(vararg Pair)`, `summary(id, name)`, `user`, `base`, `t`; `AppGraph(engine, tokenStore, clock, scope, debug, forceNoIndex, launchBaseUrl = null)` as task 3 left it (`@Suppress("LongParameterList")`, `private val tokenStore`, `val clock`, `private val launchBaseUrl`, `boot()`, `bootResult`, `navigatorFactory`); `Tags` with `all`; `ScanScreen(debug, modifier)`; `ScannedTag` (declared by task 3 for `SessionCommand`).
 - Produces:
   - `cache`: `class Bounded<K, V>(val capacity: Int)` — `get`, `put`, `remove`, `clear`, `snapshot()`, `size`; `data class Cached<T>(value, fetchedAt: Instant, stale: Boolean)`; `class ListCache(dispatcher: CoroutineDispatcher, val capacity: Int = 32, clock: AppClock = SystemClock) : ListCachePart` — `fun <T> flow(key, ttl, fetch): Flow<Cached<T>>`, `invalidate(prefix)`, `clear()`, `fun <T> put(key, value, ttl = ListKeys.ttlOf(key))`, `fun <T> peek(key): Cached<T>?`, `keys(): Set<String>`; `object ListKeys { INVENTORIES; CHILDREN; TRASH; children(parentId); INVENTORIES_TTL = 10.minutes; CHILDREN_TTL = 30.seconds; TRASH_TTL = Duration.ZERO; ttlOf(key) }`.
   - `auth`: `enum class Role(val wire) { VIEWER, EDITOR, OWNER; canEdit; isOwner; companion fromWire(wire) }`, `fun InventorySummary.role(): Role`, `val InventorySummary?.canEdit: Boolean`, `val InventorySummary?.isOwner: Boolean`; `SessionParts` exactly as task 3 ships it — the same constructor `(pipeline: PipelinePart?, tape: ClearablePart?, itemCache: ClearablePart?, listCache: ListCachePart?, index: IndexPart?, images: ImageCachePart?, scanner: ScannerPart?)` and the same six seam names (spec 6.2: "the constructor never changes"). The single widening this task makes is `interface ListCachePart { fun clear(); fun <T> put(key: String, value: T, ttl: Duration = ListKeys.ttlOf(key)) }`, the one seam `Session.refreshInventories` needs to replace the `inventories` entry (6.2), with `class ListCache : ListCachePart`; task 3's `RecLists` recorder in `SessionTest` gains the matching `put` override (step 5) and the five other recorders are untouched; `Session` complete: `selectInventory(id)`, `selectInventory(summary)`, `onInventoryGone(id)`, `refreshInventories(): ApiResult<List<InventorySummary>>` (applies the active-pick rule when nothing is active), `indexRebuild`, `pickInventory: SharedFlow<Unit>` (emitted when the signed-in user must choose: restore or login with nothing selectable, `onInventoryGone` with zero or several left), `clearNotice()`, the `SwitchInventory` handler.
   - `repo`: `class InventoryRepository(client, lists, active)` — `list()`, `create(name)`, `previewInvite(code)`, `acceptInvite(code)`, `leave(userId)`; `internal fun List<InventorySummary>.upsert(summary)`.
   - `vm`: `class InventoriesViewModel(session, repo, active, scope: CoroutineScope? = null) : ViewModel()` — `uiState: StateFlow<InventoriesUiState>`, `events: SharedFlow<InventoriesEvent>`, `refresh()`, `select(id)`, `toggleCreate()`, `setCreateName(s)`, `create()`, `toggleJoin()`, `setJoinCode(s)`, `join()`, `dismissReason()`; `data class InventoriesUiState`, `sealed interface InventoriesEvent { Selected }`.
-  - `ui`: `@Composable fun InventoriesScreen(vm, canGoBack, onDone, modifier)`; `ScanScreen(debug, active, notice, onInventoryChip, onDismissNotice, modifier)`; `TaldroNavHost` composing `ScanRoute` and `InventoriesRoute`; `Tags.SCAN_INVENTORY_CHIP`, `SCAN_NOTICE`, `INVENTORIES_*`, `Tags.inventoriesRow(id)`.
+  - `ui`: `@Composable fun InventoriesScreen(vm, canGoBack, onDone, modifier)`; `ScanScreen(debug, active, notice, onInventoryChip, onDismissNotice, modifier)`; `MainNavHost(graph)` in `ui/nav/TaldroNavHost.kt` composing `ScanRoute` and `InventoriesRoute`; `Tags.SCAN_INVENTORY_CHIP`, `SCAN_NOTICE`, `INVENTORIES_*`, `Tags.inventoriesRow(id)`.
   - `di`: `AppGraph(engine, tokenStore, clock, scope, debug, forceNoIndex, launchBaseUrl = null, stateDispatcher = Dispatchers.Default.limitedParallelism(1))` — task 3's parameters in task 3's order, with `stateDispatcher` added last and defaulted — plus `stateDispatcher`, `listCache`, `inventories` and `fun inventoriesViewModel()`.
   - `e2e`: `flows/subflows/sign-in.yaml` (used by every later flow), `01-login.yaml`, `03-create-inventory.yaml`.
 
@@ -54,7 +54,7 @@ grep -rhoE 'val itemCount: kotlin\.[A-Za-z]+' "$GEN" | sort -u
 grep -rn 'package com.taldro.app.api.generated' "$GEN" | head -2
 ```
 
-Expected: `BUILD SUCCESSFUL` — tasks 1–3 are on `main` and green before anything here is written; the three `*Api` classes, the five operations and the four models each once; `val itemCount: kotlin.Long` (`item_count` is `i64` in the API, api plan `03-auth.md:494`), and the package line the generator emitted. Every generated import in this file is written `com.taldro.app.api.generated.<Name>`; if the generator nested the models (`…generated.models.<Name>`, which is what task 3's `SessionTest` imports), use that prefix everywhere instead — the generated layout wins (Global Constraints). If `api/openapi.json` changed since task 3, run `mise run app:client` first and commit the diff as `chore(app): regenerate client from api/openapi.json`.
+Expected: `BUILD SUCCESSFUL` — tasks 1–3 are on `main` and green before anything here is written; the three `*Api` classes, the five operations and the four models each once; `val itemCount: kotlin.Long` (`item_count` is `i64` in the API, api plan `03-auth.md:494`), and the package line the generator emitted, `package com.taldro.app.api.generated.models`. Every generated model import in this file is written `com.taldro.app.api.generated.models.<Name>` (the apis live in `…generated.apis`, which only `TaldroClient` imports) — the generated layout wins (Global Constraints). If `api/openapi.json` changed since task 3, run `mise run app:client` first and commit the diff as `chore(app): regenerate client from api/openapi.json`.
 
 - [ ] **Step 2: Failing tests — canned bodies, `ListCache`, `Role`**
 
@@ -92,7 +92,7 @@ fun inventory(id: String, name: String, role: String = "owner", itemCount: Int =
     bodyJson.decodeFromString(InventorySummary.serializer(), inventoryJson(id, name, role, itemCount).toString())
 
 fun inventoriesJson(vararg inventories: InventorySummary): JsonArray =
-    JsonArray(inventories.map { inventoryJson(it.id, it.name, it.role.value, it.itemCount) })
+    JsonArray(inventories.map { inventoryJson(it.id, it.name, it.role.value, it.itemCount.toInt()) })
 
 fun userJson(id: String, email: String, displayName: String = email.substringBefore('@')): JsonObject =
     buildJsonObject {
@@ -238,7 +238,10 @@ class ListCacheTest {
         assertEquals(true, cache.peek<List<String>>(ListKeys.INVENTORIES)?.stale)
         cache.put(ListKeys.INVENTORIES, listOf("y"))
         advanceUntilIdle()
-        assertEquals(Cached(listOf("y"), clock.now(), stale = false), cache.peek<List<String>>(ListKeys.INVENTORIES))
+        assertEquals(
+            Cached(listOf("y"), clock.now(), stale = false),
+            cache.peek<List<String>>(ListKeys.INVENTORIES),
+        )
     }
 
     @Test
@@ -288,7 +291,9 @@ class ListCacheTest {
             val expected = Bounded<String, Int>(10_000)
             repeat(2_000) { i ->
                 expected.put("w$i", i)
-                if (i % 10 == 0) expected.snapshot().keys.filter { it.startsWith("w${i - 5}") }.forEach(expected::remove)
+                if (i % 10 == 0) {
+                    expected.snapshot().keys.filter { it.startsWith("w${i - 5}") }.forEach(expected::remove)
+                }
             }
             val keys = cache.keys()
             assertEquals(expected.snapshot().keys, keys.filter { it.startsWith("w") }.toSet())
@@ -495,7 +500,7 @@ class InventoryRepositoryTest {
             g.session.selectInventory(inventory("inv-a", "A"))
             advanceUntilIdle()
             val reported = mutableListOf<String>()
-            backgroundScope.launch { g.active.gone.collect { reported += it } }
+            g.scope.launch { g.active.gone.collect { reported += it } }
             advanceUntilIdle()
             g.server.fail(
                 method = "DELETE",
@@ -517,7 +522,7 @@ class InventoryRepositoryTest {
 
 - [ ] **Step 4: Failing test — `InventoriesViewModel`**
 
-Create `app/shared/src/commonTest/kotlin/com/taldro/app/vm/InventoriesViewModelTest.kt` — the five cases the README task index names (create, join by the returned `id`, switch, empty, reason) plus the list, the refresh error and the expired code:
+Create `app/shared/src/commonTest/kotlin/com/taldro/app/vm/InventoriesViewModelTest.kt` — the five cases the README task index names (create, join by the returned `id`, switch, empty, reason) plus the list, the refresh error and the expired code. Two rules these tests follow, and task 6 states the first for every later task: **`advanceUntilIdle()` is only a barrier for work that stays on the test dispatcher.** `FakeTaldroServer`'s `MockEngine` answers on its own engine dispatcher, so a call the view model or the session launched is awaited through the state it ends in (`awaitUi`, `state.first { … }`), and only then is the scheduler pumped for what that answer queued. And **`advanceUntilIdle()` stops as soon as only `backgroundScope` work is left** (kotlinx-coroutines-test runs until no *foreground* task remains), so the view model and every collector a test pumps for run on the graph's scope, `g.scope`, which `g.close()` cancels:
 
 ```kotlin
 package com.taldro.app.vm
@@ -528,6 +533,7 @@ import com.taldro.app.fake.inventory
 import com.taldro.app.fake.inventoryJson
 import com.taldro.app.fake.previewJson
 import com.taldro.app.fake.user
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -544,6 +550,20 @@ class InventoriesViewModelTest {
     private fun inventories(vararg rows: Pair<String, String>) =
         JsonArray(rows.map { (id, name) -> inventoryJson(id, name) })
 
+    /**
+     * Runs what is queued (the launched call reaches the network), waits until the ui state is [done] — the
+     * answer arrives on the engine's dispatcher, so pumping the scheduler alone would assert too early — then
+     * runs what that answer queued: the `combine` collector and the events.
+     */
+    private suspend fun TestScope.awaitUi(
+        vm: InventoriesViewModel,
+        done: (InventoriesUiState) -> Boolean,
+    ) {
+        advanceUntilIdle()
+        vm.uiState.first(done)
+        advanceUntilIdle()
+    }
+
     /** A signed-in graph whose GET /inventories answers `rows`, plus the view model over it. */
     private suspend fun TestScope.viewModelOver(
         g: TestGraph,
@@ -551,14 +571,17 @@ class InventoriesViewModelTest {
     ): InventoriesViewModel {
         g.server.respond("GET", "/inventories", 200, inventories(*rows))
         g.session.signIn(base, "tal_new", user("u1", "a@example.com"))
-        val vm = InventoriesViewModel(g.session, g.graph.inventories, g.active, scope = backgroundScope)
-        advanceUntilIdle() // the init refresh
+        val vm = InventoriesViewModel(g.session, g.graph.inventories, g.active, scope = g.scope)
+        awaitUi(vm) { !it.loading } // the init refresh
         return vm
     }
 
-    private fun TestScope.events(vm: InventoriesViewModel): List<InventoriesEvent> {
+    private fun events(
+        g: TestGraph,
+        vm: InventoriesViewModel,
+    ): List<InventoriesEvent> {
         val seen = mutableListOf<InventoriesEvent>()
-        backgroundScope.launch { vm.events.collect { seen += it } }
+        g.scope.launch { vm.events.collect { seen += it } }
         return seen
     }
 
@@ -596,16 +619,21 @@ class InventoriesViewModelTest {
         runTest {
             val g = TestGraph(scheduler = testScheduler)
             val vm = viewModelOver(g, "inv-a" to "A")
-            g.server.failNetwork("GET", "/inventories")
+            // A GET is retried once on a transport failure, so both attempts have to fail.
+            g.server.failNetwork("GET", "/inventories", times = 2)
 
             vm.refresh()
-            advanceUntilIdle()
+            awaitUi(vm) { !it.loading }
 
             assertEquals("network", vm.uiState.value.error?.code)
-            assertEquals(listOf("inv-a"), vm.uiState.value.inventories, "the stale list stays on screen (6.3)")
+            assertEquals(
+                listOf("inv-a"),
+                vm.uiState.value.inventories.map { it.id },
+                "the stale list stays on screen (6.3)",
+            )
 
             vm.refresh()
-            advanceUntilIdle()
+            awaitUi(vm) { !it.loading }
 
             assertNull(vm.uiState.value.error)
             g.close()
@@ -616,13 +644,13 @@ class InventoriesViewModelTest {
         runTest {
             val g = TestGraph(scheduler = testScheduler)
             val vm = viewModelOver(g, "inv-a" to "A")
-            val seen = events(vm)
+            val seen = events(g, vm)
             g.server.respond("POST", "/inventories", 201, inventoryJson("inv-n", "Garage"))
 
             vm.toggleCreate()
             vm.setCreateName("Garage")
             vm.create()
-            advanceUntilIdle()
+            awaitUi(vm) { !it.busy }
 
             assertEquals("inv-n", g.session.active.value?.id, "the created inventory becomes active (flow 03)")
             assertEquals(listOf("inv-a", "inv-n"), vm.uiState.value.inventories.map { it.id })
@@ -637,19 +665,19 @@ class InventoriesViewModelTest {
         runTest {
             val g = TestGraph(scheduler = testScheduler)
             val vm = viewModelOver(g, "inv-a" to "A")
-            val seen = events(vm)
+            val seen = events(g, vm)
             g.server.respond("GET", "/invites/ABC123", 200, previewJson("Shed", role = "editor"))
             // The accept response names an inventory the list does not have: the id is what identifies it (4.2).
             g.server.respond("POST", "/invites/ABC123/accept", 200, inventoryJson("inv-s", "Shed", role = "editor"))
 
             vm.toggleJoin()
             vm.setJoinCode("abc123")
-            advanceUntilIdle()
+            awaitUi(vm) { it.preview != null || it.error != null }
 
             assertEquals("Shed", vm.uiState.value.preview?.inventoryName)
 
             vm.join()
-            advanceUntilIdle()
+            awaitUi(vm) { !it.busy }
 
             assertEquals("inv-s", g.session.active.value?.id)
             assertEquals(listOf("inv-a", "inv-s"), g.session.inventories.value.map { it.id })
@@ -671,14 +699,14 @@ class InventoriesViewModelTest {
 
             vm.toggleJoin()
             vm.setJoinCode("gone")
-            advanceUntilIdle()
+            awaitUi(vm) { it.preview != null || it.error != null }
 
             assertNull(vm.uiState.value.preview)
             assertEquals("invite_expired", vm.uiState.value.error?.code)
 
             g.server.fail("POST", "/invites/GONE/accept", 410, "invite_expired")
             vm.join()
-            advanceUntilIdle()
+            awaitUi(vm) { !it.busy }
 
             assertNull(g.session.active.value)
             assertEquals("invite_expired", vm.uiState.value.error?.code)
@@ -690,7 +718,7 @@ class InventoriesViewModelTest {
         runTest {
             val g = TestGraph(scheduler = testScheduler)
             val vm = viewModelOver(g, "inv-a" to "A", "inv-b" to "B")
-            val seen = events(vm)
+            val seen = events(g, vm)
 
             vm.select("inv-b")
             advanceUntilIdle()
@@ -709,6 +737,8 @@ class InventoriesViewModelTest {
             advanceUntilIdle()
 
             g.active.reportGone("inv-a")
+            // 6.8 refetches before it wipes, so the end state is awaited, not pumped for.
+            g.session.active.first { it?.id == "inv-b" }
             advanceUntilIdle()
 
             assertEquals(SessionNotice.AccessLost("A"), g.session.notice.value)
@@ -773,7 +803,7 @@ Three edits to `app/shared/src/commonTest/kotlin/com/taldro/app/auth/SessionTest
     }
 ```
 
-**(c)** These seven tests are appended before the closing brace (added imports: `kotlin.test.assertFailsWith`, `kotlin.time.Duration`, `com.taldro.app.scan.ScanSource`, `kotlinx.coroutines.test.advanceUntilIdle` if the task-3 file does not already import it):
+**(c)** These seven tests are appended before the closing brace (added imports: `kotlin.test.assertFailsWith`, `kotlin.time.Duration`, `com.taldro.app.scan.ScanSource`, `kotlinx.coroutines.flow.first`, `kotlinx.coroutines.test.advanceUntilIdle` if the task-3 file does not already import it). `sessionOver` runs the session on `backgroundScope`, which `advanceUntilIdle()` does not pump (step 4): where a rule runs on the session scope and crosses the network — the `gone` collector, the command handler — the test awaits the state it ends in instead, and a collector the test pumps for is a child of the test, cancelled at the end:
 
 ```kotlin
     @Test
@@ -782,7 +812,7 @@ Three edits to `app/shared/src/commonTest/kotlin/com/taldro/app/auth/SessionTest
             val server = FakeTaldroServer()
             server.respond("GET", "/inventories", 200, inventoriesJson("inv-a" to "A"))
             val r = Recorder()
-            val session = sessionOver(server, FakeTokenStore(), recordingParts(r))
+            val session = sessionOver(server, RecStore(FakeTokenStore(), r), recordingParts(r))
             session.signIn(base, "tal_new", user)
             r.calls.clear()
 
@@ -846,7 +876,8 @@ Three edits to `app/shared/src/commonTest/kotlin/com/taldro/app/auth/SessionTest
             session.selectInventory(summary("inv-a", "A"))
             session.indexRebuild!!.join()
             val picks = mutableListOf<Unit>()
-            backgroundScope.launch { session.pickInventory.collect { picks += it } }
+            // A child of the test, not of backgroundScope: advanceUntilIdle() does not run background work.
+            val collecting = launch { session.pickInventory.collect { picks += it } }
             advanceUntilIdle()
             r.calls.clear()
 
@@ -865,6 +896,7 @@ Three edits to `app/shared/src/commonTest/kotlin/com/taldro/app/auth/SessionTest
                 r.calls,
             )
             assertEquals(1, picks.size, "the Main graph is told to open Inventories (6.8 phase three)")
+            collecting.cancel()
         }
 
     @Test
@@ -900,7 +932,7 @@ Three edits to `app/shared/src/commonTest/kotlin/com/taldro/app/auth/SessionTest
             advanceUntilIdle()
 
             g.active.reportGone("inv-a")
-            advanceUntilIdle()
+            g.session.active.first { it?.id == "inv-b" }
 
             assertEquals("inv-b", g.session.active.value?.id)
             assertEquals(SessionNotice.AccessLost("A"), g.session.notice.value)
@@ -919,7 +951,7 @@ Three edits to `app/shared/src/commonTest/kotlin/com/taldro/app/auth/SessionTest
 
             val tag = ScannedTag("e2e-item-a", ScanSource.NFC, Instant.parse(t))
             commands.send(SessionCommand.SwitchInventory("inv-b", resubmit = tag))
-            advanceUntilIdle()
+            session.active.first { it?.id == "inv-b" }
 
             assertEquals("inv-b", session.active.value?.id)
             assertEquals(listOf("GET /inventories"), server.calls())
@@ -934,19 +966,21 @@ Run from `app/`:
 ```bash
 ./gradlew --no-daemon :shared:testDebugUnitTest \
   --tests 'com.taldro.app.cache.*' --tests 'com.taldro.app.auth.*' \
-  --tests 'com.taldro.app.repo.*' --tests 'com.taldro.app.vm.*' 2>&1 | grep -E '^e: |BUILD' | head -25
+  --tests 'com.taldro.app.repo.*' --tests 'com.taldro.app.vm.*' 2>&1 |
+  grep -oE "^BUILD FAILED|Task :shared:[A-Za-z]+ FAILED|Unresolved reference '[A-Za-z]+'|'put' overrides nothing|actual type is 'String', but 'InventorySummary' was expected" |
+  sort -u
 ```
 
-Expected: `BUILD FAILED` on `:shared:compileDebugUnitTestKotlinAndroid` with `Unresolved reference 'Bounded'`, `'Cached'`, `'ListCache'`, `'ListKeys'`, `'Role'`, `'InventoryRepository'`, `'InventoriesViewModel'`, `'InventoriesEvent'`, `'pickInventory'` and `'onInventoryGone'` on `Session`, `'inventories'` and `'stateDispatcher'` on `AppGraph`, `'lists'` on `TestGraph`, and `'put' overrides nothing` in `RecLists` — every production symbol of this task. The `fake.Bodies` helpers (`inventory`, `previewJson`, `resourceDetails`) resolve: step 2 created them. No test runs.
+Expected: `BUILD FAILED`, `Task :shared:compileDebugUnitTestKotlinAndroid FAILED`, `'put' overrides nothing` (`RecLists`), `actual type is 'String', but 'InventorySummary' was expected` (`selectInventory(id)` does not exist yet, so the calls bind to task 3's summary variant), and one `Unresolved reference` line per name this task has yet to write: `'Bounded'`, `'Cached'`, `'ListCache'`, `'ListKeys'`, `'Role'`, `'canEdit'`, `'isOwner'`, `'InventoriesViewModel'`, `'InventoriesUiState'`, `'InventoriesEvent'` and the view model's members (`'uiState'`, `'events'`, `'refresh'`, `'select'`, `'toggleCreate'`, `'setCreateName'`, `'create'`, `'toggleJoin'`, `'setJoinCode'`, `'join'`, `'dismissReason'`), `'pickInventory'` and `'onInventoryGone'` on `Session`, `'inventories'` on `AppGraph`, `'lists'` on `TestGraph` — plus knock-on lines (`'it'`, `'stale'`, `'loading'`, `'busy'`, `'preview'`, `'error'`) from lambdas whose receiver did not resolve. Nothing from `fake/Bodies.kt` appears: step 2 created it. No test runs.
 
 - [ ] **Step 7: `Bounded`, `Cached`, `ListCache`, `ListKeys`**
 
-`AppGraph.stateDispatcher` and `ListCacheTest`'s cross-thread case both call `Dispatchers.Default.limitedParallelism(1)`, which is `@ExperimentalCoroutinesApi` in kotlinx-coroutines 1.10.2. Add the opt-in next to the one task 3 added, in `app/shared/build.gradle.kts`, so no file needs an annotation:
+Every test in this task drives the scheduler with `advanceUntilIdle()`, which is `@ExperimentalCoroutinesApi` in kotlinx-coroutines-test 1.10.2 (`limitedParallelism`, which `AppGraph.stateDispatcher` and `ListCacheTest`'s cross-thread case call, is stable there). Add the opt-in next to the `kotlin.time.ExperimentalTime` one task 2 put in the `compilerOptions { … }` block at the top of `kotlin { … }` in `app/shared/build.gradle.kts`, so no file needs an annotation:
 
 ```kotlin
-    sourceSets.all {
-        languageSettings.optIn("kotlin.time.ExperimentalTime")
-        languageSettings.optIn("kotlinx.coroutines.ExperimentalCoroutinesApi")
+    compilerOptions {
+        optIn.add("kotlin.time.ExperimentalTime")
+        optIn.add("kotlinx.coroutines.ExperimentalCoroutinesApi")
     }
 ```
 
@@ -1357,7 +1391,15 @@ class Session(
                 is ApiResult.Ok -> _user.value = me.value
                 is ApiResult.Err -> return@withLock restoreFailed(stored, me.error)
             }
-            fetchInventories()
+            // The same GET as refreshInventories, inline: no public Session function is called under the mutex.
+            when (val list = client.call { inventories.listInventories() }) {
+                is ApiResult.Ok -> {
+                    _inventories.value = list.value
+                    parts.listCache?.put(ListKeys.INVENTORIES, list.value)
+                }
+                // The token is good; only the list failed. Nothing is written, so the memory survives the launch.
+                is ApiResult.Err -> return@withLock RestoreResult.Restored(stored, activeSelected = false)
+            }
             val picked = pickActive(stored.activeInventoryId)
             val session = stored.copy(activeInventoryId = picked?.id)
             if (session != stored) store.write(session)
@@ -1368,17 +1410,16 @@ class Session(
             RestoreResult.Restored(session, activeSelected = picked != null)
         }
 
+    /** Only a 401 wipes (11.4), once: the `onUnauthorized` hook that fires on the same 401 finds `current == null`. */
     private suspend fun restoreFailed(
         stored: StoredSession,
         error: TaldroError,
     ): RestoreResult =
         if (error is TaldroError.Unauthorized) {
-            store.clear()
-            _current.value = null
-            _user.value = null
-            _notice.value = SessionNotice.SignedOut(SignOutReason.Expired)
+            wipe(SignOutReason.Expired)
             RestoreResult.NoSession
         } else {
+            // Network, timeout, 500, 503: keep the session and open at the shelf with a banner.
             _notice.value = SessionNotice.Offline
             RestoreResult.Offline(stored)
         }
@@ -1397,26 +1438,20 @@ class Session(
         _current.value = session
         _user.value = user
         _inventories.value = emptyList()
+        activeInventory.set(null)
+        _notice.value = null
     }
 
-    /** Never under the mutex (6.2). On 2xx it replaces `inventories`, the cache entry and the active summary. */
+    /**
+     * Never under the mutex (6.2). On 2xx it replaces `inventories`, the cache entry and the active summary. Signed
+     * out, `client.call` answers `Unauthorized` without a request (6.1), so nothing here is touched.
+     */
     suspend fun refreshInventories(): ApiResult<List<InventorySummary>> =
         client.call { inventories.listInventories() }.onOk { list ->
             _inventories.value = list
             parts.listCache?.put(ListKeys.INVENTORIES, list)
             activeInventory.id?.let { id -> list.firstOrNull { it.id == id }?.let(activeInventory::set) }
         }
-
-    /**
-     * What `restore` uses: the same GET, but no public Session function is called while the mutex is held
-     * (6.2), and there is no active summary to refresh yet.
-     */
-    private suspend fun fetchInventories() {
-        client.call { inventories.listInventories() }.onOk { list ->
-            _inventories.value = list
-            parts.listCache?.put(ListKeys.INVENTORIES, list)
-        }
-    }
 
     suspend fun selectInventory(id: String) {
         var summary = _inventories.value.firstOrNull { it.id == id }
@@ -1432,21 +1467,24 @@ class Session(
     suspend fun selectInventory(summary: InventorySummary) =
         sessionMutex.withLock { applySelection(summary, insert = true) }
 
-    /** Steps 1–5 of 6.2, under the mutex. A null part is skipped, which is how tasks 3 and 4 run this Session. */
+    /**
+     * Steps 1–5 of 6.2, under the mutex. A null part is skipped, which is how tasks 3 and 4 run this Session.
+     * Signed out (a Join answering after a 401 wipe), there is nothing to select into: no store write, no active
+     * summary for the next account to inherit, no rebuild.
+     */
     private suspend fun applySelection(
         summary: InventorySummary,
         insert: Boolean,
     ) {
+        val stored = _current.value ?: return
         parts.pipeline?.reset()
         parts.tape?.clear()
         parts.itemCache?.clear()
         parts.listCache?.clear()
         if (insert) _inventories.value = _inventories.value.upsert(summary)
-        val session = _current.value?.copy(activeInventoryId = summary.id)
-        if (session != null) {
-            store.write(session)
-            _current.value = session
-        }
+        val session = stored.copy(activeInventoryId = summary.id)
+        store.write(session)
+        _current.value = session
         activeInventory.set(summary)
         parts.index?.clear()
         indexRebuild = parts.index?.let { index -> scope.launch { index.rebuild() } }
@@ -1480,31 +1518,39 @@ class Session(
         if (remaining.size == 1) selectInventory(remaining.single().id) else _pickInventory.emit(Unit)
     }
 
+    /** Idempotent (11.4). UserRequested logs out best effort first, off the mutex; Expired sends nothing. */
     suspend fun signOut(reason: SignOutReason) {
-        if (reason == SignOutReason.UserRequested && _current.value != null) {
-            client.call { auth.logout() } // best effort, unlocked; a failure is ignored (11.4)
+        if (_current.value == null) return
+        if (reason == SignOutReason.UserRequested) {
+            client.call { auth.logout() } // a failure is ignored (11.4)
         }
         sessionMutex.withLock {
-            if (_current.value == null) return // idempotent
-            parts.pipeline?.reset()
-            store.clear()
-            parts.itemCache?.clear()
-            parts.listCache?.clear()
-            parts.index?.clear()
-            parts.tape?.clear()
-            parts.images?.clear()
-            parts.scanner?.disarm()
-            indexRebuild = null
-            _current.value = null
-            _user.value = null
-            _inventories.value = emptyList()
-            activeInventory.set(null)
-            _notice.value = SessionNotice.SignedOut(reason)
+            if (_current.value == null) return@withLock
+            wipe(reason)
         }
     }
 
     fun clearNotice() {
         _notice.value = null
+    }
+
+    /** Task 3's wiping order of spec 11.4, verbatim. A null part is skipped. Runs under the mutex. */
+    private suspend fun wipe(reason: SignOutReason) {
+        parts.pipeline?.reset()
+        store.clear()
+        parts.itemCache?.clear()
+        parts.listCache?.clear()
+        parts.index?.clear()
+        parts.tape?.clear()
+        parts.images?.clearAll()
+        parts.scanner?.disarm()
+        indexRebuild?.cancel()
+        indexRebuild = null
+        _current.value = null
+        _user.value = null
+        _inventories.value = emptyList()
+        activeInventory.set(null)
+        _notice.value = SessionNotice.SignedOut(reason)
     }
 
     /** 6.2 "Commands": one at a time, holding no lock, on the application scope. */
@@ -1524,6 +1570,8 @@ class Session(
     }
 }
 ```
+
+Task 3's decisions travel with the file unchanged, and no test of this task pins them, so do not simplify them away: an error on `GET /inventories` during `restore()` keeps the session and writes nothing (only a 401 wipes, 11.4); `signIn` forgets the previous account's active inventory and notice; `signOut` and `restore`'s 401 share `wipe`, which cancels a running rebuild before dropping it; and a selection with nobody signed in does nothing.
 
 - [ ] **Step 11: `InventoriesViewModel`**
 
@@ -1718,7 +1766,7 @@ class InventoriesViewModel(
 
 - [ ] **Step 12: `Tags`, `InventoriesScreen`, the `Scan` chip, `MainNavHost`**
 
-Append to `object Tags` in `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt` — and add all seventeen to `Tags.all`, which `TagsTest` (task 1) and `TestTagAuditTest` (task 14) iterate:
+Append to `object Tags` in `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt` — and add the sixteen constants to `Tags.all` (`inventoriesRow` is a builder, and builders are not listed), which `TagsTest` (task 1) and `TestTagAuditTest` (task 14) iterate:
 
 ```kotlin
     // Scan (task 4 adds the chip and the notice line; the rest of Scan is task 7's)
@@ -1745,6 +1793,16 @@ Append to `object Tags` in `app/shared/src/commonMain/kotlin/com/taldro/app/ui/T
 
     /** Qualified by the server id, never by a position or a name (Global Constraints). */
     fun inventoriesRow(inventoryId: String) = "inventories.row.$inventoryId"
+```
+
+and inside `Tags.all`'s `listOf(`, after task 3's last `SIGNIN_*` line:
+
+```kotlin
+            SCAN_INVENTORY_CHIP, SCAN_NOTICE,
+            INVENTORIES_ROOT, INVENTORIES_LIST, INVENTORIES_CREATE, INVENTORIES_CREATE_NAME,
+            INVENTORIES_CREATE_CONFIRM, INVENTORIES_JOIN, INVENTORIES_JOIN_CODE, INVENTORIES_JOIN_PREVIEW,
+            INVENTORIES_JOIN_CONFIRM, INVENTORIES_REFRESH, INVENTORIES_EMPTY, INVENTORIES_REASON,
+            INVENTORIES_ERROR, INVENTORIES_ERROR_CODE,
 ```
 
 Create `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/InventoriesScreen.kt`:
@@ -1912,7 +1970,9 @@ private fun noticeText(notice: SessionNotice?): String? =
     }
 ```
 
-In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt`, `MainNavHost` gains the `InventoriesRoute` destination, the chip wiring and the 6.8 phase-three collector (`SignInNavHost` is untouched):
+(added imports: `androidx.compose.material3.TextButton`, `com.taldro.app.api.generated.models.InventorySummary`, `com.taldro.app.auth.SessionNotice`, `com.taldro.app.auth.role`.)
+
+In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt`, `MainNavHost` gains the `InventoriesRoute` destination, the chip wiring and the 6.8 phase-three collector (`SignInNavHost` is untouched). Task 3's `entry` / `onEntryChanged` pair stays exactly where it is: it is the only thing that keeps `Navigator.itemOnTop` current, which `openItemFromScan`, `pushItem` and `openAncestor` read:
 
 ```kotlin
 @Composable
@@ -1921,6 +1981,8 @@ In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt`, `M
 fun MainNavHost(graph: AppGraph) {
     val nav = rememberNavController()
     val navigator = remember(nav) { graph.navigatorFactory(nav) }
+    val entry by nav.currentBackStackEntryAsState()
+    LaunchedEffect(entry) { navigator.onEntryChanged(entry) }
     val active by graph.session.active.collectAsStateWithLifecycle()
     val notice by graph.session.notice.collectAsStateWithLifecycle()
 
@@ -1953,19 +2015,22 @@ fun MainNavHost(graph: AppGraph) {
 }
 ```
 
+(added imports: `androidx.lifecycle.compose.collectAsStateWithLifecycle`, `com.taldro.app.ui.screens.InventoriesScreen`; `InventoriesRoute` is in this package.)
+
 - [ ] **Step 13: `AppGraph` and `TestGraph`**
 
-In `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt`, keep task 3's parameters in their order (`engine, tokenStore, clock, scope, debug, forceNoIndex, launchBaseUrl`) and add `stateDispatcher` last, defaulted, so no existing call site changes:
+In `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt`, keep task 3's parameters in their order and with their modifiers (`engine`, `private val tokenStore`, `val clock`, `val scope`, `val debug`, `val forceNoIndex`, `private val launchBaseUrl` — `boot()` reads `tokenStore` and `launchBaseUrl`, and `clock` is a property of the graph) and the `@Suppress("LongParameterList")` the README puts on `AppGraph`, and add `stateDispatcher` last, defaulted, so no existing call site changes:
 
 ```kotlin
+@Suppress("LongParameterList")
 class AppGraph(
     engine: HttpClientEngine,
-    tokenStore: TokenStore,
-    clock: AppClock,
+    private val tokenStore: TokenStore,
+    val clock: AppClock,
     val scope: CoroutineScope,
     val debug: Boolean,
     val forceNoIndex: Boolean,
-    launchBaseUrl: String? = null,
+    private val launchBaseUrl: String? = null,
     /** The one writer (Global Constraints): every ScanMachine reduction and every cache mutation runs here. */
     val stateDispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
 ) {
@@ -1989,6 +2054,8 @@ class AppGraph(
     //     client.onUnauthorized = { scope.launch { session.signOut(SignOutReason.Expired) } }
 }
 ```
+
+(added imports: `com.taldro.app.cache.ListCache`, `com.taldro.app.repo.InventoryRepository`, `com.taldro.app.vm.InventoriesViewModel`, `kotlinx.coroutines.CoroutineDispatcher`, `kotlinx.coroutines.Dispatchers`.) Task 5 edits the same constructor, the same `SessionParts(…)` call and `TestGraph`'s construction; if it merged first, keep its `scanner`, `codeScanner` and `haptics` parameters where it put them and its `scanner = scanner` argument, and add this task's `stateDispatcher` and `listCache = listCache` beside them — never take one side wholesale.
 
 In `app/shared/src/commonTest/kotlin/com/taldro/app/fake/TestGraph.kt`, hand the graph the test dispatcher as its writer and add the two shortcuts:
 
@@ -2020,7 +2087,7 @@ cd app
 cd ..
 ```
 
-Expected: `BUILD SUCCESSFUL` twice. `ListCacheTest` 9 tests, `RoleTest` 3, `InventoryRepositoryTest` 6, `InventoriesViewModelTest` 8, `SessionTest` 24 (task 3's 17 plus this task's 7), `SignInViewModelTest` unchanged — all green, and no ktlint or detekt finding. `max_line_length = 120` (`app/.editorconfig`) is not auto-correctable: if `ktlintCheck` reports `Exceeded max line length` on the `expected.snapshot()` line of step 2's `ListCacheTest` — the copy there is one character over — wrap it at the `.filter {` and rerun.
+Expected: `BUILD SUCCESSFUL` twice. `ListCacheTest` 9 tests, `RoleTest` 3, `InventoryRepositoryTest` 6, `InventoriesViewModelTest` 8, `SessionTest` 24 (task 3's 17 plus this task's 7), `SignInViewModelTest` unchanged — all green, and no ktlint or detekt finding. `max_line_length = 120` (`app/.editorconfig`) is not auto-correctable, so a line that drifts past it in a copy is wrapped by hand and the check rerun.
 
 ```bash
 git add app/shared/src/commonMain/kotlin/com/taldro/app/cache app/shared/src/commonTest/kotlin/com/taldro/app/cache
@@ -2215,13 +2282,8 @@ Open the PR: `feat(app): inventories, list cache and role gating`, describing wh
 
 ## Plan defects found
 
-1. **The README's `cache` block is task 4's old shape.** README lines 410–424 fix `ListCache(dispatcher, capacity = 32)` with `flow`, `invalidate`, `clear`, `put(key, value)`, `peek(key)` and `object ListKeys { INVENTORIES; CHILDREN; TRASH; children(parentId) }`. This task ships the clock seam (`clock: AppClock = SystemClock`, without which no TTL is testable), `put(key, value, ttl = ListKeys.ttlOf(key))`, `keys()`, `ListKeys.INVENTORIES_TTL / CHILDREN_TTL / TRASH_TTL / ttlOf(key)` and `Bounded.size`, and states the two edges the tests pin: staleness is `age >= ttl` (so a zero TTL is always stale) and an unknown key's TTL is `Duration.INFINITE`. Amend that README section in this PR, or tasks 6 and 10 will call the old shape.
-2. **`SessionParts` and `ListCachePart`.** The README (lines 328–336) and spec 6.2 type the parts concretely (`listCache: ListCache?`) while task 3 ships six **top-level** one-method seams (`PipelinePart`, `ClearablePart`, `IndexPart`, `ListCachePart`, `ImageCachePart`, `ScannerPart`) so `Session` compiles before those classes exist. An earlier draft of this file wrote them nested as `SessionPart.Lists`, a type nobody declares; the whole-plan consistency pass corrected every occurrence to task 3's top-level spelling. This task keeps task 3's names and constructor and widens only `ListCachePart` with `put` — the one call `refreshInventories` makes. The README's `SessionParts` block should type the fields with those seams, which is what "the constructor never changes" actually buys.
-3. **`Session.refreshInventories` returns its result, and `pickInventory` is new.** README line 378 and spec 6.2 write `suspend fun refreshInventories()`. `onInventoryGone` phase one has to distinguish "still listed" from "the refetch failed" (it wipes the active inventory on the strength of that answer), and `InventoriesViewModel.refresh()` renders the error code, so it returns `ApiResult<List<InventorySummary>>` here. `pickInventory: SharedFlow<Unit>` is this plan's name for the signal 6.8 phase three needs and appears in neither document.
-4. **`AppGraph.stateDispatcher` is annotated task 6 in the README** (line 581) and is listed in task-index row 6, but `ListCache` is task 4's and needs the one writer now. It is added here, last in the constructor and defaulted so no task-3 call site changes; strike it from row 6 or task 6 will add it twice. The same edit adds the `kotlinx.coroutines.ExperimentalCoroutinesApi` opt-in to `shared/build.gradle.kts` (task 1 owns that file), because `limitedParallelism` is still experimental in coroutines 1.10.2.
-5. **`previewInvite` now exists twice.** Task 3 put it on `AccountRepository` because SignIn needed it before `InventoryRepository` existed; the README puts it on `InventoryRepository`. Both are kept: `SignInViewModel` keeps calling `AccountRepository.previewInvite` (it has no graph-built repository at that point), `InventoriesViewModel` calls the one here. One of the two should be deleted when task 13 touches `AccountRepository`.
-6. **`client.call(auth = false)` is not in the README.** README line 231 has only `call(block)`. The unauthenticated `GET /invites/{code}` needs the no-token path not to short-circuit, which task 2's gate already covers ("no-token short-circuit"); task 2's file must pin the overload's exact spelling, since task 3's `AccountRepository.previewInvite` and this repository both depend on it.
-7. **`com.taldro.app.auth.Role` collides with the generated `com.taldro.app.api.generated.models.Role`.** Both are in scope in `InventoryRepository` and, from task 13, in `MembersScreen` and `MembersViewModel`. The discipline written into `Role.kt` here is: the app enum keeps the plain name, the generated one is imported aliased (`as WireRole`) where both are needed. Worth a line in the README's `auth` block.
-8. **`scan.notice` is a testTag the spec does not list.** Spec 4.3 and the README catalogue enumerate the `Scan` tags without one for the `SessionNotice` line, although 6.2 and 6.8 both require the line. It is added here as `Tags.SCAN_NOTICE`; either the catalogue gains it or the line has to move into the `scan.banner` / `scan.bannerCode` slot task 7 builds — decide before task 14's audit.
-9. **6.8 phase three has no named navigation mechanism.** The spec says the `Main` graph "navigates to `Inventories` with `popUpTo(ScanRoute)`", but `Navigator` (task 3) has only the plain `openInventories()` and `popToScan()`. `MainNavHost` collects `Session.pickInventory` and calls both in order, which is the same back stack because `Scan` is never popped; a `Navigator.openInventoriesClearingStack()` would state it better.
-10. **`TaldroNavHost.kt` holds two composables, not one.** The README's `ui` line says "`TaldroNavHost` composing `ScanRoute` and `InventoriesRoute`"; the composable being modified is `MainNavHost(graph)` (task 3), and `SignInNavHost` is untouched.
+1. **The README's `cache` block is task 4's old shape.** It fixes `ListCache(dispatcher, capacity = 32)` with `flow`, `invalidate`, `clear`, `put(key, value)`, `peek(key)` and `object ListKeys { INVENTORIES; CHILDREN; TRASH; children(parentId) }`. This task ships the clock seam (`clock: AppClock = SystemClock`, without which no TTL is testable), `put(key, value, ttl = ListKeys.ttlOf(key))`, `keys()`, `ListKeys.INVENTORIES_TTL / CHILDREN_TTL / TRASH_TTL / ttlOf(key)` and `Bounded.size`, and states the two edges the tests pin: staleness is `age >= ttl` (so a zero TTL is always stale) and an unknown key's TTL is `Duration.INFINITE`. The README's `auth` block already defaults `ListCachePart.put`'s `ttl` to `ListKeys.ttlOf(key)`, which its own `cache` block does not declare. Amend that README section in this PR, or tasks 6 and 10 will call the old shape.
+2. **`Session.refreshInventories` returns its result, and `pickInventory` is new.** The README's `auth` block carries both; spec 6.2 still writes `suspend fun refreshInventories()` and names no pick signal. `onInventoryGone` phase one has to distinguish "still listed" from "the refetch failed" (it wipes the active inventory on the strength of that answer), and `InventoriesViewModel.refresh()` renders the error code, so it returns `ApiResult<List<InventorySummary>>` here. `pickInventory: SharedFlow<Unit>` is this plan's name for the signal 6.8 phase three needs; the spec should name it.
+3. **`AppGraph.stateDispatcher` is a constructor parameter.** The README's `di` block lists it among the properties only, and its final constructor has no slot for it. `TestGraph` must hand the graph the test dispatcher so that `advanceUntilIdle()` is a barrier for cache writes, so it is the trailing, defaulted `val stateDispatcher` parameter here; the `di` block's constructor should show it.
+4. **`com.taldro.app.auth.Role` collides with the generated `com.taldro.app.api.generated.models.Role`.** From task 13 the members code needs both. The discipline written into `Role.kt` here is: the app enum keeps the plain name, the generated one is imported aliased (`as WireRole`) where both are needed. Worth a line in the README's `auth` block.
+5. **6.8 phase three has no named navigation mechanism.** The spec says the `Main` graph "navigates to `Inventories` with `popUpTo(ScanRoute)`", but `Navigator` (task 3) has only the plain `openInventories()` and `popToScan()`. `MainNavHost` collects `Session.pickInventory` and calls both in order, which is the same back stack because `Scan` is never popped; a `Navigator.openInventoriesClearingStack()` would state it better.

@@ -3,32 +3,32 @@
 **Files:**
 - Create: `app/shared/src/commonMain/kotlin/com/taldro/app/vm/ItemViewModel.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/ItemScreen.kt`
 - Create: `app/e2e/flows/04-create-item-properties.yaml`, `app/e2e/flows/07-open-known-tag.yaml`, `app/e2e/flows/10-move-item.yaml`, `app/e2e/flows/11b-trash-item.yaml`
-- Modify: `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt` (the 26 `item.*` constants and the 9 builders, appended to `all`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt` (the `ItemRoute` destination composes `ItemScreen`), `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt` (`fun itemViewModel(itemId: String)`), `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanInput.kt` (`StowIntoItem`), `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanMachine.kt` (the `StowIntoItem` arm)
+- Modify: `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt` (the 27 `item.*` constants and the 9 builders, appended to `all`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt` (the `ItemRoute` destination composes `ItemScreen`; the `ScanRoute` destination passes `ScanScreen` its `onOpenItem`), `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt` (`fun itemViewModel(itemId: String)`), `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanInput.kt` (`StowIntoItem`), `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanMachine.kt` (`stowIntoItem` and its call at the top of `reduce`)
 - Modify only if step 11 fails: `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/Navigator.kt`
-- Test: `app/shared/src/commonTest/kotlin/com/taldro/app/vm/ItemViewModelTest.kt` (new), `app/shared/src/commonTest/kotlin/com/taldro/app/scan/ScanMachineTest.kt` (append `class ScanMachineItemTest`), `app/shared/src/androidUnitTest/kotlin/com/taldro/app/ui/nav/NavigatorTest.kt` (new; the README's file structure puts it in `commonTest`, where it cannot compile — see "Plan defects found" 2)
+- Test: `app/shared/src/commonTest/kotlin/com/taldro/app/vm/ItemViewModelTest.kt` (new), `app/shared/src/commonTest/kotlin/com/taldro/app/scan/ScanMachineTest.kt` (append `class ScanMachineItemTest`), `app/shared/src/androidUnitTest/kotlin/com/taldro/app/ui/nav/NavigatorTest.kt` (new; `androidUnitTest`, because in `commonTest` it cannot compile — see "Plan defects found" 2)
 
 **Interfaces:**
 - Consumes (every name as the README's Shared interfaces and Test harness interface give it):
-  - `ui/nav` (task 3): `ItemRoute(id)`, `BrowseRoute(parentId, pickMoveOf, pickAttachTag)`, `ScanRoute`, `PhotoRoute(itemId, capture)`; `class Navigator(nav: NavHostController)` with `itemOnTop: StateFlow<String?>`, `openItemFromScan(id)`, `pushItem(id)`, `openAncestor(id)`, `openBrowse(route)`, `openPhoto(itemId, capture)`, `popToScan()`, `back(): Boolean`, `var onSameItem: (String) -> Unit`; `val LocalNavigator`; `@Composable fun MainNavHost(graph)`.
-  - `repo` (task 6): `ItemRepository.get(id): ApiResult<ItemDetail>` (the body carries `path`), `children(parentId: String?, limit: Int = 1000): ApiResult<ItemsPage>`, `patch(id, body: UpdateItem, nulls: Set<NullableField> = emptySet()): ApiResult<ItemDto>` (refuses a body carrying `tags` or `properties`), `setQuantity(id, quantity): ApiResult<ItemDto>`, `removeTag(id, tag): ApiResult<ItemDto>`, `setProperty(id, key, value): ApiResult<ItemDto>`, `removeProperty(id, key): ApiResult<ItemDto>`, `setProperties(id) { map -> map }: ApiResult<ItemDto>`, `trash(id): ApiResult<Unit>`, `restore(id): ApiResult<ItemDto>`.
+  - `ui/nav` (task 3): `ItemRoute(id)`, `BrowseRoute(parentId, pickMoveOf, pickAttachTag)`, `ScanRoute`, `PhotoRoute(itemId, capture)`; `class Navigator(nav: NavHostController)` with `itemOnTop: StateFlow<String?>`, `openItemFromScan(id)`, `pushItem(id)`, `openAncestor(id)`, `openBrowse(route)`, `openPhoto(itemId, capture)`, `popToScan()`, `back(): Boolean`, `var onSameItem: (String) -> Unit`, `onEntryChanged(entry: NavBackStackEntry?)` (what feeds `itemOnTop`; the host calls it); `val LocalNavigator`; `@Composable fun MainNavHost(graph: AppGraph, nav: NavHostController, navigator: Navigator)` (task 7 hoisted the controller and the navigator into `TaldroApp`, so `navigator` is a parameter in scope in every `composable<…>` block; this task only adds to the body).
+  - `repo` (task 6): `ItemRepository.get(id): ApiResult<ItemDetail>` (the body carries `path`), `children(parentId: String?, limit: Int = 1000): ApiResult<ItemsPage>`, `patch(id, body: UpdateItem, nulls: Set<NullableField> = emptySet()): ApiResult<ItemDto>` (refuses a body carrying `tags` or `properties`), `setQuantity(id, quantity): ApiResult<ItemDto>`, `removeTag(id, tag): ApiResult<ItemDto>`, `setProperty(id, key, value): ApiResult<ItemDto>`, `removeProperty(id, key): ApiResult<ItemDto>`, `setProperties(id) { map -> map }: ApiResult<ItemDto>`, `trash(id): ApiResult<Unit>`, `restore(id): ApiResult<ItemDto>`; `fun ItemDetail.toItem(): ItemDto` in `com.taldro.app.repo` (a field-by-field copy that takes no argument: read `path` off the `ItemDetail`, then convert); `TrashRepository.list(): ApiResult<List<TrashEntry>>` (the roots of the trashed subtrees).
   - `cache` (tasks 4, 6): `ItemCache.get(id): ItemDto?`; `ListCache.peek<T>(key): Cached<T>?`; `ListKeys.children(parentId)`.
   - `auth` (tasks 3, 4): `ActiveInventory.current: StateFlow<InventorySummary?>`; `fun InventorySummary.role(): Role`, `Role.canEdit`.
   - `net` (task 2): `ApiResult.Ok/Err`, `TaldroError` (`NotFound.resource`, `Validation.fields`, `FieldError(field, message)`, `code`), `ErrorParser.RESOURCE_INVENTORY`.
-  - `scan` (tasks 5–8): `ScannedTag(value, source, at)`, `ScanSource`; `ScanState.Idle / Resolving / Provisional / Resolved / Failed / Stowing / Linking / Queued`, `BoxRef(id, name, path)`, `ScanContext(host, itemOnTop, dirty, pickMoveOf, pickAttachTag)`, `ScanHost`; `ScanInput.AddTagByScan(itemId)`, `.Cancel`, `.FieldSettled`, `.Scanned`, `.Confirmed`, `.Performed`, `.ContextChanged`, `.StowInto`, `.Back`; `ScanEffect.Flash(itemId)`, `.Resolve`, `.Perform(ref, resolution, row)`, `.BeginTapeSession(forState)`, `.CancelAutoDismiss`, `.StartSkeletonTimer(seq)`, `.Haptic(feedback)`; `Transition(state, effects)`; `ScanMachine(clock).reduce(state, input)`; `ScanPipeline.state`, `.navigation: SharedFlow<ScanEffect>`, `.submit(tag)`, `.input(input)`; `Resolution.Here / TrashedHere / Unknown / Failed`; `IndexEntry`.
+  - `scan` (tasks 5–8): `ScannedTag(value, source, at)`, `ScanSource`; `ScanState.Idle / Resolving / Provisional / Resolved / Failed / Stowing / Linking / Queued`, `BoxRef(id, name, path)`, `ScanContext(host, itemOnTop, dirty, pickMoveOf, pickAttachTag)`, `ScanHost`; `ScanInput.AddTagByScan(itemId)`, `.Cancel`, `.FieldSettled`, `.Scanned`, `.Confirmed`, `.Performed`, `.ContextChanged`, `.StowInto`, `.Back`; `ScanEffect.Flash(itemId)`, `.Resolve`, `.Perform(ref, resolution, row)`, `.BeginRow(tag, ref: JobRef?)`, `.BeginTapeSession(forState)`, `.CancelAutoDismiss`, `.StartSkeletonTimer(seq)`, `.Haptic(feedback)`; `Transition(state, effects = emptyList())`; `ScanMachine(clock).reduce(state, input)` (it dispatches on the state first — `when (state) { Idle -> idle(…); is Resolved -> resolved(…); … }` — and `Resolved × StowInto` is its private `stowInto(here: Resolution.Here)`); `ScanPipeline.state`, `.navigation: SharedFlow<ScanEffect>`, `.submit(tag)`, `.input(input)`; `Resolution.Here / TrashedHere / Unknown / Failed`; `IndexEntry`.
   - `tape` / `job` (tasks 7, 8): `Tape.rows: StateFlow<List<TapeRow>>`, `TapeRow.job / .status`, `RowId`, `SessionId.PENDING`, `RowStatus.Pending / Done`, `RowOutcome`, `JobRef.Link(itemId)`, `JobRef.Stow(box)`, `LinkTagController` (through `ControllerFactory.from`).
-  - `platform` (tasks 3, 5): `AppClock`, `Haptics.play(Feedback, intensity)`, `Feedback.ERROR`.
-  - `images` (task 6): `ImageLoader` from `AppGraph.images`; `fun ItemDto.imageRef(): ImageRef?`, `fun ItemDto.thumbRef(): ImageRef?`.
-  - `ui` (tasks 1, 7, 8, 10), with the composable signatures those tasks own (the README's Shared interfaces do not fix them — see "Plan defects found" 4): `@Composable fun ThumbBar(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit)`; `@Composable fun ErrorBanner(error: TaldroError, tag: String, codeTag: String, onRetry: (() -> Unit)?, modifier: Modifier = Modifier)`; `@Composable fun ProgressHairline(visible: Boolean, modifier: Modifier = Modifier)`; `@Composable fun HoldToConfirm(onConfirmed: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit)`; `@Composable fun Breadcrumb(root: String?, rootTag: String?, crumbs: List<PathEntry>, tagFor: (String) -> String, onRoot: () -> Unit, onCrumb: (String) -> Unit, modifier: Modifier = Modifier)`; `TaldroTheme`, `MaterialTheme.extended` (`trashed`, `trashedContainer`, `onTrashedContainer`, `unknown`, `unknownContainer`, `onUnknownContainer`), `Typography.itemName`, `.body`, `.tagMono`; `object Tags` with `val all`.
-  - `di` (tasks 1–7): `AppGraph.items`, `.itemCache`, `.listCache`, `.activeInventory`, `.pipeline`, `.tape`, `.haptics`, `.images`, `.scanContext: MutableStateFlow<ScanContext>`, `.navigatorFactory`, `.debug`.
-  - Generated models (task 2): `ItemDto` (`id`, `name`, `description`, `quantity`, `parentId`, `tags`, `properties`, `image`, `childCount`, `deletedAt`, `updatedAt`), `ItemDetail` (`ItemDto`'s fields flattened plus `path`, what `ItemRepository.get` answers), `UpdateItem` (every field nullable, default `null`), `ItemsPage` (`items`, `nextCursor`), `PathEntry` (`id`, `name`), `InventorySummary`, in package `com.taldro.app.api.generated.models`. Step 1 confirms these names against the committed client.
-  - Test harness (tasks 2–7): `TestGraph` (`dispatcher`, `scope`, `graph`, `server`, `clock`, `scanner`, `haptics`, `pipeline`, `tape`, `index`, `items`, `cache`, `lists`, `active`, `signedIn`, `scanContext`, `close`), `FakeTaldroServer` (`addUser`, `addMember`, `addItem`, `item`, `requests`, `clearRequests`, `fail`), `FakeTaldroServer.seedInventory(owner, name): Seeded` (`inventory`, `boxA`, `boxB`, `itemInB`, `itemA`, `itemC`, `itemD`, `trashed`), `FakeClock`, `FakeHaptics`.
-  - Runner and flows (tasks 1, 3, 4, 8, 10): `app/e2e/run.sh [--flows LIST] [--skip-build]` (pass 2 runs automatically when `--flows` names `07`), `app/e2e/flows/subflows/sign-in.yaml`, the exports `E2E_TAG_NEW`, `E2E_TAG_ITEM_C`, `E2E_ITEM_C_ID`, `E2E_TAG_ITEM_D`, `E2E_BOX_A_ID`, `RUN_ID`; the sheet nodes `resolve.sheet`, `resolve.variant`, `resolve.createName`, `resolve.create`, `resolve.open`, `resolve.name` (task 8); the browse nodes `browse.row.<itemId>`, `browse.pickHere`, `browse.tabTrash`, `browse.restore.<itemId>` (task 10); `scan.root`, `scan.state`, `scan.browse`, `scan.tapeStrip` (tasks 1, 7).
+  - `platform` (tasks 3, 5): `AppClock`, `Haptics.play(Feedback, intensity = 1f)`, `Feedback.ERROR`, `.RESOLVED`, `.CORRECTED`.
+  - `images` (task 6): `ImageLoader`, held as `AppGraph.images: ImageLoader?` (null in `commonTest`, so every parameter it flows into is nullable and falls back to Coil's singleton); `fun ItemDto.imageRef(): ImageRef?`, `fun ItemDto.thumbRef(): ImageRef?`.
+  - `ui` (tasks 1, 7, 8, 10), with the composable signatures those tasks ship: `@Composable fun ThumbBar(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit)`; `@Composable fun ErrorBanner(error: TaldroError, tag: String, codeTag: String, modifier: Modifier = Modifier, retryTag: String? = null, onRetry: (() -> Unit)? = null)` (it reads `error.message` and `error.code` itself, and composes its Retry control only when both `retryTag` and `onRetry` are given); `@Composable fun ProgressHairline(visible: Boolean, modifier: Modifier = Modifier)`; `@Composable fun HoldToConfirm(onConfirmed: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, holdMillis: Long = 600L, content: @Composable RowScope.() -> Unit)`; `@Composable fun Breadcrumb(root: String?, rootTag: String?, crumbs: List<PathEntry>, tagFor: (String) -> String, onRoot: () -> Unit, onCrumb: (String) -> Unit, modifier: Modifier = Modifier)`; `ScanScreen(vm, navigator, debug, notice, onDismissNotice, modifier, onCamera, onBrowse, onSettings, onOpenItem)` (task 7; `onOpenItem: (String) -> Unit = {}` is the Tape rows' **Open**, left at its default until `ItemRoute` has a destination); `TaldroTheme`, `MaterialTheme.extended` (`liveContainer`, `trashed`, `trashedContainer`, `onTrashedContainer`, `unknown`, `unknownContainer`, `onUnknownContainer`), `Typography.itemName`, `.body`, `.tagMono`; `object Tags` with `val all`.
+  - `di` (tasks 1–7): `AppGraph.items`, `.trash`, `.itemCache`, `.listCache`, `.activeInventory`, `.pipeline`, `.tape`, `.haptics`, `.images`, `.scanContext: MutableStateFlow<ScanContext>`, `.navigatorFactory`, `.debug`.
+  - Generated models (task 2): `ItemDto` (`id`, `name`, `description`, `quantity`, `parentId`, `tags`, `properties`, `image`, `childCount`, `deletedAt`, `updatedAt`; `description`, `tags` and `properties` are non-null, `quantity` is an `Int` and `childCount` a `Long`), `ItemDetail` (`ItemDto`'s fields flattened plus a non-null `path`, what `ItemRepository.get` answers), `UpdateItem` (every field nullable, default `null`), `ItemsPage` (`items`, `nextCursor`), `PathEntry` (`id`, `name`), `TrashEntry` (`item: ItemDto`, `contains`), `InventorySummary`, in package `com.taldro.app.api.generated.models`. Step 1 confirms these names against the committed client.
+  - Test harness (tasks 2–7): `TestGraph` (`dispatcher`, `scope`, `graph`, `server`, `clock`, `scanner`, `haptics`, `pipeline`, `tape`, `index`, `items`, `cache`, `lists`, `active`, `signedIn`, `scanContext`, `close`), `FakeTaldroServer(clock = FakeClock())` (`addUser`, `addInventory(name, owner)`, `addMember`, `addItem`, `item`, `requests: List<FakeTaldroServer.Recorded>`, `clearRequests`, `fail`; `Recorded.path` drops the `/api/v1` prefix and keeps its leading slash, so `path.substringAfter("/inventories/$inv")` is the `/items/…` suffix; `GET …/items/{id}` answers 404 for a trashed item, as the API does), `FakeTaldroServer.seedInventory(owner, name): Seeded` (`inventory`, `boxA`, `boxB`, `itemInB`, `itemA`, `itemC`, `itemD`, `trashed`), `FakeClock`, `FakeHaptics`.
+  - Runner and flows (tasks 1, 3, 4, 8, 10): `app/e2e/run.sh [--flows LIST] [--skip-build]` (pass 2 runs automatically when `--flows` names `07`), `app/e2e/flows/subflows/sign-in.yaml`, the exports `E2E_TAG_NEW`, `E2E_TAG_ITEM_C`, `E2E_ITEM_C_ID`, `E2E_TAG_ITEM_D`, `E2E_BOX_A_ID`, `RUN_ID`; the sheet nodes `resolve.sheet`, `resolve.variant`, `resolve.createName`, `resolve.create`, `resolve.open`, `resolve.name` (task 8); the browse nodes `browse.row.<itemId>`, `browse.pickHere`, `browse.tabTrash`, `browse.restore.<itemId>` (task 10); `scan.root`, `scan.state`, `scan.browse`, `scan.tapeStrip` (tasks 1, 7; `scan.browse` leads to `Browse` through the `onBrowse` task 10 passes `ScanScreen`).
 - Produces:
-  - `package com.taldro.app.vm`: `enum class ItemField { Name, Description, Quantity }`; `data class PropertyDraft(val index: Int, val originalKey: String?, val key: String, val value: String)`; `data class ItemUiState(id, item: ItemDto?, crumbs: List<PathEntry>, children: List<ItemDto>, childrenCapped, loading, resolving, busy, editing: ItemField?, draft: String, property: PropertyDraft?, linking, queued, flashing, gone, canEdit, inventoryName: String?, error: TaldroError?, fieldErrors: Map<String, String>) { val trashed; val dirty; val editable; val properties: List<Pair<String, String>>; val tags: List<String> }`; `class ItemViewModel(itemId, items, cache, lists, active, pipeline, tape, haptics, scanContext) : ViewModel` with `state: StateFlow<ItemUiState>`, `refresh()`, `retry()`, `startEdit(field)`, `setDraft(text)`, `stepQuantity(delta)`, `save()`, `cancel()`, `addProperty()`, `editProperty(index)`, `setPropertyKey(key)`, `setPropertyValue(value)`, `removeProperty(key)`, `removeTag(tag)`, `addTagByScan()`, `cancelLinking()`, `stowInto()`, `trash()`, `restore()`, `flash()`, `clearError()`, and `companion object { FLASH_MS = 600L; LEVEL_LIMIT = 1000 }`.
+  - `package com.taldro.app.vm`: `enum class ItemField { Name, Description, Quantity }`; `data class PropertyDraft(val index: Int, val originalKey: String?, val key: String, val value: String)`; `data class ItemUiState(id, item: ItemDto?, crumbs: List<PathEntry>, children: List<ItemDto>, childrenCapped, loading, resolving, busy, editing: ItemField?, draft: String, property: PropertyDraft?, linking, queued, flashing, gone, canEdit, inventoryName: String?, error: TaldroError?, fieldErrors: Map<String, String>) { val trashed; val dirty; val editable; val properties: List<Pair<String, String>>; val tags: List<String> }`; `class ItemViewModel(itemId, items, trashRepo, cache, lists, active, pipeline, tape, haptics, scanContext) : ViewModel` with `state: StateFlow<ItemUiState>`, `refresh()`, `retry()`, `startEdit(field)`, `setDraft(text)`, `stepQuantity(delta)`, `save()`, `cancel()`, `addProperty()`, `editProperty(index)`, `setPropertyKey(key)`, `setPropertyValue(value)`, `removeProperty(key)`, `removeTag(tag)`, `addTagByScan()`, `cancelLinking()`, `stowInto()`, `trash()`, `restore()`, `flash()`, `clearError()`, and `companion object { FLASH_MS = 600L; LEVEL_LIMIT = 1000; MAX_QUANTITY = 1_000_000 }`.
   - `package com.taldro.app.ui.screens`: `@Composable fun ItemScreen(vm: ItemViewModel, navigator: Navigator, images: ImageLoader?, modifier: Modifier = Modifier)`.
   - `package com.taldro.app.scan`: `ScanInput.StowIntoItem(val box: BoxRef)` and the reducer row `Idle | Resolved.* | Failed × StowIntoItem(box) → Stowing(box, SessionId.PENDING, null) + [CancelAutoDismiss, BeginTapeSession]`.
   - `package com.taldro.app.di`: `AppGraph.itemViewModel(itemId: String): ItemViewModel`.
-  - `Tags`: `ITEM_ROOT`, `ITEM_IMAGE`, `ITEM_ADD_PHOTO`, `ITEM_NAME`, `ITEM_NAME_FIELD`, `ITEM_DESCRIPTION`, `ITEM_DESCRIPTION_FIELD`, `ITEM_QUANTITY`, `ITEM_QTY_MINUS`, `ITEM_QTY_PLUS`, `ITEM_SAVE`, `ITEM_CANCEL`, `ITEM_PROP_ADD`, `ITEM_TAG_ADD_BY_SCAN`, `ITEM_LINKING_BANNER`, `ITEM_LINKING_CANCEL`, `ITEM_MOVE`, `ITEM_STOW_INTO`, `ITEM_TRASH`, `ITEM_TRASHED_BANNER`, `ITEM_RESTORE`, `ITEM_ERROR`, `ITEM_ERROR_CODE`, `ITEM_GONE`, `ITEM_GONE_BACK`, `ITEM_FLASH`; builders `itemCrumb(itemId)`, `itemChild(itemId)`, `itemProp(n)`, `itemPropKey(n)`, `itemPropValue(n)`, `itemPropRemove(n)`, `itemTag(n)`, `itemTagRemove(n)`, `itemFieldError(field)`.
+  - `Tags`: `ITEM_ROOT`, `ITEM_IMAGE`, `ITEM_ADD_PHOTO`, `ITEM_NAME`, `ITEM_NAME_FIELD`, `ITEM_DESCRIPTION`, `ITEM_DESCRIPTION_FIELD`, `ITEM_QUANTITY`, `ITEM_QTY_MINUS`, `ITEM_QTY_PLUS`, `ITEM_SAVE`, `ITEM_CANCEL`, `ITEM_PROP_ADD`, `ITEM_TAG_ADD_BY_SCAN`, `ITEM_LINKING_BANNER`, `ITEM_LINKING_CANCEL`, `ITEM_MOVE`, `ITEM_STOW_INTO`, `ITEM_TRASH`, `ITEM_TRASHED_BANNER`, `ITEM_RESTORE`, `ITEM_ERROR`, `ITEM_ERROR_CODE`, `ITEM_ERROR_RETRY`, `ITEM_GONE`, `ITEM_GONE_BACK`, `ITEM_FLASH`; builders `itemCrumb(itemId)`, `itemChild(itemId)`, `itemProp(n)`, `itemPropKey(n)`, `itemPropValue(n)`, `itemPropRemove(n)`, `itemTag(n)`, `itemTagRemove(n)`, `itemFieldError(field)`.
   - `app/e2e/flows/04-create-item-properties.yaml`, `07-open-known-tag.yaml`, `10-move-item.yaml`, `11b-trash-item.yaml`.
 
 - [ ] **Step 1: Worktree, SDK location, and the names this task compiles against**
@@ -49,19 +49,21 @@ Expected: `app/local.properties` written (it is gitignored, so every worktree ne
 
 If `api/openapi.json` changed on `main` since the last app task: `mise run app:client`, then commit `chore(app): regenerate client from api/openapi.json` before anything else.
 
-Confirm the four generated model names this task writes (the committed client is the authority, Global Constraints):
+Confirm the generated model names this task writes (the committed client is the authority, Global Constraints):
 
 ```bash
 GEN=app/shared/src/commonMain/kotlin/com/taldro/app/api/generated
-NAMES='ItemDto|ItemDetail|ItemsPage|CreateItem|UpdateItem|PathEntry'
+NAMES='ItemDto|ItemDetail|ItemsPage|CreateItem|UpdateItem|PathEntry|TrashEntry'
 grep -rhoE "(data )?class ($NAMES)\b" "$GEN" | sort -u
 grep -rn '^package ' "$GEN" | head -2
 REPO=app/shared/src/commonMain/kotlin/com/taldro/app/repo/ItemRepository.kt
 grep -nE 'suspend fun (get|children|patch|setQuantity|removeTag|setProperty)\(' "$REPO"
 grep -nE 'suspend fun (removeProperty|setProperties|trash|restore)\(' "$REPO"
+grep -nE 'fun ItemDetail\.toItem\(' "$REPO"
+grep -nE 'suspend fun list\(' app/shared/src/commonMain/kotlin/com/taldro/app/repo/TrashRepository.kt
 ```
 
-Expected: the package line of the models directory, and `ItemRepository`'s ten signatures. Every Kotlin block below is written with `ItemDto`, `UpdateItem`, `ItemsPage` and `PathEntry`, imported from `com.taldro.app.api.generated.models` — the set the README's Shared interfaces pin, and the set task 6 used. `ItemRepository.get` is the one call that answers something else: `ItemDetail`, `ItemDto`'s fields flattened plus a non-null `path`, which `fetch()` splits into `crumbs` (`.orEmpty()` is then redundant but legal) and `state.item`. `UpdateItem` is the PATCH body and `CreateItem` the POST body; there is no `ItemWrite`. Models are in `com.taldro.app.api.generated.models`, apis in `…generated.apis` (README Global Constraints, task 2). If the committed client emits a name that still differs, that spelling wins — apply it to every block of this task and to nothing else, since the property names are identical either way.
+Expected: the seven class names, the package line of the models directory, `ItemRepository`'s ten signatures, `fun ItemDetail.toItem(): ItemDto` with an empty parameter list, and `TrashRepository.list()`. Every Kotlin block below is written with `ItemDto`, `UpdateItem`, `ItemsPage` and `PathEntry`, imported from `com.taldro.app.api.generated.models` — the set the README's Shared interfaces pin, and the set task 6 used; `TrashEntry` is only read through `TrashRepository.list()`, never named. `ItemRepository.get` is the one call that answers something else: `ItemDetail`, `ItemDto`'s fields flattened plus a non-null `path`, which `fetch()` splits — `path` into `crumbs`, and `detail.toItem()`, task 6's field-by-field copy, into `state.item`. `UpdateItem` is the PATCH body and `CreateItem` the POST body; there is no `ItemWrite`. Models are in `com.taldro.app.api.generated.models`, apis in `…generated.apis` (README Global Constraints, task 2). If the committed client emits a name that still differs, that spelling wins — apply it to every block of this task and to nothing else, since the property names are identical either way.
 
 - [ ] **Step 2: Failing test — `ItemViewModelTest`**
 
@@ -74,6 +76,7 @@ import com.taldro.app.fake.FakeTaldroServer
 import com.taldro.app.fake.Seeded
 import com.taldro.app.fake.TestGraph
 import com.taldro.app.fake.seedInventory
+import com.taldro.app.net.TaldroError
 import com.taldro.app.scan.ScanContext
 import com.taldro.app.scan.ScanHost
 import com.taldro.app.scan.ScanSource
@@ -119,8 +122,9 @@ class ItemViewModelTest {
 
         fun item(id: String): ItemViewModel =
             ItemViewModel(
-                itemId = id, items = g.items, cache = g.cache, lists = g.lists, active = g.active,
-                pipeline = g.pipeline, tape = g.tape, haptics = g.haptics, scanContext = g.graph.scanContext,
+                itemId = id, items = g.items, trashRepo = g.graph.trash, cache = g.cache, lists = g.lists,
+                active = g.active, pipeline = g.pipeline, tape = g.tape, haptics = g.haptics,
+                scanContext = g.graph.scanContext,
             )
 
         /** Recorded requests as (method, path after `/inventories/{inv}`), in order. */
@@ -294,7 +298,7 @@ class ItemViewModelTest {
                 add(
                     buildJsonObject {
                         put("field", "name")
-                        put("message", "must be 1 to 200 characters")
+                        put("message", "must be at least 1 characters")
                     },
                 )
             },
@@ -305,9 +309,41 @@ class ItemViewModelTest {
         vm.save()
         advanceUntilIdle()
 
-        assertEquals("must be 1 to 200 characters", vm.state.value.fieldErrors["name"])
+        assertEquals("must be at least 1 characters", vm.state.value.fieldErrors["name"])
         assertEquals(ItemField.Name, vm.state.value.editing)
         assertNull(vm.state.value.error)
+    }
+
+    @Test
+    fun a_refused_property_names_no_field_node_so_it_lands_on_the_error_line() = runTest {
+        val sh = shelf()
+        val vm = sh.item(sh.s.itemC.id)
+        advanceUntilIdle()
+        // The API reports a property on `properties.<key>`, a name no node on this screen carries (6.7).
+        sh.g.server.fail(
+            method = "PATCH", pathPrefix = "/inventories/${sh.inv}/items/${sh.s.itemC.id}",
+            status = 422, code = "validation_failed",
+            details = buildJsonArray {
+                add(
+                    buildJsonObject {
+                        put("field", "properties.owner")
+                        put("message", "value must be at most 4096 characters")
+                    },
+                )
+            },
+        )
+
+        vm.addProperty()
+        vm.setPropertyKey("owner")
+        vm.setPropertyValue("x".repeat(4_097))
+        vm.save()
+        advanceUntilIdle()
+
+        val error = assertIs<TaldroError.Validation>(vm.state.value.error)
+        assertEquals("properties.owner: value must be at most 4096 characters", error.message)
+        assertEquals(emptyMap(), vm.state.value.fieldErrors)
+        assertEquals("owner", vm.state.value.property?.key)
+        assertFalse(vm.state.value.busy)
     }
 
     @Test
@@ -426,9 +462,13 @@ class ItemViewModelTest {
         vm.trash()
         advanceUntilIdle()
 
-        assertEquals(listOf("DELETE", "GET"), sh.calls().map { it.first })
+        // The GET after the DELETE answers 404 for what is now a trashed item, as the API does, so the trashed
+        // variant is the trash listing's `item` (11.6).
+        val id = sh.s.itemC.id
+        assertEquals(listOf("DELETE" to "/items/$id", "GET" to "/items/$id", "GET" to "/trash"), sh.calls())
         assertTrue(vm.state.value.trashed)
         assertFalse(vm.state.value.editable)
+        assertFalse(vm.state.value.gone)
 
         vm.restore()
         advanceUntilIdle()
@@ -513,6 +553,7 @@ In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt`, inside `obj
     const val ITEM_RESTORE = "item.restore"
     const val ITEM_ERROR = "item.error"
     const val ITEM_ERROR_CODE = "item.errorCode"
+    const val ITEM_ERROR_RETRY = "item.errorRetry"
     const val ITEM_GONE = "item.gone"
     const val ITEM_GONE_BACK = "item.goneBack"
     const val ITEM_FLASH = "item.flash"
@@ -536,19 +577,19 @@ In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt`, inside `obj
     fun itemFieldError(field: String): String = "item.fieldError.$field"
 ```
 
-and append these twenty-six elements to the `listOf(...)` of `val all`, after the last element it already has:
+and append these twenty-seven elements to the `listOf(...)` of `val all`, after the last element it already has:
 
 ```kotlin
         ITEM_ROOT, ITEM_IMAGE, ITEM_ADD_PHOTO, ITEM_NAME, ITEM_NAME_FIELD, ITEM_DESCRIPTION,
         ITEM_DESCRIPTION_FIELD, ITEM_QUANTITY, ITEM_QTY_MINUS, ITEM_QTY_PLUS, ITEM_SAVE, ITEM_CANCEL,
         ITEM_PROP_ADD, ITEM_TAG_ADD_BY_SCAN, ITEM_LINKING_BANNER, ITEM_LINKING_CANCEL, ITEM_MOVE,
         ITEM_STOW_INTO, ITEM_TRASH, ITEM_TRASHED_BANNER, ITEM_RESTORE, ITEM_ERROR, ITEM_ERROR_CODE,
-        ITEM_GONE, ITEM_GONE_BACK, ITEM_FLASH,
+        ITEM_ERROR_RETRY, ITEM_GONE, ITEM_GONE_BACK, ITEM_FLASH,
 ```
 
 Run from `app/`: `./gradlew --no-daemon :shared:testDebugUnitTest --tests 'com.taldro.app.ui.TagsTest'`
 
-Expected: `BUILD SUCCESSFUL` — task 1's convention test accepts all twenty-six (`item.addPhoto`, `item.nameField`, `item.qtyMinus`, `item.errorCode`, `item.goneBack` are lower camel after the dot, ASCII, no duplicates). `item.goneBack` is the Back button of the `item.gone` body: Global Constraints give every interactive element a tag and task 14's `TestTagAuditTest` walks that route (see "Plan defects found" 11).
+Expected: `BUILD SUCCESSFUL` — task 1's convention test accepts all twenty-seven (`item.addPhoto`, `item.nameField`, `item.qtyMinus`, `item.errorCode`, `item.errorRetry`, `item.goneBack` are lower camel after the dot, ASCII, no duplicates). `item.goneBack` is the Back button of the `item.gone` body and `item.errorRetry` the error banner's Retry, which task 7's `ErrorBanner` composes only when it is handed a `retryTag` as well as an `onRetry`: Global Constraints give every interactive element a tag and task 14's `TestTagAuditTest` walks that route (see "Plan defects found" 11).
 
 - [ ] **Step 5: Failing test — the Item rows of 5.9**
 
@@ -583,8 +624,9 @@ class ScanMachineItemTest {
     private val tag = ScannedTag("e2e-item-c", ScanSource.NFC, clock.now())
     private val onItem = ScanContext(ScanHost.Item, itemC.id, false, null, null)
 
+    /** `ItemDto.childCount` is the API's `i64`, `IndexEntry.childCount` an `Int`: the projection task 6 applies. */
     private fun entry(item: ItemDto) =
-        IndexEntry(item.id, item.name, item.parentId, null, item.childCount, item.tags, item.updatedAt)
+        IndexEntry(item.id, item.name, item.parentId, null, item.childCount.toInt(), item.tags, item.updatedAt)
 
     private fun scanned(context: ScanContext, guess: IndexEntry?) =
         ScanInput.Scanned(seq = 1L, tag = tag, context = context, row = null, guess = guess)
@@ -729,7 +771,7 @@ In `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanInput.kt`, in the "
     data class StowIntoItem(val box: BoxRef) : ScanInput
 ```
 
-In `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanMachine.kt`, add this private function next to the one that handles `StowInto`:
+In `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanMachine.kt`, add this private function next to `stowInto(here: Resolution.Here)`, the one behind `Resolved × StowInto`:
 
 ```kotlin
     /**
@@ -749,10 +791,10 @@ In `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanMachine.kt`, add th
         }
 ```
 
-and call it from the input dispatch, next to the `ScanInput.StowInto` arm:
+and call it at the top of `reduce`, after the early return for a scan on an inert screen and before `return when (state)`. Task 7's reducer dispatches on the state first and handles `StowInto` inside `resolved()`, so an arm placed beside that one would never see `Idle` or `Failed`; `stowIntoItem` filters the state itself:
 
 ```kotlin
-            is ScanInput.StowIntoItem -> stowIntoItem(state, input.box)
+        if (input is ScanInput.StowIntoItem) return stowIntoItem(state, input.box)
 ```
 
 Run from `app/`:
@@ -763,7 +805,7 @@ Run from `app/`:
 
 Expected: `BUILD SUCCESSFUL` — `commonMain` is whole. The unit-test source set still does not compile until
 step 8 lands `ItemViewModel`, so both test classes run together in step 9. `ScanPipeline` needs no change:
-`BeginTapeSession` and `CancelAutoDismiss` are effects it already performs (task 9), and the `Stowing` rows it
+`BeginTapeSession` and `CancelAutoDismiss` are effects it already performs (task 7), and the `Stowing` rows it
 drives are unchanged.
 
 - [ ] **Step 8: `ItemViewModel`**
@@ -777,8 +819,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.ItemsPage
-import com.taldro.app.api.generated.models.UpdateItem
 import com.taldro.app.api.generated.models.PathEntry
+import com.taldro.app.api.generated.models.UpdateItem
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.role
 import com.taldro.app.cache.ItemCache
@@ -790,6 +832,8 @@ import com.taldro.app.net.TaldroError
 import com.taldro.app.platform.Feedback
 import com.taldro.app.platform.Haptics
 import com.taldro.app.repo.ItemRepository
+import com.taldro.app.repo.TrashRepository
+import com.taldro.app.repo.toItem
 import com.taldro.app.scan.BoxRef
 import com.taldro.app.scan.ScanContext
 import com.taldro.app.scan.ScanEffect
@@ -869,9 +913,11 @@ data class ItemUiState(
  * read-modify-write functions (5.8), never from `state.item`. Writes are not optimistic: `busy` holds until the
  * server answers and the returned `ItemDto` is what re-renders.
  */
+@Suppress("LongParameterList")
 class ItemViewModel(
     val itemId: String,
     private val items: ItemRepository,
+    private val trashRepo: TrashRepository,
     private val cache: ItemCache,
     private val lists: ListCache,
     private val active: ActiveInventory,
@@ -951,16 +997,39 @@ class ItemViewModel(
     private suspend fun fetch(): Boolean =
         when (val result = items.get(itemId)) {
             is ApiResult.Ok -> {
-                _state.update {
-                    it.copy(item = result.value, crumbs = result.value.path.orEmpty(), error = null, gone = false)
-                }
+                // `ItemDetail` is `ItemDto`'s fields plus `path`: the crumbs come off it, `toItem()` copies the rest.
+                val detail = result.value
+                _state.update { it.copy(item = detail.toItem(), crumbs = detail.path, error = null, gone = false) }
                 true
             }
             is ApiResult.Err -> {
-                applyError(result.error)
+                val error = result.error
+                if (error is TaldroError.NotFound && error.resource != ErrorParser.RESOURCE_INVENTORY) {
+                    fromTrash(error)
+                } else {
+                    applyError(error)
+                }
                 false
             }
         }
+
+    /**
+     * `GET …/items/{id}` answers 404 for a trashed item exactly as for a purged one, so the trashed variant of 4.5 is
+     * fed from the trash listing's `item` (11.6). Only an id the listing does not carry is `item.gone`.
+     */
+    private suspend fun fromTrash(notFound: TaldroError) {
+        when (val listing = trashRepo.list()) {
+            is ApiResult.Ok -> {
+                val trashed = listing.value.firstOrNull { it.item.id == itemId }?.item
+                if (trashed == null) {
+                    applyError(notFound)
+                } else {
+                    _state.update { it.copy(item = trashed, error = null, gone = false) }
+                }
+            }
+            is ApiResult.Err -> applyError(listing.error)
+        }
+    }
 
     private fun loadChildren() {
         viewModelScope.launch {
@@ -985,8 +1054,7 @@ class ItemViewModel(
         val draft =
             when (field) {
                 ItemField.Name -> item.name
-                // `description` is nullable (API section 8); the draft is a String, so the `when` must be one.
-                ItemField.Description -> item.description.orEmpty()
+                ItemField.Description -> item.description
                 ItemField.Quantity -> item.quantity.toString()
             }
         _state.update { it.copy(editing = field, draft = draft, property = null, fieldErrors = emptyMap()) }
@@ -1115,7 +1183,7 @@ class ItemViewModel(
         )
     }
 
-    /** `DELETE` then `GET`, so the screen re-renders in place as the trashed variant (4.5). */
+    /** `DELETE`, then `fetch()`, so the screen re-renders in place as the trashed variant (4.5, 11.6). */
     fun trash() {
         if (!_state.value.editable || _state.value.busy) return
         _state.update { it.copy(busy = true, error = null) }
@@ -1181,23 +1249,33 @@ class ItemViewModel(
 
     /**
      * 6.7: a 404 naming the item is "that item is gone"; a 404 naming the inventory was already reported to
-     * `ActiveInventory` by the repository (6.8) and is only a banner here; 422 lands on the field nodes.
+     * `ActiveInventory` by the repository (6.8) and is only a banner here; 422 lands on the field nodes, and a
+     * field no node carries on the error line.
      */
     private fun applyError(error: TaldroError) {
         when {
             error is TaldroError.NotFound && error.resource != ErrorParser.RESOURCE_INVENTORY ->
                 _state.update { it.copy(gone = true, error = null, busy = false, loading = false) }
-            error is TaldroError.Validation ->
-                _state.update {
-                    it.copy(
-                        fieldErrors = error.fields.associate { field -> field.field to field.message },
-                        busy = false,
-                        loading = false,
-                    )
-                }
+            error is TaldroError.Validation -> _state.update { it.withValidation(error) }
             else -> _state.update { it.copy(error = error, busy = false, loading = false) }
         }
         if (error !is TaldroError.Validation) haptics.play(Feedback.ERROR)
+    }
+
+    /**
+     * Only the three `ItemField.wire` names have an `item.fieldError.<field>` node. A property write is refused on
+     * `properties.<key>`, a name that varies with the data, so every such field goes to the banner as
+     * `field: message` — 6.7's "unmapped fields into the screen's error line" — or the refusal would show nowhere.
+     */
+    private fun ItemUiState.withValidation(rejected: TaldroError.Validation): ItemUiState {
+        val (onNode, unmapped) = rejected.fields.partition { f -> ItemField.entries.any { it.wire == f.field } }
+        val message = unmapped.joinToString("; ") { "${it.field}: ${it.message}" }.ifEmpty { rejected.message }
+        return copy(
+            fieldErrors = onNode.associate { it.field to it.message },
+            error = if (onNode.isNotEmpty() && unmapped.isEmpty()) null else rejected.copy(message = message),
+            busy = false,
+            loading = false,
+        )
     }
 
     /**
@@ -1227,15 +1305,18 @@ Run from `app/`:
   --tests 'com.taldro.app.scan.ScanMachineItemTest'
 ```
 
-Expected: `BUILD SUCCESSFUL`; `app/shared/build/reports/tests/testDebugUnitTest/index.html` shows 26 tests
-(16 + 10), 0 failures. Two cases can only go red for a reason outside this task's files, and both are fixed
-where they belong, not here:
+Expected: `BUILD SUCCESSFUL`; `app/shared/build/reports/tests/testDebugUnitTest/index.html` shows 27 tests
+(17 + 10), 0 failures. Three cases can only go red for a reason outside this task's files, and each is fixed
+where it belongs, not here:
 
 - `saving_a_property_sends_the_freshly_fetched_map_plus_the_new_key` failing with one recorded call instead of
   `GET, PATCH` means task 6's `setProperty` / `setProperties` skipped the fetch — fix `ItemRepository`
   (spec 5.8, 11.2).
 - `the_children_page_refetches_after_a_move_into_this_box` failing with a stale list means task 6's `move` did
   not invalidate `children:<new parent>` — fix `ItemRepository` (6.6).
+- `trash_re_renders_as_the_trashed_variant_and_restore_brings_it_back` recording `DELETE, GET` and no
+  `GET /trash` means `FakeTaldroServer` still answers `GET …/items/{id}` for a trashed item, which the API
+  answers 404 — fix the fake (spec 12.1: it implements the API's semantics), not this view model.
 
 - [ ] **Step 10: Failing test — `NavigatorTest`**
 
@@ -1375,7 +1456,7 @@ Run from `app/`:
 
 Expected: `BUILD SUCCESSFUL`, 5 tests, 0 failures — the test characterises task 3's `Navigator` and this task only reads it. Two failures are possible and both are corrected in `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/Navigator.kt`, in this PR, because `ItemScreen` depends on them:
 
-- `the_same_item_flashes_instead_of_navigating` failing with a grown stack or `itemOnTop.value == null` means `itemOnTop` is collected from `nav.currentBackStackEntryFlow` in a scope `Navigator(nav)` does not have. Feed it from a listener instead, which updates synchronously:
+- `the_same_item_flashes_instead_of_navigating` failing with a grown stack or `itemOnTop.value == null` means `itemOnTop` only moves when something outside `Navigator(nav)` pushes it: task 3 feeds it through `onEntryChanged(entry)`, which the host calls from a `LaunchedEffect` and this test, composing no host, never does. Feed it from a listener as well, which updates synchronously — the two declarations stay as task 3 wrote them, the `init` block is new, and `onEntryChanged` stays (the host's call then writes the value the listener already wrote):
 
 ```kotlin
     private val _itemOnTop = MutableStateFlow<String?>(null)
@@ -1820,6 +1901,7 @@ private fun ItemThumbBar(state: ItemUiState, vm: ItemViewModel, navigator: Navig
                 error = error,
                 tag = Tags.ITEM_ERROR,
                 codeTag = Tags.ITEM_ERROR_CODE,
+                retryTag = Tags.ITEM_ERROR_RETRY,
                 onRetry = vm::retry,
             )
         }
@@ -1909,7 +1991,16 @@ In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt`, in
 ```
 
 with the imports `androidx.lifecycle.viewmodel.compose.viewModel`, `androidx.navigation.toRoute`,
-`com.taldro.app.ui.screens.ItemScreen` and `com.taldro.app.vm.ItemViewModel`.
+`com.taldro.app.ui.screens.ItemScreen` and `com.taldro.app.vm.ItemViewModel` — add only those the file does not
+already have; tasks 7 and 10 brought the first two.
+
+In the same file, the `composable<ScanRoute>` block's `ScanScreen(…)` call gains one named argument. Task 7 left
+`onOpenItem` at its `{}` default because `ItemRoute` had no destination until now, so the Tape rows' **Open**
+(`tape.row.open.<n>`) did nothing; keep every argument already there and add:
+
+```kotlin
+                    onOpenItem = navigator::openItemFromScan,
+```
 
 In `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt`, after `fun signInViewModel()`:
 
@@ -1919,6 +2010,7 @@ In `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt`, after `fun 
         ItemViewModel(
             itemId = itemId,
             items = items,
+            trashRepo = trash,
             cache = itemCache,
             lists = listCache,
             active = activeInventory,
@@ -1938,7 +2030,7 @@ Then, from `app/`:
 ./gradlew --no-daemon :shared:compileCommonMainKotlinMetadata
 ```
 
-Expected: four `BUILD SUCCESSFUL` lines. The iOS compile is the standing check that nothing JVM-only leaked into `commonMain` (Global Constraints); `verifyReleaseManifest` is run because the debug source set is untouched but the manifest gate is cheap. If ktlint reports `standard:max-line-length` on any line of this task's files, wrap it — the `.editorconfig` limit is 120 for `.kt` and `.kts` alike.
+Expected: four `BUILD SUCCESSFUL` lines. The iOS compile is the standing check that nothing JVM-only leaked into `commonMain` (Global Constraints); `verifyReleaseManifest` is run because the debug source set is untouched but the manifest gate is cheap. `ItemViewModel`'s ten constructor parameters are over detekt's `constructorThreshold` of 7 (`app/config/detekt/detekt.yml` exempts only `@Composable` functions), which is what its `@Suppress("LongParameterList")` is for. If ktlint reports `standard:max-line-length` on any line of this task's files, wrap it — the `.editorconfig` limit is 120 for `.kt` and `.kts` alike.
 
 - [ ] **Step 14: The four flows**
 
@@ -2152,7 +2244,7 @@ cd ~/Sync/code/taldro/.claude/worktrees/app-11-item/app
 ./gradlew --no-daemon ktlintCheck detekt :shared:testDebugUnitTest
 ```
 
-Expected: `BUILD SUCCESSFUL`; the report shows `ItemViewModelTest` 16, `ScanMachineItemTest` 10, `NavigatorTest` 5, and every earlier test class unchanged.
+Expected: `BUILD SUCCESSFUL`; the report shows `ItemViewModelTest` 17, `ScanMachineItemTest` 10, `NavigatorTest` 5, and every earlier test class unchanged.
 
 ```bash
 cd ~/Sync/code/taldro/.claude/worktrees/app-11-item
@@ -2186,7 +2278,7 @@ Put things in this, Trash with the trashed variant, the viewer variant, `item.go
 04, 07, 10 and 11b.
 
 Verified:
-- `./gradlew --no-daemon ktlintCheck detekt :shared:testDebugUnitTest` — BUILD SUCCESSFUL; ItemViewModelTest 16,
+- `./gradlew --no-daemon ktlintCheck detekt :shared:testDebugUnitTest` — BUILD SUCCESSFUL; ItemViewModelTest 17,
   ScanMachineItemTest 10, NavigatorTest 5, 0 failures.
 - `./gradlew --no-daemon :androidApp:assembleDebug :androidApp:verifyReleaseManifest :shared:compileCommonMainKotlinMetadata`
   — BUILD SUCCESSFUL.
@@ -2202,14 +2294,14 @@ EOF
 
 ## Plan defects found
 
-1. **File name.** The README's task index names this file `11-item.md`; it is written as `11-item.md`, as `01-gradle-skeleton.md` was before being renamed. One of the two should move so every cross-reference in the README resolves.
-2. **`NavigatorTest` cannot live in `commonTest`.** The README's file structure lists `commonTest/.../ui/nav/NavigatorTest.kt` "over a `TestNavHostController`". `androidx.navigation.NavHostController` is an `expect class` whose common declaration exposes no constructor (only `setLifecycleOwner` and `setViewModelStore`), and `org.jetbrains.androidx.navigation` publishes no `navigation-testing` artifact at all — Maven Central lists only `navigation-common`, `navigation-compose` and `navigation-runtime` (checked 2026-09-11). Pulling `androidx.navigation:navigation-testing` instead would put a second `androidx.navigation.NavHostController` on the Android classpath. This task therefore puts the test in `androidUnitTest` under Robolectric, where it still runs inside `:shared:testDebugUnitTest` and `mise run app:test`. The README's file structure and task-index row should say so.
-3. **No input carries "Put things in this" from `Item`.** Spec 4.5 puts the action on `Item`, but 5.9's only entry into `Stowing` is `Resolved.Here × StowInto`, and `ScanInput.StowInto` is a `data object`. This task adds `ScanInput.StowIntoItem(box: BoxRef)` and its reducer row (step 7, before `ItemViewModel` names it); the README's `scan` block should list the input and the row.
-4. **`HoldToConfirm` has two incompatible assumed signatures.** Task 9's file assumes `HoldToConfirm(label: String, onConfirm: () -> Unit, modifier, enabled)`; task 10's assumes `HoldToConfirm(onConfirmed: () -> Unit, modifier, enabled, content: @Composable RowScope.() -> Unit)`. Task 8 owns the file and the README fixes neither, so whichever lands first silently breaks the other. This task uses task 10's slot form. The same gap applies to `ThumbBar`, `ErrorBanner`, `ProgressHairline`, `TapeRowView` and `Breadcrumb`: the README's Shared interfaces should carry the composable signatures, as it carries every other cross-task signature.
-5. **The generated item models are not the names the README used.** The API plan declares `ItemDto` (list and write responses), `ItemDetail` (`ItemDto` + `path`, a *separate* schema), `ItemsPage`, `CreateItem` and `UpdateItem`; the README's three older spellings are names the generator will not emit and have since been corrected across the plan. More than a rename: the single-item body is a different type from the list body, which `ItemCache`, `TagIndex` and every view model assume is one type. `ItemUiState.item` is `ItemDto?` here because two of its three sources (`ItemCache.get` and every write response) are `ItemDto`; the third, `fetch()`'s `items.get`, answers `ItemDetail`, so it needs `detail.toItem(json)` (task 6) and `ItemViewModel` holds no `Json` — task 6 owns that seam. The package is pinned to `com.taldro.app.api.generated.models` (README Global Constraints, task 2).
-6. **No convention for reporting `ScanContext.dirty`.** Section 4 says `TaldroApp` builds the context "from the current back-stack entry and the screens' edit state", but nothing fixes how a screen reports it. Task 9's `StowPanel` takes an `onDirtyChanged` callback, which reaches the pipeline a frame later than the `FieldSettled` the same tap sends — the queued scan then replays against a context that is still dirty and re-queues. This task has `ItemViewModel` write `AppGraph.scanContext` itself, so the flag is clean before `FieldSettled` is sent. The README should fix one of the two for every screen.
-7. **`ItemViewModel` and the per-screen view-model factories are unspecified.** The README's Shared interfaces define `ScanViewModel` in full but list `ItemViewModel`, `BrowseViewModel`, `PhotoViewModel`, `SettingsViewModel` and `MembersViewModel` only in the file table, and `AppGraph` has no factory for a route-scoped view model beyond task 3's `signInViewModel()`. This task adds `AppGraph.itemViewModel(itemId)` in that style; tasks 12 and 13 will need the same and should follow it.
+1. **`GET …/items/{id}` answers 404 for a trashed item.** Spec 4.5 follows the trash `DELETE` with `GET …/items/{id}` "so the screen re-renders in place as the trashed variant", and spec 11.6 lists "`GET .../items/{id}` succeeds on a trashed item" as an assumption to verify. It does not: `api/openapi.json` declares only a 404 for a missing item, and `get_item` (`api/src/items/handlers.rs`) reads live rows only. This task takes 11.6's fallback: `fetch()` looks a 404 naming the item up in the trash listing (`TrashRepository.list()`) before it becomes `item.gone`, and the trashed variant renders the listing's `item` — which also covers opening a trashed item from the Browse trash tab or a `TrashedHere` sheet, and every `ON_RESUME` refresh of one. The listing carries only the roots of trashed subtrees, which an item trashed from `Item` always is; a descendant trashed with its box is `item.gone` here. `FakeTaldroServer` answers that `GET` as the API does, which is what `trash_re_renders_…` pins (`DELETE`, `GET`, `GET …/trash`).
+2. **`NavigatorTest` cannot live in `commonTest`.** `androidx.navigation.NavHostController` is an `expect class` whose common declaration exposes no constructor (only `setLifecycleOwner` and `setViewModelStore`), and `org.jetbrains.androidx.navigation` publishes no `navigation-testing` artifact at all — Maven Central lists only `navigation-common`, `navigation-compose` and `navigation-runtime` (checked 2026-09-11). Pulling `androidx.navigation:navigation-testing` instead would put a second `androidx.navigation.NavHostController` on the Android classpath. This task therefore puts the test in `androidUnitTest` under Robolectric, where it still runs inside `:shared:testDebugUnitTest` and `mise run app:test`, and builds a real `NavHostController` on the Android actual. The README's file structure places it there too, though its line still says "over a `TestNavHostController`", which is the one thing the test does not use.
+3. **No input carries "Put things in this" from `Item`.** Spec 4.5 puts the action on `Item`, but 5.9's only entry into `Stowing` is `Resolved.Here × StowInto`, and `ScanInput.StowInto` is a `data object`. This task adds `ScanInput.StowIntoItem(box: BoxRef)` and its reducer row (step 7, before `ItemViewModel` names it). Task 7's reducer dispatches on the state before the input and handles `StowInto` inside `resolved()`, so the new input is taken at the top of `reduce`, where `Idle` and `Failed` reach it as well. The README's `scan` block lists the input; 5.9's table does not carry the row.
+4. **`HoldToConfirm` ships in two forms.** Task 9's file calls the label form `HoldToConfirm(label: String, onConfirm: () -> Unit, modifier, enabled)`; task 10's calls the slot form `HoldToConfirm(onConfirmed: () -> Unit, modifier, enabled, holdMillis, content: @Composable RowScope.() -> Unit)`. Task 8 ships both, the label form delegating to the slot form, so neither caller breaks the other; this task uses the slot form throughout, with the trailing lambda.
+5. **The generated item models are not the names the README used.** The API plan declares `ItemDto` (list and write responses), `ItemDetail` (`ItemDto` + `path`, a *separate* schema), `ItemsPage`, `CreateItem` and `UpdateItem`; the README's three older spellings are names the generator will not emit and have since been corrected across the plan. More than a rename: the single-item body is a different type from the list body, which `ItemCache`, `TagIndex` and every view model assume is one type. `ItemUiState.item` is `ItemDto?` here because two of its three sources (`ItemCache.get` and every write response) are `ItemDto`; the third, `fetch()`'s `items.get`, answers `ItemDetail`, so `fetch()` reads `path` off it and converts the rest with task 6's `detail.toItem()` — a field-by-field copy that takes no `Json`, so no view model holds one. The package is pinned to `com.taldro.app.api.generated.models` (README Global Constraints, task 2).
+6. **The spec fixes no way to report `ScanContext.dirty`.** Section 4 says `TaldroApp` builds the context "from the current back-stack entry and the screens' edit state", but not how a screen reports its half. A callback such as `StowPanel`'s `onDirtyChanged` reaches the pipeline a frame later than the `FieldSettled` the same tap sends — the queued scan then replays against a context that is still dirty and re-queues. `ItemViewModel` writes `AppGraph.scanContext` itself, so the flag is clean before `FieldSettled` is sent; that is the one rule the README's shared interfaces give every screen with unsaved input.
+7. **A property write's 422 names no field this screen renders.** Spec 6.7 puts each `details[].field` of a 422 onto `<screen>.fieldError.<field>` and "unmapped fields into the screen's error line". The API reports a property failure on `properties.<key>` (`validate_properties`, `api/src/items/queries.rs`), a name that varies with the data: no node composes `item.fieldError.properties.owner`, and it would break the `<screen>.<element>[.<qualifier>]` convention if one did. `applyError` therefore keeps `fieldErrors` to the three `ItemField.wire` names and puts every other field on the `item.error` banner as `field: message`; without that, a refused property key or value would clear `busy` and show nothing at all. `a_refused_property_names_no_field_node_so_it_lands_on_the_error_line` pins it.
 8. **`item.image` / `item.addPhoto` land one task before their destination.** The testTag catalogue assigns every `item.*` tag to task 11, but `PhotoRoute` has no destination until task 12, so the header cannot navigate yet. This task composes both nodes with an inert `onClick`; task 12 wires `Navigator.openPhoto`. The catalogue should split the two rows, or task 12's row should say it takes them over.
-9. **Task 10's file on disk stops at step 5** (no `BrowseScreen`, no `11a-restore.yaml`, no gate). Flow `10-move-item.yaml` here selects `browse.row.${E2E_BOX_A_ID}` and taps `browse.pickHere`, so this task's gate cannot run until task 10 is finished and merged.
-10. **Every worktree needs its own `app/local.properties`.** `.gitignore` ignores it and `ANDROID_HOME` is exported in no shell profile on this machine, so a fresh `git worktree add` gives a tree where every `./gradlew` fails with *SDK location not found*. Step 1 writes it; the README's "Conventions for every task" should say so once instead of each task file repeating it, and `.mise.toml`'s `[env]` should carry `ANDROID_HOME` so `mise run app:test` and `mise run check` work from a clean shell.
-11. **The `item.gone` body's Back button has no catalogued testTag.** Spec 4.5's testTag list and the README's Item catalogue row both end at `item.gone` / `item.flash`, but `item.gone` is a body with a Back button in it, and Global Constraints give *every* interactive element a tag — which task 14's `TestTagAuditTest` enforces route by route. This task adds `item.goneBack` (step 4, step 12); the catalogue row and the spec's list should gain it.
+9. **This task's gate needs task 10 merged.** Flow `10-move-item.yaml` selects `browse.row.${E2E_BOX_A_ID}` and taps `browse.pickHere`; `11b-trash-item.yaml` taps `scan.browse` and `browse.tabTrash` and reads `browse.restore.<itemId>`. All of them are task 10's, including the `onBrowse` that makes `scan.browse` leave `Scan` — task 7 leaves it at its `{}` default, as it leaves `onOpenItem` for this task.
+10. **`@Suppress("LongParameterList")` is not only `AppGraph`'s.** The README's `di` block calls that suppression "this plan's convention for `AppGraph` and for nothing else", but detekt's `constructorThreshold` is 7 and a view model wired from the graph passes it: `ItemViewModel` takes ten parameters, one per collaborator it reads or writes through, and carries the annotation, as task 10's `BrowseViewModel` and `ExtendedColors` on `main` do. The README should state the convention for graph-wired classes once rather than each task meeting it at its own lint gate.
+11. **The error banner's Retry has no catalogued testTag.** Spec 4.5's testTag list and the README's Item catalogue row give `item.error` and `item.errorCode` only, but task 7's `ErrorBanner` composes its Retry control only when it is handed a `retryTag` as well as an `onRetry`, and Global Constraints give *every* interactive element a tag — which task 14's `TestTagAuditTest` enforces route by route. This task adds `item.errorRetry` (step 4, step 12); without it `ItemViewModel.retry()` has no way in from the UI. The catalogue row and the spec's list should gain it.

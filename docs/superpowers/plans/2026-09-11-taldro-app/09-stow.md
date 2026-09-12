@@ -2,22 +2,27 @@
 
 **Files:**
 - Create: `app/shared/src/commonMain/kotlin/com/taldro/app/job/StowController.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/StowPanel.kt`
-- Modify: `app/shared/src/commonMain/kotlin/com/taldro/app/job/ControllerFactory.kt` (the `JobRef.Stow` arm), `scan/ScanInput.kt` (`SessionStarted`), `scan/ScanMachine.kt` (`Resolved × StowInto`, the `Stowing` rows this task owns, `Queued × ContextChanged`), `scan/ScanPipeline.kt` (`BeginTapeSession`, `BeginRow`, `Arm`, `SendCommand` with the refused tag, `rowScans`, `rowErrors`, the row feedback table), `vm/ScanViewModel.kt` (`rename`, `switchInventory`, `holderName`, `renameError`, the gesture re-arm collector), `ui/screens/ScanScreen.kt` (the `Stowing` branch), `ui/TestTags.kt` (`stow.*`, `tapeRowRename`)
-- Not modified, though an earlier draft of this file claimed them: `tape/TapeRow.kt` (task 7 already declares `SessionId.PENDING`), `scan/ScanEffect.kt` (task 7 already ships `Rename(row, name)` without the `itemId`) and `di/AppGraph.kt` (task 7's `ScanPipeline` constructor already takes `items: ItemRepository`, and the graph already passes it). Step 1 greps for all three and stops if any is missing.
+- Modify: `app/shared/src/commonMain/kotlin/com/taldro/app/job/ControllerFactory.kt` (the `JobRef.Stow` arm task 8 left throwing), `scan/ScanInput.kt` (`SessionStarted`), `scan/ScanMachine.kt` (the `SessionStarted` row inside task 7's `stowing()`), `scan/ScanPipeline.kt` (`BeginTapeSession` performed inline, `rowScans`, `SendCommand` with the refused tag, `rowErrors`), `vm/ScanViewModel.kt` (`rename` trims and clears `renameError`; `switchInventory`, `holderName`, `renameError`), `ui/screens/ScanScreen.kt` (the `Stowing` branch), `ui/TestTags.kt` (`stow.*`, `tapeRowRename`)
+- Not modified, though an earlier draft of this file claimed them: `tape/TapeRow.kt` (task 7 already declares `SessionId.PENDING`), `scan/ScanEffect.kt` (task 7 already ships `Rename(row, name)` without the `itemId`) and `di/AppGraph.kt` (task 7's `ScanPipeline` constructor already takes `items: ItemRepository`, and the graph already passes it). Nor is the Stow machinery task 7 ships written a second time: the reducer's Stow rows (`Resolved.Here × StowInto`, `Stowing × Scanned / ItemRefreshed / Performed / Rename / SwitchInventory / Done / Back / ContextChanged`, `Queued(resume = Stowing) × ContextChanged`), the pipeline's `BeginRow`, `Rename`, `FetchPath` and `Arm` performers, its row feedback (`feedbackFor` / `intensityFor`), and `ScanViewModel.stowRows` / `stowCount` are consumed as they stand. Steps 1 and 4 grep for them and stop if any is missing.
 - Create: `app/e2e/flows/08-rapid-add.yaml`
 - Create (per machine, never committed; `.gitignore` line 6 already carries `/app/local.properties`): `app/local.properties` (`sdk.dir`, step 1) — a fresh worktree has none and `ANDROID_HOME` is exported by no shell profile on this machine, so without it every Gradle run below stops at AGP's `SDK location not found`
-- Test: `app/shared/src/commonTest/kotlin/com/taldro/app/job/StowControllerTest.kt` (new); append to `job/ControllerMatrixTest.kt`, `scan/ScanMachineTest.kt` (class `ScanMachineStowTest`), `scan/ScanPipelineTest.kt` (class `ScanPipelineStowTest`); `vm/ScanViewModelTest.kt` (new, plan-named — the README's file structure lists no `ScanViewModelTest`; see Plan defects found 2)
+- Test: `app/shared/src/commonTest/kotlin/com/taldro/app/job/StowControllerTest.kt` (new); append to `job/ControllerMatrixTest.kt`, `scan/ScanMachineTest.kt` (class `ScanMachineStowTest`), `scan/ScanPipelineTest.kt` (class `ScanPipelineStowTest`); `vm/ScanViewModelTest.kt` (new; the README's file structure lists it under task 9)
 
 **Interfaces:**
-- Consumes (README Shared interfaces, verbatim): `JobController`, `JobRef.Stow(box)`, `RowOutcome`, `RowStatus`, `RowEffect`, `RefusalReason`, `ControllerFactory` (task 7); `MoveController`, `RestoreController`, `LinkTagController`, `CreateController`, `QuantityController`, `HoldToConfirm` (task 8); `BoxRef`, `ScanState.Stowing(box, session, activeRow)`, `ScanState.Queued`, `ScanInput.StowInto / Done / Back / SwitchInventory / ContextChanged / Performed / ItemRefreshed / FieldSettled`, `ScanEffect.BeginTapeSession / BeginRow / FetchPath / CancelAutoDismiss / SendCommand / Arm`, `ScanPipeline` (`state`, `submit`, `retry`, `undo`, `input`, `navigation`), `ScanContext`, `ScanHost` (task 7); `Tape` (`rows`, `currentSession`, `rowsOf`, `beginSession`, `begin`, `rename`), `TapeRow`, `SessionId`, `RowId` (task 7); `ItemRepository.move / restore / create / patch / get` (task 6); `TagIndex.isDescendant / byId` (task 6); `ActiveInventory.current`, `InventorySummary.role()`, `Role.canEdit` (tasks 3, 4); `SessionCommand.SwitchInventory(inventoryId, resubmit)` (task 3); `ItemDto.thumbRef()` (task 6); `Navigator.openItemFromScan` (task 3); `TestGraph`, `FakeTaldroServer` (`addUser`, `addInventory`, `addMember`, `addItem`, `item`, `requests`, `clearRequests`, `fail`, `failNetwork`, `gate`), `seedInventory` / `Seeded`, `FakeTagScanner` (`state`, `armCalls`), `FakeHaptics.playedFeedback()`, `FakeClock`; generated models `ItemDto` (`id`, `name`, `parentId`, `tags`), `ItemDetail` (`ItemDto`'s fields flattened plus `path`, what `ItemRepository.get` answers), `CreateItem(name, parentId, tags)` for `create` and `UpdateItem(name)` for `patch` — there is no `ItemWrite`, `InventorySummary`, `LookupMatch(inventory, item)` in `com.taldro.app.api.generated.models`.
-- Consumes, **assumed not asserted** (the README fixes none of these and `07-scan-pipeline.md` / `08-resolve-sheet.md` are not written yet, so step 1 reads them off `main` and step 12 follows whatever it finds — Plan defects found 1): `@Composable fun ThumbBar(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit)`; `@Composable fun TapeRowView(row: TapeRow, position: Int, onUndo: (RowId) -> Unit, onRetry: (RowId) -> Unit, onOpen: (String) -> Unit, modifier: Modifier = Modifier)` (composes `tape.row.<n>`, `tape.row.status.<n>`, `tape.row.undo.<n>`, `tape.row.retry.<n>`, `tape.row.open.<n>`, and **not** `tape.row.rename.<n>`, which the panel adds); `@Composable fun HoldToConfirm(label: String, onConfirm: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true)`; `@Composable fun ErrorBanner(message: String, code: String, modifier: Modifier = Modifier)`; `@Composable fun ScanScreen(vm: ScanViewModel, navigator: Navigator, debug: Boolean, modifier: Modifier = Modifier)` with its idle body in `@Composable fun ScanIdleContent(vm: ScanViewModel, navigator: Navigator, debug: Boolean)`; the `ScanContext` provider task 7 installs in `TaldroApp`, read as `LocalScanContext.current` and carrying `fun setDirty(dirty: Boolean)`; `ScanViewModel` keeps its constructor's `TagScanner` and `TagIndex` in `private val tagScanner` / `private val tagIndex` (its public `scanner` / `index` properties are the state flows of `ScannerState` / `IndexState`, so the constructor parameters cannot keep those names).
-- **Generated model names are pinned, not guessed.** The README's Global Constraints now fix them from the API plan's handlers: `ItemDto` (list / lookup / write responses), `ItemDetail` (`ItemDto` + `path`, the separate schema `GET …/items/{id}` answers), `ItemsPage`, `CreateItem` (POST body), `UpdateItem` (PATCH body), `PathEntry`, `InventorySummary`, `MemberDto`, `InviteDto`, `InvitePreview`, `LookupMatch`, `LookupResponse`, `TrashEntry`, `UserDto`, `TokenDto`, `AuthResponse`, `RegisterResponse`, `ErrorBody`; apis `AuthApi`, `AccountApi`, `InventoriesApi`, `MembersApi`, `InvitesApi`, `ItemsApi`, `TrashApi`, `LookupApi`; models in `com.taldro.app.api.generated.models`. Every Kotlin block below is written with these names; where a value came from `ItemRepository.get` it is an `ItemDetail` (`detail.path`, `detail.toItem(json)` for the cache and the index — task 6). Step 1 greps the committed client and the PR records any name that still differs.
+- Consumes (the README's Shared interfaces and the shipped `07-scan-pipeline.md` and `08-resolve-sheet.md`, verbatim):
+  - task 7, `job` and `tape`: `JobController { val ref: JobRef; suspend fun onResolution(r: Resolution): RowOutcome }`, `RowOutcome(status, effects, label, itemId, thumbUrl)`, `RefusalReason` (`Self`, `AlreadyThere`, `Cycle`, `Foreign(matches)`, `Viewer`, `TagTaken(holderId)`), `open class ControllerFactory(protected val items, protected val index, protected val active) { open fun from(ref: JobRef): JobController }`; `RowId`, `SessionId` with `SessionId.PENDING = SessionId(0)`, `RowStatus` (`Pending`, `Done`, `Failed(error, retryable)`, `Refused(reason)`, `Undoing`, `UndoFailed`, `Undone`), `RowEffect.Moved(itemId, fromParentId, toParentId) / Created(itemId) / Restored(itemId, parentAfterRestore)`, `JobRef.Stow(box)`, `TapeRow` (`id`, `session`, `tag`, `itemId`, `label`, `status`, `effects`), `Tape` (`rows` newest first, `currentSession`, `rowsOf`, `beginSession(): SessionId` — it counts up from 1, and its `withContext(dispatcher)` does not re-dispatch a caller already on `dispatcher` —, `begin`, `rename`).
+  - task 7, `scan`: `BoxRef(id, name, path)`, `ScanState.Stowing(box, session, activeRow)`, `ScanState.Queued(tag, resume)`, `ScanState.Linking(itemId, activeRow)`, `ScanState.name`; `ScanInput.StowInto / Done / Back / SwitchInventory(inventoryId) / Rename(row, name) / Performed(row, outcome) / ContextChanged(context) / FieldSettled`; `ScanEffect.CancelAutoDismiss / BeginTapeSession(forState) / FetchPath(itemId) / SendCommand(command) / Arm`; `Transition(state, effects)`; `ScanMachine(clock)`, one private function per state, whose `stowInto`, `stowing()` and `endsResume` already carry every Stow row but `SessionStarted`; `ScanContext(host, itemOnTop, dirty, pickMoveOf, pickAttachTag)`, `ScanHost`; `ScanPipeline` — `state`, `status`, `navigation: SharedFlow<ScanEffect>`, `submit`, `retry`, `undo`, `input` — and inside it the private `enqueue(tag, ref, burst)`, which begins a row whenever `ref` is non-null (for `submit` and for `BeginRow` alike), `reduce(input)`, `run(effect)` with the arms `is ScanEffect.BeginTapeSession -> beginSession(effect.forState)` and `is ScanEffect.SendCommand -> sessionCommands.trySend(effect.command)`, `private fun beginSession(forState: ScanState)`, `private suspend fun rename(event: ScanEvent.Rename)` and `reset()`; `CHANNEL_CAPACITY = 16`, `DEDUPE_MS = 1500`.
+  - task 7, `vm` and `ui`: `ScanViewModel(pipeline, tagScanner, codeScanner, tapeStore, tagIndex, active, items, clock, scope)` — the constructor keeps `private val pipeline`, `private val tagScanner` and `private val tagIndex`, because its public `scanner` / `index` are the `ScannerState` / `IndexState` flows — with `state`, `stowRows` (the rows of `Tape.currentSession`), `stowCount`, `input`, `retryRow`, `undoRow` and `fun rename(id: RowId, name: String) = pipeline.input(ScanInput.Rename(id, name))`; `class EditState { val dirty: MutableStateFlow<Boolean> }` and `val LocalEditState` in `com.taldro.app.ui` (`TaldroApp.kt`), the seam `ScanContextProvider` reads to build `ScanContext.dirty`; `@Composable fun ThumbBar(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit)`; `@Composable fun TapeRowView(row: TapeRow, position: Int, onUndo: (RowId) -> Unit, onRetry: (RowId) -> Unit, onOpen: (String) -> Unit, modifier: Modifier = Modifier)` (composes `tape.row.<n>`, `tape.row.status.<n>`, `tape.row.undo.<n>`, `tape.row.retry.<n>`, `tape.row.open.<n>`, and **not** `tape.row.rename.<n>`, which the panel adds); `@Composable fun ErrorBanner(error: TaldroError, tag: String, codeTag: String, modifier: Modifier = Modifier, retryTag: String? = null, onRetry: (() -> Unit)? = null)` (it renders `error.message`, and `error.code` on the `codeTag` node); `@Composable fun ScanScreen(vm: ScanViewModel, navigator: Navigator, debug: Boolean, notice: SessionNotice?, onDismissNotice: () -> Unit, modifier: Modifier = Modifier, onCamera: () -> Unit = {}, onBrowse: () -> Unit = {}, onSettings: () -> Unit = {}, onOpenItem: (String) -> Unit = {})`, a wrapper whose root `Box` carries `Tags.SCAN_ROOT` and whose only child is `ScanIdleContent(vm, navigator, debug, notice, onDismissNotice, onCamera, onBrowse, onSettings, onOpenItem)` — the idle body, which composes `Tags.SCAN_STATE` (debug builds only) and every idle control; `onOpenItem` is the Tape rows' **Open**, left at its `{}` default until task 11 gives `ItemRoute` a destination; `Tags.tapeRow(n)` … `Tags.tapeRowOpen(n)`; `TestGraph.pipeline`, `.tape` and `fun scanContext(ctx: ScanContext)`.
+  - task 8: `MoveController`, `RestoreController`, `LinkTagController`, `CreateController`, `QuantityController`; `ControllerFactory.from` with its last arm `is JobRef.Stow -> error("StowController lands with task 9; nothing enters Stowing before it")`; the helpers in `job/ControllerFactory.kt` every controller shares — `internal fun TaldroError.isRetryable(): Boolean` (`Network`, `Timeout`, `Server`, `Overflow`) and `internal fun ActiveInventory.canWrite(): Boolean`; `@Composable fun HoldToConfirm(label: String, onConfirm: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true)`; `ControllerMatrixTest`'s `private val controllers: List<(TestGraph, Seeded) -> JobController>`; the `resolve.variant` and `resolve.stowInto` tags the flow taps.
+  - task 6: `ItemRepository.move / restore / create / patch / get` — `get(id): ApiResult<ItemDetail>`, the other four `ApiResult<ItemDto>` — and `fun ItemDetail.toItem(): ItemDto` in `com.taldro.app.repo` (a field-by-field copy; it takes no `Json`); `TagIndex.isDescendant(itemId, ofId) / byId(itemId) / lookup(tag)`, the last two answering an `IndexEntry` (`name`, `thumbUrl`); `ItemDto.thumbRef()`; `Resolution.Here(tag, item, inventory, elsewhere) / TrashedHere(tag, item, inventory) / Elsewhere(tag, match) / Several(tag, matches) / Unknown(tag) / Failed(tag, error, guess)`; `FakeTaldroServer` (`addUser`, `addInventory`, `addMember`, `addItem`, `item`, `requests`, `clearRequests`, `fail(method, pathPrefix, status, code, message = code, details = null, times = 1)`, `failNetwork`, and `gate(method, pathPrefix, exact = false): Gate`, whose `arrived` completes when the request reaches the fake and whose `release` lets it go; `Recorded.path` drops `/api/v1` and keeps its leading slash), `seedInventory` / `Seeded`, `TestGraph.items`, `.index` and `signedIn(user, inventoryId)`.
+  - tasks 2 to 5: `ApiResult`, `TaldroError` (`code`, `message`, `Validation`, `TagTaken(tag, itemId, …)`, `Cycle`, `NotTrashed`, `Timeout`, `Server`, `Network`, `Overflow`); `ActiveInventory.current`; `SessionCommand.SwitchInventory(inventoryId, resubmit: ScannedTag?)`; `ScannedTag(value, source, at)`, `ScanSource`; `Navigator`, `SessionNotice`; `TagHygiene.MAX_LENGTH`, `ScannerState`, `Feedback`; `TestGraph(scheduler, forceNoIndex)` with `server`, `clock`, `active`, `graph`, `scanner`, `haptics`; `FakeTagScanner` (`state`, `armCalls`), `FakeHaptics` (`playedFeedback()`, `clear()`), `FakeClock`; the generated models `ItemDto` (`id`, `name`, `parentId`, `tags`, `deletedAt`), `ItemDetail` (`ItemDto`'s fields flattened plus `path`, what `ItemRepository.get` answers), `CreateItem(name, parentId, tags)` for `create` and `UpdateItem(name)` for `patch` — there is no `ItemWrite` —, `InventorySummary`, `LookupMatch(inventory, item)` in `com.taldro.app.api.generated.models`; and task 3's `seed.sh`, which writes the flow's variables into `env.pass1` and `env.pass2` — `E2E_TAG_OTHER` into both, since user a stays a member of the pass-1 `-other` inventory.
+- **Generated model names are pinned, not guessed.** The README's Global Constraints now fix them from the API plan's handlers: `ItemDto` (list / lookup / write responses), `ItemDetail` (`ItemDto` + `path`, the separate schema `GET …/items/{id}` answers), `ItemsPage`, `CreateItem` (POST body), `UpdateItem` (PATCH body), `PathEntry`, `InventorySummary`, `MemberDto`, `InviteDto`, `InvitePreview`, `LookupMatch`, `LookupResponse`, `TrashEntry`, `UserDto`, `TokenDto`, `AuthResponse`, `RegisterResponse`, `ErrorBody`; apis `AuthApi`, `AccountApi`, `InventoriesApi`, `MembersApi`, `InvitesApi`, `ItemsApi`, `TrashApi`, `LookupApi`; models in `com.taldro.app.api.generated.models`. Every Kotlin block below is written with these names; where a value came from `ItemRepository.get` it is an `ItemDetail` — read `detail.path` off it, and `detail.toItem()` wherever an `ItemDto` is wanted (task 6). Step 1 greps the committed client and the PR records any name that still differs.
 
-- Produces: `class StowController(val box: BoxRef, items: ItemRepository, index: TagIndex, active: ActiveInventory) : JobController` with `ref = JobRef.Stow(box)` and `onResolution` implementing the eleven rows of spec 5.7; `internal fun TaldroError.retryable(): Boolean` (`job/StowController.kt`, one copy in `job/`); `ControllerFactory.from(JobRef.Stow(box))` → `StowController`; `ScanInput.SessionStarted(val session: SessionId)`; `ScanPipeline`'s `val rowErrors: SharedFlow<RowError>` with `data class RowError(val row: RowId, val error: TaldroError)` and its private `rowScans: MutableMap<RowId, ScannedTag>` (`SessionId.PENDING` and the pipeline's `items: ItemRepository` parameter are task 7's, not this task's); `@Composable fun StowPanel(state: ScanState.Stowing, rows: List<TapeRow>, count: Int, renameError: TaldroError?, holderName: (String) -> String?, onDone: () -> Unit, onUndo: (RowId) -> Unit, onRetry: (RowId) -> Unit, onOpen: (String) -> Unit, onRename: (RowId, String) -> Unit, onSwitch: (String) -> Unit, onDirtyChanged: (Boolean) -> Unit, modifier: Modifier = Modifier)`; `ScanViewModel.rename(id: RowId, name: String)`, `switchInventory(inventoryId: String)`, `holderName(itemId: String): String?`, `val renameError: StateFlow<TaldroError?>`; `Tags.STOW_HEADER`, `STOW_BOX_NAME`, `STOW_BOX_PATH`, `STOW_COUNT`, `STOW_DONE`, `STOW_BANNER`, `STOW_BANNER_SWITCH`, `Tags.tapeRowRename(n: Int)`; the reducer rows `Resolved.Here × StowInto → Stowing(BoxRef(item), SessionId.PENDING, null) + [CancelAutoDismiss, BeginTapeSession, FetchPath]`, `Stowing(session = PENDING) × SessionStarted(s) → Stowing(session = s)`, `Stowing × SwitchInventory(inv) → Idle + [SendCommand(SwitchInventory(inv, null))]`, `Stowing × ContextChanged(host ≠ Scan) → Idle`, `Stowing × Done | Back → Idle`, `Stowing × Performed → activeRow = null + [Arm]`, `Stowing × ItemRefreshed(box) → box.name and box.path filled`, `Queued(resume = Stowing) × ContextChanged(host ≠ Scan) → Queued(resume = Idle)`; the pipeline performs `BeginTapeSession` inline and feeds `SessionStarted` back in the same `stateDispatcher` slice, and fills `SessionCommand.SwitchInventory.resubmit` with `rowScans[row]` of the newest `Refused(Foreign)` row of the current session whose matches name that inventory; flow `08-rapid-add.yaml`.
+- Produces: `class StowController(val box: BoxRef, items: ItemRepository, index: TagIndex, active: ActiveInventory) : JobController` with `ref = JobRef.Stow(box)` and `onResolution` implementing the eleven rows of spec 5.7 (whether a failure is retryable is task 8's `isRetryable()`; this task adds no second predicate); `ControllerFactory.from(JobRef.Stow(box))` → `StowController`; `ScanInput.SessionStarted(val session: SessionId)` and its one reducer row, `Stowing(session = PENDING) × SessionStarted(s) → Stowing(session = s)`, which every other state ignores; in `ScanPipeline`, `BeginTapeSession` performed inline — `reduce(ScanInput.SessionStarted(tape.beginSession()))` in the reduction's own `stateDispatcher` slice, in place of task 7's launched `beginSession(forState)` —, the private `rowScans: MutableMap<RowId, ScannedTag>` written where `enqueue` begins a row and cleared by `reset()`, the `SendCommand` fill of `SessionCommand.SwitchInventory.resubmit` with `rowScans[row]` of the newest `Refused(Foreign)` row of the current session whose matches name that inventory, and `val rowErrors: SharedFlow<RowError>` with `data class RowError(val row: RowId, val error: TaldroError)`, emitted by task 7's `rename(event)` when the server refuses a rename; `@Composable fun StowPanel(state: ScanState.Stowing, rows: List<TapeRow>, count: Int, renameError: TaldroError?, holderName: (String) -> String?, onDone: () -> Unit, onUndo: (RowId) -> Unit, onRetry: (RowId) -> Unit, onOpen: (String) -> Unit, onRename: (RowId, String) -> Unit, onSwitch: (String) -> Unit, onDirtyChanged: (Boolean) -> Unit, modifier: Modifier = Modifier)` and the `Stowing` branch of `ScanScreen`; `ScanViewModel.switchInventory(inventoryId: String)`, `holderName(itemId: String): String?`, `val renameError: StateFlow<TaldroError?>`, and task 7's `rename(id, name)` changed to trim the name and clear `renameError`; `Tags.STOW_HEADER`, `STOW_BOX_NAME`, `STOW_BOX_PATH`, `STOW_COUNT`, `STOW_DONE`, `STOW_BANNER`, `STOW_BANNER_CODE`, `STOW_BANNER_SWITCH` (appended to `Tags.all`), `Tags.tapeRowRename(n: Int)`; flow `08-rapid-add.yaml`.
 
 - [ ] **Step 1: Worktree, SDK pointer, and the symbols this task builds on**
 
-Tasks 7 and 8 must be on `main`: their one-shot controllers, `HoldToConfirm`, `TapeRowView`, `ThumbBar`, the `ScanContext` provider and the sheet are consumed here. Their task files do not exist yet (`plans/2026-09-11-taldro-app/` holds 01, 03, 04, 05, 09, 10 on 2026-09-11), so the precondition is not "task 8 is written" but "these symbols compile on `main`" — the `grep` below is the check, and step 12 follows the signatures it prints rather than the ones this file assumed. If a file is missing, stop: this task cannot start.
+Tasks 7 and 8 must be on `main`: the machine, the pipeline, the Tape, `ScanViewModel`, the idle `ScanScreen`, `ThumbBar`, `TapeRowView`, `ErrorBanner`, `LocalEditState`, the one-shot controllers with their shared helpers, and `HoldToConfirm` are consumed here with the signatures the Interfaces block gives. The `grep`s below are the check; if a file is missing, stop: this task cannot start.
 
 `app/local.properties` is per machine and gitignored (`.gitignore` line 6), so a newly added worktree has none, and `ANDROID_HOME` is exported by no shell profile on this machine — write the pointer before the first Gradle run or every one of them fails with `SDK location not found` instead of the failure the TDD checkpoints expect. `mise run app:*` carries `ANDROID_HOME` from `.mise.toml [env]` (task 1), a bare `./gradlew` does not.
 
@@ -29,13 +34,21 @@ cd .claude/worktrees/app-09-stow
 printf 'sdk.dir=%s\n' "${ANDROID_HOME:-$HOME/Android/Sdk}" > app/local.properties
 cat app/local.properties && git check-ignore -v app/local.properties
 ls app/shared/src/commonMain/kotlin/com/taldro/app/job/
-grep -rn "fun ThumbBar\|fun TapeRowView\|fun HoldToConfirm\|fun ErrorBanner\|fun ScanIdleContent\|fun ScanScreen" \
+grep -rn "fun ThumbBar\|fun TapeRowView\|fun HoldToConfirm\|fun ErrorBanner\|fun ScanIdleContent\|fun ScanScreen" -A 11 \
   app/shared/src/commonMain/kotlin/com/taldro/app/ui/components app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/ScanScreen.kt
 grep -n "class ScanViewModel" -A 12 app/shared/src/commonMain/kotlin/com/taldro/app/vm/ScanViewModel.kt
-grep -rn "LocalScanContext\|setDirty" app/shared/src/commonMain/kotlin/com/taldro/app/ui/TaldroApp.kt
+grep -n "class EditState\|val LocalEditState" app/shared/src/commonMain/kotlin/com/taldro/app/ui/TaldroApp.kt
+grep -n "is JobRef.Stow ->\|fun TaldroError.isRetryable\|fun ActiveInventory.canWrite" \
+  app/shared/src/commonMain/kotlin/com/taldro/app/job/ControllerFactory.kt
+grep -n "fun ItemDetail.toItem" app/shared/src/commonMain/kotlin/com/taldro/app/repo/ItemRepository.kt
+grep -n "fun stowInto\|fun stowing\|fun endsResume" app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanMachine.kt
+grep -n "val stowRows\|val stowCount\|fun rename" app/shared/src/commonMain/kotlin/com/taldro/app/vm/ScanViewModel.kt
+grep -n "fun enqueue\|lastAccepted = null\|suspend fun rename\|BeginTapeSession ->\|SendCommand ->\|fun beginSession" \
+  app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanPipeline.kt
+grep -n "BeginRow ->\|Arm ->\|fun feedbackFor" app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanPipeline.kt
 ```
 
-Expected: `sdk.dir=/home/schaurian/Android/Sdk`, then `.gitignore:6:/app/local.properties	app/local.properties`; then `ControllerFactory.kt CreateController.kt JobController.kt JobKind.kt LinkTagController.kt MoveController.kt QuantityController.kt RefusalReason.kt RestoreController.kt RowOutcome.kt` — no `StowController.kt` yet; then the five composable signatures and the `ScanViewModel` constructor. Write down what the last three commands print: every difference from the Interfaces block above is a signature step 12 must follow, and a difference in `ScanViewModel`'s private names (`tagScanner` / `tagIndex`) is one step 11 must follow. A shell block's `export` does not survive into the next block of this file; later blocks that address an SDK binary re-read the one line with `ANDROID_HOME="$(sed -n 's/^sdk\.dir=//p' app/local.properties)"`.
+Expected: `sdk.dir=/home/schaurian/Android/Sdk`, then `.gitignore:6:/app/local.properties	app/local.properties`; then `ControllerFactory.kt CreateController.kt JobController.kt JobKind.kt LinkTagController.kt MoveController.kt QuantityController.kt RefusalReason.kt RestoreController.kt RowOutcome.kt` — no `StowController.kt` yet; then the composables with their parameter lists as the Interfaces block gives them (both `HoldToConfirm` forms, `ErrorBanner(error: TaldroError, tag: String, codeTag: String, …)`, the ten-parameter `ScanScreen` and the nine-parameter `ScanIdleContent`); the `ScanViewModel` constructor with `private val tagScanner` and `private val tagIndex`; `class EditState` and `val LocalEditState`; the `is JobRef.Stow -> error(…)` arm, `isRetryable` and `canWrite`; `fun ItemDetail.toItem(): ItemDto`; task 7's `stowInto`, `stowing` and `endsResume` in `ScanMachine.kt`, and `stowRows`, `stowCount` and `rename` in `ScanViewModel.kt`; in `ScanPipeline.kt`, `private suspend fun enqueue`, the `lastAccepted = null` line of `reset()`, `private suspend fun rename`, the `BeginTapeSession` and `SendCommand` arms of `run` and `private fun beginSession` — the six places step 9 edits — and then the `BeginRow` and `Arm` arms and `feedbackFor`, which it leaves alone. A difference from the Interfaces block is a line the later steps must follow; a line that is missing means task 7 or 8 is not on `main` in the shape this task is written against, so stop and reconcile before writing one. A shell block's `export` does not survive into the next block of this file; later blocks that address an SDK binary re-read the one line with `ANDROID_HOME="$(sed -n 's/^sdk\.dir=//p' app/local.properties)"`.
 
 - [ ] **Step 2: Failing test — the eleven rows of 5.7**
 
@@ -57,7 +70,6 @@ import com.taldro.app.tape.RowEffect
 import com.taldro.app.tape.RowStatus
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -283,7 +295,10 @@ class StowControllerTest {
         val out = c.controller(c.s.boxA).onResolution(c.trashedHere(c.s.itemD))
         assertEquals(RowStatus.Done, out.status)
         assertEquals(listOf(RowEffect.Moved(c.s.itemD.id, fromParentId = null, toParentId = c.s.boxA.id)), out.effects)
-        assertEquals(listOf("POST", "GET", "PATCH"), c.g.server.requests.map { it.method })
+        // A 409 on a write asks the index for a rebuild (6.4), whose listing GETs may land in between: pin the calls
+        // on this item, in order.
+        val onItem = c.g.server.requests.filter { it.path.contains("/items/${c.s.itemD.id}") }
+        assertEquals(listOf("POST", "GET", "PATCH"), onItem.map { it.method })
     }
 
     // The matrix: every Resolution variant yields a defined outcome, never an exception
@@ -315,16 +330,15 @@ class StowControllerTest {
     fun refIsStowOfTheBox() = runTest {
         val c = ctx()
         assertEquals(com.taldro.app.tape.JobRef.Stow(c.box(c.s.boxA)), c.controller(c.s.boxA).ref)
-        assertEquals(JsonNull, JsonNull) // keeps the import used when the undo body assertion moves to the pipeline test
     }
 }
 ```
 
-Append to `app/shared/src/commonTest/kotlin/com/taldro/app/job/ControllerMatrixTest.kt`, in the list of controller constructors the matrix iterates (task 8 built the list as lambdas over `TestGraph` and the seeded shelf; whatever the element type, this is the Stow entry):
+Append the Stow entry to task 8's `private val controllers: List<(TestGraph, Seeded) -> JobController>` in `app/shared/src/commonTest/kotlin/com/taldro/app/job/ControllerMatrixTest.kt`, as the list's seventh element, and add `import com.taldro.app.scan.BoxRef`, which that file does not carry yet:
 
 ```kotlin
-        // task 9: Stow joins the matrix
-        { g: TestGraph, s: Seeded -> StowController(BoxRef(s.boxA.id, s.boxA.name, emptyList()), g.items, g.index, g.active) },
+            // task 9: Stow joins the matrix
+            { g, s -> StowController(BoxRef(s.boxA.id, s.boxA.name, emptyList()), g.items, g.index, g.active) },
 ```
 
 - [ ] **Step 3: Run to verify failure**
@@ -339,9 +353,9 @@ Expected: `BUILD FAILED` on `:shared:compileDebugUnitTestKotlinAndroid` with `e:
 - [ ] **Step 4: `StowController` and the factory arm**
 
 `SessionId.PENDING` — the sentinel a `Stowing` state carries between entering the state and the `SessionStarted`
-that follows it in the same dispatcher slice (step 7) — is **task 7's**, declared in
+that follows it in the same dispatcher slice (steps 7 and 9) — is **task 7's**, declared in
 `app/shared/src/commonMain/kotlin/com/taldro/app/tape/TapeRow.kt` as `val PENDING = SessionId(0)`; `Tape.beginSession()`
-counts up from 1 and never returns it, so no row can carry it and `rowsOf(PENDING)` is always empty. Do not
+counts up from 1 and never returns it, so no row begun inside a session can carry it. Do not
 re-declare it and do not change its value — an earlier draft of this file wrote `SessionId(-1)`, a second
 declaration of the same constant with a different value. Confirm it instead:
 
@@ -361,20 +375,19 @@ Create `app/shared/src/commonMain/kotlin/com/taldro/app/job/StowController.kt`. 
 ```kotlin
 package com.taldro.app.job
 
-import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.CreateItem
-import com.taldro.app.api.generated.models.UpdateItem
+import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.images.thumbRef
 import com.taldro.app.index.TagIndex
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.TaldroError
 import com.taldro.app.repo.ItemRepository
+import com.taldro.app.repo.toItem
 import com.taldro.app.scan.BoxRef
 import com.taldro.app.scan.Resolution
 import com.taldro.app.tape.JobRef
 import com.taldro.app.tape.RowEffect
-import com.taldro.app.tape.RowOutcome
 import com.taldro.app.tape.RowStatus
 
 /**
@@ -387,6 +400,7 @@ import com.taldro.app.tape.RowStatus
  *  - the restore succeeded and the move failed: the row is `Failed` and **keeps** the `Restored` effect, so
  *    Undo reverses what really happened and the row is honest about the server state (5.6).
  *  - a 422 on either call is `retryable = false`: Retry would repeat the same body (as `CreateController`).
+ *    Whether a failure is retryable is task 8's `isRetryable()`, shared by every controller in this package.
  */
 class StowController(
     val box: BoxRef,
@@ -399,7 +413,7 @@ class StowController(
 
     override suspend fun onResolution(r: Resolution): RowOutcome {
         // Row 11. Stow cannot be entered as a viewer, so reaching this is a bug signal (6.7), never a call.
-        if (active.current.value?.role()?.canEdit != true) return refused(RefusalReason.Viewer, r)
+        if (!active.canWrite()) return refused(RefusalReason.Viewer, r)
         return when (r) {
             is Resolution.Here -> stow(r.item)
             is Resolution.TrashedHere -> restoreThenStow(r.item)
@@ -448,8 +462,9 @@ class StowController(
         val restored: ItemDto = when (val res = items.restore(item.id)) {
             is ApiResult.Ok -> res.value
             is ApiResult.Err -> when (res.error) {
+                // `get` answers an `ItemDetail`; `toItem()` (task 6) copies it into the `ItemDto` `stow` takes.
                 is TaldroError.NotTrashed -> return when (val live = items.get(item.id)) {
-                    is ApiResult.Ok -> stow(live.value)
+                    is ApiResult.Ok -> stow(live.value.toItem())
                     is ApiResult.Err -> failed(live.error, item, emptyList())
                 }
                 else -> return failed(res.error, item, emptyList())
@@ -504,7 +519,7 @@ class StowController(
                         thumbUrl = holder?.thumbUrl,
                     )
                 }
-                else -> RowOutcome(RowStatus.Failed(e, e.retryable()), emptyList(), tag, null, null)
+                else -> RowOutcome(RowStatus.Failed(e, e.isRetryable()), emptyList(), tag, null, null)
             }
         }
     }
@@ -516,7 +531,7 @@ class StowController(
         RowOutcome(RowStatus.Refused(reason), emptyList(), item.name, item.id, item.thumbRef()?.path)
 
     private fun failed(error: TaldroError, item: ItemDto, effects: List<RowEffect>): RowOutcome =
-        RowOutcome(RowStatus.Failed(error, error.retryable()), effects, item.name, item.id, null)
+        RowOutcome(RowStatus.Failed(error, error.isRetryable()), effects, item.name, item.id, null)
 
     /** A refused or failed row keeps the index name or the raw tag as its label (5.6). */
     private fun labelOf(r: Resolution): String = when (r) {
@@ -537,27 +552,17 @@ class StowController(
 
     companion object { const val UNTITLED = "Untitled" }
 }
-
-/**
- * Retry replays the same body against the same item, so only a transport or server-side failure can succeed
- * on a second run; 422, 403, 404 and 400 cannot (5.7: `CreateController`'s 422 is `retryable = false`).
- * Task 8 may already have needed this in `job/`; keep one copy and delete the other.
- */
-internal fun TaldroError.retryable(): Boolean = when (this) {
-    is TaldroError.Network, is TaldroError.Timeout, is TaldroError.Server, TaldroError.Overflow -> true
-    else -> false
-}
 ```
 
-Modify `job/ControllerFactory.kt` — the arm the README declares total over `JobRef`:
+`refused`, `failed` and `labelOf` stay private here rather than using task 8's `refusedOutcome` / `failedOutcome` / `labelFor`: a Stow row keeps the scanned item's thumbnail, which those helpers drop. The viewer guard and the retry rule are task 8's (`canWrite()`, `isRetryable()`), so there is one predicate for each across `job/`.
+
+Modify `job/ControllerFactory.kt` — the one arm task 8 left throwing, so `from` is total over `JobRef` as the README declares. Replace that line and nothing else; `open class`, the three `protected val`s and `open fun from` stay exactly as they are, because task 7's `ScanPipelineTest.TestControllers` subclasses the factory:
 
 ```kotlin
-    fun from(ref: JobRef): JobController = when (ref) {
-        is JobRef.Stow -> StowController(ref.box, items, index, active)          // task 9
-        is JobRef.Move -> MoveController(ref.itemId, ref.targetParentId, items, index, active)
-        // …the task-8 arms, unchanged
-    }
+            is JobRef.Stow -> StowController(ref.box, items, index, active)
 ```
+
+in place of `is JobRef.Stow -> error("StowController lands with task 9; nothing enters Stowing before it")`.
 
 - [ ] **Step 5: Run the controller tests green**
 
@@ -567,20 +572,23 @@ cd ~/Sync/code/taldro/.claude/worktrees/app-09-stow/app
   --tests 'com.taldro.app.job.StowControllerTest' --tests 'com.taldro.app.job.ControllerMatrixTest'
 ```
 
-Expected: `BUILD SUCCESSFUL`, 17 tests in `StowControllerTest` and the matrix (now six controllers × every `Resolution`) with 0 failures. Two failures worth naming before debugging blindly:
+Expected: `BUILD SUCCESSFUL`, 17 tests in `StowControllerTest` and the matrix (now seven entries × every `Resolution`) with 0 failures. Two failures worth naming before debugging blindly:
 
 - `aBoxInsideTheScannedItemIsRefusedCycleFromTheIndex` failing with one `PATCH` recorded means the argument order of `TagIndex.isDescendant(itemId, ofId)` was read backwards: the *box* must be the descendant of the *scanned item* for the move to be a cycle.
 - `unknownWhoseTagIsTakenIsRefusedTagTakenWithTheHolder` failing on `label` means `TagIndex.byId` returned null — the fixture's index has not been built; `TestGraph.signedIn` joins the rebuild, so check it was called before `clearRequests()`.
 
+The lefthook `pre-commit` job runs `ktlint` on every staged Kotlin file and refuses the commit while any of them is unformatted, so every commit of this task runs `ktlintFormat` first:
+
 ```bash
-git add app/shared/src/commonMain/kotlin/com/taldro/app/job app/shared/src/commonMain/kotlin/com/taldro/app/tape \
-  app/shared/src/commonTest/kotlin/com/taldro/app/job
+cd ~/Sync/code/taldro/.claude/worktrees/app-09-stow
+(cd app && ./gradlew --no-daemon ktlintFormat)
+git add app/shared/src/commonMain/kotlin/com/taldro/app/job app/shared/src/commonTest/kotlin/com/taldro/app/job
 git commit -m "feat(app): StowController with the eleven rows of the stow table"
 ```
 
 - [ ] **Step 6: Failing test — the reducer rows (`ScanMachineStowTest`)**
 
-Append to `app/shared/src/commonTest/kotlin/com/taldro/app/scan/ScanMachineTest.kt` (one file, two classes; add the imports the new class needs at the top). The reducer is pure, so the only fixture needed is a handful of generated models; `FakeTaldroServer` mints them without any HTTP.
+Append to `app/shared/src/commonTest/kotlin/com/taldro/app/scan/ScanMachineTest.kt` (a further class in task 7's file; add at the top whichever of its imports the file does not carry yet — as task 7 ships it, only `kotlin.test.assertNull`). The reducer is pure, so the only fixture needed is a handful of generated models; `FakeTaldroServer` mints them without any HTTP. Only the `SessionStarted` row is new: every other row the class pins is task 7's (`stowInto`, `stowing()`, `endsResume`), and is here because the task index names `SwitchInventory` leaving Stow and `ContextChanged` ending it among this task's gates. The class does not compile until step 7 adds `ScanInput.SessionStarted`.
 
 ```kotlin
 /** Spec 5.9, the rows that enter, hold and leave `Stowing` (task 9). */
@@ -622,6 +630,17 @@ class ScanMachineStowTest {
         assertEquals(SessionId(3), assertIs<ScanState.Stowing>(second.state).session, "a late answer is ignored")
     }
 
+    /** The pipeline feeds `SessionStarted` for every `BeginTapeSession`, `Linking`'s included (step 9). */
+    @Test
+    fun sessionStartedLeavesEveryOtherStateAlone() {
+        val linking = ScanState.Linking(boxItem.id, activeRow = null)
+        for (state in listOf(ScanState.Idle, linking, ScanState.Queued(tag, stowing))) {
+            val t = machine.reduce(state, ScanInput.SessionStarted(SessionId(5)))
+            assertEquals(state, t.state, state.name)
+            assertTrue(t.effects.isEmpty(), state.name)
+        }
+    }
+
     @Test
     fun switchInventoryLeavesStowAndSendsTheCommand() {
         val t = machine.reduce(stowing, ScanInput.SwitchInventory("inv-other"))
@@ -656,16 +675,6 @@ class ScanMachineStowTest {
     }
 
     @Test
-    fun itemRefreshedFillsTheBoxNameAndPath() {
-        val inner = server.addItem(inv.id, "e2e box B", parentId = boxItem.id, tags = listOf("e2e-box-b"))
-        val refreshed = server.item(inv.id, inner.id)!!
-        val state = stowing.copy(box = BoxRef(inner.id, inner.name, path = emptyList()))
-        val t = machine.reduce(state, ScanInput.ItemRefreshed(refreshed))
-        assertEquals(refreshed.path.orEmpty().map { it.name }, assertIs<ScanState.Stowing>(t.state).box.path)
-        assertEquals(state, machine.reduce(state, ScanInput.ItemRefreshed(boxItem)).state, "another item: unchanged")
-    }
-
-    @Test
     fun aQueuedStowLosesItsResumeWhenTheContextLeavesScan() {
         val queued = ScanState.Queued(tag, resume = stowing)
         val t = machine.reduce(queued, ScanInput.ContextChanged(onScan(ScanHost.Item)))
@@ -677,9 +686,11 @@ class ScanMachineStowTest {
 }
 ```
 
-- [ ] **Step 7: `ScanInput.SessionStarted` and the `ScanMachine` rows**
+The box's ancestor path (`Stowing × ItemRefreshed`) is task 7's row, and task 7's `ScanMachineTest` pins it; this class does not repeat it.
 
-Modify `scan/ScanInput.kt`:
+- [ ] **Step 7: `ScanInput.SessionStarted` and its `ScanMachine` row**
+
+Modify `scan/ScanInput.kt`, in the `// Stow and Linking` group, and add `import com.taldro.app.tape.SessionId` — task 7's file does not import it:
 
 ```kotlin
     /** The id `BeginTapeSession` produced. The pipeline performs that effect inline and feeds this back in the
@@ -688,65 +699,16 @@ Modify `scan/ScanInput.kt`:
     data class SessionStarted(val session: SessionId) : ScanInput
 ```
 
-Modify `scan/ScanMachine.kt`. The rows, written the way the rest of the reducer is (the file's `when (state)` over `when (input)`); nothing here performs anything:
+Modify `scan/ScanMachine.kt`. Task 7's reducer is one private function per state, and its `stowing(state, input)` already answers every `Stowing` row of 5.9 but this one; add the branch there, before its `else -> Transition(state)` (`SessionId` is already imported). No other function changes: `Idle`, `Linking` and `Queued` reach their own `else` and keep the state, which is what the pipeline needs when a `Linking` session starts the same way (step 9), and nothing here performs anything:
 
 ```kotlin
-        is ScanState.Resolved -> when (input) {
-            // …the sheet actions of tasks 7 and 8
-            ScanInput.StowInto -> {
-                val here = state.resolution as? Resolution.Here ?: return Transition(state)
-                val box = BoxRef(here.item.id, here.item.name, here.item.path.orEmpty().map { it.name })
-                val next = ScanState.Stowing(box, SessionId.PENDING, activeRow = null)
-                Transition(
-                    next,
-                    listOf(
-                        ScanEffect.CancelAutoDismiss,          // Stow has no 8 s auto-dismiss; it ends on Done
-                        ScanEffect.BeginTapeSession(next),
-                        ScanEffect.FetchPath(here.item.id),    // the header's ancestor path (4.3)
-                    ),
-                )
-            }
-            else -> Transition(state)
-        }
-
-        is ScanState.Stowing -> when (input) {
+            // 5.6: the Tape's answer to BeginTapeSession; a late second answer never re-stamps a session.
             is ScanInput.SessionStarted ->
-                if (state.session == SessionId.PENDING) Transition(state.copy(session = input.session))
-                else Transition(state)
-            is ScanInput.SwitchInventory -> Transition(
-                ScanState.Idle,
-                // The refused tag is filled in by the pipeline, which has the row that carries it (5.9).
-                listOf(ScanEffect.SendCommand(SessionCommand.SwitchInventory(input.inventoryId, resubmit = null))),
-            )
-            is ScanInput.ContextChanged ->
-                if (input.context.host != ScanHost.Scan) Transition(ScanState.Idle) else Transition(state)
-            ScanInput.Done, ScanInput.Back -> Transition(ScanState.Idle)
-            is ScanInput.Performed -> Transition(state.copy(activeRow = null), listOf(ScanEffect.Arm))
-            is ScanInput.ItemRefreshed ->
-                if (input.item.id == state.box.id) {
-                    val path = input.item.path.orEmpty().map { it.name }
-                    Transition(state.copy(box = state.box.copy(name = input.item.name, path = path)))
+                if (state.session == SessionId.PENDING) {
+                    Transition(state.copy(session = input.session))
                 } else {
                     Transition(state)
                 }
-            is ScanInput.Rename -> Transition(state, listOf(ScanEffect.Rename(input.row, input.name)))
-            // …`Scanned`, `Retry`, `Undo` and the dirty-field row are task 7's, unchanged
-            else -> Transition(state)
-        }
-```
-
-and, in the `Queued` arm, the row that lets a queued scan outlive the job it interrupted:
-
-```kotlin
-            is ScanInput.ContextChanged ->
-                if (endsStowOrLinking(state.resume, input.context)) Transition(state.copy(resume = ScanState.Idle))
-                else Transition(state)
-
-// private fun endsStowOrLinking(resume: ScanState, c: ScanContext): Boolean = when (resume) {
-//     is ScanState.Stowing -> c.host != ScanHost.Scan
-//     is ScanState.Linking -> c.itemOnTop != resume.itemId
-//     else -> false
-// }
 ```
 
 Run:
@@ -756,24 +718,32 @@ cd ~/Sync/code/taldro/.claude/worktrees/app-09-stow/app
 ./gradlew --no-daemon :shared:testDebugUnitTest --tests 'com.taldro.app.scan.ScanMachine*'
 ```
 
-Expected: `BUILD SUCCESSFUL`; `ScanMachineStowTest` 8 tests and task 7's `ScanMachineTest` still green — if a task-7 case that asserted `Stowing(box, session, …)` now fails on `PENDING`, it was written against the old row and must assert `SessionId.PENDING` plus the `SessionStarted` follow-up, not a real id.
+Expected: `BUILD SUCCESSFUL`; `ScanMachineStowTest` 8 tests, and every other class in the file (task 7's `ScanMachineTest`, task 8's `ScanMachineSheetTest`) still green — the new branch answers only `SessionStarted`, which nothing sent before this task.
 
 ```bash
+cd ~/Sync/code/taldro/.claude/worktrees/app-09-stow
+(cd app && ./gradlew --no-daemon ktlintFormat)
 git add app/shared/src/commonMain/kotlin/com/taldro/app/scan app/shared/src/commonTest/kotlin/com/taldro/app/scan
-git commit -m "feat(app): stow transitions, SessionStarted and the queued-resume rule"
+git commit -m "feat(app): SessionStarted fills the pending Stow session"
 ```
 
 - [ ] **Step 8: Failing test — the pipeline in Stow (`ScanPipelineStowTest`)**
 
-Append to `app/shared/src/commonTest/kotlin/com/taldro/app/scan/ScanPipelineTest.kt` (one file, two classes). Every case runs the real graph over `FakeTaldroServer`: the resolver, the index, the Tape, the controllers and `Session`'s command handler all take part. This class carries the four gate items of the task index (retry and undo in Stow, the `Pending`-row rules of `submit`, rows finishing after `Done`, the `Overflow` row under a 20-scan burst) plus the wiring this task adds.
+Append to `app/shared/src/commonTest/kotlin/com/taldro/app/scan/ScanPipelineTest.kt` (a further class in task 7's file), and add at the top whichever of these imports the file does not carry yet: `com.taldro.app.fake.FakeTaldroServer`, `com.taldro.app.tape.SessionId`, `com.taldro.app.tape.TapeRow`, `kotlinx.coroutines.flow.first`, `kotlin.test.assertNotEquals`, `kotlin.test.assertNotNull`, `kotlin.time.Duration.Companion.seconds`. Every case runs the real graph over `FakeTaldroServer`: the resolver, the index, the Tape, the controllers and `Session`'s command handler all take part. This class carries the four gate items of the task index (retry and undo in Stow, the `Pending`-row rules of `submit`, rows finishing after `Done`, the `Overflow` row under a 20-scan burst) plus the wiring this task adds.
+
+Every wait for something a call produces is `Flow.first { … }`, `Gate.arrived.await()` or `settled(n)`, never `advanceUntilIdle()`: the fake answers on Ktor's engine dispatcher, off the test scheduler, so `advanceUntilIdle()` can return before the answer lands (task 6's rule for every later task). `runCurrent()` appears only where what follows is local — hygiene and dedupe, which end inside `submit`.
 
 ```kotlin
 /** Spec 5.6, 5.9 and 11.1 inside a Stow session (task 9). */
 class ScanPipelineStowTest {
     private class Ctx(val g: TestGraph, val s: Seeded, val owner: FakeTaldroServer.FakeUser) {
-        fun tagOf(item: ItemDto, at: Instant) = ScannedTag(item.tags.first(), ScanSource.NFC, at)
+        fun tag(value: String) = ScannedTag(value, ScanSource.NFC, g.clock.now())
         fun rows() = g.tape.rows.value
         fun row(n: Int) = rows()[n]
+
+        /** The drain finishes a row after the fake has answered: wait for [n] rows, none of them `Pending`. */
+        suspend fun settled(n: Int): List<TapeRow> =
+            g.tape.rows.first { rows -> rows.size == n && rows.none { it.status == RowStatus.Pending } }
     }
 
     private suspend fun TestScope.ctx(): Ctx {
@@ -786,16 +756,18 @@ class ScanPipelineStowTest {
         return Ctx(g, s, owner)
     }
 
-    /** Scans the box tag and taps Stow into, exactly as the sheet does. */
-    private suspend fun TestScope.enterStow(c: Ctx): ScanState.Stowing {
-        c.g.pipeline.submit(c.tagOf(c.s.boxA, c.g.clock.now()))
-        advanceUntilIdle()
+    /** Scans the box tag and taps Stow into, exactly as the sheet does, then clears what that cost. */
+    private suspend fun enterStow(c: Ctx): ScanState.Stowing {
+        c.g.pipeline.submit(c.tag(c.s.boxA.tags.first()))
+        c.g.pipeline.state.first { it is ScanState.Resolved }
         c.g.pipeline.input(ScanInput.StowInto)
-        advanceUntilIdle()
-        return assertIs<ScanState.Stowing>(c.g.pipeline.state.value)
+        val state = assertIs<ScanState.Stowing>(c.g.pipeline.state.first { it is ScanState.Stowing })
+        c.g.server.clearRequests()
+        c.g.haptics.clear()                                // the box scan's RESOLVED is not a Stow haptic
+        return state
     }
 
-    private fun TestScope.scan(c: Ctx, value: String) {
+    private fun scan(c: Ctx, value: String) {
         c.g.clock.advance(2.seconds)                       // outside the 1500 ms dedupe window
         c.g.pipeline.submit(ScannedTag(value, ScanSource.NFC, c.g.clock.now()))
     }
@@ -815,12 +787,12 @@ class ScanPipelineStowTest {
         val state = enterStow(c)
         val gate = c.g.server.gate("PATCH", "/inventories/${c.s.inventory.id}/items/")
         scan(c, c.s.itemA.tags.first())
-        advanceUntilIdle()
+        gate.arrived.await()                               // the move is at the fake, and held there
         assertEquals(RowStatus.Pending, c.row(0).status, "the row exists before the server answers")
         assertEquals(state.session, c.row(0).session)
         assertEquals(0, c.g.tape.rowsOf(state.session).first().count { it.status == RowStatus.Done })
-        gate.complete(Unit)
-        advanceUntilIdle()
+        gate.release.complete(Unit)
+        c.settled(1)
         assertEquals(RowStatus.Done, c.row(0).status)
         assertEquals(listOf(Feedback.ADDED), c.g.haptics.playedFeedback(), "RESOLVED is not played in Stowing")
     }
@@ -831,26 +803,24 @@ class ScanPipelineStowTest {
         enterStow(c)
         val tag = c.s.itemA.tags.first()
         scan(c, tag)
-        advanceUntilIdle()
-        assertEquals(1, c.rows().size)
+        c.settled(1)
         c.g.haptics.clear()
 
         c.g.pipeline.submit(ScannedTag(tag, ScanSource.NFC, c.g.clock.now()))    // inside 1500 ms
-        advanceUntilIdle()
+        runCurrent()
         assertEquals(1, c.rows().size, "a duplicate ends in submit")
         assertEquals(listOf(Feedback.NEUTRAL), c.g.haptics.playedFeedback())
         c.g.haptics.clear()
 
         scan(c, "x".repeat(TagHygiene.MAX_LENGTH + 1))
-        advanceUntilIdle()
+        runCurrent()
         assertEquals(1, c.rows().size, "a rejected code ends in submit")
         assertEquals(listOf(Feedback.REFUSED), c.g.haptics.playedFeedback())
         assertNotNull(c.g.pipeline.status.value)
 
         c.g.scanContext(ScanContext(ScanHost.Scan, null, dirty = true, pickMoveOf = null, pickAttachTag = null))
         scan(c, c.s.itemD.tags.first())
-        advanceUntilIdle()
-        assertIs<ScanState.Queued>(c.g.pipeline.state.value)
+        c.g.pipeline.state.first { it is ScanState.Queued }
         assertEquals(1, c.rows().size, "a scan behind a dirty field has no row yet")
     }
 
@@ -860,15 +830,14 @@ class ScanPipelineStowTest {
         val state = enterStow(c)
         c.g.scanContext(ScanContext(ScanHost.Scan, null, dirty = true, pickMoveOf = null, pickAttachTag = null))
         scan(c, c.s.itemA.tags.first())
-        advanceUntilIdle()
+        c.g.pipeline.state.first { it is ScanState.Queued }
         assertEquals(0, c.rows().size)
 
         c.g.scanContext(ScanContext(ScanHost.Scan, null, dirty = false, pickMoveOf = null, pickAttachTag = null))
         c.g.pipeline.input(ScanInput.FieldSettled)
-        advanceUntilIdle()
-        assertEquals(1, c.rows().size, "BeginRow gave the released scan its row")
-        assertEquals(state.session, c.row(0).session)
-        assertEquals(RowStatus.Done, c.row(0).status)
+        val row = c.settled(1).single()
+        assertEquals(state.session, row.session, "BeginRow gave the released scan its row in the Stow session")
+        assertEquals(RowStatus.Done, row.status)
         assertEquals(c.s.boxA.id, c.g.server.item(c.s.inventory.id, c.s.itemA.id)!!.parentId)
     }
 
@@ -878,14 +847,15 @@ class ScanPipelineStowTest {
         enterStow(c)
         val gate = c.g.server.gate("POST", "/inventories/${c.s.inventory.id}/items")
         repeat(20) { n -> scan(c, "e2e-burst-$n") }
-        advanceUntilIdle()
+        gate.arrived.await()                               // the first create is held; all 20 were accepted before it
         assertEquals(20, c.rows().size, "every accepted scan has a row; none is silently dropped")
         val overflow = c.rows().filter { (it.status as? RowStatus.Failed)?.error == TaldroError.Overflow }
         assertTrue(overflow.isNotEmpty(), "a full channel (capacity 16) fails the extra rows as Overflow")
         assertTrue(overflow.all { (it.status as RowStatus.Failed).retryable }, "Retry re-resolves the tag")
-        gate.complete(Unit)
-        advanceUntilIdle()
-        assertTrue(c.rows().none { it.status == RowStatus.Pending }, "no Pending row outlives its event")
+        gate.release.complete(Unit)
+        val queued = 20 - overflow.size
+        val rows = c.g.tape.rows.first { all -> all.count { it.status == RowStatus.Done } == queued }
+        assertTrue(rows.none { it.status == RowStatus.Pending }, "no Pending row outlives its event")
     }
 
     @Test
@@ -895,13 +865,13 @@ class ScanPipelineStowTest {
         enterStow(c)
         scan(c, c.s.itemA.tags.first())
         scan(c, c.s.itemD.tags.first())
-        advanceUntilIdle()
+        gate.arrived.await()                               // item A's move is held; item D's row waits behind it
+        assertEquals(2, c.rows().size)
         c.g.pipeline.input(ScanInput.Done)
-        advanceUntilIdle()
-        assertEquals(ScanState.Idle, c.g.pipeline.state.value)
-        gate.complete(Unit)
-        advanceUntilIdle()
-        assertTrue(c.rows().all { it.status == RowStatus.Done }, "rows begun before Done still finish (11.1)")
+        c.g.pipeline.state.first { it == ScanState.Idle }
+        gate.release.complete(Unit)
+        val rows = c.g.tape.rows.first { all -> all.none { it.status == RowStatus.Pending } }
+        assertTrue(rows.all { it.status == RowStatus.Done }, "rows begun before Done still finish (11.1)")
         assertEquals(c.s.boxA.id, c.g.server.item(c.s.inventory.id, c.s.itemD.id)!!.parentId)
     }
 
@@ -911,14 +881,14 @@ class ScanPipelineStowTest {
         enterStow(c)
         c.g.server.fail("PATCH", "/inventories/${c.s.inventory.id}/items/", 503, "unavailable")
         scan(c, c.s.itemA.tags.first())
-        advanceUntilIdle()
+        c.settled(1)
         val failed = assertIs<RowStatus.Failed>(c.row(0).status)
         assertTrue(failed.retryable)
         assertEquals(listOf(Feedback.ERROR), c.g.haptics.playedFeedback())
         c.g.server.clearRequests()
 
         c.g.pipeline.retry(c.row(0).id)
-        advanceUntilIdle()
+        c.g.tape.rows.first { rows -> rows[0].status != RowStatus.Pending && rows[0].status !is RowStatus.Failed }
         assertEquals(RowStatus.Done, c.row(0).status)
         val methods = c.g.server.requests.map { it.method }
         assertTrue(methods.first() == "GET", "Retry re-resolves through the lookup, never a stored resolution")
@@ -930,11 +900,11 @@ class ScanPipelineStowTest {
         val c = ctx()
         val state = enterStow(c)
         scan(c, c.s.itemA.tags.first())
-        advanceUntilIdle()
+        c.settled(1)
         assertEquals(1, c.g.tape.rowsOf(state.session).first().count { it.status == RowStatus.Done })
 
         c.g.pipeline.undo(c.row(0).id)
-        advanceUntilIdle()
+        c.g.tape.rows.first { rows -> rows[0].status != RowStatus.Done && rows[0].status != RowStatus.Undoing }
         assertEquals(RowStatus.Undone, c.row(0).status)
         assertNull(c.g.server.item(c.s.inventory.id, c.s.itemA.id)!!.parentId, "moved back out of the box")
         assertEquals(0, c.g.tape.rowsOf(state.session).first().count { it.status == RowStatus.Done })
@@ -944,9 +914,8 @@ class ScanPipelineStowTest {
     fun anItemAlreadyInTheBoxIsNeutralAndNeverCalls() = runTest {
         val c = ctx()
         enterStow(c)
-        c.g.server.clearRequests()
         scan(c, c.s.itemC.tags.first())                    // itemC is already inside box A
-        advanceUntilIdle()
+        c.settled(1)
         assertEquals(RowStatus.Refused(RefusalReason.AlreadyThere), c.row(0).status)
         assertEquals(listOf(Feedback.NEUTRAL), c.g.haptics.playedFeedback(), "3.4: AlreadyThere is NEUTRAL")
         assertTrue(c.g.server.requests.none { it.method == "PATCH" })
@@ -959,15 +928,15 @@ class ScanPipelineStowTest {
         val foreign = c.g.server.addItem(other.id, "e2e other", tags = listOf("e2e-item-other"))
         enterStow(c)
         scan(c, "e2e-item-other")
-        advanceUntilIdle()
+        c.settled(1)
         val refused = assertIs<RowStatus.Refused>(c.row(0).status)
         assertIs<RefusalReason.Foreign>(refused.reason)
 
         c.g.pipeline.input(ScanInput.SwitchInventory(other.id))
-        advanceUntilIdle()
+        // Session switches, rebuilds the index and only then resubmits: the new resolution is the proof.
+        val state = assertIs<ScanState.Resolved>(c.g.pipeline.state.first { it is ScanState.Resolved })
         assertEquals(other.id, c.g.active.current.value?.id, "Session ran the command after the pipeline let go")
         assertTrue(c.g.tape.rows.value.isEmpty(), "selectInventory reset the pipeline and cleared the Tape")
-        val state = assertIs<ScanState.Resolved>(c.g.pipeline.state.value)
         val here = assertIs<Resolution.Here>(state.resolution)
         assertEquals(foreign.id, here.item.id, "the refused tag was resubmitted and resolved on the new inventory")
     }
@@ -981,37 +950,50 @@ cd ~/Sync/code/taldro/.claude/worktrees/app-09-stow/app
 ./gradlew --no-daemon :shared:testDebugUnitTest --tests 'com.taldro.app.scan.ScanPipelineStowTest'
 ```
 
-Expected: `BUILD FAILED` — the class names nothing that does not exist yet, so it compiles and fails at runtime, which is the point: `enteringStowBeginsARealSessionBeforeAnyRowCanExist` fails with `illegal value: SessionId(value=-1)` because nothing performs `BeginTapeSession`, `fieldSettledReleasesTheQueuedScanWithItsRow` finds 0 rows because nothing performs `BeginRow`, and `theSwitchCommandCarriesTheRefusedTagAndItResolvesOnTheNewInventory` ends on `Resolution.Unknown` because the command went out with `resubmit = null`.
+Expected: `BUILD FAILED` — the class names nothing that does not exist after step 7, so it compiles and fails at runtime, which is the point. `enteringStowBeginsARealSessionBeforeAnyRowCanExist` fails with `Illegal value: <SessionId(value=0)>`: task 7 stamps the session from a coroutine it launches behind the reduction, so the first `Stowing` a collector sees still carries `PENDING`; `anAcceptedScanIsPendingBeforeTheCallAndDoneAfterIt`, `fieldSettledReleasesTheQueuedScanWithItsRow` and `undoMovesTheItemBackAndTakesTheRowOutOfTheCount` fail with it, because each compares the rows with that state's session; and `theSwitchCommandCarriesTheRefusedTagAndItResolvesOnTheNewInventory` never reaches `Resolved` and fails on `runTest`'s timeout, because the command went out with `resubmit = null`. The other five pass already: they exercise task 7's pipeline and this task's controller.
 
-- [ ] **Step 9: `ScanPipeline`: session start, released rows, the command fill, re-arm, row feedback**
+- [ ] **Step 9: `ScanPipeline`: the session start, the scan behind every row, the command fill, the rename error**
 
-Modify `scan/ScanPipeline.kt`. Five additions; the drain, `submit` and `reset` of task 7 are untouched except where named.
+Modify `scan/ScanPipeline.kt`. Four changes to task 7's class; the drain, `submit`, `BeginRow`, `Rename`, `FetchPath`, `Arm` and the row feedback (`feedbackFor` / `intensityFor`, played after `tape.finish`) are task 7's and stay exactly as they are.
 
-**1.** The scan behind every row, so Retry and the Switch command can replay the scan and not merely its value — `TapeRow` keeps `tag: String` and no `ScanSource`:
+**1.** `BeginTapeSession`, performed **inline, in the reduction's own dispatcher slice**, so no scan and no input can observe a `Stowing` whose session is still `PENDING`. Task 7 launches `beginSession(forState)` behind the reduction and stamps `_state` from there, which leaves a window in which a `submit` already queued on `dispatcher` begins its row in the previous session. Replace task 7's arm in `run(effect)`:
 
 ```kotlin
-    /** Written wherever a row is begun (`submit` and `BeginRow`), read by Retry and by `SendCommand`,
-     *  cleared by `reset()` — which the callers of 6.2 always pair with `Tape.clear()`, so this map and the
-     *  Tape have exactly the same lifetime and neither can outlive the other's rows. */
+            is ScanEffect.BeginTapeSession -> beginSession(effect.forState)
+```
+
+with
+
+```kotlin
+            // One slice: `Tape.beginSession` does not re-dispatch a caller already on `dispatcher` (5.6), and
+            // `SessionStarted` is reduced before this reduction's next effect runs. `Linking` ignores it.
+            is ScanEffect.BeginTapeSession -> reduce(ScanInput.SessionStarted(tape.beginSession()))
+```
+
+and delete `private fun beginSession(forState: ScanState)`, which nothing calls any more, together with the `com.taldro.app.tape.SessionId` import only it used.
+
+**2.** The scan behind every row, so the Switch command can replay the scan and not merely its value — `TapeRow` keeps `tag: String` and no `ScanSource`. Add the map beside task 7's `lastAccepted`:
+
+```kotlin
+    /** Written where `enqueue` begins a row (for `submit` and for `BeginRow`), read by `SendCommand`, cleared by
+     *  `reset()` — which the callers of 6.2 always pair with `Tape.clear()`, so this map and the Tape have exactly
+     *  the same lifetime and neither can outlive the other's rows. Touched on `dispatcher` only. */
     private val rowScans = mutableMapOf<RowId, ScannedTag>()
 ```
 
-**2.** `BeginTapeSession` and `BeginRow`, performed where the other effects are performed — `BeginTapeSession` **inline, in the reduction's own dispatcher slice**, so no scan and no input can observe a `Stowing` whose session is still `PENDING`:
+In task 7's `enqueue`, directly after the line that begins the row (`val row = ref?.let { tape.begin(tag.value, it, labelFor(tag), thumbFor(tag)) }`):
 
 ```kotlin
-            is ScanEffect.BeginTapeSession -> {
-                val session = tape.beginSession()
-                reduce(ScanInput.SessionStarted(session))      // same slice; `reduce` is the drain's own helper
-            }
-            is ScanEffect.BeginRow -> {
-                val guess = index.lookup(effect.tag.value)     // the read `submit` uses for a row's label (5.6)
-                val row = tape.begin(effect.tag.value, effect.ref, guess?.name ?: effect.tag.value, guess?.thumbUrl)
-                rowScans[row] = effect.tag
-                events.send(ScanEvent.Scanned(nextSeq(), effect.tag, scanContext.value, row))
-            }
+        row?.let { rowScans[it] = tag }
 ```
 
-**3.** The `SwitchInventory` fill. The machine names the inventory; only the Tape knows which tag was refused for it:
+and in `reset()`, inside its `withContext(dispatcher) { … }` block, beside `lastAccepted = null`:
+
+```kotlin
+            rowScans.clear()
+```
+
+**3.** The `SwitchInventory` fill. The machine names the inventory; only the Tape knows which tag was refused for it. Replace task 7's `is ScanEffect.SendCommand -> sessionCommands.trySend(effect.command)` with the first line below, and add the two functions to the class:
 
 ```kotlin
             is ScanEffect.SendCommand -> sessionCommands.trySend(fill(effect.command))   // UNLIMITED: never fails
@@ -1033,43 +1015,25 @@ Modify `scan/ScanPipeline.kt`. Five additions; the drain, `submit` and `reset` o
         }?.let { rowScans[it.id] }
 ```
 
-**4.** `Arm` and the row feedback table. The pipeline holds no `TagScanner`, so `Arm` goes out on the `navigation` flow the view models already collect (task 7); the haptics are the pipeline's, played after `tape.finish` (5.7):
+The sheet's own `Switch` and `Pick(n)` already send a `resubmit` (task 7's `switchTo`), so `fill` passes them through untouched.
+
+**4.** The one error surface a renamed row needs. The rename is a write, so task 7 already runs it on the drain (`ScanEffect.Rename` → `ScanEvent.Rename` → `private suspend fun rename(event)`); what the Stow panel lacks is a way to hear that the server refused it. Add the flow to the class:
 
 ```kotlin
-            ScanEffect.Arm -> navigation.tryEmit(ScanEffect.Arm)
-
-    /** 3.4 and 5.7: the row's own feedback replaces RESOLVED inside a job. */
-    private fun playFor(status: RowStatus, sessionCount: Int) = when (status) {
-        RowStatus.Done -> haptics.play(Feedback.ADDED, addedIntensity(sessionCount))
-        is RowStatus.Refused ->
-            if (status.reason == RefusalReason.AlreadyThere) haptics.play(Feedback.NEUTRAL)
-            else haptics.play(Feedback.REFUSED)
-        is RowStatus.Failed -> haptics.play(Feedback.ERROR)
-        else -> Unit
-    }
-
-    /** ADDED rises from 0.4 to 0.9 with the session count (3.4). */
-    private fun addedIntensity(count: Int): Float = 0.4f + 0.05f * count.coerceAtMost(10)
-```
-
-**5.** `Rename`, and the one error surface a renamed row needs. The rename is a write, so it runs on the drain like every other write (One writer); the machine cannot know the row's item, so the pipeline reads it from the Tape, and the constructor already takes the `ItemRepository` this needs — task 7 added it as one of the pipeline's five trailing parameters, so nothing here changes the constructor:
-
-```kotlin
-    /** A server refusal of an inline rename: the row keeps its label and the panel shows the banner. */
+    /** A server refusal of an inline rename: the row keeps its label and the Stow panel shows the banner. */
     data class RowError(val row: RowId, val error: TaldroError)
 
     private val _rowErrors = MutableSharedFlow<RowError>(replay = 0, extraBufferCapacity = 4)
     val rowErrors: SharedFlow<RowError> = _rowErrors.asSharedFlow()
+```
 
-            is ScanEffect.Rename -> {
-                val row = tape.rows.value.firstOrNull { it.id == effect.row }
-                val itemId = row?.itemId
-                if (itemId != null) {
-                    when (val res = items.patch(itemId, UpdateItem(name = effect.name))) {
-                        is ApiResult.Ok -> tape.rename(effect.row, res.value.name)
-                        is ApiResult.Err -> _rowErrors.tryEmit(RowError(effect.row, res.error))
-                    }
-                }
+and, in task 7's `rename(event)`, emit it from the `Err` branch after the two lines already there (the `ERROR` haptic and the status line stay):
+
+```kotlin
+            is ApiResult.Err -> {
+                haptics.play(Feedback.ERROR)
+                _status.value = answer.error.message
+                _rowErrors.tryEmit(RowError(event.row, answer.error))
             }
 ```
 
@@ -1080,17 +1044,18 @@ cd ~/Sync/code/taldro/.claude/worktrees/app-09-stow/app
 ./gradlew --no-daemon :shared:testDebugUnitTest --tests 'com.taldro.app.scan.ScanPipeline*'
 ```
 
-Expected: `BUILD SUCCESSFUL`; `ScanPipelineStowTest` 10 tests and task 7's `ScanPipelineTest` still green. If `aTwentyScanBurstOverflows…` sees 20 `Done` rows instead of a few `Overflow` ones, the gate is not holding the drain — the `POST` prefix must match the create path the quick-create uses (`/inventories/{inv}/items`, no trailing id).
+Expected: `BUILD SUCCESSFUL`; `ScanPipelineStowTest` 10 tests, and every other class in the file (task 7's `ScanPipelineTest`, task 8's `ScanPipelineSheetTest`) still green. If `aTwentyScanBurstOverflows…` sees 20 `Done` rows instead of a few `Overflow` ones, the gate is not holding the drain — the `POST` prefix must match the create path the quick-create uses (`/inventories/{inv}/items`, no trailing id).
 
 ```bash
-git add app/shared/src/commonMain/kotlin/com/taldro/app/scan app/shared/src/commonTest/kotlin/com/taldro/app/scan \
-  app/shared/src/commonMain/kotlin/com/taldro/app/di
-git commit -m "feat(app): stow pipeline wiring — tape sessions, released rows, switch resubmission, row feedback"
+cd ~/Sync/code/taldro/.claude/worktrees/app-09-stow
+(cd app && ./gradlew --no-daemon ktlintFormat)
+git add app/shared/src/commonMain/kotlin/com/taldro/app/scan app/shared/src/commonTest/kotlin/com/taldro/app/scan
+git commit -m "feat(app): stow pipeline wiring — session begun inline, switch resubmission, rename errors"
 ```
 
 - [ ] **Step 10: Failing test — `ScanViewModelTest`**
 
-Create `app/shared/src/commonTest/kotlin/com/taldro/app/vm/ScanViewModelTest.kt`. The view model is app-scoped and built by `AppGraph`, so the test uses `TestGraph.graph.scanViewModel` and points `viewModelScope` at the test scheduler.
+Create `app/shared/src/commonTest/kotlin/com/taldro/app/vm/ScanViewModelTest.kt`. The view model is app-scoped and built by `AppGraph`, so the test uses `TestGraph.graph.scanViewModel` and points `Dispatchers.Main` at the test scheduler. The waits follow step 8's rule: `Flow.first { … }` for anything a call produces, then `runCurrent()` so the view model's own `stateIn` flows, which run on the test scheduler, have caught up before they are read.
 
 ```kotlin
 package com.taldro.app.vm
@@ -1110,11 +1075,16 @@ import com.taldro.app.scan.ScannerState
 import com.taldro.app.tape.RowStatus
 import com.taldro.app.tape.SessionId
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -1125,7 +1095,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
-/** The Stow surface of ScanViewModel (task 9): rename, switchInventory, holderName, renameError, re-arm. */
+/** The Stow surface of ScanViewModel (task 9): rename, switchInventory, holderName, renameError, the re-arm. */
 class ScanViewModelTest {
     @BeforeTest fun main() = Dispatchers.setMain(kotlinx.coroutines.test.StandardTestDispatcher())
     @AfterTest fun reset() = Dispatchers.resetMain()
@@ -1145,14 +1115,16 @@ class ScanViewModelTest {
         return Ctx(g, s, owner)
     }
 
+    /** Enters Stow on box A, scans [value] and waits for its row to finish. */
     private suspend fun TestScope.stowAndScan(c: Ctx, value: String): ScanState.Stowing {
         c.g.pipeline.submit(ScannedTag(c.s.boxA.tags.first(), ScanSource.NFC, c.g.clock.now()))
-        advanceUntilIdle()
+        c.vm.state.first { it is ScanState.Resolved }
         c.vm.input(ScanInput.StowInto)
-        advanceUntilIdle()
+        c.vm.state.first { it is ScanState.Stowing }
         c.g.clock.advance(2.seconds)
         c.g.pipeline.submit(ScannedTag(value, ScanSource.NFC, c.g.clock.now()))
-        advanceUntilIdle()
+        c.g.tape.rows.first { rows -> rows.size == 1 && rows.none { it.status == RowStatus.Pending } }
+        runCurrent()
         return assertIs<ScanState.Stowing>(c.vm.state.value)
     }
 
@@ -1161,10 +1133,11 @@ class ScanViewModelTest {
         val c = ctx()
         val state = stowAndScan(c, "e2e-new-vm-1")
         assertNotEquals(SessionId.PENDING, state.session)
-        assertEquals(1, c.vm.stowRows.value.size, "rowsOf(session) sees the row, so the session id is real")
+        assertEquals(1, c.vm.stowRows.value.size, "the row carries the session that was just begun")
         assertEquals(1, c.vm.stowCount.value)
         c.vm.undoRow(c.vm.stowRows.value.first().id)
-        advanceUntilIdle()
+        c.g.tape.rows.first { rows -> rows[0].status != RowStatus.Done && rows[0].status != RowStatus.Undoing }
+        runCurrent()
         assertEquals(0, c.vm.stowCount.value, "an undone row counts out (5.6)")
         assertEquals(1, c.vm.stowRows.value.size, "and the row stays")
     }
@@ -1178,7 +1151,8 @@ class ScanViewModelTest {
         c.g.server.clearRequests()
 
         c.vm.rename(row.id, "  Blue drill  ")
-        advanceUntilIdle()
+        c.g.tape.rows.first { rows -> rows[0].label != "Untitled" }
+        runCurrent()
         val patch = c.g.server.requests.single { it.method == "PATCH" }
         assertEquals("Blue drill", patch.body!!.jsonObject["name"]!!.jsonPrimitive.content, "trimmed, one field")
         assertEquals(setOf("name"), patch.body!!.jsonObject.keys)
@@ -1194,8 +1168,7 @@ class ScanViewModelTest {
         c.g.server.fail("PATCH", "/inventories/${c.s.inventory.id}/items/", 422, "validation_failed")
 
         c.vm.rename(row.id, "")
-        advanceUntilIdle()
-        val error = assertIs<TaldroError.Validation>(c.vm.renameError.value)
+        val error = assertIs<TaldroError.Validation>(c.vm.renameError.first { it != null })
         assertEquals("validation_failed", error.code)
         assertEquals("Untitled", c.vm.stowRows.value.first().label, "the row keeps what the server has")
 
@@ -1206,7 +1179,13 @@ class ScanViewModelTest {
     @Test
     fun holderNameNamesTheHolderOfATakenTag() = runTest {
         val c = ctx()
-        val state = stowAndScan(c, c.s.itemA.tags.first())      // the tag is taken: a quick-create is refused
+        // Row 9 as a race produces it: the lookup answers Unknown, and the create loses the tag to item A.
+        val details = buildJsonObject {
+            put("tag", "e2e-raced-vm")
+            put("item_id", c.s.itemA.id)
+        }
+        c.g.server.fail("POST", "/inventories/${c.s.inventory.id}/items", 409, "tag_taken", details = details)
+        val state = stowAndScan(c, "e2e-raced-vm")
         val row = c.vm.stowRows.value.first()
         assertEquals(state.session, row.session)
         val refused = assertIs<RowStatus.Refused>(row.status)
@@ -1223,25 +1202,24 @@ class ScanViewModelTest {
         stowAndScan(c, "e2e-item-other")
 
         c.vm.switchInventory(other.id)
-        advanceUntilIdle()
-        assertEquals(other.id, c.g.active.current.value?.id)
+        c.g.active.current.first { it?.id == other.id }
+        runCurrent()
         assertTrue(c.vm.stowRows.value.isEmpty(), "the Tape was cleared with the switch")
     }
 
     @Test
-    fun theGestureRearmCollectorArmsAfterEveryFinishedRow() = runTest {
+    fun aFinishedStowRowArmsTheScannerExactlyOnce() = runTest {
         val c = ctx(scannerState = ScannerState.RequiresGesture)
         val before = c.g.scanner.armCalls
         stowAndScan(c, "e2e-new-vm-4")
-        advanceUntilIdle()
-        assertTrue(c.g.scanner.armCalls > before, "Performed emits Arm; the view model calls arm()")
+        assertEquals(before + 1, c.g.scanner.armCalls, "Performed emits Arm; the pipeline arms once")
     }
 }
 ```
 
-- [ ] **Step 11: `ScanViewModel`: rename, switchInventory, holderName, renameError, re-arm**
+- [ ] **Step 11: `ScanViewModel`: rename, switchInventory, holderName, renameError**
 
-Modify `vm/ScanViewModel.kt`. Nothing here writes: every mutation goes through `pipeline.input`, which reduces on `stateDispatcher`.
+Modify `vm/ScanViewModel.kt`. Nothing here writes: every mutation goes through `pipeline.input`, which reduces on `stateDispatcher`. Replace task 7's one-line `fun rename(id: RowId, name: String) = pipeline.input(ScanInput.Rename(id, name))` with the version below, add the rest to the class, and add the one collector to the `init` block beside task 7's (imports: `kotlinx.coroutines.flow.MutableStateFlow` and `kotlinx.coroutines.flow.asStateFlow`; the file already has the others). There is no re-arm collector here: `Stowing × Performed → [Arm]` is performed by task 7's pipeline, which holds the `TagScanner`, and a second performer would arm twice per row.
 
 ```kotlin
     private val _renameError = MutableStateFlow<TaldroError?>(null)
@@ -1262,15 +1240,8 @@ Modify `vm/ScanViewModel.kt`. Nothing here writes: every mutation goes through `
     fun holderName(itemId: String): String? = tagIndex.byId(itemId)?.name
 
     init {
-        // …task 7's collectors
+        // …task 7's collector of `tagScanner.tags`
         scope.launch { pipeline.rowErrors.collect { _renameError.value = it.error } }
-        // 5.9 `Stowing × Performed → [Arm]`: gesture platforms need one arm() per scan; Android ignores it
-        // because the reader mode is already ambient (7.1).
-        scope.launch {
-            pipeline.navigation.filterIsInstance<ScanEffect.Arm>().collect {
-                if (tagScanner.state.value == ScannerState.RequiresGesture) tagScanner.arm()
-            }
-        }
     }
 ```
 
@@ -1281,16 +1252,18 @@ cd ~/Sync/code/taldro/.claude/worktrees/app-09-stow/app
 ./gradlew --no-daemon :shared:testDebugUnitTest --tests 'com.taldro.app.vm.ScanViewModelTest'
 ```
 
-Expected: `BUILD SUCCESSFUL`, 6 tests, 0 failures. `stowRows` / `stowCount` are task 7's declarations; if they were written as `tape.rowsOf(tape.currentSession)` rather than off the `Stowing` state's own session, the first case fails the moment a second session starts — fix them to follow `state.session`.
+Expected: `BUILD SUCCESSFUL`, 6 tests, 0 failures. `stowRows` and `stowCount` are task 7's declarations and follow `Tape.currentSession`, which is what spec 5.6 has the panel list; `Tape.beginSession()` moves it to the new session in the same slice that enters `Stowing` (step 9), so they already show the session that was just begun.
 
 ```bash
+cd ~/Sync/code/taldro/.claude/worktrees/app-09-stow
+(cd app && ./gradlew --no-daemon ktlintFormat)
 git add app/shared/src/commonMain/kotlin/com/taldro/app/vm app/shared/src/commonTest/kotlin/com/taldro/app/vm
-git commit -m "feat(app): stow surface on ScanViewModel — rename, switch, holder name, gesture re-arm"
+git commit -m "feat(app): stow surface on ScanViewModel — rename, switch, holder name, rename error"
 ```
 
 - [ ] **Step 12: testTags, `StowPanel`, the `ScanScreen` Stowing branch**
 
-Modify `ui/TestTags.kt` — the Stow row of the README's testTag catalogue, plus the rename builder the panel composes (the catalogue lists `tape.row.rename.<n>` under "Tape rows (7)", but `TapeRowView` does not compose it: the field belongs to the Stow list, so the builder lands here. If task 7 already added it, keep its copy):
+Modify `ui/TestTags.kt` — the Stow row of the README's testTag catalogue, the code node beside the banner, and the rename builder the panel composes (the catalogue lists `tape.row.rename.<n>` under "Tape rows", marked as this task's, because `TapeRowView` does not compose it: the field belongs to the Stow list). Add to `object Tags`, and append the eight constants to `all` (the builder is not listed, per task 1's rule):
 
 ```kotlin
     const val STOW_HEADER = "stow.header"
@@ -1299,7 +1272,12 @@ Modify `ui/TestTags.kt` — the Stow row of the README's testTag catalogue, plus
     const val STOW_COUNT = "stow.count"
     const val STOW_DONE = "stow.done"
     const val STOW_BANNER = "stow.banner"
+
+    /** The `code` of a refused rename, the sibling every error node carries (Global Constraints, testTags). */
+    const val STOW_BANNER_CODE = "stow.bannerCode"
     const val STOW_BANNER_SWITCH = "stow.bannerSwitch"
+
+    /** The inline rename of a quick-created row; composed by `StowPanel`, never by `TapeRowView` (4.3). */
     fun tapeRowRename(n: Int) = "tape.row.rename.$n"
 ```
 
@@ -1307,6 +1285,41 @@ Create `ui/screens/StowPanel.kt`. Spec 4.3, Stow: a sticky header with the box n
 
 ```kotlin
 package com.taldro.app.ui.screens
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
+import com.taldro.app.job.RefusalReason
+import com.taldro.app.net.TaldroError
+import com.taldro.app.scan.BoxRef
+import com.taldro.app.scan.ScanState
+import com.taldro.app.tape.RowEffect
+import com.taldro.app.tape.RowId
+import com.taldro.app.tape.RowStatus
+import com.taldro.app.tape.TapeRow
+import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.ErrorBanner
+import com.taldro.app.ui.components.HoldToConfirm
+import com.taldro.app.ui.components.TapeRowView
+import com.taldro.app.ui.components.ThumbBar
 
 @Composable
 fun StowPanel(
@@ -1348,11 +1361,9 @@ fun StowPanel(
         }
         ThumbBar {
             when {
-                renameError != null -> ErrorBanner(
-                    message = "That name was refused",
-                    code = renameError.code,
-                    modifier = Modifier.testTag(Tags.STOW_BANNER),
-                )
+                // `ErrorBanner` tags itself and its code node; a refused name is fixed in the field, not retried.
+                renameError != null ->
+                    ErrorBanner(error = renameError, tag = Tags.STOW_BANNER, codeTag = Tags.STOW_BANNER_CODE)
                 foreign != null -> ForeignBanner(foreign.first, foreign.second, onSwitch)
             }
             Button(onClick = onDone, modifier = Modifier.testTag(Tags.STOW_DONE)) { Text("Done") }
@@ -1420,40 +1431,59 @@ private fun RenameField(
 }
 ```
 
-Modify `ui/screens/ScanScreen.kt` — the third mode of 4.3. `Open` inside Stow sends `Done` first, so `Stowing` ends before the navigation and a scan on the opened item takes the ordinary sheet path:
+Modify `ui/screens/ScanScreen.kt` — the third mode of 4.3. Task 7's `ScanScreen` is the wrapper that owns the root `Box` carrying `scan.root`; keep its signature and that `Box` exactly as they are, and replace only the `Box`'s content — the single `ScanIdleContent(...)` call — so the `Box` composes the Stow panel while the state is `Stowing` and the idle body otherwise. `scan.state` lives inside `ScanIdleContent`, so the Stow branch composes its own debug node (the two branches never share the screen, so the tag is still on one node). `Open` inside Stow sends `Done` first, so `Stowing` ends before the navigation and a scan on the opened item takes the ordinary sheet path; the navigation itself is `onOpenItem`, the Tape rows' **Open** that task 7 left at its `{}` default until task 11 gives `ItemRoute` a destination (calling the navigator directly would throw in `NavHostController.navigate` until then). The dirty flag goes through task 7's `LocalEditState`, the seam `ScanContextProvider` reads and turns into `ContextChanged` (task 8's sheet reports through the same one). The body of `ScanScreen` becomes:
 
 ```kotlin
-@Composable
-fun ScanScreen(vm: ScanViewModel, navigator: Navigator, debug: Boolean, modifier: Modifier = Modifier) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val scanContext = LocalScanContext.current
-    when (val s = state) {
-        is ScanState.Stowing -> {
-            val rows by vm.stowRows.collectAsStateWithLifecycle()
-            val count by vm.stowCount.collectAsStateWithLifecycle()
-            val renameError by vm.renameError.collectAsStateWithLifecycle()
-            StowPanel(
-                state = s,
-                rows = rows,
-                count = count,
-                renameError = renameError,
-                holderName = vm::holderName,
-                onDone = { vm.input(ScanInput.Done) },
-                onUndo = vm::undoRow,
-                onRetry = vm::retryRow,
-                onOpen = { id -> vm.input(ScanInput.Done); navigator.openItemFromScan(id) },   // 4.3
-                onRename = vm::rename,
-                onSwitch = vm::switchInventory,
-                onDirtyChanged = scanContext::setDirty,
-                modifier = modifier,
-            )
+    val edit = LocalEditState.current
+    Box(modifier = modifier.fillMaxSize().testTag(Tags.SCAN_ROOT)) {
+        when (val s = state) {
+            is ScanState.Stowing -> {
+                val rows by vm.stowRows.collectAsStateWithLifecycle()
+                val count by vm.stowCount.collectAsStateWithLifecycle()
+                val renameError by vm.renameError.collectAsStateWithLifecycle()
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (debug) {
+                        // Renders ScanState.name verbatim, as ScanIdleContent does in every other mode (9.1).
+                        Text(text = s.name, modifier = Modifier.testTag(Tags.SCAN_STATE))
+                    }
+                    StowPanel(
+                        state = s,
+                        rows = rows,
+                        count = count,
+                        renameError = renameError,
+                        holderName = vm::holderName,
+                        onDone = { vm.input(ScanInput.Done) },
+                        onUndo = vm::undoRow,
+                        onRetry = vm::retryRow,
+                        onOpen = { id ->
+                            vm.input(ScanInput.Done) // 4.3
+                            onOpenItem(id)
+                        },
+                        onRename = vm::rename,
+                        onSwitch = vm::switchInventory,
+                        onDirtyChanged = { dirty -> edit.dirty.value = dirty },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            else ->
+                ScanIdleContent(
+                    vm = vm,
+                    navigator = navigator,
+                    debug = debug,
+                    notice = notice,
+                    onDismissNotice = onDismissNotice,
+                    onCamera = onCamera,
+                    onBrowse = onBrowse,
+                    onSettings = onSettings,
+                    onOpenItem = onOpenItem,
+                )
         }
-        else -> ScanIdleContent(vm, navigator, debug)
     }
-}
 ```
 
-`scan.state` keeps rendering `ScanState.name` at the root (task 1), so it reads `Stowing` here with no change. Build and check the tags by hand on the emulator before the flow does it:
+with the imports `com.taldro.app.scan.ScanInput` and `com.taldro.app.ui.LocalEditState`; `Box`, `Column`, `Text`, `fillMaxSize`, `testTag`, `getValue`, `collectAsStateWithLifecycle` and `ScanState` are already imported by task 7's file, and `StowPanel` is in the same package. `ScanIdleContent` and every other function in the file stay as task 7 left them. Build and check the tags by hand on the emulator before the flow does it:
 
 ```bash
 cd ~/Sync/code/taldro/.claude/worktrees/app-09-stow/app
@@ -1467,6 +1497,7 @@ Expected: `BUILD SUCCESSFUL`, the app on the emulator. Sign in by hand, scan a b
 tap **Stow into**, and confirm the header, the count and **Done** appear. Anything missing here is a wiring bug the flow would only report as a timeout.
 
 ```bash
+cd ~/Sync/code/taldro/.claude/worktrees/app-09-stow
 git add app/shared/src/commonMain/kotlin/com/taldro/app/ui
 git commit -m "feat(app): stow panel with header, session rows, rename field and the foreign banner"
 ```
@@ -1663,7 +1694,7 @@ cd ~/Sync/code/taldro/.claude/worktrees/app-09-stow
 app/e2e/run.sh --flows 08
 ```
 
-Expected, in `app/e2e/out/<RUN_ID>/`: the instrumented tests green, `08-rapid-add` passing in pass 1 and again in pass 2, screenshots for both, and `[e2e] run <RUN_ID>: OK`. What each mode proves: pass 1 runs every scan through the local `TagIndex` (the `Self`, `AlreadyThere` and `Cycle` guards answer without a call), pass 2 disables it, so the same six rows must come back from the server — the cycle row then arrives as the API's 409 `cycle`, which is the row-5 path `StowControllerTest` covers with `forceNoIndex = true`.
+Expected: the instrumented tests green, `08-rapid-add` passing in pass 1 and again in pass 2 — task 3's runner writes `app/e2e/out/<RUN_ID>/maestro-pass1.xml` and `maestro-pass2.xml`, with each pass's screenshots in `maestro-pass1/` and `maestro-pass2/` beside them — and `[e2e] run <RUN_ID>: OK`. What each mode proves: pass 1 runs every scan through the local `TagIndex` (the `Self`, `AlreadyThere` and `Cycle` guards answer without a call), pass 2 disables it, so the same six rows must come back from the server — the cycle row then arrives as the API's 409 `cycle`, which is the row-5 path `StowControllerTest` covers with `forceNoIndex = true`.
 
 Then the four unit gates, each named in the task index row:
 
@@ -1682,16 +1713,16 @@ git push -u origin app-09-stow
 RUN_ID_DONE="$(ls app/e2e/out | tail -1)"
 gh pr create --title "feat(app): stow" --body-file - <<EOF
 ## What
-Task 9 of docs/superpowers/plans/2026-09-11-taldro-app: \`StowController\` (the eleven rows of spec 5.7), the \`ControllerFactory\` arm, \`SessionId.PENDING\` with \`ScanInput.SessionStarted\`, the \`Stowing\` transitions (enter, session start, Switch, Done/back, \`ContextChanged\` exit, \`Performed\` re-arm, path fill, queued resume), the pipeline wiring (tape session begun inline, rows for released scans, the refused tag resubmitted with the Switch command, the row feedback table, inline rename), \`ScanViewModel.rename\` / \`switchInventory\` / \`holderName\` / \`renameError\` and the gesture re-arm collector, \`StowPanel\` with the Stow mode of \`ScanScreen\`, the \`stow.*\` testTags, and \`app/e2e/flows/08-rapid-add.yaml\`.
+Task 9 of docs/superpowers/plans/2026-09-11-taldro-app: \`StowController\` (the eleven rows of spec 5.7) and its \`ControllerFactory\` arm, \`ScanInput.SessionStarted\` with its \`Stowing\` row, the pipeline wiring on top of task 7's (the Tape session begun inline in the reduction that enters \`Stowing\`, the refused tag resubmitted with the Switch command, rename errors on \`rowErrors\`), \`ScanViewModel.switchInventory\` / \`holderName\` / \`renameError\` and the trimmed \`rename\`, \`StowPanel\` with the Stow mode of \`ScanScreen\`, the \`stow.*\` testTags, and \`app/e2e/flows/08-rapid-add.yaml\`.
 
 ## Verified
-- \`:shared:testDebugUnitTest\` — StowControllerTest 17, ControllerMatrixTest (six controllers), ScanMachineStowTest 8, ScanPipelineStowTest 10, ScanViewModelTest 6; whole suite 0 failures
+- \`:shared:testDebugUnitTest\` — StowControllerTest 17, ControllerMatrixTest (seven entries), ScanMachineStowTest 8, ScanPipelineStowTest 10, ScanViewModelTest 6; whole suite 0 failures
 - \`ktlintCheck\`, \`detekt\`, \`:shared:compileCommonMainKotlinMetadata\` — BUILD SUCCESSFUL
-- \`app/e2e/run.sh --flows 08\` RUN_ID ${RUN_ID_DONE} against staging: pass 1 (index on) and pass 2 (\`FORCE_NO_INDEX=true\`) both green; screenshots attached from app/e2e/out/${RUN_ID_DONE}/
+- \`app/e2e/run.sh --flows 08\` RUN_ID ${RUN_ID_DONE} against staging: pass 1 (index on) and pass 2 (\`FORCE_NO_INDEX=true\`) both green; screenshots attached from app/e2e/out/${RUN_ID_DONE}/maestro-pass1/ and maestro-pass2/
 - session 1: \`stow.count\` 4, rows Refused/Done/Refused/Done/Done/Done, no Retry on any row, undo of row 1 → count 3; session 2: cycle Refused, count 0
 
 ## Left out
-The camera mode of \`ScanScreen\` (task 12) and Browse's scan-to-pick (task 10). Physical NFC is untested: every scan here comes through the debug injector.
+The camera mode of \`ScanScreen\` (task 12) and Browse's scan-to-pick (task 10). A Stow row's **Open** ends Stow and hands the id to \`ScanScreen\`'s \`onOpenItem\`, which navigates once task 11 gives \`ItemRoute\` its destination. Physical NFC is untested: every scan here comes through the debug injector.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 EOF
@@ -1702,12 +1733,5 @@ Expected: the `app` job green on the PR. The task is done when it is.
 
 ## Plan defects found
 
-1. **Tasks 7 and 8 have no task files, and the README fixes no composable signature.** `plans/2026-09-11-taldro-app/` holds 01, 03, 04, 05, 09 and 10 only, so "task 8 must be on `main`" cannot be checked against a written task, and `ThumbBar`, `TapeRowView`, `HoldToConfirm`, `ErrorBanner`, `ScanIdleContent`, `ScanScreen` and the `ScanContext` provider's setter appear in no README section — the Shared interfaces block gives `ScanViewModel`'s members but not one composable. Step 1 therefore reads them off `main` and step 12 follows what it finds. Either 07 and 08 are written before this task starts, or those seven signatures (and `ScanViewModel`'s private `tagScanner` / `tagIndex`, forced by the public `scanner` / `index` state flows) belong in the README's Shared interfaces so tasks 7, 8 and 9 are bound by the same text.
-2. **`vm/ScanViewModelTest.kt` is missing from the README file structure.** The `commonTest` tree lists `SignInViewModelTest`, `InventoriesViewModelTest`, `BrowseViewModelTest`, `ItemViewModelTest`, `PhotoViewModelTest`, `SettingsViewModelTest` and `MembersViewModelTest`, but no `ScanViewModelTest`, although task 7 builds `ScanViewModel` and this task grows it. The file belongs in that list, marked `(9)`.
-3. **`ScanEffect.Rename(row, itemId, name)` could not be emitted by a pure reducer, and the README's `ScanPipeline` could not perform it.** The machine never sees a row's `itemId` — only the Tape has it — and the README's pipeline constructor (copied from spec 5.6) held no `ItemRepository`. **Task 7 fixed both** — it ships `ScanEffect.Rename(row, name)` and takes `items: ItemRepository` as one of five trailing constructor parameters — and the README's `scan` block now records that shape. An earlier draft of this file claimed the same two changes as its own, which would have been a second, conflicting edit to two files task 7 owns; this task only *performs* the effect. Likewise `SessionId.PENDING`: task 7 declares it as `SessionId(0)` in `tape/TapeRow.kt`, and this file's earlier `SessionId(-1)` was a second declaration of one constant with two values.
-4. **`ScanEffect.Arm` has no performer in the README's pipeline either.** `Arm` means `TagScanner.arm()`, the pipeline holds no scanner, and the README exposes only "navigation effects" on `ScanPipeline.navigation`. This task emits `Arm` on that same flow and collects it in `ScanViewModel`, which does hold the scanner. The README's line "Navigation effects (OpenItem, PickMoveTarget, PickAttachTarget, PickedInBrowse, Flash) are exposed as `val navigation`" should add `Arm`.
-5. **`TapeRow` keeps no `ScanSource`, so no row can rebuild the `ScannedTag` the plan asks for twice.** `SessionCommand.SwitchInventory.resubmit` is a `ScannedTag`, and 5.6 says Retry "re-resolves the row's `tag`" while the README's `ScanState` note says Retry "keeps the source"; `TapeRow` stores `tag: String` and `at: Instant` only. This task keeps the accepted `ScannedTag` in the pipeline's own `rowScans` map, which lives and dies with the Tape (both are cleared by `reset()`). The alternative — a `source: ScanSource` field on `TapeRow` and a `ScannedTag` parameter on `Tape.begin` — is task 7's to take; if it does, delete `rowScans` and read the row.
-6. **`Tags.tapeRowRename(n)` is claimed twice.** The README's testTag catalogue puts `tape.row.rename.<n>` in the "Tape rows (7)" row, while this task's Files and Produces claim the builder — consistently with `TapeRowView`, which does not compose it, and with 4.3, where the field exists only inside Stow. One owner: this task, or task 7 with the panel composing the tag task 7 declares.
-7. **The generated models' package differs between task files.** This file imports `com.taldro.app.api.generated.models.ItemDto`; `04-inventories.md` imports `com.taldro.app.api.generated.models.InventorySummary`; the README says twice that the package is `com.taldro.app.api.generated`. Task 2 records what the generator actually emits and the README's Global Constraints line should be corrected to it once, rather than each task file guessing.
-8. **The e2e fixture shelf has three trashed items, `Seeded` exposes one.** Spec 9.5 seeds `e2e-item-trashed-stow`, `e2e-item-trashed` and `e2e-item-trashed-browse`; the README's `Seeded(inventory, boxA, boxB, itemInB, itemA, itemC, itemD, trashed)` collapses them into `trashed`. `StowControllerTest` uses `s.trashed` (at the root, so `parentAfterRestore` and `fromParentId` are both null, matching API section 9's re-parenting rule) and the flow uses `${E2E_TAG_TRASHED_STOW}`; the README's Fixture-helpers sentence should say that `seedInventory` collapses the three, so task 6 is not read as contradicting 9.5.
-9. **`StowController` was defaulted to `ItemDto`, and three `path` readers are left short.** `stow`, `localRefusal`, `restoreThenStow`, `refused` and `failed` all take the item out of a `Resolution` or a write response, so they take `ItemDto`; the one exception is the `not_trashed` fallback, which calls `items.get(item.id)` — an `ItemDetail` (task 6) — and passes it straight into `stow`. It needs `detail.toItem(json)` and the controller holds no `Json`. The same split leaves `here.item.path` (the `StowInto` row), `input.item.path` (the `ItemRefreshed` row) and the test's `refreshed.path` reading a field `ItemDto` does not carry. Tasks 6 and 7 own both decisions; this is recorded, not guessed at.
+1. **`ScanEffect.Rename(row, itemId, name)` could not be emitted by a pure reducer, and the README's `ScanPipeline` could not perform it.** The machine never sees a row's `itemId` — only the Tape has it — and the README's pipeline constructor (copied from spec 5.6) held no `ItemRepository`. **Task 7 fixed both** — it ships `ScanEffect.Rename(row, name)`, performs it on the drain, and takes `items: ItemRepository` as one of five trailing constructor parameters — and the README's `scan` block now records that shape. An earlier draft of this file claimed the same two changes as its own, which would have been a second, conflicting edit to two files task 7 owns; this task only adds the error surface (`rowErrors`) to task 7's performer. Likewise `SessionId.PENDING`: task 7 declares it as `SessionId(0)` in `tape/TapeRow.kt`, and this file's earlier `SessionId(-1)` was a second declaration of one constant with two values.
+2. **`TapeRow` keeps no `ScanSource`, so no row can rebuild the `ScannedTag` the plan asks for twice.** `SessionCommand.SwitchInventory.resubmit` is a `ScannedTag`, and 5.6 says Retry "re-resolves the row's `tag`" while the README's `ScanState` note says Retry "keeps the source"; `TapeRow` stores `tag: String` and `at: Instant` only. This task keeps the accepted `ScannedTag` in the pipeline's own `rowScans` map, which lives and dies with the Tape (`reset()` clears it, and the callers of 6.2 always pair `reset()` with `Tape.clear()`). The alternative — a `source: ScanSource` field on `TapeRow` and a `ScannedTag` parameter on `Tape.begin` — is task 7's to take; if it does, delete `rowScans` and read the row.
