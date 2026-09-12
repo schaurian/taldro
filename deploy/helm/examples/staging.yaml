@@ -29,3 +29,21 @@ postgresql:
   podAnnotations:
     k8up.io/backupcommand: pg_dump -U taldro -d taldro
     k8up.io/file-extension: .sql
+ui:
+  enabled: true
+  config:
+    publicOrigin: https://staging.ui.taldro.com
+  ingress:
+    enabled: true
+    className: traefik
+    annotations:
+      traefik.ingress.kubernetes.io/router.entrypoints: websecure
+      cert-manager.io/cluster-issuer: letsencrypt-prod
+    hosts:
+      - host: staging.ui.taldro.com
+        paths:
+          - path: /
+            pathType: Prefix
+    tls:
+      - hosts: [staging.ui.taldro.com]
+        secretName: taldro-staging-ui-tls

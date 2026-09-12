@@ -148,3 +148,64 @@ metrics:
     enabled: false
     labels: {}
     interval: 30s
+
+# The web UI: a second workload in this same chart, OFF by default and deliberately so.
+# taldro-prod runs targetRevision ">=0.1.0 <1.0.0" with prune and selfHeal, so it adopts the next
+# released chart unattended -- the released chart must therefore render byte-identically to the
+# API-only chart until an environment's own values turn this on. scripts/chart-lint.sh proves
+# exactly that against a committed golden.
+ui:
+  enabled: false
+  replicaCount: 1
+  image:
+    repository: ghcr.io/schaurian/taldro-ui
+    pullPolicy: IfNotPresent
+    # Defaults to the chart's appVersion, which both pipelines set to the exact image tag. The
+    # API and UI images always carry the same tag, so one appVersion drives both.
+    tag: ""
+  config:
+    bind: "0.0.0.0:8080"
+    # Empty means this release's own API Service; set it only to point at another.
+    apiUrl: ""
+    # Required when enabled: the exact origin the browser sees. The CSRF check compares
+    # the Origin header against this string.
+    publicOrigin: ""
+    # TALDRO_MAX_IMAGE_BYTES * 4 / 3 + 65536 for the API's default. Keep the two in step.
+    maxBodyBytes: 14046549
+    cookieTtlDays: 30
+    logFormat: json
+    rustLog: info
+  service:
+    type: ClusterIP
+    port: 80
+  ingress:
+    enabled: false
+    className: ""
+    annotations: {}
+    hosts: []
+    tls: []
+  podAnnotations: {}
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+  # No migrations and no database, so the UI is ready as soon as it binds.
+  startupProbe:
+    httpGet:
+      path: /healthz
+      port: http
+    periodSeconds: 2
+    failureThreshold: 15
+  livenessProbe:
+    httpGet:
+      path: /healthz
+      port: http
+    periodSeconds: 30
+  readinessProbe:
+    httpGet:
+      path: /healthz
+      port: http
+    periodSeconds: 10

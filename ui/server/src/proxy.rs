@@ -1,0 +1,148 @@
+//! The whole proxy. No business logic lives here: it forwards bytes and manages exactly one
+//! header. Two properties are load-bearing and are unit-tested in `tests/proxy.rs`:
+//!
+//! 1. `path_and_query()` is forwarded byte-for-byte and never re-parsed. `http::Uri` stores the
+//!    path as raw bytes and neither decodes nor normalises percent-encoding, so building the
+//!    upstream URI by string concatenation preserves a tag containing `%2F`, `%23` or `%25`.
+//! 2. `Authorization` is removed and then re-inserted, never merged, so a page script cannot
+//!    smuggle a bearer of its own through the proxy. Task 2 rewrites `forward` to unseal a
+//!    session cookie into exactly that header, which is why the guard is a test and not a
+//!    comment.
+
+use axum::body::Body;
+use axum::extract::{Request, State};
+use axum::http::{HeaderValue, Uri, header};
+use axum::response::Response;
+use http_body_util::{BodyExt, Limited};
+// The `http_body::Body` trait, re-exported by hyper, for `size_hint()`. Aliased because
+// `axum::body::Body` above already owns the name.
+use hyper::body::Body as HttpBody;
+use hyper_util::client::legacy::Client;
+use hyper_util::client::legacy::connect::HttpConnector;
+use hyper_util::rt::TokioExecutor;
+
+use crate::AppState;
+use crate::error::UiError;
+
+pub type HttpClient = Client<HttpConnector, Body>;
+
+pub fn make_client() -> HttpClient {
+    let mut connector = HttpConnector::new();
+    connector.set_nodelay(true);
+    connector.set_connect_timeout(Some(std::time::Duration::from_secs(5)));
+    Client::builder(TokioExecutor::new())
+        .pool_idle_timeout(std::time::Duration::from_secs(30))
+        .build(connector)
+}
+
+/// RFC 9110 hop-by-hop headers. Lowercase, sorted, so the list reads as the spec does.
+pub const HOP_BY_HOP: [&str; 8] = [
+    "connection",
+    "keep-alive",
+    "proxy-authenticate",
+    "proxy-authorization",
+    "te",
+    "trailer",
+    "transfer-encoding",
+    "upgrade",
+];
+
+fn strip_hop_by_hop(headers: &mut axum::http::HeaderMap) {
+    for name in HOP_BY_HOP {
+        headers.remove(name);
+    }
+}
+
+/// True when anywhere in this error's source chain sits the `LengthLimitError` that `Limited`
+/// raises. The chain is walked rather than downcast at one level because it is long and none of
+/// its links is ours: hyper-util's client error wraps hyper's, which wraps the boxed `axum::Error`
+/// that `Body::new` put around `Limited`'s own error.
+fn length_limit_hit(err: &(dyn std::error::Error + 'static)) -> bool {
+    let mut cur = Some(err);
+    while let Some(e) = cur {
+        if e.is::<http_body_util::LengthLimitError>() {
+            return true;
+        }
+        cur = e.source();
+    }
+    false
+}
+
+/// `api_url` + the request's path and query, concatenated. Never parsed apart, never re-encoded.
+pub fn upstream_uri(api_url: &str, req_uri: &Uri) -> Result<Uri, UiError> {
+    let pq = req_uri.path_and_query().map(|p| p.as_str()).unwrap_or("/");
+    let raw = format!("{api_url}{pq}");
+    raw.parse::<Uri>()
+        .map_err(|e| UiError::bad_request(format!("unusable request path: {e}")))
+}
+
+/// Forwards one request upstream with an explicit bearer (`None` forwards none).
+pub async fn forward(
+    state: &AppState,
+    req: Request,
+    token: Option<&str>,
+) -> Result<Response, UiError> {
+    let (mut parts, body) = req.into_parts();
+    let uri = upstream_uri(&state.cfg.api_url, &parts.uri)?;
+
+    // A length known before a byte is read is refused right here, which is what keeps an
+    // oversized upload from reaching the API at all. Two sources say so and either is enough:
+    // the declared `Content-Length`, and the body's own lower size hint -- an already-buffered
+    // body knows its exact size even when no header declares it. A streaming body of unknown
+    // length is bounded by `Limited` instead and trips mid-flight, after the upstream connection
+    // is already open; `length_limit_hit` below turns that into the same 413.
+    let declared = parts
+        .headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(0);
+    if declared.max(body.size_hint().lower()) > state.cfg.max_body_bytes as u64 {
+        return Err(UiError::payload_too_large());
+    }
+
+    strip_hop_by_hop(&mut parts.headers);
+    // Hyper sets Host from the URI; a downstream Host would name the UI, not the API.
+    parts.headers.remove(header::HOST);
+    // Never merge: remove first, then insert only what we decided.
+    parts.headers.remove(header::AUTHORIZATION);
+    if let Some(t) = token {
+        let value = HeaderValue::from_str(&format!("Bearer {t}"))
+            .map_err(|_| UiError::forbidden("the stored session is unusable"))?;
+        parts.headers.insert(header::AUTHORIZATION, value);
+    }
+    // We are the origin server's only client and we do not ask for compression: the API would
+    // gzip a body we would immediately hand to a browser that asked for its own encoding.
+    parts.headers.remove(header::ACCEPT_ENCODING);
+
+    parts.uri = uri;
+    let limited = Limited::new(body, state.cfg.max_body_bytes);
+    let out = Request::from_parts(parts, Body::new(limited));
+
+    let res = state.client.request(out).await.map_err(|e| {
+        if length_limit_hit(&e) {
+            // Our limit, not the upstream's failure. Answering 503 here would blame the API,
+            // send an operator to read the NetworkPolicy, and -- through `Retry-After: 1` --
+            // tell the SPA to retry in a second a request that can never succeed.
+            tracing::info!("request body exceeded max_body_bytes mid-stream");
+            UiError::payload_too_large()
+        } else {
+            tracing::warn!(error = %e, "upstream request failed");
+            UiError::bad_gateway()
+        }
+    })?;
+
+    let (mut rparts, rbody) = res.into_parts();
+    strip_hop_by_hop(&mut rparts.headers);
+    Ok(Response::from_parts(
+        rparts,
+        Body::new(rbody.map_err(axum::Error::new)),
+    ))
+}
+
+/// The `/api/v1/**` handler. Task 2 replaces this with a wrapper that unseals the session cookie
+/// and passes the token to `forward`; until then it forwards whatever `Authorization` arrived,
+/// which for the walking skeleton is none.
+pub async fn proxy(State(state): State<AppState>, req: Request) -> Result<Response, UiError> {
+    forward(&state, req, None).await
+}

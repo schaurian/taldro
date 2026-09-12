@@ -1,0 +1,87 @@
+{{- if .Values.ui.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "taldro.ui.fullname" . }}
+  labels:
+    {{- include "taldro.ui.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.ui.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "taldro.ui.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "taldro.ui.selectorLabels" . | nindent 8 }}
+      {{- with .Values.ui.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "taldro.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: ui
+          image: "{{ .Values.ui.image.repository }}:{{ include "taldro.ui.imageTag" . }}"
+          imagePullPolicy: {{ .Values.ui.image.pullPolicy }}
+          args: ["serve"]
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ include "taldro.ui.httpPort" . }}
+              protocol: TCP
+          env:
+            - name: TALDRO_UI_BIND
+              value: {{ .Values.ui.config.bind | quote }}
+            - name: TALDRO_UI_API_URL
+              value: {{ include "taldro.ui.apiUrl" . | quote }}
+            - name: TALDRO_UI_PUBLIC_ORIGIN
+              value: {{ required "ui.config.publicOrigin is required when ui.enabled" .Values.ui.config.publicOrigin | quote }}
+            {{- /* int64 before quote for the same reason the API ConfigMap does it: helm parses
+            numbers from a values file as float64, and a large one would reach the container in
+            scientific notation, which the usize parse rejects at startup. */}}
+            - name: TALDRO_UI_MAX_BODY_BYTES
+              value: {{ .Values.ui.config.maxBodyBytes | int64 | quote }}
+            - name: TALDRO_UI_LOG_FORMAT
+              value: {{ .Values.ui.config.logFormat | quote }}
+            - name: RUST_LOG
+              value: {{ .Values.ui.config.rustLog | quote }}
+            {{- /* Task 2 adds TALDRO_UI_COOKIE_TTL_DAYS and the TALDRO_UI_COOKIE_KEY
+            secretKeyRef here, in the same commit as the SOPS key. Adding the reference before
+            the key exists would put this pod in CreateContainerConfigError. */}}
+          startupProbe:
+            {{- toYaml .Values.ui.startupProbe | nindent 12 }}
+          livenessProbe:
+            {{- toYaml .Values.ui.livenessProbe | nindent 12 }}
+          readinessProbe:
+            {{- toYaml .Values.ui.readinessProbe | nindent 12 }}
+          resources:
+            {{- toYaml .Values.ui.resources | nindent 12 }}
+      {{- /* No volumes at all. The binary writes nothing, so readOnlyRootFilesystem holds with
+      no emptyDir -- not even the /tmp the API container mounts. */}}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

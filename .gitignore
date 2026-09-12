@@ -1,5 +1,9 @@
 # Rust
 /api/target/
+/ui/server/target/
+/ui/web/node_modules/
+/ui/web/dist/
+!/ui/web/dist/.gitkeep
 # Gradle / Android
 /app/**/build/
 /app/.gradle/

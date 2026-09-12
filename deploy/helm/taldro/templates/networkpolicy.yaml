@@ -28,6 +28,15 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ .Values.networkPolicy.monitoringNamespace }}
+        {{- if .Values.ui.enabled }}
+        {{- /* A SEPARATE list entry, which is an OR. A podSelector written as a sibling key
+        under one of the namespaceSelector entries above would AND with it and match nothing --
+        the namespace default-deny would then drop every ui -> api request and every page 502s.
+        A bare podSelector means "pods in this policy's own namespace", which is where the UI is. */}}
+        - podSelector:
+            matchLabels:
+              {{- include "taldro.ui.selectorLabels" . | nindent 14 }}
+        {{- end }}
       ports:
         - protocol: TCP
           port: {{ include "taldro.httpPort" . }}
@@ -83,5 +92,50 @@ spec:
       ports:
         - protocol: TCP
           port: 5432
+{{- end }}
+{{- if .Values.ui.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "taldro.ui.fullname" . }}
+  labels:
+    {{- include "taldro.ui.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "taldro.ui.selectorLabels" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressNamespace }}
+      ports:
+        - protocol: TCP
+          port: {{ include "taldro.ui.httpPort" . }}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    {{- /* The API pod and nothing else. With no other egress rule the UI pod cannot reach the
+    internet at all, which is the correct blast radius for something that terminates a session
+    cookie. */}}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "taldro.selectorLabels" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ include "taldro.httpPort" . }}
 {{- end }}
 {{- end }}

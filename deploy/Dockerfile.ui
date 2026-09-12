@@ -1,0 +1,33 @@
+# syntax=docker/dockerfile:1@sha256:ecfaec9ed6d810b56388c508f4121597bfbba70d41a6dfeee4d8cad5f295fc32
+
+# ---- cargo-chef caches the dependency build as its own layer, exactly as deploy/Dockerfile does
+FROM rust:1.94-bookworm@sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba959f9685b308a55 AS chef
+RUN cargo install cargo-chef --locked
+WORKDIR /app
+
+FROM chef AS planner
+COPY ui/server/ .
+RUN cargo chef prepare --recipe-path recipe.json
+
+FROM chef AS builder
+COPY --from=planner /app/recipe.json recipe.json
+RUN cargo chef cook --release --recipe-path recipe.json
+COPY ui/server/ .
+# Task 2 adds, immediately above the build:
+#   COPY --from=web /w/dist /web/dist
+# `#[folder = "../web/dist"]` resolves against CARGO_MANIFEST_DIR, which is /app here and
+# ui/server locally, so /web/dist is the one path that works in both.
+ARG TALDRO_VERSION=dev
+ENV TALDRO_VERSION=${TALDRO_VERSION}
+RUN cargo build --release --locked --bin taldro-ui \
+ && strip target/release/taldro-ui
+
+# ---- runtime: distroless with libgcc/libstdc++ for Rust's std, no shell, non-root uid 65532.
+# Nothing is written at runtime, so this image needs no writable mount at all -- not even /tmp,
+# unlike the API container.
+FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f
+COPY --from=builder /app/target/release/taldro-ui /usr/local/bin/taldro-ui
+USER nonroot
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/taldro-ui"]
+CMD ["serve"]

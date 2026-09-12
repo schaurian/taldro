@@ -61,3 +61,37 @@ app.kubernetes.io/component: database
 {{- define "taldro.httpPort" -}}
 {{- (splitList ":" .Values.config.bind) | last }}
 {{- end }}
+
+{{- define "taldro.ui.fullname" -}}
+{{- printf "%s-ui" (include "taldro.fullname" .) | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{- define "taldro.ui.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "taldro.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: ui
+{{- end }}
+
+{{- define "taldro.ui.imageTag" -}}
+{{- .Values.ui.image.tag | default .Chart.AppVersion }}
+{{- end }}
+
+{{- define "taldro.ui.labels" -}}
+helm.sh/chart: {{ include "taldro.chart" . }}
+{{ include "taldro.ui.selectorLabels" . }}
+app.kubernetes.io/version: {{ include "taldro.ui.imageTag" . | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end }}
+
+{{- define "taldro.ui.httpPort" -}}
+{{- (splitList ":" .Values.ui.config.bind) | last }}
+{{- end }}
+
+{{- /* The in-cluster API this release's UI talks to, unless values name another. */ -}}
+{{- define "taldro.ui.apiUrl" -}}
+{{- if .Values.ui.config.apiUrl }}
+{{- .Values.ui.config.apiUrl }}
+{{- else }}
+{{- printf "http://%s:%v" (include "taldro.fullname" .) .Values.service.port }}
+{{- end }}
+{{- end }}

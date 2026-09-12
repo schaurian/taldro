@@ -23,7 +23,7 @@ render() { # env [extra helm flags...]
 # are anchored to the object that has to hold them. A grep over the flattened render is satisfied
 # by any object in it, so `name: taldro-staging` would still match the ConfigMap after both
 # Services had been renamed.
-ANCHORED=(service deployment postgresql-service postgresql-deployment postgresql-pvc ingress networkpolicy configmap)
+ANCHORED=(service deployment postgresql-service postgresql-deployment postgresql-pvc ingress networkpolicy configmap ui-deployment ui-service ui-ingress)
 for env in staging prod; do
   render "$env" | tee "$tmp/$env.yaml" \
     | kubeconform -strict -summary -kubernetes-version "$KUBE_VERSION" \
@@ -69,8 +69,8 @@ want_secret_ref() { # env
 for env in staging prod; do
   name="taldro-$env"
   case "$env" in
-    staging) host=staging.api.taldro.com; storage=5Gi ;;
-    prod) host=api.taldro.com; storage=10Gi ;;
+    staging) host=staging.api.taldro.com; ui_host=staging.ui.taldro.com; storage=5Gi ;;
+    prod) host=api.taldro.com; ui_host=ui.taldro.com; storage=10Gi ;;
   esac
   # The Service names are the contract the chart package and the cluster manifests are written
   # against, and the Ingress backend has to keep pointing at the API one.
@@ -82,6 +82,38 @@ for env in staging prod; do
   # any character: the unescaped pattern accepted `stagingXapiXtaldroXcom` as the staging rule.
   want_in "$env" ingress "^ {4}- host: \"${host//./\\.}\"\$" "the $host rule"
   want_in "$env" ingress "^ {16}name: $name\$" 'an ingress backend pointing at the API Service'
+  # The UI is a second workload in the same chart. Its Service name is the contract the UI
+  # Ingress is written against, and its Ingress must point at the UI Service and not the API's --
+  # ingress.yaml hardcodes the API Service as every backend, which is why the UI has its own.
+  want_in "$env" ui-service "^  name: $name-ui\$" "the UI Service named $name-ui"
+  want_in "$env" ui-deployment "^  name: $name-ui\$" "the UI Deployment named $name-ui"
+  want_in "$env" ui-ingress "^ {4}- host: \"${ui_host//./\\.}\"\$" "the $ui_host rule"
+  want_in "$env" ui-ingress "^ {16}name: $name-ui\$" 'a UI ingress backend pointing at the UI Service'
+  # Indent 12 is the UI container's own securityContext, the same anchoring the API assertions
+  # use: the pod-level one at indent 8 does not constrain the container.
+  want_in "$env" ui-deployment '^ {12}readOnlyRootFilesystem: true$' 'a read-only root filesystem on the UI container'
+  want_in "$env" ui-deployment '^ {12}runAsUser: 65532$' 'the UI container running as uid 65532'
+  # The UI writes nothing at runtime; a volume here means someone copied the API Deployment.
+  # `deny` would be the natural spelling and is wrong: it greps the whole-environment render,
+  # where the API Deployment legitimately mounts /tmp. Anchor it to the UI render instead.
+  ! grep -qE '^      volumes:$' "$tmp/$env.ui-deployment.yaml" \
+    || { echo "chart-lint: the UI Deployment in the $env render declares volumes; it writes nothing" >&2; exit 1; }
+  want_in "$env" ui-deployment '^ {14}value: "0\.0\.0\.0:8080"$' 'TALDRO_UI_BIND on the UI container'
+  # The UI peer inside the -api policy. Without it the namespace default-deny drops ui -> api
+  # and every page 502s -- and the render still looks plausible, which is why it is asserted.
+  # 30 lines of context: the peer sits 23 lines below the name, past the labels, the podSelector
+  # and the two namespaceSelector peers, and still well inside this policy (the -postgresql
+  # egress peer, the next `- podSelector:` in the file, is 45 lines down and out of the window).
+  # Two greps on the same window, because either one alone passes on a broken render:
+  #   - the label proves the UI peer is there at all;
+  #   - `^ {8}- podSelector:` proves it is its OWN list entry, which is an OR. Written as a
+  #     sibling key under the monitoring namespaceSelector it ANDs with it, matches nothing and
+  #     renders the same label at the same indent 14, so the label check alone cannot see it.
+  np_window=$(grep -A30 -E "^  name: $name-api\$" "$tmp/$env.networkpolicy.yaml")
+  grep -qE '^ {14}app\.kubernetes\.io/component: ui$' <<<"$np_window" \
+    || { echo "chart-lint: the $env -api NetworkPolicy has no UI podSelector peer" >&2; exit 1; }
+  grep -qE '^ {8}- podSelector:$' <<<"$np_window" \
+    || { echo "chart-lint: the $env -api NetworkPolicy's UI peer is not its own list entry" >&2; exit 1; }
   want_secret_ref "$env"
   want_in "$env" postgresql-pvc "^ {6}storage: $storage\$" "a $storage Postgres data volume"
   want_in "$env" networkpolicy '^ +- key: k8upjob$' 'the k8up peer in the Postgres NetworkPolicy'
@@ -101,8 +133,8 @@ for env in staging prod; do
   want_in "$env" configmap '^  TALDRO_MAX_IMAGE_BYTES: "10485760"$' 'a literal TALDRO_MAX_IMAGE_BYTES'
   deny "$env" '^kind: ServiceMonitor$' 'a ServiceMonitor (main-ha scrapes through static config)'
   deny "$env" '^  [A-Z_]+: "[0-9.]+e[+-][0-9]+"$' 'a ConfigMap value in scientific notation'
-  [ "$(grep -c '^kind: NetworkPolicy$' "$tmp/$env.yaml")" = 3 ] \
-    || { echo "chart-lint: $env: expected 3 NetworkPolicies (default-deny, api, postgresql)" >&2; exit 1; }
+  [ "$(grep -c '^kind: NetworkPolicy$' "$tmp/$env.yaml")" = 4 ] \
+    || { echo "chart-lint: $env: expected 4 NetworkPolicies (default-deny, api, postgresql, ui)" >&2; exit 1; }
 done
 
 # Neither an existingSecret nor a development password: the chart must refuse outright rather than
@@ -130,4 +162,21 @@ without_chart_name() { grep -vE '^# Source: |^ *(helm\.sh/chart|checksum/config)
 helm template taldro-staging "$tmp/renamed" -f deploy/helm/examples/staging.yaml --namespace taldro-staging \
   | without_chart_name > "$tmp/renamed.yaml"
 without_chart_name < "$tmp/staging.yaml" | diff - "$tmp/renamed.yaml"
+
+# The single most important assertion in this file. taldro-prod adopts every released chart in
+# ">=0.1.0 <1.0.0" unattended (prune: true, selfHeal: true), so a chart that grows a second
+# workload must still render exactly today's API-only objects whenever ui.enabled is false.
+# Regenerate the goldens deliberately, never to make this pass:
+#   for env in staging prod; do
+#     helm template "taldro-$env" deploy/helm/taldro -f "deploy/helm/examples/$env.yaml" \
+#       --namespace "taldro-$env" --set ui.enabled=false \
+#       | grep -vE '^# Source: |^ *(helm\.sh/chart|checksum/config):' \
+#       > "deploy/helm/goldens/$env-no-ui.yaml"
+#   done
+for env in staging prod; do
+  render "$env" --set ui.enabled=false | without_chart_name > "$tmp/$env.no-ui.yaml"
+  diff "deploy/helm/goldens/$env-no-ui.yaml" "$tmp/$env.no-ui.yaml" \
+    || { echo "chart-lint: with ui.enabled=false the $env render is no longer the committed API-only golden" >&2; exit 1; }
+done
+
 echo "chart ok (staging and prod assertions pass; taldro and taldro-staging render identically apart from helm.sh/chart)"

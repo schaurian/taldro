@@ -106,6 +106,29 @@ run = '''
   :androidApp:compileDebugAndroidTestKotlin
 '''
 
+[tasks.ui]
+description = "Run taldro-ui on 127.0.0.1:8091 against the API on 127.0.0.1:8090"
+dir = "ui/server"
+run = "cargo run -- serve"
+
+[tasks."ui:lint"]
+description = "Lint the ui container crate"
+dir = "ui/server"
+run = [
+  "cargo fmt --check",
+  "cargo clippy --all-targets -- -D warnings",
+  "cargo deny --config ../../deny.toml check",
+]
+
+[tasks."ui:test"]
+dir = "ui/server"
+run = "cargo nextest run"
+
+# Everything the CI `ui` job runs. Task 2 prepends the ui/web half.
+[tasks."ui:check"]
+description = "The whole CI ui job: fmt, clippy, deny, tests"
+depends = ["ui:lint", "ui:test"]
+
 [tasks."chart:lint"]
 run = "scripts/chart-lint.sh"
 
@@ -116,5 +139,5 @@ run = ["actionlint", "zizmor --min-severity medium .github/workflows"]
 description = "Everything CI runs, except the emulator"
 depends = [
   "api:lint", "api:openapi:check", "api:test", "api:fuzz", "chart:lint", "workflows:lint",
-  "app:client:check", "app:check",
+  "app:client:check", "app:check", "ui:check",
 ]

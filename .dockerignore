@@ -1,4 +1,9 @@
 *
 !api/
 api/target/
+!ui/
+ui/server/target/
+ui/web/node_modules/
+ui/web/dist/
 !deploy/Dockerfile
+!deploy/Dockerfile.ui
