@@ -4,6 +4,7 @@ use axum::http::StatusCode;
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::db::begin_snapshot_read;
 use crate::error::{AppError, AppJson, AppPath, AppQuery, AppResult, ErrorBody};
 use crate::inventories::extract::{Editor, Member, Viewer};
 use crate::items::model::*;
@@ -107,8 +108,15 @@ pub async fn get_item(
     m: Member<Viewer>,
     AppPath(p): AppPath<ItemPath>,
 ) -> AppResult<Json<ItemDetail>> {
-    let item = queries::get_item(&state.pool, m.inventory_id, p.id, false).await?;
-    let path = tree::ancestors(&state.pool, m.inventory_id, p.id).await?;
+    // The item and its ancestor path are two statements, and the response asserts they belong
+    // together. Off the bare pool they were two snapshots — two pooled connections, even — so a
+    // move committing between them answered with a `parent_id` under one parent and a `path`
+    // ending at the other. Every other multi-statement read handler takes one snapshot for this
+    // reason; the cost is the `begin`, the `set` and the `commit` around reads that ran bare.
+    let mut tx = begin_snapshot_read(&state.pool).await?;
+    let item = queries::get_item(&mut *tx, m.inventory_id, p.id, false).await?;
+    let path = tree::ancestors(&mut *tx, m.inventory_id, p.id).await?;
+    tx.commit().await?;
     Ok(Json(ItemDetail { item, path }))
 }
 

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select deletion_id as \"deletion_id!\", count(*) as \"n!\" from items\n           where inventory_id = $1 and deletion_id is not null group by deletion_id",
+  "query": "select deletion_id as \"deletion_id!\", count(*) as \"n!\" from items\n           where inventory_id = $1 and deleted_at is not null group by deletion_id",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       null
     ]
   },
-  "hash": "0cf475f2fc65c7f5c641c8d92ee685c07fbcfe5183e4f4a8cad6969914bb905b"
+  "hash": "ecb69bdebeee7140944db41db66b41882c7ec3da46155aefaa46466148b2cd4d"
 }

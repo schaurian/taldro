@@ -92,27 +92,31 @@ pub fn build(state: AppState) -> (Router, utoipa::openapi::OpenApi) {
             ServiceBuilder::new()
                 .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
                 .layer(PropagateRequestIdLayer::x_request_id())
-                .layer(TraceLayer::new_for_http().make_span_with(|req: &Request| {
-                    let request_id = req
-                        .headers()
-                        .get("x-request-id")
-                        .and_then(|v| v.to_str().ok())
-                        .unwrap_or_default();
-                    // The route template, not the path: `/api/v1/items/{id}` is one series in a
-                    // log aggregator, while the path makes one per item.
-                    let route = req
-                        .extensions()
-                        .get::<axum::extract::MatchedPath>()
-                        .map(|p| p.as_str().to_owned())
-                        .unwrap_or_else(|| req.uri().path().to_owned());
-                    tracing::info_span!(
-                        "request",
-                        method = %req.method(),
-                        route = %route,
-                        request_id = %request_id,
-                        user_id = tracing::field::Empty,
-                    )
-                }))
+                .layer(
+                    TraceLayer::new_for_http()
+                        .make_span_with(|req: &Request| {
+                            let request_id = req
+                                .headers()
+                                .get("x-request-id")
+                                .and_then(|v| v.to_str().ok())
+                                .unwrap_or_default();
+                            // The route template, not the path: `/api/v1/items/{id}` is one
+                            // series in a log aggregator, while the path makes one per item.
+                            let route = req
+                                .extensions()
+                                .get::<axum::extract::MatchedPath>()
+                                .map(|p| p.as_str().to_owned())
+                                .unwrap_or_else(|| req.uri().path().to_owned());
+                            tracing::info_span!(
+                                "request",
+                                method = %req.method(),
+                                route = %route,
+                                request_id = %request_id,
+                                user_id = tracing::field::Empty,
+                            )
+                        })
+                        .on_response(AccessLog),
+                )
                 // Compresses responses only. Its default predicate skips anything under 32 bytes
                 // and every `image/*` body, which is why an item photo is served as it is stored.
                 //
@@ -151,6 +155,36 @@ pub fn build(state: AppState) -> (Router, utoipa::openapi::OpenApi) {
         .with_state(state);
 
     (app, openapi)
+}
+
+/// One line per response, at the level the deployed filter passes.
+///
+/// `TraceLayer`'s own response hook emits at DEBUG and the pod's filter is `info`, so before this
+/// the only request that left any trace at all was one that failed: `AppError::into_response` logs
+/// the `Internal` variant, `From<sqlx::Error>` logs the 503s, and the timeout layer logs the 408s.
+/// Everything else -- every 2xx, every 4xx, every request a capacity event is actually made of --
+/// produced nothing, and an operator had the metrics and no way to get from a spike in them to
+/// which caller or which route caused it.
+///
+/// Only the status and the latency: `make_span_with` above puts the method, the route template and
+/// the request id on the surrounding span, tower-http enters that span before calling this, and the
+/// JSON formatter writes its fields onto every event inside it. Repeating them here would double
+/// them in the line.
+///
+/// The latency is milliseconds as a float rather than `as_millis`, which would report `0` for
+/// every request this API is fast at, and rather than `Duration`'s own `Debug` ("1.23ms"), which a
+/// log aggregator cannot sum.
+#[derive(Clone, Copy)]
+struct AccessLog;
+
+impl<B> tower_http::trace::OnResponse<B> for AccessLog {
+    fn on_response(self, res: &Response<B>, latency: Duration, _span: &tracing::Span) {
+        tracing::info!(
+            status = res.status().as_u16(),
+            latency_ms = latency.as_secs_f64() * 1e3,
+            "response"
+        );
+    }
 }
 
 /// Says `Connection: close` when the request carried a body nothing read to the end.

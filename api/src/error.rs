@@ -1,5 +1,7 @@
 use axum::body::HttpBody;
-use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use axum::extract::rejection::{
+    BytesRejection, FailedToBufferBody, JsonRejection, PathRejection, QueryRejection,
+};
 use axum::extract::{FromRequest, FromRequestParts, Request};
 use axum::http::{StatusCode, header};
 use axum::middleware::Next;
@@ -155,11 +157,20 @@ impl AppError {
 const LOCK_NOT_AVAILABLE: &str = "55P03";
 /// SQLSTATE `query_canceled`: a statement ran past `statement_timeout`.
 const QUERY_CANCELED: &str = "57014";
+/// SQLSTATE `deadlock_detected`: two transactions took the same rows in opposite orders and
+/// Postgres broke the cycle by cancelling one of them, rather than letting either wait out its
+/// `lock_timeout`. That is the same "not now" a lock wait gives, reached sooner, and the caller's
+/// own next attempt normally finds no cycle -- `DELETE /me` freezing `users` before it locks the
+/// inventories that row leads to is the reverse of the order an `invites` or `memberships` insert
+/// takes, and the two can meet. A retryable answer is the whole difference between a client that
+/// tries again and an operator woken by a 500 for a race the database already resolved.
+const DEADLOCK_DETECTED: &str = "40P01";
 
 /// A database error is a bug unless it is the database saying it is out of capacity for now: no
-/// pooled connection came free within the acquire timeout, or a lock or a statement ran past its
-/// timeout. Those are 503 `unavailable`, and logged as what they are, so a pile-up is not
-/// mistaken for a defect in the logs or by a client that would otherwise never retry.
+/// pooled connection came free within the acquire timeout, a lock or a statement ran past its
+/// timeout, or a deadlock was broken. Those are 503 `unavailable`, and logged as what they are, so
+/// a pile-up is not mistaken for a defect in the logs or by a client that would otherwise never
+/// retry.
 impl From<sqlx::Error> for AppError {
     fn from(e: sqlx::Error) -> Self {
         let reason = match &e {
@@ -169,6 +180,7 @@ impl From<sqlx::Error> for AppError {
             sqlx::Error::Database(db) => match db.code().as_deref() {
                 Some(LOCK_NOT_AVAILABLE) => "a database lock wait timed out",
                 Some(QUERY_CANCELED) => "a database statement timed out",
+                Some(DEADLOCK_DETECTED) => "a database deadlock was broken",
                 _ => return AppError::Internal(e.into()),
             },
             _ => return AppError::Internal(e.into()),
@@ -178,11 +190,21 @@ impl From<sqlx::Error> for AppError {
     }
 }
 
+/// `BytesRejection` is every way buffering a body can fail, and exactly one of them is a size:
+/// `http_body_util::Limited` giving up at the body limit, which is the 413 of spec section 11.
+/// The other is `UnknownBodyError` -- the body ended before the `Content-Length` it announced, the
+/// connection went away, a proxy gave up -- and none of that says anything about how large the
+/// payload was. Mapping the whole rejection to 413 told a client that stopped sending that its
+/// payload was too large, so a client branching on `payload_too_large` would shrink a payload that
+/// was the right size all along and retry it, forever. axum's own status for the unknown case is
+/// 400, and that is what it becomes here.
 impl From<JsonRejection> for AppError {
     fn from(r: JsonRejection) -> Self {
-        match r {
-            JsonRejection::BytesRejection(_) => AppError::PayloadTooLarge,
-            other => AppError::BadRequest(other.body_text()),
+        match &r {
+            JsonRejection::BytesRejection(BytesRejection::FailedToBufferBody(
+                FailedToBufferBody::LengthLimitError(_),
+            )) => AppError::PayloadTooLarge,
+            _ => AppError::BadRequest(r.body_text()),
         }
     }
 }

@@ -323,3 +323,47 @@ async fn a_body_over_the_extractor_limit_announces_the_close(pool: PgPool) {
         res.headers
     );
 }
+
+/// An upload the client abandoned is a bad request, not a payload that was too large.
+///
+/// `JsonRejection::BytesRejection` covers every way buffering can fail, and only one of them is a
+/// size: `http_body_util::Limited` giving up at the body limit. The other is the body ending
+/// before the `Content-Length` it announced — a dropped connection, a client that stopped
+/// sending, a proxy that gave up — and axum's own status for that is 400. Mapping the whole
+/// rejection to 413 told such a client its payload was too large, so a client that branches on
+/// `payload_too_large` would shrink and retry a payload that was the right size all along.
+///
+/// Only a socket can produce it: `oneshot` hands the router a complete body, so no in-process
+/// test can end one early. The write half is closed after a prefix of the announced length, which
+/// is exactly what hyper reports as an incomplete message.
+#[sqlx::test]
+async fn a_body_that_stops_early_is_a_bad_request(pool: PgPool) {
+    let addr = serve(pool).await;
+    let host = addr.to_string();
+    let mut sock = TcpStream::connect(addr).await.unwrap();
+
+    // Half of what is announced, and both halves far below the 16 KiB body limit, so nothing
+    // about this request is too large: the only fault is that it stops early.
+    let sent = r#"{"email":"quits@example.com","password":"correct horse","display_name":"Q"}"#;
+    let head = format!(
+        "POST /api/v1/auth/register HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\n\
+         Content-Length: {len}\r\n\r\n",
+        len = sent.len() * 2
+    );
+    sock.write_all(head.as_bytes()).await.unwrap();
+    sock.write_all(sent.as_bytes()).await.unwrap();
+    sock.flush().await.unwrap();
+    // The write half only: the response still has to come back on the read half.
+    sock.shutdown().await.unwrap();
+
+    let res = read_response(&mut sock)
+        .await
+        .expect("an abandoned upload must still be answered");
+    assert_eq!(res.status, 400, "body: {}", res.body);
+    assert_eq!(
+        res.code(),
+        "bad_request",
+        "an abandoned upload is not `payload_too_large`: {}",
+        res.body
+    );
+}

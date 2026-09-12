@@ -303,13 +303,34 @@ pub async fn delete_me(
     }
     let mut tx = state.pool.begin().await?;
     crate::db::set_lock_timeout(&mut tx, state.config.lock_timeout).await?;
-    // Lock every inventory this account owns before deciding, the same way `last_owner_guard` does:
-    // an owner leaving one of them in a parallel transaction is invisible to the read below until it
-    // commits, and two accounts deleting themselves on stale reads would leave an inventory
-    // ownerless. Locking in id order keeps two such deletions from deadlocking on each other.
+    // Freeze the account before reading anything about it. Every `insert into memberships` takes a
+    // FOR KEY SHARE lock on this row to check the foreign key, and FOR UPDATE is the one row lock
+    // that conflicts with it: an insert already in flight commits before this statement returns,
+    // and one that starts afterwards waits for this transaction and then finds no row to reference.
+    // So the membership set read below is the final one. Without it the set was whatever a bare
+    // snapshot happened to show, and an inventory the account was promoted into after that read was
+    // neither locked nor re-checked -- its last owner was deleted out from under it.
+    //
+    // No row means the account is already gone, which is what this call asks for; 204 says so
+    // rather than inventing a 404 the operation does not document.
+    if sqlx::query_scalar!("select id from users where id = $1 for update", current.id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .is_none()
+    {
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    // Every inventory the account belongs to, not only the ones it owns, and locked the same way
+    // `last_owner_guard` locks one: an owner leaving in a parallel transaction is invisible to the
+    // read below until it commits, and two accounts deleting themselves on stale reads would leave
+    // an inventory ownerless. The set is wider than the guard's on purpose -- the membership set is
+    // frozen above but a *role* inside one can still change, and `update_member` promoting someone
+    // to owner takes no lock at all, so holding these rows is what stops the other owners of such
+    // an inventory from leaving between the check below and the commit. Locking in id order keeps
+    // two deletions from deadlocking on each other.
     sqlx::query_scalar!(
         r#"select id from inventories
-           where id in (select inventory_id from memberships where user_id = $1 and role = 'owner')
+           where id in (select inventory_id from memberships where user_id = $1)
            order by id for update"#,
         current.id
     )

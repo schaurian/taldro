@@ -445,6 +445,63 @@ async fn pooled_connections_carry_the_statement_timeout(
     .expect(StatusCode::OK);
 }
 
+/// A lock wait that Postgres breaks itself, rather than one that runs out `lock_timeout`, is the
+/// same 503: SQLSTATE 40P01 is the database saying this pair of transactions cannot both proceed,
+/// not a bug in the handler.
+///
+/// `DELETE /me` is the one route that can meet it. It freezes the account's `users` row before it
+/// locks the inventories that row leads to, and that is the reverse of the order every insert
+/// referencing both tables takes -- `invites` and `memberships` each declare `inventory_id` before
+/// their `users` column, so their referential-integrity triggers fire inventory first and take
+/// `inventories` in KEY SHARE before `users`. The inversion is deliberate (the freeze is what makes
+/// the membership set final) but it means a client firing a delete and an invite for the same
+/// account at once can produce a cycle. Left unclassified that cycle is a 500 `internal`: a page
+/// for an operator, and a code no client retries. Here it must be 503 `unavailable` with
+/// `Retry-After`, which is exactly what it is -- transient, and correct on the next attempt.
+#[sqlx::test]
+async fn a_deadlocked_request_answers_503_rather_than_500(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    // A second owner, so the deletion is not stopped by `last_owner` before it reaches the lock.
+    direct_member(&pool, inv, "o2@example.com", "owner").await;
+
+    // The first half of an insert referencing both tables: `inventories` in KEY SHARE.
+    let mut inserting = pool.begin().await.unwrap();
+    sqlx::query("select id from inventories where id = $1 for key share")
+        .bind(inv)
+        .execute(&mut *inserting)
+        .await
+        .unwrap();
+
+    let deleting = tokio::spawn({
+        let app = App::new(pool.clone());
+        let token = s.token.clone();
+        async move {
+            app.delete_with("/me", &token, json!({ "password": "correct horse" }))
+                .await
+        }
+    });
+    // The deletion now holds `users` FOR UPDATE and is queued on the inventory row above. Which of
+    // the two backends Postgres cancels is the one whose `deadlock_timeout` fires with the cycle
+    // already in place, and that is the deletion's: it starts waiting a full second (the default
+    // `deadlock_timeout`) before the statement below closes the cycle, and the check is one-shot.
+    wait_until_lock_blocked(&pool, LOCK_WAIT).await;
+
+    // The second half of that insert: `users` in KEY SHARE, which the deletion holds exclusively.
+    // Returns once the deletion has been cancelled and has rolled its lock back.
+    sqlx::query("select id from users where id = $1 for key share")
+        .bind(s.user_id)
+        .execute(&mut *inserting)
+        .await
+        .unwrap();
+    inserting.rollback().await.unwrap();
+
+    expect_unavailable(&deleting.await.unwrap());
+    // And the account is still there: a cancelled transaction deleted nothing.
+    app.get("/me", &s.token).await.expect(StatusCode::OK);
+}
+
 // ---- A permit is held for as long as its blocking work runs, and no longer (items 2's promise) --
 //
 // Both tests below fail if the permit is released too early. `capacity::acquire` moves the permit

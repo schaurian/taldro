@@ -596,3 +596,66 @@ async fn listing_filters_searches_and_paginates(pool: PgPool) {
     );
     let _ = loose;
 }
+
+/// `get_item` answers with the item and with its ancestor path, and it reads them in two
+/// statements. Off the bare pool those are two snapshots — two pooled connections, even — so a
+/// move committing between them returns a `parent_id` and a `path` that contradict each other:
+/// the client is told the item hangs under A and shown a path ending at B. Every other
+/// multi-statement read handler takes `db::begin_snapshot_read` for exactly this; this one did not.
+///
+/// The window is one round trip wide and nothing in the process can widen it on demand, so the
+/// test is a race rather than an interleaving: a writer flips one item between two roots while the
+/// route is read two hundred times, and every answer must agree with itself. It is one-sided by
+/// construction — under REPEATABLE READ both statements read one snapshot, so a fixed handler can
+/// never fail it, while the unfixed one has two hundred chances to be caught. Measured on this
+/// branch before the fix it was caught on every run.
+#[sqlx::test]
+async fn an_item_and_its_path_are_read_from_one_snapshot(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let a = create_item(&app, &s, inv, json!({ "name": "A" })).await;
+    let b = create_item(&app, &s, inv, json!({ "name": "B" })).await;
+    let x = create_item(&app, &s, inv, json!({ "name": "X", "parent_id": a })).await;
+
+    // Straight SQL rather than PATCH: the move is the noise, not the subject, and an update per
+    // round trip keeps the window busy where a handler's validation and advisory lock would not.
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mover = tokio::spawn({
+        let (pool, stop) = (pool.clone(), std::sync::Arc::clone(&stop));
+        async move {
+            let mut to = b;
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                sqlx::query("update items set parent_id = $2 where id = $1")
+                    .bind(x)
+                    .bind(to)
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+                to = if to == a { b } else { a };
+            }
+        }
+    });
+
+    for _ in 0..200 {
+        let got = app
+            .get(&format!("/inventories/{inv}/items/{x}"), &s.token)
+            .await
+            .expect(StatusCode::OK)
+            .json();
+        // `ItemDetail` flattens the item, so the parent is at the top level beside `path`.
+        let parent = got["parent_id"].as_str().map(str::to_owned);
+        let last = got["path"]
+            .as_array()
+            .expect("path is an array")
+            .last()
+            .map(|e| e["id"].as_str().expect("a path entry has an id").to_owned());
+        assert_eq!(
+            parent, last,
+            "the item's parent and the last step of its path came from different snapshots: {got}"
+        );
+    }
+
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    mover.await.unwrap();
+}

@@ -364,3 +364,45 @@ pub fn jpeg_orientation6_base64() -> String {
     out.extend_from_slice(&jpeg[2..]);
     STANDARD.encode(out)
 }
+
+/// How long a race test waits for the request under test to reach the lock it has to queue behind.
+/// Generous on purpose: it is the deadline for a hang, not a calibration against a machine --
+/// [`wait_until_lock_blocked`] returns as soon as the wait appears in `pg_stat_activity`.
+pub const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Blocks until some backend in this test's database is waiting on a lock, and panics if none is
+/// within `timeout`.
+///
+/// Every test that drives a lock race calls this instead of sleeping a fixed time. A request only
+/// reaches the lock it has to queue behind after everything that comes before it in the handler,
+/// and for the two routes that take a password that is an argon2 verify costing about a second in
+/// an unoptimized build -- so `sleep(1000)` followed by `assert!(!task.is_finished())` asserts that
+/// hashing is slow, not that the handler waits, and the interleaving the test means to set up
+/// happens in whatever order the machine decides. Waiting for the lock itself is exact and costs
+/// only as long as it takes.
+///
+/// `#[sqlx::test]` gives every test its own database, so the only backend that can be waiting on a
+/// lock in `current_database()` is the request under test: the transaction the test holds open is
+/// idle, and this poll excludes its own connection.
+pub async fn wait_until_lock_blocked(pool: &PgPool, timeout: std::time::Duration) {
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        let blocked: bool = sqlx::query_scalar(
+            "select exists (select 1 from pg_stat_activity
+               where datname = current_database()
+                 and wait_event_type = 'Lock'
+                 and pid <> pg_backend_pid())",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if blocked {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "nothing was waiting on a lock within {timeout:?}: the request under test never queued"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}

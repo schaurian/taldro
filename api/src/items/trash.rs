@@ -150,9 +150,20 @@ pub async fn list_trash(
     )
     .fetch_all(&mut *tx)
     .await?;
+    // `deleted_at is not null`, not `deletion_id is not null`, though the check constraint on
+    // `items` makes the two the same set of rows. Only the first matches the predicate of
+    // `items_inventory_deleted_idx`, and a partial index is used only when the planner can prove
+    // the query implies its predicate -- a proof it draws from the query's own clauses and never
+    // from a check constraint. With the other spelling it fell back to scanning the inventory:
+    // measured on 500 000 items, 200 inventories, 5 % trashed, it read all 2 500 rows of the
+    // inventory over 2 500 heap blocks and threw 2 375 of them away (2 510 buffers, 2.8 ms) where
+    // this reads 125 rows over 125 blocks (127 buffers, 0.18 ms). Adding an index spelled the
+    // other way does not help: the same run with `(inventory_id, deletion_id) where deleted_at is
+    // not null` in place left this plan untouched at 2 507 buffers, because the predicate is what
+    // blocks the match, not the absence of an index.
     let sizes = sqlx::query!(
         r#"select deletion_id as "deletion_id!", count(*) as "n!" from items
-           where inventory_id = $1 and deletion_id is not null group by deletion_id"#,
+           where inventory_id = $1 and deleted_at is not null group by deletion_id"#,
         m.inventory_id
     )
     .fetch_all(&mut *tx)

@@ -224,6 +224,25 @@ async fn the_schema_enforces_its_own_invariants(pool: sqlx::PgPool) {
         "deleted_at without deletion_id: {err}"
     );
 
+    // And the other direction. `list_trash` counts a deletion's rows with `deleted_at is not
+    // null` -- the only spelling the partial index matches -- while reporting `deletion_id`, so a
+    // row carrying a deletion id without a deletion timestamp would be silently uncounted. This
+    // constraint is what says there can be no such row.
+    let err = sqlx::query(
+        "insert into items (id, inventory_id, name, deletion_id) values ($1, $2, 'Half restored', $3)",
+    )
+    .bind(uuid::Uuid::now_v7())
+    .bind(one)
+    .bind(uuid::Uuid::now_v7())
+    .execute(&pool)
+    .await
+    .unwrap_err();
+    assert_eq!(
+        sqlstate(&err),
+        CHECK_VIOLATION,
+        "deletion_id without deleted_at: {err}"
+    );
+
     let elsewhere = uuid::Uuid::now_v7();
     sqlx::query("insert into items (id, inventory_id, name) values ($1, $2, 'Elsewhere')")
         .bind(elsewhere)

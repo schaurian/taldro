@@ -227,7 +227,7 @@ async fn leaving_waits_for_an_owner_leaving_alongside(pool: PgPool) {
         let token = o2.token.clone();
         async move { app.delete(&path, &token).await }
     });
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    wait_until_lock_blocked(&pool, LOCK_WAIT).await;
     assert!(
         !leaving.is_finished(),
         "the second owner left without waiting for the first one's transaction"
@@ -255,7 +255,7 @@ async fn demotion_waits_for_an_owner_leaving_alongside(pool: PgPool) {
         let token = o2.token.clone();
         async move { app.patch(&path, &token, json!({ "role": "viewer" })).await }
     });
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    wait_until_lock_blocked(&pool, LOCK_WAIT).await;
     assert!(
         !demoting.is_finished(),
         "the last owner demoted itself without waiting for the other owner's transaction"
@@ -285,7 +285,7 @@ async fn deleting_an_account_waits_for_an_owner_leaving_alongside(pool: PgPool) 
                 .await
         }
     });
-    tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
+    wait_until_lock_blocked(&pool, LOCK_WAIT).await;
     assert!(
         !deleting.is_finished(),
         "the account was deleted without waiting for the other owner's transaction"
@@ -300,4 +300,76 @@ async fn deleting_an_account_waits_for_an_owner_leaving_alongside(pool: PgPool) 
         inv.to_string()
     );
     assert_eq!(owner_count(&pool, inv).await, 1);
+}
+
+/// `delete_me` decides which inventories it must guard from one read, and locked only what that
+/// read returned. An inventory the account was promoted into afterwards was therefore neither
+/// locked nor re-checked, and the account could be deleted out of it as its last owner.
+///
+/// The interleaving is deterministic rather than a race. A transaction holds the account's `users`
+/// row `for share`, and every ordering of the handler has to queue behind it — the fixed one at
+/// the freeze it takes before reading anything, the unfixed one at `delete from users`, which is
+/// after its guard has already passed. While the deletion waits there, that transaction makes the
+/// account the sole owner of a second inventory and commits. A handler that reads its owned set
+/// after the wait sees the new inventory and answers 409; the unfixed one had already decided, and
+/// deleted, leaving `Loft` with no owner at all.
+#[sqlx::test]
+async fn deleting_an_account_sees_an_inventory_it_was_promoted_into(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let o2 = direct_member(&pool, s.inventory_id, "o2@example.com", "owner").await;
+    // A second inventory, owned by o2 alone. The account being deleted is not a member of it yet,
+    // so no read `delete_me` takes before the promotion can name it.
+    let loft = create_inventory(&app, &o2, "Loft").await;
+
+    let mut hold = pool.begin().await.unwrap();
+    sqlx::query("select id from users where id = $1 for share")
+        .bind(s.user_id)
+        .execute(&mut *hold)
+        .await
+        .unwrap();
+
+    let deleting = tokio::spawn({
+        let app = App::new(pool.clone());
+        let token = s.token.clone();
+        async move {
+            app.delete_with("/me", &token, json!({ "password": "correct horse" }))
+                .await
+        }
+    });
+    // Not a sleep: the fixed one this replaced was shorter than the argon2 verify that runs before
+    // the handler opens its transaction, so it expired while the deletion was still hashing and the
+    // promotion below committed before any handler -- fixed or not -- had read anything. Waiting
+    // for the lock is what puts the promotion after the freeze.
+    wait_until_lock_blocked(&pool, LOCK_WAIT).await;
+    assert!(
+        !deleting.is_finished(),
+        "the deletion must queue behind the transaction holding the account's row"
+    );
+
+    // The promotion the old guard could not see: the account becomes the only owner of `Loft`.
+    sqlx::query("insert into memberships (inventory_id, user_id, role) values ($1, $2, 'owner')")
+        .bind(loft)
+        .bind(s.user_id)
+        .execute(&mut *hold)
+        .await
+        .unwrap();
+    sqlx::query("delete from memberships where inventory_id = $1 and user_id = $2")
+        .bind(loft)
+        .bind(o2.user_id)
+        .execute(&mut *hold)
+        .await
+        .unwrap();
+    hold.commit().await.unwrap();
+
+    let res = deleting.await.unwrap();
+    assert_eq!(res.status, StatusCode::CONFLICT, "body: {}", res.text());
+    assert_eq!(res.code(), "last_owner");
+    assert_eq!(
+        res.json()["error"]["details"]["inventory_ids"][0],
+        loft.to_string(),
+        "the 409 has to name the inventory that would have been left ownerless: {}",
+        res.text()
+    );
+    assert_eq!(owner_count(&pool, loft).await, 1);
 }
