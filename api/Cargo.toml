@@ -43,6 +43,11 @@ tower = { version = "0.5", features = ["util"] }
 # reasons its doc comment gives, so `tower_http::timeout` would be dead weight in the build.
 tower-http = { version = "0.6", features = ["trace", "compression-gzip", "request-id", "limit", "util"] }
 tracing = "0.1"
+# The non-blocking writer, and only that: see `init_tracing` in src/main.rs for what a blocking
+# one did to a tokio runtime whose stdout reader stalled. Same project as the two crates above,
+# so it is not a new supply-chain surface. Three crates enter the lock file with it:
+# tracing-appender 0.2.5, crossbeam-channel 0.5.17 and symlink 0.1.0, all MIT/Apache-2.0.
+tracing-appender = { version = "0.2", default-features = false }
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 utoipa = { version = "5", features = ["axum_extras", "uuid", "time"] }
 utoipa-axum = "0.2"

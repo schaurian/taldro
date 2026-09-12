@@ -12,8 +12,53 @@ services:
       POSTGRES_USER: taldro
       POSTGRES_PASSWORD: taldro
       POSTGRES_DB: taldro
-    tmpfs:
-      - /var/lib/postgresql:size=1g
+    # Not durable, and deliberately not in RAM either.
+    #
+    # This used to be `tmpfs: [/var/lib/postgresql:size=1g]`, which put the cluster in memory.
+    # Measured across three full fuzz runs, PGDATA peaks at 48-64 MB, so the memory this gives back
+    # is tens of megabytes and not the gigabyte the mount allowed -- the point is what kind of
+    # memory it was, not how much. tmpfs pages are reclaimable only to swap, and the self-hosted CI
+    # slice this job runs in is capped at MemoryHigh=6G / MemoryMax=8G with MemorySwapMax=0, so
+    # they could not be reclaimed at all, at any size, for the length of the run, beside a Rust
+    # image build in the same slice. That slice has recorded 55,700 MemoryHigh throttle events and
+    # 185 s of `memory.pressure full` -- every task in it stalled -- against zero OOM kills: having
+    # nothing left to reclaim, the kernel stalled everything instead, the container runtime
+    # draining this API's stdout included. See `init_tracing` in api/src/main.rs for what a stall
+    # of that reader does to the API, and why it cost a required check.
+    #
+    # On the container's own writable layer the same pages are ordinary page cache, which the
+    # kernel can drop under pressure with no swap to write them to, and the mount can no longer
+    # grow to a gigabyte of memory if a future run writes more. It trades memory for disk at
+    # roughly 1:1 -- those same 48-64 MB, released by the `docker compose down -v` in
+    # scripts/fuzz.sh's EXIT trap -- and `max_wal_size` below is what keeps the write-ahead log's
+    # share of that bounded.
+    #
+    # The flags are what stop the move putting a real fsync back into the commit path. Measured on
+    # the CI host, an uncontended commit against a disk-backed Postgres waited about a second in
+    # `wait_event = WalSync`. With `fsync=off` a commit is a memcpy into page cache -- as fast as
+    # the tmpfs was, without pinning the page.
+    #
+    # SAFE HERE, AND NOWHERE THAT KEEPS DATA. fsync, synchronous_commit and full_page_writes all
+    # trade crash durability for speed: they change nothing about how the database behaves while it
+    # is up, and everything about what is left after an OS crash or a power cut -- with fsync off
+    # the cluster can come back corrupt rather than merely short a few commits, and the only
+    # supported recovery is to throw it away. That is exactly what happens to this one:
+    # `docker compose up` creates it, `docker compose down -v` destroys it minutes later in the
+    # same script, and nothing ever reads it again. The production database is a managed cluster
+    # holding real inventories and keeps every one of these at its default -- nothing under deploy/
+    # sets any of them, and nothing there should.
+    command:
+      - postgres
+      - -c
+      - fsync=off
+      - -c
+      - synchronous_commit=off
+      - -c
+      - full_page_writes=off
+      - -c
+      - max_wal_size=256MB
+      - -c
+      - checkpoint_timeout=30s
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U taldro -d taldro"]
       interval: 2s

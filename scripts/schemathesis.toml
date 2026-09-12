@@ -18,6 +18,25 @@
 # well-formed id that names nothing" path stays exercised. That path is not incidental -- it is
 # where the visibility policy of spec section 6 lives, a non-member being told 404 rather than 403.
 
+# The client must outlast the server's own deadlines, or the API never gets to say what went wrong.
+#
+# Schemathesis defaults to a 10-second read timeout (DEFAULT_RESPONSE_TIMEOUT in
+# schemathesis/core/transport.py). This API's `STATEMENT_TIMEOUT` is also exactly 10 s and its
+# outermost `REQUEST_TIMEOUT` is 30 s (api/src/config.rs), so every deliberate failure the API is
+# built to report -- the 503 it answers when a statement hits its deadline, the 408 its timeout
+# layer answers when a handler will not return -- was produced at or after the moment the client
+# had already given up. The job saw "Network Error / Read timed out after 10.0 seconds" and could
+# not tell a capacity failure from a lost packet from a frozen process; three separate
+# investigations of run 34715615944 started from exactly that ambiguity.
+#
+# 35 s is the smallest number above the server's 30 s outermost deadline. It does not make any
+# failing request pass: a request that blows `STATEMENT_TIMEOUT` still answers 503, which
+# `not_a_server_error` fails on, and a 408 is a status no operation documents, which
+# `status_code_conformance` fails on. It only moves the report from "no answer" to the answer the
+# API chose. The job's own `timeout-minutes: 40` is the backstop if the API stops answering
+# entirely.
+request-timeout = 35.0
+
 [dictionaries.inventories]
 from-file = ".fuzz-seed/inventories.txt"
 

@@ -36,9 +36,12 @@ async fn main() -> anyhow::Result<()> {
 }
 
 /// Everything both subcommands need: configuration, logging, a pool, an up-to-date schema.
-async fn boot() -> anyhow::Result<(Config, PgPool)> {
+///
+/// The `LogHandle` comes back rather than being dropped here on purpose: dropping it shuts the
+/// logging worker down, so the caller has to hold it for as long as it wants to be able to log.
+async fn boot() -> anyhow::Result<(Config, PgPool, LogHandle)> {
     let config = Config::from_env()?;
-    init_tracing(config.log_format);
+    let log = init_tracing(config.log_format);
     let pool = taldro::db::connect(&config).await?;
     taldro::db::migrate(&pool).await?;
     tracing::info!("migrations applied");
@@ -47,11 +50,11 @@ async fn boot() -> anyhow::Result<(Config, PgPool)> {
     // pays an argon2id hash that no later one does -- the exact timing signal it exists to
     // remove. Pay it here, before the listener is up.
     LazyLock::force(&password::DUMMY_HASH);
-    Ok((config, pool))
+    Ok((config, pool, log))
 }
 
 async fn serve() -> anyhow::Result<()> {
-    let (config, pool) = boot().await?;
+    let (config, pool, log) = boot().await?;
     let bind = config.bind;
     let purge = taldro::tasks::spawn_purge_loop(pool.clone(), config.trash_retention_days);
     let state = AppState::new(pool, config);
@@ -81,7 +84,18 @@ async fn serve() -> anyhow::Result<()> {
     if let Some(h) = purge {
         h.abort();
     }
+    // Before the guard flushes and the process leaves: say whether anything was lost. A dropped
+    // line is the price of not blocking, but a silent gap in an access log is indistinguishable
+    // from an idle period, and the two need very different responses.
+    let dropped = log.dropped.dropped_lines();
+    if dropped > 0 {
+        tracing::warn!(
+            dropped,
+            "log lines dropped: a reader of stdout stalled for longer than the buffer holds"
+        );
+    }
     tracing::info!("stopped");
+    drop(log);
     Ok(())
 }
 
@@ -106,7 +120,9 @@ async fn shutdown_signal() {
 }
 
 async fn migrate() -> anyhow::Result<()> {
-    boot().await?;
+    // The handle is bound rather than dropped on the spot: `let _ = boot()` would shut the logging
+    // worker down before `boot`'s own "migrations applied" line had been written out.
+    let (_config, _pool, _log) = boot().await?;
     Ok(())
 }
 
@@ -123,14 +139,77 @@ async fn openapi() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn init_tracing(format: LogFormat) {
+/// How many formatted lines the logging worker may hold before it starts dropping them.
+///
+/// The number is the depth of the stall this survives, not a memory budget: the fuzz job that
+/// exposed the problem sustained about 300 responses a second, so 8192 lines is roughly 27
+/// seconds of a completely stalled reader before the first line is lost -- comfortably more than
+/// the 30-second freeze it recorded was able to do damage in, and still only a few MiB against the
+/// 256 MiB the staging pod runs in. Raising it buys a longer stall and costs proportional memory.
+const BUFFERED_LINES: usize = 8192;
+
+/// Logging that a stalled reader of stdout cannot turn into an outage.
+///
+/// `tracing_subscriber::fmt()`'s default writer is `std::io::stdout()`, and writing to it is a
+/// blocking `write(2)`. Under a container runtime that fd is a pipe with a 64 KiB buffer whose
+/// only reader is the runtime itself, and `AccessLog::on_response` in lib.rs writes one line to it
+/// per response, from a tokio worker thread, in the response path. At a few hundred responses a
+/// second that buffer holds about one second of traffic. If the runtime stops draining it for
+/// longer than that -- because it was descheduled, or throttled, or is itself waiting on memory --
+/// the next `tracing::info!` blocks its worker inside the kernel, every other worker follows it in
+/// as soon as it logs, and the runtime stops serving. Nothing observes this: no error, no 5xx, no
+/// timeout, because nothing in the process is waiting on anything the process can see.
+///
+/// It is not hypothetical. The api-fuzz job of CI run 34715615944 recorded it exactly:
+///
+///   * the API emitted nothing at all between 20:08:21.423 and 20:08:51.635 -- a 30.21 s silence
+///     in the middle of a run that was serving 300-400 responses a second on either side of it;
+///   * the last line written before that silence carries a container-log timestamp 31.1 s later
+///     than the timestamp the API itself stamped on it, against a median delivery skew of 0.000 s
+///     over the other 5,206 lines of the same run. The process was blocked inside that write;
+///   * it reported a maximum latency of 81.3 ms across 5,204 responses and not one 5xx, because
+///     `on_response` is handed the latency as an argument and only then blocks;
+///   * and four in-flight requests -- one per fuzzing worker -- crossed the client's 10 s read
+///     timeout, which is what turned a stall in the log pipe into a red required check.
+///
+/// So the write gets its own thread and a bounded queue, and the queue drops rather than blocks
+/// when it is full. That is the whole point of `lossy(true)` and it is the right trade for this
+/// particular log: an access line is best-effort and a served request is not. What is left is a
+/// thread that can block for as long as the reader likes without any request noticing, and a
+/// counter of what that cost, reported by `serve` on the way out.
+fn init_tracing(format: LogFormat) -> LogHandle {
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    let (writer, guard) = tracing_appender::non_blocking::NonBlockingBuilder::default()
+        .lossy(true)
+        .buffered_lines_limit(BUFFERED_LINES)
+        .finish(std::io::stdout());
+    let dropped = writer.error_counter();
     match format {
         LogFormat::Json => tracing_subscriber::fmt()
             .json()
             .with_env_filter(filter)
+            .with_writer(writer)
             .init(),
-        LogFormat::Text => tracing_subscriber::fmt().with_env_filter(filter).init(),
+        LogFormat::Text => tracing_subscriber::fmt()
+            .with_env_filter(filter)
+            .with_writer(writer)
+            .init(),
     }
+    LogHandle {
+        _guard: guard,
+        dropped,
+    }
+}
+
+/// Keeps the logging worker alive, and counts what it had to throw away.
+///
+/// Dropping this flushes what the worker still holds, so it has to outlive every line the process
+/// wants written -- which is why `boot` hands it back to its caller instead of letting it fall out
+/// of scope at the end of initialisation. The drop cannot itself become the hang it exists to
+/// prevent: `WorkerGuard`'s own `Drop` waits 100 ms to hand over the shutdown message and 1 s for
+/// the acknowledgement, and gives up rather than joining a thread that is stuck in `write(2)`.
+struct LogHandle {
+    _guard: tracing_appender::non_blocking::WorkerGuard,
+    dropped: tracing_appender::non_blocking::ErrorCounter,
 }
