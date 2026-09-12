@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.4.0](https://github.com/schaurian/taldro/compare/v0.3.0...v0.4.0) (2026-09-12)
+
+
+### Features
+
+* **api:** seed real ids so the fuzz job reaches the API's core logic ([#65](https://github.com/schaurian/taldro/issues/65)) ([78d5fb6](https://github.com/schaurian/taldro/commit/78d5fb65488a83dd7c8637c6856954141c0a9d26))
+* **app:** ResolveSheet and the one-shot controllers ([#69](https://github.com/schaurian/taldro/issues/69)) ([c0e7a15](https://github.com/schaurian/taldro/commit/c0e7a1557aedd7a91a468aa4a8686a420cb3cc4e))
+* **app:** scan machine, pipeline, Tape and the Scan screen ([#63](https://github.com/schaurian/taldro/issues/63)) ([5ad4a88](https://github.com/schaurian/taldro/commit/5ad4a88a37deaeeee4390f357ec5ebfb6e70f9cd))
+* **app:** tag index, item cache, repositories, resolver and image loader ([#59](https://github.com/schaurian/taldro/issues/59)) ([0cdbeff](https://github.com/schaurian/taldro/commit/0cdbeff4a345c17679668b8c5366b9219fd9506a))
+* **ui:** app shell, role gating and inventories ([#70](https://github.com/schaurian/taldro/issues/70)) ([b5d5530](https://github.com/schaurian/taldro/commit/b5d5530ca5dbfc9021428e0cb6554ccef8ee06bc))
+* **ui:** register and the three-state invite flow ([#67](https://github.com/schaurian/taldro/issues/67)) ([94b3c6a](https://github.com/schaurian/taldro/commit/94b3c6a0e9d3ac9a9b835c09eafee5e9555db024))
+* **ui:** SPA scaffold, generated types, cookie session and sign-in ([#64](https://github.com/schaurian/taldro/issues/64)) ([211f9ba](https://github.com/schaurian/taldro/commit/211f9bae8ac3b130d6608dc24babfec458281e1e))
+* **ui:** walking skeleton — taldro-ui container and the API proxy ([#61](https://github.com/schaurian/taldro/issues/61)) ([d579c50](https://github.com/schaurian/taldro/commit/d579c50f376fd5c95a7416dc064c5c1f916c53d0))
+
+
+### Bug Fixes
+
+* **api:** log without blocking the runtime on stdout ([#75](https://github.com/schaurian/taldro/issues/75)) ([e9da65c](https://github.com/schaurian/taldro/commit/e9da65c20fc0c7e0b319c041867009e146e17322))
+* **app:** the Unknown sheet waits, and Back is never a dead key ([#72](https://github.com/schaurian/taldro/issues/72)) ([4b0d684](https://github.com/schaurian/taldro/commit/4b0d684d0a1b683d62fea9b62a3a64560392ba3c))
+* **ui:** give the session cookie the __Host- prefix and harden the proxy ([#71](https://github.com/schaurian/taldro/issues/71)) ([2d6d2fc](https://github.com/schaurian/taldro/commit/2d6d2fc839367b19cd877b53b4d5e2afd9bc5454))
+
+
+### Refactoring
+
+* **ui:** split the route tree and the stylesheet into per-feature modules ([#73](https://github.com/schaurian/taldro/issues/73)) ([f64a178](https://github.com/schaurian/taldro/commit/f64a17866de6929034a1103a55bc8d17a7cd160d))
+
 ## [0.3.0](https://github.com/schaurian/taldro/compare/v0.2.0...v0.3.0) (2026-09-12)
 
 
