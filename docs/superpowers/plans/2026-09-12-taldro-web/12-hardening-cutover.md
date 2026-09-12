@@ -111,7 +111,9 @@ Expected: `34 operations, 34 in the audit` then `all operations are in the audit
 Efficiency**, at `https://staging.ui.taldro.com`:
 
 - take a photo through `<input capture>`, and
-- pick an existing HEIC from the library.
+- pick an existing HEIC from the library — `capture="environment"` sends iOS Safari straight to
+  the camera and the library is never offered, so delete that attribute on the `#photoFile` node
+  in Safari's Web Inspector first (or use a dev build without it) and say which route was used.
 
 Record, in the audit, exactly what happened for each: it either transcoded transparently and
 uploaded a JPEG, or `createImageBitmap` threw and the picker showed the "Most Compatible" message.
@@ -487,5 +489,3 @@ the audit table shows all 34 operations exercised against staging with observed 
    succeed and store it, which is a different measurement (and litter). Random bytes labelled as an
    image are refused by the sniffer with a 415 — after traversing the proxy in full, which is
    exactly what the measurement is about.
-</content>
-</invoke>

@@ -261,7 +261,7 @@ export function useScopedLookup(inv: string, tag: string): UseQueryResult<ItemDt
     // leaves the browser as `%2F`, `%23`, `%25` — and the proxy forwards path_and_query()
     // byte-for-byte without re-parsing. Traefik's own normalisation is what step 8 observes.
     queryFn: () =>
-      unwrap(api.GET('/inventories/{inv}/lookup/{tag}', { params: { path: { inv, tag } } })),
+      unwrap(api.GET('/api/v1/inventories/{inv}/lookup/{tag}', { params: { path: { inv, tag } } })),
     enabled: tag !== '',
     // A 404 is a real answer about this tag. Retrying says nothing new and delays the "no
     // match" message by several seconds.
@@ -276,7 +276,7 @@ export function useScopedLookup(inv: string, tag: string): UseQueryResult<ItemDt
 export function useGlobalLookup(tag: string): UseQueryResult<LookupResponse, ApiError> {
   return useQuery<LookupResponse, ApiError>({
     queryKey: qk.lookup(null, tag),
-    queryFn: () => unwrap(api.GET('/lookup/{tag}', { params: { path: { tag } } })),
+    queryFn: () => unwrap(api.GET('/api/v1/lookup/{tag}', { params: { path: { tag } } })),
     enabled: tag !== '',
   })
 }
@@ -549,7 +549,7 @@ Expected: `['a/b#c%d e']`, byte for byte.
 **If the through-the-UI request is a 404**, do not work around it in the page. Apply the fallback,
 which is contained and written out here:
 
-- In `useScopedLookup`, call `api.GET('/inventories/{inv}/lookup', { params: { path: { inv }, query: { tag } } })`
+- In `useScopedLookup`, call `api.GET('/api/v1/inventories/{inv}/lookup', { params: { path: { inv }, query: { tag } } })`
   — a query parameter, which no proxy normalises — and the same for the global lookup.
 - In `ui/server/src/proxy.rs`, before `upstream_uri`, add: when the path ends `/lookup` and the
   query carries exactly one `tag=<value>`, rebuild the URI as `<path>/<value>` with the value's
@@ -614,5 +614,3 @@ Paste both gate parts into the PR, including the exact status codes from step 7.
    `NotAllowedError` with no further detail, so the error message names both causes rather than
    asserting one — and spec verification item 6 exists because only a real device can tell you
    which it was.
-</content>
-</invoke>

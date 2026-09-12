@@ -8,13 +8,13 @@ levels down is a bookmark that restores exactly.
 
 **Files:**
 - Create: `ui/web/src/lib/useInfiniteItems.ts`, `useDebounced.ts`
-- Create: `ui/web/src/components/Breadcrumbs.tsx`, `ItemCard.tsx`, `SearchBox.tsx` and their `.module.css`
+- Create: `ui/web/src/components/Breadcrumbs.tsx`, `ItemCard.tsx`, `SearchBox.tsx` (global classes in `src/styles/reset.css`, as tasks 1-4 established — there are no `.module.css` files in this codebase, and steps 5 and 6 below already use bare class names)
 - Create: `ui/web/src/routes/items/ListPage.tsx`
 - Create: `ui/web/src/lib/useInfiniteItems.test.tsx`, `src/routes/items/ListPage.test.tsx`
 - Modify: `ui/web/src/router.tsx` (the `/inv/$inv/items` route and its typed search), `test/handlers.ts`, `test/fixtures.ts`, `src/styles/reset.css`
 
 **Interfaces:**
-- Consumes (2, 4): `api`, `unwrap`, `ApiError`, `qk`, `useInventory`, `ErrorBanner`, `EmptyState`, `AppShell`; `ItemDto`, `ItemsPage`, `PathEntry`, `ListItemsQuery` from `types.ts`.
+- Consumes (2, 4): `api`, `unwrap`, `toApiError`, `ApiError`, `qk`, `useInventory`, `ErrorBanner`, `EmptyState`; `ItemDto`, `ItemDetail`, `ItemsPage`, `PathEntry` from `types.ts`. (`AppShell` is the layout route's component, composed by `inventoryRoute`, not by any page here; the query shape goes through `api.GET`'s generated `params.query`, never through the `ListItemsQuery` alias.)
 - Produces:
   ```ts
   // lib/useDebounced.ts
@@ -243,6 +243,13 @@ Create `ui/web/src/routes/items/ListPage.test.tsx`:
 
 ```tsx
 import { QueryClientProvider } from '@tanstack/react-query'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
@@ -253,11 +260,26 @@ import { InventoryContext, caps } from '@/api/roles'
 import { ItemsView } from '@/routes/items/ListPage'
 import { inventory } from '../../../test/fixtures'
 
-function wrap(node: ReactNode) {
+/**
+ * A router as well as the context and the QueryClient: `ItemsView` always composes
+ * `Breadcrumbs`, which renders a `Link`, and a `Link` reads the router out of React context.
+ * `router.load()` before `render` so the first match is resolved. Task 3's pattern, from
+ * `src/auth/InvitePage.test.tsx`.
+ */
+async function wrap(node: ReactNode) {
+  const rootRoute = createRootRoute()
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([
+      createRoute({ getParentRoute: () => rootRoute, path: '/', component: () => node }),
+      createRoute({ getParentRoute: () => rootRoute, path: '/inv/$inv/items', component: () => null }),
+    ]),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  await router.load()
   return render(
     <QueryClientProvider client={makeQueryClient()}>
       <InventoryContext.Provider value={{ inventory, caps: caps('owner') }}>
-        {node}
+        <RouterProvider router={router} />
       </InventoryContext.Provider>
     </QueryClientProvider>,
   )
@@ -269,13 +291,13 @@ describe('ItemsView', () => {
   it('renders the first page and a Load more control that is a real button', async () => {
     // An IntersectionObserver sentinel is unreachable without a pointer. The button is the
     // keyboard path and is always rendered beside it, never instead of it.
-    wrap(<ItemsView search={{ parent: 'root' }} onSearchChange={noop} />)
+    await wrap(<ItemsView search={{ parent: 'root' }} onSearchChange={noop} />)
     expect(await screen.findByText('Item 0')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /load more/i })).toBeEnabled()
   })
 
   it('loads the next page when Load more is pressed', async () => {
-    wrap(<ItemsView search={{}} onSearchChange={noop} />)
+    await wrap(<ItemsView search={{}} onSearchChange={noop} />)
     await screen.findByText('Item 0')
     expect(screen.queryByText('Item 100')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /load more/i }))
@@ -286,7 +308,7 @@ describe('ItemsView', () => {
     // Everything on this screen is a bookmark. A term held in component state would be lost on
     // reload and invisible to a shared link.
     const onSearchChange = vi.fn()
-    wrap(<ItemsView search={{ parent: 'root' }} onSearchChange={onSearchChange} />)
+    await wrap(<ItemsView search={{ parent: 'root' }} onSearchChange={onSearchChange} />)
     await screen.findByText('Item 0')
     await userEvent.type(screen.getByLabelText(/search/i), 'Item 4')
     await vi.waitFor(() => expect(onSearchChange).toHaveBeenCalled())
@@ -296,13 +318,13 @@ describe('ItemsView', () => {
   it('says that sorting covers the loaded pages only', async () => {
     // The keyset orders by id and the API offers no sort key, so sorting more than what has
     // been fetched would be a lie. Say so rather than implying a full sort.
-    wrap(<ItemsView search={{}} onSearchChange={noop} />)
+    await wrap(<ItemsView search={{}} onSearchChange={noop} />)
     await screen.findByText('Item 0')
     expect(screen.getByText(/loaded pages/i)).toBeInTheDocument()
   })
 
   it('sorts the loaded pages by name when asked', async () => {
-    wrap(<ItemsView search={{ sort: 'name' }} onSearchChange={noop} />)
+    await wrap(<ItemsView search={{ sort: 'name' }} onSearchChange={noop} />)
     const list = await screen.findByRole('list', { name: /items/i })
     const names = within(list)
       .getAllByRole('link')
@@ -311,12 +333,12 @@ describe('ItemsView', () => {
   })
 
   it('shows an empty state for a search that matches nothing', async () => {
-    wrap(<ItemsView search={{ q: 'zzzz-no-such-thing' }} onSearchChange={noop} />)
+    await wrap(<ItemsView search={{ q: 'zzzz-no-such-thing' }} onSearchChange={noop} />)
     expect(await screen.findByText(/nothing matches/i)).toBeInTheDocument()
   })
 
   it('shows the breadcrumb trail from the level item path', async () => {
-    wrap(<ItemsView search={{ parent: '33333333-3333-7333-8333-000000000005' }} onSearchChange={noop} />)
+    await wrap(<ItemsView search={{ parent: '33333333-3333-7333-8333-000000000005' }} onSearchChange={noop} />)
     expect(await screen.findByRole('navigation', { name: /breadcrumb/i })).toBeInTheDocument()
     expect(screen.getByText('Item 5')).toBeInTheDocument()
   })
@@ -388,7 +410,7 @@ export function useInfiniteItems(
     initialPageParam: null,
     queryFn: ({ pageParam }) =>
       unwrap(
-        api.GET('/inventories/{inv}/items', {
+        api.GET('/api/v1/inventories/{inv}/items', {
           params: {
             path: { inv },
             query: {
@@ -484,9 +506,10 @@ export function ItemCard({ inv, item }: { inv: string; item: ItemDto }) {
       {/* Task 7 replaces this block with <Photo>. Until then the box is reserved so the grid
           does not shift when photos arrive. */}
       <div className="thumb" aria-hidden="true" />
-      <Link to="/inv/$inv/items/$id" params={{ inv, id: item.id }}>
-        {item.name}
-      </Link>
+      {/* A plain anchor, like the "New item" control below: `/items/$id` is registered by
+          task 6, and `Link`'s `to` is typed against the registered tree, so a `Link` to it
+          fails `npm run typecheck` today. Task 6 turns both into typed `Link`s. */}
+      <a href={`/inv/${inv}/items/${item.id}`}>{item.name}</a>
       <p className="muted">
         {item.quantity === 1 ? null : <span>{item.quantity}× </span>}
         {item.child_count === 0 ? null : (
@@ -557,6 +580,9 @@ import { ItemCard } from '@/components/ItemCard'
 import { SearchBox } from '@/components/SearchBox'
 import { useDebounced } from '@/lib/useDebounced'
 import { useInfiniteItems } from '@/lib/useInfiniteItems'
+// `itemsRoute` is declared in router.tsx (step 6). The cycle is safe because it is only
+// dereferenced inside the component body, which runs after both modules have evaluated.
+import { itemsRoute } from '@/router'
 import { useQuery } from '@tanstack/react-query'
 
 export type SortKey = 'server' | 'name' | 'quantity' | 'updated'
@@ -596,7 +622,10 @@ export function ItemsView({
   // The term lives in the URL; the input holds only what has been typed since the last settle.
   useEffect(() => {
     if (debounced !== (search.q ?? '')) {
-      onSearchChange({ ...search, q: debounced === '' ? undefined : debounced })
+      // `exactOptionalPropertyTypes` is on (tsconfig.json), so `q?: string` will not take
+      // `undefined`: omit the key instead of writing it. Do not "simplify" this back.
+      const { q: _dropQ, ...rest } = search
+      onSearchChange(debounced === '' ? rest : { ...rest, q: debounced })
     }
   }, [debounced]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -608,7 +637,7 @@ export function ItemsView({
     queryKey: qk.item(inv, parent ?? ''),
     queryFn: () =>
       unwrap(
-        api.GET('/inventories/{inv}/items/{id}', { params: { path: { inv, id: parent as string } } }),
+        api.GET('/api/v1/inventories/{inv}/items/{id}', { params: { path: { inv, id: parent as string } } }),
       ),
     enabled: parent !== undefined && parent !== 'root',
   })
@@ -658,7 +687,10 @@ export function ItemsView({
               type="radio"
               name="scope"
               checked={parent === undefined}
-              onChange={() => onSearchChange({ ...search, parent: undefined })}
+              onChange={() => {
+                const { parent: _dropParent, ...rest } = search
+                onSearchChange(rest)
+              }}
             />
             Everything
           </label>
@@ -784,13 +816,17 @@ Add to `ui/web/src/styles/reset.css`:
 .listControls { display: flex; flex-wrap: wrap; gap: var(--gap); align-items: end;
                 margin-block: var(--gap) }
 .muted { color: var(--muted) }
-.hint { color: var(--muted); font-size: 0.8125rem; margin: 0 }
 ```
 
 - [ ] **Step 7: Green, lint, commit**
 
 `IntersectionObserver` does not exist in jsdom; add a stub to `ui/web/test/setup.ts` rather than
-mocking it per test, so the real code path runs unchanged:
+mocking it per test, so the real code path runs unchanged. First widen that file's existing
+vitest import to `import { afterAll, afterEach, beforeAll, vi } from 'vitest'` — `vi` is not in
+scope there today, and `tsconfig.json` sets `"types": ["vite/client"]` with `include` covering
+`test`, so `npm run typecheck` reports `Cannot find name 'vi'` even though `globals: true` makes
+it work at runtime. (`restoreMocks: true` does not undo `stubGlobal`, so a module-scope stub
+survives the whole run.)
 
 ```ts
 // jsdom has no IntersectionObserver. A stub that never fires is exactly right: the tests drive
@@ -856,11 +892,14 @@ In the browser:
 6. Type `widget 15` in the search box. The URL gains `?q=widget+15`, exactly one request is sent
    after the typing settles (not one per keystroke), and the results are `widget 15`, `widget 150`
    … `widget 159`.
-7. Switch **Show** to *Everything*: the request has no `parent` parameter at all (check the
-   network panel) and Shelf A, Box 1 and Bag i appear alongside the widgets.
+7. Clear the search box first (the URL loses `?q=`), then switch **Show** to *Everything*: the
+   request has no `parent` parameter at all (check the network panel) and Shelf A, Box 1 and
+   Bag i appear alongside the widgets. Leaving `widget 15` in the box would filter them out.
 8. Switch sort to *Name*: the loaded items reorder and the line "Sorting applies to the loaded
-   pages only." is visible. With only page 1 loaded, confirm that `widget 99` is present and
-   `widget 200` is not — the honest behaviour the label describes.
+   pages only." is visible. With only page 1 loaded, confirm that `widget 97` is present and
+   `widget 200` is not — the honest behaviour the label describes. Flat, page 1 is the three
+   containers plus `widget 1`–`widget 97`, because the API orders ascending by id, which is
+   creation order (API spec section 9), and the default limit is 100.
 9. Reload on a URL carrying all three of `parent`, `q` and `sort`. Everything restores.
 
 Clean up:
@@ -891,5 +930,3 @@ Expected `204`. Paste steps 1–9 into the PR.
    carries no ancestor information, and only `ItemDetail` has `path`. That request is skipped
    entirely for `root` and for the flat listing, where there is no trail, so the common cases pay
    nothing.
-</content>
-</invoke>

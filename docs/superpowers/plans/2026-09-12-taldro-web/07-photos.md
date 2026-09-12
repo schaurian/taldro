@@ -9,13 +9,13 @@ no blob, no object URL and nothing to leak.
 
 **Files:**
 - Create: `ui/web/src/lib/downscale.ts`, `downscale.worker.ts`, `base64.ts`, `imageWrite.ts`
-- Create: `ui/web/src/components/ImagePicker.tsx`, `Photo.tsx` and their `.module.css`
+- Create: `ui/web/src/components/ImagePicker.tsx`, `Photo.tsx` (global classes in `src/styles/reset.css`, as tasks 1-2 established — there are no `.module.css` files in this repo, and step 6 below appends the rules there)
 - Create: `ui/web/src/lib/downscale.test.ts`, `base64.test.ts`, `imageWrite.test.ts`, `src/components/Photo.test.tsx`
 - Modify: `ui/web/src/components/ItemCard.tsx` (the reserved box becomes a `Photo`), `src/routes/items/DetailPage.tsx` and `NewPage.tsx` (the picker), `test/fixtures.ts`, `src/styles/reset.css`
 
 **Interfaces:**
-- Consumes (2, 5, 6): `ApiError`, `toApiError`, `ItemForm`, `buildUpdateItem`, `buildCreateItem`, `useInventory`, `ErrorBanner`, `useToast`; `ImageInfo`, `ImageWrite`, `ItemDto` from `types.ts`.
-- Produces: `MAX_LONG_SIDE`, `JPEG_QUALITY`, `RETRY_QUALITY`, `Downscaled`, `targetSize`, `downscale`; `blobToBase64`; `MAX_BODY_BYTES`, `ImageTooLargeError`, `ImageUnreadableError`, `toImageWrite`; `ImagePicker`, `Photo`.
+- Consumes (4, 6): `useInventory` (task 4, `@/api/roles`); `ItemForm` (task 6, `@/api/patch`) at the two wiring call sites in step 6; `ImageInfo`, `ImageWrite`, `ItemDto` from `types.ts`. The picker renders its own `.fieldError` rather than `ErrorBanner`, so neither it nor `useToast` is consumed here.
+- Produces: `MAX_LONG_SIDE`, `JPEG_QUALITY`, `RETRY_QUALITY`, `Downscaled`, `targetSize`, `downscale`, `downscaleOnMainThread`; `payloadOf`, `blobToBase64`; `MAX_BODY_BYTES`, `ImageTooLargeError`, `ImageUnreadableError`, `toImageWrite`; `ImagePicker`, `Photo`.
 
 - [ ] **Step 1: Worktree**
 
@@ -109,7 +109,7 @@ Create `ui/web/src/lib/imageWrite.test.ts`:
 ```ts
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { ImageTooLargeError, ImageUnreadableError, toImageWrite } from './imageWrite'
+import { MAX_BODY_BYTES, ImageTooLargeError, ImageUnreadableError, toImageWrite } from './imageWrite'
 import * as downscale from './downscale'
 
 function blobOf(bytes: number): Blob {
@@ -166,8 +166,10 @@ describe('toImageWrite', () => {
   })
 
   it('caps the body at the API limit by default', async () => {
-    const { MAX_BODY_BYTES } = await import('./imageWrite')
-    expect(MAX_BODY_BYTES).toBe(10_485_760 * 4 / 3 + 65536)
+    // Integer arithmetic, as in `ui/server/src/config.rs`: 10485760 * 4 / 3 truncates to
+    // 13981013 in Rust. In JavaScript the same expression is 14046549.333…, so the literal is
+    // what this asserts against.
+    expect(MAX_BODY_BYTES).toBe(14_046_549)
   })
 })
 ```
@@ -183,8 +185,9 @@ import type { ImageInfo } from '@/api/types'
 import { Photo } from './Photo'
 
 const image: ImageInfo = {
-  url: '/api/v1/inventories/i/items/x/image?v=1736',
-  thumb_url: '/api/v1/inventories/i/items/x/image?size=thumb&v=1736',
+  // The shape `api/src/items/model.rs` emits: `?v=<unix nanos>` first, `&size=thumb` appended.
+  url: '/api/v1/inventories/i/items/x/image?v=1767225600000000000',
+  thumb_url: '/api/v1/inventories/i/items/x/image?v=1767225600000000000&size=thumb',
   mime: 'image/jpeg',
   size: 41234,
   width: 2048,
@@ -227,7 +230,7 @@ describe('Photo', () => {
 cd ui/web && npm run test 2>&1 | tail -10
 ```
 
-Expected: unresolved imports for the four `lib` modules and `@/components/Photo`.
+Expected: unresolved imports for the four `lib` modules and `./Photo` — `Photo.test.tsx` sits beside the component, so that is the specifier that fails.
 
 - [ ] **Step 3: `downscale.ts` and the worker**
 
@@ -644,10 +647,16 @@ In `DetailPage.tsx`, add the picker inside the `caps.write` branch of the form, 
             />
 ```
 
-and, for a viewer, render the photo read-only above `ReadOnlyFacts`:
+and, for a viewer, render the photo read-only above `ReadOnlyFacts`. The viewer branch is the
+else arm of a ternary holding one element, so it has to be wrapped — replace the arm whole:
 
 ```tsx
-        <Photo image={item.image ?? null} alt={item.name} size="full" />
+        ) : (
+          <>
+            <Photo image={item.image ?? null} alt={item.name} size="full" />
+            <ReadOnlyFacts tags={item.tags} properties={item.properties} />
+          </>
+        )}
 ```
 
 In `NewPage.tsx`, add the same picker above `TagInput`:
@@ -666,29 +675,36 @@ Note the asymmetry, and it is deliberate: on **create**, removing a not-yet-chos
 because that is the value that removes a stored photo. `buildUpdateItem` and `buildCreateItem`
 already encode the difference; this is the one call site that has to pick the right one.
 
-Add to `ui/web/src/styles/reset.css`:
+Add to `ui/web/src/styles/reset.css`, under a `/* --- task 07 --- */` header, then run
+`npm run format`: `npm run lint` is `eslint . && prettier --check .`, CSS is not in
+`.prettierignore`, and the block below is denser than Prettier's one-declaration-per-line style.
 
 ```css
 .hero { max-width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: contain;
         background: color-mix(in srgb, var(--line) 40%, transparent); border-radius: var(--radius) }
-img.thumb { object-fit: cover }
-@media (min-width: 64rem) {
-  .detailLayout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--gap) }
-}
+img.thumb { object-fit: cover; height: auto }
 ```
+
+`height: auto` on the thumb is not decoration: `Photo` writes `width={256} height={256}`, which
+are presentational hints, and task 5's `.thumb` caps the width but sets no height — in a
+`minmax(140px, 1fr)` grid at phone width the image would render 256px tall and narrower, i.e.
+distorted. No `.detailLayout` rule: nothing composes that class, here or in task 6.
 
 - [ ] **Step 7: Green, lint, and the grep that matters**
 
 ```bash
 cd ui/web && npm run test && npm run lint && npm run typecheck && npm run build
 cd ../..
-grep -rn 'createObjectURL\|URL\.createObjectURL\|blob:' ui/web/src || echo "no object URLs: good"
-grep -rn 'btoa' ui/web/src || echo "no btoa: good"
+grep -rn 'createObjectURL' ui/web/src || echo "no object URLs: good"
+grep -rn 'btoa(' ui/web/src || echo "no btoa: good"
 ```
 
-Expected: both greps print the "good" line. The ESLint rule task 2 added enforces the first at lint
-time; this is the belt to its braces, and it is in the gate because the whole photo design rests
-on it.
+Expected: both greps print the "good" line. Both are narrowed on purpose: a bare `blob:` matches
+this task's own `blob: Blob` field in `Downscaled`, and a bare `btoa` matches the doc comment in
+`lib/base64.ts` that explains why it is not used — neither would ever echo. The scheme itself is
+held by the CSP (`img-src 'self' data:`, no `blob:`), and `createObjectURL` by the ESLint rule
+task 2 added; this is the belt to those braces, and it is in the gate because the whole photo
+design rests on it.
 
 ```bash
 git add ui && git commit -m "feat(ui): browser downscale, photo upload and plain img display"
@@ -744,7 +760,11 @@ On the desktop, with devtools → Network open:
 10. Reload: the photo is gone and the reserved box is there instead, with no layout shift.
 
 Then the HEIC observation, which task 12 repeats on more devices: on an iPhone with
-Camera → Formats → **High Efficiency**, pick an existing HEIC from the library. Record what
+Camera → Formats → **High Efficiency**, pick an existing HEIC from the library. Because the input
+carries `capture="environment"` — which is what makes step 8 item 1 open the camera directly —
+iOS Safari does not offer the library at all, so remove that attribute from the `#photoFile` node
+in Safari's Web Inspector before tapping the label, or run this observation against a local dev
+build with `capture` removed, and record which route was used. Record what
 happened — it either transcoded and worked, or it raised the "could not read that image" message
 naming Most Compatible. Either outcome is a valid result for this task; what is not valid is not
 having tried.
@@ -773,5 +793,3 @@ Paste steps 1–10 plus the HEIC observation into the PR.
    invariant that `createObjectURL` appears nowhere — which the CSP (`img-src 'self' data:`, no
    `blob:`) and the ESLint rule both enforce. The data URL already exists: it is what the request
    body was built from.
-</content>
-</invoke>

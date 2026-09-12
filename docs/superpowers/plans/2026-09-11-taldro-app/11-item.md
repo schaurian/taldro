@@ -3,7 +3,7 @@
 **Files:**
 - Create: `app/shared/src/commonMain/kotlin/com/taldro/app/vm/ItemViewModel.kt`, `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/ItemScreen.kt`
 - Create: `app/e2e/flows/04-create-item-properties.yaml`, `app/e2e/flows/07-open-known-tag.yaml`, `app/e2e/flows/10-move-item.yaml`, `app/e2e/flows/11b-trash-item.yaml`, `app/e2e/flows/13-create-and-tag.yaml`
-- Modify: `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt` (the 30 `item.*` constants and the 9 builders, appended to `all`), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt` (the `ItemRoute` destination composes `ItemScreen`; the `ScanRoute` destination passes `ScanScreen` its `onOpenItem` and the `BrowseRoute` destination passes `BrowseScreen` its), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TaldroApp.kt` (the `Main` branch passes `ScanNavigationCollector` its `onOpenItem`), `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt` (`fun itemViewModel(itemId: String)`), `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanInput.kt` (`StowIntoItem`), `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanMachine.kt` (`stowIntoItem` and its call at the top of `reduce`)
+- Modify: `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt` (the 30 `item.*` constants — appended to `all` — and the 9 builders, which are not: `TestTags.kt:85` says "Builders for qualified tags are not listed"), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt` (the `ItemRoute` destination composes `ItemScreen`; the `ScanRoute` destination passes `ScanScreen` its `onOpenItem` and the `BrowseRoute` destination passes `BrowseScreen` its), `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TaldroApp.kt` (the `Main` branch passes `ScanNavigationCollector` its `onOpenItem`), `app/shared/src/commonMain/kotlin/com/taldro/app/di/AppGraph.kt` (`fun itemViewModel(itemId: String)`), `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanInput.kt` (`StowIntoItem`), `app/shared/src/commonMain/kotlin/com/taldro/app/scan/ScanMachine.kt` (`stowIntoItem` and its call at the top of `reduce`)
 - Modify only if step 11 fails: `app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/Navigator.kt`
 - Modify only if step 1 finds task 8's back-handler lines missing: `app/gradle/libs.versions.toml`, `app/shared/build.gradle.kts`
 - Test: `app/shared/src/commonTest/kotlin/com/taldro/app/vm/ItemViewModelTest.kt` (new), `app/shared/src/commonTest/kotlin/com/taldro/app/scan/ScanMachineTest.kt` (append `class ScanMachineItemTest`), `app/shared/src/androidUnitTest/kotlin/com/taldro/app/ui/nav/NavigatorTest.kt` (new; `androidUnitTest`, because in `commonTest` it cannot compile — see "Plan defects found" 2)
@@ -24,7 +24,7 @@
   - `di` (tasks 1–7): `AppGraph.items`, `.trash`, `.itemCache`, `.listCache`, `.activeInventory`, `.pipeline`, `.tape`, `.haptics`, `.images`, `.scanContext: MutableStateFlow<ScanContext>`, `.navigatorFactory`, `.debug`.
   - Generated models (task 2): `ItemDto` (`id`, `name`, `description`, `quantity`, `parentId`, `tags`, `properties`, `image`, `childCount`, `deletedAt`, `updatedAt`; `description`, `tags` and `properties` are non-null, `quantity` is an `Int` and `childCount` a `Long`), `ItemDetail` (`ItemDto`'s fields flattened plus a non-null `path`, what `ItemRepository.get` answers), `UpdateItem` (every field nullable, default `null`), `ItemsPage` (`items`, `nextCursor`), `PathEntry` (`id`, `name`), `TrashEntry` (`item: ItemDto`, `contains`), `InventorySummary`, in package `com.taldro.app.api.generated.models`. Step 1 confirms these names against the committed client.
   - Test harness (tasks 2–7): `TestGraph(scheduler, forceNoIndex)` with `dispatcher`, `scope`, `graph`, `server`, `clock`, `scanner`, `haptics`, `pipeline`, `tape`, `index`, `items`, `cache`, `lists`, `active`, `signedIn`, `scanContext`, `close` (`forceNoIndex` defaults to `true`, so a selection rebuilds no index in a test that is not about it; `ItemViewModelTest` scans against the index and passes `false`), `FakeTaldroServer(clock = FakeClock())` (`addUser`, `addInventory(name, owner)`, `addMember`, `addItem`, `item`, `requests: List<FakeTaldroServer.Recorded>`, `clearRequests`, `fail`; `Recorded.path` drops the `/api/v1` prefix and keeps its leading slash, so `path.substringAfter("/inventories/$inv")` is the `/items/…` suffix; `GET …/items/{id}` answers 404 for a trashed item, as the API does), `FakeTaldroServer.seedInventory(owner, name): Seeded` (`inventory`, `boxA`, `boxB`, `itemInB`, `itemA`, `itemC`, `itemD`, `trashed`), `FakeClock`, `FakeHaptics`.
-  - Runner and flows (tasks 1, 3, 4, 8, 10): `app/e2e/run.sh [--flows LIST] [--skip-build]` (pass 2 runs automatically when `--flows` names `07`), `app/e2e/flows/subflows/sign-in.yaml`, the exports `E2E_TAG_NEW`, `E2E_TAG_ITEM_C`, `E2E_ITEM_C_ID`, `E2E_TAG_ITEM_D`, `E2E_BOX_A_ID`, `RUN_ID`; the sheet nodes `resolve.sheet`, `resolve.variant`, `resolve.createName`, `resolve.create`, `resolve.open`, `resolve.name` (task 8); the browse nodes `browse.root`, `browse.row.<itemId>`, `browse.pickHere`, `browse.tabTrash`, `browse.restore.<itemId>`, `browse.create`, `browse.createName`, `browse.createConfirm` (task 10); `scan.root`, `scan.state`, `scan.browse`, `scan.tapeStrip`, `tape.row.status.<n>` (tasks 1, 7; `scan.browse` leads to `Browse` through the `onBrowse` task 10 passes `ScanScreen`).
+  - Runner and flows (tasks 1, 3, 4, 8, 10): `app/e2e/run.sh [--flows LIST] [--skip-build]` (pass 2 runs automatically when `--flows` names `07` or `08`, and re-runs just those files with `FORCE_NO_INDEX=true` — `run.sh:128` greps `'/(07|08)-'`), `app/e2e/flows/subflows/sign-in.yaml`, the exports `E2E_TAG_NEW`, `E2E_TAG_ITEM_C`, `E2E_ITEM_C_ID`, `E2E_TAG_ITEM_D`, `E2E_BOX_A_ID`, `RUN_ID`; the sheet nodes `resolve.sheet`, `resolve.variant`, `resolve.createName`, `resolve.create`, `resolve.open`, `resolve.name` (task 8); the browse nodes `browse.root`, `browse.row.<itemId>`, `browse.pickHere`, `browse.tabTrash`, `browse.restore.<itemId>`, `browse.create`, `browse.createName`, `browse.createConfirm` (task 10); `scan.root`, `scan.state`, `scan.browse`, `scan.tapeStrip`, `tape.row.status.<n>` (tasks 1, 7; `scan.browse` leads to `Browse` through the `onBrowse` task 10 passes `ScanScreen`).
 - Produces:
   - `package com.taldro.app.vm`: `enum class ItemField { Name, Description, Quantity }`; `data class PropertyDraft(val index: Int, val originalKey: String?, val key: String, val value: String)`; `data class ItemUiState(id, item: ItemDto?, crumbs: List<PathEntry>, children: List<ItemDto>, childrenCapped, loading, resolving, busy, editing: ItemField?, draft: String, property: PropertyDraft?, linking, queued, flashing, gone, canEdit, inventoryName: String?, tagDraft: String, error: TaldroError?, fieldErrors: Map<String, String>) { val trashed; val dirty; val editable; val properties: List<Pair<String, String>>; val tags: List<String> }`; `class ItemViewModel(itemId, items, trashRepo, cache, lists, active, pipeline, tape, haptics, scanContext) : ViewModel` with `state: StateFlow<ItemUiState>`, `refresh()`, `onResume()`, `retry()`, `startEdit(field)`, `setDraft(text)`, `stepQuantity(delta)`, `save()`, `cancel()`, `addProperty()`, `editProperty(index)`, `setPropertyKey(key)`, `setPropertyValue(value)`, `removeProperty(key)`, `removeTag(tag)`, `setTagDraft(text)` (a typed tag is committed by `save()`, like every other draft on this screen), `addTagByScan()`, `cancelLinking()`, `stowInto()`, `trash()`, `restore()`, `flash()`, `clearError()`, and `companion object { FLASH_MS = 600L; LEVEL_LIMIT = 1000; MAX_QUANTITY = 1_000_000; TAGS_FIELD = "tags"; ALREADY_ON_THIS_ITEM; TAG_ON_ANOTHER_ITEM }`.
   - `package com.taldro.app.ui.screens`: `@Composable fun ItemScreen(vm: ItemViewModel, navigator: Navigator, images: ImageLoader?, modifier: Modifier = Modifier)`.
@@ -47,7 +47,7 @@ ls app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/
 ls app/e2e/flows/ app/e2e/flows/subflows/
 ```
 
-Expected: `app/local.properties` written (it is gitignored, so every worktree needs its own — without it every `./gradlew` below dies with *SDK location not found*); `ScanScreen.kt SignInScreen.kt InventoriesScreen.kt ResolveSheet.kt StowPanel.kt BrowseScreen.kt` and no `ItemScreen.kt`; `01-login.yaml 02-register-invite.yaml 03-create-inventory.yaml 06-link-unknown-tag.yaml 08-rapid-add.yaml 11a-restore.yaml` plus `subflows/sign-in.yaml`.
+Expected: `app/local.properties` written (it is gitignored, so every worktree needs its own — without it every `./gradlew` below dies with *SDK location not found*); `ScanScreen.kt SignInScreen.kt InventoriesScreen.kt ResolveSheet.kt BrowseScreen.kt` and no `ItemScreen.kt`; `01-login.yaml 02-register-invite.yaml 03-create-inventory.yaml 06-link-unknown-tag.yaml 11a-restore.yaml` plus `subflows/sign-in.yaml`. A tree that also has task 9 merged shows `StowPanel.kt` and `08-rapid-add.yaml` as well; this task needs neither, only 8 and 10.
 
 If `api/openapi.json` changed on `main` since the last app task: `mise run app:client`, then commit `chore(app): regenerate client from api/openapi.json` before anything else.
 
@@ -2479,6 +2479,7 @@ env:
 - tapOn:
     id: "resolve.createName"
 - inputText: "e2e created ${RUN_ID}"
+- hideKeyboard
 - tapOn:
     id: "resolve.create"
 - extendedWaitUntil:
@@ -2501,6 +2502,7 @@ env:
 - tapOn:
     id: "item.propValue.0"
 - inputText: "red"
+- hideKeyboard
 - tapOn:
     id: "item.save"
 # `item.prop.0` is the row being edited as well as the saved one, so the proof the PATCH landed is the
@@ -2673,6 +2675,7 @@ env:
 - tapOn:
     id: "browse.createName"
 - inputText: "e2e untagged ${RUN_ID}"
+- hideKeyboard
 - tapOn:
     id: "browse.createConfirm"
 
@@ -2689,6 +2692,7 @@ env:
 - tapOn:
     id: "item.tagField"
 - inputText: "e2e-typed-${RUN_ID}"
+- hideKeyboard
 - tapOn:
     id: "item.save"
 - extendedWaitUntil:

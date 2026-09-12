@@ -513,7 +513,7 @@ e: …/TestTagAuditTest.kt:(…) Unresolved reference 'seedInventory'.
 grep -n 'androidTestImplementation' androidApp/build.gradle.kts
 ```
 
-Expected: `androidx.test.runner`, `androidx.test.ext.junit`, `androidx.compose.ui.test.junit4` (task 1), `androidx.test.core.ktx` (task 5), `ktor.client.mock` (task 7). If `core.ktx` is missing, the compiler also reports `Unresolved reference 'core'` above and Step 4 adds it with the rest; if `ktor.client.mock` is missing, `SmokeApi.kt` reports `Unresolved reference 'mock'` and Step 4(a) adds that line too.
+Expected seven lines: `androidx.test.runner`, `androidx.test.ext.junit`, `androidx.compose.ui.test.junit4` (task 1), `androidx.test.core.ktx` (task 5), `navigation.compose` and `lifecycle.viewmodel.compose` (task 3, for `GraphScopeTest`), `ktor.client.mock` (task 7). `kotlinx-coroutines-core` is deliberately not here: it is the module's own `implementation`, which the instrumented classpath inherits. If `core.ktx` is missing, the compiler also reports `Unresolved reference 'core'` above and Step 4 adds it with the rest; if `ktor.client.mock` is missing, `SmokeApi.kt` reports `Unresolved reference 'mock'` and Step 4(a) adds that line too.
 
 - [ ] **Step 4: The fakes on the instrumented classpath, then the audit**
 
@@ -662,9 +662,9 @@ grep -ho 'classname="[^"]*"' \
   androidApp/build/outputs/androidTest-results/connected/debug/*.xml | sort -u
 ```
 
-prints `tests="8" failures="0" errors="0"` and the three class names — not `FakeTaldroServerTest`, which Step 4(a) keeps off this source set. The JUnit `tests` attribute counts `@Test` **methods**, not classes: eight is one from `SmokeTest` (task 1, grown by tasks 3, 7 and 8 without a second method), six from `DebugInjectorTest` (task 5: broadcast, lower-casing, `delay_ms`, deep link, source and percent-encoding, non-`Scan` route) and one from `TestTagAuditTest`. What the gate asserts is `failures="0" errors="0"` and those three `classname=` values; if task 5's or task 7's class has gained a method since, the total moves with it and that is not a failure.
+prints `failures="0" errors="0"` and **four** `classname=` values — `SmokeTest` (task 1), `DebugInjectorTest` (task 5), `GraphScopeTest` (task 3, `leavingAGraphClearsItsDestinationsViewModels`) and this task's `TestTagAuditTest` — and not `FakeTaldroServerTest`, which Step 4(a) keeps off this source set. Do not pin the `tests="N"` total: the JUnit attribute counts `@Test` **methods**, not classes, and earlier tasks grow their classes without telling this one (`DebugInjectorTest` is at eight methods on `main` today, not the six an older draft of this file assumed, because task 5 added `delay_ms` as a string extra and as an int extra). What the gate asserts is `failures="0" errors="0"` and those four `classname=` values, each present and green.
 
-This is the run Step 4(b) cannot stand in for: the three classes share one process and one `TaldroApplication`, in whatever order the runner finds them. `SmokeTest` and the audit each install their own `DebugGraph.engineOverride` and launch with a `base_url` no other launch has used; `DebugInjectorTest` launches with no extras and no override. Each gets a graph over its own engine only because task 7's `graph(extras)` builds a new graph whenever the extras change (Step 1's grep). If the audit passes alone and fails here on `awaitTag(Tags.SIGNIN_ROOT)` or right after sign-in, look there first.
+This is the run Step 4(b) cannot stand in for: the four classes share one process and one `TaldroApplication`, in whatever order the runner finds them. `SmokeTest` and the audit each install their own `DebugGraph.engineOverride` and launch with a `base_url` no other launch has used; `DebugInjectorTest` launches with no extras and no override. Each gets a graph over its own engine only because task 7's `graph(extras)` builds a new graph whenever the extras change (Step 1's grep). If the audit passes alone and fails here on `awaitTag(Tags.SIGNIN_ROOT)` or right after sign-in, look there first.
 
 ```bash
 ./gradlew --no-daemon ktlintFormat --no-build-cache
@@ -919,8 +919,9 @@ write_report() {
     printf '| emulator | %s on %s |\n' "$AVD_NAME" "$ANDROID_SERIAL"
     printf '| pass 1 flows | %s |\n' "${FLOWS:-all}"
     printf '| pass 2 | %s |\n' "$([ "$PASS2_RAN" -eq 1 ] && echo 'flows 07 and 08, FORCE_NO_INDEX=true' || echo 'not run')"
-    # `tests` counts @Test methods, not classes: three classes, eight methods as of task 14.
-    printf '\n## Instrumented tests (3 classes: SmokeTest, DebugInjectorTest, TestTagAuditTest)\n\n'
+    # `tests` counts @Test methods, not classes, and earlier tasks grow their classes: the heading names
+    # the classes and the line below carries failures/errors, so no method total is baked in here.
+    printf '\n## Instrumented tests (SmokeTest, DebugInjectorTest, GraphScopeTest, TestTagAuditTest)\n\n'
     { grep -ho 'tests="[0-9]*" failures="[0-9]*" errors="[0-9]*"' \
       "$ROOT/app/androidApp/build/outputs/androidTest-results/connected/debug/"*.xml 2>/dev/null ||
       printf 'not run (--skip-build)\n'; } | sed 's/^/    /'
@@ -1103,6 +1104,12 @@ app/e2e/run.sh --flows 07,08           # …and pass 2, which 07 and 08 trigger
 app/e2e/run.sh --skip-build            # reuse the installed APK: no Gradle
 ```
 
+`app/e2e/verify-lookup-encoding.sh` is the one script that is not part of a
+run and takes no `RUN_ID`: spec 11.6's standalone check that a QR payload with
+`/`, `?`, `#` and a space round-trips through both `GET …/lookup/{tag}` routes
+as one percent-encoded segment. Source `.env.e2e` first; it creates one
+`client-spike-<stamp>` inventory and deletes it again unless a check failed.
+
 `--skip-build` needs `com.taldro.app.debug` on the emulator. A run of
 `connectedDebugAndroidTest` outside `run.sh` uninstalls it when it finishes
 (AGP's default), so after one, `./gradlew :androidApp:installDebug` first.
@@ -1270,7 +1277,7 @@ Expected, on the console, among `seed.sh`'s own lines and Gradle's and Maestro's
 sed -n '1,45p' app/e2e/out/audit-*/report.md
 ```
 
-Expected: `| result | PASS |`, `tests="8" failures="0" errors="0"` under the instrumented heading (eight `@Test` methods in the three classes — Step 5), fourteen `- PASS` bullets under "Pass 1", two under "Pass 2", and "No `e2e-*` inventory is left". The `09-qr-virtual-scene` bullet is the one that proves the step-4a poster survived the `run.sh` replacement; if it reads `- FAIL`, check that the poster exists (`ls app/e2e/qr/audit-*.png`) and that the console carried the `restarting the emulator with poster` line above before looking at the camera pipeline.
+Expected: `| result | PASS |`, `failures="0" errors="0"` under the instrumented heading (the `tests="N"` total is whatever the four classes add up to that day — Step 5), fourteen `- PASS` bullets under "Pass 1", two under "Pass 2", and "No `e2e-*` inventory is left". The `09-qr-virtual-scene` bullet is the one that proves the step-4a poster survived the `run.sh` replacement; if it reads `- FAIL`, check that the poster exists (`ls app/e2e/qr/audit-*.png`) and that the console carried the `restarting the emulator with poster` line above before looking at the camera pipeline.
 
 - [ ] **Step 9: Gate, part 2 — green twice in a row from a clean emulator**
 
@@ -1344,7 +1351,7 @@ gh pr create --title "test(app): end-to-end suite completion and testTag audit" 
 Task 14 of docs/superpowers/plans/2026-09-11-taldro-app: \`TestTagAuditTest\` over every route, the full pass 1 + pass 2 wiring in \`app/e2e/run.sh\`, the \`out/<RUN_ID>/\` collection and \`report.md\`, the teardown of user b, and \`app/e2e/README.md\` with the PR screenshot convention.
 
 Verified:
-- \`./gradlew --no-daemon :androidApp:connectedDebugAndroidTest\` on \`taldro-e2e\`: tests="8" failures="0" errors="0" across the three classes SmokeTest (1), DebugInjectorTest (6) and TestTagAuditTest (1) — \`tests\` counts @Test methods.
+- \`./gradlew --no-daemon :androidApp:connectedDebugAndroidTest\` on \`taldro-e2e\`: failures="0" errors="0" across all four classes — SmokeTest, DebugInjectorTest, GraphScopeTest and TestTagAuditTest — each present and green.
 - The audit named these untagged nodes on its first run and they are fixed here: <paste the list from step 4, or "none">.
 - The audit fails on a control inside a screen: with \`inventories.refresh\` removed it named Refresh on the three Inventories screens (step 4), and the file was restored.
 - The \`commonTest\` fakes are now on the instrumented classpath (\`androidTest\` source set without the package's own \`FakeTaldroServerTest\`, three catalog aliases and the \`ExperimentalTime\` opt-in).

@@ -233,7 +233,7 @@ import type { ItemDto, TrashEntry } from '@/api/types'
 export function useTrash(inv: string): UseQueryResult<TrashEntry[], ApiError> {
   return useQuery<TrashEntry[], ApiError>({
     queryKey: qk.trash(inv),
-    queryFn: () => unwrap(api.GET('/inventories/{inv}/trash', { params: { path: { inv } } })),
+    queryFn: () => unwrap(api.GET('/api/v1/inventories/{inv}/trash', { params: { path: { inv } } })),
   })
 }
 
@@ -241,7 +241,7 @@ export function useRestoreItem(inv: string): UseMutationResult<ItemDto, ApiError
   const qc = useQueryClient()
   return useMutation<ItemDto, ApiError, string>({
     mutationFn: (id) =>
-      unwrap(api.POST('/inventories/{inv}/items/{id}/restore', { params: { path: { inv, id } } })),
+      unwrap(api.POST('/api/v1/inventories/{inv}/items/{id}/restore', { params: { path: { inv, id } } })),
     // A restore brings a whole subtree back and may re-parent it, so every list in the
     // inventory is now wrong — not only the trash.
     onSuccess: async () => invalidateInventory(qc, inv),
@@ -257,7 +257,7 @@ export function usePurgeItem(inv: string): UseMutationResult<void, ApiError, str
   const qc = useQueryClient()
   return useMutation<void, ApiError, string>({
     mutationFn: (id) =>
-      unwrapVoid(api.DELETE('/inventories/{inv}/trash/{id}', { params: { path: { inv, id } } })),
+      unwrapVoid(api.DELETE('/api/v1/inventories/{inv}/trash/{id}', { params: { path: { inv, id } } })),
     onSuccess: async () => invalidateInventory(qc, inv),
     onError: async (e) => {
       if (e.code === 'not_trashed' || e.code === 'not_found') {
@@ -270,7 +270,7 @@ export function usePurgeItem(inv: string): UseMutationResult<void, ApiError, str
 export function usePurgeAll(inv: string): UseMutationResult<void, ApiError, void> {
   const qc = useQueryClient()
   return useMutation<void, ApiError, void>({
-    mutationFn: () => unwrapVoid(api.DELETE('/inventories/{inv}/trash', { params: { path: { inv } } })),
+    mutationFn: () => unwrapVoid(api.DELETE('/api/v1/inventories/{inv}/trash', { params: { path: { inv } } })),
     onSuccess: async () => invalidateInventory(qc, inv),
   })
 }
@@ -472,8 +472,6 @@ Add to `ui/web/src/styles/reset.css`:
   .rows > li { grid-template-columns: 64px 1fr auto }
   .rowActions { grid-column: auto }
 }
-.dangerZone { border: 1px solid var(--danger); border-radius: var(--radius);
-              padding: var(--gap); margin-block-start: 2rem }
 ```
 
 - [ ] **Step 6: Green, lint, commit**
@@ -560,5 +558,3 @@ Paste steps 1–10 into the PR.
 5. **Purge is `DELETE /trash/{id}`, not `DELETE /items/{id}`.** The latter is *trash*, which on an
    already-trashed item is a 409 `not_trashed` rather than a permanent delete. Two delete verbs on
    nearly the same path is the easiest mistake in this whole API to make.
-</content>
-</invoke>

@@ -501,7 +501,8 @@ package com.taldro.app.platform
 /**
  * Applies EXIF orientation, scales the longest edge down to `maxEdge` (never up) and re-encodes JPEG at
  * `quality` (spec 6.5). The result is what `ItemRepository.setImage` base64-encodes; the API decodes it,
- * rejects anything over the configured limit with 413 and anything that is not JPEG, PNG or WebP with 415.
+ * rejects anything over the configured limit with 413 and anything that is not JPEG or PNG with 415 — WebP is
+ * sniffed and then refused, even though `image` can decode it (`api/src/images/decode.rs`).
  */
 expect suspend fun compressForUpload(bytes: ByteArray, maxEdge: Int, quality: Int): ByteArray
 ```
@@ -1292,7 +1293,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -1319,6 +1320,8 @@ import com.taldro.app.scan.CodeScanner
 import com.taldro.app.scan.CodeScannerState
 import com.taldro.app.scan.ScannedTag
 import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.PRIMARY_TARGET_DP
+import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import kotlinx.coroutines.launch
 
 /**
@@ -1368,14 +1371,14 @@ fun CameraPanel(
                         torchOn = !torchOn
                         scanner.setTorch(torchOn)
                     },
-                    modifier = Modifier.height(48.dp).testTag(Tags.SCAN_TORCH),
+                    modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SCAN_TORCH),
                 ) {
                     Text(if (torchOn) "Torch off" else "Torch")
                 }
             }
             Button(
                 onClick = onClose,
-                modifier = Modifier.height(56.dp).testTag(Tags.SCAN_CAMERA_CLOSE),
+                modifier = Modifier.heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.SCAN_CAMERA_CLOSE),
             ) {
                 Text("Close")
             }
@@ -1392,7 +1395,7 @@ private fun PermissionPanel(state: CodeScannerState, onAllow: () -> Unit, modifi
                 Text("taldro needs the camera to read QR codes", style = MaterialTheme.typography.bodyLarge)
                 Button(
                     onClick = { openAppSystemSettings() },
-                    modifier = Modifier.height(48.dp).testTag(Tags.SCAN_CAMERA_SETTINGS),
+                    modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SCAN_CAMERA_SETTINGS),
                 ) {
                     Text("Open settings")
                 }
@@ -1401,7 +1404,7 @@ private fun PermissionPanel(state: CodeScannerState, onAllow: () -> Unit, modifi
                 Text("taldro needs the camera to read QR codes", style = MaterialTheme.typography.bodyLarge)
                 Button(
                     onClick = onAllow,
-                    modifier = Modifier.height(56.dp).testTag(Tags.SCAN_CAMERA_PERMISSION),
+                    modifier = Modifier.heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.SCAN_CAMERA_PERMISSION),
                 ) {
                     Text("Allow camera")
                 }
@@ -1426,7 +1429,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -1461,6 +1464,8 @@ import com.taldro.app.scan.CodeScanner
 import com.taldro.app.scan.CodeScannerState
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.HoldToConfirm
+import com.taldro.app.ui.components.PRIMARY_TARGET_DP
+import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.vm.PhotoEvent
 import com.taldro.app.vm.PhotoUiState
 import com.taldro.app.vm.PhotoViewModel
@@ -1584,42 +1589,42 @@ private fun PhotoActions(
             state.pending != null && state.canEdit -> {
                 Button(
                     onClick = onRetake,
-                    modifier = Modifier.height(48.dp).testTag(Tags.PHOTO_RETAKE),
+                    modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.PHOTO_RETAKE),
                 ) { Text("Retake") }
                 Button(
                     onClick = onConfirm,
                     enabled = !state.busy,
-                    modifier = Modifier.height(56.dp).testTag(Tags.PHOTO_CONFIRM),
+                    modifier = Modifier.heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.PHOTO_CONFIRM),
                 ) { Text("Use photo") }
             }
             state.capturing && state.canEdit -> {
                 Button(
                     onClick = onPick,
-                    modifier = Modifier.height(48.dp).testTag(Tags.PHOTO_PICK),
+                    modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.PHOTO_PICK),
                 ) { Text("Gallery") }
                 if (cameraState == CodeScannerState.Ready || cameraState == CodeScannerState.Active) {
                     Button(
                         onClick = onShutter,
-                        modifier = Modifier.height(56.dp).testTag(Tags.PHOTO_SHUTTER),
+                        modifier = Modifier.heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.PHOTO_SHUTTER),
                     ) { Text("Take photo") }
                 }
             }
             !state.capturing && state.canEdit && state.item?.image != null -> {
                 Button(
                     onClick = onReplace,
-                    modifier = Modifier.height(48.dp).testTag(Tags.PHOTO_REPLACE),
+                    modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.PHOTO_REPLACE),
                 ) { Text("Replace") }
                 HoldToConfirm(
                     onConfirm = onDelete,
                     label = "Delete",
-                    modifier = Modifier.height(56.dp).testTag(Tags.PHOTO_DELETE),
+                    modifier = Modifier.heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.PHOTO_DELETE),
                 )
             }
             else -> Unit
         }
         Button(
             onClick = onClose,
-            modifier = Modifier.height(48.dp).testTag(Tags.PHOTO_CLOSE),
+            modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.PHOTO_CLOSE),
         ) { Text("Close") }
     }
 }
@@ -1924,7 +1929,9 @@ In `app/e2e/run.sh`, inside step 4's `if [ "$STATUS" -eq 0 ]` block (the `run_ma
 
 ```bash
   # 4a. The virtual scene poster (task 12). Setting it restarts the emulator, so only do it for flow 09.
-  if [ -z "$FLOWS" ] || printf ',%s,' "$FLOWS" | grep -q ',09,'; then
+  # `select_flows` has already resolved the selection into PASS1_FLOWS, which is what step 5 greps too;
+  # testing the raw `$FLOWS` string instead would miss `--flows "05, 09"`, whose space breaks a `,09,` match.
+  if printf '%s\n' "${PASS1_FLOWS[@]}" | grep -q '/09-'; then
     set_scene_image "$E2E_DIR/qr/$RUN_ID.png"
   fi
 ```
@@ -2104,7 +2111,7 @@ Expected: every check passes, the `app` job among them. `--fail-fast` stops at t
 1. **`rememberImageSource()`'s README comment names the wrong Android contract.** "TakePicture + PickVisualMedia on Android" would open the system camera app, and flow 05 may touch exactly one system control — the permission dialog's allow button (spec 9.4) — so it could never be driven. `ActivityResultContracts.TakePicture` also needs no `CAMERA` permission, while flow 05 is written around that dialog appearing. This task's Android actual therefore binds a CameraX `ImageCapture` to the process-singleton `ProcessCameraProvider` and to the host Activity — the same `LifecycleOwner` `MlKitCodeScanner.lifecycleOwnerProvider()` returns, so the use case joins the `LifecycleCamera` the preview is bound to, which is what spec 7.2 asks for ("Photo capture reuses the same CameraX session with an `ImageCapture` use case") — and keeps `PickVisualMedia` for `pick()`. **The owner must be resolved from the Activity, not from `LocalLifecycleOwner`:** inside a `composable<PhotoRoute>` block that composition local is the `NavBackStackEntry`, and CameraX keeps at most one `LifecycleCamera` active per provider, so binding there suspends the preview rather than sharing its session. The README's comment should be corrected to say both things. The related README note `MlKitCodeScanner.bindCapture(): ImageCapture` is not implemented: nothing in `commonMain` can reach an Android-only method through the fixed `ImageSource` interface, and binding the use case where the capture happens keeps the seam honest — the shared owner, not a shared object, is what makes it one session.
 2. **`Photo` lays out its own action row instead of composing `ThumbBar`.** The thumb rules put every primary and destructive action in `ThumbBar`, whose `ColumnScope` content stacks them; on `Photo` they sit side by side over a full-bleed preview. This task follows the same rules by hand (56 dp primary, 48 dp secondary, 12 dp spacing) and calls `HoldToConfirm` in task 8's label form, `HoldToConfirm(label, onConfirm, modifier)`. The README's `ui.components` block should say whether a screen over a full-bleed surface may do that.
 3. **`ScanViewModel`'s listed members have no way in for a camera code.** The README gives `ScanViewModel(… codeScanner: CodeScanner? …)` but exposes neither the scanner nor a submit for a `ScannedTag`, while the file structure assigns `ScanScreen`'s camera mode to this task. This task adds `val codeScanner` and `fun submitScanned(tag: ScannedTag)`; the README's `vm` block should carry both.
-4. **The QR fixture's ownership is split in a way task 3 may not have honoured.** Spec 9.5 step 3 puts both the `e2e qr` item (tag `TALDRO/e2e?run=<RUN_ID>`, exported as `E2E_TAG_QR`) and the poster rendering in `seed.sh pass1`, while the README's file structure assigns only `qr/<RUN_ID>.png` to task 12. Step 1 stops if `E2E_TAG_QR` is missing from `seed.sh` rather than inventing task 3's helpers; if that stop fires, the fixture is added in task 3's file, not here.
+4. **The QR fixture's ownership is split in a way task 3 may not have honoured.** Spec 9.5 step 3 puts both the `e2e qr` item (tag `TALDRO/e2e?run=<RUN_ID>`, exported as `E2E_TAG_QR`) and the poster rendering in `seed.sh pass1`, while the README's file structure assigns only `qr/<RUN_ID>.png` to task 12. Task 3 did honour it: `seed.sh` sets `E2E_TAG_QR="TALDRO/e2e?run=$RUN_ID"` at the top, creates the fixture with `new_item "$token" "$inv" 'e2e qr' "$E2E_TAG_QR"` in `seed_fixtures`, and emits `E2E_TAG_QR=$E2E_TAG_QR` into both env files — so only the poster rendering is added here. Step 1's grep is kept as a guard, not an expected failure; if it ever stops, the fixture is added in task 3's file, not here.
 5. **Setting the virtual-scene poster costs an emulator restart per run.** `-virtualscene-poster` is a command-line option only (task 1's `lib.sh` says so), and the payload contains `RUN_ID`, so every run boots twice when flow 09 is selected. The alternative — deriving the poster path from `RUN_ID` before step 1 and booting once — would move the rendering out of `seed.sh`, against spec 9.5 step 3. Worth a line in the README's runner section either way.
 6. **A refused capture has no API code to render.** The global testTag rule says every `*.error` node has a sibling `*.errorCode` carrying the API `code` "or `network` / `timeout`", but a camera or picker refusal never reaches the API: `TaldroError.Overflow`'s `overflow` is the only client-side code the README names. This task adds a second one, `capture_failed`, and carries it in `PhotoUiState.errorCode` rather than deriving the node from `error.code`, so a refusal is distinguishable from a cancelled capture (which changes nothing) and from a failed write (which has an envelope). The README's testTag rule should list the client-side codes it allows.
 7. **Flow 05's dependence on flow 04 contradicts "every flow is independent".** Spec 9.4 says `04` creates the item `05` opens, and also that no flow relies on another. Task 12's gate runs `--flows 05,09` without `04`, so `05-photo.yaml` creates the item itself when the sheet says `Unknown`. The spec's flow table should describe `05` that way.

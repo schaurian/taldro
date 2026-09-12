@@ -14,12 +14,12 @@
   - `cache` (tasks 4, 6): `ItemCache.get(id): ItemDto?`; `ListCache.peek<T>(key): Cached<T>?` (`Cached(value, fetchedAt, stale)`), `ListCache.put<T>(key, value, ttl = ListKeys.ttlOf(key))`; `ListKeys.CHILDREN`, `ListKeys.children(parentId)`.
   - `index` (task 6): `TagIndex.isDescendant(itemId, ofId): Boolean`, `byId(itemId): IndexEntry?`.
   - `auth` (tasks 3, 4): `ActiveInventory.current: StateFlow<InventorySummary?>`; `InventorySummary.role(): Role`, `Role.canEdit`.
-  - `scan` (tasks 7, 8): `ScanPipeline.perform(controller: JobController, r: Resolution)`, `ScanPipeline.navigation: SharedFlow<ScanEffect>` carrying `ScanEffect.PickedInBrowse(itemId: String?)` for a **qualifying** `Here` — task 7's `ScanPipeline.pick(tag, context)` runs while `ScanContext.host == Browse` with a pick mode set, applies the moved-item / descendant guard of 4.7 itself, plays `Feedback.RESOLVED` on a qualifying pick and `Feedback.NEUTRAL` on anything else, emits the effect only when it qualifies and leaves `ScanPipeline.state` at `Idle` (task 7's `a_pick_context_selects_the_target_and_leaves_the_state_idle`). This view model therefore only records the selection and plays **no** haptic of its own; `Resolution.Here(tag, item, inventory, elsewhere)`, `Resolution.Unknown(tag)`.
+  - `scan` (tasks 7, 8): `ScanPipeline.perform(controller: JobController, r: Resolution)`, `ScanPipeline.navigation: SharedFlow<ScanEffect>` carrying `ScanEffect.PickedInBrowse(itemId: String?)` for a **qualifying** `Here` — task 7's private pick path (`ScanPipeline.kt:324–346`, reached from `scanned()` — it is not a callable interface) runs while `ScanContext.host == Browse` with a pick mode set, applies the moved-item / descendant guard of 4.7 itself, plays `Feedback.RESOLVED` on a qualifying pick and `Feedback.NEUTRAL` on anything else, emits the effect only when it qualifies and leaves `ScanPipeline.state` at `Idle` (task 7's `a_pick_context_selects_the_target_and_leaves_the_state_idle`). This view model therefore only records the selection and plays **no** haptic of its own; `Resolution.Here(tag, item, inventory, elsewhere)`, `Resolution.Unknown(tag)`.
   - `job` / `tape` (tasks 7, 8): `ControllerFactory.from(ref: JobRef): JobController`; `JobRef.Move(itemId, targetParentId)`, `JobRef.Link(itemId)`; `Tape.rows: StateFlow<List<TapeRow>>`; `RowStatus`, `RefusalReason`.
   - `images` (task 6): `fun ItemDto.thumbRef(): ImageRef?`; Coil's singleton loader, installed by `TaldroApplication` from `AppGraph.images` (`SingletonImageLoader.setSafe`), which is what `TapeRowView` (task 7) already draws through — `AppGraph.images` is `ImageLoader?`, so no screen of this task takes a loader parameter (the README's rule under its `ui.components` block).
   - `ui` (tasks 1, 7, 8), the composables this task calls: `@Composable fun ThumbBar(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit)` (sizes itself to the bottom 40 %); `@Composable fun ErrorBanner(error: TaldroError, tag: String, codeTag: String, modifier: Modifier = Modifier, retryTag: String? = null, onRetry: (() -> Unit)? = null)` (it renders the code on the `codeTag` node and composes **Retry** only when both `retryTag` and `onRetry` are given); `@Composable fun ProgressHairline(visible: Boolean, modifier: Modifier = Modifier)`; `@Composable fun HoldToConfirm(onConfirmed: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, holdMillis: Long = 600L, content: @Composable RowScope.() -> Unit)` (task 8's slot form; every call below names its arguments); `Typography.itemName`, `Typography.body`; `@Composable fun ScanContextProvider(graph, nav)` (task 7: it derives `ScanHost.Browse`, `pickMoveOf` and `pickAttachTag` from the `BrowseRoute` entry itself); the README's rule for reporting `ScanContext.dirty` — a screen with unsaved text input writes `AppGraph.scanContext` itself and sends `FieldSettled`, and a screen with none reports nothing.
   - Generated models (task 6 records the names the generator emits; the API's struct names win over the README's): `ItemDto` (`id`, `name`, `parentId`, `childCount: Long`, `tags`, `deletedAt`, `image?.thumbUrl`), `ItemDetail` (`ItemDto`'s fields flattened plus `path: List<PathEntry>`), `ItemsPage` (`items`, `nextCursor`), `TrashEntry` (`item`, `contains: Long`), `PathEntry` (`id`, `name`), `CreateItem` (the `POST` body; `name` is required and `tags` optional, so a create with `tags` absent is the tagless one of 4.7), `InventorySummary`, all in `com.taldro.app.api.generated.models`.
-  - Test harness: `TestGraph(scheduler, forceNoIndex)` with `graph`, `server`, `clock`, `scanner`, `haptics`, `pipeline`, `tape`, `index`, `items`, `cache`, `lists`, `active`, `signedIn`, `scanContext` (`forceNoIndex` defaults to `true`, task 3, so the tag index stays empty in tests that are not about it; the pickers here read the index — the descendant guard of 4.7, in this view model and in `ScanPipeline.pick` — so every `TestGraph` of this task passes `forceNoIndex = false`); `FakeTaldroServer` (`addUser`, `addItem`, `trashItem`, `addMember`, `item`, `requests` — each `Recorded.path` drops `/api/v1` and keeps its leading slash, `/inventories/{inv}/items` — `clearRequests`, `fail`, `failNetwork`, `gate(method, pathPrefix, exact = false): Gate` with `arrived` / `release`), `FakeTaldroServer.seedInventory(owner, name): Seeded` (`inventory`, `boxA`, `boxB`, `itemInB`, `itemA`, `itemC`, `itemD`, `trashed`), `FakeTagScanner.emit`, `FakeHaptics.playedFeedback()` / `clear()`, `FakeClock.advance`. The fake's `MockEngine` answers on `Dispatchers.Unconfined` (task 3 set it, task 6's replacement keeps it), so `advanceUntilIdle()` is a barrier for a request the fake answers; a request a `Gate` holds stays out until the test completes `release`.
+  - Test harness: `TestGraph(scheduler, forceNoIndex)` with `graph`, `server`, `clock`, `scanner`, `haptics`, `pipeline`, `tape`, `index`, `items`, `cache`, `lists`, `active`, `trash`, `controllers`, `signedIn`, `scanContext` (`forceNoIndex` defaults to `true`, task 3, so the tag index stays empty in tests that are not about it; the pickers here read the index — the descendant guard of 4.7, in this view model and in `ScanPipeline.pick` — so every `TestGraph` of this task passes `forceNoIndex = false`); `FakeTaldroServer` (`addUser`, `addItem`, `trashItem`, `addMember`, `item`, `requests` — each `Recorded.path` drops `/api/v1` and keeps its leading slash, `/inventories/{inv}/items` — `clearRequests`, `fail`, `failNetwork`, `gate(method, pathPrefix, exact = false): Gate` with `arrived` / `release`), `FakeTaldroServer.seedInventory(owner, name): Seeded` (`inventory`, `boxA`, `boxB`, `itemInB`, `itemA`, `itemC`, `itemD`, `trashed`), `FakeTagScanner.emit`, `FakeHaptics.playedFeedback()` / `clear()`, `FakeClock.advance`. The fake's `MockEngine` answers on `Dispatchers.Unconfined` (task 3 set it, task 6's replacement keeps it), so `advanceUntilIdle()` is a barrier for a request the fake answers; a request a `Gate` holds stays out until the test completes `release`.
   - Runner (tasks 1, 3, 4): `app/e2e/run.sh --flows 11a`, `subflows/sign-in.yaml`, the exports `E2E_TRASHED_BROWSE_ID`, `E2E_TAG_TRASHED`.
 - Produces:
   - `package com.taldro.app.vm`: `enum class BrowseTab { Items, Trash }`; `sealed interface PickMode { MoveTarget(itemId); AttachTarget(tag) }`; `sealed interface PickSelection { None; Root; Target(id) }`; `data class BrowseRow(item: ItemDto, enterable: Boolean, disabled: Boolean, selected: Boolean)`; `data class BrowseUiState(tab, parentId, pickMode, inventoryName, query, crumbs: List<PathEntry>, rows: List<BrowseRow>, capped: Int?, trash: List<TrashEntry>, trashCapped, loading, selection, targetName: String?, movedItem: ItemDto?, busy, creating: Boolean, createName: String, error: TaldroError?, canEdit) { val searching; val canPickHere; val canShowCreate; val canCreate }`; `sealed interface BrowseEvent { OpenItem(id); EnterLevel(route: BrowseRoute); PopToLevel(route: BrowseRoute); PopBack }`; `class BrowseViewModel(route: BrowseRoute, items: ItemRepository, trashRepo: TrashRepository, cache: ItemCache, index: TagIndex, lists: ListCache, active: ActiveInventory, pipeline: ScanPipeline, controllers: ControllerFactory, tape: Tape) : ViewModel { val state: StateFlow<BrowseUiState>; val events: SharedFlow<BrowseEvent>; fun setQuery(q: String); fun setTab(tab: BrowseTab); fun retry(); fun open(id: String); fun enter(id: String); fun up(); fun crumb(id: String?); fun select(id: String); fun selectRoot(); fun pickHere(); fun cancelPick(); fun restore(id: String); fun purge(id: String); fun emptyTrash(); fun toggleCreate(); fun setCreateName(name: String); fun create() }`, with `companion object { SEARCH_DEBOUNCE_MS; SEARCH_LIMIT; LEVEL_LIMIT; TRASH_CAP; TOP_LEVEL; PATH }`.
@@ -41,10 +41,12 @@ git worktree add .claude/worktrees/app-10-browse -b app-10-browse origin/main
 cd .claude/worktrees/app-10-browse
 printf 'sdk.dir=%s\n' "$HOME/Android/Sdk" > app/local.properties
 git check-ignore -v app/local.properties
-git log --oneline -1 -- app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/ResolveSheet.kt
+test -f app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/ResolveSheet.kt ||
+  { echo 'task 8 is not merged; stop'; exit 1; }
+grep -n 'MoveController\|LinkTagController\|unbuilt' app/shared/src/commonMain/kotlin/com/taldro/app/job/ControllerFactory.kt
 ```
 
-Expected: `app/local.properties` written with `sdk.dir=/home/schaurian/Android/Sdk` and reported as ignored by `.gitignore:/app/local.properties`, and one commit for `ResolveSheet.kt` (task 8 is merged; task 9 need not be). `app/local.properties` is per machine and gitignored, so every fresh worktree needs its own: `ANDROID_HOME` and `ANDROID_SDK_ROOT` are exported by no shell profile on this machine and `.mise.toml`'s `[env] ANDROID_HOME` (task 1) reaches `mise run app:*` only, so without it every bare `./gradlew` below dies at configuration with *SDK location not found. Define a valid SDK location with an ANDROID_HOME environment variable or by setting the sdk.dir path in your project's local.properties file*. Anything that reaches for `adb`, `aapt2` or `apksigner` goes through `$HOME/Android/Sdk/platform-tools/…` or `…/build-tools/…`, never a bare name.
+Expected: `app/local.properties` written with `sdk.dir=/home/schaurian/Android/Sdk` and reported as ignored by `.gitignore:/app/local.properties`, then `ResolveSheet.kt` present and `ControllerFactory.from` naming `MoveController` and `LinkTagController` rather than `unbuilt(ref)` (task 8 is merged; task 9 need not be). On `main` today neither is true: app tasks 1-7 are merged and 8 is not, all six arms of `from` are still `unbuilt(ref)`, and `pickHere()` would throw at runtime — so task 8 must merge before this task starts; the `test -f` is what stops you rather than a `git log` that prints nothing and exits 0. `app/local.properties` is per machine and gitignored, so every fresh worktree needs its own: `ANDROID_HOME` and `ANDROID_SDK_ROOT` are exported by no shell profile on this machine and `.mise.toml`'s `[env] ANDROID_HOME` (task 1) reaches `mise run app:*` only, so without it every bare `./gradlew` below dies at configuration with *SDK location not found. Define a valid SDK location with an ANDROID_HOME environment variable or by setting the sdk.dir path in your project's local.properties file*. Anything that reaches for `adb`, `aapt2` or `apksigner` goes through `$HOME/Android/Sdk/platform-tools/…` or `…/build-tools/…`, never a bare name.
 
 If `api/openapi.json` changed since the last app task: `mise run app:client` and commit `chore(app): regenerate client from api/openapi.json` first.
 
@@ -136,8 +138,8 @@ class BrowseViewModelTest {
 
         fun browse(route: BrowseRoute = BrowseRoute()): BrowseViewModel =
             BrowseViewModel(
-                route = route, items = g.items, trashRepo = g.graph.trash, cache = g.cache, index = g.index,
-                lists = g.lists, active = g.active, pipeline = g.pipeline, controllers = g.graph.controllers,
+                route = route, items = g.items, trashRepo = g.trash, cache = g.cache, index = g.index,
+                lists = g.lists, active = g.active, pipeline = g.pipeline, controllers = g.controllers,
                 tape = g.tape,
             )
 
@@ -759,13 +761,26 @@ In `app/shared/src/commonMain/kotlin/com/taldro/app/ui/TestTags.kt`, inside `obj
     fun browsePurge(itemId: String): String = "browse.purge.$itemId"
 ```
 
-and append these seventeen elements to the `listOf(...)` of `val all`, after the last element it already has:
+and append these seventeen elements to the `listOf(...)` of `val all`, after the last element it already has — one per line, as the entries already there are, because ktlint's `standard:argument-list-wrapping` requires it once the list is wrapped:
 
 ```kotlin
-        BROWSE_ROOT, BROWSE_SEARCH, BROWSE_TAB_ITEMS, BROWSE_TAB_TRASH, BROWSE_CREATE, BROWSE_CREATE_NAME,
-        BROWSE_CREATE_CONFIRM, BROWSE_UP, BROWSE_CRUMB_ROOT,
-        BROWSE_EMPTY_TRASH, BROWSE_EMPTY, BROWSE_PICK_HERE, BROWSE_PICK_ROOT, BROWSE_PICK_CANCEL,
-        BROWSE_ERROR, BROWSE_ERROR_CODE, BROWSE_ERROR_RETRY,
+            BROWSE_ROOT,
+            BROWSE_SEARCH,
+            BROWSE_TAB_ITEMS,
+            BROWSE_TAB_TRASH,
+            BROWSE_CREATE,
+            BROWSE_CREATE_NAME,
+            BROWSE_CREATE_CONFIRM,
+            BROWSE_UP,
+            BROWSE_CRUMB_ROOT,
+            BROWSE_EMPTY_TRASH,
+            BROWSE_EMPTY,
+            BROWSE_PICK_HERE,
+            BROWSE_PICK_ROOT,
+            BROWSE_PICK_CANCEL,
+            BROWSE_ERROR,
+            BROWSE_ERROR_CODE,
+            BROWSE_ERROR_RETRY,
 ```
 
 `browse.errorRetry` is the `retryTag` of the Browse banner: `ErrorBanner` composes **Retry** only when it gets one, so without it `BrowseViewModel.retry()` is unreachable from the screen. `browse.create` is the toggle and stays composed while the panel is open, so there is no `browse.createCancel`; the three names mirror `inventories.create` / `createName` / `createConfirm` (task 4) so the audit and the flows read one pattern.

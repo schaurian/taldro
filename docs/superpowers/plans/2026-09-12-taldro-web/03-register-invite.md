@@ -821,5 +821,3 @@ PR; open it, wait for green, merge.
    navigation; a component holding the code is gone before it returns, and page storage is
    forbidden by the Global Constraints. `?invite=` and `?next=` are the whole mechanism, which is
    also why they are typed by `validateSearch` rather than read ad hoc.
-</content>
-</invoke>

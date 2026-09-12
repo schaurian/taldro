@@ -2095,5 +2095,3 @@ catch before it reaches a cluster.
    Task 2 adds the env var and the `secretKeyRef` together with the SOPS key, because a
    `secretKeyRef` to a key that does not exist leaves the pod in `CreateContainerConfigError` and
    ArgoCD reporting Healthy-but-Degraded, which is a confusing way to learn about ordering.
-</content>
-</invoke>

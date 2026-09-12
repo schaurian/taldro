@@ -10,10 +10,11 @@ screen is allowed to render. After it, a viewer's screen has no rename button an
 **Files:**
 - Create: `ui/web/src/api/roles.ts`, `roles.test.ts`
 - Create: `ui/web/src/lib/format.ts`, `format.test.ts`
-- Create: `ui/web/src/components/AppShell.tsx`, `InventorySwitcher.tsx`, `ConfirmDialog.tsx`, `EmptyState.tsx` and their `.module.css`
+- Create: `ui/web/src/components/AppShell.tsx`, `InventorySwitcher.tsx`, `ConfirmDialog.tsx`, `EmptyState.tsx`
+- Styles are global class names appended to `src/styles/reset.css` under a `/* --- task 04 --- */` header, following the `/* --- task 03 --- */` section task 3 added. There are no `.module.css` files in this repo: tasks 1-3 shipped globals (`.card`, `.banner`, `.fieldError`, `.toast`, `.hint`), and the step 6 block below already writes them that way.
 - Create: `ui/web/src/routes/inventories/IndexPage.tsx`, `OverviewPage.tsx`, `SettingsPage.tsx`, `useInventories.ts`
 - Create: `ui/web/src/routes/inventories/IndexPage.test.tsx`, `SettingsPage.test.tsx`, `src/components/ConfirmDialog.test.tsx`
-- Modify: `ui/web/src/router.tsx` (the signed-in layout route and four children), `src/auth/InvitePage.tsx` + `InvitePage.test.tsx` (the deferred navigation from task 3), `test/handlers.ts`, `test/fixtures.ts`, `src/styles/reset.css`
+- Modify: `ui/web/src/router.tsx` (the signed-in layout route and four children), `src/auth/InvitePage.tsx` + `InvitePage.test.tsx` (the deferred navigation from task 3), `src/router.navigation.test.tsx` (its five landing assertions, now that `/` redirects), `test/handlers.ts`, `test/fixtures.ts`, `src/styles/reset.css`
 
 **Interfaces:**
 - Consumes (2, 3): `api`, `unwrap`, `unwrapVoid`, `ApiError`, `toApiError`, `qk`, `invalidateInventory`, `useSession`, `useSignOut`, `requireSignedIn`, `RouterContext`, `ErrorBanner`, `useFieldErrors`, `FieldError`, `fieldAria`, `useToast`; `InventorySummary`, `InventoryWrite`, `Role` from `types.ts`.
@@ -212,6 +213,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { makeQueryClient } from '@/api/client'
 import { InventoryContext, caps } from '@/api/roles'
 import type { InventorySummary, Role } from '@/api/types'
+import { ToastProvider } from '@/components/Toasts'
 import { SettingsPage } from '@/routes/inventories/SettingsPage'
 import { envelope, inventory } from '../../../test/fixtures'
 import { base } from '../../../test/handlers'
@@ -222,10 +224,15 @@ function wrapAs(role: Role, node: ReactNode, onDeleted = vi.fn()) {
   return {
     onDeleted,
     ...render(
+      // `ToastProvider` as well as the context: `SettingsPage` calls `useToast()` above its
+      // `caps.admin` early return, and `useToast` throws outside a provider (`Toasts.tsx:42`).
+      // `App.tsx` mounts the real one; this test composes no root route, so it mounts its own.
       <QueryClientProvider client={makeQueryClient()}>
-        <InventoryContext.Provider value={{ inventory: inv, caps: caps(role) }}>
-          {node}
-        </InventoryContext.Provider>
+        <ToastProvider>
+          <InventoryContext.Provider value={{ inventory: inv, caps: caps(role) }}>
+            {node}
+          </InventoryContext.Provider>
+        </ToastProvider>
       </QueryClientProvider>,
     ),
   }
@@ -309,6 +316,13 @@ Create `ui/web/src/routes/inventories/IndexPage.test.tsx`:
 
 ```tsx
 import { QueryClientProvider } from '@tanstack/react-query'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
@@ -321,13 +335,34 @@ import { inventory } from '../../../test/fixtures'
 import { base } from '../../../test/handlers'
 import { server } from '../../../test/server'
 
-function wrap(node: ReactNode) {
-  return render(<QueryClientProvider client={makeQueryClient()}>{node}</QueryClientProvider>)
+/**
+ * A router, not only a QueryClient: the page renders `Link`s, and a `Link` reads the router out
+ * of React context. `router.load()` before `render` so the first match is already resolved.
+ * This is task 3's pattern, copied from `src/auth/InvitePage.test.tsx`.
+ */
+async function wrap(node: ReactNode) {
+  const rootRoute = createRootRoute()
+  const stub = (path: string, component: () => ReactNode) =>
+    createRoute({ getParentRoute: () => rootRoute, path, component })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([
+      stub('/', () => node),
+      stub('/inventories', () => null),
+      stub('/inv/$inv', () => null),
+    ]),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  await router.load()
+  return render(
+    <QueryClientProvider client={makeQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
 }
 
 describe('IndexPage', () => {
   it('lists every inventory with its role and item count', async () => {
-    wrap(<IndexPage />)
+    await wrap(<IndexPage />)
     expect(await screen.findByText('Kitchen')).toBeInTheDocument()
     expect(screen.getByText(/owner/)).toBeInTheDocument()
     expect(screen.getByText(/3 items/)).toBeInTheDocument()
@@ -344,7 +379,7 @@ describe('IndexPage', () => {
         HttpResponse.json(made.length === 0 ? [inventory] : [inventory, { ...inventory, id: 'new-id', name: 'Shed' }]),
       ),
     )
-    wrap(<IndexPage />)
+    await wrap(<IndexPage />)
     await screen.findByText('Kitchen')
     await userEvent.type(screen.getByLabelText(/new inventory/i), 'Shed')
     await userEvent.click(screen.getByRole('button', { name: /create/i }))
@@ -354,7 +389,7 @@ describe('IndexPage', () => {
 
   it('offers an empty state rather than a blank page', async () => {
     server.use(http.get(`${base}/inventories`, () => HttpResponse.json([])))
-    wrap(<IndexPage />)
+    await wrap(<IndexPage />)
     expect(await screen.findByText(/no inventories yet/i)).toBeInTheDocument()
   })
 })
@@ -364,7 +399,7 @@ describe('IndexPage', () => {
 cd ui/web && npm run test 2>&1 | tail -10
 ```
 
-Expected: unresolved imports for `@/api/roles`, `@/components/ConfirmDialog`, and the two pages.
+Expected: unresolved imports for `@/api/roles`, `@/components/ConfirmDialog`, `./format` and the two pages — five modules, none of which exists yet.
 
 - [ ] **Step 3: `api/roles.ts`**
 
@@ -428,7 +463,7 @@ import type { InventorySummary } from '@/api/types'
 export function useInventories(): UseQueryResult<InventorySummary[], ApiError> {
   return useQuery<InventorySummary[], ApiError>({
     queryKey: qk.inventories(),
-    queryFn: () => unwrap(api.GET('/inventories')),
+    queryFn: () => unwrap(api.GET('/api/v1/inventories')),
     // The switcher reads this on every screen; re-fetching it per navigation is wasteful and
     // a membership change is rare. Invalidated explicitly by create, delete, accept and leave.
     staleTime: 30_000,
@@ -438,7 +473,7 @@ export function useInventories(): UseQueryResult<InventorySummary[], ApiError> {
 export function useInventoryQuery(inv: string): UseQueryResult<InventorySummary, ApiError> {
   return useQuery<InventorySummary, ApiError>({
     queryKey: qk.inventory(inv),
-    queryFn: () => unwrap(api.GET('/inventories/{inv}', { params: { path: { inv } } })),
+    queryFn: () => unwrap(api.GET('/api/v1/inventories/{inv}', { params: { path: { inv } } })),
     // The source of `role`, and therefore of what the screen renders. Never stale.
     staleTime: 0,
   })
@@ -447,7 +482,7 @@ export function useInventoryQuery(inv: string): UseQueryResult<InventorySummary,
 export function useCreateInventory(): UseMutationResult<InventorySummary, ApiError, string> {
   const qc = useQueryClient()
   return useMutation<InventorySummary, ApiError, string>({
-    mutationFn: (name) => unwrap(api.POST('/inventories', { body: { name } })),
+    mutationFn: (name) => unwrap(api.POST('/api/v1/inventories', { body: { name } })),
     onSuccess: async (created) => {
       qc.setQueryData(qk.inventory(created.id), created)
       await qc.invalidateQueries({ queryKey: qk.inventories() })
@@ -461,7 +496,7 @@ export function useRenameInventory(
   const qc = useQueryClient()
   return useMutation<InventorySummary, ApiError, string>({
     mutationFn: (name) =>
-      unwrap(api.PATCH('/inventories/{inv}', { params: { path: { inv } }, body: { name } })),
+      unwrap(api.PATCH('/api/v1/inventories/{inv}', { params: { path: { inv } }, body: { name } })),
     onSuccess: async (updated) => {
       qc.setQueryData(qk.inventory(inv), updated)
       await qc.invalidateQueries({ queryKey: qk.inventories() })
@@ -472,7 +507,7 @@ export function useRenameInventory(
 export function useDeleteInventory(): UseMutationResult<void, ApiError, string> {
   const qc = useQueryClient()
   return useMutation<void, ApiError, string>({
-    mutationFn: (inv) => unwrapVoid(api.DELETE('/inventories/{inv}', { params: { path: { inv } } })),
+    mutationFn: (inv) => unwrapVoid(api.DELETE('/api/v1/inventories/{inv}', { params: { path: { inv } } })),
     onSuccess: async (_void, inv) => {
       // Every key under this inventory now names something that does not exist. Remove rather
       // than invalidate: a refetch of a deleted inventory is a guaranteed 404 banner.
@@ -492,7 +527,7 @@ export function useDeleteInventory(): UseMutationResult<void, ApiError, string> 
 
 ```tsx
 // components/ConfirmDialog.tsx
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { ErrorBanner } from './ErrorBanner'
@@ -530,6 +565,9 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const [typed, setTyped] = useState('')
+  // Derived, not fixed: tasks 8 and 9 mount a per-row confirm beside a page-level one, and two
+  // nodes carrying `id="confirmTitle"` break both `getByLabelText` and the accessible name.
+  const uid = useId()
 
   useEffect(() => {
     const el = ref.current
@@ -556,15 +594,15 @@ export function ConfirmDialog({
   const armed = confirmWord === undefined || typed === confirmWord
 
   return (
-    <dialog ref={ref} aria-labelledby="confirmTitle">
-      <h2 id="confirmTitle">{title}</h2>
+    <dialog ref={ref} aria-labelledby={`${uid}-title`}>
+      <h2 id={`${uid}-title`}>{title}</h2>
       <div>{body}</div>
       <ErrorBanner error={error} />
       {confirmWord === undefined ? null : (
         <>
-          <label htmlFor="confirmWord">Type {confirmWord} to confirm</label>
+          <label htmlFor={`${uid}-word`}>Type {confirmWord} to confirm</label>
           <input
-            id="confirmWord"
+            id={`${uid}-word`}
             type="text"
             autoComplete="off"
             value={typed}
@@ -656,7 +694,7 @@ export function InventorySwitcher({ current }: { current?: string }) {
         value={current ?? ''}
         onChange={(e) => {
           const id = e.target.value
-          if (id !== '') void navigate({ to: '/inv/$inv/items', params: { inv: id }, search: {} })
+          if (id !== '') void navigate({ to: '/inv/$inv', params: { inv: id } })
         }}
       >
         {current === undefined ? <option value="">Choose an inventory…</option> : null}
@@ -700,34 +738,22 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Link>
         <InventorySwitcher {...(inv === undefined ? {} : { current: inv })} />
         {inv === undefined ? null : (
+          /* Only the two routes this task registers. Items, Trash, Look up, Members and
+             Invites are tasks 5, 8, 9 and 11, and each adds its own Link here when its route
+             lands: `Link`'s `to` is typed against the registered tree, so a link to a route
+             that does not exist yet is a `npm run typecheck` error, not a runtime 404. */
           <nav aria-label="Inventory">
-            <Link to="/inv/$inv/items" params={{ inv }} search={{}}>
-              Items
+            <Link to="/inv/$inv" params={{ inv }}>
+              Overview
             </Link>
-            <Link to="/inv/$inv/trash" params={{ inv }}>
-              Trash
-            </Link>
-            <Link to="/inv/$inv/lookup" params={{ inv }}>
-              Look up
-            </Link>
-            {scoped?.caps.admin === true ? (
-              <>
-                <Link to="/inv/$inv/members" params={{ inv }}>
-                  Members
-                </Link>
-                <Link to="/inv/$inv/invites" params={{ inv }}>
-                  Invites
-                </Link>
-              </>
-            ) : null}
             <Link to="/inv/$inv/settings" params={{ inv }}>
               Settings
             </Link>
           </nav>
         )}
+        {/* Scan (task 11) and Account (task 10) join this nav when their routes land. */}
         <nav aria-label="Account" className="accountNav">
-          <Link to="/scan">Scan</Link>
-          <Link to="/account">{session.data?.display_name ?? 'Account'}</Link>
+          <span>{session.data?.display_name ?? 'Account'}</span>
           <button
             type="button"
             onClick={() =>
@@ -755,9 +781,18 @@ route component's own `autoFocus` on its `<h1>` move focus on navigation. Task 1
 pass verifies it with a real screen reader; it is wired here because retrofitting focus management
 into fifteen screens is worse than doing it once in the shell.
 
-Add to `ui/web/src/styles/reset.css`:
+Add to `ui/web/src/styles/reset.css`, under a `/* --- task 04 --- */` header matching the
+`/* --- task 03 --- */` section task 3 appended. Run `npm run format` after pasting: `npm run
+lint` is `eslint . && prettier --check .`, `.prettierignore` does not exclude CSS, and the block
+below is written densely rather than in Prettier's one-declaration-per-line style.
 
 ```css
+.muted { color: var(--muted) }
+.wordmark { font-weight: 600; text-decoration: none; color: var(--text) }
+.cardGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+            gap: var(--gap); list-style: none; padding: 0 }
+.dangerZone { border: 1px solid var(--danger); border-radius: var(--radius);
+              padding: var(--gap); margin-block-start: 2rem }
 .visuallyHidden { position: absolute; width: 1px; height: 1px; overflow: hidden;
                   clip-path: inset(50%); white-space: nowrap }
 .shell { display: flex; flex-wrap: wrap; gap: var(--gap); align-items: center;
@@ -791,7 +826,7 @@ import { FieldError, fieldAria, useFieldErrors } from '@/components/FieldErrors'
 
 import { useCreateInventory, useInventories } from './useInventories'
 
-export function IndexPage() {
+export function IndexPage({ gone }: { gone?: '1' }) {
   const list = useInventories()
   const create = useCreateInventory()
   const [name, setName] = useState('')
@@ -801,6 +836,15 @@ export function IndexPage() {
     <>
       <h1 tabIndex={-1}>Your inventories</h1>
       <ErrorBanner error={list.error} onRetry={() => void list.refetch()} />
+
+      {/* What `inventoryRoute.onError`'s `?gone=1` redirect is for: a membership can be removed
+          under an open tab, and landing on a bare list with no explanation reads as a bug. */}
+      {gone === '1' ? (
+        <p role="status">
+          That inventory is no longer available to you. It was deleted, or your membership was
+          removed.
+        </p>
+      ) : null}
 
       {list.isSuccess && list.data.length === 0 ? (
         <EmptyState
@@ -812,7 +856,7 @@ export function IndexPage() {
       <ul className="cardGrid">
         {(list.data ?? []).map((i) => (
           <li key={i.id}>
-            <Link to="/inv/$inv/items" params={{ inv: i.id }} search={{}}>
+            <Link to="/inv/$inv" params={{ inv: i.id }}>
               <strong>{i.name}</strong>
             </Link>
             <p className="muted">
@@ -858,7 +902,7 @@ import { Link } from '@tanstack/react-router'
 import { useInventory } from '@/api/roles'
 
 export function OverviewPage() {
-  const { inventory, caps } = useInventory()
+  const { inventory } = useInventory()
   const inv = inventory.id
   return (
     <>
@@ -868,35 +912,17 @@ export function OverviewPage() {
       </p>
       <ul>
         <li>
-          <Link to="/inv/$inv/items" params={{ inv }} search={{}}>
-            Items
+          <Link to="/inv/$inv/settings" params={{ inv }}>
+            Settings
           </Link>
         </li>
-        <li>
-          <Link to="/inv/$inv/trash" params={{ inv }}>
-            Trash
-          </Link>
-        </li>
-        <li>
-          <Link to="/inv/$inv/lookup" params={{ inv }}>
-            Look up a tag
-          </Link>
-        </li>
-        {caps.admin ? (
-          <>
-            <li>
-              <Link to="/inv/$inv/members" params={{ inv }}>
-                Members
-              </Link>
-            </li>
-            <li>
-              <Link to="/inv/$inv/invites" params={{ inv }}>
-                Invites
-              </Link>
-            </li>
-          </>
-        ) : null}
       </ul>
+      {/* Items (5), Trash (8), Look up (11) and, for an admin, Members and Invites (9) each add
+          their own row here when their route lands. `useInventory()`'s `caps` comes back with
+          this page too, and task 9 is the first to read it, for the admin-only rows. */}
+      <p className="muted">
+        Items, Trash, Look up, Members and Invites arrive with tasks 5, 8, 9 and 11.
+      </p>
     </>
   )
 }
@@ -1004,16 +1030,23 @@ Add to `ui/web/src/router.tsx`. The `/inv/$inv` layout route is where `requireSi
 the inventory is loaded, and where the role context is provided — so no child screen ever has to
 ask again.
 
-```tsx
-import { createRoute, useNavigate } from '@tanstack/react-router'
+Merge the imports rather than re-adding them: task 3's file already imports `createRoute`,
+`redirect` and `qk`, and `Outlet` and `toApiError` are the two it does not. After `indexRoute`'s
+component goes (below), `Navigate`, `useSession`, `useSignOut` and `ErrorBanner` have no other use
+in the file — delete those four imports too, or `noUnusedLocals` fails `npm run typecheck`.
 
-import { InventoryContext, caps } from '@/api/roles'
-import { qk } from '@/api/queryKeys'
+```tsx
+import { Outlet, createRoute, redirect, useNavigate } from '@tanstack/react-router'
+
 import { api, unwrap } from '@/api/client'
+import { toApiError } from '@/api/errors'
+import { qk } from '@/api/queryKeys'
+import { InventoryContext, caps } from '@/api/roles'
 import { AppShell } from '@/components/AppShell'
 import { IndexPage } from '@/routes/inventories/IndexPage'
 import { OverviewPage } from '@/routes/inventories/OverviewPage'
 import { SettingsPage } from '@/routes/inventories/SettingsPage'
+import { useInventoryQuery } from '@/routes/inventories/useInventories'
 
 /** Everything behind a session hangs off this. One guard, one shell, one place to change. */
 export const appRoute = createRoute({
@@ -1034,7 +1067,15 @@ export const appRoute = createRoute({
 export const inventoriesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/inventories',
-  component: IndexPage,
+  // `?gone=1` is what `inventoryRoute.onError` redirects with, and a typed `redirect` needs the
+  // schema declared here or the search object is an excess property `tsc` refuses.
+  validateSearch: (s: Record<string, unknown>) => (s.gone === '1' ? { gone: '1' as const } : {}),
+  // A wrapper rather than `component: IndexPage`, so the page takes `gone` as a prop and stays
+  // mountable in `IndexPage.test.tsx`'s own stub router, which has no `inventoriesRoute`.
+  component: function Inventories() {
+    const { gone } = inventoriesRoute.useSearch()
+    return <IndexPage {...(gone === undefined ? {} : { gone })} />
+  },
 })
 
 export const inventoryRoute = createRoute({
@@ -1043,7 +1084,7 @@ export const inventoryRoute = createRoute({
   loader: ({ context, params }) =>
     context.queryClient.ensureQueryData({
       queryKey: qk.inventory(params.inv),
-      queryFn: () => unwrap(api.GET('/inventories/{inv}', { params: { path: { inv: params.inv } } })),
+      queryFn: () => unwrap(api.GET('/api/v1/inventories/{inv}', { params: { path: { inv: params.inv } } })),
     }),
   // A 404 here means the inventory is gone or the membership was removed — both of which can
   // happen while a tab is open. Neither is an error screen; both are "go back to the list".
@@ -1052,10 +1093,16 @@ export const inventoryRoute = createRoute({
       throw redirect({ to: '/inventories', search: { gone: '1' } })
     }
   },
+  // Read the query, not the loader data: `useRenameInventory` writes the new summary into
+  // `qk.inventory(inv)` with `setQueryData`, and loader data does not see that — the header
+  // would keep the old name until a full route reload, which is what the staging gate checks.
+  // The loader's `ensureQueryData` above has already filled this cache, so it never flashes.
   component: function InventoryLayout() {
-    const inventory = inventoryRoute.useLoaderData()
+    const { inv } = inventoryRoute.useParams()
+    const q = useInventoryQuery(inv)
+    if (!q.isSuccess) return null
     return (
-      <InventoryContext.Provider value={{ inventory, caps: caps(inventory.role) }}>
+      <InventoryContext.Provider value={{ inventory: q.data, caps: caps(q.data.role) }}>
         <Outlet />
       </InventoryContext.Provider>
     )
@@ -1078,7 +1125,10 @@ export const inventorySettingsRoute = createRoute({
 })
 ```
 
-and rewrite `indexRoute` so `/` is no longer an unconditional redirect to `/signin`:
+and replace `indexRoute` entirely. Task 2 left it as a placeholder component that renders
+"Signed in as …" plus a Sign out button, above the comment "Task 4 replaces this with the
+inventories screen"; deleting it is what orphans the four imports named above. Give the route a
+`beforeLoad` and no component:
 
 ```tsx
 const indexRoute = createRoute({
@@ -1092,10 +1142,10 @@ const indexRoute = createRoute({
     if (last !== null) {
       const list = await context.queryClient.ensureQueryData({
         queryKey: qk.inventories(),
-        queryFn: () => unwrap(api.GET('/inventories')),
+        queryFn: () => unwrap(api.GET('/api/v1/inventories')),
       })
       if (list.some((i) => i.id === last)) {
-        throw redirect({ to: '/inv/$inv/items', params: { inv: last }, search: {} })
+        throw redirect({ to: '/inv/$inv', params: { inv: last } })
       }
     }
     throw redirect({ to: '/inventories' })
@@ -1110,6 +1160,20 @@ function safeLocal(key: string): string | null {
     return null
   }
 }
+```
+
+`inventoryRoute`'s component is what *writes* that key — nothing else does, so without this the
+branch above is dead code forever. Add it beside the `useInventoryQuery` call, with
+`useEffect` imported from `react`:
+
+```tsx
+    useEffect(() => {
+      try {
+        window.localStorage.setItem('taldro.lastInventory', inv)
+      } catch {
+        // A private window can refuse it. Remembering where to land is a convenience, not state.
+      }
+    }, [inv])
 ```
 
 and add the tree:
@@ -1127,9 +1191,35 @@ export const routeTree = rootRoute.addChildren([
 ])
 ```
 
-Finally, un-defer task 3's navigation: uncomment the `navigate({ to: '/inv/$inv' })` in
-`InvitePage.tsx`'s accept `onSuccess`, and extend `InvitePage.test.tsx`'s join case to assert it.
-Task 3's file listed this as a known deferral.
+Finally, un-defer task 3's navigation. Nothing is commented out: `InvitePage.tsx` carries a prose
+comment in the JSX where the redirect belongs, and it imports only `Link`, so this is an edit, not
+an uncomment. Add `import { useNavigate } from '@tanstack/react-router'`, call
+`const navigate = useNavigate()`, and pass the callback at the call site — `useInvite.ts`'s own
+`onSuccess` already owns the cache writes and keeps only those:
+
+```tsx
+onClick={() =>
+  accept.mutate(code, {
+    onSuccess: (summary) => {
+      void navigate({ to: '/inv/$inv', params: { inv: summary.id } })
+    },
+  })
+}
+```
+
+Then delete the now-dead `accept.isSuccess ? <p role="status">…</p> :` branch so the button is
+rendered unconditionally, and in `InvitePage.test.tsx` add `stub('/inv/$inv', () => <p>inventory
+screen</p>)` to `wrap`'s route tree and rewrite the "offers Join when signed in" case: click Join,
+then assert the router landed on the inventory route — its current `findByText(/Kitchen/)` asserts
+the success line that is being deleted.
+
+Task 3 also shipped `src/router.navigation.test.tsx`, five of whose six cases assert that signing
+in lands on `/` and that "Signed in as" is on screen. `/` is now a redirect, so update
+`expect(router.state.location.pathname).toBe('/')` to `'/inventories'` in both the "lands on the
+home route" case and the `it.each(hostile)` case, and replace the "Signed in as" assertion with
+`expect(await screen.findByRole('heading', { name: /your inventories/i })).toBeInTheDocument()`.
+The hostile cases keep `expect(router.state.location.href).not.toContain('evil.example')`
+unchanged — that is the property they exist for.
 
 - [ ] **Step 9: Green, lint, commit**
 
@@ -1197,5 +1287,3 @@ Paste all eight into the PR.
    also validated against the live list before it is used, because a remembered id that was
    deleted would otherwise 404 the home route for good — the one place a user cannot navigate away
    from by pressing Back.
-</content>
-</invoke>

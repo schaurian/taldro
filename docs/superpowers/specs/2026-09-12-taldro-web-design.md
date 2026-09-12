@@ -253,7 +253,7 @@ bookmark.
 | `/invite/$code` | Invite | either | Three states: anonymous preview, sign-in branch, register branch; accepts when signed in |
 | `/inventories` | Inventories | signed in | Cards with name, role, item count; "New inventory" |
 | `/inv/$inv` | Inventory overview | member | Name, role, counts, links to items, trash, members, invites |
-| `/inv/$inv/settings` | Inventory settings | member | Rename (editor+ hidden for viewer per section 8); Delete behind a type-the-name confirm (owner only) |
+| `/inv/$inv/settings` | Inventory settings | member | Rename (owner only, hidden for viewer and editor per section 8); Delete behind a type-the-name confirm (owner only) |
 | `/inv/$inv/items` | Items | member | `?parent=`, `?q=`, breadcrumb trail, infinite grid |
 | `/inv/$inv/items/new` | Item create | editor+ | `?parent=` preselects the destination |
 | `/inv/$inv/items/$id` | Item detail | member | Fields, tags, properties, photo, children, move, trash |

@@ -154,7 +154,7 @@ export function useUpdateMe(): UseMutationResult<UserDto, ApiError, string> {
   const qc = useQueryClient()
   return useMutation<UserDto, ApiError, string>({
     mutationFn: (displayName) =>
-      unwrap(api.PATCH('/me', { body: { display_name: displayName } })),
+      unwrap(api.PATCH('/api/v1/me', { body: { display_name: displayName } })),
     // The response IS the user, and the shell's greeting reads the same key — so seed it
     // rather than invalidating and paying a round trip for a body already in hand.
     onSuccess: (updated) => qc.setQueryData(qk.me(), updated),
@@ -170,7 +170,7 @@ export function useChangePassword(): UseMutationResult<
   return useMutation<void, ApiError, { currentPassword: string; newPassword: string }>({
     mutationFn: ({ currentPassword, newPassword }) =>
       unwrapVoid(
-        api.POST('/me/password', {
+        api.POST('/api/v1/me/password', {
           body: { current_password: currentPassword, new_password: newPassword },
         }),
       ),
@@ -183,7 +183,7 @@ export function useChangePassword(): UseMutationResult<
 export function useDeleteMe(): UseMutationResult<void, ApiError, string> {
   const qc = useQueryClient()
   return useMutation<void, ApiError, string>({
-    mutationFn: (password) => unwrapVoid(api.DELETE('/me', { body: { password } })),
+    mutationFn: (password) => unwrapVoid(api.DELETE('/api/v1/me', { body: { password } })),
     // The account is gone. Everything cached belongs to a user that no longer exists.
     onSuccess: () => {
       qc.clear()
@@ -195,7 +195,7 @@ export function useDeleteMe(): UseMutationResult<void, ApiError, string> {
 export function useTokens(): UseQueryResult<TokenDto[], ApiError> {
   return useQuery<TokenDto[], ApiError>({
     queryKey: qk.tokens(),
-    queryFn: () => unwrap(api.GET('/me/tokens')),
+    queryFn: () => unwrap(api.GET('/api/v1/me/tokens')),
     // `last_used_at` moves with every request, so a cached list goes stale immediately — and
     // this is the screen where "is that old phone still signed in?" has to be answered honestly.
     staleTime: 0,
@@ -205,7 +205,7 @@ export function useTokens(): UseQueryResult<TokenDto[], ApiError> {
 export function useRevokeToken(): UseMutationResult<void, ApiError, string> {
   const qc = useQueryClient()
   return useMutation<void, ApiError, string>({
-    mutationFn: (id) => unwrapVoid(api.DELETE('/me/tokens/{id}', { params: { path: { id } } })),
+    mutationFn: (id) => unwrapVoid(api.DELETE('/api/v1/me/tokens/{id}', { params: { path: { id } } })),
     onSuccess: async () => qc.invalidateQueries({ queryKey: qk.tokens() }),
     onError: async (e) => {
       // Already revoked elsewhere: the list is stale, not the request.
@@ -639,13 +639,11 @@ Paste steps 1–10 into the PR.
    therefore calls `useSignOut` on that path, which clears the cookie, rather than merely
    navigating.
 3. **`DELETE /me` takes a body.** `DeleteMeRequest` requires `password`, which is unusual for a
-   DELETE and is easy to miss — `api.DELETE('/me', { body: { password } })`, not
-   `api.DELETE('/me')`. A body-less call is a 400, not a 401, which reads as a routing bug.
+   DELETE and is easy to miss — `api.DELETE('/api/v1/me', { body: { password } })`, not
+   `api.DELETE('/api/v1/me')`. A body-less call is a 400, not a 401, which reads as a routing bug.
 4. **The password fields must be cleared on success.** A successful change that leaves the old and
    new passwords in the DOM is a screenshot or a shoulder-surf away from being an incident, and
    nothing about the page hints that they are still there.
 5. **The confirmation field is local only.** `ChangePasswordRequest` has `current_password` and
    `new_password` and nothing else, so a mismatch must be caught before a request rather than sent
    and rejected — there is no field for the API to reject it on.
-</content>
-</invoke>

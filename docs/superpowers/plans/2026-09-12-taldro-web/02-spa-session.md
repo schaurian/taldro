@@ -2715,5 +2715,3 @@ allowed",…}}`. Paste all of it into the PR.
    only registers POST, so axum answers 405 instead of proxying. The API answers 405 for it too,
    so this is correct — but it is worth knowing, because the same shape applied to a route the
    API *does* serve on another method would make it unreachable.
-</content>
-</invoke>

@@ -10,7 +10,7 @@ and lets every screen use it.
 **Files:**
 - Create: `ui/web/src/api/patch.ts`, `patch.test.ts`
 - Create: `ui/web/src/routes/items/useItem.ts`, `DetailPage.tsx`, `NewPage.tsx`
-- Create: `ui/web/src/components/TagInput.tsx`, `PropertiesEditor.tsx`, `ItemPicker.tsx` and their `.module.css`
+- Create: `ui/web/src/components/TagInput.tsx`, `PropertiesEditor.tsx`, `ItemPicker.tsx` (global classes in `src/styles/reset.css`, which the Modify list below already carries — there are no `.module.css` files in this codebase)
 - Create: `ui/web/src/routes/items/DetailPage.test.tsx`, `NewPage.test.tsx`, `src/components/PropertiesEditor.test.tsx`
 - Modify: `ui/web/src/router.tsx` (`/inv/$inv/items/new`, `/inv/$inv/items/$id`), `test/handlers.ts`, `src/styles/reset.css`
 
@@ -72,8 +72,13 @@ describe('buildUpdateItem', () => {
     expect(buildUpdateItem(base, { ...formOf(base), tags: ['t1', 't2'] })).toEqual({
       tags: ['t1', 't2'],
     })
-    // Order alone is a change the server would store, so it is sent.
+    // Unchanged, in the same order: nothing to send. `sameStrings` compares index by index.
     expect(buildUpdateItem(base, { ...formOf(base), tags: ['t1'] })).toEqual({})
+    // Order alone is a change the server would store, so it is sent.
+    const two: ItemDto = { ...base, tags: ['t1', 't2'] }
+    expect(buildUpdateItem(two, { ...formOf(two), tags: ['t2', 't1'] })).toEqual({
+      tags: ['t2', 't1'],
+    })
   })
 
   it('replaces properties wholesale and notices a changed value', () => {
@@ -300,12 +305,13 @@ import type { CreateItem, ItemDetail, ItemDto, UpdateItem } from '@/api/types'
 export function useItemQuery(inv: string, id: string): UseQueryResult<ItemDetail, ApiError> {
   return useQuery<ItemDetail, ApiError>({
     queryKey: qk.item(inv, id),
-    queryFn: () => unwrap(api.GET('/inventories/{inv}/items/{id}', { params: { path: { inv, id } } })),
-    // This body is the `before` of the next PATCH. A stale one produces a patch computed
-    // against values the server no longer has, which is how a "nothing changed" save silently
-    // reverts somebody else's edit.
-    staleTime: 0,
-    retry: (attempt, e) => attempt < 2 && e.code !== 'not_found',
+    queryFn: () => unwrap(api.GET('/api/v1/inventories/{inv}/items/{id}', { params: { path: { inv, id } } })),
+    // No `staleTime` or `retry` override: `makeQueryClient()` (task 2) already sets
+    // `staleTime: 0` for exactly this reason — the body is the `before` of the next PATCH, and
+    // a stale one produces a patch against values the server no longer has, which is how a
+    // "nothing changed" save silently reverts somebody else's edit. Its `retry` is
+    // `isRetryable(toApiError(error))`, which excludes every 4xx, `not_found` among them; a
+    // local `e.code !== 'not_found'` would be weaker, retrying a 403 three times.
   })
 }
 
@@ -313,7 +319,7 @@ export function useCreateItem(inv: string): UseMutationResult<ItemDto, ApiError,
   const qc = useQueryClient()
   return useMutation<ItemDto, ApiError, CreateItem>({
     mutationFn: (body) =>
-      unwrap(api.POST('/inventories/{inv}/items', { params: { path: { inv } }, body })),
+      unwrap(api.POST('/api/v1/inventories/{inv}/items', { params: { path: { inv } }, body })),
     onSuccess: async () => invalidateInventory(qc, inv),
   })
 }
@@ -325,7 +331,7 @@ export function useUpdateItem(
   const qc = useQueryClient()
   return useMutation<ItemDto, ApiError, UpdateItem>({
     mutationFn: (body) =>
-      unwrap(api.PATCH('/inventories/{inv}/items/{id}', { params: { path: { inv, id } }, body })),
+      unwrap(api.PATCH('/api/v1/inventories/{inv}/items/{id}', { params: { path: { inv, id } }, body })),
     // The response is an ItemDto, which has no `path`; the detail screen needs ItemDetail. So
     // invalidate rather than seeding the cache with a body that is missing a field the screen
     // reads. A move also changes two parents' child counts, which invalidateInventory covers.
@@ -337,7 +343,7 @@ export function useTrashItem(inv: string): UseMutationResult<void, ApiError, str
   const qc = useQueryClient()
   return useMutation<void, ApiError, string>({
     mutationFn: (id) =>
-      unwrapVoid(api.DELETE('/inventories/{inv}/items/{id}', { params: { path: { inv, id } } })),
+      unwrapVoid(api.DELETE('/api/v1/inventories/{inv}/items/{id}', { params: { path: { inv, id } } })),
     // Trashing takes the whole live subtree with it (API spec section 9), so every list in
     // this inventory is now wrong, not only this item's.
     onSuccess: async () => invalidateInventory(qc, inv),
@@ -441,9 +447,9 @@ export function TagInput({
 
 ```tsx
 // components/PropertiesEditor.tsx
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
-import { FieldError } from './FieldErrors'
+import { FieldError, fieldId } from './FieldErrors'
 
 /**
  * A flat object of string keys to string values (API spec section 9). Rendered as rows rather
@@ -461,6 +467,11 @@ export function PropertiesEditor({
 }) {
   const [newKey, setNewKey] = useState('')
   const [newValue, setNewValue] = useState('')
+  // Row ids are derived, not literal: a property key is 1-64 characters with only control
+  // characters rejected, so `serial number` and `size%` are legal and neither is a valid HTML
+  // `id`. `fieldId` is the same sanitiser the field errors use; `useId` keeps two mounted
+  // editors apart.
+  const uid = useId()
   const entries = Object.entries(properties)
 
   const rename = (from: string, to: string) => {
@@ -478,21 +489,21 @@ export function PropertiesEditor({
       <ul className="propList">
         {entries.map(([k, v]) => (
           <li key={k}>
-            <label className="visuallyHidden" htmlFor={`propKey-${k}`}>
+            <label className="visuallyHidden" htmlFor={`${uid}-k-${fieldId(k)}`}>
               Property name
             </label>
             <input
-              id={`propKey-${k}`}
+              id={`${uid}-k-${fieldId(k)}`}
               type="text"
               maxLength={64}
               value={k}
               onChange={(e) => rename(k, e.target.value)}
             />
-            <label className="visuallyHidden" htmlFor={`propValue-${k}`}>
+            <label className="visuallyHidden" htmlFor={`${uid}-v-${fieldId(k)}`}>
               Value of {k}
             </label>
             <input
-              id={`propValue-${k}`}
+              id={`${uid}-v-${fieldId(k)}`}
               type="text"
               maxLength={4096}
               value={v}
@@ -704,12 +715,17 @@ export function DetailPage({ id }: { id: string }) {
   if (detail.isError && toApiError(detail.error).code === 'not_found') {
     return (
       <EmptyState
-        title="That item is gone"
-        body="It was purged, or it belongs to an inventory you are no longer in."
+        title="That item is not here"
+        body="It is in the trash, or it was purged, or it belongs to an inventory you are no longer in."
         action={
-          <Link to="/inv/$inv/items" params={{ inv }} search={{ parent: 'root' }}>
-            Back to the items
-          </Link>
+          <>
+            <Link to="/inv/$inv/trash" params={{ inv }}>
+              Check the trash
+            </Link>{' '}
+            <Link to="/inv/$inv/items" params={{ inv }} search={{ parent: 'root' }}>
+              Back to the items
+            </Link>
+          </>
         }
       />
     )
@@ -725,16 +741,6 @@ export function DetailPage({ id }: { id: string }) {
     <>
       <Breadcrumbs inv={inv} path={item.path} currentName={item.name} />
       <h1 tabIndex={-1}>{item.name}</h1>
-      {item.deleted_at == null ? null : (
-        <p role="status" className="trashedNotice">
-          This item is in the trash. Restore it from{' '}
-          <Link to="/inv/$inv/trash" params={{ inv }}>
-            the trash
-          </Link>{' '}
-          before editing it.
-        </p>
-      )}
-
       <ErrorBanner error={banner} />
       {cycle ? (
         <p className="fieldError" role="alert">
@@ -861,7 +867,7 @@ export function DetailPage({ id }: { id: string }) {
         </Link>
       </section>
 
-      {caps.write && item.deleted_at == null ? (
+      {caps.write ? (
         <section className="dangerZone">
           <h2>Trash</h2>
           <p>Everything filed inside this goes to the trash with it. You can restore it later.</p>
@@ -1068,10 +1074,46 @@ export const itemDetailRoute = createRoute({
 })
 ```
 
+and extend the tree so both are children of `inventoryRoute` — `getParentRoute` alone registers
+nothing, and an unregistered route produces no compile error, just a 404 on both new screens:
+
+```tsx
+inventoryRoute.addChildren([
+  inventoryIndexRoute,
+  inventorySettingsRoute,
+  itemsRoute,
+  itemNewRoute,
+  itemDetailRoute,
+])
+```
+
 - [ ] **Step 7: The screen tests**
 
+First add three write defaults to `ui/web/test/handlers.ts`. `test/setup.ts` runs
+`server.listen({ onUnhandledRequest: 'error' })`, and task 5 registered only the two item GETs,
+so any submit nobody stubbed errors out instead of failing on an assertion:
+
+```ts
+  http.post(`${base}/inventories/:inv/items`, async ({ request }) =>
+    HttpResponse.json({ ...item(999), ...((await request.json()) as object) }, { status: 201 })),
+  http.patch(`${base}/inventories/:inv/items/:id`, async ({ params, request }) =>
+    HttpResponse.json({ ...item(0), id: params.id as string, ...((await request.json()) as object) })),
+  http.delete(`${base}/inventories/:inv/items/:id`, () => new HttpResponse(null, { status: 204 })),
+```
+
+POST is **201** (`api/src/items/handlers.rs`) and DELETE is **204** (`api/src/items/trash.rs`).
+
 Create `ui/web/src/routes/items/DetailPage.test.tsx` with these cases (the harness is
-`SettingsPage.test.tsx`'s `wrapAs`, adapted):
+`SettingsPage.test.tsx`'s `wrapAs`, adapted). Note that task 5's `item(n)` factory gives
+`tags: []`, `properties: {}` and `child_count: 0`, so any case about tags, properties or the
+Contents heading must first override the GET:
+
+```ts
+server.use(
+  http.get(`${base}/inventories/:inv/items/:id`, () =>
+    HttpResponse.json({ ...item(0, { tags: ['t1', 't2'], properties: { colour: 'blue' } }), path: [] })),
+)
+```
 
 ```tsx
 it('sends only the field that changed', async () => {
@@ -1126,6 +1168,29 @@ it('disables Save until something differs', async () => { /* dirty computed from
 
 Write each one out in full when implementing; the patterns are `SettingsPage.test.tsx`'s.
 
+`ui/web/src/routes/items/NewPage.test.tsx` — creates with only `name` in the body when nothing
+else was typed; sends `parent_id` when `?parent=<uuid>`; sends **no** `parent_id` when
+`?parent=root`; navigates to the new item's detail route with `replace: true`.
+
+`ui/web/src/components/PropertiesEditor.test.tsx` — renaming a key keeps row order; a duplicate
+or blank key is refused locally, before any request; removing a row drops the key.
+
+- [ ] **Step 7b: The classes these components use**
+
+Add to `ui/web/src/styles/reset.css`, under a `/* --- task 06 --- */` header. `.fieldError` and
+`.hint` are merged task 2's; `.danger`, `.dangerZone`, `.dialogActions` and `.visuallyHidden` are
+task 4's; and `.tagList` and `.muted` are task 5's — do not redefine any of them. These two are
+defined by no task and would otherwise be unstyled:
+
+```css
+.propList { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem }
+.pickerList { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem;
+              max-height: 20rem; overflow-y: auto }
+```
+
+Run `npm run format` after pasting — `npm run lint` is `eslint . && prettier --check .` and CSS is
+not in `.prettierignore`.
+
 - [ ] **Step 8: Green, lint, commit**
 
 ```bash
@@ -1171,7 +1236,10 @@ In the browser, with devtools → Network open and **Preserve log** on:
    says *"That move would put the item inside itself…"*, not a generic banner.
 9. Add a tag that another item already holds: the API answers 409 `tag_taken` and the page renders
    a link to the holder, built from `details.item_id`.
-10. **Search the whole network log for `null`.** The only occurrences must be step 7's
+10. **Search every request payload for `null`** — devtools → Network → the *Payload* tab of each
+    request, never the *Response* tab: response bodies legitimately carry `"parent_id": null`,
+    `"deleted_at": null`, `"image": null` and `"next_cursor": null`, because `schema.d.ts`
+    declares all four nullable. In the payloads, the only occurrences must be step 7's
     `parent_id` (and, from task 7 on, `image`). If any other field is null anywhere, stop.
 11. Move it to the trash with the typed confirm; it leaves the list and lands in the trash.
 
@@ -1185,23 +1253,28 @@ Paste steps 1–11 into the PR.
 
 ## Plan defects found
 
-1. **`PATCH` answers `ItemDto`, not `ItemDetail`.** The response has no `path`, which the detail
+1. **A trashed item 404s on `GET …/items/{id}`.** Spec 4.5 follows the trash `DELETE` with a
+   re-`GET` "so the screen re-renders in place as the trashed variant", but
+   `api/src/items/handlers.rs` calls `queries::get_item(…, false)` — `include_trashed = false` —
+   and the query filters `($3 or deleted_at is null)`, so a trashed id is a 404 naming the item.
+   `item.deleted_at` is therefore unreachable on this screen and the trashed notice was dead
+   code; it is removed. Task 8's trash rows and task 11's lookup matches both link here, so the
+   404 EmptyState names the trash rather than implying a purge.
+2. **`PATCH` answers `ItemDto`, not `ItemDetail`.** The response has no `path`, which the detail
    screen's breadcrumb reads. Seeding `qk.item()` with the mutation response would therefore put a
    body missing a required field into the cache and crash the breadcrumb. `useUpdateItem`
    invalidates instead, which also picks up the two parents' changed `child_count` after a move.
-2. **`/items/new` must be registered before `/items/$id`.** Otherwise `new` matches the dynamic
+3. **`/items/new` must be registered before `/items/$id`.** Otherwise `new` matches the dynamic
    segment and the create screen is unreachable — the item query then 404s on the literal string
    `new`, which reads as a missing item rather than as a routing mistake.
-3. **`Enter` in the tag field must not submit the form.** Without `preventDefault` the browser
+4. **`Enter` in the tag field must not submit the form.** Without `preventDefault` the browser
    submits the enclosing form, saving an item whose half-typed tag was never added to the array —
    a silent data loss that looks like the tag input being broken.
-4. **The API reports a per-property failure as `properties.<key>`, and a per-tag one as
+5. **The API reports a per-property failure as `properties.<key>`, and a per-tag one as
    `tags[i]`.** Neither is a valid HTML `id`, so `fieldId()` (task 2) sanitises them. This is why
    the properties editor is rows rather than a JSON textarea: a textarea has nowhere to put a
    message that names one key.
-5. **`ItemPicker` cannot filter out descendants.** Doing so needs the whole subtree, which is
+6. **`ItemPicker` cannot filter out descendants.** Doing so needs the whole subtree, which is
    several requests. The API answers 409 `cycle` for exactly this, and the detail screen renders
    it as a move-specific sentence — so the failure is cheap and legible rather than prevented at
    the cost of a tree walk on every picker open.
-</content>
-</invoke>

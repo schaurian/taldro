@@ -47,9 +47,9 @@ grep -n -A3 'fun MainNavHost' app/shared/src/commonMain/kotlin/com/taldro/app/ui
 grep -c 'onSettings' app/shared/src/commonMain/kotlin/com/taldro/app/ui/nav/TaldroNavHost.kt
 ```
 
-Expected: `.gitignore:<n>:/app/local.properties	app/local.properties` (it is never committed); one commit — task 8 is merged, and every destructive control on these two screens is a `HoldToConfirm`, which is task 8's (the README's dependency line: "13 needs 8"); `KeepScreenOn` twice in `ScanScreen.kt`, the import and task 7's `KeepScreenOn(enabled = true)` inside `ScanIdleContent`, which step 12 turns into the setting; in `TaldroNavHost.kt`, `fun MainNavHost(` followed by `graph: AppGraph,`, `nav: NavHostController,` and `navigator: Navigator,` — task 7's hoisted signature in ktlint's layout; and `0` for `onSettings` — task 7 left the `scan.settings` button's lambda at its `{}` default and nothing has passed it since, so until step 12 the tap does nothing.
+Expected: `.gitignore:<n>:/app/local.properties	app/local.properties` (it is never committed); one commit for `HoldToConfirm.kt` once task 8 has merged — if it prints nothing, task 8 is not on `main` yet (it is not: app tasks 1-7 are merged and 8 is not) and this task cannot start, because every destructive control on these two screens is a `HoldToConfirm`, which is task 8's (the README's dependency line: "13 needs 8"); `KeepScreenOn` twice in `ScanScreen.kt`, the import and task 7's `KeepScreenOn(enabled = true)` inside `ScanIdleContent`, which step 12 turns into the setting; in `TaldroNavHost.kt`, `fun MainNavHost(` followed by `graph: AppGraph,`, `nav: NavHostController,` and `navigator: Navigator,` — task 7's hoisted signature in ktlint's layout; and `0` for `onSettings` — task 7 left the `scan.settings` button's lambda at its `{}` default and nothing has passed it since, so until step 12 the tap does nothing.
 
-`ANDROID_HOME` is not exported by any shell profile on this machine and `app/local.properties` is gitignored, so a fresh worktree has no SDK location until the `printf` above writes one; every Gradle invocation below fails with "SDK location not found" otherwise. Any direct `adb` call is addressed as `"$HOME/Android/Sdk/platform-tools/adb"`, never bare.
+`.mise.toml` exports `ANDROID_HOME` for the whole repo (`ANDROID_HOME = "{{ env.ANDROID_HOME | default(value=env.HOME ~ '/Android/Sdk') }}"`), so `mise run app:*` resolves the SDK; no shell profile exports it, and `app/local.properties` is gitignored, so the `printf` above is what covers a bare `./gradlew` in a shell where mise is not activated — without either, every Gradle invocation below fails with "SDK location not found". Any direct `adb` call is addressed as `"$HOME/Android/Sdk/platform-tools/adb"`, never bare.
 
 ```bash
 cd app && ./gradlew --no-daemon :shared:testDebugUnitTest && cd ..
@@ -2763,7 +2763,7 @@ cd /home/schaurian/Sync/code/taldro/.claude/worktrees/app-13-settings-members
 bash -c 'set -a; . .env.e2e; set +a; export RUN_ID=$(date -u +%Y%m%dT%H%M%SZ); echo "RUN_ID=$RUN_ID"; app/e2e/run.sh --flows 12'
 ```
 
-Expected, in order: `boot: emulator taldro-e2e ready`, `:androidApp:installDebug` and `:androidApp:connectedDebugAndroidTest` `BUILD SUCCESSFUL`, `seed: pass1 …` writing `app/e2e/out/<RUN_ID>/env.pass1`, then Maestro's summary for the single flow —
+Expected, in order: `[e2e] emulator emulator-5554 booted after <N>s` (or `[e2e] emulator emulator-5554 already running`), `[e2e] step 2: installDebug + connectedDebugAndroidTest on emulator-5554` with `:androidApp:installDebug` and `:androidApp:connectedDebugAndroidTest` `BUILD SUCCESSFUL`, `[e2e] step 3: seed.sh pass1` writing `app/e2e/out/<RUN_ID>/env.pass1`, then Maestro's summary for the single flow —
 
 ```
 [Passed] 12-logout (…)

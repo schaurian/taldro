@@ -297,7 +297,7 @@ import type { MemberDto, Role } from '@/api/types'
 export function useMembers(inv: string): UseQueryResult<MemberDto[], ApiError> {
   return useQuery<MemberDto[], ApiError>({
     queryKey: qk.members(inv),
-    queryFn: () => unwrap(api.GET('/inventories/{inv}/members', { params: { path: { inv } } })),
+    queryFn: () => unwrap(api.GET('/api/v1/inventories/{inv}/members', { params: { path: { inv } } })),
   })
 }
 
@@ -308,7 +308,7 @@ export function useUpdateMember(
   return useMutation<MemberDto, ApiError, { user: string; role: Role }>({
     mutationFn: ({ user, role }) =>
       unwrap(
-        api.PATCH('/inventories/{inv}/members/{user}', {
+        api.PATCH('/api/v1/inventories/{inv}/members/{user}', {
           params: { path: { inv, user } },
           body: { role },
         }),
@@ -327,7 +327,7 @@ export function useRemoveMember(inv: string): UseMutationResult<void, ApiError, 
   const qc = useQueryClient()
   return useMutation<void, ApiError, string>({
     mutationFn: (user) =>
-      unwrapVoid(api.DELETE('/inventories/{inv}/members/{user}', { params: { path: { inv, user } } })),
+      unwrapVoid(api.DELETE('/api/v1/inventories/{inv}/members/{user}', { params: { path: { inv, user } } })),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: qk.members(inv) })
       await qc.invalidateQueries({ queryKey: qk.inventories() })
@@ -349,7 +349,7 @@ import type { InviteDto, InviteWrite } from '@/api/types'
 export function useInvites(inv: string): UseQueryResult<InviteDto[], ApiError> {
   return useQuery<InviteDto[], ApiError>({
     queryKey: qk.invites(inv),
-    queryFn: () => unwrap(api.GET('/inventories/{inv}/invites', { params: { path: { inv } } })),
+    queryFn: () => unwrap(api.GET('/api/v1/inventories/{inv}/invites', { params: { path: { inv } } })),
   })
 }
 
@@ -357,7 +357,7 @@ export function useCreateInvite(inv: string): UseMutationResult<InviteDto, ApiEr
   const qc = useQueryClient()
   return useMutation<InviteDto, ApiError, InviteWrite>({
     mutationFn: (body) =>
-      unwrap(api.POST('/inventories/{inv}/invites', { params: { path: { inv } }, body })),
+      unwrap(api.POST('/api/v1/inventories/{inv}/invites', { params: { path: { inv } }, body })),
     onSuccess: async () => qc.invalidateQueries({ queryKey: qk.invites(inv) }),
   })
 }
@@ -366,7 +366,7 @@ export function useRevokeInvite(inv: string): UseMutationResult<void, ApiError, 
   const qc = useQueryClient()
   return useMutation<void, ApiError, string>({
     mutationFn: (id) =>
-      unwrapVoid(api.DELETE('/inventories/{inv}/invites/{id}', { params: { path: { inv, id } } })),
+      unwrapVoid(api.DELETE('/api/v1/inventories/{inv}/invites/{id}', { params: { path: { inv, id } } })),
     onSuccess: async () => qc.invalidateQueries({ queryKey: qk.invites(inv) }),
   })
 }
@@ -646,5 +646,3 @@ Paste steps 1–13 into the PR.
    without crisp edges blurs at the module boundaries and a phone camera struggles. Both are
    hard-coded rather than tokenised, because this is the one element that must not follow the
    theme.
-</content>
-</invoke>
