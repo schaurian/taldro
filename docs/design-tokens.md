@@ -163,7 +163,7 @@ setting every control to `size="md"`; the Android side gets it from `bodyLarge`.
 ## Disabled
 
 Mantine derives its disabled palette from `gray`, and this app's `gray` is a warm near-white —
-which produced beige text on a beige fill. Set explicitly instead; both pairs clear 5:1.
+which produced beige text on a beige fill. Set explicitly instead.
 
 | Role | Light | Dark | Mantine token |
 | --- | --- | --- | --- |
@@ -171,10 +171,47 @@ which produced beige text on a beige fill. Set explicitly instead; both pairs cl
 | text | `#5F574C` | `#A79D91` | `--mantine-color-disabled-color` |
 | border | `#D6CFC5` | `#3D382F` | `--mantine-color-disabled-border` |
 
+Disabled **text** measures **5.73:1** on its fill in light and **5.63:1** in dark. Disabled
+**border** measures 1.55:1 and 1.48:1 against the surface behind it; that is deliberate rather
+than overlooked — WCAG 1.4.11 exempts disabled controls, and a disabled control that draws as
+hard an edge as a live one is the wrong signal. See the measured table below for the rest.
+
+## Measured contrast
+
+Every pair, computed from the sRGB relative luminances of the hex values in this file rather
+than estimated from them. Re-run it after any change here: a palette nobody measured is a
+palette that is AA by assertion.
+
+| Pair | Light | Dark |
+| --- | --- | --- |
+| body text on background | 16.84:1 | 16.04:1 |
+| dimmed text on surface | 7.67:1 | 7.75:1 |
+| `onPrimary` on `primary` | 5.97:1 | 5.57:1 |
+| `primary` as a link on surface | 5.97:1 | 7.24:1 |
+| error text on surface | 7.42:1 | 6.33:1 |
+| resolved text on surface | 6.15:1 | 7.37:1 |
+| pending text on surface | 5.93:1 | 8.10:1 |
+| disabled text on disabled fill | 5.73:1 | 5.63:1 |
+
+**One number here is not AA and is not exempt**, and it is recorded rather than rounded up:
+`outline` (`#D6CFC5` / `#4A443B`) measures **1.55:1 / 1.78:1** against the surface it borders.
+For a card that is fine — a card is identified by the text and controls inside it, not by its
+edge. For a **text input**, whose boundary is the only thing that says where the control is,
+WCAG 1.4.11 asks for 3:1 and this does not reach it. Neither platform should fix that by
+darkening `outline` wholesale, which would make every card edge heavy; the fix is a second token
+used by input borders alone. It is not in this file yet because the Android repaint is in flight
+against the values above, and moving the contract under it would be worse than the bug.
+
 ## Colour scheme
 
-Follows the system by default, both platforms — `defaultColorScheme="auto"` on web. An explicit
-choice, if a toggle is ever added, is remembered per device. There is no toggle today.
+The system is followed by default on both platforms.
+
+**Android** offers an explicit three-state override — System / Light / Dark — in Settings, added
+in #91, persisted in its own preferences file so that signing out does not wipe it.
+
+**Web** has no toggle today. `MantineProvider` is `defaultColorScheme="auto"`, which is the same
+three states with the same default, and Mantine remembers an explicit choice per device — so if
+a toggle is added it wires to what is already there rather than introducing a fourth behaviour.
 
 ## Two Mantine defaults this palette had to override, and why
 
