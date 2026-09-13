@@ -5,6 +5,7 @@ import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.index.IndexEntry
 import com.taldro.app.job.RowOutcome
 import com.taldro.app.tape.RowId
+import com.taldro.app.tape.SessionId
 
 /** Resolver steps, UI actions, timers and `ContextChanged` (spec 5.9). Every one is reduced on `stateDispatcher`. */
 sealed interface ScanInput {
@@ -79,6 +80,15 @@ sealed interface ScanInput {
 
     // Stow and Linking
     data object Done : ScanInput
+
+    /**
+     * The id `BeginTapeSession` produced. The pipeline performs that effect inline and feeds this back in the
+     * same `stateDispatcher` slice (5.6, One writer), so `Stowing.session` is `PENDING` for one reduction and
+     * nothing — not `submit`, not a collector — can observe a `Stowing` without its session. Task 9.
+     */
+    data class SessionStarted(
+        val session: SessionId,
+    ) : ScanInput
 
     data class Rename(
         val row: RowId,

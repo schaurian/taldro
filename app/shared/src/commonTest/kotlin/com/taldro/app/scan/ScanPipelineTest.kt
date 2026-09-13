@@ -3,6 +3,7 @@ package com.taldro.app.scan
 import com.taldro.app.api.generated.models.InventorySummary
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.SessionCommand
+import com.taldro.app.fake.FakeTaldroServer
 import com.taldro.app.fake.Seeded
 import com.taldro.app.fake.TestGraph
 import com.taldro.app.fake.seedInventory
@@ -18,9 +19,12 @@ import com.taldro.app.repo.ItemRepository
 import com.taldro.app.tape.JobRef
 import com.taldro.app.tape.RowEffect
 import com.taldro.app.tape.RowStatus
+import com.taldro.app.tape.SessionId
+import com.taldro.app.tape.TapeRow
 import com.taldro.app.tape.TapeUndo
 import com.taldro.app.ui.sheetBack
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -33,10 +37,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class ScanPipelineTest {
     private val scheduler = TestCoroutineScheduler()
@@ -940,7 +946,7 @@ class ScanPipelineSheetTest {
         }
 
     @Test
-    fun theSheetCannotDismissItselfWhileItsCreateIsInFlight() =
+    fun theUnknownSheetStaysUpUnderItsCreateAndDismissesOnceItLands() =
         runTest {
             val g = TestGraph(scheduler = testScheduler)
             val owner = g.server.addUser("owner@example.com")
@@ -953,12 +959,11 @@ class ScanPipelineSheetTest {
             runCurrent()
             assertEquals("Unknown", (g.pipeline.state.value as ScanState.Resolved).resolution.variantName)
 
-            // The tap, as step 14's host makes it: the field is reported clean *before* the input goes out, so
-            // the `ContextChanged(dirty = false)` it produces is reduced behind `Create`'s own
-            // `CancelAutoDismiss`. Since 4.4 stopped arming the timer on `Unknown` at all that answers with
-            // nothing, so the first half below no longer exercises the pipeline's in-flight guard (step 10,
-            // plan defect 13) — it exercises the new rule. The second half is what still proves the guard
-            // opens again: the create's own `Performed` arms the timer on the way out.
+            // The tap, as `ResolveSheetHost` makes it: the field is reported clean *before* the input goes out,
+            // so the `ContextChanged(dirty = false)` it produces is reduced behind `Create`'s own
+            // `CancelAutoDismiss`. This case is 4.4's `Unknown` rule end to end — that sheet arms no timer at
+            // all, and the create's own `Performed` is what first arms one — and not the in-flight guard, which
+            // `theSheetCannotDismissItselfWhileItsQuantityWriteIsInFlight` below exercises on a sheet that arms.
             val gate = g.server.gate("POST", "/inventories/${home.inventory.id}/items")
             g.scanContext(scanOnScan().copy(dirty = true))
             runCurrent()
@@ -967,13 +972,11 @@ class ScanPipelineSheetTest {
             runCurrent()
             gate.arrived.await()
 
-            // Nothing armed a timer over the open POST, and nothing may: the sheet is still up with the name.
             advanceTimeBy(AUTO_DISMISS_MS + 1)
             runCurrent()
-            assertIs<ScanState.Resolved>(g.pipeline.state.value, "the sheet cannot dismiss itself mid-write (4.4)")
+            assertIs<ScanState.Resolved>(g.pipeline.state.value, "no timer was ever armed on `Unknown` (4.4)")
             assertNotNull(g.graph.scanViewModel.sheet.value, "so the typed name is not dropped under the POST")
 
-            // …and the guard is not a one-way door: the row's own `Performed` arms the timer on the way out.
             gate.release.complete(Unit)
             runCurrent()
             val landed = assertIs<ScanState.Resolved>(g.pipeline.state.value)
@@ -985,7 +988,7 @@ class ScanPipelineSheetTest {
         }
 
     @Test
-    fun stowIntoLandsAFailedRowAndLeavesTheDrainRunning() =
+    fun theSheetCannotDismissItselfWhileItsQuantityWriteIsInFlight() =
         runTest {
             val g = TestGraph(scheduler = testScheduler)
             val owner = g.server.addUser("owner@example.com")
@@ -994,9 +997,51 @@ class ScanPipelineSheetTest {
             g.scanContext(scanOnScan())
             g.server.clearRequests()
 
-            // `resolve.stowInto` ships with this task, so `Stowing` is reachable before task 9 builds
-            // `StowController`. The scan below is what reaches `ControllerFactory` for a `JobRef.Stow` —
-            // from inside the drain, which has no catch above it and no handler above that.
+            g.pipeline.submit(ScannedTag("e2e-item-a", ScanSource.NFC, g.clock.now()))
+            runCurrent()
+            assertEquals("Here", (g.pipeline.state.value as ScanState.Resolved).resolution.variantName)
+
+            // The stepper is the sheet write that still arms the 8 s timer: `Quantity` cancels the sheet's own
+            // timer and starts the 400 ms coalesce, and `QuantityFlush` answers with `Perform` **and then**
+            // `StartAutoDismiss` — the exact pair the in-flight guard exists for (plan defect 13).
+            val gate = g.server.gate("PATCH", "/inventories/${home.inventory.id}/items/")
+            g.pipeline.input(ScanInput.Quantity(1))
+            advanceTimeBy(QUANTITY_COALESCE_MS + 1)
+            runCurrent()
+            gate.arrived.await()
+
+            // Nothing armed a timer over the open PATCH, and nothing may: the sheet is still up.
+            advanceTimeBy(AUTO_DISMISS_MS + 1)
+            runCurrent()
+            assertIs<ScanState.Resolved>(g.pipeline.state.value, "the sheet cannot dismiss itself mid-write (4.4)")
+
+            // …and the guard is not a one-way door: the row's own `Performed` arms the timer on the way out.
+            gate.release.complete(Unit)
+            runCurrent()
+            assertEquals(
+                RowStatus.Done,
+                g.tape.rows.value
+                    .single()
+                    .status,
+            )
+            advanceTimeBy(AUTO_DISMISS_MS + 1)
+            runCurrent()
+            assertEquals(ScanState.Idle, g.pipeline.state.value, "and the sheet dismisses itself once it lands")
+        }
+
+    @Test
+    fun stowIntoLandsARealRowAndLeavesTheDrainRunning() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@example.com")
+            val home = g.server.seedInventory(owner)
+            g.signedIn(owner, home.inventory.id)
+            g.scanContext(scanOnScan())
+            g.server.clearRequests()
+
+            // The scan below is what reaches `ControllerFactory` for a `JobRef.Stow` — from inside the drain,
+            // which has no catch above it and no handler above that, so an arm that threw would end the drain
+            // and take every later scan with it.
             g.pipeline.submit(ScannedTag("e2e-box-a", ScanSource.NFC, g.clock.now()))
             runCurrent()
             assertEquals("Here", (g.pipeline.state.value as ScanState.Resolved).resolution.variantName)
@@ -1010,9 +1055,14 @@ class ScanPipelineSheetTest {
             val row =
                 g.tape.rows.value
                     .single()
-            val failed = assertIs<RowStatus.Failed>(row.status, "the row finishes rather than hanging")
-            assertFalse(failed.retryable, "there is nothing to retry until task 9 builds the controller")
-            assertTrue(g.server.requests.none { it.method != "GET" }, "and nothing was written")
+            assertEquals(RowStatus.Done, row.status, "the row finishes rather than hanging")
+            assertEquals(
+                home.boxA.id,
+                g.server
+                    .item(home.inventory.id, home.itemA.id)!!
+                    .parentId,
+                "and the item is in the box",
+            )
 
             // The point of the case: the next scan still resolves, which it cannot if the drain has died.
             g.pipeline.input(ScanInput.Done)
@@ -1021,7 +1071,7 @@ class ScanPipelineSheetTest {
             g.pipeline.submit(ScannedTag("e2e-item-d", ScanSource.NFC, g.clock.now()))
             runCurrent()
             val after = assertIs<ScanState.Resolved>(g.pipeline.state.value)
-            assertEquals("Here", after.resolution.variantName, "the drain outlived the unbuilt job")
+            assertEquals("Here", after.resolution.variantName, "the drain outlived the stow")
         }
 
     @Test
@@ -1034,34 +1084,39 @@ class ScanPipelineSheetTest {
             g.scanContext(scanOnScan())
             g.server.clearRequests()
 
-            g.pipeline.submit(ScannedTag("e2e-new-08a", ScanSource.NFC, g.clock.now()))
+            g.pipeline.submit(ScannedTag("e2e-item-a", ScanSource.NFC, g.clock.now()))
             runCurrent()
-            val resolved = assertIs<ScanState.Resolved>(g.pipeline.state.value)
-            assertEquals("Unknown", resolved.resolution.variantName)
+            assertEquals("Here", (g.pipeline.state.value as ScanState.Resolved).resolution.variantName)
 
             // `perform` is the pipeline's fourth producer of `ScanEvent.Perform`: the entry point a sheet
             // button uses when it brings a controller it built itself (tasks 9 and 11). It has to count its
-            // row in like the other three, or the sheet auto-dismisses out from under an open write (4.4).
-            val gate = g.server.gate("PATCH", "/inventories/${home.inventory.id}/items")
-            g.scanContext(scanOnScan().copy(dirty = true))
+            // row in like the other three, or the *stepper* row finishing below reads the guard as open and
+            // arms the 8 s timer over a write that is still out.
+            //
+            // The stepper is the write that arms: `Quantity` cancels the sheet's own timer and `QuantityFlush`
+            // answers with `Perform` and then `StartAutoDismiss`. Its row is held first, so that when it lands
+            // the only row left in flight is the one `perform` dispatched.
+            val stepper = g.server.gate("PATCH", "/inventories/${home.inventory.id}/items/${home.itemA.id}", true)
+            val linked = g.server.gate("PATCH", "/inventories/${home.inventory.id}/items/${home.itemD.id}", true)
+            g.pipeline.input(ScanInput.Quantity(1))
+            advanceTimeBy(QUANTITY_COALESCE_MS + 1)
             runCurrent()
-            g.pipeline.perform(g.controllers.from(JobRef.Link(home.itemD.id)), resolved.resolution)
-            g.scanContext(scanOnScan())
+            stepper.arrived.await()
+
+            g.pipeline.perform(g.controllers.from(JobRef.Link(home.itemD.id)), Resolution.Unknown("e2e-new-08a"))
             runCurrent()
-            gate.arrived.await()
+            stepper.release.complete(Unit)
+            // The stepper row landed — `performed` ran its `StartAutoDismiss` — and the drain has moved on to
+            // the row `perform` handed it, which is now the only one out.
+            linked.arrived.await()
 
             advanceTimeBy(AUTO_DISMISS_MS + 1)
             runCurrent()
             assertIs<ScanState.Resolved>(g.pipeline.state.value, "the sheet cannot dismiss itself mid-write")
 
-            gate.release.complete(Unit)
-            runCurrent()
-            assertEquals(
-                RowStatus.Done,
-                g.tape.rows.value
-                    .single()
-                    .status,
-            )
+            linked.release.complete(Unit)
+            val rows = g.tape.rows.first { all -> all.size == 2 && all.all { it.status == RowStatus.Done } }
+            assertEquals(2, rows.size, "both the stepper's row and the one `perform` dispatched finished")
         }
 
     @Test
@@ -1076,7 +1131,7 @@ class ScanPipelineSheetTest {
 
             // One `perform` run to completion. Counted in and out it leaves the guard at zero; counted only
             // out — `runRow`'s `finally` — it leaves it at -1, where every later write reads as "nothing in
-            // flight" and the 8 s timer arms under an open POST for the life of the process.
+            // flight" and the 8 s timer arms under an open PATCH for the life of the process.
             g.pipeline.perform(g.controllers.from(JobRef.Link(home.itemD.id)), Resolution.Unknown("e2e-new-08b"))
             advanceUntilIdle()
             assertEquals(
@@ -1086,14 +1141,14 @@ class ScanPipelineSheetTest {
                     .status,
             )
 
-            g.pipeline.submit(ScannedTag("e2e-new-08c", ScanSource.NFC, g.clock.now()))
+            // The stepper, again, because it is the one sheet write whose transition arms the timer behind its
+            // own `Perform` — the reading of the field that a -1 would corrupt.
+            g.pipeline.submit(ScannedTag("e2e-item-a", ScanSource.NFC, g.clock.now()))
             runCurrent()
-            assertEquals("Unknown", (g.pipeline.state.value as ScanState.Resolved).resolution.variantName)
-            val gate = g.server.gate("POST", "/inventories/${home.inventory.id}/items")
-            g.scanContext(scanOnScan().copy(dirty = true))
-            runCurrent()
-            g.pipeline.input(ScanInput.Create("Drill"))
-            g.scanContext(scanOnScan())
+            assertEquals("Here", (g.pipeline.state.value as ScanState.Resolved).resolution.variantName)
+            val gate = g.server.gate("PATCH", "/inventories/${home.inventory.id}/items/")
+            g.pipeline.input(ScanInput.Quantity(1))
+            advanceTimeBy(QUANTITY_COALESCE_MS + 1)
             runCurrent()
             gate.arrived.await()
 
@@ -1101,11 +1156,347 @@ class ScanPipelineSheetTest {
             runCurrent()
             assertIs<ScanState.Resolved>(g.pipeline.state.value, "the earlier perform did not disarm the guard")
 
-            // …and the guard still opens: the create's own `Performed` arms the timer on the way out.
+            // …and the guard still opens: the stepper's own `Performed` arms the timer on the way out.
             gate.release.complete(Unit)
             runCurrent()
             advanceTimeBy(AUTO_DISMISS_MS + 1)
             runCurrent()
             assertEquals(ScanState.Idle, g.pipeline.state.value, "and the sheet dismisses itself once it lands")
+        }
+}
+
+/** Spec 5.6, 5.9 and 11.1 inside a Stow session (task 9). */
+class ScanPipelineStowTest {
+    private class Ctx(
+        val g: TestGraph,
+        val s: Seeded,
+        val owner: FakeTaldroServer.FakeUser,
+    ) {
+        fun tag(value: String) = ScannedTag(value, ScanSource.NFC, g.clock.now())
+
+        fun rows() = g.tape.rows.value
+
+        fun row(n: Int) = rows()[n]
+
+        /** The drain finishes a row after the fake has answered: wait for [n] rows, none of them `Pending`. */
+        suspend fun settled(n: Int): List<TapeRow> =
+            g.tape.rows.first { rows -> rows.size == n && rows.none { it.status == RowStatus.Pending } }
+    }
+
+    private suspend fun TestScope.ctx(): Ctx {
+        val g = TestGraph(scheduler = testScheduler)
+        val owner = g.server.addUser("owner@example.com")
+        val s = g.server.seedInventory(owner)
+        g.signedIn(owner, s.inventory.id)
+        g.scanContext(ScanContext(ScanHost.Scan, null, dirty = false, pickMoveOf = null, pickAttachTag = null))
+        g.server.clearRequests()
+        return Ctx(g, s, owner)
+    }
+
+    /** Scans the box tag and taps Stow into, exactly as the sheet does, then clears what that cost. */
+    private suspend fun enterStow(c: Ctx): ScanState.Stowing {
+        c.g.pipeline.submit(
+            c.tag(
+                c.s.boxA.tags
+                    .first(),
+            ),
+        )
+        c.g.pipeline.state
+            .first { it is ScanState.Resolved }
+        c.g.pipeline.input(ScanInput.StowInto)
+        val state =
+            assertIs<ScanState.Stowing>(
+                c.g.pipeline.state
+                    .first { it is ScanState.Stowing },
+            )
+        c.g.server.clearRequests()
+        c.g.haptics.clear() // the box scan's RESOLVED is not a Stow haptic
+        return state
+    }
+
+    private fun scan(
+        c: Ctx,
+        value: String,
+    ) {
+        c.g.clock.advance(2.seconds) // outside the 1500 ms dedupe window
+        c.g.pipeline.submit(ScannedTag(value, ScanSource.NFC, c.g.clock.now()))
+    }
+
+    @Test
+    fun enteringStowBeginsARealSessionBeforeAnyRowCanExist() =
+        runTest {
+            val c = ctx()
+            val state = enterStow(c)
+            assertNotEquals(SessionId.PENDING, state.session, "BeginTapeSession answered in the same slice")
+            assertEquals(c.g.tape.currentSession.value, state.session)
+            assertTrue(
+                c.g.tape
+                    .rowsOf(state.session)
+                    .first()
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun anAcceptedScanIsPendingBeforeTheCallAndDoneAfterIt() =
+        runTest {
+            val c = ctx()
+            val state = enterStow(c)
+            val gate = c.g.server.gate("PATCH", "/inventories/${c.s.inventory.id}/items/")
+            scan(
+                c,
+                c.s.itemA.tags
+                    .first(),
+            )
+            gate.arrived.await() // the move is at the fake, and held there
+            assertEquals(RowStatus.Pending, c.row(0).status, "the row exists before the server answers")
+            assertEquals(state.session, c.row(0).session)
+            assertEquals(
+                0,
+                c.g.tape
+                    .rowsOf(state.session)
+                    .first()
+                    .count { it.status == RowStatus.Done },
+            )
+            gate.release.complete(Unit)
+            c.settled(1)
+            assertEquals(RowStatus.Done, c.row(0).status)
+            assertEquals(listOf(Feedback.ADDED), c.g.haptics.playedFeedback(), "RESOLVED is not played in Stowing")
+        }
+
+    @Test
+    fun aDuplicateARejectedCodeAndAQueuedScanCreateNoRow() =
+        runTest {
+            val c = ctx()
+            enterStow(c)
+            val tag =
+                c.s.itemA.tags
+                    .first()
+            scan(c, tag)
+            c.settled(1)
+            c.g.haptics.clear()
+
+            c.g.pipeline.submit(ScannedTag(tag, ScanSource.NFC, c.g.clock.now())) // inside 1500 ms
+            runCurrent()
+            assertEquals(1, c.rows().size, "a duplicate ends in submit")
+            assertEquals(listOf(Feedback.NEUTRAL), c.g.haptics.playedFeedback())
+            c.g.haptics.clear()
+
+            scan(c, "x".repeat(TagHygiene.MAX_LENGTH + 1))
+            runCurrent()
+            assertEquals(1, c.rows().size, "a rejected code ends in submit")
+            assertEquals(listOf(Feedback.REFUSED), c.g.haptics.playedFeedback())
+            assertNotNull(c.g.pipeline.status.value)
+
+            c.g.scanContext(ScanContext(ScanHost.Scan, null, dirty = true, pickMoveOf = null, pickAttachTag = null))
+            scan(
+                c,
+                c.s.itemD.tags
+                    .first(),
+            )
+            c.g.pipeline.state
+                .first { it is ScanState.Queued }
+            assertEquals(1, c.rows().size, "a scan behind a dirty field has no row yet")
+        }
+
+    @Test
+    fun fieldSettledReleasesTheQueuedScanWithItsRow() =
+        runTest {
+            val c = ctx()
+            val state = enterStow(c)
+            c.g.scanContext(ScanContext(ScanHost.Scan, null, dirty = true, pickMoveOf = null, pickAttachTag = null))
+            scan(
+                c,
+                c.s.itemA.tags
+                    .first(),
+            )
+            c.g.pipeline.state
+                .first { it is ScanState.Queued }
+            assertEquals(0, c.rows().size)
+
+            c.g.scanContext(ScanContext(ScanHost.Scan, null, dirty = false, pickMoveOf = null, pickAttachTag = null))
+            c.g.pipeline.input(ScanInput.FieldSettled)
+            val row = c.settled(1).single()
+            assertEquals(state.session, row.session, "BeginRow gave the released scan its row in the Stow session")
+            assertEquals(RowStatus.Done, row.status)
+            assertEquals(
+                c.s.boxA.id,
+                c.g.server
+                    .item(c.s.inventory.id, c.s.itemA.id)!!
+                    .parentId,
+            )
+        }
+
+    @Test
+    fun aTwentyScanBurstOverflowsIntoRetryableRowsAndNeverLosesOne() =
+        runTest {
+            val c = ctx()
+            enterStow(c)
+            val gate = c.g.server.gate("POST", "/inventories/${c.s.inventory.id}/items")
+            repeat(20) { n -> scan(c, "e2e-burst-$n") }
+            gate.arrived.await() // the first create is held; all 20 were accepted before it
+            assertEquals(20, c.rows().size, "every accepted scan has a row; none is silently dropped")
+            val overflow = c.rows().filter { (it.status as? RowStatus.Failed)?.error == TaldroError.Overflow }
+            assertTrue(overflow.isNotEmpty(), "a full channel (capacity 16) fails the extra rows as Overflow")
+            assertTrue(overflow.all { (it.status as RowStatus.Failed).retryable }, "Retry re-resolves the tag")
+            gate.release.complete(Unit)
+            val queued = 20 - overflow.size
+            val rows =
+                c.g.tape.rows
+                    .first { all -> all.count { it.status == RowStatus.Done } == queued }
+            assertTrue(rows.none { it.status == RowStatus.Pending }, "no Pending row outlives its event")
+        }
+
+    @Test
+    fun doneDoesNotCancelTheRowsTheBurstAlreadyBegan() =
+        runTest {
+            val c = ctx()
+            val gate = c.g.server.gate("PATCH", "/inventories/${c.s.inventory.id}/items/")
+            enterStow(c)
+            scan(
+                c,
+                c.s.itemA.tags
+                    .first(),
+            )
+            scan(
+                c,
+                c.s.itemD.tags
+                    .first(),
+            )
+            gate.arrived.await() // item A's move is held; item D's row waits behind it
+            assertEquals(2, c.rows().size)
+            c.g.pipeline.input(ScanInput.Done)
+            c.g.pipeline.state
+                .first { it == ScanState.Idle }
+            gate.release.complete(Unit)
+            val rows =
+                c.g.tape.rows
+                    .first { all -> all.none { it.status == RowStatus.Pending } }
+            assertTrue(rows.all { it.status == RowStatus.Done }, "rows begun before Done still finish (11.1)")
+            assertEquals(
+                c.s.boxA.id,
+                c.g.server
+                    .item(c.s.inventory.id, c.s.itemD.id)!!
+                    .parentId,
+            )
+        }
+
+    @Test
+    fun retryReResolvesTheRowsTagAndFinishesIt() =
+        runTest {
+            val c = ctx()
+            enterStow(c)
+            c.g.server.fail("PATCH", "/inventories/${c.s.inventory.id}/items/", 503, "unavailable")
+            scan(
+                c,
+                c.s.itemA.tags
+                    .first(),
+            )
+            c.settled(1)
+            val failed = assertIs<RowStatus.Failed>(c.row(0).status)
+            assertTrue(failed.retryable)
+            assertEquals(listOf(Feedback.ERROR), c.g.haptics.playedFeedback())
+            c.g.server.clearRequests()
+
+            c.g.pipeline.retry(c.row(0).id)
+            c.g.tape.rows
+                .first { rows -> rows[0].status != RowStatus.Pending && rows[0].status !is RowStatus.Failed }
+            assertEquals(RowStatus.Done, c.row(0).status)
+            val methods =
+                c.g.server.requests
+                    .map { it.method }
+            assertTrue(methods.first() == "GET", "Retry re-resolves through the lookup, never a stored resolution")
+            assertTrue(methods.contains("PATCH"))
+        }
+
+    @Test
+    fun undoMovesTheItemBackAndTakesTheRowOutOfTheCount() =
+        runTest {
+            val c = ctx()
+            val state = enterStow(c)
+            scan(
+                c,
+                c.s.itemA.tags
+                    .first(),
+            )
+            c.settled(1)
+            assertEquals(
+                1,
+                c.g.tape
+                    .rowsOf(state.session)
+                    .first()
+                    .count { it.status == RowStatus.Done },
+            )
+
+            c.g.pipeline.undo(c.row(0).id)
+            c.g.tape.rows
+                .first { rows -> rows[0].status != RowStatus.Done && rows[0].status != RowStatus.Undoing }
+            assertEquals(RowStatus.Undone, c.row(0).status)
+            assertNull(
+                c.g.server
+                    .item(c.s.inventory.id, c.s.itemA.id)!!
+                    .parentId,
+                "moved back out of the box",
+            )
+            assertEquals(
+                0,
+                c.g.tape
+                    .rowsOf(state.session)
+                    .first()
+                    .count { it.status == RowStatus.Done },
+            )
+        }
+
+    @Test
+    fun anItemAlreadyInTheBoxIsNeutralAndNeverCalls() =
+        runTest {
+            val c = ctx()
+            enterStow(c)
+            scan(
+                c,
+                c.s.itemC.tags
+                    .first(),
+            ) // itemC is already inside box A
+            c.settled(1)
+            assertEquals(RowStatus.Refused(RefusalReason.AlreadyThere), c.row(0).status)
+            assertEquals(listOf(Feedback.NEUTRAL), c.g.haptics.playedFeedback(), "3.4: AlreadyThere is NEUTRAL")
+            assertTrue(
+                c.g.server.requests
+                    .none { it.method == "PATCH" },
+            )
+        }
+
+    @Test
+    fun theSwitchCommandCarriesTheRefusedTagAndItResolvesOnTheNewInventory() =
+        runTest {
+            val c = ctx()
+            val other = c.g.server.addInventory("other", c.owner)
+            val foreign = c.g.server.addItem(other.id, "e2e other", tags = listOf("e2e-item-other"))
+            enterStow(c)
+            scan(c, "e2e-item-other")
+            c.settled(1)
+            val refused = assertIs<RowStatus.Refused>(c.row(0).status)
+            assertIs<RefusalReason.Foreign>(refused.reason)
+
+            c.g.pipeline.input(ScanInput.SwitchInventory(other.id))
+            // Session switches, rebuilds the index and only then resubmits: the new resolution is the proof.
+            val state =
+                assertIs<ScanState.Resolved>(
+                    c.g.pipeline.state
+                        .first { it is ScanState.Resolved },
+                )
+            assertEquals(
+                other.id,
+                c.g.active.current.value
+                    ?.id,
+                "Session ran the command after the pipeline let go",
+            )
+            assertTrue(
+                c.g.tape.rows.value
+                    .isEmpty(),
+                "selectInventory reset the pipeline and cleared the Tape",
+            )
+            val here = assertIs<Resolution.Here>(state.resolution)
+            assertEquals(foreign.id, here.item.id, "the refused tag was resubmitted and resolved on the new inventory")
         }
 }

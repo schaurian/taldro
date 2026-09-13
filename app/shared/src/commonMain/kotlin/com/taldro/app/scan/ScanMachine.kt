@@ -407,6 +407,13 @@ class ScanMachine(
                     Transition(state)
                 }
             is ScanInput.Performed -> Transition(state.copy(activeRow = null), listOf(ScanEffect.Arm))
+            // 5.6: the Tape's answer to BeginTapeSession; a late second answer never re-stamps a session.
+            is ScanInput.SessionStarted ->
+                if (state.session == SessionId.PENDING) {
+                    Transition(state.copy(session = input.session))
+                } else {
+                    Transition(state)
+                }
             is ScanInput.Rename -> Transition(state, listOf(ScanEffect.Rename(input.row, input.name)))
             is ScanInput.SwitchInventory ->
                 Transition(

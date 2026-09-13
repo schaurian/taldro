@@ -1,0 +1,222 @@
+appId: com.taldro.app.debug
+env:
+  FORCE_NO_INDEX: "false"
+---
+- runFlow: subflows/sign-in.yaml
+# Unique per pass, not per run: `RUN_ID` is the same in both, and pass 2 runs against a *second* inventory
+# while the tag this flow quick-creates still lives in pass 1's — so a `${RUN_ID}` tag resolves `Elsewhere`
+# there and the row comes back `Refused(Foreign)` instead of `Done`. `Date.now()` is what 06 uses.
+- evalScript: ${output.stowTag = 'e2e-stow-' + Date.now()}
+
+# Enter Stow on box A
+- openLink: "taldro-debug://scan?tag=${E2E_TAG_BOX_A}"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "Here"
+    timeout: 10000
+# The sheet's actions are a scrolling column and `resolve.stowInto` is the last of them, so on a collapsed
+# sheet it sits clipped at the very bottom of the screen, where a tap lands on the system navigation bar and
+# dismisses the sheet instead. The drag expands the sheet to full height first (3.3). From the handle's id, as
+# 06 does (06-link-unknown-tag.yaml:125-128) — Maestro selects by `id:` here, never by a coordinate that
+# depends on where the collapsed sheet's top edge happens to fall. What 08 cannot copy from 06 is the
+# `assertVisible: id: resolve.handle` before it: the `Here` variant's 8 s auto-dismiss is running from the
+# moment the sheet opens (4.4) — 06 drags an `Unknown` sheet, which since #72 arms no timer at all — and every
+# element lookup on this emulator costs a whole hierarchy dump, so this drag can afford one and not two.
+- swipe:
+    from:
+      id: "resolve.handle"
+    direction: UP
+- tapOn:
+    id: "resolve.stowInto"
+- extendedWaitUntil:
+    visible:
+      id: "stow.header"
+    timeout: 10000
+- assertVisible:
+    id: "scan.state"
+    text: "Stowing"
+- assertVisible:
+    id: "stow.count"
+    text: "0"
+
+# Each checkpoint below waits for something only *its own* scan can make true. `tape.row.status.0 == "Done"`
+# on its own cannot: rows are newest first, so from scan 2 on it is already true of the previous scan's row
+# before this one's row is inserted, the wait returns at once, and the next `openLink` fires into a session
+# still settling — six scans deep that is a flow asserting little more than that the app did not crash.
+# Two things are specific to the scan that just happened:
+#   * `stow.count`, which moves only when a row reaches `Done` (`countingRows`, 4.3) — so the count rising to
+#     n is exactly "n scans have landed", and a dropped or duplicated Done scan never reaches it;
+#   * the depth of the newest row: `tape.row.<n>` exists only once the Tape holds n+1 rows, which is what
+#     pins a scan whose refusal moves no count. All six rows are on screen at the end (:126), so a depth of
+#     5 is still a rendered node here.
+# `tape.row.status.0` stays on each one as the assertion of *what* the scan did, now that the wait above it
+# guarantees row 0 is the row this scan made.
+
+# 1. a live item at the root -> Done
+- openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_A}"
+- extendedWaitUntil:
+    visible:
+      id: "stow.count"
+      text: "1"
+    timeout: 15000
+- assertVisible:
+    id: "tape.row.status.0"
+    text: "Done"
+
+# 2. an item two levels down -> Done (moving up into A is not a cycle)
+- openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_IN_B}"
+- extendedWaitUntil:
+    visible:
+      id: "stow.count"
+      text: "2"
+    timeout: 15000
+- assertVisible:
+    id: "tape.row.status.0"
+    text: "Done"
+
+# 3. an unknown tag -> quick-created "Untitled" in the box, with a rename field
+- openLink: "taldro-debug://scan?tag=${output.stowTag}"
+- extendedWaitUntil:
+    visible:
+      id: "stow.count"
+      text: "3"
+    timeout: 15000
+- assertVisible:
+    id: "tape.row.status.0"
+    text: "Done"
+- assertVisible:
+    id: "tape.row.rename.0"
+
+# 4. the box itself -> Refused(Self), no call. A refusal moves no count, so the fourth row's depth is what
+# says this scan landed; the count staying at 3 is then an assertion rather than an accident.
+- openLink: "taldro-debug://scan?tag=${E2E_TAG_BOX_A}"
+- extendedWaitUntil:
+    visible:
+      id: "tape.row.3"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "tape.row.status.0"
+      text: "Refused"
+    timeout: 15000
+- assertVisible:
+    id: "stow.count"
+    text: "3"
+
+# 5. a trashed item -> restored, then moved, in one row
+- openLink: "taldro-debug://scan?tag=${E2E_TAG_TRASHED_STOW}"
+- extendedWaitUntil:
+    visible:
+      id: "stow.count"
+      text: "4"
+    timeout: 15000
+- assertVisible:
+    id: "tape.row.status.0"
+    text: "Done"
+
+# 6. an item in another inventory -> Refused(Foreign) with the Switch banner. Refused again, so again by depth.
+- openLink: "taldro-debug://scan?tag=${E2E_TAG_OTHER}"
+- extendedWaitUntil:
+    visible:
+      id: "tape.row.5"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "tape.row.status.0"
+      text: "Refused"
+    timeout: 15000
+- assertVisible:
+    id: "stow.banner"
+- assertVisible:
+    id: "stow.bannerSwitch"
+
+# The session: six rows, four of them Done; nothing failed, so no Retry anywhere
+- assertVisible:
+    id: "stow.count"
+    text: "4"
+- assertVisible:
+    id: "tape.row.status.1"
+    text: "Done"
+- assertVisible:
+    id: "tape.row.status.2"
+    text: "Refused"
+- assertVisible:
+    id: "tape.row.status.3"
+    text: "Done"
+- assertVisible:
+    id: "tape.row.status.4"
+    text: "Done"
+- assertVisible:
+    id: "tape.row.status.5"
+    text: "Done"
+- assertNotVisible:
+    id: "tape.row.retry.0"
+- assertNotVisible:
+    id: "tape.row.retry.1"
+- assertNotVisible:
+    id: "tape.row.retry.2"
+- assertNotVisible:
+    id: "tape.row.retry.3"
+- assertNotVisible:
+    id: "tape.row.retry.4"
+- assertNotVisible:
+    id: "tape.row.retry.5"
+
+# Undo one Done row: the server answers before the count moves
+- tapOn:
+    id: "tape.row.undo.1"
+- extendedWaitUntil:
+    visible:
+      id: "tape.row.status.1"
+      text: "Undone"
+    timeout: 15000
+- assertVisible:
+    id: "stow.count"
+    text: "3"
+
+# Done ends the session; the rows stay in the Tape
+- tapOn:
+    id: "stow.done"
+- extendedWaitUntil:
+    visible:
+      id: "scan.state"
+      text: "Idle"
+    timeout: 10000
+- assertNotVisible:
+    id: "stow.header"
+
+# A second session starts at 0, and box A inside box B is a cycle
+- openLink: "taldro-debug://scan?tag=${E2E_TAG_BOX_B}"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "Here"
+    timeout: 10000
+# The sheet's actions are a scrolling column and `resolve.stowInto` is the last of them, so on a collapsed
+# sheet it sits clipped at the very bottom of the screen, where a tap lands on the system navigation bar and
+# dismisses the sheet instead. The drag expands the sheet to full height first (3.3). From the handle's id, as
+# 06 does (06-link-unknown-tag.yaml:125-128) — Maestro selects by `id:` here, never by a coordinate that
+# depends on where the collapsed sheet's top edge happens to fall. What 08 cannot copy from 06 is the
+# `assertVisible: id: resolve.handle` before it: the `Here` variant's 8 s auto-dismiss is running from the
+# moment the sheet opens (4.4) — 06 drags an `Unknown` sheet, which since #72 arms no timer at all — and every
+# element lookup on this emulator costs a whole hierarchy dump, so this drag can afford one and not two.
+- swipe:
+    from:
+      id: "resolve.handle"
+    direction: UP
+- tapOn:
+    id: "resolve.stowInto"
+- extendedWaitUntil:
+    visible:
+      id: "stow.header"
+    timeout: 10000
+- openLink: "taldro-debug://scan?tag=${E2E_TAG_BOX_A}"
+- extendedWaitUntil:
+    visible:
+      id: "tape.row.status.0"
+      text: "Refused"
+    timeout: 15000
+- assertVisible:
+    id: "stow.count"
+    text: "0"

@@ -20,7 +20,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -63,6 +62,8 @@ class ControllerMatrixTest {
             { g, s -> LinkTagController(s.itemD.id, g.items, g.index, g.active) },
             { g, s -> CreateController("matrix item", null, g.items, g.index, g.active) },
             { g, s -> QuantityController(s.itemD.id, 1, 4, g.items, g.index, g.active) },
+            // task 9: Stow joins the matrix
+            { g, s -> StowController(BoxRef(s.boxA.id, s.boxA.name, emptyList()), g.items, g.index, g.active) },
         )
 
     @Test
@@ -105,26 +106,27 @@ class ControllerMatrixTest {
         }
 
     @Test
-    fun theUnbuiltStowArmFinishesItsRowInsteadOfThrowing() =
+    fun theStowArmBuildsTheRealControllerAndTheFactoryStaysTotal() =
         runTest {
             val c = ctx()
             // `ControllerFactory.from` is called from inside `ScanPipeline`'s drain, which has no catch above
             // it: an arm that threw would end the drain and take every later scan, retry, undo and rename with
-            // it. `resolve.stowInto` is a shipped button, so `JobRef.Stow` is reachable before task 9 builds
-            // `StowController` — and this is what it reaches instead.
+            // it. Task 8 held the `Stow` arm open with a controller that only failed its row; task 9 replaces
+            // it with `StowController`, and the arm still answers — with a real stow.
             val ref = JobRef.Stow(BoxRef(c.s.boxA.id, c.s.boxA.name, path = emptyList()))
             val controller =
                 c.g.graph.controllers
                     .from(ref)
+            assertIs<StowController>(controller)
             assertEquals(ref, controller.ref, "the factory is total over JobRef")
             val out = controller.onResolution(c.here(c.s.itemA))
-            val failed = assertIs<RowStatus.Failed>(out.status)
-            assertFalse(failed.retryable, "there is nothing to retry until the controller exists")
-            assertEquals(c.s.itemA.name, out.label)
-            assertTrue(
-                c.g.server.requests
-                    .isEmpty(),
-                "and it writes nothing",
+            assertEquals(RowStatus.Done, out.status)
+            assertEquals(listOf(RowEffect.Moved(c.s.itemA.id, null, c.s.boxA.id)), out.effects)
+            assertEquals(
+                c.s.boxA.id,
+                c.g.server
+                    .item(c.s.inventory.id, c.s.itemA.id)!!
+                    .parentId,
             )
         }
 

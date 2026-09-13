@@ -18,7 +18,6 @@ import com.taldro.app.repo.toItem
 import com.taldro.app.tape.JobRef
 import com.taldro.app.tape.RowId
 import com.taldro.app.tape.RowStatus
-import com.taldro.app.tape.SessionId
 import com.taldro.app.tape.Tape
 import com.taldro.app.tape.TapeUndo
 import com.taldro.app.tape.countingRows
@@ -82,6 +81,15 @@ class ScanPipeline(
     private val _status = MutableStateFlow<String?>(null)
     val status: StateFlow<String?> = _status.asStateFlow()
 
+    /** A server refusal of an inline rename: the row keeps its label and the Stow panel shows the banner. */
+    data class RowError(
+        val row: RowId,
+        val error: TaldroError,
+    )
+
+    private val _rowErrors = MutableSharedFlow<RowError>(replay = 0, extraBufferCapacity = 4)
+    val rowErrors: SharedFlow<RowError> = _rowErrors.asSharedFlow()
+
     /** `OpenItem`, `Flash`, `PickMoveTarget`, `PickAttachTarget`, `PickedInBrowse`; the pipeline holds no Navigator. */
     private val _navigation =
         MutableSharedFlow<ScanEffect>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -90,6 +98,13 @@ class ScanPipeline(
     // Touched on `dispatcher` only.
     private var seq = 0L
     private var lastAccepted: ScannedTag? = null
+
+    /**
+     * Written where [enqueue] begins a row (for `submit` and for `BeginRow`), read by `SendCommand`, cleared by
+     * [reset] — which the callers of 6.2 always pair with `Tape.clear()`, so this map and the Tape have exactly
+     * the same lifetime and neither can outlive the other's rows. Touched on `dispatcher` only.
+     */
+    private val rowScans = mutableMapOf<RowId, ScannedTag>()
 
     /**
      * The parent of every coroutine this class launches, so that [reset] cancels all of them and no work
@@ -176,6 +191,7 @@ class ScanPipeline(
         val context = scanContext.value
         val generation = ++seq
         val row = ref?.let { tape.begin(tag.value, it, labelFor(tag), thumbFor(tag)) }
+        row?.let { rowScans[it] = tag }
         val event = ScanEvent.Scanned(generation, tag, context, row)
         if (!burst) {
             sendLater(event)
@@ -274,6 +290,7 @@ class ScanPipeline(
         while (drained.isSuccess) drained = events.tryReceive()
         withContext(dispatcher) {
             lastAccepted = null
+            rowScans.clear()
             // Every counted row died with `work` above; the restarted drain starts owing nothing.
             rowsInFlight = 0
             _state.value = ScanState.Idle
@@ -369,6 +386,7 @@ class ScanPipeline(
             is ApiResult.Err -> {
                 haptics.play(Feedback.ERROR)
                 _status.value = answer.error.message
+                _rowErrors.tryEmit(RowError(event.row, answer.error))
             }
         }
     }
@@ -474,13 +492,15 @@ class ScanPipeline(
                 tape.rows.value.firstOrNull { it.id == effect.row }?.itemId?.let { itemId ->
                     sendLater(ScanEvent.Rename(effect.row, itemId, effect.name))
                 }
-            is ScanEffect.BeginTapeSession -> beginSession(effect.forState)
+            // One slice: `Tape.beginSession` does not re-dispatch a caller already on `dispatcher` (5.6), and
+            // `SessionStarted` is reduced before this reduction's next effect runs. `Linking` ignores it.
+            is ScanEffect.BeginTapeSession -> reduce(ScanInput.SessionStarted(tape.beginSession()))
             is ScanEffect.BeginRow -> {
                 // Hygiene and dedupe already ran for this tag; it is re-entered as it stands (5.6).
                 lastAccepted = effect.tag
                 enqueue(effect.tag, effect.ref, burst = false)
             }
-            is ScanEffect.SendCommand -> sessionCommands.trySend(effect.command)
+            is ScanEffect.SendCommand -> sessionCommands.trySend(fill(effect.command)) // UNLIMITED: never fails
             ScanEffect.Arm -> scope.launch(work) { scanner.arm() }
             is ScanEffect.Flash,
             is ScanEffect.OpenItem,
@@ -514,15 +534,26 @@ class ScanPipeline(
             reduce(input())
         }
 
-    private fun beginSession(forState: ScanState) {
-        scope.launch(dispatcher + work) {
-            val id = tape.beginSession()
-            val current = _state.value
-            if (current == forState && current is ScanState.Stowing && current.session == SessionId.PENDING) {
-                _state.value = current.copy(session = id)
-            }
+    /** 5.9: the Stow banner's Switch resubmits the refused tag so it resolves again on the new inventory. */
+    private fun fill(command: SessionCommand): SessionCommand =
+        when (command) {
+            is SessionCommand.SwitchInventory ->
+                if (command.resubmit != null) command else command.copy(resubmit = refusedScan(command.inventoryId))
         }
-    }
+
+    /**
+     * The newest row of the current session refused as `Foreign` for that inventory — the row the banner named.
+     * `rows` is newest first, so `firstOrNull` is the newest. Null when the row is gone: Session then switches
+     * without resubmitting rather than inventing a scan.
+     */
+    private fun refusedScan(inventoryId: String): ScannedTag? =
+        tape.rows.value
+            .firstOrNull { row ->
+                row.session == tape.currentSession.value &&
+                    ((row.status as? RowStatus.Refused)?.reason as? RefusalReason.Foreign)
+                        ?.matches
+                        ?.any { it.inventory.id == inventoryId } == true
+            }?.let { rowScans[it.id] }
 
     /** The drain must never block on its own channel, so an enqueue from a reduction is launched. */
     private fun sendLater(event: ScanEvent) {

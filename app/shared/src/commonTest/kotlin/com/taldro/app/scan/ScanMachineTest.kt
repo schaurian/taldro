@@ -840,3 +840,112 @@ class ScanMachineSheetTest {
         assertEquals(listOf(ScanEffect.StartAutoDismiss), t.effects)
     }
 }
+
+/** Spec 5.9, the rows that enter, hold and leave `Stowing` (task 9). */
+class ScanMachineStowTest {
+    private val server = FakeTaldroServer()
+    private val clock = server.clock
+    private val machine = ScanMachine(clock)
+    private val owner = server.addUser("owner@example.com")
+    private val inv = server.addInventory("Home", owner)
+    private val boxItem = server.addItem(inv.id, "e2e box A", tags = listOf("e2e-box-a"))
+    private val box = BoxRef(boxItem.id, boxItem.name, path = emptyList())
+    private val tag = ScannedTag("e2e-box-a", ScanSource.NFC, clock.now())
+    private val stowing = ScanState.Stowing(box, SessionId(7), activeRow = null)
+
+    private fun onScan(
+        host: ScanHost = ScanHost.Scan,
+        dirty: Boolean = false,
+    ) = ScanContext(host, itemOnTop = null, dirty = dirty, pickMoveOf = null, pickAttachTag = null)
+
+    @Test
+    fun stowIntoEntersStowingWithAPendingSession() {
+        val resolved = ScanState.Resolved(tag, Resolution.Here("e2e-box-a", boxItem, inv, elsewhere = emptyList()))
+        val t = machine.reduce(resolved, ScanInput.StowInto)
+        val state = assertIs<ScanState.Stowing>(t.state)
+        assertEquals(box.id, state.box.id)
+        assertEquals(boxItem.name, state.box.name)
+        assertEquals(SessionId.PENDING, state.session, "the real id arrives with SessionStarted")
+        assertNull(state.activeRow)
+        assertEquals(
+            listOf(ScanEffect.CancelAutoDismiss, ScanEffect.BeginTapeSession(state), ScanEffect.FetchPath(box.id)),
+            t.effects,
+        )
+    }
+
+    @Test
+    fun sessionStartedFillsTheSessionOnceAndOnlyOnce() {
+        val pending = stowing.copy(session = SessionId.PENDING)
+        val first = machine.reduce(pending, ScanInput.SessionStarted(SessionId(3)))
+        assertEquals(SessionId(3), assertIs<ScanState.Stowing>(first.state).session)
+        assertTrue(first.effects.isEmpty())
+        val second = machine.reduce(first.state, ScanInput.SessionStarted(SessionId(9)))
+        assertEquals(SessionId(3), assertIs<ScanState.Stowing>(second.state).session, "a late answer is ignored")
+    }
+
+    /** The pipeline feeds `SessionStarted` for every `BeginTapeSession`, `Linking`'s included (step 9). */
+    @Test
+    fun sessionStartedLeavesEveryOtherStateAlone() {
+        val linking = ScanState.Linking(boxItem.id, activeRow = null)
+        for (state in listOf(ScanState.Idle, linking, ScanState.Queued(tag, stowing))) {
+            val t = machine.reduce(state, ScanInput.SessionStarted(SessionId(5)))
+            assertEquals(state, t.state, state.name)
+            assertTrue(t.effects.isEmpty(), state.name)
+        }
+    }
+
+    @Test
+    fun switchInventoryLeavesStowAndSendsTheCommand() {
+        val t = machine.reduce(stowing, ScanInput.SwitchInventory("inv-other"))
+        assertEquals(ScanState.Idle, t.state)
+        val send = assertIs<ScanEffect.SendCommand>(t.effects.single())
+        val command = assertIs<SessionCommand.SwitchInventory>(send.command)
+        assertEquals("inv-other", command.inventoryId)
+        assertNull(command.resubmit, "the pipeline fills the tag from the refused row; the machine cannot")
+    }
+
+    @Test
+    fun contextChangedOffScanEndsStowAndNothingElseDoes() {
+        assertEquals(ScanState.Idle, machine.reduce(stowing, ScanInput.ContextChanged(onScan(ScanHost.Item))).state)
+        assertEquals(ScanState.Idle, machine.reduce(stowing, ScanInput.ContextChanged(onScan(ScanHost.Browse))).state)
+        assertEquals(stowing, machine.reduce(stowing, ScanInput.ContextChanged(onScan())).state)
+        assertEquals(stowing, machine.reduce(stowing, ScanInput.ContextChanged(onScan(dirty = true))).state)
+    }
+
+    /** The panel's back handler sends `Done` (step 12); this pins task 7's `Back` row for any other sender. */
+    @Test
+    fun doneAndBackEndStow() {
+        assertEquals(ScanState.Idle, machine.reduce(stowing, ScanInput.Done).state)
+        assertEquals(ScanState.Idle, machine.reduce(stowing, ScanInput.Back).state)
+    }
+
+    /**
+     * 4.3, task 7's `Queued × Done`: a `Done` while a scan waits — a Tape row's **Open** sends one (step 12) —
+     * ends the session and releases the scan into what is left, instead of dropping it.
+     */
+    @Test
+    fun doneWhileAScanWaitsReleasesItAndEndsTheSession() {
+        val t = machine.reduce(ScanState.Queued(tag, resume = stowing), ScanInput.Done)
+        assertEquals(ScanState.Idle, t.state, "a Done is the user leaving Stow, queued scan or not")
+        assertEquals(listOf(ScanEffect.BeginRow(tag.copy(at = clock.now()), null)), t.effects)
+    }
+
+    @Test
+    fun performedClearsTheActiveRowAndRearms() {
+        val busy = stowing.copy(activeRow = RowId(4))
+        val outcome = RowOutcome(RowStatus.Done, emptyList(), "e2e item A", "item-a", null)
+        val t = machine.reduce(busy, ScanInput.Performed(RowId(4), outcome))
+        assertNull(assertIs<ScanState.Stowing>(t.state).activeRow)
+        assertEquals(listOf(ScanEffect.Arm), t.effects, "gesture platforms need one arm() per scan (7.1)")
+    }
+
+    @Test
+    fun aQueuedStowLosesItsResumeWhenTheContextLeavesScan() {
+        val queued = ScanState.Queued(tag, resume = stowing)
+        val t = machine.reduce(queued, ScanInput.ContextChanged(onScan(ScanHost.Item)))
+        val after = assertIs<ScanState.Queued>(t.state)
+        assertEquals(ScanState.Idle, after.resume, "the Stow panel left the top; the tag still resolves")
+        assertEquals(tag, after.tag)
+        assertEquals(queued, machine.reduce(queued, ScanInput.ContextChanged(onScan())).state)
+    }
+}

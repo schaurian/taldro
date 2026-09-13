@@ -32,8 +32,11 @@ import org.junit.runner.RunWith
  * that `Expand` is replaced by `Collapse` — the flag, never a height — which is exactly how the sheet came to
  * offer **expand** at full height while the keyboard held it there.
  *
- * The keyboard itself cannot be driven from an instrumented test (that smoke test's Back reaches the sheet, so
- * no soft IME is up in this environment at all), which is why [SheetSurface] takes `imeVisible` as a parameter.
+ * The keyboard itself cannot be driven from an instrumented test, which is why [SheetSurface] takes
+ * `imeVisible` as a parameter. Nor can a test assume there is none: that smoke test's Back reaches the sheet
+ * through `onBackPressedDispatcher` directly, which never gives an IME the first refusal, and the e2e AVD does
+ * raise one for the auto-focused name field — which is what put the sheet at full height there, and left that
+ * test asserting `Expand` on a handle correctly offering `collapse`.
  */
 @RunWith(AndroidJUnit4::class)
 class SheetHandleTest {

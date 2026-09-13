@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -34,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.auth.SessionNotice
 import com.taldro.app.auth.role
 import com.taldro.app.platform.KeepScreenOn
+import com.taldro.app.scan.ScanInput
 import com.taldro.app.scan.ScanState
 import com.taldro.app.scan.ScannerState
 import com.taldro.app.tape.RowStatus
@@ -52,8 +56,12 @@ import com.taldro.app.vm.ScanViewModel
 import kotlinx.coroutines.delay
 
 /**
- * The armed surface (spec 4.3). Idle mode only in this task: task 9 adds the `Stowing` branch and task 12
- * the camera. The four lambdas are the wiring points for later tasks — `MainNavHost` has no `Browse`,
+ * The armed surface (spec 4.3). Idle and Stow modes; task 12 adds the camera. Stow is on in `Stowing` and in
+ * `Queued(resume = Stowing)`, and both reach the panel through one `if` at one call site: two `when` arms would
+ * be two composition groups, and moving between them would dispose the panel — the rename field's text with it,
+ * and its `DisposableEffect` would release the scan the moment it queued.
+ *
+ * The four lambdas are the wiring points for later tasks — `MainNavHost` has no `Browse`,
  * `Settings` or `Item` destination yet, so `TaldroApp` leaves them at their defaults. `notice` and
  * `onDismissNotice` are task 4's, carried through unchanged: the `SessionNotice` line of 6.2 and 6.8 lives
  * on this screen and nowhere else.
@@ -71,18 +79,77 @@ fun ScanScreen(
     onSettings: () -> Unit = {},
     onOpenItem: (String) -> Unit = {},
 ) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    // 5.9: a scan queued behind the rename field keeps the Stow session it interrupted, and so keeps the panel.
+    val stow =
+        when (val s = state) {
+            is ScanState.Stowing -> s
+            is ScanState.Queued -> s.resume as? ScanState.Stowing
+            else -> null
+        }
     Box(modifier = modifier.fillMaxSize().testTag(Tags.SCAN_ROOT)) {
-        ScanIdleContent(
-            vm,
-            navigator,
-            debug,
-            notice,
-            onDismissNotice,
-            onCamera,
-            onBrowse,
-            onSettings,
-            onOpenItem,
-        )
+        if (stow != null) {
+            val rows by vm.stowRows.collectAsStateWithLifecycle()
+            val count by vm.stowCount.collectAsStateWithLifecycle()
+            val renameError by vm.renameError.collectAsStateWithLifecycle()
+            // The window is edge-to-edge (`MainActivity` sets no `decorFitsSystemWindows`), so this surface keeps
+            // itself off all three insets. `statusBarsPadding`: the debug state node and the panel's header
+            // start at the top of the window and would otherwise sit under the status bar, where Maestro
+            // reports them as not visible and a thumb cannot reach them. `navigationBarsPadding`: **Done** and
+            // the banner's hold-to-confirm are the last children of the `ThumbBar`, which adds 12.dp of its
+            // own, so without it the panel's primary action sits in the navigation-bar strip — where a tap on
+            // the sheet's own last control (`resolve.stowInto`, measured [53,2369][1027,2400] on a 2400 px
+            // screen) went to the system and not to the button. It is applied before `imePadding`, which
+            // consumes what this one already paid, so the keyboard does not add the bar's height twice.
+            // `imePadding`: a rename field raises the keyboard, which would otherwise cover the rows below it
+            // and **Done**.
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .imePadding(),
+            ) {
+                if (debug) {
+                    // Renders ScanState.name verbatim, as ScanIdleContent does in every other mode (9.1).
+                    Text(text = state.name, modifier = Modifier.testTag(Tags.SCAN_STATE))
+                }
+                if (state is ScanState.Queued) QueuedChip()
+                StowPanel(
+                    state = stow,
+                    rows = rows,
+                    count = count,
+                    queued = state is ScanState.Queued,
+                    renameError = renameError,
+                    holderName = vm::holderName,
+                    onDone = { vm.input(ScanInput.Done) },
+                    onUndo = vm::undoRow,
+                    onRetry = vm::retryRow,
+                    onOpen = { id ->
+                        vm.setDirty(false) // writes the context clean, then settles the field
+                        vm.input(ScanInput.Done) // 4.3: ends the session, releasing the scan if one is waiting
+                        onOpenItem(id)
+                    },
+                    onRename = vm::rename,
+                    onSwitch = vm::switchInventory,
+                    onDirtyChanged = vm::setDirty,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        } else {
+            ScanIdleContent(
+                vm = vm,
+                navigator = navigator,
+                debug = debug,
+                notice = notice,
+                onDismissNotice = onDismissNotice,
+                onCamera = onCamera,
+                onBrowse = onBrowse,
+                onSettings = onSettings,
+                onOpenItem = onOpenItem,
+            )
+        }
     }
 }
 

@@ -141,7 +141,7 @@ class AppGraph(
         )
 
     val scanViewModel: ScanViewModel =
-        ScanViewModel(pipeline, scanner, codeScanner, tape, index, activeInventory, items, clock, scope)
+        ScanViewModel(pipeline, scanner, codeScanner, tape, index, activeInventory, items, clock, scope, scanContext)
 
     val images: ImageLoader? = imageLoaderFactory?.invoke(client, baseUrl.value)
 

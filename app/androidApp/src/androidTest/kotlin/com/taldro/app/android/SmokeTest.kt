@@ -2,8 +2,10 @@ package com.taldro.app.android
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.semantics.AccessibilityAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -97,6 +100,14 @@ class SmokeTest {
         signIn()
         scan("smoke-handle-tag")
         awaitState("Resolved.Unknown")
+        // The `Unknown` variant asks for focus as it opens, so on an AVD that shows a soft keyboard the sheet
+        // is already at full height when this arrives — and since #72 the handle advertises the height the
+        // sheet renders rather than the drag flag, so what it offers there is `collapse`. Come down first, by
+        // that action (it clears focus, the keyboard goes, and the inset falling to zero is what brings the
+        // sheet back to 45 %), and the drag below starts from the collapsed height whichever way this
+        // environment renders the field. This class cannot infer that no keyboard is up from [back] reaching
+        // the sheet: that call goes straight to the dispatcher, which never gives an IME the first refusal.
+        collapseIfTheKeyboardHasTheSheetAtFullHeight()
         compose
             .onNodeWithTag(Tags.RESOLVE_HANDLE)
             .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand))
@@ -185,6 +196,24 @@ class SmokeTest {
         }
         compose.onNodeWithTag(Tags.SCAN_STATE).assertTextEquals("Idle")
     }
+
+    /**
+     * A no-op where no soft keyboard appears, so this reads the same on a hardware-keyboard AVD as on one that
+     * pops an IME for the auto-focused name field. `SheetHandleTest` pins the collapse itself, with `imeVisible`
+     * as a parameter; here it is only the precondition of the drag.
+     */
+    private fun collapseIfTheKeyboardHasTheSheetAtFullHeight() {
+        if (!handleOffers(SemanticsActions.Collapse)) return
+        compose.onNodeWithTag(Tags.RESOLVE_HANDLE).performSemanticsAction(SemanticsActions.Collapse)
+        compose.waitUntil(TIMEOUT_MS) { handleOffers(SemanticsActions.Expand) }
+    }
+
+    private fun handleOffers(action: SemanticsPropertyKey<AccessibilityAction<() -> Boolean>>): Boolean =
+        compose
+            .onNodeWithTag(Tags.RESOLVE_HANDLE)
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(action) != null
 
     private fun scan(tag: String) {
         InstrumentationRegistry.getInstrumentation().targetContext.sendBroadcast(

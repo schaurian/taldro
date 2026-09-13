@@ -62,6 +62,22 @@ object Tags {
 
     fun tapeRowOpen(n: Int) = "tape.row.open.$n"
 
+    /** The inline rename of a quick-created row; composed by `StowPanel`, never by `TapeRowView` (4.3). */
+    fun tapeRowRename(n: Int) = "tape.row.rename.$n"
+
+    // --- Stow (task 9; spec 4.3) ---
+
+    const val STOW_HEADER = "stow.header"
+    const val STOW_BOX_NAME = "stow.boxName"
+    const val STOW_BOX_PATH = "stow.boxPath"
+    const val STOW_COUNT = "stow.count"
+    const val STOW_DONE = "stow.done"
+    const val STOW_BANNER = "stow.banner"
+
+    /** The `code` of a refused rename, the sibling every error node carries (Global Constraints, testTags). */
+    const val STOW_BANNER_CODE = "stow.bannerCode"
+    const val STOW_BANNER_SWITCH = "stow.bannerSwitch"
+
     // Inventories (spec 4.2)
     const val INVENTORIES_ROOT = "inventories.root"
     const val INVENTORIES_LIST = "inventories.list"
@@ -197,5 +213,13 @@ object Tags {
             RESOLVE_PROGRESS,
             RESOLVE_ERROR,
             RESOLVE_ERROR_CODE,
+            STOW_HEADER,
+            STOW_BOX_NAME,
+            STOW_BOX_PATH,
+            STOW_COUNT,
+            STOW_DONE,
+            STOW_BANNER,
+            STOW_BANNER_CODE,
+            STOW_BANNER_SWITCH,
         )
 }
