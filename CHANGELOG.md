@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.7.0](https://github.com/schaurian/taldro/compare/v0.6.1...v0.7.0) (2026-09-13)
+
+
+### Features
+
+* **api:** a trashed item yields its tag to a live one ([#106](https://github.com/schaurian/taldro/issues/106)) ([a739016](https://github.com/schaurian/taldro/commit/a7390168e4f143940a13025ac86b2e3d83c0a9ce))
+* **app:** cursor pagination, the index path walk, and the sheet's path type ([#108](https://github.com/schaurian/taldro/issues/108)) ([b42f42c](https://github.com/schaurian/taldro/commit/b42f42cd52d86a2784250b909d8258844beef5d0))
+* **app:** launch the app from a tag waved at the phone ([#107](https://github.com/schaurian/taldro/issues/107)) ([19eb819](https://github.com/schaurian/taldro/commit/19eb819cea0cf4f2c1dd95c2ccf7457ee1716548))
+* **app:** redesign step 1 — insets, shapes, icons, dates, the empty state, a content-height ThumbBar ([#109](https://github.com/schaurian/taldro/issues/109)) ([0afaaca](https://github.com/schaurian/taldro/commit/0afaaca0a7964cc3fdee737e018f1dc0118b7f9f))
+
 ## [0.6.1](https://github.com/schaurian/taldro/compare/v0.6.0...v0.6.1) (2026-09-13)
 
 
