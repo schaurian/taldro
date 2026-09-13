@@ -60,6 +60,7 @@ import com.taldro.app.ui.nav.GraphKey
 import com.taldro.app.ui.nav.GraphScope
 import com.taldro.app.ui.nav.ItemRoute
 import com.taldro.app.ui.nav.MainNavHost
+import com.taldro.app.ui.nav.Navigator
 import com.taldro.app.ui.nav.ScanRoute
 import com.taldro.app.ui.nav.SignInNavHost
 import com.taldro.app.ui.screens.ResolveSheet
@@ -68,6 +69,8 @@ import com.taldro.app.vm.ScanViewModel
 import com.taldro.app.vm.SheetModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
 
 /**
@@ -102,6 +105,7 @@ fun TaldroApp(graph: AppGraph) {
                     val navigator = remember(nav) { graph.navigatorFactory(nav) }
                     ArmScannerWhileResumed(graph.scanner)
                     ScanContextProvider(graph, nav)
+                    LaunchScanRouter(graph, nav, navigator)
                     Box(modifier = Modifier.fillMaxSize()) {
                         MainNavHost(graph, nav, navigator)
                         ScanNavigationCollector(
@@ -138,6 +142,35 @@ fun ScanContextProvider(
     }
     LaunchedEffect(graph) {
         graph.scanContext.collect { graph.pipeline.input(ScanInput.ContextChanged(it)) }
+    }
+}
+
+/**
+ * A tag that launched the app lands on whatever was on top when the app left the foreground (7.1, "The OS launch
+ * path"). Over Scan, Item or Browse the gate delivers as soon as the context says so, and the scan does what a
+ * reader-mode read there does. Over an inert screen — Settings, Members, Photo — it would be dropped (5.9, first
+ * row), so this pops to Scan first: the launch was the user asking for the answer, and Scan is where it opens.
+ * The pop moves the context off `Inert`, and that is what releases the held tag.
+ *
+ * Not while an inventory must be picked: `MainNavHost` keeps Inventories on top for as long as
+ * `mustPickInventory` holds, the pop would only fight it, and the gate holds the tag until the pick lands. The
+ * entry is read from the controller rather than from `scanContext`, whose `INITIAL` is indistinguishable from
+ * Settings: with no entry yet there is no graph to pop, and `scanContextOf` is the one classification of what
+ * counts as inert.
+ */
+@Composable
+fun LaunchScanRouter(
+    graph: AppGraph,
+    nav: NavHostController,
+    navigator: Navigator,
+) {
+    LaunchedEffect(graph, nav, navigator) {
+        combine(graph.launchScans.pending, nav.currentBackStackEntryFlow) { tag, entry ->
+            tag != null && scanContextOf(entry).host == ScanHost.Inert
+        }.filter { it }
+            .collect {
+                if (!graph.session.mustPickInventory.value) navigator.popToScan()
+            }
     }
 }
 

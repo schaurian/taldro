@@ -29,7 +29,9 @@ import com.taldro.app.repo.ItemRepository
 import com.taldro.app.repo.LookupRepository
 import com.taldro.app.repo.TrashRepository
 import com.taldro.app.scan.CodeScanner
+import com.taldro.app.scan.LaunchScanGate
 import com.taldro.app.scan.ScanContext
+import com.taldro.app.scan.ScanHost
 import com.taldro.app.scan.ScanMachine
 import com.taldro.app.scan.ScanPipeline
 import com.taldro.app.scan.ScanResolver
@@ -52,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -185,6 +188,31 @@ class AppGraph(
                     scanner = scanner,
                 ),
             commands = sessionCommands,
+            scope = scope,
+        )
+
+    /**
+     * The launch Intent's scan (7.1, "The OS launch path"), held until the pipeline can act on it: signed in, with
+     * an inventory active and a screen that takes scans on top. `session.current` is set before the Main graph
+     * composes and `scanContext` leaves `INITIAL` only once it has, so those two also mean [boot] has finished.
+     *
+     * The active inventory is the third condition because `current` alone is not enough: a login publishes it
+     * before `GET /inventories` and the pick that follows (`Session.signIn`, `AfterLogin`), and a restore with
+     * nothing remembered publishes it with Inventories yet to open. A tag released then would resolve against no
+     * inventory — `ScanResolver` answers `Failed("No inventory is selected")` at once — and the selection that
+     * lands a moment later calls `pipeline.reset()`, wiping that sheet with the tag already gone from the gate.
+     * `applySelection` runs that reset *before* it sets the active inventory, so a tag released by the selection
+     * enters a pipeline the reset has already passed. Delivered through `pipeline.submit` like every other source,
+     * so the pipeline cannot tell it from a reader-mode read.
+     */
+    val launchScans: LaunchScanGate =
+        LaunchScanGate(
+            ready =
+                combine(session.current, activeInventory.current, scanContext) { s, a, c ->
+                    s != null && a != null && c.host != ScanHost.Inert
+                },
+            clock = clock,
+            deliver = pipeline::submit,
             scope = scope,
         )
 

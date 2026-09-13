@@ -2103,6 +2103,32 @@ FLAG_READER_NO_PLATFORM_SOUNDS, null)` and emits
 `arm()`. Reading a UID needs no `connect()`, so there is no mid-read failure to
 report. `openNfcSystemSettings()` starts `Settings.ACTION_NFC_SETTINGS`.
 
+**The OS launch path (Android).** A tag waved past the phone while taldro is
+*not* the resumed Activity with reader mode on — from the home screen, over
+another app, or over SignIn, where nothing is armed — launches it: the manifest
+declares `TECH_DISCOVERED` on `MainActivity` with a tech list of exactly the
+four reader-mode technologies (`NfcA`, `NfcB`, `NfcF`, `NfcV`), and no NDEF
+filter, since taldro tags are plain UIDs. `MainActivity` (singleTask, so a
+second tag is `onNewIntent`, never a second Activity) turns the Intent's `Tag`
+into a `ScannedTag` through the same `Tag.uid()` and `ScannedTag.nfc` the
+reader callback uses, and offers it to `AppGraph.launchScans`, a
+`LaunchScanGate`. The gate holds the tag until the pipeline can act — signed in,
+with an inventory active and a screen that takes scans on top — and then calls
+`ScanPipeline.submit` once, re-stamping `at` as it leaves. The inventory is a
+condition of its own because a login publishes the session before
+`GET /inventories` and the pick that follows it: released on the session alone,
+the tag would resolve to "No inventory is selected" and the pick's
+`pipeline.reset()` would then wipe that sheet with the tag already consumed.
+A later tag before that moment replaces the held one. Over an inert screen
+`TaldroApp` pops to Scan first, which is what releases the tag; while an
+inventory must be picked it waits for the pick. A dispatch Intent replayed from
+Recents (`FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`, after the user backed out of a
+tag-launched task) is not a tag near the phone and is ignored. The two paths
+never both fire: the NFC service dispatches an Intent only when no resumed
+Activity's reader mode took the tag. The filter matches every NfcA/B/F/V tag —
+a bank card in the same pocket launches taldro too — which is the accepted
+cost of not having to open the app first.
+
 ### 7.2 CodeScanner
 
 ```kotlin

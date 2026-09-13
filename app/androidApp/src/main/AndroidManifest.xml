@@ -35,6 +35,20 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!--
+                The OS launch path (spec 7.1): a tag waved past the phone while taldro is not the resumed Activity
+                with reader mode on launches it, and MainActivity feeds the Tag to AppGraph.launchScans. The tech
+                list mirrors the reader-mode flags exactly, and there is no NDEF filter: taldro tags are plain
+                UIDs (API section 9), so the UID path is the only one. This matches *every* NfcA/B/F/V tag — a
+                bank card or a transit pass in the same pocket launches taldro too — which the owner accepted.
+                singleTask (above) is what turns a second tag into onNewIntent rather than a second Activity.
+            -->
+            <intent-filter>
+                <action android:name="android.nfc.action.TECH_DISCOVERED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.nfc.action.TECH_DISCOVERED"
+                android:resource="@xml/nfc_tech_filter" />
         </activity>
     </application>
 

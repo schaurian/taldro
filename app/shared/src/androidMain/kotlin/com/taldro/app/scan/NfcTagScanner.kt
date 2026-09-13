@@ -42,10 +42,11 @@ class NfcTagScanner(
     @Volatile
     private var armed = false
 
+    // `Tag.uid()` is shared with the OS launch path (`NfcTagIntents`): one derivation, so a tag that launched the
+    // app and one read here produce the same `ScannedTag` for the same bytes.
     private val callback =
         NfcAdapter.ReaderCallback { tag ->
-            val uid = tag.id ?: ByteArray(0)
-            flow.tryEmit(ScannedTag.nfc(uid, clock.now()))
+            flow.tryEmit(ScannedTag.nfc(tag.uid(), clock.now()))
         }
 
     override suspend fun arm() {
