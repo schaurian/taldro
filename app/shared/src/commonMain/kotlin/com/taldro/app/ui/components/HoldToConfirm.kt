@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -153,7 +152,9 @@ fun HoldToConfirm(
                         MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_OUTLINE_ALPHA)
                     },
                 ),
-            shape = RoundedCornerShape(percent = 50),
+            // The `md` radius, not a pill: docs/design-tokens.md, Radius — "never a pill on anything that holds
+            // text — a pill hides where the text starts". It comes from the theme so the value lives in one place.
+            shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(

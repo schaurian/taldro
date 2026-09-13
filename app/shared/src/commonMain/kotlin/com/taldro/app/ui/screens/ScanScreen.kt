@@ -220,12 +220,17 @@ fun ScanIdleContent(
         // skipped this branch because a comment elsewhere said Scan already had them. It did -- on
         // the Stow branch only. Only a hit test on a device catches this; no Compose UI test models
         // a system window consuming the touch.
+        //
+        // `imePadding` completes the set (redesign spec, shared rules: statusBars -> navigationBars -> ime
+        // on every screen's root). The manual-entry field below is the one editor on this branch, and
+        // without it the keyboard covers **Look up** (`scan.manualSubmit`) and the whole ThumbBar.
         Column(
             modifier =
                 Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
+                    .imePadding()
                     .padding(16.dp),
         ) {
             AssistChip(

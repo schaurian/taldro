@@ -34,7 +34,9 @@ kotlin {
         commonMain.dependencies {
             implementation(compose.runtime)
             implementation(compose.foundation)
-            implementation(compose.material3)
+            // `api`, not `implementation`: TaldroTheme's Shapes and MaterialTheme.extended are part of this module's
+            // public surface, and androidApp's instrumented tests read MaterialTheme.shapes through it.
+            api(compose.material3)
             implementation(compose.ui)
             // ByteArray.decodeToImageBitmap() renders the just-captured JPEG before it is uploaded (task 12).
             implementation(compose.components.resources)

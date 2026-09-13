@@ -100,14 +100,26 @@ a freshness check and a reviewable diff.
 
 ### 3.1 The scan surface
 
-`Scan` is the start destination and is never popped. The `TagScanner` is armed
-whenever the signed-in part of the app is in the foreground (section 7.1), so
-a tag read on `Scan`, `Item` or `Browse` reaches the same pipeline; `Scan` is
-where the surface is nothing but the scanner. While `Scan` is visible the
-screen stays awake and a big **Camera** button arms the `CodeScanner` in place.
-The surface shows the scanner's state and nothing else: no app bar, no bottom
-navigation, no FAB. Browse, Settings and the inventory chip are small
-affordances at the edges of the thumb zone.
+`Scan` (`ScanRoute` in code) is the start destination and is never popped. The
+`TagScanner` is armed whenever the signed-in part of the app is in the
+foreground (section 7.1), so a tag read on `Scan`, `Item` or `Browse` reaches
+the same pipeline. While `Scan` is visible the screen stays awake.
+
+**Amended by the redesign (2026-09-13).** `Scan` keeps its identity — the route
+name, its place at the bottom of the stack, `ScanHost.Scan`, and the Stow
+branch it composes — and changes what it *renders*: the inventory. Launch lands
+you in your possessions ("Home", the user-facing word), searchable, scoped and
+paged, with the scanner's state as a 28 dp strip above the list rather than
+the whole screen. The route stays `ScanRoute` because the scan machine encodes
+`host == ScanHost.Scan` as "the Stow panel is on screen", and the Stow panel
+is composed inside this route; a new base route mapped to `ScanHost.Scan`
+would tell the machine a Stow panel is visible when none is. The scanner does
+not need a screen of its own: NFC is armed app-wide, the resolve sheet floats
+above the `NavHost`, and the camera is an in-composition overlay. The
+foundation of that change (insets, shapes, icons, dates, the empty state, the
+thumb bar's height) lands first; the inventory body of `Scan` follows it.
+Until it does, the surface shows the scanner's state, the inventory chip, the
+Tape and the thumb bar, as before.
 
 Every scan produces a `Resolution` (section 5.3) and the `ResolveSheet` opens
 on it. The sheet is hosted above the navigation host (section 4), so it opens
@@ -153,13 +165,43 @@ bug signal (section 6.7).
 
 ### 3.3 Thumb layout rules
 
-- A `ThumbBar` composable owns the bottom 40 % of every screen. Every screen's
+- A `ThumbBar` composable is the bottom band of every screen. Every screen's
   **primary action** and every **destructive action** live in it: the sheet's
   primary and secondary actions, **Camera** / **Browse** / **Settings** on
   `Scan`, **Done** in Stow, **Move…** / **Put things in this** / **Trash** on
   `Item`, **Save** / **Cancel** while a field is being edited, **Move here** /
   **Cancel** in a picker, **Empty trash**, **Sign out**, **Leave inventory**,
   **Create invite**.
+- **Amended by the redesign (2026-09-13): the bar is as tall as its content.**
+  It used to fill a fixed 40 % of the screen whatever it held, which put a
+  void above one button on most screens. Now it wraps its content, bottom
+  anchored, never shorter than 88 dp and never taller than 45 % of the height
+  it is offered (`THUMB_MIN_DP`, `THUMB_MAX_FRACTION`), and scrolls internally
+  past that cap so text at 200 % never clips. The guarantee that replaces the
+  fixed fraction: **the primary action is bottom-anchored and its centre is
+  never more than 120 dp above the navigation bar.** It has two halves. The
+  bar's half is mechanical: children are bottom-aligned, the internal scroll
+  opens at its end, and the last child's bottom edge is always 12 dp above the
+  bar's own — so a 56 dp last child has its centre 40 dp above the navigation
+  bar, in every regime including overflow (`ThumbBarHeightTest`). The screen's
+  half is a rule: **the primary action is the last child of the bar, or at
+  most one 48 dp row above it** (12 + 48 + 12 + 28 = 100 dp). A Save / Cancel
+  or Move… / Trash pair is one `Row`, so the pair is the last child. At this
+  commit `Item`, Stow and Members put the primary last; `Scan` puts **Camera**
+  above the Browse / Settings row and `Browse` puts **New item** above the
+  search field, both inside the 120 dp. `Settings` does not: its **Save name** / **Change
+  password** / **Save inventory name** sit above **Leave inventory**, **Delete
+  this inventory** and **Sign out** (`SettingsThumbBar`), so an active Save's
+  centre is up to 228 dp above the navigation bar for an owner; the Settings
+  rebuild (redesign step 7) moves the active Save to the end of the bar. Until
+  then the guarantee is a property of the bar and of every screen but that
+  one. One-handed reach survives; the known-height-on-every-screen property
+  does not — the primary sits at a different height on different screens, and
+  that is accepted. This is a change to this document only:
+  docs/design-tokens.md names a default
+  button (42 px) and a compact control (34 px) and says nothing about a thumb
+  zone; 56/48 dp remain this section's thumb targets and 42/34 the token
+  file's in-content controls.
 - The area above the bar holds display, navigation targets and inline editing:
   list rows, breadcrumbs, tabs, chips, tap-to-edit fields, and the per-row
   actions that cannot be relocated because they belong to one row (remove a
