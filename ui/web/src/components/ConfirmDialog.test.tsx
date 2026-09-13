@@ -1,5 +1,6 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { render } from '../../test/render'
@@ -33,6 +34,57 @@ describe('ConfirmDialog', () => {
     expect(button).toBeEnabled()
     await userEvent.click(button)
     expect(onConfirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('disarms again when it is reopened after a cancel', async () => {
+    /**
+     * The empty-the-trash shape, and the reason this test exists in it rather than in the
+     * per-row one: `TrashPage` mounts THAT dialog conditionally, so it remounts from scratch
+     * every time, while this one is mounted unconditionally with `open={emptying}` and is the
+     * same component instance from one opening to the next. Nothing in this file, or in any
+     * other, opened a confirmation twice -- so what keeps a word typed before a cancel from
+     * arming the next opening of the app's one irreversible control was pinned by nothing.
+     */
+    function Host() {
+      const [open, setOpen] = useState(false)
+      return (
+        <>
+          {/* The ellipsis, as on the real screen, is what keeps this control's name distinct
+              from the dialog's own confirm button. */}
+          <button type="button" onClick={() => setOpen(true)}>
+            Empty the trash…
+          </button>
+          <ConfirmDialog
+            open={open}
+            title="Empty the trash"
+            body="This cannot be undone."
+            confirmWord="empty"
+            confirmLabel="Empty the trash"
+            destructive
+            onConfirm={() => {}}
+            onCancel={() => setOpen(false)}
+          />
+        </>
+      )
+    }
+    render(<Host />)
+    const opener = screen.getByRole('button', { name: 'Empty the trash…' })
+    const confirm = () => screen.getByRole('button', { name: /^empty the trash$/i })
+
+    await userEvent.click(opener)
+    expect(confirm()).toBeDisabled()
+    await userEvent.type(screen.getByLabelText(/type empty to confirm/i), 'empty')
+    expect(confirm()).toBeEnabled()
+
+    await userEvent.click(screen.getByRole('button', { name: /^cancel$/i }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await userEvent.click(opener)
+    // Both halves, because they can break apart: a field that came back empty over a `typed`
+    // that did not would leave the button armed with nothing visible arming it, which is the
+    // worse of the two failures and the one a reader could never see coming.
+    expect(screen.getByLabelText(/type empty to confirm/i)).toHaveValue('')
+    expect(confirm()).toBeDisabled()
   })
 
   it('needs no typing when confirmWord is absent', async () => {

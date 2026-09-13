@@ -198,15 +198,29 @@ describe('TrashPage', () => {
 
   it('treats a 409 not_trashed as a stale list, not as an error banner', async () => {
     // Someone else restored it in another tab. The list is wrong, not the request.
+    //
+    // The listing changes its answer once the 409 has been raised, which is what the other tab
+    // did to it. Asserting the toast alone was not enough: the toast says IN WORDS that the list
+    // has been refreshed, and deleting `refreshStale()` from the mutation's `onError` left that
+    // sentence over a screen still showing the row -- with every test green, because none of
+    // them asked the listing a second question.
+    let raised = false
     server.use(
-      http.post(`${base}/inventories/:inv/items/:id/restore`, () =>
-        HttpResponse.json(envelope('not_trashed', 'that item is live'), { status: 409 }),
+      http.post(`${base}/inventories/:inv/items/:id/restore`, () => {
+        raised = true
+        return HttpResponse.json(envelope('not_trashed', 'that item is live'), { status: 409 })
+      }),
+      http.get(`${base}/inventories/:inv/trash`, () =>
+        HttpResponse.json(raised ? [trashEntries[0]!] : trashEntries),
       ),
     )
     await wrapAs('owner', <TrashPage />)
     const row = rowOf(await screen.findByText('Loose screw'))
     await userEvent.click(within(row).getByRole('button', { name: /restore/i }))
     expect(await screen.findByText(/already been restored/i)).toBeInTheDocument()
+    // The refresh the toast promises, and the reason it is promised: a dead row left on screen
+    // invites a second press, which is another 409 on an item that is already live.
+    await waitFor(() => expect(screen.queryByText('Loose screw')).not.toBeInTheDocument())
     // `ErrorBanner` is the only `role="alert"` on this screen, and this is not one.
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
@@ -261,9 +275,17 @@ describe('TrashPage', () => {
     // `not_trashed` the brief predicted, so `isStaleRow` covers both codes. Without this test
     // narrowing the predicate back to `not_trashed` would leave all the other tests green and
     // put a red banner over the commonest race on the screen.
+    // Same shape as the 409 above, for the same reason: the listing answers differently once
+    // the purge has been refused, so the row can only leave the screen if the mutation's
+    // `onError` actually refetched it.
+    let refused = false
     server.use(
-      http.delete(`${base}/inventories/:inv/trash/:id`, () =>
-        HttpResponse.json(envelope('not_found', 'no such trashed item'), { status: 404 }),
+      http.delete(`${base}/inventories/:inv/trash/:id`, () => {
+        refused = true
+        return HttpResponse.json(envelope('not_found', 'no such trashed item'), { status: 404 })
+      }),
+      http.get(`${base}/inventories/:inv/trash`, () =>
+        HttpResponse.json(refused ? [trashEntries[1]!] : trashEntries),
       ),
     )
     await wrapAs('owner', <TrashPage />)
@@ -274,6 +296,8 @@ describe('TrashPage', () => {
       await within(screen.getByRole('status')).findByText(/already been restored/i),
     ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^delete forever$/i })).not.toBeInTheDocument()
+    // And the list caught up with what the toast says about it.
+    await waitFor(() => expect(screen.queryByText('Shelf B')).not.toBeInTheDocument())
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 

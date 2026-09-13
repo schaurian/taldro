@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { useState } from 'react'
@@ -305,17 +305,41 @@ describe('LookupView', () => {
     expect(screen.getByLabelText('Tag')).toHaveValue('shelf-b-3')
   })
 
-  it('keeps the manual field usable when the camera is unavailable', async () => {
+  it('takes a reader from an unavailable camera back to the field and a lookup', async () => {
+    /**
+     * What this used to assert -- that the field could be typed into with the scanner still on
+     * screen -- was not true in any browser, under the native `<dialog>` this screen used to use
+     * OR under the Mantine `Modal` it uses now, and it passed only because jsdom has no layout.
+     * Mantine adds neither `inert` nor `aria-hidden` to the page behind it, so the DOM looks
+     * innocent; what it does add is a FIXED overlay over the whole viewport, which in a browser
+     * takes the click (and dismisses the dialog with it) instead of the field, and a focus trap
+     * that jsdom DOES honour -- eight Tab presses from inside the dialog cycle between Cancel
+     * and Close and never reach the field at all.
+     *
+     * So the honest version of "the field is still the way through" is one dismissal long, and
+     * that is what the error message itself tells the reader to do: type the tag instead.
+     */
+    let looked: string | null = null
+    server.use(
+      http.get(`${base}/inventories/:inv/lookup/:tag`, ({ params }) => {
+        looked = params.tag as string
+        return HttpResponse.json(item(1))
+      }),
+    )
     await renderWithRouter(<Lookup inv={inventory.id} />)
-    expect(screen.getByLabelText('Tag')).toHaveFocus()
 
     await userEvent.click(screen.getByRole('button', { name: 'Scan a code' }))
-
     // jsdom has no `navigator.mediaDevices` at all, which is exactly what an insecure context
     // and a desktop with no webcam look like from inside the component.
     expect(await screen.findByRole('alert')).toHaveTextContent(/camera is not available/i)
-    // The field never went anywhere. It is the interface; the camera is the shortcut.
+
+    // A dialog with no camera and no way out is a trap, and this is the way out.
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    // And the screen behind it still does the job the camera was only ever a shortcut for.
     await userEvent.type(screen.getByLabelText('Tag'), LOOKUP_TAG)
-    expect(screen.getByLabelText('Tag')).toHaveValue(LOOKUP_TAG)
+    await userEvent.click(screen.getByRole('button', { name: 'Look up' }))
+    await vi.waitFor(() => expect(looked).toBe(LOOKUP_TAG))
   })
 })

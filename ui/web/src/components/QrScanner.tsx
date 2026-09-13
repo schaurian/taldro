@@ -11,6 +11,32 @@ import { hasFrame, makeQrReader } from '@/lib/qr'
 const DECODER_ATTEMPTS = 3
 
 /**
+ * How long a granted camera may take to produce its FIRST frame before the scanner gives up on
+ * it, releases it and says so.
+ *
+ * The decoder has a give-up rule and the camera had none, and the camera is the half with no
+ * signal of its own: a frame check failing is indistinguishable from "no code in this frame", so
+ * the loop below reschedules for ever. A track handed back for a device another application
+ * already holds, a virtual camera with nothing behind it, and a `play()` that never starts (its
+ * rejection is swallowed on purpose, because a rejected autoplay is recoverable) all look
+ * identical from here: a black rectangle, the OS camera indicator lit, a `requestAnimationFrame`
+ * loop at display refresh rate, and nothing said. Each of them is something the reader can act
+ * on the moment they are told which one it is.
+ *
+ * Eight seconds, chosen from both ends. A camera that works delivers its first frame tens of
+ * milliseconds after `play()` resolves, and the slowest honest case -- a cold sensor on a low-end
+ * phone, or an iOS camera resuming after an interruption -- is low single-digit seconds, so this
+ * is far enough clear that it can never cut a working camera off mid-warm-up; that would be much
+ * worse than the silence it replaces. It is also about as long as anybody will hold a phone over
+ * a label watching an unexplained black box before deciding the app is broken.
+ *
+ * The clock starts when `getUserMedia` RESOLVES, not when the dialog opens: a reader who has not
+ * answered the permission prompt yet has not got a camera that failed, and they are allowed to
+ * take as long as they like over it.
+ */
+export const CAMERA_WARM_UP_MS = 8000
+
+/**
  * The camera never starts without a click, so the permission prompt is always the answer to a
  * deliberate action rather than an ambush on page load. Everything is torn down on close: an
  * abandoned `MediaStream` keeps the camera light on, which is alarming and looks like a bug.
@@ -57,11 +83,10 @@ export function QrScanner({
    * Whether the camera has actually produced a frame yet, as opposed to having been granted.
    *
    * A viewfinder that is black because the camera is still warming up and one that is black
-   * because another application holds the device look identical, and the second has no upper
-   * bound: `hasFrame()` failing is indistinguishable from "no code in this frame", so the loop
-   * runs at refresh rate with the OS camera light on and nothing to say. This does not fix that
-   * -- the give-up rule is a separate change -- but it makes the two states visibly different,
-   * which is the part a reader can act on, and leaves the eventual timeout a one-liner.
+   * because another application holds the device look identical: `hasFrame()` failing is
+   * indistinguishable from "no code in this frame". This says which of the two the reader is
+   * looking at while it can still be either, and `CAMERA_WARM_UP_MS` is what decides, after a
+   * bounded wait, that it was the second one.
    */
   const [live, setLive] = useState(false)
 
@@ -107,6 +132,8 @@ export function QrScanner({
     let raf = 0
     let cancelled = false
     let reader: Awaited<ReturnType<typeof makeQrReader>> | null = null
+    /** The warm-up bound, armed once the camera is granted and disarmed by its first frame. */
+    let warmUp: ReturnType<typeof setTimeout> | undefined
 
     // The same three lines whether the dialog closed or the decoder gave up. Stop every track,
     // not only the first: a device with two cameras hands back two, and the light stays on for
@@ -141,6 +168,28 @@ export function QrScanner({
       // the previous attempt's error over a camera that is now working.
       setError(null)
       el.srcObject = stream
+
+      // Armed here rather than beside the frame loop, because the two `await`s below are part of
+      // what it is bounding: a `play()` that never settles never reaches the loop at all, and
+      // that is one of the three states this exists for.
+      warmUp = setTimeout(() => {
+        warmUp = undefined
+        // `cancelled` first, so a tick or a `start()` still in flight stops rather than
+        // reattaching to a stream that is about to be gone. Then the same teardown the
+        // decoder's give-up rule runs.
+        cancelled = true
+        cancelAnimationFrame(raf)
+        reader?.stop()
+        // Named as the camera, not as permissions: this reader granted the camera, and sending
+        // them to the site settings they already said yes to is the dead end the decoder message
+        // exists to avoid too. The commonest cause by far is another application holding the
+        // device, which is something they can actually go and fix.
+        setError(
+          'The camera did not start. Another app may still be using it — close that and try again, or type the tag instead.',
+        )
+        releaseCamera()
+      }, CAMERA_WARM_UP_MS)
+
       await el.play().catch(() => undefined)
       reader = await makeQrReader()
       if (cancelled) {
@@ -166,8 +215,14 @@ export function QrScanner({
         if (cancelled || reader === null) return
         // Asked before the decode and with the decoder's own predicate: a `read()` that answers
         // `null` means either "no code in this frame" or "no frame yet", and only the message
-        // can tell them apart.
-        if (hasFrame(el)) setLive(true)
+        // can tell them apart. The first frame is also what disarms the warm-up bound -- a
+        // preview somebody is holding steady over a code must never be taken away underneath
+        // them, however long they hold it there.
+        if (warmUp !== undefined && hasFrame(el)) {
+          clearTimeout(warmUp)
+          warmUp = undefined
+          setLive(true)
+        }
         let text: string | null
         try {
           text = await reader.read(el)
@@ -200,6 +255,7 @@ export function QrScanner({
     void start()
     return () => {
       cancelled = true
+      clearTimeout(warmUp)
       cancelAnimationFrame(raf)
       reader?.stop()
       releaseCamera()

@@ -55,9 +55,19 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
       transitionProps={{ duration: 0 }}
       closeButtonProps={{ 'aria-label': 'Close' }}
     >
-      {/* Mounted only while open. The typed word then resets with the dialog itself, so no
-          effect has to reach back into state to clear it -- and a half-typed confirmation
-          cannot survive a cancel and arm the next one. */}
+      {/* Mounted only while open, so the typed word resets with the dialog itself and no effect
+          has to reach back into state to clear it: a half-typed confirmation cannot survive a
+          cancel and arm the next opening. That matters most for `TrashPage`'s empty-the-trash
+          dialog, which is mounted unconditionally with `open={emptying}` and is therefore the
+          SAME component instance from one opening to the next.
+
+          Belt and braces rather than the only protection, and worth being accurate about:
+          Mantine's `ModalBaseContent` already wraps its children in a `Transition` whose
+          `keepMounted` is false, so deleting this guard changes no behaviour today -- proved by
+          mutation, the test below stays green. What it buys is that the reset is local and
+          explicit instead of resting on a library default that a later `keepMounted` would
+          quietly reverse. The state itself must stay INSIDE the body for either to work; hoisting
+          it up here is the mutation that does turn the test red. */}
       {open ? <ConfirmDialogBody {...props} uid={uid} /> : null}
     </Modal>
   )

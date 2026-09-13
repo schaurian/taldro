@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { QrScanner } from '@/components/QrScanner'
+import { CAMERA_WARM_UP_MS, QrScanner } from '@/components/QrScanner'
 import type { VideoFrames } from '../../test/videoFrames'
 import { videoFrames } from '../../test/videoFrames'
 
@@ -87,10 +87,20 @@ describe('QrScanner', () => {
   })
 
   afterEach(() => {
+    // Before the rest: a test that installed fake timers and failed mid-way would otherwise
+    // hand them to every test after it, and `restoreMocks` does not cover them.
+    vi.useRealTimers()
     frames.restore()
     Reflect.deleteProperty(navigator, 'mediaDevices')
     vi.unstubAllGlobals()
   })
+
+  /** Let the promise chain inside the camera effect settle, on whichever clock is installed. */
+  async function settle(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  }
 
   it('does not touch the camera until it is open', async () => {
     const { getUserMedia } = fakeCamera()
@@ -238,6 +248,65 @@ describe('QrScanner', () => {
     frames.arriving(true)
     await vi.waitFor(() => expect(onRead).toHaveBeenCalledWith('probe-tag'))
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('gives the camera a bounded warm-up and then releases it', async () => {
+    const { stopped, getUserMedia } = fakeCamera()
+    /**
+     * A camera that is GRANTED and then delivers nothing -- which is what a device another
+     * application already holds, a virtual camera with nothing behind it, and a `play()` that
+     * never starts all look like from in here. The decoder is never blamed for it (a frame that
+     * has not arrived is not decoded at all), and that is exactly why it had no end: the loop
+     * rescheduled at refresh rate with the OS camera indicator lit, for ever, saying nothing.
+     */
+    frames.arriving(false)
+    stubDetector([])
+    vi.useFakeTimers()
+    render(<QrScanner open onRead={noop} onClose={noop} />)
+
+    // Granted, and waiting: `getUserMedia` answered, the reader is told the camera is starting,
+    // and nothing is claimed to be wrong -- because at this point nothing is.
+    await settle(100)
+    expect(getUserMedia).toHaveBeenCalledTimes(1)
+    expect(screen.getByText(/starting the camera/i)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    // Still waiting a moment before the bound. This half is the point: a camera that is merely
+    // slow must never be cut off, and a give-up rule that fired early would be worse than none.
+    await settle(CAMERA_WARM_UP_MS - 200)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(stopped).toEqual([])
+
+    await settle(400)
+    expect(screen.getByRole('alert')).toHaveTextContent(/camera did not start/i)
+    // Released, both tracks: a camera indicator burning behind an error message is the bug this
+    // component gets blamed for, and the bound exists to end that state rather than describe it.
+    expect(stopped).toEqual(['back', 'front'])
+    // And the way out is still there, as it is for every other failure in this dialog.
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+  })
+
+  it('does not take a working camera away from a reader holding it over a code', async () => {
+    // The other half of the bound, and the one that makes it safe: once a frame has arrived the
+    // timer is disarmed, so a preview being held steady over a label is never cut off -- a scan
+    // can legitimately take much longer than the warm-up the bound allows.
+    const { stopped } = fakeCamera()
+    const detect = vi.fn().mockResolvedValue([])
+    installDetector(detect)
+    const onRead = vi.fn()
+    vi.useFakeTimers()
+    render(<QrScanner open onRead={onRead} onClose={noop} />)
+
+    // Frames are arriving (the fixture's default) and none of them carries a code.
+    await settle(CAMERA_WARM_UP_MS * 3)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(stopped).toEqual([])
+    expect(detect.mock.calls.length).toBeGreaterThan(0)
+
+    // And it is still a scanner: the code that turns up long after the bound is still read.
+    detect.mockResolvedValue([{ rawValue: 'probe-tag' }])
+    await settle(100)
+    expect(onRead).toHaveBeenCalledWith('probe-tag')
   })
 
   it('keeps scanning after a single frame fails to decode', async () => {
