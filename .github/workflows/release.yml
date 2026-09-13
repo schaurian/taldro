@@ -24,6 +24,7 @@ defaults:
 
 env:
   IMAGE: ghcr.io/schaurian/taldro-api
+  UI_IMAGE: ghcr.io/schaurian/taldro-ui
   CHARTS: oci://ghcr.io/schaurian/charts
 
 jobs:
@@ -100,6 +101,37 @@ jobs:
             | python3 -c 'import json,sys; print(json.load(sys.stdin)["info"]["version"])')
           test "$got" = "${TAG}" || { echo "openapi info.version is $got, expected ${TAG}" >&2; exit 1; }
           echo "published document reports ${TAG}"
+        env:
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+      # The web UI image, at the SAME tag. The chart's appVersion is the image tag for BOTH
+      # deployments, so a release that publishes only the api image leaves a production `ui:`
+      # block pointing at a tag that does not exist -- which is exactly what v0.6.0 did: the
+      # chart rolled, prod pulled `taldro-ui:v0.6.0`, got NotFound, and ui.taldro.com answered
+      # 503 while ArgoCD reported Healthy. build.yml has published both images per merge since
+      # the UI existed; this job had not, and nothing consumed the gap until prod grew a UI.
+      #
+      # Ordered BEFORE the chart on purpose: the chart is what makes ArgoCD roll, so both images
+      # it names must exist by the time it is pushed. Same scope as build.yml's ui-image job so
+      # the release build is a cache hit against the merge that produced it.
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: deploy/Dockerfile.ui
+          push: true
+          platforms: linux/amd64
+          tags: ${{ env.UI_IMAGE }}:${{ needs.release-please.outputs.tag_name }}
+          build-args: TALDRO_VERSION=${{ needs.release-please.outputs.tag_name }}
+          cache-from: type=gha,scope=taldro-ui
+          cache-to: type=gha,scope=taldro-ui,mode=max
+          provenance: false
+      # Same idea as the api smoke test: pull back what was pushed and make it say what it is.
+      # `version()` reads TALDRO_VERSION at compile time and falls back to 0.0.0, so a build arg
+      # that stops reaching the binary fails here rather than shipping an image that cannot name
+      # its own release.
+      - name: Smoke-test the published ui image
+        run: |
+          docker run --rm "${UI_IMAGE}:${TAG}" --version | tee /dev/stderr | grep -Fq "${TAG}"
+          echo "published ui image reports ${TAG}"
         env:
           TAG: ${{ needs.release-please.outputs.tag_name }}
       - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
