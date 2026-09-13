@@ -15,6 +15,7 @@ import { ImagePicker } from '@/components/ImagePicker'
 import { ItemPicker } from '@/components/ItemPicker'
 import { Photo } from '@/components/Photo'
 import { PropertiesEditor } from '@/components/PropertiesEditor'
+import { QrScanner } from '@/components/QrScanner'
 import { TagInput } from '@/components/TagInput'
 import { useToast } from '@/components/Toasts'
 import { useInfiniteItems } from '@/lib/useInfiniteItems'
@@ -50,6 +51,7 @@ export function DetailPage({ id }: { id: string }) {
   const [seeds, setSeeds] = useState(0)
   const [picking, setPicking] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const [scanning, setScanning] = useState(false)
   const children = useInfiniteItems(inv, id, '')
 
   /**
@@ -208,6 +210,7 @@ export function DetailPage({ id }: { id: string }) {
               onChange={(tags) => setForm({ ...form, tags })}
               errors={errors}
               conflict={conflict}
+              onScan={() => setScanning(true)}
             />
             <PropertiesEditor
               properties={form.properties}
@@ -287,6 +290,21 @@ export function DetailPage({ id }: { id: string }) {
           </button>
         </section>
       ) : null}
+
+      {/* Beside the tag editor rather than on its own screen: sticking a QR label on a box and
+          scanning it straight into the item is the one-handed flow the tags exist for. The
+          scanned text is appended, never substituted -- an item may carry up to 100 tags -- and
+          a duplicate is dropped for the reason `TagInput`'s own Add drops one, which is that the
+          API answers 422 for two equal tags on one item. */}
+      <QrScanner
+        open={scanning}
+        onClose={() => setScanning(false)}
+        onRead={(text) => {
+          setScanning(false)
+          const t = text.trim()
+          if (t !== '' && !form.tags.includes(t)) setForm({ ...form, tags: [...form.tags, t] })
+        }}
+      />
 
       <ItemPicker
         open={picking}

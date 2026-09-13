@@ -47,9 +47,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Link>
         <InventorySwitcher {...(inv === undefined ? {} : { current: inv })} />
         {inv === undefined ? null : (
-          // Look up is added here by the task that adds that route: a `Link` is typed against
-          // the route tree, so a link to a screen that does not exist yet would not compile,
-          // and one that renders but 404s is worse than one that is not there.
+          // Look up, like Trash and Members, is offered to every role: every member may read a
+          // lookup, and the one write behind it -- Restore, on a hit that is in the trash -- is
+          // a control only a trashed hit draws at all.
           // Trash, like Members, is offered to every role: every member may read the trash, and
           // a viewer who cannot see what became of an item has no answer to "where did it go".
           // Members is offered to every role -- the screen is readable by all of them and
@@ -63,6 +63,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 "the top of this inventory", not the API's flat listing of every live item. */}
             <Link to="/inv/$inv/items" params={{ inv }} search={{ parent: 'root' }}>
               Items
+            </Link>
+            <Link to="/inv/$inv/lookup" params={{ inv }} search={{}}>
+              Look up
             </Link>
             <Link to="/inv/$inv/trash" params={{ inv }}>
               Trash
@@ -87,6 +90,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             refuse. */}
         <nav aria-label="Account" className="accountNav">
           <span className="muted">{session.data?.display_name ?? ''}</span>
+          {/* `/scan` searches every inventory this account is a member of, so it belongs here
+              rather than in the inventory nav -- it is not scoped to one, and it is the only
+              screen that answers "where is this label" when the reader has no idea which
+              inventory to look in. */}
+          <Link to="/scan" search={{}}>
+            Scan
+          </Link>
           <Link to="/account">Account</Link>
           <Link to="/account/tokens">Devices</Link>
           <button

@@ -7,6 +7,8 @@ import type {
   ItemDetail,
   ItemDto,
   ItemsPage,
+  LookupMatch,
+  LookupResponse,
   MemberDto,
   Role,
   TokenDto,
@@ -154,4 +156,27 @@ export function trashEntry(n: number, contains: number, over: Partial<ItemDto> =
     item: item(n, { deleted_at: '2026-02-01T10:00:00Z', ...over }),
     contains,
   }
+}
+
+// --- task 11 ---
+
+/**
+ * The tag the lookup handlers answer for, and the item that carries it. A tag is whatever
+ * somebody wrote on a label, not a uuid -- which is the whole reason the lookup path has to
+ * survive percent-encoding.
+ */
+export const LOOKUP_TAG = 'shelf-b-3'
+
+/** One row of `GET /lookup/{tag}`: which inventory, and the item in it holding the tag. */
+export function lookupMatch(n: number, over: Partial<ItemDto> = {}): LookupMatch {
+  return { inventory, item: item(n, { tags: [LOOKUP_TAG], ...over }) }
+}
+
+/**
+ * The whole cross-inventory answer. Typed rather than hand-shaped: an empty `matches` is a 200
+ * and means "no match", and the screen branches on that rather than on an error, so the shape
+ * is the thing a regenerated schema must keep.
+ */
+export function lookupResponse(matches: LookupMatch[]): LookupResponse {
+  return { matches }
 }

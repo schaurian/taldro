@@ -295,3 +295,21 @@ img.thumb {
   object-fit: cover;
   height: auto;
 }
+
+/* --- task 11 --- */
+/* `QrScanner` lives in `src/components/`, so by the rule at the top of this file its class lives
+   here rather than in `styles/lookup.css`. The preview is the only thing in the dialog and it is
+   what the reader aims the phone with, so it takes the dialog's full width and a sensible
+   portrait-ish box; `object-fit: cover` because a stream whose aspect ratio does not match the
+   box must be cropped rather than letterboxed -- black bars would look like a camera that
+   failed to start. */
+.scanner {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 3 / 4;
+  max-block-size: 60vh;
+  object-fit: cover;
+  background: #000;
+  border-radius: var(--radius);
+}

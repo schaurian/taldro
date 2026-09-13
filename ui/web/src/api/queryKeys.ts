@@ -32,7 +32,12 @@ export const qk = {
 function contentKeys(inv: string): QueryKey[] {
   const items: QueryKey = ['items', inv]
   const item: QueryKey = ['item', inv]
-  return [items, item, qk.trash(inv), qk.inventory(inv)]
+  // `['lookup', inv]` prefixes every `qk.lookup(inv, tag)`, whatever tag it names. A restore
+  // from the lookup screen has to reach it, or the hit that was just brought back goes on
+  // saying it is in the trash. The cross-inventory key is `['lookup', '*', tag]` and is not an
+  // inventory's to invalidate.
+  const lookup: QueryKey = ['lookup', inv]
+  return [items, item, lookup, qk.trash(inv), qk.inventory(inv)]
 }
 
 /** Who may read the inventory. A membership change touches these; an item write does not. */

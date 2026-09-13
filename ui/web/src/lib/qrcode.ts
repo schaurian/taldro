@@ -3,7 +3,7 @@
  *
  * Hand-written rather than a dependency because the payload is one short ASCII URL, and every
  * QR package on npm carries a canvas renderer and a decoder this app has no use for --
- * `zxing-wasm`, which task 11 uses for the camera, decodes and does not encode.
+ * `jsqr`, which task 11 uses for the camera, decodes and does not encode.
  *
  * Level L and versions 1 to 10 are chosen together: an invite link is
  * `https://<host>/invite/<code>`, which fits inside version 3, and version 10 still carries 271

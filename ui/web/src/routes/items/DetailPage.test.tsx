@@ -3,7 +3,7 @@ import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import type { ReactNode } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { makeQueryClient } from '@/api/client'
 import { qk } from '@/api/queryKeys'
@@ -15,6 +15,8 @@ import { detail, envelope, imageInfo, inventory, item, page } from '../../../tes
 import { base, manyItems } from '../../../test/handlers'
 import { renderWithRouter } from '../../../test/renderWithRouter'
 import { server } from '../../../test/server'
+import type { VideoFrames } from '../../../test/videoFrames'
+import { videoFrames } from '../../../test/videoFrames'
 
 const ITEM = manyItems[0]!
 
@@ -48,6 +50,17 @@ function patchRecorder(bodies: unknown[]) {
 }
 
 describe('DetailPage', () => {
+  /** Set by the scanner test: jsdom's `<video>` reports no frame, and nothing decodes one. */
+  let frames: VideoFrames | null = null
+
+  afterEach(() => {
+    // The scanner test defines both, and `restoreMocks` does not undo a defineProperty.
+    frames?.restore()
+    frames = null
+    Reflect.deleteProperty(navigator, 'mediaDevices')
+    vi.unstubAllGlobals()
+  })
+
   it('sends only the field that changed', async () => {
     const bodies: unknown[] = []
     server.use(patchRecorder(bodies))
@@ -60,6 +73,40 @@ describe('DetailPage', () => {
 
     await vi.waitFor(() => expect(bodies).toHaveLength(1))
     expect(bodies[0]).toEqual({ name: 'Renamed' })
+  })
+
+  it('appends a scanned code to the tags and sends the whole array on save', async () => {
+    getReturns(detail(0, { tags: ['t1'] }))
+    const bodies: unknown[] = []
+    server.use(patchRecorder(bodies))
+    // A camera that sees one code in its first frame. jsdom has no `mediaDevices`, and its
+    // `play()` is a "not implemented" stub returning undefined rather than a promise.
+    const track = { stop: vi.fn() }
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: { getUserMedia: () => Promise.resolve({ getTracks: () => [track] }) },
+      configurable: true,
+      writable: true,
+    })
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    frames = videoFrames()
+    vi.stubGlobal(
+      'BarcodeDetector',
+      class {
+        detect = () => Promise.resolve([{ rawValue: 'scanned-1' }])
+      },
+    )
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+
+    // Stick a QR label on a box and scan it straight into the item: the one-handed flow the
+    // tags exist for, and the reason the scanner is beside the tag editor rather than on a
+    // screen of its own.
+    await userEvent.click(await screen.findByRole('button', { name: 'Scan a code' }))
+    expect(await screen.findByRole('button', { name: 'Remove tag scanned-1' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    // Appended, never substituted, and PATCH replaces `tags` wholesale.
+    expect(bodies[0]).toEqual({ tags: ['t1', 'scanned-1'] })
   })
 
   it('sends the whole remaining tag array when one is removed', async () => {

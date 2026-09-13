@@ -32,7 +32,7 @@ describe('AppShell', () => {
   it('offers an owner every inventory screen, including the admin-only ones', async () => {
     await mountShell('owner')
     const nav = inventoryNav()
-    for (const name of ['Overview', 'Trash', 'Settings', 'Members', 'Invites']) {
+    for (const name of ['Overview', 'Look up', 'Trash', 'Settings', 'Members', 'Invites']) {
       expect(within(nav).getByRole('link', { name })).toBeInTheDocument()
     }
   })
@@ -50,6 +50,9 @@ describe('AppShell', () => {
     // Neither is Trash: a viewer may read the trash, and it is the only screen that answers
     // "where did that item go" once something has been trashed out from under them.
     expect(within(nav).getByRole('link', { name: 'Trash' })).toBeInTheDocument()
+    // Nor Look up: every member may read a lookup, and the one write behind it -- Restore, on a
+    // hit that is in the trash -- is a button only a trashed hit draws at all.
+    expect(within(nav).getByRole('link', { name: 'Look up' })).toBeInTheDocument()
   })
 
   it('offers the account screens to every role, inside an inventory and outside one', async () => {
@@ -61,6 +64,9 @@ describe('AppShell', () => {
         'href',
         '/account/tokens',
       )
+      // `/scan` searches every inventory the account is in, so it is offered outside one too --
+      // that is the case it exists for.
+      expect(within(nav).getByRole('link', { name: 'Scan' })).toHaveAttribute('href', '/scan')
       unmount()
     }
   })

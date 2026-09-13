@@ -2,12 +2,16 @@ import { HttpResponse, http } from 'msw'
 
 import type { Role } from '@/api/types'
 import {
+  envelope,
   imageInfo,
   inventory,
   invite,
   INVITE_CODE,
   invitePreview,
   item,
+  LOOKUP_TAG,
+  lookupMatch,
+  lookupResponse,
   member,
   page,
   token,
@@ -174,6 +178,21 @@ export const handlers = [
   }),
   http.post(`${base}/me/password`, () => new HttpResponse(null, { status: 204 })),
   http.delete(`${base}/me`, () => new HttpResponse(null, { status: 204 })),
+
+  // --- task 11 ---
+  // The two lookups answer a miss DIFFERENTLY, and that is the point of having both here: the
+  // scoped one is a 404, the cross-inventory one a 200 with an empty `matches`. A handler that
+  // made them agree would let a screen that bannerises a successful request pass.
+  http.get(`${base}/inventories/:inv/lookup/:tag`, ({ params }) =>
+    params.tag === LOOKUP_TAG
+      ? HttpResponse.json(item(1, { tags: [LOOKUP_TAG] }))
+      : HttpResponse.json(envelope('not_found', 'no item holds that tag', { resource: 'item' }), {
+          status: 404,
+        }),
+  ),
+  http.get(`${base}/lookup/:tag`, ({ params }) =>
+    HttpResponse.json(lookupResponse(params.tag === LOOKUP_TAG ? [lookupMatch(1)] : [])),
+  ),
 ]
 
 export { base }

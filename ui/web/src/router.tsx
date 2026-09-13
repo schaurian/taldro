@@ -12,6 +12,7 @@ import {
   inventoryRoute,
 } from '@/routes/inventories/routes'
 import { itemRoutes } from '@/routes/items/routes'
+import { lookupRoutes, scanRoutes } from '@/routes/lookup/routes'
 import { memberRoutes } from '@/routes/members/routes'
 import { rootRoute } from '@/routes/registry'
 import { trashRoutes } from '@/routes/trash/routes'
@@ -53,13 +54,16 @@ export const routeTree = rootRoute.addChildren([
     inventoriesRoute,
     // Signed-in screens outside any inventory attach here.
     ...accountRoutes(appRoute),
+    // `/scan` is cross-inventory by definition, so it hangs here rather than under `/inv/$inv`.
+    ...scanRoutes(appRoute),
     inventoryRoute.addChildren([
       ...inventoryCoreRoutes(inventoryRoute),
       ...itemRoutes(inventoryRoute),
       ...memberRoutes(inventoryRoute),
       ...inventoryInviteRoutes(inventoryRoute),
       ...trashRoutes(inventoryRoute),
-      // Screens inside one inventory attach here, e.g. `...lookupRoutes(inventoryRoute)`.
+      ...lookupRoutes(inventoryRoute),
+      // Screens inside one inventory attach here.
     ]),
   ]),
 ])
