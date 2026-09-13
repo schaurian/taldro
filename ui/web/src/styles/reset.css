@@ -41,3 +41,36 @@ button {
 main:focus {
   outline: none;
 }
+
+/* The boot fallbacks (`components/BootFallback.tsx`). These render when the router's first match
+   is still pending or has failed, which is BEFORE `MantineProvider` exists — so they cannot use
+   a Mantine component and must not read a `--mantine-*` variable either: those live in the style
+   element the provider renders, and there is no provider yet. Plain values only, and a colour
+   pair that is legible on whatever the browser painted, in either scheme. */
+.boot {
+  min-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  color: light-dark(#1a1714, #f2ede5);
+}
+.bootMsg {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+}
+.bootDetail {
+  margin: 0;
+  font-size: 15px;
+  color: light-dark(#5a5249, #b6ada1);
+}

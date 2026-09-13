@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { createRouter } from '@tanstack/react-router'
 
+import { BootError, BootPending } from '@/components/BootFallback'
 import { accountRoutes } from '@/routes/account/routes'
 import { inviteRoute, registerRoute, signInRoute } from '@/routes/auth/routes'
 import { inventoryInviteRoutes } from '@/routes/invites/routes'
@@ -71,6 +72,23 @@ export const routeTree = rootRoute.addChildren([
 export const router = createRouter({
   routeTree,
   defaultPreload: false,
+  /**
+   * The app must never render nothing.
+   *
+   * Without these two, a first match that is pending or rejected produces an EMPTY `#root` and
+   * no diagnostic of any kind — no throw, no rejection, no console output — because `rootRoute`'s
+   * component is `App`, which is what holds every provider. See `components/BootFallback.tsx`
+   * for the whole mechanism and `router.bootstrap.test.tsx` for the two tests that pin it.
+   *
+   * 300ms rather than TanStack's 1000ms default: past about a third of a second an unexplained
+   * white page reads as broken rather than as slow, and this app's first paint is behind a
+   * `/me` round trip on every signed-in entry point. `defaultPendingMinMs` keeps the message up
+   * long enough to be read once it has appeared, instead of flashing.
+   */
+  defaultPendingComponent: BootPending,
+  defaultPendingMs: 300,
+  defaultPendingMinMs: 300,
+  defaultErrorComponent: BootError,
   // Replaced by `RouterProvider`'s `context` prop in main.tsx, which is where the one
   // QueryClient the whole app shares is created. Nothing reads this placeholder.
   context: { queryClient: undefined as unknown as QueryClient },
