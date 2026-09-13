@@ -455,7 +455,7 @@ export interface components {
              * @description Defaults to 1 when absent; `null` is a 422.
              */
             quantity?: number;
-            /** @description Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another item holds is a 409 `tag_taken`. */
+            /** @description Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another live item holds is a 409 `tag_taken`; a tag a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it. */
             tags?: string[];
         };
         DeleteMeRequest: {
@@ -696,7 +696,7 @@ export interface components {
             };
             /** Format: int32 */
             quantity?: number;
-            /** @description Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another item holds is a 409 `tag_taken`. */
+            /** @description Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another live item holds is a 409 `tag_taken`; a tag a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it. */
             tags?: string[];
         };
         UpdateMeRequest: {
@@ -1534,7 +1534,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description tag_taken: details names the item already holding the tag */
+            /** @description tag_taken: another LIVE item holds the tag, and details names it; a trashed holder yields the tag to the created item instead */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1751,7 +1751,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description tag_taken, or cycle when the new parent is the item's own descendant */
+            /** @description tag_taken: another LIVE item holds the tag, and details names it (a trashed holder yields the tag to this item instead); or cycle when the new parent is the item's own descendant */
             409: {
                 headers: {
                     [name: string]: unknown;

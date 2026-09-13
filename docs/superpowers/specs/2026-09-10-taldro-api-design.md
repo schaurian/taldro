@@ -67,7 +67,8 @@ whole point of the OpenAPI document is generating the app's client.
 Invariants the database or the service enforce:
 
 1. An item's parent is in the same inventory (composite foreign key).
-2. A tag string occurs at most once per inventory, counting trashed items.
+2. A tag string occurs at most once per inventory, counting trashed items. A
+   live item claiming a tag a trashed item holds takes it from the trashed one.
 3. A trashed item never has a live descendant; a live item never has a
    trashed ancestor.
 4. Every inventory has at least one owner.
@@ -446,8 +447,9 @@ Restoring an item:
    live ancestor, or to the root when there is none.
 
 Together these keep invariant 3 from section 3. Restore cannot cause a tag
-conflict because trashed items keep their tags and uniqueness already holds
-across live and trashed rows.
+conflict: a trashed item keeps its tags until a live item claims one, and a
+claimed tag is gone from the trashed item for good, so a restored item comes
+back with whatever tags nobody took, never with one a live item holds.
 
 The trash listing returns only the root of each trashed subtree: trashed items
 whose parent is null, live, or trashed with a different `deletion_id`. Each
@@ -469,8 +471,12 @@ disables the task.
 Tags are trimmed and stored exactly as sent, case-preserved, 1 to 128
 characters, no control characters — the rule section 10 applies to every short
 text field. Uniqueness is per inventory across live and trashed items.
-Assigning a tag another item holds returns 409 `tag_taken` with
-`details: { "tag", "item_id" }`. The conflict check runs inside the write
+Assigning a tag another live item holds returns 409 `tag_taken` with
+`details: { "tag", "item_id" }`. Assigning a tag a trashed item holds moves
+the tag, on create and on update alike: the trashed item stays in the trash,
+restorable, without it, and the tag resolves to its new holder only. A deleted
+thing is gone; the physical tag is free for the next thing, and a lookup of
+it never leads back into the trash. The conflict check runs inside the write
 transaction before the insert so the details can name the holder; a unique
 violation that still slips through is mapped to the same error.
 

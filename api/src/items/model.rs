@@ -198,8 +198,9 @@ fn tags_schema() -> utoipa::openapi::schema::Array {
         .max_items(Some(tags::MAX_TAGS))
         .description(Some(concat!(
             "Trimmed and stored as sent, 1 to 128 characters each, no control characters, ",
-            "at most 100 per item. Unique per inventory: a tag another item holds is a ",
-            "409 `tag_taken`."
+            "at most 100 per item. Unique per inventory: a tag another live item holds is a ",
+            "409 `tag_taken`; a tag a trashed item holds moves to this item, and the trashed ",
+            "item keeps its place in the trash without it."
         )))
         .build()
 }

@@ -46,10 +46,13 @@ pub fn validate_tags(v: &mut Validator, tags: &[String]) -> Vec<String> {
     out
 }
 
-/// The item holding any of `tags` in this inventory, live or trashed, other than `item_id`.
+/// The item holding any of `tags` in this inventory other than `item_id`, and whether it is in
+/// the trash. A live holder sorts first, so when both kinds hold one of the tags the live one is
+/// the one reported: it is the only one that stops the write.
 struct Holder {
     tag: String,
     item_id: Uuid,
+    trashed: bool,
 }
 
 async fn holder(
@@ -60,7 +63,10 @@ async fn holder(
 ) -> AppResult<Option<Holder>> {
     Ok(sqlx::query_as!(
         Holder,
-        "select tag, item_id from item_tags where inventory_id = $1 and tag = any($2) and item_id <> $3 order by tag limit 1",
+        r#"select t.tag, t.item_id, (i.deleted_at is not null) as "trashed!"
+           from item_tags t join items i on i.id = t.item_id and i.inventory_id = t.inventory_id
+           where t.inventory_id = $1 and t.tag = any($2) and t.item_id <> $3
+           order by (i.deleted_at is not null), t.tag limit 1"#,
         inventory_id,
         tags,
         item_id
@@ -69,24 +75,51 @@ async fn holder(
     .await?)
 }
 
-/// Replaces the item's tag set. Errors with `TagTaken` naming the holder if any tag belongs to
-/// another item of the inventory, trashed or not. Callers hold `lock_inventory`, so the check
-/// before the insert is normally enough; the unique index on `(inventory_id, tag)` is the
-/// fallback spec section 9 asks for, mapped to the same 409 rather than a 500. The insert runs
-/// inside a savepoint because a failed statement poisons the whole transaction, and the holder
-/// has to be read back afterwards.
+/// Replaces the item's tag set.
+///
+/// Invariant: at most one holder per `(inventory_id, tag)` at every instant. The primary key of
+/// `item_tags` states it in the schema; this function decides *which* item that holder is.
+///
+/// A tag held by a LIVE item of the inventory is `TagTaken`, naming that item. A tag held by a
+/// TRASHED item is yielded: the trashed holder's row goes in the same transaction, the tag is
+/// bound to `item_id`, and the trashed item stays in the trash, restorable, without it. That is
+/// the owner's rule -- "when I delete something it should be gone" -- so a scan or a lookup of a
+/// re-used tag reaches the item that has it now, never the one in the trash.
+///
+/// Callers hold `lock_inventory`, so the check before the insert is normally enough; the unique
+/// index on `(inventory_id, tag)` is the fallback spec section 9 asks for, mapped to the same 409
+/// rather than a 500. The insert runs inside a savepoint because a failed statement poisons the
+/// whole transaction, and the holder has to be read back afterwards.
 pub async fn replace_tags(
     tx: &mut PgTransaction<'_>,
     inventory_id: Uuid,
     item_id: Uuid,
     tags: &[String],
 ) -> AppResult<()> {
-    if let Some(conflict) = holder(&mut **tx, inventory_id, item_id, tags).await? {
+    if let Some(conflict) = holder(&mut **tx, inventory_id, item_id, tags).await?
+        && !conflict.trashed
+    {
         return Err(AppError::TagTaken {
             tag: conflict.tag,
             item_id: conflict.item_id,
         });
     }
+    // Every other holder of one of `tags` is trashed by now (a live one returned above), so this
+    // is the move: their rows go, and the insert below binds the tags to `item_id`. Under
+    // `lock_inventory` nothing can trash or restore an item of this inventory in between, and the
+    // `deleted_at` filter makes the statement itself unable to take a live item's tag, whatever
+    // happened to the check.
+    sqlx::query!(
+        r#"delete from item_tags t using items i
+           where i.id = t.item_id and i.inventory_id = t.inventory_id
+             and t.inventory_id = $1 and t.tag = any($2) and t.item_id <> $3
+             and i.deleted_at is not null"#,
+        inventory_id,
+        tags,
+        item_id
+    )
+    .execute(&mut **tx)
+    .await?;
     sqlx::query!("delete from item_tags where item_id = $1", item_id)
         .execute(&mut **tx)
         .await?;
@@ -109,7 +142,9 @@ pub async fn replace_tags(
             if !is_tag_unique_violation(&e) {
                 return Err(e.into());
             }
-            // The writer that beat us to the tag has committed by now, so it can be named.
+            // The writer that beat us to the tag has committed by now, so it can be named --
+            // trashed or not: a create or update always leaves a live holder, and one trashed
+            // since is still the row that refused the insert.
             match holder(&mut **tx, inventory_id, item_id, tags).await? {
                 Some(conflict) => Err(AppError::TagTaken {
                     tag: conflict.tag,

@@ -1055,7 +1055,7 @@
             }
           },
           "409": {
-            "description": "tag_taken: details names the item already holding the tag",
+            "description": "tag_taken: another LIVE item holds the tag, and details names it; a trashed holder yields the tag to the created item instead",
             "content": {
               "application/json": {
                 "schema": {
@@ -1362,7 +1362,7 @@
             }
           },
           "409": {
-            "description": "tag_taken, or cycle when the new parent is the item's own descendant",
+            "description": "tag_taken: another LIVE item holds the tag, and details names it (a trashed holder yields the tag to this item instead); or cycle when the new parent is the item's own descendant",
             "content": {
               "application/json": {
                 "schema": {
@@ -2912,7 +2912,7 @@
               "maxLength": 128,
               "minLength": 1
             },
-            "description": "Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another item holds is a 409 `tag_taken`.",
+            "description": "Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another live item holds is a 409 `tag_taken`; a tag a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it.",
             "maxItems": 100
           }
         }
@@ -3598,7 +3598,7 @@
               "maxLength": 128,
               "minLength": 1
             },
-            "description": "Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another item holds is a 409 `tag_taken`.",
+            "description": "Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another live item holds is a 409 `tag_taken`; a tag a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it.",
             "maxItems": 100
           }
         }

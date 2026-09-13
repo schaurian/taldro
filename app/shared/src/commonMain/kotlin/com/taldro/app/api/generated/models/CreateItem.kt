@@ -30,7 +30,7 @@ import kotlinx.serialization.encoding.*
  * @param parentId Absent or `null` both mean the root.
  * @param properties A flat object of string keys to string values. Keys are trimmed, 1 to 64 characters, and reject control characters; values are up to 4096 characters, may be empty, and keep the control characters they are sent. At most 100 keys.
  * @param quantity Defaults to 1 when absent; `null` is a 422.
- * @param tags Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another item holds is a 409 `tag_taken`.
+ * @param tags Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another live item holds is a 409 `tag_taken`; a tag a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it.
  */
 @Serializable
 
@@ -54,7 +54,7 @@ data class CreateItem (
     /* Defaults to 1 when absent; `null` is a 422. */
     @SerialName(value = "quantity") val quantity: kotlin.Int? = null,
 
-    /* Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another item holds is a 409 `tag_taken`. */
+    /* Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another live item holds is a 409 `tag_taken`; a tag a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it. */
     @SerialName(value = "tags") val tags: kotlin.collections.List<kotlin.String>? = null
 
 ) {

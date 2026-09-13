@@ -313,18 +313,107 @@ async fn tags_are_unique_per_inventory(pool: PgPool) {
     create_item(&app, &s, other, json!({ "name": "B", "tags": ["nfc1"] })).await;
 }
 
-/// Spec section 9: uniqueness is per inventory across live *and* trashed items. A trashed item
-/// keeps its tags, so that restoring it can never conflict, which leaves them taken: assigning one
-/// elsewhere is the same 409 naming the trashed holder, on create and on update alike -- not the
-/// unique index's violation surfacing as a 500.
+/// The invariant `items::tags::replace_tags` states: at most one holder per `(inventory_id, tag)`.
+/// The primary key of `item_tags` enforces it, so this can only ever fail if the schema changes;
+/// it is here so each scenario below asserts the rule it relies on rather than assuming it.
+async fn assert_one_holder_per_tag(pool: &PgPool) {
+    let doubled: i64 = sqlx::query_scalar(
+        "select count(*) from (select 1 from item_tags group by inventory_id, tag having count(*) > 1) d",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(doubled, 0, "a tag with two holders in one inventory");
+}
+
+/// The tags of the trash entry for `id`, or a panic if it is not a trash root.
+async fn trashed_tags(app: &App, s: &Session, inv: Uuid, id: Uuid) -> Value {
+    let trash = app
+        .get(&format!("/inventories/{inv}/trash"), &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let entry = trash
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["item"]["id"] == id.to_string())
+        .unwrap_or_else(|| panic!("{id} is not in the trash: {trash}"));
+    entry["item"]["tags"].clone()
+}
+
+/// The owner's rule: "when I delete something it should be gone. I want the option to find the
+/// old one or create a new one. If I create a new one the old should not be found anymore with the
+/// NFC or QR code or number." So a tag a trashed item holds is not taken: creating an item with it
+/// moves the tag, the trashed item stays in the trash without it, and both lookups resolve the
+/// tag to the new item only.
 #[sqlx::test]
-async fn a_tag_held_by_a_trashed_item_is_still_taken(pool: PgPool) {
-    let app = App::new(pool);
+async fn creating_with_a_trashed_holders_tag_moves_the_tag(pool: PgPool) {
+    let app = App::new(pool.clone());
     let s = bootstrap(&app).await;
     let inv = s.inventory_id;
-    let holder = create_item(&app, &s, inv, json!({ "name": "Holder", "tags": ["nfc1"] })).await;
-    let other = create_item(&app, &s, inv, json!({ "name": "Other" })).await;
+    let holder = create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Holder", "tags": ["nfc1", "kept"] }),
+    )
+    .await;
     app.delete(&format!("/inventories/{inv}/items/{holder}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+
+    let taker = app
+        .post(
+            &format!("/inventories/{inv}/items"),
+            &s.token,
+            json!({ "name": "Taker", "tags": ["nfc1"] }),
+        )
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    assert_eq!(taker["tags"], json!(["nfc1"]));
+    let taker_id = taker["id"].as_str().unwrap();
+
+    assert_eq!(
+        trashed_tags(&app, &s, inv, holder).await,
+        json!(["kept"]),
+        "the trashed holder stays in the trash, keeping only the tag nobody took"
+    );
+    let found = app
+        .get(&format!("/inventories/{inv}/lookup/nfc1"), &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(found["id"], taker_id, "the tag now leads to the new item");
+    assert!(found["deleted_at"].is_null());
+    let everywhere = app
+        .get("/lookup/nfc1", &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let matches = everywhere["matches"].as_array().unwrap();
+    assert_eq!(
+        matches.len(),
+        1,
+        "one holder, not the trashed one too: {everywhere}"
+    );
+    assert_eq!(matches[0]["item"]["id"], taker_id);
+    assert_one_holder_per_tag(&pool).await;
+}
+
+/// A LIVE holder keeps the tag: still 409 naming it, on create and on update, and in a list that
+/// mixes a live holder's tag with a trashed holder's tag nothing moves -- the trashed item keeps
+/// its tag because the whole write failed.
+#[sqlx::test]
+async fn a_live_holders_tag_is_still_taken(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let live = create_item(&app, &s, inv, json!({ "name": "Live", "tags": ["zzz"] })).await;
+    let trashed = create_item(&app, &s, inv, json!({ "name": "Gone", "tags": ["aaa"] })).await;
+    let other = create_item(&app, &s, inv, json!({ "name": "Other" })).await;
+    app.delete(&format!("/inventories/{inv}/items/{trashed}"), &s.token)
         .await
         .expect(StatusCode::NO_CONTENT);
 
@@ -332,14 +421,14 @@ async fn a_tag_held_by_a_trashed_item_is_still_taken(pool: PgPool) {
         .post(
             &format!("/inventories/{inv}/items"),
             &s.token,
-            json!({ "name": "Taker", "tags": ["nfc1"] }),
+            json!({ "name": "Taker", "tags": ["aaa", "zzz"] }),
         )
         .await;
     let updated = app
         .patch(
             &format!("/inventories/{inv}/items/{other}"),
             &s.token,
-            json!({ "tags": ["nfc1"] }),
+            json!({ "tags": ["aaa", "zzz"] }),
         )
         .await;
     for (route, res) in [("create", created), ("update", updated)] {
@@ -347,10 +436,79 @@ async fn a_tag_held_by_a_trashed_item_is_still_taken(pool: PgPool) {
         assert_eq!(res.code(), "tag_taken", "{route}");
         assert_eq!(
             res.json()["error"]["details"],
-            json!({ "tag": "nfc1", "item_id": holder }),
-            "{route}"
+            json!({ "tag": "zzz", "item_id": live }),
+            "{route}: details name the live holder, not the trashed one"
         );
     }
+    assert_eq!(
+        trashed_tags(&app, &s, inv, trashed).await,
+        json!(["aaa"]),
+        "a refused write moves nothing"
+    );
+    let found = app
+        .get(&format!("/inventories/{inv}/lookup/zzz"), &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(found["id"], live.to_string());
+    assert_one_holder_per_tag(&pool).await;
+}
+
+/// The same move through the whole-list PATCH.
+#[sqlx::test]
+async fn updating_with_a_trashed_holders_tag_moves_the_tag(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let holder = create_item(&app, &s, inv, json!({ "name": "Holder", "tags": ["nfc1"] })).await;
+    let other = create_item(&app, &s, inv, json!({ "name": "Other", "tags": ["own"] })).await;
+    app.delete(&format!("/inventories/{inv}/items/{holder}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+
+    let updated = app
+        .patch(
+            &format!("/inventories/{inv}/items/{other}"),
+            &s.token,
+            json!({ "tags": ["own", "nfc1"] }),
+        )
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(updated["tags"], json!(["nfc1", "own"]));
+    assert_eq!(
+        trashed_tags(&app, &s, inv, holder).await,
+        json!([]),
+        "the trashed holder is still in the trash, now tagless"
+    );
+    let found = app
+        .get(&format!("/inventories/{inv}/lookup/nfc1"), &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(found["id"], other.to_string());
+    assert_one_holder_per_tag(&pool).await;
+}
+
+/// "I want the option to find the old one": the trashed item is still restorable after its tag
+/// was taken. It comes back without that tag and without a 409, the new holder keeps the tag,
+/// and the restored item asking for it back gets the live holder's 409 like anyone else.
+#[sqlx::test]
+async fn a_holder_restored_after_its_tag_was_taken_comes_back_without_it(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let holder = create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Holder", "tags": ["nfc1", "kept"] }),
+    )
+    .await;
+    app.delete(&format!("/inventories/{inv}/items/{holder}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    let taker = create_item(&app, &s, inv, json!({ "name": "Taker", "tags": ["nfc1"] })).await;
 
     let restored = app
         .post(
@@ -361,11 +519,78 @@ async fn a_tag_held_by_a_trashed_item_is_still_taken(pool: PgPool) {
         .await
         .expect(StatusCode::OK)
         .json();
+    assert_eq!(restored["tags"], json!(["kept"]));
+    assert!(restored["deleted_at"].is_null());
+    let found = app
+        .get(&format!("/inventories/{inv}/lookup/nfc1"), &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(found["id"], taker.to_string(), "the taker keeps the tag");
+
+    let res = app
+        .patch(
+            &format!("/inventories/{inv}/items/{holder}"),
+            &s.token,
+            json!({ "tags": ["kept", "nfc1"] }),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.text());
     assert_eq!(
-        restored["tags"],
-        json!(["nfc1"]),
-        "the holder comes back with its tag"
+        res.json()["error"]["details"],
+        json!({ "tag": "nfc1", "item_id": taker })
     );
+    assert_one_holder_per_tag(&pool).await;
+}
+
+/// Two creates racing for one trashed holder's tag: exactly one wins. `lock_inventory`
+/// serialises them, so the second sees the first's live item and answers 409 naming it; the
+/// primary key would refuse a second holder even without the lock, so what this pins is that the
+/// move is a claim on a free tag and never a "last writer wins" over a live one.
+#[sqlx::test]
+async fn two_creates_racing_for_a_trashed_holders_tag_leave_one_holder(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let holder = create_item(&app, &s, inv, json!({ "name": "Holder", "tags": ["nfc1"] })).await;
+    app.delete(&format!("/inventories/{inv}/items/{holder}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+
+    let path = format!("/inventories/{inv}/items");
+    let (a, b) = tokio::join!(
+        app.post(&path, &s.token, json!({ "name": "A", "tags": ["nfc1"] })),
+        app.post(&path, &s.token, json!({ "name": "B", "tags": ["nfc1"] })),
+    );
+    let mut statuses = [a.status, b.status];
+    statuses.sort();
+    assert_eq!(
+        statuses,
+        [StatusCode::CREATED, StatusCode::CONFLICT],
+        "a: {} / b: {}",
+        a.text(),
+        b.text()
+    );
+    let (won, lost) = if a.status == StatusCode::CREATED {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    let winner = won.id();
+    assert_eq!(lost.code(), "tag_taken");
+    assert_eq!(
+        lost.json()["error"]["details"],
+        json!({ "tag": "nfc1", "item_id": winner }),
+        "the loser is told who won"
+    );
+    let found = app
+        .get(&format!("/inventories/{inv}/lookup/nfc1"), &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(found["id"], winner.to_string());
+    assert_eq!(trashed_tags(&app, &s, inv, holder).await, json!([]));
+    assert_one_holder_per_tag(&pool).await;
 }
 
 /// The tag list is capped, so one request can neither pin a worker in validation nor write an
