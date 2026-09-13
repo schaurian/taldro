@@ -1,5 +1,6 @@
 import type {
   ErrorBody,
+  ImageInfo,
   InventorySummary,
   InviteDto,
   InvitePreview,
@@ -114,5 +115,25 @@ export function token(n: number, over: Partial<TokenDto> = {}): TokenDto {
     last_used_at: '2026-02-01T09:00:00Z',
     current: false,
     ...over,
+  }
+}
+
+// --- task 07 ---
+
+/**
+ * What `api/src/items/model.rs` puts on an item that has a photo: one path, a `?v=<unix nanos>`
+ * cache-buster, and `&size=thumb` appended for the 256x256 thumbnail. Typed against the
+ * generated `ImageInfo`, so a regenerated schema that renames a field fails here.
+ */
+export function imageInfo(itemId = '33333333-3333-7333-8333-000000000000'): ImageInfo {
+  const url = `/api/v1/inventories/${inventory.id}/items/${itemId}/image?v=1767225600000000000`
+  return {
+    url,
+    thumb_url: `${url}&size=thumb`,
+    mime: 'image/jpeg',
+    size: 41234,
+    width: 2048,
+    height: 1536,
+    updated_at: '2026-01-01T00:00:00Z',
   }
 }

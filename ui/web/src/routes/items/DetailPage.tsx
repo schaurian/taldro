@@ -11,7 +11,9 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { FieldError, fieldAria, useFieldErrors } from '@/components/FieldErrors'
+import { ImagePicker } from '@/components/ImagePicker'
 import { ItemPicker } from '@/components/ItemPicker'
+import { Photo } from '@/components/Photo'
 import { PropertiesEditor } from '@/components/PropertiesEditor'
 import { TagInput } from '@/components/TagInput'
 import { useToast } from '@/components/Toasts'
@@ -44,6 +46,8 @@ export function DetailPage({ id }: { id: string }) {
 
   const [form, setForm] = useState<ItemForm | null>(null)
   const [seeded, setSeeded] = useState<ItemDetail | null>(null)
+  /** How many times the form has been seeded. The `ImagePicker`'s key; see below. */
+  const [seeds, setSeeds] = useState(0)
   const [picking, setPicking] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const children = useInfiniteItems(inv, id, '')
@@ -61,10 +65,21 @@ export function DetailPage({ id }: { id: string }) {
    * hands back the SAME object when a refetch produced a deeply equal body, so a background
    * refresh that changed nothing does not throw away what the user has typed; one that did
    * change something is a different object and does.
+   *
+   * `seeds` counts the seedings, and is the `ImagePicker`'s key. Every other field on this form
+   * shows its form value directly, so a re-seed is visible in the input the moment it happens.
+   * The picker shows `form.image` too -- which is why it takes it as `value`, and why whether a
+   * removal is pending is derived there rather than held -- but the PREVIEW of a freshly picked
+   * photo is a data URL the form does not carry, and that one piece of state a re-seed cannot
+   * reach. Without the key the picker goes on showing a photo `form.image` no longer carries,
+   * and the next save reports "Saved." for a photo that was never uploaded. Keying on the count
+   * rather than on `item.updated_at` because the form re-seeds on ANY difference in the body,
+   * and a child added elsewhere changes `child_count` without touching `updated_at`.
    */
   if (detail.isSuccess && detail.data !== seeded) {
     setSeeded(detail.data)
     setForm(formOf(detail.data))
+    setSeeds((n) => n + 1)
   }
 
   const errors = useFieldErrors(update.error)
@@ -173,6 +188,14 @@ export function DetailPage({ id }: { id: string }) {
 
         {caps.write ? (
           <>
+            <ImagePicker
+              key={seeds}
+              current={item.image ?? null}
+              value={form.image}
+              onPicked={(w) => setForm({ ...form, image: w })}
+              onRemoved={() => setForm({ ...form, image: null })}
+              disabled={update.isPending}
+            />
             <TagInput
               tags={form.tags}
               onChange={(tags) => setForm({ ...form, tags })}
@@ -189,7 +212,10 @@ export function DetailPage({ id }: { id: string }) {
             </button>
           </>
         ) : (
-          <ReadOnlyFacts tags={item.tags} properties={item.properties} />
+          <>
+            <Photo image={item.image ?? null} alt={item.name} size="full" />
+            <ReadOnlyFacts tags={item.tags} properties={item.properties} />
+          </>
         )}
       </form>
 

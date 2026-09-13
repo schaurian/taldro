@@ -275,3 +275,23 @@ dialog::backdrop {
   max-height: 20rem;
   overflow-y: auto;
 }
+
+/* --- task 07 --- */
+/* `Photo` and `ImagePicker` live in `src/components/`, so by the rule at the top of this file
+   their classes live here -- not in `reset.css`, which is element selectors only. `.thumb` is
+   already above (task 06) and is deliberately not redefined; only the image form of it is. */
+.hero {
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  background: color-mix(in srgb, var(--line) 40%, transparent);
+  border-radius: var(--radius);
+}
+/* `Photo` writes width={256} height={256}, which are presentational hints, and `.thumb` caps the
+   width but sets no height -- so in a minmax(140px, 1fr) grid at phone width the image would
+   render 256px tall and narrower than that, i.e. distorted. */
+img.thumb {
+  object-fit: cover;
+  height: auto;
+}

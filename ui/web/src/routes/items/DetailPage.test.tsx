@@ -1,13 +1,17 @@
-import { screen } from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
+import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
+import { makeQueryClient } from '@/api/client'
+import { qk } from '@/api/queryKeys'
 import { InventoryContext, caps } from '@/api/roles'
-import type { ItemDetail, Role } from '@/api/types'
+import type { ImageWrite, ItemDetail, Role } from '@/api/types'
+import * as imageWrite from '@/lib/imageWrite'
 import { DetailPage } from '@/routes/items/DetailPage'
-import { detail, envelope, inventory, item, page } from '../../../test/fixtures'
+import { detail, envelope, imageInfo, inventory, item, page } from '../../../test/fixtures'
 import { base, manyItems } from '../../../test/handlers'
 import { renderWithRouter } from '../../../test/renderWithRouter'
 import { server } from '../../../test/server'
@@ -20,11 +24,12 @@ const ITEM = manyItems[0]!
  * router, the QueryClient and the ToastProvider; the scope goes inside the node it mounts,
  * because context flows down.
  */
-function wrapAs(role: Role, node: ReactNode) {
+function wrapAs(role: Role, node: ReactNode, queryClient?: QueryClient) {
   return renderWithRouter(
     <InventoryContext.Provider value={{ inventory: { ...inventory, role }, caps: caps(role) }}>
       {node}
     </InventoryContext.Provider>,
+    queryClient,
   )
 }
 
@@ -292,6 +297,137 @@ describe('DetailPage', () => {
       expect(screen.getByText(sentence)).toBeInTheDocument()
     })
   }
+
+  // --- task 07: the photo, which is the third tri-state field on this form ---
+
+  /** What `toImageWrite` answers once the browser has resized the file. */
+  const PHOTO: ImageWrite = { base64: 'QUJD', mime: 'image/jpeg' }
+
+  function pickable(): File {
+    return new File([new Uint8Array([9, 9, 9])], 'photo.jpg', { type: 'image/jpeg' })
+  }
+
+  it('sends the picked photo, and only the photo, on save', async () => {
+    // jsdom has no canvas, so the resizer is stubbed; everything from the picker outwards --
+    // the form field, `buildUpdateItem`, the wire body -- is the real path.
+    vi.spyOn(imageWrite, 'toImageWrite').mockResolvedValue(PHOTO)
+    const bodies: unknown[] = []
+    server.use(patchRecorder(bodies))
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+
+    await userEvent.upload(await screen.findByLabelText(/add a photo/i), pickable())
+    await screen.findByRole('button', { name: /remove the photo/i })
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ image: PHOTO })
+  })
+
+  // `image` is the second and last legitimate null in this UI; `parent_id` is the other.
+  it('sends image null when the stored photo is removed', async () => {
+    getReturns(detail(0, { image: imageInfo() }))
+    const bodies: unknown[] = []
+    server.use(patchRecorder(bodies))
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /remove the photo/i }))
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ image: null })
+  })
+
+  it('shows a viewer the photo and no way to change it', async () => {
+    getReturns(detail(0, { image: imageInfo() }))
+    await wrapAs('viewer', <DetailPage id={ITEM.id} />)
+
+    expect(await screen.findByAltText(ITEM.name)).toHaveAttribute('src', imageInfo().url)
+    expect(screen.queryByLabelText(/add a photo/i)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/replace the photo/i)).not.toBeInTheDocument()
+  })
+
+  it('drops a picked photo when a new server body re-seeds the form', async () => {
+    // The form re-seeds from a genuinely different server body, and `formOf` sets `image` back
+    // to undefined -- the server's value wins, which is the right rule for every field here. The
+    // picker's preview is its OWN state, though, so without a remount it goes on showing a photo
+    // the form no longer carries: Save goes dead with a photo on screen, and once any other edit
+    // makes the form dirty again the save succeeds and reports "Saved." for a photo that was
+    // never uploaded. A refetch right after a pick is close to certain, because the OS file and
+    // camera sheets blur and refocus the window.
+    //
+    // The second body differs only in `child_count` -- somebody else filed three things inside
+    // this item while the photo was being picked -- and deliberately keeps `updated_at`, because
+    // the API bumps that when the ITEM is written and not when a child is added. So the re-seed
+    // happens on a body whose `updated_at` is unchanged, which is why the picker is keyed on the
+    // seed itself rather than on `item.updated_at`.
+    vi.spyOn(imageWrite, 'toImageWrite').mockResolvedValue(PHOTO)
+    let gets = 0
+    server.use(
+      http.get(`${base}/inventories/:inv/items/:id`, () => {
+        gets += 1
+        return HttpResponse.json(gets === 1 ? detail(0) : detail(0, { child_count: 3 }))
+      }),
+    )
+    const qc = makeQueryClient()
+    const { container } = await wrapAs('owner', <DetailPage id={ITEM.id} />, qc)
+
+    await userEvent.upload(await screen.findByLabelText(/add a photo/i), pickable())
+    expect(await screen.findByRole('button', { name: /remove the photo/i })).toBeInTheDocument()
+
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: qk.item(inventory.id, ITEM.id) })
+    })
+
+    // The re-seed happened...
+    expect(await screen.findByRole('heading', { name: /contents \(3\)/i })).toBeVisible()
+    // ...so the picker holds nothing either: no preview, nothing to remove, and the label back
+    // at "Add a photo" because the item still has no stored photo.
+    expect(container.querySelector('img.hero')).toBeNull()
+    expect(screen.getByLabelText(/add a photo/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /remove the photo/i })).not.toBeInTheDocument()
+  })
+
+  it('keeps a removal reachable when a re-seed takes it back, and sends it on save', async () => {
+    // The other half of the re-seed rule, and the half that loses data rather than a keystroke.
+    // The user presses Remove; a concurrent edit re-seeds the form; `formOf` puts `image` back
+    // to `undefined`, so the pending removal is gone -- the same thing that happens to a typed
+    // name, and the right rule.
+    //
+    // What must NOT happen is the screen disagreeing with the form about it. The picker derives
+    // "a removal is pending" from `form.image`, so the photo comes back the instant the removal
+    // does not survive, together with the control that removes it; a flag held inside the picker
+    // would instead leave "Add a photo" on screen with no Remove button, over a form that sends
+    // no `image` key -- a photo surviving a removal the user watched succeed, with nothing to
+    // read and no way to try again. Here the way back is on screen and the second Remove lands.
+    let gets = 0
+    server.use(
+      http.get(`${base}/inventories/:inv/items/:id`, () => {
+        gets += 1
+        const over = gets === 1 ? { image: imageInfo() } : { image: imageInfo(), child_count: 3 }
+        return HttpResponse.json(detail(0, over))
+      }),
+    )
+    const bodies: unknown[] = []
+    server.use(patchRecorder(bodies))
+    const qc = makeQueryClient()
+    const { container } = await wrapAs('owner', <DetailPage id={ITEM.id} />, qc)
+
+    await userEvent.click(await screen.findByRole('button', { name: /remove the photo/i }))
+    expect(container.querySelector('img.hero')).toBeNull()
+
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: qk.item(inventory.id, ITEM.id) })
+    })
+
+    expect(await screen.findByRole('heading', { name: /contents \(3\)/i })).toBeVisible()
+    expect(container.querySelector('img.hero')).toHaveAttribute('src', imageInfo().url)
+
+    await userEvent.click(screen.getByRole('button', { name: /remove the photo/i }))
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ image: null })
+  })
 
   it('lists what is filed inside, and links to each of them', async () => {
     getReturns(detail(0, { child_count: 2 }))

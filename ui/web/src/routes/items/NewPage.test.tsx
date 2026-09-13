@@ -5,6 +5,8 @@ import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { InventoryContext, caps } from '@/api/roles'
+import type { ImageWrite } from '@/api/types'
+import * as imageWrite from '@/lib/imageWrite'
 import { NewPage } from '@/routes/items/NewPage'
 import { envelope, inventory, item } from '../../../test/fixtures'
 import { base } from '../../../test/handlers'
@@ -114,6 +116,48 @@ describe('NewPage', () => {
     expect(screen.getByRole('button', { name: /create item/i })).toBeDisabled()
     await userEvent.type(screen.getByLabelText(/^name$/i), '   ')
     expect(screen.getByRole('button', { name: /create item/i })).toBeDisabled()
+  })
+
+  // --- task 07: the photo, where removing a not-yet-chosen one is absent, never null ---
+
+  /** What `toImageWrite` answers once the browser has resized the file. */
+  const PHOTO: ImageWrite = { base64: 'QUJD', mime: 'image/jpeg' }
+
+  function pickable(): File {
+    return new File([new Uint8Array([9, 9, 9])], 'photo.jpg', { type: 'image/jpeg' })
+  }
+
+  it('creates with the photo the browser resized', async () => {
+    vi.spyOn(imageWrite, 'toImageWrite').mockResolvedValue(PHOTO)
+    const bodies: unknown[] = []
+    server.use(postRecorder(bodies))
+    await mount(<NewPage />)
+
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'Drill')
+    await userEvent.upload(screen.getByLabelText(/add a photo/i), pickable())
+    await screen.findByRole('button', { name: /remove the photo/i })
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ name: 'Drill', image: PHOTO })
+  })
+
+  it('sends no image key at all when a picked photo is removed before Create', async () => {
+    // `buildCreateItem` has nothing to remove, so absent says what is meant and `null` would be
+    // a key the API reads as "no image" -- harmless but wrong. The edit form sends the null.
+    vi.spyOn(imageWrite, 'toImageWrite').mockResolvedValue(PHOTO)
+    const bodies: unknown[] = []
+    server.use(postRecorder(bodies))
+    await mount(<NewPage />)
+
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'Drill')
+    await userEvent.upload(screen.getByLabelText(/add a photo/i), pickable())
+    await userEvent.click(await screen.findByRole('button', { name: /remove the photo/i }))
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ name: 'Drill' })
+    expect(JSON.stringify(bodies[0])).not.toContain('image')
   })
 
   it('binds a validation_failed on name to the input rather than to a banner', async () => {

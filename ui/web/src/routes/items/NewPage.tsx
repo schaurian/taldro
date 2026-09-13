@@ -6,6 +6,7 @@ import type { ItemForm } from '@/api/patch'
 import { useInventory } from '@/api/roles'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { FieldError, fieldAria, useFieldErrors } from '@/components/FieldErrors'
+import { ImagePicker } from '@/components/ImagePicker'
 import { PropertiesEditor } from '@/components/PropertiesEditor'
 import { TagInput } from '@/components/TagInput'
 import { useToast } from '@/components/Toasts'
@@ -91,6 +92,13 @@ export function NewPage({ parent }: { parent?: string }) {
         />
         <FieldError errors={errors} field="quantity" />
 
+        <ImagePicker
+          current={null}
+          value={form.image}
+          onPicked={(w) => setForm({ ...form, image: w })}
+          onRemoved={() => setForm({ ...form, image: undefined })}
+          disabled={create.isPending}
+        />
         <TagInput
           tags={form.tags}
           onChange={(tags) => setForm({ ...form, tags })}

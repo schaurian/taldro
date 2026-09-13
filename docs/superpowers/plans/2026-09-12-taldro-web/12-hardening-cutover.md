@@ -105,7 +105,7 @@ PY
 
 Expected: `34 operations, 34 in the audit` then `all operations are in the audit`.
 
-- [ ] **Step 3: The three observations that could not be reasoned about**
+- [ ] **Step 3: The three observations that could not be reasoned about, and task 7's device gate**
 
 **Verification item 2 — HEIC from iOS Safari.** On a real iPhone, Camera → Formats set to **High
 Efficiency**, at `https://staging.ui.taldro.com`:
@@ -147,6 +147,51 @@ buffering somewhere it should not be; find it before this task closes. Record bo
 **Verification item 6 — the camera under `Permissions-Policy`.** Already observed in task 11 step
 8; re-confirm here on the second device and record it, because a policy refusal and a denied prompt
 are the same error and only two devices make the distinction convincing.
+
+**Task 7's device gate — the seven observations `07-photos.md` step 8 could not run.** Task 7 shipped
+with step 8 (`docs/superpowers/plans/2026-09-12-taldro-web/07-photos.md:713`) still unticked: while it
+was being built, staging ran `sha-52dc487` (task 5), so no deployment carried the photo UI, and the
+only gate over the browser half of that change never ran. That half is `downscale()`'s worker arm,
+`downscaleOnMainThread` and `downscale.worker.ts` — roughly 130 lines that jsdom cannot execute and no
+unit test decodes a pixel of. Task 7's scripted probe did cover step 8 items **5** (the 304 on
+`If-None-Match`), **8** (`413 payload_too_large` on an undownscaled 3000×3000 PNG) and **9** (the
+`{"image":null}` round trip) live against the API, so those three are not repeated here. The seven
+below are what is left, quoted verbatim from step 8. Run them against a deployment that actually
+carries task 7 — check what is deployed first:
+
+```bash
+kubectl --context admin@k8s get deploy -n taldro-staging \
+  -o custom-columns='NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image'
+```
+
+and only then tick step 8 in `07-photos.md`.
+
+On a phone browser at `https://staging.ui.taldro.com`:
+
+- [ ] **step 8 item 1** — "Create an item, tap **Add a photo**, take a picture with the rear camera
+  (the `capture` attribute should open it directly)."
+- [ ] **step 8 item 2** — "Resizing the photo…" appears, then a preview. Press **Create item**.
+- [ ] **step 8 item 3** — "Devtools (or the desktop, via the same account) → the item shows the photo."
+
+On the desktop, with devtools → Network open:
+
+- [ ] **step 8 item 4** — "Open the item. The request for `.../image?size=thumb&v=…` is a **200** the
+  first time, carries `etag` and `Cache-Control: private, max-age=31536000, immutable`, and carries
+  **no** `Authorization` header from the browser — the proxy adds it." Only the "no `Authorization`
+  header from the browser" half is outstanding; the 200, the `etag` and the cache-control were
+  established live by task 7's scripted probe.
+- [ ] **step 8 item 6** — "In the Network panel, filter on `blob:` — **nothing**. Filter the initiator
+  column for `createObjectURL` — nothing. Every image is a document-level `<img>` request."
+- [ ] **step 8 item 7** — "Check the upload: the `POST`/`PATCH` payload's `image.base64` is a few
+  hundred kilobytes, not several megabytes, and `image.mime` is `image/jpeg` even though the source
+  may have been HEIC."
+- [ ] **step 8 item 10** — "Reload: the photo is gone and the reserved box is there instead, with no
+  layout shift."
+- [ ] **step 8's HEIC observation**, which that brief says is not optional — "Either outcome is a valid
+  result for this task; what is not valid is not having tried." It is **Verification item 2** at the
+  top of this step, which already carries it in a fuller form (both routes into the picker, the Most
+  Compatible control, Android Chrome). Running that item satisfies this one; record the result in the
+  audit whichever way it goes.
 
 - [ ] **Step 4: Responsive, dark mode, keyboard and screen reader**
 

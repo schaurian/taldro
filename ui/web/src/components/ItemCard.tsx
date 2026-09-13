@@ -2,6 +2,8 @@ import { Link } from '@tanstack/react-router'
 
 import type { ItemDto } from '@/api/types'
 
+import { Photo } from './Photo'
+
 /**
  * One tile in the item grid. `itemCard`, not `card`: `.card` is the shared auth/settings panel
  * in `components.css` (26rem wide, centred) and a tile is not that.
@@ -9,9 +11,7 @@ import type { ItemDto } from '@/api/types'
 export function ItemCard({ inv, item }: { inv: string; item: ItemDto }) {
   return (
     <li className="itemCard">
-      {/* Task 7 replaces this block with <Photo>. Until then the box is reserved so the grid
-          does not shift when photos arrive. */}
-      <div className="thumb" aria-hidden="true" />
+      <Photo image={item.image ?? null} alt={item.name} size="thumb" />
       <Link to="/inv/$inv/items/$id" params={{ inv, id: item.id }}>
         {item.name}
       </Link>
