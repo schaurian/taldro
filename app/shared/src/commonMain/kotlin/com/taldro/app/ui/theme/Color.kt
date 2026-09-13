@@ -5,71 +5,96 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
-// Seed #8A5A44 (terracotta). The brand avoids green, blue and amber so the state colours in ExtendedColors never
-// read as chrome (spec section 10).
+// The palette of docs/design-tokens.md — the contract this app shares with the web UI. Warm neutrals, a cool teal
+// accent, and a brand hue deliberately clear of the green/amber/red the semantic triple spends (see ExtendedColors).
+//
+// Every role the doc names carries the doc's hex verbatim. The roles it does not name are derived from the ramps it
+// publishes (teal, gray, dark; 0 lightest to 9 darkest) and are marked `derived: <ramp>[<index>]` so the contract can
+// absorb them. Nothing here is generated from a seed: a generated scheme is what produced the pale-peach dark variant
+// that was rejected.
 
 val LightColors: ColorScheme =
     lightColorScheme(
-        primary = Color(0xFF8A5A44),
+        primary = Color(0xFF0F6E77),
         onPrimary = Color(0xFFFFFFFF),
-        primaryContainer = Color(0xFFFFDBCF),
-        onPrimaryContainer = Color(0xFF351508),
-        secondary = Color(0xFF77574C),
+        primaryContainer = Color(0xFFB8ECF0),
+        onPrimaryContainer = Color(0xFF00373C),
+        // derived: teal[8] — a deeper, quieter teal than primary. Teal is the only accent hue the contract publishes,
+        // so secondary and tertiary walk down the same ramp rather than inventing a hue the web side has never seen.
+        secondary = Color(0xFF0B555C),
         onSecondary = Color(0xFFFFFFFF),
-        secondaryContainer = Color(0xFFFFDBCF),
-        onSecondaryContainer = Color(0xFF2C160E),
-        tertiary = Color(0xFF6B5E2F),
+        secondaryContainer = Color(0xFFCDEFF1), // derived: teal[1]
+        onSecondaryContainer = Color(0xFF073F44), // derived: teal[9]
+        tertiary = Color(0xFF073F44), // derived: teal[9]
         onTertiary = Color(0xFFFFFFFF),
-        tertiaryContainer = Color(0xFFF4E2A7),
-        onTertiaryContainer = Color(0xFF231B00),
-        error = Color(0xFFBA1A1A),
+        tertiaryContainer = Color(0xFFE6F7F8), // derived: teal[0]
+        onTertiaryContainer = Color(0xFF073F44), // derived: teal[9]
+        error = Color(0xFFA4212B),
         onError = Color(0xFFFFFFFF),
-        errorContainer = Color(0xFFFFDAD6),
-        onErrorContainer = Color(0xFF410002),
-        background = Color(0xFFFFF8F6),
-        onBackground = Color(0xFF221A17),
-        surface = Color(0xFFFFF8F6),
-        onSurface = Color(0xFF221A17),
-        surfaceVariant = Color(0xFFF5DED6),
-        onSurfaceVariant = Color(0xFF53433E),
-        outline = Color(0xFF85736D),
-        outlineVariant = Color(0xFFD8C2BB),
-        inverseSurface = Color(0xFF382E2B),
-        inverseOnSurface = Color(0xFFFFEDE8),
-        inversePrimary = Color(0xFFFFB597),
+        errorContainer = Color(0xFFFFDAD8),
+        onErrorContainer = Color(0xFF410007),
+        background = Color(0xFFFAF8F5),
+        onBackground = Color(0xFF1A1714), // derived: gray[9] — the doc's onSurface, which is the same ink.
+        surface = Color(0xFFFFFFFF),
+        onSurface = Color(0xFF1A1714),
+        surfaceVariant = Color(0xFFF0EBE4),
+        onSurfaceVariant = Color(0xFF5A5249),
+        surfaceTint = Color(0xFF0F6E77), // derived: teal[7] — primary, as M3 requires.
+        // The elevation ladder. M3 wants five distinct containers; the warm ramp's light end only reaches gray[2]
+        // before primary drops under 4.5:1 on it, so the fourth step borrows the doc's own Disabled/fill value.
+        surfaceDim = Color(0xFFE4DDD3), // derived: gray[2]
+        surfaceBright = Color(0xFFFFFFFF), // derived: surface
+        surfaceContainerLowest = Color(0xFFFFFFFF), // derived: surface
+        surfaceContainerLow = Color(0xFFFAF8F5), // derived: gray[0], the doc's background
+        surfaceContainer = Color(0xFFF0EBE4), // derived: gray[1], the doc's surfaceVariant
+        surfaceContainerHigh = Color(0xFFECE6DE), // derived: the doc's Disabled/fill (light)
+        surfaceContainerHighest = Color(0xFFE4DDD3), // derived: gray[2]
+        outline = Color(0xFFD6CFC5),
+        outlineVariant = Color(0xFFE4DDD3), // derived: gray[2] — one step lighter than outline, the subtler divider.
+        inverseSurface = Color(0xFF1E1B16), // derived: dark[7], the dark scheme's surface
+        inverseOnSurface = Color(0xFFF2EDE5), // derived: dark[0], the dark scheme's onSurface
+        inversePrimary = Color(0xFF3FB8C4), // derived: teal[4], the dark scheme's primary
         scrim = Color(0xFF000000),
-        surfaceTint = Color(0xFF8A5A44),
     )
 
 val DarkColors: ColorScheme =
     darkColorScheme(
-        primary = Color(0xFFFFB597),
-        onPrimary = Color(0xFF522B19),
-        primaryContainer = Color(0xFF6E412D),
-        onPrimaryContainer = Color(0xFFFFDBCF),
-        secondary = Color(0xFFE7BEB0),
-        onSecondary = Color(0xFF442A21),
-        secondaryContainer = Color(0xFF5D4036),
-        onSecondaryContainer = Color(0xFFFFDBCF),
-        tertiary = Color(0xFFD7C68D),
-        onTertiary = Color(0xFF3A2F05),
-        tertiaryContainer = Color(0xFF52461A),
-        onTertiaryContainer = Color(0xFFF4E2A7),
-        error = Color(0xFFFFB4AB),
-        onError = Color(0xFF690005),
-        errorContainer = Color(0xFF93000A),
-        onErrorContainer = Color(0xFFFFDAD6),
-        background = Color(0xFF1A120F),
-        onBackground = Color(0xFFF1DFDA),
-        surface = Color(0xFF1A120F),
-        onSurface = Color(0xFFF1DFDA),
-        surfaceVariant = Color(0xFF53433E),
-        onSurfaceVariant = Color(0xFFD8C2BB),
-        outline = Color(0xFFA08D86),
-        outlineVariant = Color(0xFF53433E),
-        inverseSurface = Color(0xFFF1DFDA),
-        inverseOnSurface = Color(0xFF382E2B),
-        inversePrimary = Color(0xFF8A5A44),
+        primary = Color(0xFF3FB8C4),
+        onPrimary = Color(0xFF00363B),
+        primaryContainer = Color(0xFF0B545C),
+        onPrimaryContainer = Color(0xFFB8ECF0),
+        secondary = Color(0xFF7AD3DB), // derived: teal[3]
+        onSecondary = Color(0xFF073F44), // derived: teal[9]
+        // teal[8] is a hair off the doc's own dark primaryContainer (#0B545C), so the containers step to teal[9] and
+        // teal[7] instead: three tonal fills nobody has to squint to tell apart.
+        secondaryContainer = Color(0xFF073F44), // derived: teal[9]
+        onSecondaryContainer = Color(0xFFCDEFF1), // derived: teal[1]
+        tertiary = Color(0xFFA6E3E8), // derived: teal[2]
+        onTertiary = Color(0xFF073F44), // derived: teal[9]
+        tertiaryContainer = Color(0xFF0F6E77), // derived: teal[7]
+        onTertiaryContainer = Color(0xFFE6F7F8), // derived: teal[0]
+        error = Color(0xFFF2796F),
+        onError = Color(0xFF5F000B),
+        errorContainer = Color(0xFF8B1A24),
+        onErrorContainer = Color(0xFFFFDAD8),
+        background = Color(0xFF14120F),
+        onBackground = Color(0xFFF2EDE5), // derived: dark[0] — the doc's onSurface, the same ink.
+        surface = Color(0xFF1E1B16),
+        onSurface = Color(0xFFF2EDE5),
+        surfaceVariant = Color(0xFF2A2621),
+        onSurfaceVariant = Color(0xFFB6ADA1),
+        surfaceTint = Color(0xFF3FB8C4), // derived: teal[4] — primary.
+        surfaceDim = Color(0xFF14120F), // derived: dark[8], the doc's background
+        surfaceBright = Color(0xFF343029), // derived: dark[5]
+        surfaceContainerLowest = Color(0xFF0D0B09), // derived: dark[9]
+        surfaceContainerLow = Color(0xFF14120F), // derived: dark[8]
+        surfaceContainer = Color(0xFF1E1B16), // derived: dark[7], the doc's surface
+        surfaceContainerHigh = Color(0xFF2A2621), // derived: dark[6], the doc's surfaceVariant
+        surfaceContainerHighest = Color(0xFF343029), // derived: dark[5] — dark[4] is the outline, too pale to sit under
+        outline = Color(0xFF4A443B),
+        outlineVariant = Color(0xFF343029), // derived: dark[5] — one step darker than outline, the subtler divider.
+        inverseSurface = Color(0xFFF2EDE5), // derived: dark[0]
+        inverseOnSurface = Color(0xFF1E1B16), // derived: dark[7]
+        inversePrimary = Color(0xFF0F6E77), // derived: teal[7], the light scheme's primary
         scrim = Color(0xFF000000),
-        surfaceTint = Color(0xFFFFB597),
     )
