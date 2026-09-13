@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.6.0](https://github.com/schaurian/taldro/compare/v0.5.0...v0.6.0) (2026-09-13)
+
+
+### Features
+
+* **app:** browse the item tree, search it, and add from it ([#85](https://github.com/schaurian/taldro/issues/85)) ([73d010a](https://github.com/schaurian/taldro/commit/73d010a5add755e1ff2e0612e7d26c6227692d6b))
+* **app:** camera and photo ([#101](https://github.com/schaurian/taldro/issues/101)) ([fcc78d8](https://github.com/schaurian/taldro/commit/fcc78d81947e76d8a5888db8f3f3a394b2f8ae25))
+* **app:** item detail with inline edits, properties, tags, move and trash ([#86](https://github.com/schaurian/taldro/issues/86)) ([955acc6](https://github.com/schaurian/taldro/commit/955acc60ed9b4e8e43a5bf4c9ceba07a6ee749b6))
+* **app:** repaint the theme onto the shared design tokens ([#93](https://github.com/schaurian/taldro/issues/93)) ([c49f032](https://github.com/schaurian/taldro/commit/c49f032108f9b3c28044954a4299301d0b609881))
+* **app:** settings and members ([#91](https://github.com/schaurian/taldro/issues/91)) ([4e87ee9](https://github.com/schaurian/taldro/commit/4e87ee9c9954d5aeb1b50e841d08ec4d01da2fbd))
+* **ui:** a trashed lookup hit and a real viewfinder in the screenshot harness ([#98](https://github.com/schaurian/taldro/issues/98)) ([a8d2abb](https://github.com/schaurian/taldro/commit/a8d2abbd914015be1f4544172f16829dfb5aa6d2))
+* **ui:** rebuild the web UI on Mantine ([#89](https://github.com/schaurian/taldro/issues/89)) ([68654e8](https://github.com/schaurian/taldro/commit/68654e8ac143a0b05c645ad13b08acfe52893df5))
+* **ui:** tag lookup and QR scanning in the browser ([#88](https://github.com/schaurian/taldro/issues/88)) ([4aae3c3](https://github.com/schaurian/taldro/commit/4aae3c350c4af527fffbb224bcf35ff656c3eca2))
+* **ui:** the trash — restore, purge one, purge all ([#83](https://github.com/schaurian/taldro/issues/83)) ([b3a55ce](https://github.com/schaurian/taldro/commit/b3a55cef40153f837e245b2730aeec4f109b1b5b))
+
+
+### Bug Fixes
+
+* **app:** give the theme a root Surface so dark mode has readable text ([#96](https://github.com/schaurian/taldro/issues/96)) ([8ac2a3f](https://github.com/schaurian/taldro/commit/8ac2a3f848bf7fcbedba5415430ff157ae57156a))
+* **app:** stop the e2e lock leaking into the emulator that outlives the run ([#94](https://github.com/schaurian/taldro/issues/94)) ([9b84609](https://github.com/schaurian/taldro/commit/9b846090dd4fa765f5ecf93c86c4c9cd9b29447c))
+* **ui:** give control boundaries their own outline, at 3:1 ([#100](https://github.com/schaurian/taldro/issues/100)) ([9de0b77](https://github.com/schaurian/taldro/commit/9de0b7702184ac546da487aef555e72c47d0b9b1))
+* **ui:** let Mantine style the app, and never render a blank page ([#99](https://github.com/schaurian/taldro/issues/99)) ([3efba7a](https://github.com/schaurian/taldro/commit/3efba7a4912928099e448965dac3e86b3c8161c5))
+
 ## [0.5.0](https://github.com/schaurian/taldro/compare/v0.4.0...v0.5.0) (2026-09-13)
 
 
