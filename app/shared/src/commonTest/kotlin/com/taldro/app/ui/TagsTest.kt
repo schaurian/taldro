@@ -25,6 +25,35 @@ class TagsTest {
         assertTrue(Tags.all.containsAll(listOf(Tags.SCAN_ROOT, Tags.SCAN_STATE)))
     }
 
+    /** Redesign step 3: the hub and trash routes, and a back target on every pushed destination (2.4). */
+    @Test
+    fun stepThreeComposesTheHubTrashAndBackTargets() {
+        assertEquals("hub.root", Tags.HUB_ROOT)
+        assertEquals("hub.back", Tags.HUB_BACK)
+        assertEquals("hub.trash", Tags.HUB_TRASH)
+        assertEquals("trash.root", Tags.TRASH_ROOT)
+        assertEquals("trash.back", Tags.TRASH_BACK)
+        assertEquals("settings.back", Tags.SETTINGS_BACK)
+        assertEquals("settings.hub", Tags.SETTINGS_HUB)
+        assertEquals("members.back", Tags.MEMBERS_BACK)
+        assertEquals("inventories.back", Tags.INVENTORIES_BACK)
+        assertTrue(
+            Tags.all.containsAll(
+                listOf(
+                    Tags.HUB_ROOT,
+                    Tags.HUB_BACK,
+                    Tags.HUB_TRASH,
+                    Tags.TRASH_ROOT,
+                    Tags.TRASH_BACK,
+                    Tags.SETTINGS_BACK,
+                    Tags.SETTINGS_HUB,
+                    Tags.MEMBERS_BACK,
+                    Tags.INVENTORIES_BACK,
+                ),
+            ),
+        )
+    }
+
     @Test
     fun taskEightComposesTheResolveSheet() {
         assertEquals("resolve.sheet", Tags.RESOLVE_SHEET)

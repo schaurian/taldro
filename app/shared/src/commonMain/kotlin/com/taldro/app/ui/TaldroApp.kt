@@ -186,7 +186,11 @@ fun LaunchScanRouter(
  */
 private fun keepsDirty(entry: NavBackStackEntry?): Boolean = entry?.destination?.hasRoute<ItemRoute>() == true
 
-private fun scanContextOf(entry: NavBackStackEntry?): ScanContext {
+/**
+ * The one classification of what a scan lands on. `internal`, not private: the `else` is silent, so
+ * `ScanContextOfTest` pins that `HubRoute` and `TrashRoute` fall through it to `Inert` (redesign spec 2.3).
+ */
+internal fun scanContextOf(entry: NavBackStackEntry?): ScanContext {
     val destination = entry?.destination ?: return ScanContext.INITIAL
     return when {
         destination.hasRoute<ScanRoute>() -> ScanContext(ScanHost.Scan, null, false, null, null)
@@ -196,7 +200,7 @@ private fun scanContextOf(entry: NavBackStackEntry?): ScanContext {
             entry.toRoute<BrowseRoute>().let {
                 ScanContext(ScanHost.Browse, null, false, it.pickMoveOf, it.pickAttachTag)
             }
-        // Inventories, Settings, Members and Photo are scan-inert: a scan is dropped with NEUTRAL (4).
+        // Inventories, Settings, Members, Photo, Hub and Trash are scan-inert: a scan is dropped with NEUTRAL (4).
         else -> ScanContext(ScanHost.Inert, null, false, null, null)
     }
 }

@@ -37,3 +37,15 @@ object SettingsRoute
 
 @Serializable
 object MembersRoute
+
+/** The inventory hub (redesign spec 3.5): administration, one push from Home. Scan-inert. */
+@Serializable
+object HubRoute
+
+/**
+ * Trash (redesign spec 3.6), its own destination rather than a `BrowseRoute(trash = …)` argument: typed routes
+ * match on every argument, so a crumb or a pop that forgot to thread one would fail silently — the defect
+ * `popPickers` fixed. Scan-inert.
+ */
+@Serializable
+object TrashRoute

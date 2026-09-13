@@ -35,6 +35,7 @@ import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.HoldToConfirm
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
+import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.components.ThumbBar
 import com.taldro.app.ui.theme.body
 import com.taldro.app.ui.theme.itemName
@@ -53,6 +54,7 @@ import com.taldro.app.vm.MembersViewModel
 @Composable
 fun MembersScreen(
     vm: MembersViewModel,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -65,11 +67,11 @@ fun MembersScreen(
             .imePadding()
             .testTag(Tags.MEMBERS_ROOT),
     ) {
+        ScreenHeader(title = state.inventoryName, backTag = Tags.MEMBERS_BACK, onBack = onBack)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(state.inventoryName, style = MaterialTheme.typography.itemName)
             state.members.forEach { member -> MemberRow(member, state, vm) }
             if (state.isOwner) {
                 HorizontalDivider()

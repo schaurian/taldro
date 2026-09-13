@@ -82,6 +82,9 @@ object Tags {
 
     // Inventories (spec 4.2)
     const val INVENTORIES_ROOT = "inventories.root"
+
+    /** Hidden — never disabled — while `InventoriesUiState.canGoBack` is false (redesign spec 2.4, app spec 3.2). */
+    const val INVENTORIES_BACK = "inventories.back"
     const val INVENTORIES_LIST = "inventories.list"
     const val INVENTORIES_CREATE = "inventories.create"
     const val INVENTORIES_CREATE_NAME = "inventories.createName"
@@ -245,6 +248,12 @@ object Tags {
     fun itemFieldError(field: String): String = "item.fieldError.$field"
 
     const val SETTINGS_ROOT = "settings.root"
+
+    /** The 48 dp back target every pushed destination carries (redesign spec 2.4). */
+    const val SETTINGS_BACK = "settings.back"
+
+    /** Settings › the inventory hub (`HubRoute`). */
+    const val SETTINGS_HUB = "settings.hub"
     const val SETTINGS_INVENTORY_NAME = "settings.inventoryName"
     const val SETTINGS_INVENTORY_NAME_FIELD = "settings.inventoryNameField"
     const val SETTINGS_INVENTORY_NAME_SAVE = "settings.inventoryNameSave"
@@ -271,6 +280,7 @@ object Tags {
     const val SETTINGS_ERROR_CODE = "settings.errorCode"
 
     const val MEMBERS_ROOT = "members.root"
+    const val MEMBERS_BACK = "members.back"
     const val MEMBERS_INVITE_CREATE = "members.inviteCreate"
     const val MEMBERS_INVITE_ROLE = "members.inviteRole"
     const val MEMBERS_INVITE_EXPIRY = "members.inviteExpiry"
@@ -307,6 +317,16 @@ object Tags {
 
     fun membersInviteRevoke(inviteId: String): String = "members.inviteRevoke.$inviteId"
 
+    // --- Hub and Trash (redesign spec 3.5, 3.6; step 3 lands the routes, step 7 the screens) ---
+
+    const val HUB_ROOT = "hub.root"
+    const val HUB_BACK = "hub.back"
+
+    /** The "Trash" tile → `TrashRoute`. */
+    const val HUB_TRASH = "hub.trash"
+    const val TRASH_ROOT = "trash.root"
+    const val TRASH_BACK = "trash.back"
+
     /** Every constant above, for `TagsTest`. Builders for qualified tags are not listed. */
     val all: List<String> =
         listOf(
@@ -340,6 +360,7 @@ object Tags {
             SCAN_TAPE_STRIP,
             SCAN_QUEUED_CHIP,
             INVENTORIES_ROOT,
+            INVENTORIES_BACK,
             INVENTORIES_LIST,
             INVENTORIES_CREATE,
             INVENTORIES_CREATE_NAME,
@@ -437,6 +458,8 @@ object Tags {
             ITEM_GONE_BACK,
             ITEM_FLASH,
             SETTINGS_ROOT,
+            SETTINGS_BACK,
+            SETTINGS_HUB,
             SETTINGS_INVENTORY_NAME,
             SETTINGS_INVENTORY_NAME_FIELD,
             SETTINGS_INVENTORY_NAME_SAVE,
@@ -462,6 +485,7 @@ object Tags {
             SETTINGS_ERROR,
             SETTINGS_ERROR_CODE,
             MEMBERS_ROOT,
+            MEMBERS_BACK,
             MEMBERS_INVITE_CREATE,
             MEMBERS_INVITE_ROLE,
             MEMBERS_INVITE_EXPIRY,
@@ -489,5 +513,10 @@ object Tags {
             PHOTO_PROGRESS,
             PHOTO_ERROR,
             PHOTO_ERROR_CODE,
+            HUB_ROOT,
+            HUB_BACK,
+            HUB_TRASH,
+            TRASH_ROOT,
+            TRASH_BACK,
         )
 }

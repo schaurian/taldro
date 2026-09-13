@@ -2,6 +2,8 @@ package com.taldro.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +36,7 @@ import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.HoldToConfirm
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
+import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.components.ThumbBar
 import com.taldro.app.ui.theme.body
 import com.taldro.app.ui.theme.itemName
@@ -52,6 +55,8 @@ import com.taldro.app.vm.SettingsViewModel
 @Composable
 fun SettingsScreen(
     vm: SettingsViewModel,
+    onBack: () -> Unit,
+    onHub: () -> Unit,
     onMembers: () -> Unit,
     onSwitch: () -> Unit,
     onLeft: () -> Unit,
@@ -68,11 +73,12 @@ fun SettingsScreen(
             .navigationBarsPadding()
             .testTag(Tags.SETTINGS_ROOT),
     ) {
+        ScreenHeader(title = "Settings", backTag = Tags.SETTINGS_BACK, onBack = onBack)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            InventoryCard(state, vm, onMembers, onSwitch)
+            InventoryCard(state, vm, onHub, onMembers, onSwitch)
             HorizontalDivider()
             AccountSection(state, vm)
             HorizontalDivider()
@@ -91,10 +97,12 @@ fun SettingsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InventoryCard(
     state: SettingsUiState,
     vm: SettingsViewModel,
+    onHub: () -> Unit,
     onMembers: () -> Unit,
     onSwitch: () -> Unit,
 ) {
@@ -116,7 +124,12 @@ private fun InventoryCard(
         FieldError(state, "name")
     }
     Text(state.role?.wire.orEmpty(), Modifier.testTag(Tags.SETTINGS_INVENTORY_ROLE))
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    // Three worded links wrap rather than overflow: a `Row` would push the third one off a 400 dp screen.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        TextButton(
+            onClick = onHub,
+            modifier = Modifier.height(SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_HUB),
+        ) { Text("Inventory hub") }
         TextButton(
             onClick = onMembers,
             modifier = Modifier.height(SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_MEMBERS),

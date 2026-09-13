@@ -39,6 +39,9 @@ class NavigatorTest {
                 composable<ScanRoute> { }
                 composable<ItemRoute> { }
                 composable<BrowseRoute> { }
+                composable<SettingsRoute> { }
+                composable<HubRoute> { }
+                composable<TrashRoute> { }
             }
         navigator = Navigator(nav)
         navigator.onSameItem = { flashed += it }
@@ -53,6 +56,9 @@ class NavigatorTest {
         nav.currentBackStack.value.mapNotNull { entry: NavBackStackEntry ->
             when {
                 entry.destination.route?.contains("ScanRoute") == true -> "Scan"
+                entry.destination.route?.contains("SettingsRoute") == true -> "Settings"
+                entry.destination.route?.contains("HubRoute") == true -> "Hub"
+                entry.destination.route?.contains("TrashRoute") == true -> "Trash"
                 entry.destination.route?.contains("ItemRoute") == true -> "Item(${entry.toRoute<ItemRoute>().id})"
                 entry.destination.route?.contains("BrowseRoute") == true ->
                     entry.toRoute<BrowseRoute>().let { route ->
@@ -156,6 +162,25 @@ class NavigatorTest {
         navigator.popPickers()
 
         assertEquals(listOf("Scan", "Item($drill)"), stack())
+    }
+
+    /**
+     * Redesign spec 2.2, 2.5: the hub and trash are pushed `object` routes in a star around Scan — Settings ›
+     * hub › trash is the deepest path, `back` walks it one entry at a time, and `popToScan` leaves it whole.
+     */
+    @Test
+    fun the_hub_and_trash_are_pushed_over_scan_and_pop_one_at_a_time() {
+        navigator.openSettings()
+        navigator.openHub()
+        navigator.openTrash()
+        assertEquals(listOf("Scan", "Settings", "Hub", "Trash"), stack())
+
+        navigator.back()
+        assertEquals(listOf("Scan", "Settings", "Hub"), stack())
+
+        navigator.openTrash()
+        navigator.popToScan()
+        assertEquals(listOf("Scan"), stack())
     }
 
     /** It stops at the pick: an ordinary `Browse` level underneath is somebody else's entry. */

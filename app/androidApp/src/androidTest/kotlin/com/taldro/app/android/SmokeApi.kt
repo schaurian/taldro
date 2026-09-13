@@ -25,6 +25,14 @@ object SmokeApi {
     @Volatile
     var createGate: CompletableDeferred<Unit>? = null
 
+    /**
+     * What `GET /inventories` answers. The default is the one inventory, which lands sign-in straight on Scan;
+     * `BackTargetsTest` sets `[]` so the app has nothing to select and holds Inventories on top with no back
+     * target. Cleared in `@After`.
+     */
+    @Volatile
+    var inventoriesOverride: String? = null
+
     private val user =
         """{"id":"$USER_ID","email":"smoke@taldro.test","display_name":"Smoke",
            |"created_at":"2026-09-11T00:00:00Z"}
@@ -43,7 +51,11 @@ object SmokeApi {
                 path == "/auth/login" ->
                     respond("""{"token":"tal_smoke","user":$user}""", HttpStatusCode.OK, json)
                 path == "/me" -> respond(user, HttpStatusCode.OK, json)
-                path == "/inventories" -> respond("[$inventory]", HttpStatusCode.OK, json)
+                path == "/inventories" -> respond(inventoriesOverride ?: "[$inventory]", HttpStatusCode.OK, json)
+                // Settings lists tokens, Members lists members and invites: empty lists keep those screens
+                // free of error banners, so a test about their headers sees only the headers.
+                path == "/me/tokens" || path.endsWith("/members") || path.endsWith("/invites") ||
+                    path.endsWith("/trash") -> respond("[]", HttpStatusCode.OK, json)
                 path.endsWith("/items") && request.method == HttpMethod.Post -> {
                     // This API creates nothing; the 500 is enough to finish the row, and the gate is what lets
                     // a test see the sheet mid-write.

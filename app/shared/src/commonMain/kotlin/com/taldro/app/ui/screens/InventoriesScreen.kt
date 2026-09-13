@@ -24,18 +24,21 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.auth.role
 import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.vm.InventoriesEvent
+import com.taldro.app.vm.InventoriesUiState
 import com.taldro.app.vm.InventoriesViewModel
 
 /**
  * Choose, create or join an inventory (spec 4.2). Every interactive node carries exactly one testTag; the rows
- * are qualified by the server id, which is what the Maestro flows select. `canGoBack` false means the app has
- * no active inventory: Back is not offered and the screen says why.
+ * are qualified by the server id, which is what the Maestro flows select. `InventoriesUiState.canGoBack` false
+ * means the app has no active inventory: the back target is hidden — never disabled (3.2) — and the screen says
+ * why. That is the one pushed destination whose back target must not exist (redesign spec 2.4).
  */
 @Composable
 fun InventoriesScreen(
     vm: InventoriesViewModel,
-    canGoBack: Boolean,
+    onBack: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -46,11 +49,11 @@ fun InventoriesScreen(
     }
 
     // The window is edge-to-edge (`MainActivity` sets no `decorFitsSystemWindows`), so this screen keeps itself
-    // off all three insets, as `Browse`, `Scan`, `Settings` and `Members` do. `statusBarsPadding`: the reason
-    // line — "Choose an inventory to continue" — is the first child and collided with the clock.
-    // `navigationBarsPadding`: **Create** and **Join with a code** are the last children, inside the gesture
-    // strip. Before `imePadding`, which consumes what it already paid; `imePadding` itself keeps the keyboard
-    // off the create-name and join-code fields' own confirm buttons.
+    // off all three insets, as `Browse`, `Scan`, `Settings` and `Members` do. `statusBarsPadding`: the header
+    // is the first child and would collide with the clock. `navigationBarsPadding`: **Create** and **Join with
+    // a code** are the last children, inside the gesture strip. Before `imePadding`, which consumes what it
+    // already paid; `imePadding` itself keeps the keyboard off the create-name and join-code fields' own
+    // confirm buttons.
     Column(
         modifier =
             modifier
@@ -58,9 +61,24 @@ fun InventoriesScreen(
                 .testTag(Tags.INVENTORIES_ROOT)
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .imePadding()
-                .padding(16.dp),
+                .imePadding(),
     ) {
+        ScreenHeader(
+            title = "Inventories",
+            backTag = Tags.INVENTORIES_BACK,
+            onBack = onBack.takeIf { state.canGoBack },
+        )
+        InventoriesBody(state, vm, Modifier.weight(1f).padding(horizontal = 16.dp).padding(bottom = 16.dp))
+    }
+}
+
+@Composable
+private fun InventoriesBody(
+    state: InventoriesUiState,
+    vm: InventoriesViewModel,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
         if (state.loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
 
         state.reason?.let { reason ->
@@ -70,7 +88,7 @@ fun InventoriesScreen(
             }
         }
 
-        if (!canGoBack) Text("Choose an inventory to continue")
+        if (!state.canGoBack) Text("Choose an inventory to continue")
 
         state.errorMessage?.let { message ->
             Text(text = message, modifier = Modifier.testTag(Tags.INVENTORIES_ERROR))

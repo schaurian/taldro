@@ -118,6 +118,14 @@ class Navigator(
         nav.navigate(MembersRoute)
     }
 
+    fun openHub() {
+        nav.navigate(HubRoute)
+    }
+
+    fun openTrash() {
+        nav.navigate(TrashRoute)
+    }
+
     fun popToScan() {
         nav.popBackStack(ScanRoute, inclusive = false)
     }
