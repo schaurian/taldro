@@ -3,14 +3,16 @@ import { RouterProvider } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
-// Before `@/router`, deliberately. Vite emits bundled CSS in module-evaluation order, and the
-// router pulls in every route module -- so a feature stylesheet that a route module imports
-// would land AHEAD of these and lose to them at equal specificity. Importing the shared sheets
-// first makes "shared, then feature" the order whatever a feature does. The three concatenate to
-// exactly what `reset.css` and `tokens.css` alone did before `components.css` was split out.
+// Mantine's sheet first, ours after it. Mantine ships a single flat stylesheet whose selectors
+// are all single-class, so anything of ours at equal specificity wins purely on order -- and the
+// two sheets of ours that remain (`reset.css`, `components.css`) exist precisely to say the few
+// things Mantine has no component for. The feature stylesheets are gone: the layouts they wrote
+// by hand are `AppShell`, `Card`, `Group`, `Stack` and `SimpleGrid` now, and a per-feature sheet
+// whose load order decided a collision was the thing the old comment here had to warn about.
+import '@mantine/core/styles.css'
+
 import '@/styles/reset.css'
 import '@/styles/components.css'
-import '@/styles/tokens.css'
 
 import { makeQueryClient } from '@/api/client'
 import { router } from '@/router'

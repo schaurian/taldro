@@ -7,6 +7,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { makeQueryClient } from '@/api/client'
 import { SignInPage } from '@/auth/SignInPage'
+import { AppProviders } from '@/components/Providers'
+
 import { envelope } from '../../test/fixtures'
 import { base } from '../../test/handlers'
 import { server } from '../../test/server'
@@ -16,7 +18,13 @@ const signedIn = {
 }
 
 function wrap(node: ReactNode) {
-  return render(<QueryClientProvider client={makeQueryClient()}>{node}</QueryClientProvider>)
+  // `AppProviders` outermost, as `App` has it: every Mantine component throws without a
+  // `MantineProvider` above it.
+  return render(
+    <AppProviders>
+      <QueryClientProvider client={makeQueryClient()}>{node}</QueryClientProvider>
+    </AppProviders>,
+  )
 }
 
 describe('SignInPage', () => {

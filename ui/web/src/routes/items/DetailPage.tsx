@@ -1,4 +1,5 @@
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Button, Group, Paper, Stack, Text, Textarea, TextInput, Title } from '@mantine/core'
+import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { toApiError } from '@/api/errors'
@@ -8,9 +9,10 @@ import { useInventory } from '@/api/roles'
 import type { ItemDetail } from '@/api/types'
 import { Breadcrumbs } from '@/components/Breadcrumbs'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { DangerZone } from '@/components/DangerZone'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
-import { FieldError, fieldAria, useFieldErrors } from '@/components/FieldErrors'
+import { fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { ImagePicker } from '@/components/ImagePicker'
 import { ItemPicker } from '@/components/ItemPicker'
 import { Photo } from '@/components/Photo'
@@ -18,6 +20,7 @@ import { PropertiesEditor } from '@/components/PropertiesEditor'
 import { QrScanner } from '@/components/QrScanner'
 import { TagInput } from '@/components/TagInput'
 import { useToast } from '@/components/Toasts'
+import { AnchorLink } from '@/components/links'
 import { useInfiniteItems } from '@/lib/useInfiniteItems'
 
 import { useItemQuery, useTrashItem, useUpdateItem } from './useItem'
@@ -105,14 +108,14 @@ export function DetailPage({ id }: { id: string }) {
           // registered `/inv/$inv/trash` -- a `Link`'s `to` is typed against the registered
           // tree, so one to a route that does not exist would not compile, and a plain anchor
           // to it would have been a 404 on top of a 404.
-          <p>
-            <Link to="/inv/$inv/items" params={{ inv }} search={{ parent: 'root' }}>
+          <Group gap="md" mt="sm">
+            <AnchorLink to="/inv/$inv/items" params={{ inv }} search={{ parent: 'root' }}>
               Back to the items
-            </Link>{' '}
-            <Link to="/inv/$inv/trash" params={{ inv }}>
+            </AnchorLink>
+            <AnchorLink to="/inv/$inv/trash" params={{ inv }}>
               Check the trash
-            </Link>
-          </p>
+            </AnchorLink>
+          </Group>
         }
       />
     )
@@ -129,21 +132,23 @@ export function DetailPage({ id }: { id: string }) {
     return <ErrorBanner error={detail.error} onRetry={() => void detail.refetch()} />
   }
   if (!detail.isSuccess || form === null) {
-    return <p>Loading…</p>
+    return <Text>Loading…</Text>
   }
 
   const item = detail.data
   const dirty = Object.keys(buildUpdateItem(item, form)).length > 0
 
   return (
-    <>
+    <Stack gap="md" maw={720} mx="auto" w="100%">
       <Breadcrumbs inv={inv} path={item.path} currentName={item.name} />
-      <h1 tabIndex={-1}>{item.name}</h1>
+      <Title order={1} tabIndex={-1}>
+        {item.name}
+      </Title>
       <ErrorBanner error={banner} />
       {cycle ? (
-        <p className="fieldError" role="alert">
+        <Text size="sm" c="danger" role="alert">
           That move would put the item inside itself or inside one of its own contents.
-        </p>
+        </Text>
       ) : null}
 
       <form
@@ -157,138 +162,164 @@ export function DetailPage({ id }: { id: string }) {
           update.mutate(buildUpdateItem(item, form), { onSuccess: () => toast('Saved.') })
         }}
       >
-        <label htmlFor="name">Name</label>
-        <input
-          id="name"
-          type="text"
-          required
-          maxLength={200}
-          readOnly={!caps.write}
-          value={form.name}
-          onChange={(e) => setForm({ ...form, name: e.target.value })}
-          {...fieldAria(errors, 'name')}
-        />
-        <FieldError errors={errors} field="name" />
+        <Stack gap="md">
+          <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+            <Stack gap="md">
+              <div>
+                <TextInput
+                  id="name"
+                  label="Name"
+                  type="text"
+                  required
+                  maxLength={200}
+                  readOnly={!caps.write}
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  {...fieldError(errors, 'name')}
+                />
+              </div>
 
-        <label htmlFor="description">Description</label>
-        <textarea
-          id="description"
-          rows={4}
-          maxLength={10000}
-          readOnly={!caps.write}
-          value={form.description}
-          onChange={(e) => setForm({ ...form, description: e.target.value })}
-          {...fieldAria(errors, 'description')}
-        />
-        <FieldError errors={errors} field="description" />
+              <div>
+                <Textarea
+                  id="description"
+                  label="Description"
+                  rows={4}
+                  maxLength={10000}
+                  readOnly={!caps.write}
+                  value={form.description}
+                  onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  {...fieldError(errors, 'description')}
+                />
+              </div>
 
-        <label htmlFor="quantity">Quantity</label>
-        <input
-          id="quantity"
-          type="number"
-          min={0}
-          max={1000000}
-          readOnly={!caps.write}
-          value={form.quantity}
-          onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) })}
-          {...fieldAria(errors, 'quantity')}
-        />
-        <FieldError errors={errors} field="quantity" />
+              <div>
+                <TextInput
+                  id="quantity"
+                  label="Quantity"
+                  type="number"
+                  min={0}
+                  max={1000000}
+                  w={160}
+                  readOnly={!caps.write}
+                  value={form.quantity}
+                  onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) })}
+                  {...fieldError(errors, 'quantity')}
+                />
+              </div>
+            </Stack>
+          </Paper>
 
-        {caps.write ? (
-          <>
-            <ImagePicker
-              key={seeds}
-              current={item.image ?? null}
-              value={form.image}
-              onPicked={(w) => setForm({ ...form, image: w })}
-              onRemoved={() => setForm({ ...form, image: null })}
-              disabled={update.isPending}
-            />
-            <TagInput
-              tags={form.tags}
-              onChange={(tags) => setForm({ ...form, tags })}
-              errors={errors}
-              conflict={conflict}
-              onScan={() => setScanning(true)}
-            />
-            <PropertiesEditor
-              properties={form.properties}
-              onChange={(properties) => setForm({ ...form, properties })}
-              errors={errors}
-            />
-            <button type="submit" disabled={update.isPending || !dirty}>
-              {update.isPending ? 'Saving…' : 'Save'}
-            </button>
-          </>
-        ) : (
-          <>
-            <Photo image={item.image ?? null} alt={item.name} size="full" />
-            <ReadOnlyFacts tags={item.tags} properties={item.properties} />
-          </>
-        )}
+          {caps.write ? (
+            <>
+              <ImagePicker
+                key={seeds}
+                current={item.image ?? null}
+                value={form.image}
+                onPicked={(w) => setForm({ ...form, image: w })}
+                onRemoved={() => setForm({ ...form, image: null })}
+                disabled={update.isPending}
+              />
+              <TagInput
+                tags={form.tags}
+                onChange={(tags) => setForm({ ...form, tags })}
+                errors={errors}
+                conflict={conflict}
+                onScan={() => setScanning(true)}
+              />
+              <PropertiesEditor
+                properties={form.properties}
+                onChange={(properties) => setForm({ ...form, properties })}
+                errors={errors}
+              />
+              <Group>
+                <Button
+                  type="submit"
+                  disabled={update.isPending || !dirty}
+                  loading={update.isPending}
+                >
+                  {update.isPending ? 'Saving…' : 'Save'}
+                </Button>
+              </Group>
+            </>
+          ) : (
+            <>
+              <Photo image={item.image ?? null} alt={item.name} size="full" />
+              <ReadOnlyFacts tags={item.tags} properties={item.properties} />
+            </>
+          )}
+        </Stack>
       </form>
 
-      <section>
-        <h2>Where it lives</h2>
-        <p>
-          {item.parent_id == null
-            ? 'At the top level.'
-            : `Inside ${item.path.at(-1)?.name ?? 'another item'}.`}
-        </p>
-        {caps.write ? (
-          <>
-            <button type="button" onClick={() => setPicking(true)}>
-              Move…
-            </button>
-            {item.parent_id == null ? null : (
-              <button
-                type="button"
-                onClick={() =>
-                  // The one control in the whole UI that sends parent_id: null.
-                  update.mutate(
-                    { parent_id: null },
-                    { onSuccess: () => toast('Moved to the top level.') },
-                  )
-                }
-              >
-                Move to the top level
-              </button>
-            )}
-          </>
-        ) : null}
-      </section>
+      <Paper component="section" withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+        <Stack gap="sm" align="flex-start">
+          <Title order={2} fz="lg">
+            Where it lives
+          </Title>
+          <Text>
+            {item.parent_id == null
+              ? 'At the top level.'
+              : `Inside ${item.path.at(-1)?.name ?? 'another item'}.`}
+          </Text>
+          {caps.write ? (
+            <Group gap="sm">
+              <Button type="button" variant="default" onClick={() => setPicking(true)}>
+                Move…
+              </Button>
+              {item.parent_id == null ? null : (
+                <Button
+                  type="button"
+                  variant="default"
+                  onClick={() =>
+                    // The one control in the whole UI that sends parent_id: null.
+                    update.mutate(
+                      { parent_id: null },
+                      { onSuccess: () => toast('Moved to the top level.') },
+                    )
+                  }
+                >
+                  Move to the top level
+                </Button>
+              )}
+            </Group>
+          ) : null}
+        </Stack>
+      </Paper>
 
-      <section>
-        <h2>Contents ({item.child_count})</h2>
-        {children.items.length === 0 ? (
-          <p className="muted">Nothing is filed inside this.</p>
-        ) : (
-          <ul>
-            {children.items.map((c) => (
-              <li key={c.id}>
-                <Link to="/inv/$inv/items/$id" params={{ inv, id: c.id }}>
-                  {c.name}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-        <Link to="/inv/$inv/items" params={{ inv }} search={{ parent: id }}>
-          Browse what is inside
-        </Link>
-      </section>
+      <Paper component="section" withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+        <Stack gap="sm" align="flex-start">
+          <Title order={2} fz="lg">
+            Contents ({item.child_count})
+          </Title>
+          {children.items.length === 0 ? (
+            <Text c="dimmed">Nothing is filed inside this.</Text>
+          ) : (
+            <Stack component="ul" gap={4} p={0} style={{ listStyle: 'none' }}>
+              {children.items.map((c) => (
+                <li key={c.id}>
+                  <AnchorLink to="/inv/$inv/items/$id" params={{ inv, id: c.id }}>
+                    {c.name}
+                  </AnchorLink>
+                </li>
+              ))}
+            </Stack>
+          )}
+          <AnchorLink to="/inv/$inv/items" params={{ inv }} search={{ parent: id }}>
+            Browse what is inside
+          </AnchorLink>
+        </Stack>
+      </Paper>
 
       {caps.write ? (
-        <section className="dangerZone">
-          <h2>Trash</h2>
-          <p>Everything filed inside this goes to the trash with it. You can restore it later.</p>
+        <DangerZone title="Trash">
+          <Text>
+            Everything filed inside this goes to the trash with it. You can restore it later.
+          </Text>
           {/* The ellipsis is the screen's word for "this opens a dialog", as on Move… above --
               and it keeps this control's name distinct from the dialog's own confirm button. */}
-          <button type="button" className="danger" onClick={() => setConfirming(true)}>
+          <Button type="button" color="danger" onClick={() => setConfirming(true)}>
             Move to trash…
-          </button>
-        </section>
+          </Button>
+        </DangerZone>
       ) : null}
 
       {/* Beside the tag editor rather than on its own screen: sticking a QR label on a box and
@@ -302,7 +333,15 @@ export function DetailPage({ id }: { id: string }) {
         onRead={(text) => {
           setScanning(false)
           const t = text.trim()
-          if (t !== '' && !form.tags.includes(t)) setForm({ ...form, tags: [...form.tags, t] })
+          if (t === '') return
+          // Say so. A code the item already carries used to close the dialog and do nothing --
+          // identical in every signal to a failed decode, with Save still disabled, so the
+          // reader's next move is to scan the same label again.
+          if (form.tags.includes(t)) {
+            toast(`${t} is already on this item.`)
+            return
+          }
+          setForm({ ...form, tags: [...form.tags, t] })
         }}
       />
 
@@ -343,7 +382,7 @@ export function DetailPage({ id }: { id: string }) {
           })
         }
       />
-    </>
+    </Stack>
   )
 }
 
@@ -355,22 +394,32 @@ function ReadOnlyFacts({
   properties: Record<string, string>
 }) {
   return (
-    <>
-      <h2>Tags</h2>
-      {tags.length === 0 ? <p className="muted">None.</p> : <p>{tags.join(', ')}</p>}
-      <h2>Properties</h2>
-      {Object.keys(properties).length === 0 ? (
-        <p className="muted">None.</p>
-      ) : (
-        <dl>
-          {Object.entries(properties).map(([k, v]) => (
-            <div key={k}>
-              <dt>{k}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-    </>
+    <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+      <Stack gap="sm">
+        <Title order={2} fz="lg">
+          Tags
+        </Title>
+        {tags.length === 0 ? <Text c="dimmed">None.</Text> : <Text>{tags.join(', ')}</Text>}
+        <Title order={2} fz="lg">
+          Properties
+        </Title>
+        {Object.keys(properties).length === 0 ? (
+          <Text c="dimmed">None.</Text>
+        ) : (
+          <dl>
+            {Object.entries(properties).map(([k, v]) => (
+              <div key={k}>
+                <Text component="dt" fw={600} size="sm">
+                  {k}
+                </Text>
+                <Text component="dd" ml={0} mb="xs">
+                  {v}
+                </Text>
+              </div>
+            ))}
+          </dl>
+        )}
+      </Stack>
+    </Paper>
   )
 }

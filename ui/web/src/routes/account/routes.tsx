@@ -4,7 +4,6 @@ import { createRoute, useNavigate } from '@tanstack/react-router'
 import { useSignOut } from '@/auth/useSession'
 import { AccountPage } from '@/routes/account/AccountPage'
 import { TokensPage } from '@/routes/account/TokensPage'
-import '@/styles/account.css'
 
 /**
  * The two signed-in screens that belong to the account rather than to any inventory. They hang

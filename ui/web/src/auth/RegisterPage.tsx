@@ -1,10 +1,12 @@
-import { Link } from '@tanstack/react-router'
+import { Button, Checkbox, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
 import { useState } from 'react'
 
 import { toApiError } from '@/api/errors'
 import type { RegisterResponseNoToken } from '@/api/types'
+import { AuthPanel } from '@/components/AuthPanel'
 import { ErrorBanner } from '@/components/ErrorBanner'
-import { FieldError, fieldAria, useFieldErrors } from '@/components/FieldErrors'
+import { codeError, fieldError, useFieldErrors } from '@/components/FieldErrors'
+import { AnchorLink } from '@/components/links'
 
 import { useRegister } from './useInvite'
 import { defaultTokenName } from './useSession'
@@ -33,8 +35,7 @@ export function RegisterPage({
   const banner = err !== null && !emailTaken && !inviteBad && fieldErrors.size === 0 ? err : null
 
   return (
-    <main id="main" className="card">
-      <h1>Create your taldro account</h1>
+    <AuthPanel title="Create your taldro account">
       <form
         noValidate
         onSubmit={(e) => {
@@ -45,112 +46,118 @@ export function RegisterPage({
           )
         }}
       >
-        <ErrorBanner error={banner} />
+        <Stack gap="md">
+          <ErrorBanner error={banner} />
 
-        <label htmlFor="email">Email</label>
-        <input
-          id="email"
-          type="email"
-          autoComplete="username"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          {...(emailTaken
-            ? { 'aria-invalid': 'true' as const, 'aria-describedby': 'err-email-taken' }
-            : fieldAria(fieldErrors, 'email'))}
-        />
-        {emailTaken ? (
-          <p className="fieldError" id="err-email-taken">
-            {err.message}{' '}
-            <Link to="/signin" search={{}}>
-              Sign in
-            </Link>{' '}
-            instead.
-          </p>
-        ) : (
-          <FieldError errors={fieldErrors} field="email" />
-        )}
+          <div>
+            <TextInput
+              id="email"
+              label="Email"
+              type="email"
+              autoComplete="username"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              {...(emailTaken
+                ? codeError(
+                    true,
+                    <>
+                      {err.message}{' '}
+                      <AnchorLink to="/signin" search={{}} size="sm">
+                        Sign in
+                      </AnchorLink>{' '}
+                      instead.
+                    </>,
+                  )
+                : fieldError(fieldErrors, 'email'))}
+            />
+          </div>
 
-        <label htmlFor="password">Password</label>
-        <input
-          id="password"
-          type="password"
-          autoComplete="new-password"
-          required
-          minLength={8}
-          maxLength={128}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          {...fieldAria(fieldErrors, 'password')}
-        />
-        <FieldError errors={fieldErrors} field="password" />
-        <p className="hint">8 to 128 characters.</p>
+          <div>
+            <PasswordInput
+              id="password"
+              label="Password"
+              autoComplete="new-password"
+              // See `SignInPage`: not the word "password", so the field keeps a unique name.
+              visibilityToggleButtonProps={{ 'aria-label': 'Reveal what is typed' }}
+              required
+              minLength={8}
+              maxLength={128}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              {...fieldError(fieldErrors, 'password')}
+            />
+            <Text size="sm" c="dimmed" mt={4}>
+              8 to 128 characters.
+            </Text>
+          </div>
 
-        <label htmlFor="displayName">Display name</label>
-        <input
-          id="displayName"
-          type="text"
-          autoComplete="name"
-          required
-          maxLength={100}
-          value={displayName}
-          onChange={(e) => setDisplayName(e.target.value)}
-          {...fieldAria(fieldErrors, 'display_name')}
-        />
-        <FieldError errors={fieldErrors} field="display_name" />
+          <div>
+            <TextInput
+              id="displayName"
+              label="Display name"
+              type="text"
+              autoComplete="name"
+              required
+              maxLength={100}
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              {...fieldError(fieldErrors, 'display_name')}
+            />
+          </div>
 
-        <label htmlFor="inviteCode">Invite code</label>
-        <input
-          id="inviteCode"
-          type="text"
-          value={inviteCode}
-          onChange={(e) => setInviteCode(e.target.value)}
-          {...(inviteBad
-            ? { 'aria-invalid': 'true' as const, 'aria-describedby': 'err-invite' }
-            : fieldAria(fieldErrors, 'invite_code'))}
-        />
-        {inviteBad ? (
-          <p className="fieldError" id="err-invite">
-            {err.message}
-          </p>
-        ) : (
-          <FieldError errors={fieldErrors} field="invite_code" />
-        )}
-        <p className="hint">
-          Required, unless you are the very first person on this taldro instance.
-        </p>
+          <div>
+            <TextInput
+              id="inviteCode"
+              label="Invite code"
+              type="text"
+              value={inviteCode}
+              onChange={(e) => setInviteCode(e.target.value)}
+              {...(inviteBad
+                ? codeError(true, err.message)
+                : fieldError(fieldErrors, 'invite_code'))}
+            />
+            <Text size="sm" c="dimmed" mt={4}>
+              Required, unless you are the very first person on this taldro instance.
+            </Text>
+          </div>
 
-        <label htmlFor="tokenName">Name for this device</label>
-        <input
-          id="tokenName"
-          type="text"
-          maxLength={100}
-          value={tokenName}
-          onChange={(e) => setTokenName(e.target.value)}
-          {...fieldAria(fieldErrors, 'token_name')}
-        />
-        <FieldError errors={fieldErrors} field="token_name" />
+          <div>
+            <TextInput
+              id="tokenName"
+              label="Name for this device"
+              type="text"
+              maxLength={100}
+              value={tokenName}
+              onChange={(e) => setTokenName(e.target.value)}
+              {...fieldError(fieldErrors, 'token_name')}
+            />
+          </div>
 
-        <label className="checkbox">
-          <input
-            type="checkbox"
+          <Checkbox
+            label="Stay signed in for 30 days"
             checked={remember}
             onChange={(e) => setRemember(e.target.checked)}
           />
-          Stay signed in for 30 days
-        </label>
 
-        <button type="submit" disabled={register.isPending}>
-          {register.isPending ? 'Creating…' : 'Create account'}
-        </button>
+          <Button
+            type="submit"
+            disabled={register.isPending}
+            loading={register.isPending}
+            fullWidth
+          >
+            {register.isPending ? 'Creating…' : 'Create account'}
+          </Button>
+
+          <Text size="sm">
+            Already have an account?{' '}
+            <AnchorLink to="/signin" search={{}} size="sm">
+              Sign in
+            </AnchorLink>
+            .
+          </Text>
+        </Stack>
       </form>
-      <p>
-        Already have an account?{' '}
-        <Link to="/signin" search={{}}>
-          Sign in
-        </Link>
-        .
-      </p>
-    </main>
+    </AuthPanel>
   )
 }

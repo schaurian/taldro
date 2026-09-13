@@ -1,15 +1,24 @@
+import { Button, Card, Group, Stack, Text, Title } from '@mantine/core'
 import { useState } from 'react'
 
 import { useInventory } from '@/api/roles'
 import type { ItemDto, TrashEntry } from '@/api/types'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { DangerZone } from '@/components/DangerZone'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { Photo } from '@/components/Photo'
 import { useToast } from '@/components/Toasts'
 import { formatDateTime } from '@/lib/format'
 
-import { isStaleRow, usePurgeAll, usePurgeItem, useRestoreItem, useTrash } from './useTrash'
+import {
+  STALE_ROW,
+  isStaleRow,
+  usePurgeAll,
+  usePurgeItem,
+  useRestoreItem,
+  useTrash,
+} from './useTrash'
 
 /**
  * What went to the trash with this row, in the row's own words.
@@ -54,18 +63,6 @@ function restoredMessage(back: ItemDto): string {
     : `${back.name} has been restored into its nearest surviving container.`
 }
 
-/**
- * What a stale row says, and it says it in a toast.
- *
- * The design spec's handling for `not_trashed` (section 6.2) is "invalidate `qk.trash(inv)` and
- * re-render, with a one-line toast", and section 11 allows the app exactly ONE
- * `role="status" aria-live="polite"` region -- the ToastProvider's -- because two of them
- * interleave their announcements. A second region that mounts with its text already inside it
- * announces nothing in any case, which `routes/inventories/routes.tsx` says in as many words.
- */
-const STALE_ROW =
-  'That item has already been restored or removed somewhere else. The list has been refreshed.'
-
 export function TrashPage() {
   const { inventory, caps } = useInventory()
   const inv = inventory.id
@@ -87,15 +84,17 @@ export function TrashPage() {
   const failed = isStaleRow(restore.error) ? null : restore.error
 
   return (
-    <>
-      <h1 tabIndex={-1}>Trash</h1>
+    <Stack gap="md">
+      <Title order={1} tabIndex={-1}>
+        Trash
+      </Title>
       {/* The retention period is a server setting the API does not expose, so this says that
           items are removed eventually without naming a number it cannot know. */}
-      <p className="hint">
+      <Text size="sm" c="dimmed" maw={640}>
         Trashed items are removed automatically after a while. This list shows only the top of each
         group: when a container went to the trash, everything inside it went too and is listed with
         it rather than separately.
-      </p>
+      </Text>
 
       <ErrorBanner error={trash.error} onRetry={() => void trash.refetch()} />
       <ErrorBanner error={failed} />
@@ -107,74 +106,88 @@ export function TrashPage() {
         />
       ) : null}
 
-      <ul className="trashRows" aria-label="Trashed items">
+      <Stack component="ul" gap="sm" p={0} style={{ listStyle: 'none' }} aria-label="Trashed items">
         {entries.map(({ item, contains }) => (
-          <li key={item.id}>
-            <Photo image={item.image ?? null} alt={item.name} size="thumb" />
-            <div>
-              {/* Not a link. `get_item` is called with `include_trashed = false`, so the detail
-                  route answers 404 for everything on this screen -- verified on staging -- and
-                  that 404's own way out is a link back here. A row that links to "That item is
-                  not here" and straight back is worse than a row that does not link at all;
-                  the shell's own comment says as much about the nav. */}
-              <p className="trashRowName">{item.name}</p>
-              <p className="muted">
-                {`Trashed ${formatDateTime(item.deleted_at, 'at some point')}`}
-                {contains === 0 ? null : ` · ${wentWithIt(contains)}`}
-              </p>
-            </div>
-            {caps.write ? (
-              <div className="trashRowActions">
-                {/* Disabled for the row being restored, and no other. `restore` is ONE
-                    mutation shared by the whole list, so the bare `isPending` takes every
-                    Restore on the screen down together for the length of one request: on a
-                    trash of any size that reads as the page having frozen, and the reader's
-                    next move is to press something else the moment it comes back. `variables`
-                    is the id this pending call was started with, which is exactly the question
-                    "is this that row". */}
-                <button
-                  type="button"
-                  disabled={restore.isPending && restore.variables === item.id}
-                  onClick={() =>
-                    restore.mutate(item.id, {
-                      onSuccess: (back) => toast(restoredMessage(back)),
-                      // The row was gone already -- somebody restored or purged it elsewhere.
-                      // `useRestoreItem` has refreshed the listing; this says why it changed.
-                      onError: (e) => {
-                        if (isStaleRow(e)) toast(STALE_ROW)
-                      },
-                    })
-                  }
-                >
-                  Restore
-                </button>
-                {/* The ellipsis is this app's word for "this opens a dialog", as on the item
-                    screen's "Move to trash…" -- and it keeps the control's name distinct from
-                    the dialog's own confirm button, which is what a reader is asked to press. */}
-                <button
-                  type="button"
-                  className="danger"
-                  onClick={() => setPurging({ item, contains })}
-                >
-                  Delete forever…
-                </button>
+          <Card
+            component="li"
+            key={item.id}
+            withBorder
+            radius="md"
+            padding="sm"
+            bg="var(--taldro-surface)"
+          >
+            <Group gap="md" wrap="wrap" align="center">
+              <div style={{ width: 64, flex: '0 0 auto' }}>
+                <Photo image={item.image ?? null} alt={item.name} size="thumb" />
               </div>
-            ) : null}
-          </li>
+              <div style={{ flex: '1 1 12rem', minWidth: 0 }}>
+                {/* Not a link. `get_item` is called with `include_trashed = false`, so the detail
+                    route answers 404 for everything on this screen -- verified on staging -- and
+                    that 404's own way out is a link back here. A row that links to "That item is
+                    not here" and straight back is worse than a row that does not link at all;
+                    the shell's own comment says as much about the nav. */}
+                <Text fw={600}>{item.name}</Text>
+                <Text size="sm" c="dimmed">
+                  {`Trashed ${formatDateTime(item.deleted_at, 'at some point')}`}
+                  {contains === 0 ? null : ` · ${wentWithIt(contains)}`}
+                </Text>
+              </div>
+              {caps.write ? (
+                <Group gap="xs" wrap="wrap">
+                  {/* Disabled for the row being restored, and no other. `restore` is ONE
+                      mutation shared by the whole list, so the bare `isPending` takes every
+                      Restore on the screen down together for the length of one request: on a
+                      trash of any size that reads as the page having frozen, and the reader's
+                      next move is to press something else the moment it comes back. `variables`
+                      is the id this pending call was started with, which is exactly the question
+                      "is this that row". */}
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="compact-md"
+                    disabled={restore.isPending && restore.variables === item.id}
+                    onClick={() =>
+                      restore.mutate(item.id, {
+                        onSuccess: (back) => toast(restoredMessage(back)),
+                        // The row was gone already -- somebody restored or purged it elsewhere.
+                        // `useRestoreItem` has refreshed the listing; this says why it changed.
+                        onError: (e) => {
+                          if (isStaleRow(e)) toast(STALE_ROW)
+                        },
+                      })
+                    }
+                  >
+                    Restore
+                  </Button>
+                  {/* The ellipsis is this app's word for "this opens a dialog", as on the item
+                      screen's "Move to trash…" -- and it keeps the control's name distinct from
+                      the dialog's own confirm button, which is what a reader is asked to press. */}
+                  <Button
+                    type="button"
+                    variant="light"
+                    color="danger"
+                    size="compact-md"
+                    onClick={() => setPurging({ item, contains })}
+                  >
+                    Delete forever…
+                  </Button>
+                </Group>
+              ) : null}
+            </Group>
+          </Card>
         ))}
-      </ul>
+      </Stack>
 
       {caps.write && entries.length > 0 ? (
-        <section className="dangerZone">
-          <h2>Empty the trash</h2>
-          <p>
+        <DangerZone title="Empty the trash">
+          <Text>
             This permanently removes every item in this list and everything filed inside them. It
             cannot be undone.
-          </p>
-          <button type="button" className="danger" onClick={() => setEmptying(true)}>
+          </Text>
+          <Button type="button" color="danger" onClick={() => setEmptying(true)}>
             Empty the trash…
-          </button>
-        </section>
+          </Button>
+        </DangerZone>
       ) : null}
 
       {/* Mounted only while a row is being purged, so `confirmWord` is the row's own name and
@@ -239,6 +252,6 @@ export function TrashPage() {
           })
         }
       />
-    </>
+    </Stack>
   )
 }

@@ -1,0 +1,135 @@
+import { MantineProvider } from '@mantine/core'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
+import type { ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
+
+import '@mantine/core/styles.css'
+import '@/styles/reset.css'
+import '@/styles/components.css'
+
+import { qk } from '@/api/queryKeys'
+import { InventoryContext, caps } from '@/api/roles'
+import { AppShell } from '@/components/AppShell'
+import { ToastProvider } from '@/components/Toasts'
+import { SignInPage } from '@/auth/SignInPage'
+import { SettingsPage } from '@/routes/inventories/SettingsPage'
+import { DetailPage } from '@/routes/items/DetailPage'
+import { ItemsView } from '@/routes/items/ListPage'
+import { NewPage } from '@/routes/items/NewPage'
+import { LookupView } from '@/routes/lookup/LookupView'
+import { MembersPage } from '@/routes/members/MembersPage'
+import { cssVariablesResolver, theme } from '@/theme'
+
+import { INV, detail, inventories, inventory, items, members, user } from './fixtures'
+
+/**
+ * The screenshot harness: every screen, painted from a pre-seeded query cache, with no API.
+ *
+ * Committed rather than thrown away, because the palette is now the project's design language and
+ * the Android app mirrors it -- so "show me what it looks like" is a question that gets asked
+ * again, by somebody who should not have to rebuild the harness to answer it. It is NOT part of
+ * the bundle: `vite build` has one entry, `index.html`, and nothing under `src/` imports this.
+ *
+ *   npx vite                 then open  /screenshots.html?screen=items&scheme=dark
+ *   node scripts/shots.mjs   writes every screen in both schemes to /tmp
+ *
+ * The screens are the shipped components, unmodified. What is faked is exactly two things: the
+ * query cache (seeded below) and the colour scheme (forced, so one browser can shoot both).
+ */
+
+const qc = new QueryClient({
+  defaultOptions: {
+    queries: { retry: false, staleTime: Infinity, gcTime: Infinity, refetchOnMount: false },
+  },
+})
+qc.setQueryData(qk.me(), user)
+qc.setQueryData(qk.inventories(), inventories)
+qc.setQueryData(qk.inventory(INV), inventory)
+qc.setQueryData(qk.items(INV, 'root', ''), {
+  pages: [{ items, next_cursor: null }],
+  pageParams: [null],
+})
+qc.setQueryData(qk.children(INV, detail.id), {
+  pages: [{ items: [], next_cursor: null }],
+  pageParams: [null],
+})
+qc.setQueryData(qk.item(INV, detail.id), detail)
+qc.setQueryData(qk.members(INV), members)
+
+const params = new URLSearchParams(window.location.search)
+const which = params.get('screen') ?? 'items'
+const scheme = params.get('scheme') === 'dark' ? 'dark' : 'light'
+
+/** Inside the shell, with an owner's caps. Every screen but sign-in is one of these. */
+function scoped(node: ReactNode) {
+  return (
+    <InventoryContext.Provider value={{ inventory, caps: caps('owner') }}>
+      <AppShell>{node}</AppShell>
+    </InventoryContext.Provider>
+  )
+}
+
+const screens: Record<string, ReactNode> = {
+  signin: <SignInPage onSignedIn={() => undefined} />,
+  items: scoped(<ItemsView search={{ parent: 'root' }} onSearchChange={() => undefined} />),
+  detail: scoped(<DetailPage id={detail.id} />),
+  form: scoped(<NewPage parent="root" />),
+  lookup: scoped(<LookupView inv={INV} tag="" onTagChange={() => undefined} canRestore />),
+  members: scoped(<MembersPage onLeft={() => undefined} />),
+  settings: scoped(<SettingsPage onDeleted={() => undefined} />),
+}
+
+/** Every path a `Link` on any of the screens above may point at. */
+const PATHS = [
+  '/signin',
+  '/register',
+  '/invite/$code',
+  '/inventories',
+  '/inv/$inv',
+  '/inv/$inv/items',
+  '/inv/$inv/items/new',
+  '/inv/$inv/items/$id',
+  '/inv/$inv/settings',
+  '/inv/$inv/members',
+  '/inv/$inv/invites',
+  '/inv/$inv/trash',
+  '/inv/$inv/lookup',
+  '/scan',
+  '/account',
+  '/account/tokens',
+]
+
+const rootRoute = createRootRoute()
+const stub = (path: string, component: () => ReactNode) =>
+  createRoute({ getParentRoute: () => rootRoute, path, component })
+const router = createRouter({
+  routeTree: rootRoute.addChildren([
+    stub('/', () => screens[which] ?? <p>no such screen: {which}</p>),
+    ...PATHS.map((path) => stub(path, () => null)),
+  ]),
+  history: createMemoryHistory({ initialEntries: ['/'] }),
+})
+
+const root = document.getElementById('root')
+if (root === null) throw new Error('#root is missing from screenshots.html')
+
+createRoot(root).render(
+  <MantineProvider
+    theme={theme}
+    cssVariablesResolver={cssVariablesResolver}
+    forceColorScheme={scheme}
+  >
+    <QueryClientProvider client={qc}>
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
+    </QueryClientProvider>
+  </MantineProvider>,
+)

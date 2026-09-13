@@ -1,14 +1,16 @@
-import { Link } from '@tanstack/react-router'
+import { Button, Card, Group, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
+import type { ReactNode } from 'react'
 import { useState } from 'react'
 
 import { toApiError } from '@/api/errors'
 import type { ItemDto } from '@/api/types'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
+import { AnchorLink } from '@/components/links'
 import { Photo } from '@/components/Photo'
 import { QrScanner } from '@/components/QrScanner'
 import { useToast } from '@/components/Toasts'
-import { useRestoreItem } from '@/routes/trash/useTrash'
+import { STALE_ROW, isStaleRow, useRestoreItem } from '@/routes/trash/useTrash'
 
 import { useGlobalLookup, useScopedLookup } from './useLookup'
 
@@ -44,40 +46,56 @@ export function LookupView({
   const toast = useToast()
 
   const scopedMiss = scoped.isError && toApiError(scoped.error).code === 'not_found'
+  /**
+   * A failed restore, which used to be reported NOWHERE: `restore.error` was rendered by nothing
+   * and `restore.mutate` passed no `onError`, so a 500 produced no alert, no toast and no change
+   * on screen at all -- and the only move left was to press the button again and get another
+   * 500. Same split as the trash screen: a stale row is not a failure the reader can act on and
+   * goes to the toast where the press happened; everything else is a banner.
+   */
+  const restoreFailed = isStaleRow(restore.error) ? null : restore.error
 
   return (
-    <>
-      <h1 tabIndex={-1}>{inv === null ? 'Find a tag anywhere' : 'Find a tag'}</h1>
+    <Stack gap="md" maw={720} mx="auto" w="100%">
+      <Title order={1} tabIndex={-1}>
+        {inv === null ? 'Find a tag anywhere' : 'Find a tag'}
+      </Title>
 
-      <form
-        className="lookupForm"
-        onSubmit={(e) => {
-          e.preventDefault()
-          onTagChange(typed.trim())
-        }}
-      >
-        <label htmlFor="tag">Tag</label>
-        <input
-          id="tag"
-          type="text"
-          autoFocus
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-        />
-        <button type="submit" disabled={typed.trim() === ''}>
-          Look up
-        </button>
-        <button type="button" onClick={() => setScanning(true)}>
-          Scan a code
-        </button>
-        <p className="hint">
-          Type or paste a tag, or scan a QR code. Tags are case-sensitive and stored exactly as they
-          were written.
-        </p>
-      </form>
+      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            onTagChange(typed.trim())
+          }}
+        >
+          <Stack gap="sm">
+            <Group align="flex-end" gap="sm" wrap="wrap">
+              <TextInput
+                id="tag"
+                label="Tag"
+                type="text"
+                autoFocus
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                style={{ flex: '1 1 16rem', minWidth: 0 }}
+              />
+              <Button type="submit" disabled={typed.trim() === ''}>
+                Look up
+              </Button>
+              <Button type="button" variant="default" onClick={() => setScanning(true)}>
+                Scan a code
+              </Button>
+            </Group>
+            <Text size="sm" c="dimmed">
+              Type or paste a tag, or scan a QR code. Tags are case-sensitive and stored exactly as
+              they were written.
+            </Text>
+          </Stack>
+        </form>
+      </Paper>
 
       <QrScanner
         open={scanning}
@@ -96,6 +114,7 @@ export function LookupView({
 
       {/* A scoped miss is a 404 and is not an error to bannerise. */}
       <ErrorBanner error={scopedMiss ? null : (scoped.error ?? global.error)} />
+      <ErrorBanner error={restoreFailed} />
 
       {inv !== null && scopedMiss ? (
         <EmptyState
@@ -103,9 +122,9 @@ export function LookupView({
           body={
             <>
               It may be in another inventory —{' '}
-              <Link to="/scan" search={{ tag }}>
+              <AnchorLink to="/scan" search={{ tag }}>
                 search everywhere
-              </Link>
+              </AnchorLink>
               .
             </>
           }
@@ -120,6 +139,12 @@ export function LookupView({
           onRestore={() =>
             restore.mutate(scoped.data.id, {
               onSuccess: (back) => toast(`${back.name} is back.`),
+              // Somebody else already restored or purged it. `useRestoreItem` has invalidated
+              // this lookup along with the trash, so the hit is on its way to saying the item is
+              // live; this says why it changed under the reader.
+              onError: (e) => {
+                if (isStaleRow(e)) toast(STALE_ROW)
+              },
             })
           }
         />
@@ -132,30 +157,57 @@ export function LookupView({
       ) : null}
 
       {inv === null && global.isSuccess && global.data.matches.length > 0 ? (
-        <ul className="lookupRows" aria-label="Matches">
+        <Stack component="ul" gap="sm" p={0} style={{ listStyle: 'none' }} aria-label="Matches">
           {global.data.matches.map((m) => (
-            <li key={`${m.inventory.id}:${m.item.id}`}>
-              <Photo image={m.item.image ?? null} alt={m.item.name} size="thumb" />
-              <div>
-                <Link to="/inv/$inv/items/$id" params={{ inv: m.inventory.id, id: m.item.id }}>
-                  {m.item.name}
-                </Link>
-                <p className="muted">
-                  in {m.inventory.name}
-                  {m.item.deleted_at == null ? null : ' · in the trash'}
-                </p>
-              </div>
-            </li>
+            <Card
+              component="li"
+              key={`${m.inventory.id}:${m.item.id}`}
+              withBorder
+              radius="md"
+              padding="sm"
+              bg="var(--taldro-surface)"
+            >
+              <Group gap="md" wrap="nowrap" align="center">
+                <Box64>
+                  <Photo image={m.item.image ?? null} alt={m.item.name} size="thumb" />
+                </Box64>
+                <Stack gap={2} style={{ flex: '1 1 12rem', minWidth: 0 }}>
+                  <AnchorLink
+                    to="/inv/$inv/items/$id"
+                    params={{ inv: m.inventory.id, id: m.item.id }}
+                    fw={600}
+                  >
+                    {m.item.name}
+                  </AnchorLink>
+                  <Text size="sm" c="dimmed">
+                    in {m.inventory.name}
+                    {m.item.deleted_at == null ? null : ' · in the trash'}
+                  </Text>
+                </Stack>
+              </Group>
+            </Card>
           ))}
-        </ul>
+        </Stack>
       ) : null}
-    </>
+    </Stack>
   )
+}
+
+/**
+ * The 64px square a row's photo sits in. `Photo` writes width=256 height=256, and a 256px square
+ * beside two lines of text is a row as tall as a phone screen. A plain `div` rather than a
+ * Mantine `Box`, because there is nothing here for a style prop to do.
+ */
+function Box64({ children }: { children: ReactNode }) {
+  return <div style={{ width: 64, flex: '0 0 auto' }}>{children}</div>
 }
 
 /**
  * The scoped answer is one item, never a list, so this is a single row rather than a list of
  * one -- a `ul` with one `li` announces "list, 1 item" to say nothing a reader needed.
+ *
+ * Same chrome as a cross-inventory row on purpose: the two screens show the same thing and
+ * should not look like two different answers.
  */
 function Hit({
   inv,
@@ -169,29 +221,35 @@ function Hit({
   onRestore: () => void
 }) {
   return (
-    <div className="lookupHit">
-      <Photo image={item.image ?? null} alt={item.name} size="thumb" />
-      <div>
-        <Link to="/inv/$inv/items/$id" params={{ inv, id: item.id }}>
-          {item.name}
-        </Link>
-        {/* Lookups return trashed items too, with deleted_at set, precisely so a restore can
-            be offered right here (API spec section 9). */}
-        {item.deleted_at == null ? null : (
-          <>
-            {/* Said to every role: a viewer who cannot restore it still has to be told where
-                it went, which is the same reason the trash screen is readable by all. The
-                button is what `caps.write` gates -- hidden rather than disabled, which is what
-                makes the 403 unreachable rather than merely unlikely. */}
-            <p className="muted">This item is in the trash.</p>
-            {canRestore ? (
-              <button type="button" onClick={onRestore}>
-                Restore it
-              </button>
-            ) : null}
-          </>
-        )}
-      </div>
-    </div>
+    <Card withBorder radius="md" padding="sm" bg="var(--taldro-surface)">
+      <Group gap="md" wrap="nowrap" align="center">
+        <Box64>
+          <Photo image={item.image ?? null} alt={item.name} size="thumb" />
+        </Box64>
+        <Stack gap={4} align="flex-start" style={{ flex: '1 1 12rem', minWidth: 0 }}>
+          <AnchorLink to="/inv/$inv/items/$id" params={{ inv, id: item.id }} fw={600}>
+            {item.name}
+          </AnchorLink>
+          {/* Lookups return trashed items too, with deleted_at set, precisely so a restore can
+              be offered right here (API spec section 9). */}
+          {item.deleted_at == null ? null : (
+            <>
+              {/* Said to every role: a viewer who cannot restore it still has to be told where
+                  it went, which is the same reason the trash screen is readable by all. The
+                  button is what `caps.write` gates -- hidden rather than disabled, which is what
+                  makes the 403 unreachable rather than merely unlikely. */}
+              <Text size="sm" c="dimmed">
+                This item is in the trash.
+              </Text>
+              {canRestore ? (
+                <Button type="button" variant="default" size="compact-md" onClick={onRestore}>
+                  Restore it
+                </Button>
+              ) : null}
+            </>
+          )}
+        </Stack>
+      </Group>
+    </Card>
   )
 }

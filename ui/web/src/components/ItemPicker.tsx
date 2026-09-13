@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { Button, Group, Modal, NavLink, ScrollArea, Stack, TextInput } from '@mantine/core'
+import { useId, useState } from 'react'
 
 import { useDebounced } from '@/lib/useDebounced'
 import { useInfiniteItems } from '@/lib/useInfiniteItems'
@@ -26,46 +27,42 @@ export function ItemPicker({
   onPick: (id: string | null) => void
   onCancel: () => void
 }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  const uid = useId()
-
-  useEffect(() => {
-    const el = ref.current
-    if (el === null) return
-    if (open && !el.open) el.showModal()
-    if (!open && el.open) el.close()
-  }, [open])
-
-  useEffect(() => {
-    const el = ref.current
-    if (el === null) return
-    const handler = (e: Event) => {
-      e.preventDefault()
-      onCancel()
-    }
-    el.addEventListener('cancel', handler)
-    return () => el.removeEventListener('cancel', handler)
-  }, [onCancel])
-
   return (
-    <dialog ref={ref} aria-labelledby={`${uid}-title`}>
-      <h2 id={`${uid}-title`}>{title}</h2>
-      {/* Mounted only while open, the way ConfirmDialog's body is. The list below is the whole
-          flat listing of the inventory, so a body that mounted with the screen would spend that
-          request on every item anybody opens -- a viewer, who can move nothing, included. */}
-      {open ? (
-        <ItemPickerBody
-          inv={inv}
-          onPick={onPick}
-          {...(excludeId === undefined ? {} : { excludeId })}
-        />
-      ) : null}
-      <div className="dialogActions">
-        <button type="button" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </dialog>
+    <Modal
+      opened={open}
+      onClose={onCancel}
+      title={title}
+      centered
+      radius="lg"
+      padding="lg"
+      overlayProps={{ backgroundOpacity: 0.6, blur: 2 }}
+      // No enter transition, and that is a behaviour decision rather than a taste one. Mantine's
+      // `Transition` mounts its children a `requestAnimationFrame` late for any non-zero
+      // duration; the native `<dialog>` this replaces opened synchronously, and every caller --
+      // and every test -- reaches for the confirm control in the same tick as the click that
+      // opened it. A confirmation that is not on screen yet when the reader looks for it is
+      // worse than one that does not slide in.
+      transitionProps={{ duration: 0 }}
+      closeButtonProps={{ 'aria-label': 'Close' }}
+    >
+      <Stack gap="md">
+        {/* Mounted only while open, the way ConfirmDialog's body is. The list below is the whole
+            flat listing of the inventory, so a body that mounted with the screen would spend that
+            request on every item anybody opens -- a viewer, who can move nothing, included. */}
+        {open ? (
+          <ItemPickerBody
+            inv={inv}
+            onPick={onPick}
+            {...(excludeId === undefined ? {} : { excludeId })}
+          />
+        ) : null}
+        <Group justify="flex-end">
+          <Button type="button" variant="default" onClick={onCancel}>
+            Cancel
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
   )
 }
 
@@ -89,31 +86,39 @@ function ItemPickerBody({
 
   return (
     <>
-      <label htmlFor={`${uid}-search`}>Search for the destination</label>
-      <input
+      <TextInput
         id={`${uid}-search`}
+        label="Search for the destination"
         type="search"
         value={typed}
         onChange={(e) => setTyped(e.target.value)}
       />
-      <ul className="pickerList">
-        <li>
-          <button type="button" onClick={() => onPick(null)}>
-            Top level (no parent)
-          </button>
-        </li>
-        {candidates.map((i) => (
-          <li key={i.id}>
-            <button type="button" onClick={() => onPick(i.id)}>
-              {i.name}
-            </button>
+      <ScrollArea.Autosize mah={320} type="auto">
+        <Stack component="ul" gap={2} p={0} style={{ listStyle: 'none' }}>
+          <li>
+            <NavLink
+              component="button"
+              type="button"
+              label="Top level (no parent)"
+              onClick={() => onPick(null)}
+            />
           </li>
-        ))}
-      </ul>
+          {candidates.map((i) => (
+            <li key={i.id}>
+              <NavLink
+                component="button"
+                type="button"
+                label={i.name}
+                onClick={() => onPick(i.id)}
+              />
+            </li>
+          ))}
+        </Stack>
+      </ScrollArea.Autosize>
       {list.hasNextPage ? (
-        <button type="button" onClick={list.fetchNextPage}>
+        <Button type="button" variant="default" onClick={list.fetchNextPage}>
           Load more
-        </button>
+        </Button>
       ) : null}
     </>
   )

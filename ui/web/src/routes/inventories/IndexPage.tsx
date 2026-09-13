@@ -1,9 +1,20 @@
-import { Link } from '@tanstack/react-router'
+import {
+  Button,
+  Card,
+  Group,
+  Paper,
+  SimpleGrid,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+} from '@mantine/core'
 import { useState } from 'react'
 
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
-import { FieldError, fieldAria, useFieldErrors } from '@/components/FieldErrors'
+import { fieldError, useFieldErrors } from '@/components/FieldErrors'
+import { AnchorLink } from '@/components/links'
 
 import { useCreateInventory, useInventories } from './useInventories'
 
@@ -14,8 +25,10 @@ export function IndexPage() {
   const errors = useFieldErrors(create.error)
 
   return (
-    <>
-      <h1 tabIndex={-1}>Your inventories</h1>
+    <Stack gap="lg">
+      <Title order={1} tabIndex={-1}>
+        Your inventories
+      </Title>
       <ErrorBanner error={list.error} onRetry={() => void list.refetch()} />
 
       {list.isSuccess && list.data.length === 0 ? (
@@ -25,43 +38,73 @@ export function IndexPage() {
         />
       ) : null}
 
-      <ul className="cardGrid">
-        {(list.data ?? []).map((i) => (
-          <li key={i.id}>
-            <Link to="/inv/$inv" params={{ inv: i.id }}>
-              <strong>{i.name}</strong>
-            </Link>
-            <p className="muted">
-              {i.role} · {i.item_count} items
-            </p>
-          </li>
-        ))}
-      </ul>
-
-      <form
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault()
-          create.mutate(name, { onSuccess: () => setName('') })
-        }}
+      {/* One column on a phone, as many as fit on anything wider. `SimpleGrid` as the `<ul>`,
+          so the list semantics survive the layout. */}
+      <SimpleGrid
+        component="ul"
+        cols={{ base: 1, xs: 2, md: 3 }}
+        spacing="md"
+        p={0}
+        style={{ listStyle: 'none' }}
       >
-        <h2>New inventory</h2>
-        <ErrorBanner error={errors.size === 0 ? create.error : null} />
-        <label htmlFor="newInv">New inventory name</label>
-        <input
-          id="newInv"
-          type="text"
-          required
-          maxLength={100}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          {...fieldAria(errors, 'name')}
-        />
-        <FieldError errors={errors} field="name" />
-        <button type="submit" disabled={create.isPending || name.trim() === ''}>
-          {create.isPending ? 'Creating…' : 'Create'}
-        </button>
-      </form>
-    </>
+        {(list.data ?? []).map((i) => (
+          <Card
+            component="li"
+            key={i.id}
+            withBorder
+            radius="md"
+            padding="md"
+            bg="var(--taldro-surface)"
+          >
+            <Stack gap={4}>
+              <AnchorLink to="/inv/$inv" params={{ inv: i.id }} fw={650} fz="lg">
+                {i.name}
+              </AnchorLink>
+              <Text size="sm" c="dimmed">
+                {i.role} · {i.item_count} items
+              </Text>
+            </Stack>
+          </Card>
+        ))}
+      </SimpleGrid>
+
+      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)" maw={480}>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            create.mutate(name, { onSuccess: () => setName('') })
+          }}
+        >
+          <Stack gap="sm">
+            <Title order={2} fz="lg">
+              New inventory
+            </Title>
+            <ErrorBanner error={errors.size === 0 ? create.error : null} />
+            <div>
+              <TextInput
+                id="newInv"
+                label="New inventory name"
+                type="text"
+                required
+                maxLength={100}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                {...fieldError(errors, 'name')}
+              />
+            </div>
+            <Group>
+              <Button
+                type="submit"
+                disabled={create.isPending || name.trim() === ''}
+                loading={create.isPending}
+              >
+                {create.isPending ? 'Creating…' : 'Create'}
+              </Button>
+            </Group>
+          </Stack>
+        </form>
+      </Paper>
+    </Stack>
   )
 }

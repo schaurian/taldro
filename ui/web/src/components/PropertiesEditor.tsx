@@ -1,11 +1,17 @@
+import { ActionIcon, Button, Fieldset, Group, Stack, Text, TextInput } from '@mantine/core'
 import { useId, useState } from 'react'
 
-import { FieldError, fieldId } from './FieldErrors'
+import { FieldError, fieldError, fieldId } from './FieldErrors'
 
 /**
  * A flat object of string keys to string values (API spec section 9). Rendered as rows rather
  * than as a JSON textarea, because the API reports a failure per key (`properties.<key>`) and a
  * textarea has nowhere to put that message.
+ *
+ * The row labels are `aria-label` rather than Mantine's visible `label`: a visible "Property
+ * name" over every row of a twenty-property item is twenty lines of the same word, and the
+ * column header the rows already read as says it once. Screen readers and `getByLabelText` see
+ * exactly what they saw when this used a visually hidden `<label>`.
  */
 export function PropertiesEditor({
   properties,
@@ -35,9 +41,8 @@ export function PropertiesEditor({
   }
 
   return (
-    <fieldset>
-      <legend>Properties</legend>
-      <ul className="propList">
+    <Fieldset legend="Properties" mt="md">
+      <Stack component="ul" gap="xs" p={0} style={{ listStyle: 'none' }}>
         {/* Rows are keyed by POSITION, not by the property name. The name is the thing being
             edited: keying by it made the first committed character change the row's React key,
             which unmounts the row and mounts a new one -- the input being typed into is replaced
@@ -46,74 +51,84 @@ export function PropertiesEditor({
             the rows a removal shifts up are plain re-renders of controlled inputs. */}
         {entries.map(([k, v], i) => (
           <li key={i}>
-            <label className="visuallyHidden" htmlFor={`${uid}-k-${fieldId(k)}`}>
-              Property name
-            </label>
-            <input
-              id={`${uid}-k-${fieldId(k)}`}
-              type="text"
-              maxLength={64}
-              value={k}
-              onChange={(e) => rename(k, e.target.value)}
-            />
-            <label className="visuallyHidden" htmlFor={`${uid}-v-${fieldId(k)}`}>
-              Value of {k}
-            </label>
-            <input
-              id={`${uid}-v-${fieldId(k)}`}
-              type="text"
-              maxLength={4096}
-              value={v}
-              onChange={(e) => onChange({ ...properties, [k]: e.target.value })}
-              aria-invalid={errors.has(`properties.${k}`) ? 'true' : undefined}
-            />
-            <button
-              type="button"
-              aria-label={`Remove property ${k}`}
-              onClick={() => {
-                const next = { ...properties }
-                delete next[k]
-                onChange(next)
-              }}
-            >
-              ×
-            </button>
-            <FieldError errors={errors} field={`properties.${k}`} />
+            <Group gap="xs" align="center" wrap="nowrap">
+              <TextInput
+                id={`${uid}-k-${fieldId(k)}`}
+                aria-label="Property name"
+                type="text"
+                maxLength={64}
+                value={k}
+                onChange={(e) => rename(k, e.target.value)}
+                style={{ flex: '1 1 8rem', minWidth: 0 }}
+              />
+              <TextInput
+                id={`${uid}-v-${fieldId(k)}`}
+                aria-label={`Value of ${k}`}
+                type="text"
+                maxLength={4096}
+                value={v}
+                onChange={(e) => onChange({ ...properties, [k]: e.target.value })}
+                // Mantine's own slot: it writes `aria-invalid` and an `aria-describedby` that
+                // points at the message it renders, and both override anything spread in from
+                // here (`core/Input/Input.mjs`). Rendering the message any other way would
+                // leave it unassociated with the row it is about.
+                {...fieldError(errors, `properties.${k}`)}
+                style={{ flex: '2 1 10rem', minWidth: 0 }}
+              />
+              <ActionIcon
+                variant="subtle"
+                color="danger"
+                size="lg"
+                aria-label={`Remove property ${k}`}
+                onClick={() => {
+                  const next = { ...properties }
+                  delete next[k]
+                  onChange(next)
+                }}
+              >
+                ×
+              </ActionIcon>
+            </Group>
           </li>
         ))}
-      </ul>
+      </Stack>
 
-      <label htmlFor={`${uid}-newKey`}>New property name</label>
-      <input
-        id={`${uid}-newKey`}
-        type="text"
-        maxLength={64}
-        value={newKey}
-        onChange={(e) => setNewKey(e.target.value)}
-      />
-      <label htmlFor={`${uid}-newValue`}>New property value</label>
-      <input
-        id={`${uid}-newValue`}
-        type="text"
-        maxLength={4096}
-        value={newValue}
-        onChange={(e) => setNewValue(e.target.value)}
-      />
-      <button
-        type="button"
-        disabled={newKey.trim() === '' || Object.hasOwn(properties, newKey.trim())}
-        onClick={() => {
-          onChange({ ...properties, [newKey.trim()]: newValue })
-          setNewKey('')
-          setNewValue('')
-        }}
-      >
-        Add property
-      </button>
+      <Group gap="xs" align="flex-end" mt="sm" wrap="wrap">
+        <TextInput
+          id={`${uid}-newKey`}
+          label="New property name"
+          type="text"
+          maxLength={64}
+          value={newKey}
+          onChange={(e) => setNewKey(e.target.value)}
+          style={{ flex: '1 1 8rem', minWidth: 0 }}
+        />
+        <TextInput
+          id={`${uid}-newValue`}
+          label="New property value"
+          type="text"
+          maxLength={4096}
+          value={newValue}
+          onChange={(e) => setNewValue(e.target.value)}
+          style={{ flex: '2 1 10rem', minWidth: 0 }}
+        />
+        <Button
+          type="button"
+          variant="default"
+          disabled={newKey.trim() === '' || Object.hasOwn(properties, newKey.trim())}
+          onClick={() => {
+            onChange({ ...properties, [newKey.trim()]: newValue })
+            setNewKey('')
+            setNewValue('')
+          }}
+        >
+          Add property
+        </Button>
+      </Group>
       <FieldError errors={errors} field="properties" />
-      <p className="hint">
+      <Text size="sm" c="dimmed" mt="xs">
         At most 100. Names are 1 to 64 characters; values may be empty and up to 4096.
-      </p>
-    </fieldset>
+      </Text>
+    </Fieldset>
   )
 }

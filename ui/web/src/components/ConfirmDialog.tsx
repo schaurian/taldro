@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { Button, Group, Modal, Stack, Text, TextInput } from '@mantine/core'
+import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { ErrorBanner } from './ErrorBanner'
@@ -18,67 +19,52 @@ export interface ConfirmDialogProps {
 }
 
 /**
- * A native <dialog> opened with showModal(). The platform gives the focus trap, the inert
- * backdrop and aria-modal for free; a hand-rolled equivalent is 300 lines that are wrong in at
- * least one browser. Escape is handled in both directions: the platform's own close request
- * arrives as `cancel`, and the key is watched directly for the environments that have no close
- * watcher. `onCancel` is therefore required to be idempotent.
+ * Mantine's `Modal`, which is the component equivalent of the native `<dialog>` this used to
+ * hand-roll: it portals, traps focus, marks the rest of the page inert, locks the scroll and
+ * closes on Escape and on a backdrop click. All of that was the reason the native element was
+ * chosen in the first place, so nothing about the behaviour is being given up -- what is given
+ * up is the three `useEffect`s that were keeping a DOM element's `open` attribute in step with a
+ * React prop, and a `cancel` listener that existed because jsdom has no close watcher.
+ *
+ * `onCancel` is still required to be idempotent: Mantine calls `onClose` for Escape, for the
+ * backdrop and for the close button, and a caller that also closes on success will see two.
  */
 export function ConfirmDialog(props: ConfirmDialogProps) {
-  const { open, onCancel } = props
-  const ref = useRef<HTMLDialogElement>(null)
+  const { open, title, onCancel } = props
   // Derived, not fixed: tasks 8 and 9 mount a per-row confirm beside a page-level one, and two
   // nodes carrying the same id break both `getByLabelText` and the accessible name.
   const uid = useId()
 
-  useEffect(() => {
-    const el = ref.current
-    if (el === null) return
-    if (open && !el.open) el.showModal()
-    if (!open && el.open) el.close()
-  }, [open])
-
-  // A close request -- Escape, or the platform's own gesture -- fires `cancel` and the dialog
-  // closes itself. Tell the owner, or its `open` state disagrees with the DOM and the dialog
-  // can never be opened again.
-  useEffect(() => {
-    const el = ref.current
-    if (el === null) return
-    const handler = (e: Event) => {
-      e.preventDefault()
-      onCancel()
-    }
-    el.addEventListener('cancel', handler)
-    return () => el.removeEventListener('cancel', handler)
-  }, [onCancel])
-
-  // And Escape itself, because a close watcher is not everywhere: jsdom has none at all, and
-  // neither does a browser old enough to want the polyfill. `preventDefault` stops the
-  // platform's request where there is one, so the owner usually hears this once.
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      e.preventDefault()
-      onCancel()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [open, onCancel])
-
   return (
-    <dialog ref={ref} aria-labelledby={`${uid}-title`}>
+    <Modal
+      opened={open}
+      onClose={onCancel}
+      title={title}
+      centered
+      radius="lg"
+      // The one place this app uses more than its default padding: a destructive confirmation is
+      // the screen where a mis-press is unrecoverable, so the buttons get room around them.
+      padding="lg"
+      overlayProps={{ backgroundOpacity: 0.6, blur: 2 }}
+      // No enter transition, and that is a behaviour decision rather than a taste one. Mantine's
+      // `Transition` mounts its children a `requestAnimationFrame` late for any non-zero
+      // duration; the native `<dialog>` this replaces opened synchronously, and every caller --
+      // and every test -- reaches for the confirm control in the same tick as the click that
+      // opened it. A confirmation that is not on screen yet when the reader looks for it is
+      // worse than one that does not slide in.
+      transitionProps={{ duration: 0 }}
+      closeButtonProps={{ 'aria-label': 'Close' }}
+    >
       {/* Mounted only while open. The typed word then resets with the dialog itself, so no
           effect has to reach back into state to clear it -- and a half-typed confirmation
           cannot survive a cancel and arm the next one. */}
       {open ? <ConfirmDialogBody {...props} uid={uid} /> : null}
-    </dialog>
+    </Modal>
   )
 }
 
 function ConfirmDialogBody({
   uid,
-  title,
   body,
   confirmWord,
   confirmLabel,
@@ -92,35 +78,36 @@ function ConfirmDialogBody({
   const armed = confirmWord === undefined || typed === confirmWord
 
   return (
-    <>
-      <h2 id={`${uid}-title`}>{title}</h2>
-      <div>{body}</div>
+    <Stack gap="md">
+      {typeof body === 'string' ? <Text>{body}</Text> : body}
       <ErrorBanner error={error} />
       {confirmWord === undefined ? null : (
-        <>
-          <label htmlFor={`${uid}-word`}>Type {confirmWord} to confirm</label>
-          <input
-            id={`${uid}-word`}
-            type="text"
-            autoComplete="off"
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-          />
-        </>
+        <TextInput
+          id={`${uid}-word`}
+          label={`Type ${confirmWord} to confirm`}
+          type="text"
+          autoComplete="off"
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+        />
       )}
-      <div className="dialogActions">
-        <button type="button" onClick={onCancel}>
+      <Group justify="flex-end" gap="sm">
+        <Button type="button" variant="default" onClick={onCancel}>
           Cancel
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          className={destructive ? 'danger' : undefined}
+          // Spread rather than `color={destructive ? 'danger' : undefined}`:
+          // `exactOptionalPropertyTypes` makes an explicit `undefined` a different value from an
+          // absent key, and Mantine's `color` does not take one.
+          {...(destructive ? { color: 'danger' as const } : {})}
           disabled={!armed || busy}
+          loading={busy}
           onClick={onConfirm}
         >
           {busy ? 'Working…' : confirmLabel}
-        </button>
-      </div>
-    </>
+        </Button>
+      </Group>
+    </Stack>
   )
 }

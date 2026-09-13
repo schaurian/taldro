@@ -1,3 +1,4 @@
+import { Alert } from '@mantine/core'
 import type { AnyRoute } from '@tanstack/react-router'
 import {
   Navigate,
@@ -100,15 +101,16 @@ export const inventoriesRoute = createRoute({
     return (
       <>
         {gone === true ? (
-          // No `role="status"`. A live region announces a CHANGE to a region that is already on
-          // the page, and this one arrives with the route that renders it -- region and text
-          // mount together, so there is no change to announce and a screen reader says nothing.
-          // What actually reads it is the shell's focus move: a navigation focuses `<main>`, and
-          // this paragraph is the first thing inside it.
-          <p className="hint">
+          // No live region, which is why Mantine's default `role="alert"` is overridden here.
+          // A live region announces a CHANGE to a region that is already on the page, and this
+          // one arrives with the route that renders it -- box and text mount together, so there
+          // is nothing to announce -- while an `alert` would be a second `getByRole('alert')`
+          // match on a screen that already has an error banner. What actually reads it is the
+          // shell's focus move: a navigation focuses `<main>`, and this is the first thing in it.
+          <Alert role="presentation" color="pending" variant="light" radius="md" mb="md">
             That inventory is no longer available. It was deleted, or your membership in it was
             removed.
-          </p>
+          </Alert>
         ) : null}
         <IndexPage />
       </>

@@ -5,7 +5,6 @@ import { DetailPage } from '@/routes/items/DetailPage'
 import { ItemsView } from '@/routes/items/ListPage'
 import type { ItemsSearch, SortKey } from '@/routes/items/ListPage'
 import { NewPage } from '@/routes/items/NewPage'
-import '@/styles/items.css'
 
 const SORTS: SortKey[] = ['server', 'name', 'quantity', 'updated']
 

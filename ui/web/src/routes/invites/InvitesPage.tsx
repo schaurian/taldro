@@ -1,3 +1,4 @@
+import { Button, Card, Code, Group, NativeSelect, Paper, Stack, Text, Title } from '@mantine/core'
 import { useState } from 'react'
 
 import { useInventory } from '@/api/roles'
@@ -48,11 +49,13 @@ export function InvitesPage() {
     // Rendered rather than redirected: a bookmarked /invites link that bounced with no
     // explanation is worse than a screen that says why it is empty.
     return (
-      <>
-        <h1 tabIndex={-1}>Invites to {inventory.name}</h1>
-        <p>Only an owner can create or revoke invites to this inventory.</p>
-        <p className="muted">You are {inventory.role} here.</p>
-      </>
+      <Stack gap="sm">
+        <Title order={1} tabIndex={-1}>
+          Invites to {inventory.name}
+        </Title>
+        <Text>Only an owner can create or revoke invites to this inventory.</Text>
+        <Text c="dimmed">You are {inventory.role} here.</Text>
+      </Stack>
     )
   }
   return <OwnerInvites inventory={inventory} />
@@ -86,50 +89,70 @@ function OwnerInvites({ inventory }: { inventory: InventorySummary }) {
   }
 
   return (
-    <>
-      <h1 tabIndex={-1}>Invites to {inventory.name}</h1>
+    <Stack gap="md">
+      <Title order={1} tabIndex={-1}>
+        Invites to {inventory.name}
+      </Title>
       <ErrorBanner error={list.error} onRetry={() => void list.refetch()} />
 
-      <form
-        noValidate
-        className="inviteForm"
-        onSubmit={(e) => {
-          e.preventDefault()
-          create.mutate(writeOf(role, expiry, cap), {
-            onSuccess: () => toast('Invite created.'),
-          })
-        }}
-      >
-        <h2>New invite</h2>
-        <ErrorBanner error={create.error} />
-        <label htmlFor="inviteRole">Role</label>
-        <select id="inviteRole" value={role} onChange={(e) => setRole(e.target.value as Role)}>
-          <option value="viewer">viewer</option>
-          <option value="editor">editor</option>
-          <option value="owner">owner</option>
-        </select>
-        <label htmlFor="inviteExpiry">Expires</label>
-        <select
-          id="inviteExpiry"
-          value={expiry}
-          onChange={(e) => setExpiry(e.target.value as Expiry)}
+      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            create.mutate(writeOf(role, expiry, cap), {
+              onSuccess: () => toast('Invite created.'),
+            })
+          }}
         >
-          <option value="24">in 24 hours</option>
-          <option value="168">in 7 days</option>
-          <option value="720">in 30 days</option>
-          <option value="never">never</option>
-        </select>
-        <label htmlFor="inviteUses">Uses</label>
-        <select id="inviteUses" value={cap} onChange={(e) => setCap(e.target.value as Cap)}>
-          <option value="1">1 use</option>
-          <option value="5">5 uses</option>
-          <option value="25">25 uses</option>
-          <option value="unlimited">unlimited</option>
-        </select>
-        <button type="submit" disabled={create.isPending}>
-          {create.isPending ? 'Creating…' : 'Create invite'}
-        </button>
-      </form>
+          <Stack gap="sm">
+            <Title order={2} fz="lg">
+              New invite
+            </Title>
+            <ErrorBanner error={create.error} />
+            <Group align="flex-end" gap="sm" wrap="wrap">
+              <NativeSelect
+                id="inviteRole"
+                label="Role"
+                value={role}
+                onChange={(e) => setRole(e.target.value as Role)}
+                data={[
+                  { value: 'viewer', label: 'viewer' },
+                  { value: 'editor', label: 'editor' },
+                  { value: 'owner', label: 'owner' },
+                ]}
+              />
+              <NativeSelect
+                id="inviteExpiry"
+                label="Expires"
+                value={expiry}
+                onChange={(e) => setExpiry(e.target.value as Expiry)}
+                data={[
+                  { value: '24', label: 'in 24 hours' },
+                  { value: '168', label: 'in 7 days' },
+                  { value: '720', label: 'in 30 days' },
+                  { value: 'never', label: 'never' },
+                ]}
+              />
+              <NativeSelect
+                id="inviteUses"
+                label="Uses"
+                value={cap}
+                onChange={(e) => setCap(e.target.value as Cap)}
+                data={[
+                  { value: '1', label: '1 use' },
+                  { value: '5', label: '5 uses' },
+                  { value: '25', label: '25 uses' },
+                  { value: 'unlimited', label: 'unlimited' },
+                ]}
+              />
+              <Button type="submit" disabled={create.isPending} loading={create.isPending}>
+                {create.isPending ? 'Creating…' : 'Create invite'}
+              </Button>
+            </Group>
+          </Stack>
+        </form>
+      </Paper>
 
       {list.isSuccess && list.data.length === 0 ? (
         <EmptyState
@@ -138,37 +161,59 @@ function OwnerInvites({ inventory }: { inventory: InventorySummary }) {
         />
       ) : null}
 
-      <ul className="rows" aria-label="Invites">
+      <Stack component="ul" gap="sm" p={0} style={{ listStyle: 'none' }} aria-label="Invites">
         {(list.data ?? []).map((i) => (
-          <li key={i.id}>
-            <div>
-              <code>{inviteUrl(i.code)}</code>
-              {/* A spent invite is shown as spent rather than filtered out: the API keeps
-                  returning it, and a row that silently disappears looks like a revocation
-                  nobody performed. */}
-              <p className="muted">
-                {i.role} · used {i.uses}
-                {i.max_uses == null ? ' time(s), unlimited' : ` of ${i.max_uses}`}
-                {' · '}
-                {i.expires_at == null ? 'never expires' : `expires ${formatDateTime(i.expires_at)}`}
-                {i.max_uses != null && i.uses >= i.max_uses ? ' · spent' : null}
-              </p>
-            </div>
-            <div className="rowActions">
-              <button type="button" onClick={() => copy(inviteUrl(i.code))}>
-                Copy link
-              </button>
-              <button type="button" className="danger" onClick={() => setRevoking(i)}>
-                Revoke
-              </button>
-            </div>
-            <QrCode
-              text={inviteUrl(i.code)}
-              label={`QR code for the invite to ${inventory.name}`}
-            />
-          </li>
+          <Card
+            component="li"
+            key={i.id}
+            withBorder
+            radius="md"
+            padding="sm"
+            bg="var(--taldro-surface)"
+          >
+            <Group gap="md" wrap="wrap" align="center">
+              <div style={{ flex: '1 1 14rem', minWidth: 0 }}>
+                <Code style={{ overflowWrap: 'anywhere' }}>{inviteUrl(i.code)}</Code>
+                {/* A spent invite is shown as spent rather than filtered out: the API keeps
+                    returning it, and a row that silently disappears looks like a revocation
+                    nobody performed. */}
+                <Text size="sm" c="dimmed" mt={4}>
+                  {i.role} · used {i.uses}
+                  {i.max_uses == null ? ' time(s), unlimited' : ` of ${i.max_uses}`}
+                  {' · '}
+                  {i.expires_at == null
+                    ? 'never expires'
+                    : `expires ${formatDateTime(i.expires_at)}`}
+                  {i.max_uses != null && i.uses >= i.max_uses ? ' · spent' : null}
+                </Text>
+              </div>
+              <Group gap="xs" wrap="wrap">
+                <Button
+                  type="button"
+                  variant="default"
+                  size="compact-md"
+                  onClick={() => copy(inviteUrl(i.code))}
+                >
+                  Copy link
+                </Button>
+                <Button
+                  type="button"
+                  variant="light"
+                  color="danger"
+                  size="compact-md"
+                  onClick={() => setRevoking(i)}
+                >
+                  Revoke
+                </Button>
+              </Group>
+              <QrCode
+                text={inviteUrl(i.code)}
+                label={`QR code for the invite to ${inventory.name}`}
+              />
+            </Group>
+          </Card>
         ))}
-      </ul>
+      </Stack>
 
       <ConfirmDialog
         open={revoking !== null}
@@ -190,6 +235,6 @@ function OwnerInvites({ inventory }: { inventory: InventorySummary }) {
           })
         }}
       />
-    </>
+    </Stack>
   )
 }

@@ -1,7 +1,9 @@
+import { Button, Checkbox, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
 import { useState } from 'react'
 
+import { AuthPanel } from '@/components/AuthPanel'
 import { ErrorBanner } from '@/components/ErrorBanner'
-import { FieldError, fieldAria, useFieldErrors } from '@/components/FieldErrors'
+import { fieldError, useFieldErrors } from '@/components/FieldErrors'
 
 import { defaultTokenName, useSignIn } from './useSession'
 
@@ -16,8 +18,7 @@ export function SignInPage({ onSignedIn }: { onSignedIn: () => void }) {
   const banner = signIn.error !== null && errors.size === 0 ? signIn.error : null
 
   return (
-    <main id="main" className="card">
-      <h1>Sign in to taldro</h1>
+    <AuthPanel title="Sign in to taldro">
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -25,60 +26,71 @@ export function SignInPage({ onSignedIn }: { onSignedIn: () => void }) {
         }}
         noValidate
       >
-        <ErrorBanner error={banner} />
+        <Stack gap="md">
+          <ErrorBanner error={banner} />
 
-        <label htmlFor="email">Email</label>
-        <input
-          id="email"
-          name="email"
-          type="email"
-          autoComplete="username"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          {...fieldAria(errors, 'email')}
-        />
-        <FieldError errors={errors} field="email" />
+          <div>
+            <TextInput
+              id="email"
+              name="email"
+              label="Email"
+              type="email"
+              autoComplete="username"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              {...fieldError(errors, 'email')}
+            />
+          </div>
 
-        <label htmlFor="password">Password</label>
-        <input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          required
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          {...fieldAria(errors, 'password')}
-        />
-        <FieldError errors={errors} field="password" />
+          <div>
+            {/* `PasswordInput`, which adds the eye toggle: this app is used one-handed in bad
+                light, and a mistyped password there is the most likely reason a sign-in fails.
+                Still a real `<input type="password">` underneath. */}
+            <PasswordInput
+              id="password"
+              name="password"
+              label="Password"
+              autoComplete="current-password"
+              // Mantine's toggle ships with NO accessible name at all, so one is supplied here.
+              // Deliberately not the word "password": `getByLabelText(/password/i)` is how the
+              // suite (and a screen-reader user scanning by name) finds the FIELD, and a button
+              // called "Show password" sitting inside it makes that name ambiguous.
+              visibilityToggleButtonProps={{ 'aria-label': 'Reveal what is typed' }}
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              {...fieldError(errors, 'password')}
+            />
+          </div>
 
-        <label htmlFor="tokenName">Name for this device</label>
-        <input
-          id="tokenName"
-          name="token_name"
-          type="text"
-          maxLength={100}
-          value={tokenName}
-          onChange={(e) => setTokenName(e.target.value)}
-          {...fieldAria(errors, 'token_name')}
-        />
-        <FieldError errors={errors} field="token_name" />
-        <p className="hint">Shown on your Sessions page, so you can sign this browser out later.</p>
+          <div>
+            <TextInput
+              id="tokenName"
+              name="token_name"
+              label="Name for this device"
+              type="text"
+              maxLength={100}
+              value={tokenName}
+              onChange={(e) => setTokenName(e.target.value)}
+              {...fieldError(errors, 'token_name')}
+            />
+            <Text size="sm" c="dimmed" mt={4}>
+              Shown on your Sessions page, so you can sign this browser out later.
+            </Text>
+          </div>
 
-        <label className="checkbox">
-          <input
-            type="checkbox"
+          <Checkbox
+            label="Stay signed in for 30 days"
             checked={remember}
             onChange={(e) => setRemember(e.target.checked)}
           />
-          Stay signed in for 30 days
-        </label>
 
-        <button type="submit" disabled={signIn.isPending}>
-          {signIn.isPending ? 'Signing in…' : 'Sign in'}
-        </button>
+          <Button type="submit" disabled={signIn.isPending} loading={signIn.isPending} fullWidth>
+            {signIn.isPending ? 'Signing in…' : 'Sign in'}
+          </Button>
+        </Stack>
       </form>
-    </main>
+    </AuthPanel>
   )
 }

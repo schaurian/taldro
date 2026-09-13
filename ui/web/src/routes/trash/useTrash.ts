@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query'
 
 import { api, unwrap, unwrapVoid } from '@/api/client'
 import type { ApiError } from '@/api/errors'
-import { invalidateInventory, qk } from '@/api/queryKeys'
+import { invalidateInventory, lookupKeys, qk } from '@/api/queryKeys'
 import type { ItemDto, TrashEntry } from '@/api/types'
 
 /**
@@ -30,6 +31,28 @@ export function useTrash(inv: string): UseQueryResult<TrashEntry[], ApiError> {
 }
 
 /**
+ * What a 409 `not_trashed` makes stale: the trash listing the row came from, and any lookup
+ * result holding the same item -- which is the screen that renders "This item is in the trash."
+ * with a Restore beside it, and would otherwise go on saying it for ever.
+ */
+async function refreshStale(qc: QueryClient, inv: string): Promise<void> {
+  await Promise.all(
+    [qk.trash(inv), ...lookupKeys(inv)].map((queryKey) => qc.invalidateQueries({ queryKey })),
+  )
+}
+
+/**
+ * What a stale row says, and it says it in a toast.
+ *
+ * The design spec's handling for `not_trashed` (section 6.2) is "invalidate `qk.trash(inv)` and
+ * re-render, with a one-line toast", and section 11 allows the app exactly ONE
+ * `role="status" aria-live="polite"` region -- the ToastProvider's. Here rather than on either
+ * screen because both the trash and the lookup raise it, about the same 409.
+ */
+export const STALE_ROW =
+  'That item has already been restored or removed somewhere else. The list has been refreshed.'
+
+/**
  * Answers the restored `ItemDto` rather than void, and the screen needs it: the API reattaches
  * the subtree to its nearest LIVE ancestor, so `parent_id` in the response is where the item
  * actually landed, which is not always where it was.
@@ -45,7 +68,7 @@ export function useRestoreItem(inv: string): UseMutationResult<ItemDto, ApiError
     // inventory is now wrong -- not only the trash.
     onSuccess: async () => invalidateInventory(qc, inv),
     onError: async (e) => {
-      if (isStaleRow(e)) await qc.invalidateQueries({ queryKey: qk.trash(inv) })
+      if (isStaleRow(e)) await refreshStale(qc, inv)
     },
   })
 }
@@ -64,7 +87,7 @@ export function usePurgeItem(inv: string): UseMutationResult<void, ApiError, str
       ),
     onSuccess: async () => invalidateInventory(qc, inv),
     onError: async (e) => {
-      if (isStaleRow(e)) await qc.invalidateQueries({ queryKey: qk.trash(inv) })
+      if (isStaleRow(e)) await refreshStale(qc, inv)
     },
   })
 }

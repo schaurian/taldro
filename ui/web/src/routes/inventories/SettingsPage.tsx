@@ -1,9 +1,11 @@
+import { Button, Group, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
 import { useState } from 'react'
 
 import { useInventory } from '@/api/roles'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { DangerZone } from '@/components/DangerZone'
 import { ErrorBanner } from '@/components/ErrorBanner'
-import { FieldError, fieldAria, useFieldErrors } from '@/components/FieldErrors'
+import { fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { useToast } from '@/components/Toasts'
 
 import { useDeleteInventory, useRenameInventory } from './useInventories'
@@ -19,53 +21,67 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
 
   if (!caps.admin) {
     return (
-      <>
-        <h1 tabIndex={-1}>{inventory.name}</h1>
-        <p>Only an owner can change or delete this inventory.</p>
-        <p className="muted">You are {inventory.role} here.</p>
-      </>
+      <Stack gap="sm">
+        <Title order={1} tabIndex={-1}>
+          {inventory.name}
+        </Title>
+        <Text>Only an owner can change or delete this inventory.</Text>
+        <Text c="dimmed">You are {inventory.role} here.</Text>
+      </Stack>
     )
   }
 
   return (
-    <>
-      <h1 tabIndex={-1}>{inventory.name} settings</h1>
+    <Stack gap="lg">
+      <Title order={1} tabIndex={-1}>
+        {inventory.name} settings
+      </Title>
 
-      <form
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault()
-          rename.mutate(name, { onSuccess: (u) => toast(`Renamed to ${u.name}.`) })
-        }}
-      >
-        <h2>Name</h2>
-        <ErrorBanner error={errors.size === 0 ? rename.error : null} />
-        <label htmlFor="invName">Name</label>
-        <input
-          id="invName"
-          type="text"
-          required
-          maxLength={100}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          {...fieldAria(errors, 'name')}
-        />
-        <FieldError errors={errors} field="name" />
-        <button type="submit" disabled={rename.isPending}>
-          {rename.isPending ? 'Saving…' : 'Save'}
-        </button>
-      </form>
+      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)" maw={480}>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            rename.mutate(name, { onSuccess: (u) => toast(`Renamed to ${u.name}.`) })
+          }}
+        >
+          <Stack gap="sm">
+            <Title order={2} fz="lg">
+              Name
+            </Title>
+            <ErrorBanner error={errors.size === 0 ? rename.error : null} />
+            <div>
+              <TextInput
+                id="invName"
+                label="Name"
+                type="text"
+                required
+                maxLength={100}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                {...fieldError(errors, 'name')}
+              />
+            </div>
+            <Group>
+              <Button type="submit" disabled={rename.isPending} loading={rename.isPending}>
+                {rename.isPending ? 'Saving…' : 'Save'}
+              </Button>
+            </Group>
+          </Stack>
+        </form>
+      </Paper>
 
-      <section className="dangerZone">
-        <h2>Danger zone</h2>
-        <p>
+      <DangerZone title="Danger zone">
+        <Text>
           Deleting removes every item, tag, photo and invite in this inventory, for every member. It
           cannot be undone and the trash does not hold it.
-        </p>
-        <button type="button" className="danger" onClick={() => setConfirming(true)}>
-          Delete this inventory
-        </button>
-      </section>
+        </Text>
+        <Group>
+          <Button type="button" color="danger" onClick={() => setConfirming(true)}>
+            Delete this inventory
+          </Button>
+        </Group>
+      </DangerZone>
 
       <ConfirmDialog
         open={confirming}
@@ -87,6 +103,6 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
           })
         }
       />
-    </>
+    </Stack>
   )
 }

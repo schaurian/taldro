@@ -1,49 +1,43 @@
-/* The reset and the element defaults, and nothing that names a component.
-   Loaded first, so everything below it can override an element default.
-   Design tokens are in `tokens.css`; shared component classes are in `components.css`. */
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font:
-    1rem/1.5 system-ui,
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
-}
-/* Never below 16px for an input: iOS Safari zooms a focused field under it. */
-input,
-select,
-textarea,
-button {
-  font: inherit;
-  font-size: max(1rem, 16px);
-}
-:focus-visible {
-  outline: var(--focus);
-  outline-offset: 2px;
-}
+/* What Mantine's own reset does not say.
+
+   Mantine ships `@mantine/core/styles.css`, which is a reset plus one flat single-class rule per
+   component, and `src/theme.ts` carries every colour, radius, spacing and type value. So this
+   file is down to the three element-level facts that are about the PLATFORM rather than about a
+   component: the skip link, the iOS zoom floor, and the focus ring. Nothing that names a
+   component belongs here -- that is `components.css`, and most of it is a Mantine prop now. */
+
+/* The skip link. Off-screen until focused, then the first thing on the page. Mantine has
+   `VisuallyHidden`, but not a "visually hidden until focused" variant, and this has to be a real
+   anchor with a real href for the browser's own skip behaviour to work. */
 .skip {
   position: absolute;
   left: -9999px;
 }
 .skip:focus {
-  left: 0.5rem;
-  top: 0.5rem;
   position: fixed;
-  z-index: 10;
-  background: var(--surface);
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--radius);
+  left: var(--mantine-spacing-xs);
+  top: var(--mantine-spacing-xs);
+  z-index: 400;
+  background: var(--taldro-surface);
+  color: var(--mantine-color-text);
+  border: 1px solid var(--taldro-outline);
+  border-radius: var(--mantine-radius-md);
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  text-decoration: none;
 }
-button,
-[role='button'],
-a {
-  min-height: 44px;
-  min-width: 44px;
+
+/* Never below 16px for anything typed into: iOS Safari zooms the viewport on a focused field
+   under it and does not zoom back out. `theme.components` sets every Mantine control to `md`,
+   which is 16px; this is the floor for the two native controls the app still writes by hand --
+   the file input in `ImagePicker` and anything a future screen forgets to size. */
+input,
+select,
+textarea,
+button {
+  font-size: max(1rem, 16px);
+}
+
+/* `<main>` takes focus on every route change (see `AppShell`) and must not draw a ring for it. */
+main:focus {
+  outline: none;
 }

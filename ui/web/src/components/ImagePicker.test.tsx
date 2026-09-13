@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
@@ -7,6 +7,7 @@ import type { ImageInfo, ImageWrite } from '@/api/types'
 import * as downscale from '@/lib/downscale'
 
 import { imageInfo } from '../../test/fixtures'
+import { render } from '../../test/render'
 
 import { ImagePicker } from './ImagePicker'
 

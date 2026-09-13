@@ -1,9 +1,11 @@
-import { render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { PropertiesEditor } from '@/components/PropertiesEditor'
+
+import { render } from '../../test/render'
 
 const NO_ERRORS = new Map<string, string>()
 
@@ -132,7 +134,10 @@ describe('PropertiesEditor', () => {
     )
 
     expect(screen.getByLabelText('Value of colour')).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByLabelText('Value of size')).not.toHaveAttribute('aria-invalid')
+    // `"false"`, not absent: a Mantine input states its validity either way, which is the one
+    // observable difference from the hand-wired `aria-invalid={… : undefined}` this replaced.
+    // Both say the same thing to a screen reader; only the "no attribute at all" spelling is gone.
+    expect(screen.getByLabelText('Value of size')).toHaveAttribute('aria-invalid', 'false')
     expect(screen.getByText('value is too long')).toBeInTheDocument()
   })
 

@@ -1,3 +1,4 @@
+import { Badge, Button, Card, Group, Stack, Text, Title } from '@mantine/core'
 import { useState } from 'react'
 
 import type { TokenDto } from '@/api/types'
@@ -23,12 +24,14 @@ export function TokensPage({ onSignedOut }: { onSignedOut: () => void }) {
   })
 
   return (
-    <>
-      <h1 tabIndex={-1}>Signed-in devices</h1>
-      <p className="hint">
+    <Stack gap="md">
+      <Title order={1} tabIndex={-1}>
+        Signed-in devices
+      </Title>
+      <Text size="sm" c="dimmed" maw={640}>
         Every sign-in creates a token that does not expire on its own. Revoking one signs that
         device out immediately.
-      </p>
+      </Text>
 
       {/* Only the list's own failure belongs here. A refused revoke stays in the dialog that
           asked for it, where the reader is looking, rather than appearing twice. */}
@@ -37,30 +40,51 @@ export function TokensPage({ onSignedOut }: { onSignedOut: () => void }) {
         // A live region: this paragraph appears on a page that is already mounted, in the same
         // moment the dialog closes and the row it named disappears, so a reader who is not
         // watching that corner of the page would otherwise get no explanation at all.
-        <p className="hint" role="status">
+        <Text size="sm" c="dimmed" role="status">
           That device was already signed out. The list has been refreshed.
-        </p>
+        </Text>
       ) : null}
 
       {tokens.isSuccess && list.length === 0 ? (
         <EmptyState title="No devices" body="Nothing is signed in, which should be impossible." />
       ) : null}
 
-      <ul className="sessionList" aria-label="Signed-in devices">
+      <Stack
+        component="ul"
+        gap="sm"
+        p={0}
+        style={{ listStyle: 'none' }}
+        aria-label="Signed-in devices"
+      >
         {list.map((t) => (
-          <li key={t.id}>
-            <div>
-              <strong>{t.name}</strong>
-              {t.current ? <span className="sessionBadge">this browser</span> : null}
-              <p className="muted">
-                Added {formatDateTime(t.created_at)} · last used{' '}
-                {formatDateTime(t.last_used_at, 'never')}
-              </p>
-            </div>
-            <div className="sessionActions">
-              <button
+          <Card
+            component="li"
+            key={t.id}
+            withBorder
+            radius="md"
+            padding="sm"
+            bg="var(--taldro-surface)"
+          >
+            <Group gap="md" wrap="wrap" align="center">
+              <div style={{ flex: '1 1 14rem', minWidth: 0 }}>
+                <Group gap="xs">
+                  <Text fw={600}>{t.name}</Text>
+                  {t.current ? (
+                    <Badge size="sm" variant="light" color="teal" tt="none">
+                      this browser
+                    </Badge>
+                  ) : null}
+                </Group>
+                <Text size="sm" c="dimmed">
+                  Added {formatDateTime(t.created_at)} · last used{' '}
+                  {formatDateTime(t.last_used_at, 'never')}
+                </Text>
+              </div>
+              <Button
                 type="button"
-                className="danger"
+                variant="light"
+                color="danger"
+                size="compact-md"
                 onClick={() => {
                   // A refusal from the last attempt would otherwise arm the next dialog with a
                   // banner about a device the reader is no longer asking about.
@@ -69,11 +93,11 @@ export function TokensPage({ onSignedOut }: { onSignedOut: () => void }) {
                 }}
               >
                 Revoke {t.name}
-              </button>
-            </div>
-          </li>
+              </Button>
+            </Group>
+          </Card>
         ))}
-      </ul>
+      </Stack>
 
       <ConfirmDialog
         open={target !== null}
@@ -118,6 +142,6 @@ export function TokensPage({ onSignedOut }: { onSignedOut: () => void }) {
           })
         }}
       />
-    </>
+    </Stack>
   )
 }

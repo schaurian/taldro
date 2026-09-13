@@ -51,7 +51,15 @@ export function hasNativeDetector(): boolean {
  * 2 is `HAVE_CURRENT_DATA`: there is a frame at the current position, which is all a decoder
  * wants.
  */
-function hasFrame(video: HTMLVideoElement): boolean {
+/**
+ * Whether the video has a picture in it yet, as opposed to a track that has been granted.
+ *
+ * Exported because `QrScanner` asks the same question to tell "the camera is warming up" from
+ * "looking for a code": a `read()` that answers `null` means either, and the two look identical
+ * on screen -- a black box -- while only one of them ever ends. One definition, so the message
+ * and the decode can never disagree about which state they are in.
+ */
+export function hasFrame(video: HTMLVideoElement): boolean {
   return video.readyState >= 2 && video.videoWidth > 0
 }
 

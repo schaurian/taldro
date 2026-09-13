@@ -1,7 +1,9 @@
-import { Link } from '@tanstack/react-router'
+import { Badge, Button, CloseButton, Fieldset, Group, Text, TextInput } from '@mantine/core'
 import { useId, useState } from 'react'
 
-import { FieldError, fieldAria } from './FieldErrors'
+import { AnchorLink } from '@/components/links'
+
+import { FieldError, fieldError } from './FieldErrors'
 
 export function TagInput({
   tags,
@@ -31,61 +33,83 @@ export function TagInput({
   }
 
   return (
-    <fieldset>
-      <legend>Tags</legend>
-      <ul className="tagList">
+    <Fieldset legend="Tags" mt="md">
+      <Group component="ul" gap="xs" p={0} mb="sm" style={{ listStyle: 'none' }}>
         {tags.map((t, i) => (
           <li key={t}>
-            <code>{t}</code>
-            <button
-              type="button"
-              aria-label={`Remove tag ${t}`}
-              onClick={() => onChange(tags.filter((x) => x !== t))}
+            <Badge
+              size="lg"
+              variant="light"
+              color="teal"
+              radius="sm"
+              tt="none"
+              pr={4}
+              rightSection={
+                <CloseButton
+                  size="sm"
+                  variant="transparent"
+                  aria-label={`Remove tag ${t}`}
+                  onClick={() => onChange(tags.filter((x) => x !== t))}
+                />
+              }
             >
-              ×
-            </button>
+              <Text span ff="monospace" fz="sm">
+                {t}
+              </Text>
+            </Badge>
             {/* The API reports a per-tag validation failure as `tags[i]`. */}
             <FieldError errors={errors} field={`tags[${i}]`} />
           </li>
         ))}
-      </ul>
+      </Group>
 
-      <label htmlFor={`${uid}-draft`}>Add a tag</label>
-      <input
-        id={`${uid}-draft`}
-        type="text"
-        maxLength={128}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            // Otherwise Enter submits the whole form, saving an item whose tag was never added.
-            e.preventDefault()
-            add()
-          }
-        }}
-        {...fieldAria(errors, 'tags')}
-      />
-      <button type="button" onClick={add} disabled={draft.trim() === ''}>
-        Add
-      </button>
-      {onScan === undefined ? null : (
-        <button type="button" onClick={onScan}>
-          Scan a code
-        </button>
-      )}
-      <FieldError errors={errors} field="tags" />
+      <Group align="flex-end" gap="sm" wrap="wrap">
+        <TextInput
+          id={`${uid}-draft`}
+          label="Add a tag"
+          type="text"
+          maxLength={128}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              // Otherwise Enter submits the whole form, saving an item whose tag was never added.
+              e.preventDefault()
+              add()
+            }
+          }}
+          style={{ flex: '1 1 14rem', minWidth: 0 }}
+          {...fieldError(errors, 'tags')}
+        />
+        <Button type="button" variant="default" onClick={add} disabled={draft.trim() === ''}>
+          Add
+        </Button>
+        {onScan === undefined ? null : (
+          <Button type="button" variant="default" onClick={onScan}>
+            Scan a code
+          </Button>
+        )}
+      </Group>
 
       {conflict == null ? null : (
-        <p className="fieldError" role="alert">
-          <code>{conflict.tag}</code> already belongs to{' '}
-          <Link to="/inv/$inv/items/$id" params={{ inv: conflict.inv, id: conflict.itemId }}>
+        <Text size="sm" c="danger" role="alert" mt="xs">
+          <Text span ff="monospace" fz="sm">
+            {conflict.tag}
+          </Text>{' '}
+          already belongs to{' '}
+          <AnchorLink
+            to="/inv/$inv/items/$id"
+            params={{ inv: conflict.inv, id: conflict.itemId }}
+            size="sm"
+          >
             another item
-          </Link>
+          </AnchorLink>
           . A tag can only be on one item per inventory.
-        </p>
+        </Text>
       )}
-      <p className="hint">Up to 100 tags, each 1 to 128 characters.</p>
-    </fieldset>
+      <Text size="sm" c="dimmed" mt="xs">
+        Up to 100 tags, each 1 to 128 characters.
+      </Text>
+    </Fieldset>
   )
 }

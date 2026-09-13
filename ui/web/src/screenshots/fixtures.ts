@@ -1,0 +1,114 @@
+import type { InventorySummary, ItemDetail, ItemDto, MemberDto, UserDto } from '@/api/types'
+
+/**
+ * The data the screenshot harness paints. Deliberately separate from `test/fixtures.ts`: those
+ * are minimal on purpose -- `Item 0`, no photo, no tags -- because a test asserts on them, and a
+ * grid of twelve identical grey squares says nothing about a design. These are a plausible loft.
+ */
+
+export const INV = '22222222-2222-7222-8222-222222222222'
+
+export const user: UserDto = {
+  id: 'u1',
+  email: 'flo@taldro.test',
+  display_name: 'Florian',
+  created_at: '2026-01-01T00:00:00Z',
+}
+
+export const inventory: InventorySummary = {
+  id: INV,
+  name: 'Loft',
+  role: 'owner',
+  item_count: 128,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-09-11T18:20:00Z',
+}
+
+export const inventories: InventorySummary[] = [
+  inventory,
+  { ...inventory, id: 'i2', name: 'Garage', role: 'editor', item_count: 64 },
+  { ...inventory, id: 'i3', name: 'Cellar', role: 'viewer', item_count: 12 },
+]
+
+/**
+ * A stand-in photo: a flat colour with one emoji on it, as an SVG data URL.
+ *
+ * `encodeURIComponent`, never `btoa` -- an emoji is outside Latin-1 and `btoa` throws on it,
+ * which is how the first version of this harness rendered a blank page.
+ */
+function swatch(bg: string, glyph: string) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="${bg}"/><text x="128" y="168" font-size="120" text-anchor="middle" font-family="system-ui">${glyph}</text></svg>`
+  const url = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
+  return {
+    url,
+    thumb_url: url,
+    mime: 'image/svg+xml',
+    size: svg.length,
+    width: 256,
+    height: 256,
+    updated_at: '2026-01-01T00:00:00Z',
+  }
+}
+
+const ROWS: [string, number, number, string[], ReturnType<typeof swatch> | null][] = [
+  ['Drill, cordless', 1, 0, ['tool-014'], swatch('#cfe9ec', '\u{1F529}')],
+  ['Christmas box', 1, 14, ['xmas'], swatch('#f6dcd2', '\u{1F384}')],
+  ['Camping stove', 1, 0, [], swatch('#dfe9d2', '\u{26FA}')],
+  ['Skis, 170cm', 2, 0, ['winter', 'sport'], null],
+  ['Paint, eggshell', 3, 0, ['decor'], swatch('#e8e0f0', '\u{1F3A8}')],
+  ['Spare tiles', 40, 0, [], null],
+  ['Suitcase, large', 1, 3, ['travel'], swatch('#e4ded2', '\u{1F9F3}')],
+  ['Router, old', 1, 0, ['net-2'], null],
+  ['Baby clothes 0-6m', 1, 22, ['kids'], swatch('#f2e2ea', '\u{1F9F8}')],
+  ['Garden hose', 1, 0, [], null],
+  ['Photo albums', 6, 0, ['memories'], swatch('#dde6ee', '\u{1F5BC}')],
+  ['Tent, 4 person', 1, 0, ['camping', 'summer', 'outdoor'], null],
+]
+
+export const items: ItemDto[] = ROWS.map(([name, quantity, childCount, tags, image], n) => ({
+  id: `33333333-3333-7333-8333-${String(n).padStart(12, '0')}`,
+  inventory_id: INV,
+  name,
+  description: '',
+  quantity,
+  tags,
+  properties: {},
+  child_count: childCount,
+  parent_id: null,
+  image,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-09-10T00:00:00Z',
+}))
+
+export const detail: ItemDetail = {
+  ...(items[0] as ItemDto),
+  description: 'The 18V one with the two batteries. Charger is in the same box.',
+  tags: ['tool-014', 'loaned-to-sam'],
+  properties: { Brand: 'Makita', Voltage: '18V', 'Serial number': 'XPH12Z-0099' },
+  child_count: 0,
+  path: [{ id: 'p1', name: 'Shelf B' }],
+}
+
+export const members: MemberDto[] = [
+  {
+    user_id: 'u1',
+    email: 'flo@taldro.test',
+    display_name: 'Florian',
+    role: 'owner',
+    joined_at: '2026-01-01T00:00:00Z',
+  },
+  {
+    user_id: 'u2',
+    email: 'sam@taldro.test',
+    display_name: 'Sam',
+    role: 'editor',
+    joined_at: '2026-03-12T00:00:00Z',
+  },
+  {
+    user_id: 'u3',
+    email: 'kim@taldro.test',
+    display_name: 'Kim',
+    role: 'viewer',
+    joined_at: '2026-06-02T00:00:00Z',
+  },
+]

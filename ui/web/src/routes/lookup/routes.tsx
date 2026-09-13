@@ -3,7 +3,6 @@ import { createRoute, useNavigate } from '@tanstack/react-router'
 
 import { ScanPage } from '@/routes/lookup/ScanPage'
 import { ScopedLookupPage } from '@/routes/lookup/ScopedLookupPage'
-import '@/styles/lookup.css'
 
 /**
  * `?tag=` is the whole state of both lookup screens, so a found tag is a URL somebody can send.

@@ -1,3 +1,4 @@
+import { Badge, Button, Card, Group, NativeSelect, Stack, Text, Title } from '@mantine/core'
 import { useState } from 'react'
 
 import type { ApiError } from '@/api/errors'
@@ -5,6 +6,7 @@ import { useInventory } from '@/api/roles'
 import type { MemberDto, Role } from '@/api/types'
 import { useSession } from '@/auth/useSession'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { DangerZone } from '@/components/DangerZone'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { formatDateTime } from '@/lib/format'
 
@@ -23,12 +25,18 @@ function isLastOwner(error: ApiError | null): boolean {
 
 function LastOwnerNote({ inventory }: { inventory: string }) {
   return (
-    <p className="fieldError" role="alert">
+    <Text size="sm" c="danger" role="alert">
       An inventory always has to keep at least one owner. Make somebody else an owner in {inventory}{' '}
       first, then try again.
-    </p>
+    </Text>
   )
 }
+
+const ROLES = [
+  { value: 'viewer', label: 'viewer' },
+  { value: 'editor', label: 'editor' },
+  { value: 'owner', label: 'owner' },
+]
 
 export function MembersPage({ onLeft }: { onLeft: () => void }) {
   const { inventory, caps } = useInventory()
@@ -59,8 +67,10 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
   }
 
   return (
-    <>
-      <h1 tabIndex={-1}>Members of {inventory.name}</h1>
+    <Stack gap="md">
+      <Title order={1} tabIndex={-1}>
+        Members of {inventory.name}
+      </Title>
       <ErrorBanner error={list.error} onRetry={() => void list.refetch()} />
 
       {/* A role change has no dialog of its own, so its failure belongs here. A removal's does,
@@ -71,56 +81,75 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
         <ErrorBanner error={update.error} />
       )}
 
-      <ul className="rows" aria-label="Members">
+      <Stack component="ul" gap="sm" p={0} style={{ listStyle: 'none' }} aria-label="Members">
         {(list.data ?? []).map((m) => (
-          <li key={m.user_id}>
-            <div>
-              <strong>{m.display_name}</strong>
-              {m.user_id === meId ? <span className="badge">you</span> : null}
-              <p className="muted">
-                {m.email} · joined {formatDateTime(m.joined_at)}
-              </p>
-            </div>
-            {caps.admin ? (
-              <div className="rowActions">
-                <label className="visuallyHidden" htmlFor={`role-${m.user_id}`}>
-                  Role of {m.display_name}
-                </label>
-                <select
-                  id={`role-${m.user_id}`}
-                  value={m.role}
-                  disabled={update.isPending}
-                  onChange={(e) => update.mutate({ user: m.user_id, role: e.target.value as Role })}
-                >
-                  <option value="viewer">viewer</option>
-                  <option value="editor">editor</option>
-                  <option value="owner">owner</option>
-                </select>
-                {/* Removing yourself is "leave", which every role gets below. Offering both on
-                    your own row is two buttons doing the same thing with different wording. */}
-                {m.user_id === meId ? null : (
-                  <button type="button" className="danger" onClick={() => setRemoving(m)}>
-                    Remove {m.display_name}
-                  </button>
-                )}
+          <Card
+            component="li"
+            key={m.user_id}
+            withBorder
+            radius="md"
+            padding="sm"
+            bg="var(--taldro-surface)"
+          >
+            <Group gap="md" wrap="wrap" align="center">
+              <div style={{ flex: '1 1 14rem', minWidth: 0 }}>
+                <Group gap="xs">
+                  <Text fw={600}>{m.display_name}</Text>
+                  {m.user_id === meId ? (
+                    <Badge size="sm" variant="light" color="teal" tt="none">
+                      you
+                    </Badge>
+                  ) : null}
+                </Group>
+                <Text size="sm" c="dimmed">
+                  {m.email} · joined {formatDateTime(m.joined_at)}
+                </Text>
               </div>
-            ) : (
-              <span className="muted">{m.role}</span>
-            )}
-          </li>
+              {caps.admin ? (
+                <Group gap="xs" wrap="wrap" align="center">
+                  <NativeSelect
+                    id={`role-${m.user_id}`}
+                    aria-label={`Role of ${m.display_name}`}
+                    size="sm"
+                    w={120}
+                    value={m.role}
+                    disabled={update.isPending}
+                    data={ROLES}
+                    onChange={(e) =>
+                      update.mutate({ user: m.user_id, role: e.target.value as Role })
+                    }
+                  />
+                  {/* Removing yourself is "leave", which every role gets below. Offering both on
+                      your own row is two buttons doing the same thing with different wording. */}
+                  {m.user_id === meId ? null : (
+                    <Button
+                      type="button"
+                      variant="light"
+                      color="danger"
+                      size="compact-md"
+                      onClick={() => setRemoving(m)}
+                    >
+                      Remove {m.display_name}
+                    </Button>
+                  )}
+                </Group>
+              ) : (
+                <Text c="dimmed">{m.role}</Text>
+              )}
+            </Group>
+          </Card>
         ))}
-      </ul>
+      </Stack>
 
       {/* Not behind caps.admin. API spec section 6: any signed-in member may leave, subject to
           the last_owner rule. Gating this on admin would trap a viewer in an inventory. */}
       {meId === undefined ? null : (
-        <section className="dangerZone">
-          <h2>Leave</h2>
-          <p>You lose access to every item, photo and tag in {inventory.name}.</p>
-          <button type="button" className="danger" onClick={() => setLeaving(true)}>
+        <DangerZone title="Leave">
+          <Text>You lose access to every item, photo and tag in {inventory.name}.</Text>
+          <Button type="button" color="danger" onClick={() => setLeaving(true)}>
             Leave this inventory
-          </button>
-        </section>
+          </Button>
+        </DangerZone>
       )}
 
       <ConfirmDialog
@@ -128,10 +157,10 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
         title={`Remove ${removing?.display_name ?? ''}`}
         body={
           <>
-            <p>
+            <Text>
               {removing?.display_name ?? 'They'} loses access to {inventory.name}. Items they
               created stay.
-            </p>
+            </Text>
             {isLastOwner(remove.error) ? <LastOwnerNote inventory={inventory.name} /> : null}
           </>
         }
@@ -152,7 +181,7 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
         title={`Leave ${inventory.name}`}
         body={
           <>
-            <p>You will need a new invite to come back.</p>
+            <Text>You will need a new invite to come back.</Text>
             {isLastOwner(leave.error) ? <LastOwnerNote inventory={inventory.name} /> : null}
           </>
         }
@@ -174,6 +203,6 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
           })
         }}
       />
-    </>
+    </Stack>
   )
 }

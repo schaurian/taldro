@@ -1,299 +1,48 @@
-/* The component classes tasks 1-4 shipped: the shared vocabulary every screen draws from.
-   Split out of `reset.css`, in the order it was written there, so that the cascade is exactly
-   what it was -- `reset.css` then this file concatenate to the file they came from.
+/* The three boxes Mantine has no component for.
 
-   WHERE A CLASS GOES -- the rule, so that tasks 7, 8 and 11 do not each decide it again:
+   Everything else this file used to hold -- the card, the banner, the toast, the shell, the card
+   grid, the danger zone, the dialog, the row lists -- is a Mantine component now, and the four
+   feature stylesheets that repeated the row vocabulary are gone with it. What is left is the two
+   RESERVED image boxes and the QR square, and they are here rather than in a feature sheet for
+   the reason the old rule at the top of this file gave: a class belongs in the sheet that matches
+   where the markup rendering it lives, and `Photo` and `QrCode` live in `src/components/`.
 
-     a class belongs in the sheet that matches WHERE THE MARKUP RENDERING IT LIVES.
+   `Image` from Mantine was considered for the first two and does not fit: the point of `.thumb`
+   and `.hero` is that the box is reserved BEFORE any image exists, so a grid does not shift as
+   photos load, and `Photo` renders a bare `<div>` in that case -- there is no `<img>` for
+   `Image` to be. One class over both arms is what makes the reservation exact. */
 
-   Markup in a component under `src/components/` -> this file. Markup under `routes/<area>/`
-   -> `styles/<area>.css`, imported from that area's own route module. Nothing goes in
-   `reset.css`, which is element selectors only.
-
-   It is the location of the markup, not how many features happen to render it today. A shared
-   component with exactly one caller still styles a shared component, and its class still belongs
-   here -- `.propList` and `.pickerList` below are that case. Counting callers was the older
-   phrasing and it made the answer change as callers were added, which is how the same class
-   ended up argued over twice.
-
-   An area sheet loads after this one, so an area class beats a shared class of equal
-   specificity -- and it is a file no other area edits, which is the whole reason two lanes can
-   add a screen at once. */
-.card {
-  max-width: 26rem;
-  margin: 2rem auto;
-  padding: var(--gap);
-}
-.card form {
-  display: grid;
-  gap: 0.25rem;
-}
-.card label {
-  margin-top: var(--gap);
-}
-.card input[type='text'],
-.card input[type='email'],
-.card input[type='password'] {
-  padding: 0.5rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
-}
-.card .checkbox {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.card button[type='submit'] {
-  margin-top: var(--gap);
-  background: var(--accent);
-  color: var(--accent-text);
-  border: 0;
-  border-radius: var(--radius);
-  padding: 0.5rem 0.75rem;
-}
-.hint {
-  color: var(--muted);
-  font-size: 0.8125rem;
-  margin: 0.25rem 0 0;
-}
-.fieldError {
-  color: var(--danger);
-  margin: 0.25rem 0 0;
-}
-.banner {
-  border: 1px solid var(--danger);
-  border-radius: var(--radius);
-  padding: var(--gap);
-}
-.bannerMessage {
-  margin: 0;
-}
-.bannerId {
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
-.toasts {
-  position: fixed;
-  inset-block-end: 1rem;
-  inset-inline: 1rem;
-  display: grid;
-  gap: 0.5rem;
-}
-.toast {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 0.5rem 0.75rem;
-  margin: 0;
-}
-.toastError {
-  border-color: var(--danger);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .toast {
-    animation: fade 150ms ease-out;
-  }
-  @keyframes fade {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-}
-
-/* --- task 03 --- */
-/* The invite page's Join is the page's primary action but not a form submit, so it cannot pick
-   up the `.card button[type='submit']` rule. */
-.card button.primary {
-  margin-top: var(--gap);
-  background: var(--accent);
-  color: var(--accent-text);
-  border: 0;
-  border-radius: var(--radius);
-  padding: 0.5rem 0.75rem;
-}
-
-/* --- task 04 --- */
-.visuallyHidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.shell {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--gap);
-  align-items: center;
-  padding: var(--gap);
-  border-block-end: 1px solid var(--line);
-  background: var(--surface);
-}
-.shell nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--gap);
-  align-items: center;
-}
-.wordmark {
-  font-weight: 700;
-  text-decoration: none;
-  color: var(--accent);
-}
-.accountNav {
-  margin-inline-start: auto;
-}
-main {
-  padding: var(--gap);
-  max-width: 72rem;
-  margin: 0 auto;
-}
-main:focus {
-  outline: none;
-}
-.muted {
-  color: var(--muted);
-}
-.empty {
-  text-align: center;
-  padding: 2rem var(--gap);
-  color: var(--muted);
-}
-/* One row per inventory on a phone, as many as fit on anything wider. */
-.cardGrid {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: var(--gap);
-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-}
-.cardGrid li {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: var(--gap);
-  background: var(--surface);
-}
-.cardGrid p {
-  margin: 0.25rem 0 0;
-}
-.dangerZone {
-  margin-block-start: 2rem;
-  border: 1px solid var(--danger);
-  border-radius: var(--radius);
-  padding: var(--gap);
-}
-dialog {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
-  max-width: min(32rem, calc(100vw - 2rem));
-  padding: var(--gap);
-}
-dialog::backdrop {
-  background: rgb(0 0 0 / 0.4);
-}
-.dialogActions {
-  display: flex;
-  gap: var(--gap);
-  justify-content: flex-end;
-  margin-block-start: var(--gap);
-}
-.danger {
-  color: var(--danger);
-}
-@media (max-width: 39.99rem) {
-  .shell {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .accountNav {
-    margin-inline-start: 0;
-  }
-}
-
-/* --- task 06 --- */
-/* Moved out of `styles/items.css`, which the items route module alone imports: all four style
-   components in `src/components/` that screens outside `/items` now render. A `Breadcrumbs` on
-   the item detail or, later, the trash, had no trail styles at all and nothing said so. */
-.itemCard {
-  display: grid;
-  gap: 0.25rem;
-}
-/* Reserved before any image arrives, so the grid does not shift as photos load (task 7). */
+/* Square, reserved before any photo arrives. */
 .thumb {
   aspect-ratio: 1;
   max-width: 100%;
-  background: color-mix(in srgb, var(--line) 50%, transparent);
-  border-radius: var(--radius);
+  background: var(--taldro-surface-variant);
+  border-radius: var(--mantine-radius-md);
 }
-.tagList {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  margin: 0;
-  padding: 0;
-}
-.crumbs {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-}
-.crumbs li + li::before {
-  content: '/';
-  margin-inline-end: 0.5rem;
-  color: var(--muted);
-}
-/* The two classes this task introduces. Here rather than in `styles/items.css` by the rule at the
-   top: `.propList` is rendered by `src/components/PropertiesEditor.tsx` and `.pickerList` by
-   `src/components/ItemPicker.tsx`, both shared components, even though `/items` is so far the only
-   area mounting them. `.fieldError`, `.hint`, `.visuallyHidden`, `.danger`, `.dangerZone`,
-   `.dialogActions` and `.muted` are above and are deliberately not redefined. */
-.propList {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.25rem;
-}
-.pickerList {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.25rem;
-  max-height: 20rem;
-  overflow-y: auto;
+/* `Photo` writes width={256} height={256}, which are presentational hints, and `.thumb` caps the
+   width but sets no height -- so in a narrow grid column the image would render 256px tall and
+   narrower than that, i.e. distorted. */
+img.thumb {
+  object-fit: cover;
+  height: auto;
 }
 
-/* --- task 07 --- */
-/* `Photo` and `ImagePicker` live in `src/components/`, so by the rule at the top of this file
-   their classes live here -- not in `reset.css`, which is element selectors only. `.thumb` is
-   already above (task 06) and is deliberately not redefined; only the image form of it is. */
 .hero {
   max-width: 100%;
   height: auto;
   aspect-ratio: 4 / 3;
   object-fit: contain;
-  background: color-mix(in srgb, var(--line) 40%, transparent);
-  border-radius: var(--radius);
+  background: var(--taldro-surface-variant);
+  border-radius: var(--mantine-radius-md);
 }
-/* `Photo` writes width={256} height={256}, which are presentational hints, and `.thumb` caps the
-   width but sets no height -- so in a minmax(140px, 1fr) grid at phone width the image would
-   render 256px tall and narrower than that, i.e. distorted. */
-img.thumb {
-  object-fit: cover;
-  height: auto;
+
+/* Big enough for a phone camera across a table, and square whatever the row around it does.
+   Not a Mantine size token: this is a physical measurement, not a step on a scale. */
+.qr {
+  inline-size: 7rem;
+  block-size: 7rem;
+  flex: 0 0 auto;
+  border-radius: var(--mantine-radius-sm);
 }
 
 /* --- task 11 --- */
@@ -311,5 +60,36 @@ img.thumb {
   max-block-size: 60vh;
   object-fit: cover;
   background: #000;
-  border-radius: var(--radius);
+  border-radius: var(--mantine-radius-md);
+}
+/* `hidden` stopped hiding it. Mantine's reset sets `display: block` on media elements, and an
+   author rule beats the UA stylesheet's `[hidden] { display: none }` -- so a refused camera was
+   rendering its message AND a black rectangle, which is exactly the "empty dialog" the message
+   exists to avoid. Caught by a screenshot; jsdom evaluates no CSS and could not have seen it. */
+.scanner[hidden] {
+  display: none;
+}
+
+/* --- task 11 / the file picker --- */
+/* The one native control this app still paints by hand, and the wrapper that makes it look like
+   the rest of the page. See `ImagePicker` for why it is not Mantine's `FileInput`.
+
+   Clipped rather than `display: none`: a hidden input leaves the keyboard with nothing to focus
+   and no way to open the picker, so the input keeps its place in the tab order and the wrapper
+   draws the ring around the label that a clipped element cannot draw for itself. */
+.fileInputWrap {
+  display: inline-flex;
+  border-radius: var(--mantine-radius-md);
+}
+.fileInputWrap:focus-within {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+.fileInput {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

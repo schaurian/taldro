@@ -1,0 +1,271 @@
+import { createTheme } from '@mantine/core'
+import type { CSSVariablesResolver, MantineThemeOverride } from '@mantine/core'
+
+/**
+ * The taldro design language, in the one place that defines it.
+ *
+ * This file is the WEB half of a two-platform contract. `docs/design-tokens.md` records the same
+ * values as plain numbers and hex, and the Android app mirrors them by hand into a Compose
+ * Material 3 `ColorScheme`. Change a value here and change it there, in the same PR.
+ *
+ * Why these colours. A home inventory is read one-handed, on a phone, in a garage or a loft with
+ * bad light, by somebody who is holding something in the other hand. So:
+ *
+ *   - The neutrals are WARM (a paper off-white, a warm charcoal) rather than the blue-grey most
+ *     component libraries ship. Warm neutrals read as less glaring under a single overhead bulb
+ *     and at night, and they are what separates this from stock Mantine at a glance.
+ *   - The accent is a deep TEAL, cool against those warm neutrals. Teal was picked over the
+ *     obvious alternatives for one concrete reason: the semantic triple already spends green on
+ *     "restored", amber on "pending" and red on "destructive", so the brand colour may not be any
+ *     of those three, and teal is the hue that keeps the most chroma as it lightens — which is
+ *     exactly what a dark scheme needs. A terracotta or a blue at the same lightness goes pastel
+ *     (the pale peach the previous Android scheme produced); teal stays a colour.
+ *   - Nothing in either scheme is below 4.5:1 against the surface it sits on.
+ *
+ * Material 3 wants `primary`/`onPrimary`/`primaryContainer`/`onPrimaryContainer` and
+ * `surface`/`surfaceVariant` in both schemes, and those anchors are what was chosen first; the
+ * ten-step Mantine ramp below is DERIVED from them, not the other way round. `teal[7]` is the
+ * light-scheme primary and `teal[4]` the dark-scheme one — see `primaryShade`.
+ */
+
+/** The M3 anchors, exported so a test or a doc generator can read them rather than re-typing. */
+export const anchors = {
+  light: {
+    primary: '#0f6e77',
+    onPrimary: '#ffffff',
+    primaryContainer: '#b8ecf0',
+    onPrimaryContainer: '#00373c',
+    background: '#faf8f5',
+    surface: '#ffffff',
+    surfaceVariant: '#f0ebe4',
+    onSurface: '#1a1714',
+    onSurfaceVariant: '#5a5249',
+    outline: '#d6cfc5',
+    success: '#1f6f43',
+    onSuccess: '#ffffff',
+    warning: '#8a5a00',
+    onWarning: '#ffffff',
+    error: '#a4212b',
+    onError: '#ffffff',
+  },
+  dark: {
+    primary: '#3fb8c4',
+    onPrimary: '#00363b',
+    primaryContainer: '#0b545c',
+    onPrimaryContainer: '#b8ecf0',
+    background: '#14120f',
+    surface: '#1e1b16',
+    surfaceVariant: '#2a2621',
+    onSurface: '#f2ede5',
+    onSurfaceVariant: '#b6ada1',
+    outline: '#4a443b',
+    success: '#4dbe85',
+    onSuccess: '#00391d',
+    warning: '#e0a93f',
+    onWarning: '#3a2600',
+    error: '#f2796f',
+    onError: '#5f000b',
+  },
+} as const
+
+export const theme: MantineThemeOverride = createTheme({
+  primaryColor: 'teal',
+  /**
+   * The one line that makes the palette work in both schemes. Mantine picks `colors.teal[7]`
+   * for a light scheme and `colors.teal[4]` for a dark one, which are the two M3 `primary`
+   * anchors above — so a filled Button, a focus ring and an Anchor all land on the colour that
+   * was actually contrast-checked against that scheme's surface, rather than on one shade that
+   * is too dark on black or too pale on white.
+   */
+  primaryShade: { light: 7, dark: 4 },
+
+  colors: {
+    // Derived from the two anchors: 7 is `light.primary`, 4 is `dark.primary`.
+    teal: [
+      '#e6f7f8',
+      '#cdeff1',
+      '#a6e3e8',
+      '#7ad3db',
+      '#3fb8c4',
+      '#22a0ad',
+      '#128894',
+      '#0f6e77',
+      '#0b555c',
+      '#073f44',
+    ],
+    // Mantine reads `dark[7]` as the body background, `dark[6]` as a raised surface, `dark[4]`
+    // as a border and `dark[0]` as text. Warm charcoals rather than Mantine's blue-greys.
+    dark: [
+      '#f2ede5',
+      '#dcd5ca',
+      '#b6ada1',
+      '#7e756a',
+      '#4a443b',
+      '#343029',
+      '#2a2621',
+      '#1e1b16',
+      '#14120f',
+      '#0d0b09',
+    ],
+    // The warm neutral ramp the light scheme uses for borders, dimmed text and subtle fills.
+    // Replaces Mantine's `gray`, which is cold.
+    gray: [
+      '#faf8f5',
+      '#f0ebe4',
+      '#e4ddd3',
+      '#d6cfc5',
+      '#bdb4a8',
+      '#9a9187',
+      '#7a7268',
+      '#5a5249',
+      '#3a352f',
+      '#1a1714',
+    ],
+    // The semantic triple. Index 7 is the light-scheme value, index 4 the dark-scheme one, so
+    // `c="ok.7"` / `c="ok.4"` line up with `primaryShade` above.
+    ok: [
+      '#e7f6ed',
+      '#c6eed6',
+      '#9adcb8',
+      '#72cd9e',
+      '#4dbe85',
+      '#2f9c66',
+      '#248455',
+      '#1f6f43',
+      '#155433',
+      '#04301a',
+    ],
+    pending: [
+      '#fff6e2',
+      '#ffe2a8',
+      '#ffd27c',
+      '#f2bd58',
+      '#e0a93f',
+      '#c08c24',
+      '#a3730f',
+      '#8a5a00',
+      '#6a4400',
+      '#3a2600',
+    ],
+    danger: [
+      '#fdeceb',
+      '#ffdad8',
+      '#ffb6b0',
+      '#fa9086',
+      '#f2796f',
+      '#dc5045',
+      '#c33a34',
+      '#a4212b',
+      '#7d151e',
+      '#410007',
+    ],
+  },
+
+  /**
+   * Chunkier than Mantine's default. A thumb is about 9mm across and this app's controls are
+   * pressed while the other hand is holding a box, so the corner radius is generous enough to
+   * read as a target rather than as a hairline rectangle — but not a pill, because a pill on a
+   * text input hides where the text starts.
+   */
+  defaultRadius: 'md',
+  radius: { xs: '4px', sm: '6px', md: '10px', lg: '14px', xl: '20px' },
+
+  spacing: { xs: '6px', sm: '10px', md: '16px', lg: '24px', xl: '36px' },
+
+  /**
+   * `md` is 16px and `md` is the default control size (see `components` below). Never below 16px
+   * for anything typed into: iOS Safari zooms the viewport on a focused field under it and the
+   * page does not zoom back out.
+   */
+  fontSizes: { xs: '12px', sm: '14px', md: '16px', lg: '18px', xl: '22px' },
+  lineHeights: { xs: '1.35', sm: '1.4', md: '1.5', lg: '1.55', xl: '1.6' },
+
+  fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+  fontFamilyMonospace:
+    'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace',
+
+  headings: {
+    fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+    fontWeight: '650',
+    sizes: {
+      h1: { fontSize: '28px', lineHeight: '1.22' },
+      h2: { fontSize: '21px', lineHeight: '1.3' },
+      h3: { fontSize: '18px', lineHeight: '1.35' },
+      h4: { fontSize: '16px', lineHeight: '1.4' },
+      h5: { fontSize: '15px', lineHeight: '1.4' },
+      h6: { fontSize: '14px', lineHeight: '1.4' },
+    },
+  },
+
+  /**
+   * `md` everywhere a value is typed or pressed. Mantine's default is `sm`, which is a 14px font
+   * in a 36px box: under the 44px touch target this app has always used, and under the 16px iOS
+   * needs. This is the single change that makes the whole UI phone-first rather than desktop-first.
+   */
+  /**
+   * `withAsterisk: false` everywhere is not cosmetic. Mantine defaults it to the `required`
+   * prop, so a required field's label becomes "Name *" -- and the label is the field's
+   * accessible NAME, which this whole redesign is built on not changing. Nearly every field in
+   * this app is required in any case, so an asterisk on all of them marks nothing.
+   */
+  components: {
+    Button: { defaultProps: { size: 'md' } },
+    ActionIcon: { defaultProps: { size: 'lg', variant: 'subtle' } },
+    TextInput: { defaultProps: { size: 'md', withAsterisk: false } },
+    PasswordInput: { defaultProps: { size: 'md', withAsterisk: false } },
+    Textarea: { defaultProps: { size: 'md', withAsterisk: false } },
+    NativeSelect: { defaultProps: { size: 'md', withAsterisk: false } },
+    Checkbox: { defaultProps: { size: 'md' } },
+    Radio: { defaultProps: { size: 'md' } },
+    Anchor: { defaultProps: { underline: 'hover' } },
+    // One box treatment on a form, not three. A `Fieldset` and the `Paper` beside it hold the
+    // same kind of content and were rendering at different radii and different padding, which
+    // read as two unrelated widgets on one screen.
+    Fieldset: { defaultProps: { radius: 'lg', p: 'md', bg: 'var(--taldro-surface)' } },
+  },
+})
+
+/**
+ * The two schemes' surfaces, as CSS variables.
+ *
+ * Mantine's own `--mantine-color-body` is plain white in light mode and `dark[7]` in dark mode.
+ * The warm off-white is the whole point of the palette, so it is set here rather than left to a
+ * stylesheet that would have to win a specificity argument with Mantine's.
+ *
+ * `--taldro-*` are the M3 anchors that Mantine has no variable of its own for: the container
+ * pairs and the surface variant. They are what the feature stylesheets and the Android side both
+ * read, and they are named after the M3 role rather than after where they happen to be used.
+ */
+export const cssVariablesResolver: CSSVariablesResolver = () => ({
+  variables: {},
+  light: {
+    '--mantine-color-body': anchors.light.background,
+    // Mantine's own disabled palette is derived from `gray`, and this app's `gray` is a warm
+    // near-white -- which produced beige text on a beige fill. Set explicitly, and both pairs
+    // clear 5:1 against the fill they sit on.
+    '--mantine-color-disabled': '#ece6de',
+    '--mantine-color-disabled-color': '#5f574c',
+    '--mantine-color-disabled-border': '#d6cfc5',
+    '--taldro-surface': anchors.light.surface,
+    '--taldro-surface-variant': anchors.light.surfaceVariant,
+    '--taldro-on-surface-variant': anchors.light.onSurfaceVariant,
+    '--taldro-outline': anchors.light.outline,
+    '--taldro-primary-container': anchors.light.primaryContainer,
+    '--taldro-on-primary-container': anchors.light.onPrimaryContainer,
+  },
+  dark: {
+    '--mantine-color-body': anchors.dark.background,
+    // Mantine's own disabled palette is derived from `gray`, and this app's `gray` is a warm
+    // near-white -- which produced beige text on a beige fill. Set explicitly, and both pairs
+    // clear 5:1 against the fill they sit on.
+    '--mantine-color-disabled': '#2a2621',
+    '--mantine-color-disabled-color': '#a79d91',
+    '--mantine-color-disabled-border': '#3d382f',
+    '--taldro-surface': anchors.dark.surface,
+    '--taldro-surface-variant': anchors.dark.surfaceVariant,
+    '--taldro-on-surface-variant': anchors.dark.onSurfaceVariant,
+    '--taldro-outline': anchors.dark.outline,
+    '--taldro-primary-container': anchors.dark.primaryContainer,
+    '--taldro-on-primary-container': anchors.dark.onPrimaryContainer,
+  },
+})

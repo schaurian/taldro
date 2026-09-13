@@ -11,6 +11,7 @@ import { act, render } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
 import { makeQueryClient } from '@/api/client'
+import { AppProviders } from '@/components/Providers'
 import { ToastProvider } from '@/components/Toasts'
 
 /**
@@ -61,11 +62,16 @@ export async function renderWithRouter(
   })
   await router.load()
   const result = render(
-    <QueryClientProvider client={queryClient}>
-      <ToastProvider>
-        <RouterProvider router={router} />
-      </ToastProvider>
-    </QueryClientProvider>,
+    // `AppProviders` outermost, exactly as `App` has it: every Mantine component throws without
+    // a `MantineProvider` above it, so a component mounted here without one fails loudly rather
+    // than rendering unstyled.
+    <AppProviders>
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <RouterProvider router={router} />
+        </ToastProvider>
+      </QueryClientProvider>
+    </AppProviders>,
   )
   // `RouterProvider` finishes its first transition in an effect, one microtask after the mount
   // act() has already closed. Flushing it here keeps that state update inside an act window

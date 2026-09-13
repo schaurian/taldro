@@ -191,13 +191,17 @@ describe('ItemsView', () => {
     expect(screen.queryByRole('link', { name: /new item/i })).not.toBeInTheDocument()
   })
 
-  it('gives the grid its own column sizing beside the shared grid class', async () => {
-    // The rules live in `styles/items.css`, which jsdom never evaluates, so the class is the
-    // only part of that override a test can pin. `cardGrid` alone is the inventories screen's
-    // 14rem columns -- one tile per row on a phone, with a square reserved thumb 224px tall.
+  it('lays the items out as a grid rather than as a plain list', async () => {
+    // This used to assert the two hand-written classes `cardGrid itemGrid`, whose rules lived in
+    // `styles/items.css`. The column sizing is a `SimpleGrid` prop now -- `cols={{ base: 2, ... }}`,
+    // denser than the inventories screen's, which is what the old override existed to say -- and
+    // jsdom evaluates no CSS either way. So what is still pinnable is that the list named "Items"
+    // IS the grid component and still holds one `<li>` per tile.
     await view({ parent: 'root' })
     await screen.findByText('Item 0')
-    expect(screen.getByRole('list', { name: /items/i })).toHaveClass('cardGrid', 'itemGrid')
+    const grid = screen.getByRole('list', { name: /items/i })
+    expect(grid.className).toMatch(/SimpleGrid/)
+    expect(within(grid).getAllByRole('listitem').length).toBeGreaterThan(0)
   })
 
   it('says nothing about the count while the first page is still in flight', async () => {

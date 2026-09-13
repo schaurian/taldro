@@ -1,3 +1,4 @@
+import { Button, Group, Paper, Stack, Textarea, TextInput, Title } from '@mantine/core'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 
@@ -5,7 +6,7 @@ import { buildCreateItem } from '@/api/patch'
 import type { ItemForm } from '@/api/patch'
 import { useInventory } from '@/api/roles'
 import { ErrorBanner } from '@/components/ErrorBanner'
-import { FieldError, fieldAria, useFieldErrors } from '@/components/FieldErrors'
+import { fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { ImagePicker } from '@/components/ImagePicker'
 import { PropertiesEditor } from '@/components/PropertiesEditor'
 import { TagInput } from '@/components/TagInput'
@@ -36,8 +37,10 @@ export function NewPage({ parent }: { parent?: string }) {
   const errors = useFieldErrors(create.error)
 
   return (
-    <>
-      <h1 tabIndex={-1}>New item</h1>
+    <Stack gap="md" maw={640} mx="auto" w="100%">
+      <Title order={1} tabIndex={-1}>
+        New item
+      </Title>
       <form
         noValidate
         onSubmit={(e) => {
@@ -54,66 +57,86 @@ export function NewPage({ parent }: { parent?: string }) {
           })
         }}
       >
-        <ErrorBanner error={errors.size === 0 ? create.error : null} />
+        <Stack gap="md">
+          <ErrorBanner error={errors.size === 0 ? create.error : null} />
 
-        <label htmlFor="name">Name</label>
-        <input
-          id="name"
-          type="text"
-          required
-          maxLength={200}
-          autoFocus
-          value={form.name}
-          onChange={(e) => setForm({ ...form, name: e.target.value })}
-          {...fieldAria(errors, 'name')}
-        />
-        <FieldError errors={errors} field="name" />
+          <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+            <Stack gap="md">
+              <div>
+                <TextInput
+                  id="name"
+                  label="Name"
+                  type="text"
+                  required
+                  maxLength={200}
+                  autoFocus
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  {...fieldError(errors, 'name')}
+                />
+              </div>
 
-        <label htmlFor="description">Description</label>
-        <textarea
-          id="description"
-          rows={3}
-          maxLength={10000}
-          value={form.description}
-          onChange={(e) => setForm({ ...form, description: e.target.value })}
-          {...fieldAria(errors, 'description')}
-        />
-        <FieldError errors={errors} field="description" />
+              <div>
+                <Textarea
+                  id="description"
+                  label="Description"
+                  rows={3}
+                  maxLength={10000}
+                  value={form.description}
+                  onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  {...fieldError(errors, 'description')}
+                />
+              </div>
 
-        <label htmlFor="quantity">Quantity</label>
-        <input
-          id="quantity"
-          type="number"
-          min={0}
-          max={1000000}
-          value={form.quantity}
-          onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) })}
-          {...fieldAria(errors, 'quantity')}
-        />
-        <FieldError errors={errors} field="quantity" />
+              <div>
+                {/* `TextInput type="number"`, not Mantine's `NumberInput`: `NumberInput` is a
+                    text box with `inputMode="numeric"` and its own parser, so the value comes
+                    back as a formatted string and the browser's own numeric keypad, min/max and
+                    step handling go with it. This is one field where the native control wins. */}
+                <TextInput
+                  id="quantity"
+                  label="Quantity"
+                  type="number"
+                  min={0}
+                  max={1000000}
+                  w={160}
+                  value={form.quantity}
+                  onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) })}
+                  {...fieldError(errors, 'quantity')}
+                />
+              </div>
+            </Stack>
+          </Paper>
 
-        <ImagePicker
-          current={null}
-          value={form.image}
-          onPicked={(w) => setForm({ ...form, image: w })}
-          onRemoved={() => setForm({ ...form, image: undefined })}
-          disabled={create.isPending}
-        />
-        <TagInput
-          tags={form.tags}
-          onChange={(tags) => setForm({ ...form, tags })}
-          errors={errors}
-        />
-        <PropertiesEditor
-          properties={form.properties}
-          onChange={(properties) => setForm({ ...form, properties })}
-          errors={errors}
-        />
+          <ImagePicker
+            current={null}
+            value={form.image}
+            onPicked={(w) => setForm({ ...form, image: w })}
+            onRemoved={() => setForm({ ...form, image: undefined })}
+            disabled={create.isPending}
+          />
+          <TagInput
+            tags={form.tags}
+            onChange={(tags) => setForm({ ...form, tags })}
+            errors={errors}
+          />
+          <PropertiesEditor
+            properties={form.properties}
+            onChange={(properties) => setForm({ ...form, properties })}
+            errors={errors}
+          />
 
-        <button type="submit" disabled={create.isPending || form.name.trim() === ''}>
-          {create.isPending ? 'Creating…' : 'Create item'}
-        </button>
+          <Group>
+            <Button
+              type="submit"
+              disabled={create.isPending || form.name.trim() === ''}
+              loading={create.isPending}
+            >
+              {create.isPending ? 'Creating…' : 'Create item'}
+            </Button>
+          </Group>
+        </Stack>
       </form>
-    </>
+    </Stack>
   )
 }

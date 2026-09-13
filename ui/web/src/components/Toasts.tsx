@@ -1,3 +1,4 @@
+import { Notification, Stack } from '@mantine/core'
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 
@@ -11,6 +12,17 @@ const Ctx = createContext<((message: string, tone?: 'info' | 'error') => void) |
 
 let nextId = 0
 
+/**
+ * The toasts are Mantine's `Notification` inside this provider's own live region, rather than
+ * `@mantine/notifications`.
+ *
+ * That package brings its own `<Notifications />` portal and its own container, and the whole
+ * design of this app's announcements is that there is EXACTLY ONE `role="status"
+ * aria-live="polite"` region (API design spec section 11): two regions interleave their
+ * announcements, and `TokensPage` already mounts a second `role="status"` paragraph of its own,
+ * which is as many as the screen can carry. Keeping the region here and putting Mantine's
+ * component inside it gets the look without a second announcer and without a second dependency.
+ */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
 
@@ -26,13 +38,36 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={value}>
       {children}
       {/* Exactly one polite live region for the whole app. Two would interleave announcements. */}
-      <div className="toasts" role="status" aria-live="polite">
+      <Stack
+        role="status"
+        aria-live="polite"
+        gap="xs"
+        pos="fixed"
+        bottom="var(--mantine-spacing-md)"
+        left="var(--mantine-spacing-md)"
+        right="var(--mantine-spacing-md)"
+        maw={420}
+        mx="auto"
+        style={{ zIndex: 300, pointerEvents: 'none' }}
+      >
         {toasts.map((t) => (
-          <p key={t.id} className={t.tone === 'error' ? 'toast toastError' : 'toast'}>
+          <Notification
+            key={t.id}
+            // Mantine's `Notification` is `role="alert"` unless told otherwise, and that is
+            // wrong twice over here: it is an assertive role inside a POLITE region, and it
+            // would make every toast a second match for the `getByRole('alert')` that finds
+            // this app's error banners. The announcement is the region's job; the notification
+            // is the box it is drawn in.
+            role="presentation"
+            color={t.tone === 'error' ? 'danger' : 'teal'}
+            withCloseButton={false}
+            withBorder
+            radius="md"
+          >
             {t.message}
-          </p>
+          </Notification>
         ))}
-      </div>
+      </Stack>
     </Ctx.Provider>
   )
 }

@@ -1,0 +1,39 @@
+import { Box, Center, Paper, Stack, Text, Title } from '@mantine/core'
+import type { ReactNode } from 'react'
+
+/**
+ * The frame the three signed-out screens share: sign in, register, and the invite landing.
+ *
+ * They render their own `<main id="main">` rather than going through `AppShell`, because there is
+ * no session yet and so no inventory nav, no switcher and no account menu to put in one. What
+ * they do share is the shape -- a wordmark, one panel about 26rem wide, vertically centred on a
+ * phone and near the top on a laptop -- and that is this component.
+ */
+export function AuthPanel({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <Center component="main" id="main" mih="100dvh" p="md">
+      <Box w="100%" maw={420}>
+        <Stack gap="xs" mb="lg" align="center">
+          <Text
+            fw={750}
+            fz={26}
+            c="var(--mantine-primary-color-filled)"
+            style={{ letterSpacing: '-0.02em' }}
+          >
+            taldro
+          </Text>
+        </Stack>
+        <Paper withBorder radius="lg" p="lg" bg="var(--taldro-surface)">
+          <Stack gap="md">
+            {title === undefined ? null : (
+              <Title order={1} fz="xl">
+                {title}
+              </Title>
+            )}
+            {children}
+          </Stack>
+        </Paper>
+      </Box>
+    </Center>
+  )
+}

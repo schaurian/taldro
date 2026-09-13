@@ -2,7 +2,6 @@ import type { AnyRoute } from '@tanstack/react-router'
 import { createRoute } from '@tanstack/react-router'
 
 import { InvitesPage } from '@/routes/invites/InvitesPage'
-import '@/styles/sharing.css'
 
 /**
  * `inventoryInviteRoutes`, not `inviteRoutes`: `inviteRoute` in `routes/auth/routes.tsx` is the

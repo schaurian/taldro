@@ -2,7 +2,6 @@ import type { AnyRoute } from '@tanstack/react-router'
 import { createRoute } from '@tanstack/react-router'
 
 import { TrashPage } from '@/routes/trash/TrashPage'
-import '@/styles/trash.css'
 
 /**
  * The trash screen, hung off whatever route the composition in `router.tsx` hands us. See

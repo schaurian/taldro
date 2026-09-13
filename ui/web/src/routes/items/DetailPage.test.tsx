@@ -75,7 +75,11 @@ describe('DetailPage', () => {
     expect(bodies[0]).toEqual({ name: 'Renamed' })
   })
 
+  /** What the fake `BarcodeDetector` below reads off the label, set per test. */
+  let SCANNED = 'scanned-1'
+
   it('appends a scanned code to the tags and sends the whole array on save', async () => {
+    SCANNED = 'scanned-1'
     getReturns(detail(0, { tags: ['t1'] }))
     const bodies: unknown[] = []
     server.use(patchRecorder(bodies))
@@ -92,7 +96,7 @@ describe('DetailPage', () => {
     vi.stubGlobal(
       'BarcodeDetector',
       class {
-        detect = () => Promise.resolve([{ rawValue: 'scanned-1' }])
+        detect = () => Promise.resolve([{ rawValue: SCANNED }])
       },
     )
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
@@ -107,6 +111,38 @@ describe('DetailPage', () => {
     await vi.waitFor(() => expect(bodies).toHaveLength(1))
     // Appended, never substituted, and PATCH replaces `tags` wholesale.
     expect(bodies[0]).toEqual({ tags: ['t1', 'scanned-1'] })
+  })
+
+  it('trims what it scanned before adding it as a tag', async () => {
+    // A label printer routinely ends a QR payload with a newline, and the API trims on write, so
+    // an untrimmed tag is a tag no lookup can ever match. This is the pin: removing `.trim()`
+    // from this path left all 355 tests green, because the scan tests decoded clean strings.
+    SCANNED = 'shelf-b-3\n'
+    getReturns(detail(0, { tags: [] }))
+    const bodies: unknown[] = []
+    server.use(patchRecorder(bodies))
+    const track = { stop: vi.fn() }
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: { getUserMedia: () => Promise.resolve({ getTracks: () => [track] }) },
+      configurable: true,
+      writable: true,
+    })
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    frames = videoFrames()
+    vi.stubGlobal(
+      'BarcodeDetector',
+      class {
+        detect = () => Promise.resolve([{ rawValue: SCANNED }])
+      },
+    )
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Scan a code' }))
+    expect(await screen.findByRole('button', { name: 'Remove tag shelf-b-3' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ tags: ['shelf-b-3'] })
   })
 
   it('sends the whole remaining tag array when one is removed', async () => {

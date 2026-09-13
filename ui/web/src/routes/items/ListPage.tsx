@@ -1,5 +1,15 @@
+import {
+  Button,
+  Fieldset,
+  Group,
+  NativeSelect,
+  Radio,
+  SimpleGrid,
+  Stack,
+  Text,
+  Title,
+} from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 
 import { api, unwrap } from '@/api/client'
@@ -11,6 +21,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { ItemCard } from '@/components/ItemCard'
 import { SearchBox } from '@/components/SearchBox'
+import { ButtonLink } from '@/components/links'
 import { useDebounced } from '@/lib/useDebounced'
 import { useInfiniteItems } from '@/lib/useInfiniteItems'
 
@@ -141,8 +152,10 @@ export function ItemsView({
   const searching = search.q !== undefined && search.q !== ''
 
   return (
-    <>
-      <h1 tabIndex={-1}>{inventory.name}</h1>
+    <Stack gap="md">
+      <Title order={1} tabIndex={-1}>
+        {inventory.name}
+      </Title>
 
       {levelId !== null && level.isSuccess ? (
         <Breadcrumbs inv={inv} path={level.data.path} currentName={level.data.name} />
@@ -150,61 +163,60 @@ export function ItemsView({
         <Breadcrumbs inv={inv} path={[]} />
       )}
 
-      <div className="listControls">
+      <Group align="flex-end" gap="md" wrap="wrap">
         <SearchBox value={typed} onChange={setTyped} />
 
-        <fieldset>
-          <legend>Show</legend>
-          <label>
-            <input
-              type="radio"
+        <Fieldset legend="Show" radius="md" p="xs" pt={4}>
+          <Group gap="md" wrap="nowrap">
+            <Radio
               name="scope"
+              label="This level"
               checked={parent !== undefined}
               onChange={() => onSearchChange({ ...search, parent: 'root' })}
             />
-            This level
-          </label>
-          <label>
-            <input
-              type="radio"
+            <Radio
               name="scope"
+              label="Everything"
               checked={parent === undefined}
               onChange={() => {
                 onSearchChange(without(search, 'parent'))
               }}
             />
-            Everything
-          </label>
-        </fieldset>
+          </Group>
+        </Fieldset>
 
-        <label htmlFor="sort">Sort</label>
-        <select
+        <NativeSelect
           id="sort"
+          label="Sort"
           value={search.sort ?? 'server'}
           onChange={(e) => onSearchChange({ ...search, sort: e.target.value as SortKey })}
-        >
-          <option value="server">Oldest first (as stored)</option>
-          <option value="name">Name</option>
-          <option value="quantity">Quantity</option>
-          <option value="updated">Recently changed</option>
-        </select>
-        {/* The API's keyset orders by id and offers no sort key (spec section 9), so anything
-            other than 'server' can only reorder what has been fetched. Say so plainly rather
-            than implying a full sort that is not happening. */}
-        <p className="hint">Sorting applies to the loaded pages only.</p>
+          data={[
+            { value: 'server', label: 'Oldest first (as stored)' },
+            { value: 'name', label: 'Name' },
+            { value: 'quantity', label: 'Quantity' },
+            { value: 'updated', label: 'Recently changed' },
+          ]}
+        />
 
         {caps.write ? (
           // A typed `Link` now that task 6 has registered the route: the plain anchor it
           // replaces was a full page load in an SPA, and nothing type-checked its href.
-          <Link
+          <ButtonLink
             to="/inv/$inv/items/new"
             params={{ inv }}
             search={levelId === null ? {} : { parent: levelId }}
           >
             New item
-          </Link>
+          </ButtonLink>
         ) : null}
-      </div>
+      </Group>
+
+      {/* The API's keyset orders by id and offers no sort key (spec section 9), so anything
+          other than 'server' can only reorder what has been fetched. Say so plainly rather
+          than implying a full sort that is not happening. */}
+      <Text size="sm" c="dimmed">
+        Sorting applies to the loaded pages only.
+      </Text>
 
       <ErrorBanner error={list.error} onRetry={list.refetch} />
 
@@ -219,12 +231,21 @@ export function ItemsView({
         />
       ) : null}
 
-      {/* `itemGrid` beside the shared `cardGrid`: the tiles are denser than an inventory's. */}
-      <ul className="cardGrid itemGrid" aria-label="Items">
+      {/* Denser than the inventory grid: an item tile is a thumbnail, a name and a line of
+          metadata, and two fit across a 400px phone comfortably. The old `.itemGrid` class that
+          overrode `.cardGrid`'s track sizing is this `cols` prop now. */}
+      <SimpleGrid
+        component="ul"
+        aria-label="Items"
+        cols={{ base: 2, xs: 3, sm: 4, lg: 5 }}
+        spacing="sm"
+        p={0}
+        style={{ listStyle: 'none' }}
+      >
         {items.map((i) => (
           <ItemCard key={i.id} inv={inv} item={i} />
         ))}
-      </ul>
+      </SimpleGrid>
 
       <div ref={sentinel} />
       {/* Three states, never two. An infinite query with no data has `hasNextPage === false`,
@@ -234,16 +255,23 @@ export function ItemsView({
           ErrorBanner when the list failed outright. The count is a statement about a list we
           have, so it waits for one. */}
       {list.status === 'pending' ? (
-        <p className="muted">Loading items…</p>
+        <Text c="dimmed">Loading items…</Text>
       ) : list.hasNextPage ? (
-        <button type="button" onClick={list.fetchNextPage} disabled={list.isFetchingNextPage}>
-          {list.isFetchingNextPage ? 'Loading…' : 'Load more'}
-        </button>
+        <Group>
+          <Button
+            type="button"
+            variant="default"
+            onClick={list.fetchNextPage}
+            disabled={list.isFetchingNextPage}
+          >
+            {list.isFetchingNextPage ? 'Loading…' : 'Load more'}
+          </Button>
+        </Group>
       ) : list.status === 'success' ? (
-        <p className="muted">
+        <Text c="dimmed">
           {items.length} item{items.length === 1 ? '' : 's'} loaded. That is all of them.
-        </p>
+        </Text>
       ) : null}
-    </>
+    </Stack>
   )
 }

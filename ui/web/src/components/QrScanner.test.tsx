@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QrScanner } from '@/components/QrScanner'
 import type { VideoFrames } from '../../test/videoFrames'
 import { videoFrames } from '../../test/videoFrames'
+
+import { render } from '../../test/render'
 
 /**
  * A camera, faked at the one seam that matters. `navigator.mediaDevices` is absent in jsdom --
@@ -118,12 +120,17 @@ describe('QrScanner', () => {
     stubDetector([])
     const { rerender } = render(<QrScanner open onRead={noop} onClose={noop} />)
     await vi.waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1))
+    // Held before the close, because the dialog is a Mantine `Modal` and a closed one unmounts
+    // its children -- the node this assertion is about is no longer in the document afterwards.
+    // That is the behaviour we want (a closed scanner leaving a hidden `<video>` on every item
+    // screen would be worse), and it does not weaken the assertion: the question is whether the
+    // element the stream was attached to was released, and this is that element.
+    const video = screen.getByLabelText<HTMLVideoElement>('Camera preview')
 
     rerender(<QrScanner open={false} onRead={noop} onClose={noop} />)
     // Both of them: one device, two cameras, two tracks, and a light that stays on for the one
     // nobody stopped. This is the most visible bug this component can ship.
     await vi.waitFor(() => expect(stopped).toEqual(['back', 'front']))
-    const video = screen.getByLabelText<HTMLVideoElement>('Camera preview')
     expect(video.srcObject).toBeNull()
   })
 

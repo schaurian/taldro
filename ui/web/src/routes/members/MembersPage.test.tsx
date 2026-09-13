@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
@@ -10,6 +10,8 @@ import { InventoryContext, caps } from '@/api/roles'
 import type { InventorySummary, Role } from '@/api/types'
 import { ToastProvider } from '@/components/Toasts'
 import { MembersPage } from '@/routes/members/MembersPage'
+
+import { render } from '../../../test/render'
 
 import { envelope, inventory, member, user } from '../../../test/fixtures'
 import { base } from '../../../test/handlers'
@@ -211,7 +213,10 @@ describe('MembersPage', () => {
     await userEvent.type(screen.getByLabelText(/type Kitchen to confirm/i), 'Kitchen')
     await userEvent.click(screen.getByRole('button', { name: /^leave$/i }))
 
-    const dialog = screen.getByRole('button', { name: /^leave$/i }).closest('dialog')
+    // `[role="dialog"]`, not the `dialog` element: the confirm is a Mantine `Modal` now.
+    const dialog = screen
+      .getByRole('button', { name: /^leave$/i })
+      .closest<HTMLElement>('[role="dialog"]')
     expect(await within(dialog!).findByText(/keep at least one owner/i)).toBeInTheDocument()
     expect(onLeft).not.toHaveBeenCalled()
   })

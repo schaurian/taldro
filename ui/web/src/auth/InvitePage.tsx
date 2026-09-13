@@ -1,8 +1,11 @@
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Button, Stack, Text } from '@mantine/core'
+import { useNavigate } from '@tanstack/react-router'
 
 import { toApiError } from '@/api/errors'
 import { useSession } from '@/auth/useSession'
+import { AuthPanel } from '@/components/AuthPanel'
 import { ErrorBanner } from '@/components/ErrorBanner'
+import { AnchorLink } from '@/components/links'
 
 import { useAcceptInvite, useInvitePreview } from './useInvite'
 
@@ -22,9 +25,9 @@ export function InvitePage({ code }: { code: string }) {
 
   if (preview.isPending || session.isPending) {
     return (
-      <main id="main" className="card">
-        <p>Loading the invite…</p>
-      </main>
+      <AuthPanel>
+        <Text>Loading the invite…</Text>
+      </AuthPanel>
     )
   }
 
@@ -39,15 +42,14 @@ export function InvitePage({ code }: { code: string }) {
           ? 'There is no invite with that code. Check the link, or ask for a new one.'
           : e.message
     return (
-      <main id="main" className="card">
-        <h1>Invite</h1>
-        <p role="alert">{message}</p>
-        <p>
-          <Link to="/signin" search={{}}>
+      <AuthPanel title="Invite">
+        <Text role="alert">{message}</Text>
+        <Text>
+          <AnchorLink to="/signin" search={{}}>
             Sign in
-          </Link>
-        </p>
-      </main>
+          </AnchorLink>
+        </Text>
+      </AuthPanel>
     )
   }
 
@@ -55,23 +57,23 @@ export function InvitePage({ code }: { code: string }) {
   const signedIn = session.data !== null && session.data !== undefined
 
   return (
-    <main id="main" className="card">
-      <h1>Join {name}</h1>
-      <p>
+    <AuthPanel title={`Join ${name}`}>
+      <Text>
         You have been invited to <strong>{name}</strong> as <strong>{role}</strong>.
-      </p>
+      </Text>
 
       {signedIn ? (
-        <>
+        <Stack gap="sm">
           <ErrorBanner error={accept.error} />
           {/* Accepting ends on the inventory itself, replacing the invite in the history: the
               code is spent, so Back must not return to a page whose only button now 410s. The
               button stays busy from the click until the route changes, because a second accept
               of a one-use code is a 410 the reader did nothing to deserve. */}
-          <button
+          <Button
             type="button"
-            className="primary"
+            fullWidth
             disabled={accept.isPending || accept.isSuccess}
+            loading={accept.isPending || accept.isSuccess}
             onClick={() =>
               accept.mutate(code, {
                 onSuccess: (summary) => {
@@ -81,28 +83,28 @@ export function InvitePage({ code }: { code: string }) {
             }
           >
             {accept.isPending || accept.isSuccess ? 'Joining…' : 'Join this inventory'}
-          </button>
-          <p className="hint">
+          </Button>
+          <Text size="sm" c="dimmed">
             Signed in as {session.data?.email}. Joining adds this inventory to your account.
-          </p>
-        </>
+          </Text>
+        </Stack>
       ) : (
-        <>
-          <p>You need a taldro account to accept it.</p>
-          <p>
-            <Link to="/register" search={{ invite: code }}>
+        <Stack gap="sm">
+          <Text>You need a taldro account to accept it.</Text>
+          <Text>
+            <AnchorLink to="/register" search={{ invite: code }}>
               Create an account
-            </Link>
-          </p>
-          <p>
+            </AnchorLink>
+          </Text>
+          <Text>
             Already have one?{' '}
-            <Link to="/signin" search={{ next: `/invite/${code}` }}>
+            <AnchorLink to="/signin" search={{ next: `/invite/${code}` }}>
               Sign in
-            </Link>{' '}
+            </AnchorLink>{' '}
             and you will come straight back here.
-          </p>
-        </>
+          </Text>
+        </Stack>
       )}
-    </main>
+    </AuthPanel>
   )
 }

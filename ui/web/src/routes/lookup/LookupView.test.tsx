@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { useState } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { LookupView } from '@/routes/lookup/LookupView'
 
@@ -10,6 +10,8 @@ import { envelope, inventory, item, LOOKUP_TAG, lookupResponse } from '../../../
 import { base } from '../../../test/handlers'
 import { renderWithRouter } from '../../../test/renderWithRouter'
 import { server } from '../../../test/server'
+import type { VideoFrames } from '../../../test/videoFrames'
+import { videoFrames } from '../../../test/videoFrames'
 
 /**
  * The route's half of the screen, which is a URL search parameter and a navigation. Small
@@ -135,6 +137,60 @@ describe('LookupView', () => {
     )
   })
 
+  it('reports a restore that fails, rather than looking like nothing happened', async () => {
+    // This screen used to swallow it whole: `restore.error` was rendered by nothing and the
+    // mutation passed no `onError`, so a 500 produced no alert, no toast and no change on
+    // screen -- and the only move left was to press the button again and get another 500.
+    server.use(
+      http.get(`${base}/inventories/:inv/lookup/:tag`, () =>
+        HttpResponse.json(item(1, { tags: [LOOKUP_TAG], deleted_at: '2026-02-01T10:00:00Z' })),
+      ),
+      http.post(`${base}/inventories/:inv/items/:id/restore`, () =>
+        HttpResponse.json(envelope('internal', 'the database is on fire'), { status: 500 }),
+      ),
+    )
+    await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore it' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('the database is on fire')
+    // And the hit is still there to try again from, rather than replaced by the failure.
+    expect(screen.getByRole('button', { name: 'Restore it' })).toBeInTheDocument()
+  })
+
+  it('treats a 409 not_trashed on a restore as a stale hit, not as an error banner', async () => {
+    // Somebody else restored or purged it. The hit is about to stop saying "in the trash", so
+    // the failure is not one the reader can act on -- it is an explanation, and it goes to the
+    // toast where the press happened. Same split as the trash screen.
+    let deleted = true
+    server.use(
+      http.get(`${base}/inventories/:inv/lookup/:tag`, () =>
+        HttpResponse.json(
+          item(1, { tags: [LOOKUP_TAG], deleted_at: deleted ? '2026-02-01T10:00:00Z' : null }),
+        ),
+      ),
+      http.post(`${base}/inventories/:inv/items/:id/restore`, () => {
+        deleted = false
+        return HttpResponse.json(envelope('not_trashed', 'that item is not in the trash'), {
+          status: 409,
+        })
+      }),
+    )
+    await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore it' }))
+
+    expect(
+      await screen.findByText(/already been restored or removed somewhere else/i),
+    ).toBeVisible()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    // The lookup is invalidated with the trash, so the hit stops insisting the item is trashed
+    // and the button that would 409 for ever goes with it.
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Restore it' })).not.toBeInTheDocument(),
+    )
+  })
+
   it('shows a viewer where a trashed hit went, and no way to restore it', async () => {
     server.use(
       http.get(`${base}/inventories/:inv/lookup/:tag`, () =>
@@ -194,6 +250,59 @@ describe('LookupView', () => {
     expect(new URL(urls[0]!).pathname).toBe(
       `/api/v1/inventories/${inventory.id}/lookup/a%2Fb%23c%25d`,
     )
+  })
+
+  /**
+   * A camera that reads exactly one code and a `<video>` that says a frame arrived. Both are
+   * needed: jsdom's video reports `HAVE_NOTHING` for ever, and `lib/qr.ts` declines to decode
+   * such a frame -- so without `videoFrames()` a "successful scan" test never decodes anything
+   * and passes for the wrong reason.
+   */
+  let frames: VideoFrames | null = null
+  afterEach(() => {
+    frames?.restore()
+    frames = null
+    Reflect.deleteProperty(navigator, 'mediaDevices')
+    vi.unstubAllGlobals()
+  })
+
+  function cameraReading(code: string) {
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: { getUserMedia: () => Promise.resolve({ getTracks: () => [{ stop: () => {} }] }) },
+      configurable: true,
+      writable: true,
+    })
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    frames = videoFrames()
+    vi.stubGlobal(
+      'BarcodeDetector',
+      class {
+        detect = () => Promise.resolve([{ rawValue: code }])
+      },
+    )
+  }
+
+  it('trims what it scanned before looking it up', async () => {
+    // A label printer routinely ends a QR payload with a newline, and the API trims on write --
+    // so an untrimmed lookup can never match what was stored, and the one flow this screen
+    // exists for answers "no item carries that tag". This is the pin: removing `.trim()` from
+    // the scan path left all 355 tests green, because no test drove a SUCCESSFUL scan.
+    const urls: string[] = []
+    server.use(
+      http.get(`${base}/inventories/:inv/lookup/:tag`, ({ request }) => {
+        urls.push(new URL(request.url).pathname)
+        return HttpResponse.json(item(1))
+      }),
+    )
+    cameraReading('shelf-b-3\n')
+    await renderWithRouter(<Lookup inv={inventory.id} />)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Scan a code' }))
+
+    await vi.waitFor(() => expect(urls).toHaveLength(1))
+    expect(urls[0]).toBe(`/api/v1/inventories/${inventory.id}/lookup/shelf-b-3`)
+    // And the field shows what will be searched for, not what came off the label.
+    expect(screen.getByLabelText('Tag')).toHaveValue('shelf-b-3')
   })
 
   it('keeps the manual field usable when the camera is unavailable', async () => {

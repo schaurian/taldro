@@ -34,10 +34,32 @@ function contentKeys(inv: string): QueryKey[] {
   const item: QueryKey = ['item', inv]
   // `['lookup', inv]` prefixes every `qk.lookup(inv, tag)`, whatever tag it names. A restore
   // from the lookup screen has to reach it, or the hit that was just brought back goes on
-  // saying it is in the trash. The cross-inventory key is `['lookup', '*', tag]` and is not an
-  // inventory's to invalidate.
+  // saying it is in the trash. The cross-inventory key `['lookup', '*']` is invalidated by
+  // `invalidateInventory` rather than listed here -- see `lookupKeys` for why it must not be
+  // something `forgetInventory` removes.
   const lookup: QueryKey = ['lookup', inv]
   return [items, item, lookup, qk.trash(inv), qk.inventory(inv)]
+}
+
+/**
+ * The lookup results a write inside `inv` can have made stale: this inventory's, and the
+ * cross-inventory one.
+ *
+ * Exported because two mutations need them outside a success. `useRestoreItem` and
+ * `usePurgeItem` answer 409 `not_trashed` for a row somebody else already dealt with, and the
+ * lookup screen is where that stale body is most likely to be looked at -- it renders "This item
+ * is in the trash." with a Restore button straight off it, and without this the hit goes on
+ * saying so about a live item while the button 409s for ever.
+ *
+ * The global key is here rather than in `contentKeys` deliberately. `contentKeys` is also what
+ * `forgetInventory` REMOVES, and the cross-inventory result holds items from every membership:
+ * losing one inventory is a reason to refetch it, never to drop it.
+ */
+export function lookupKeys(inv: string): QueryKey[] {
+  return [
+    ['lookup', inv],
+    ['lookup', '*'],
+  ]
 }
 
 /** Who may read the inventory. A membership change touches these; an item write does not. */
@@ -49,6 +71,9 @@ function membershipKeys(inv: string): QueryKey[] {
 export async function invalidateInventory(qc: QueryClient, inv: string): Promise<void> {
   await Promise.all([
     ...contentKeys(inv).map((queryKey) => qc.invalidateQueries({ queryKey })),
+    // `['lookup', '*']`, the cross-inventory results: a restore or a purge in THIS inventory
+    // changes whether an item it holds reads as trashed there too.
+    qc.invalidateQueries({ queryKey: ['lookup', '*'] }),
     qc.invalidateQueries({ queryKey: qk.inventories() }),
   ])
 }

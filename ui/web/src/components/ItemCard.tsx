@@ -1,38 +1,56 @@
-import { Link } from '@tanstack/react-router'
+import { Badge, Card, Group, Stack, Text } from '@mantine/core'
 
 import type { ItemDto } from '@/api/types'
+import { AnchorLink } from '@/components/links'
 
 import { Photo } from './Photo'
 
 /**
- * One tile in the item grid. `itemCard`, not `card`: `.card` is the shared auth/settings panel
- * in `components.css` (26rem wide, centred) and a tile is not that.
+ * One tile in the item grid. A `Card` rendered as the `<li>` of the grid's `<ul>`, so the list
+ * semantics the grid carries (`aria-label="Items"`) survive the styling.
  */
 export function ItemCard({ inv, item }: { inv: string; item: ItemDto }) {
   return (
-    <li className="itemCard">
-      <Photo image={item.image ?? null} alt={item.name} size="thumb" />
-      <Link to="/inv/$inv/items/$id" params={{ inv, id: item.id }}>
-        {item.name}
-      </Link>
-      <p className="muted">
-        {item.quantity === 1 ? null : <span>{item.quantity}× </span>}
-        {item.child_count === 0 ? null : (
-          <Link to="/inv/$inv/items" params={{ inv }} search={{ parent: item.id }}>
-            {item.child_count} inside
-          </Link>
+    <Card component="li" withBorder radius="md" padding="sm" bg="var(--taldro-surface)">
+      <Card.Section p="sm" pb={0}>
+        <Photo image={item.image ?? null} alt={item.name} size="thumb" />
+      </Card.Section>
+      <Stack gap={4} mt="sm">
+        <AnchorLink to="/inv/$inv/items/$id" params={{ inv, id: item.id }} fw={600} lineClamp={2}>
+          {item.name}
+        </AnchorLink>
+        <Text size="sm" c="dimmed">
+          {item.quantity === 1 ? null : <span>{item.quantity}× </span>}
+          {item.child_count === 0 ? null : (
+            <AnchorLink
+              to="/inv/$inv/items"
+              params={{ inv }}
+              search={{ parent: item.id }}
+              size="sm"
+            >
+              {item.child_count} inside
+            </AnchorLink>
+          )}
+        </Text>
+        {item.tags.length === 0 ? null : (
+          <Group component="ul" gap={4} p={0} style={{ listStyle: 'none' }}>
+            {item.tags.slice(0, 2).map((t) => (
+              <li key={t}>
+                <Badge variant="light" color="teal" radius="sm" size="sm" tt="none">
+                  <Text span ff="monospace" fz="xs">
+                    {t}
+                  </Text>
+                </Badge>
+              </li>
+            ))}
+            {item.tags.length > 2 ? (
+              <Text component="li" size="xs" c="dimmed">
+                +{item.tags.length - 2}
+              </Text>
+            ) : null}
+          </Group>
         )}
-      </p>
-      {item.tags.length === 0 ? null : (
-        <ul className="tagList">
-          {item.tags.slice(0, 2).map((t) => (
-            <li key={t}>
-              <code>{t}</code>
-            </li>
-          ))}
-          {item.tags.length > 2 ? <li className="muted">+{item.tags.length - 2}</li> : null}
-        </ul>
-      )}
-    </li>
+      </Stack>
+    </Card>
   )
 }

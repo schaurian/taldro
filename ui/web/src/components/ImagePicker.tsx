@@ -1,3 +1,4 @@
+import { Button, Fieldset, Stack, Text } from '@mantine/core'
 import { useRef, useState } from 'react'
 
 import type { ImageInfo, ImageWrite } from '@/api/types'
@@ -60,56 +61,77 @@ export function ImagePicker({
   const showing = removed ? null : current
 
   return (
-    <fieldset>
-      <legend>Photo</legend>
+    <Fieldset legend="Photo" mt="md">
+      <Stack gap="sm" align="flex-start">
+        {preview === null ? (
+          <Photo image={showing} alt="" size="full" />
+        ) : (
+          <img className="hero" src={preview} alt="" decoding="async" />
+        )}
 
-      {preview === null ? (
-        <Photo image={showing} alt="" size="full" />
-      ) : (
-        <img className="hero" src={preview} alt="" decoding="async" />
-      )}
+        {/* A real `<input type="file">`, driven by the Mantine `Button` that LABELS it.
+            `FileInput` was the obvious alternative and is not usable here: it renders a button
+            and no input at all, which drops `capture="environment"` -- a phone opens the camera
+            straight from this control, and that is most of how photos get in -- and leaves
+            `userEvent.upload` nothing to upload to. Left bare, the input paints the browser's
+            own "Choose File | No file chosen", which is the one element on this form that gives
+            away that the page was not designed. So: the platform's control, clipped rather than
+            hidden so it keeps its place in the tab order, with the label as the visible button
+            and `:focus-within` on the wrapper drawing the ring the clipped input cannot. */}
+        <div className="fileInputWrap">
+          <Button
+            component="label"
+            htmlFor="photoFile"
+            variant="default"
+            disabled={disabled || busy}
+          >
+            {showing === null ? 'Add a photo' : 'Replace the photo'}
+          </Button>
+          <input
+            id="photoFile"
+            className="fileInput"
+            ref={input}
+            type="file"
+            // `image/*` last, so a browser that honours the specific types offers those first
+            // while one that does not still opens the picker. `capture` makes a phone open the
+            // camera.
+            accept="image/jpeg,image/png,image/*"
+            capture="environment"
+            disabled={disabled || busy}
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file !== undefined) void pick(file)
+            }}
+          />
+        </div>
+        {busy ? <Text role="status">Resizing the photo…</Text> : null}
+        {error === null ? null : (
+          <Text size="sm" c="danger" role="alert">
+            {error}
+          </Text>
+        )}
 
-      <label htmlFor="photoFile">{showing === null ? 'Add a photo' : 'Replace the photo'}</label>
-      <input
-        id="photoFile"
-        ref={input}
-        type="file"
-        // `image/*` last, so a browser that honours the specific types offers those first while
-        // one that does not still opens the picker. `capture` makes a phone open the camera.
-        accept="image/jpeg,image/png,image/*"
-        capture="environment"
-        disabled={disabled || busy}
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          if (file !== undefined) void pick(file)
-        }}
-      />
-      {busy ? <p role="status">Resizing the photo…</p> : null}
-      {error === null ? null : (
-        <p className="fieldError" role="alert">
-          {error}
-        </p>
-      )}
-
-      {showing === null && preview === null ? null : (
-        <button
-          type="button"
-          disabled={disabled || busy}
-          onClick={() => {
-            setPreview(null)
-            setError(null)
-            // The one other place in the UI that sends a null: `image: null` removes the photo.
-            // This is also what makes `removed` above true -- there is nothing else to set.
-            onRemoved()
-          }}
-        >
-          Remove the photo
-        </button>
-      )}
-      <p className="hint">
-        Photos are resized in your browser to 2048 px and saved as JPEG. Nothing is uploaded until
-        you press Save.
-      </p>
-    </fieldset>
+        {showing === null && preview === null ? null : (
+          <Button
+            type="button"
+            variant="default"
+            disabled={disabled || busy}
+            onClick={() => {
+              setPreview(null)
+              setError(null)
+              // The one other place in the UI that sends a null: `image: null` removes the photo.
+              // This is also what makes `removed` above true -- there is nothing else to set.
+              onRemoved()
+            }}
+          >
+            Remove the photo
+          </Button>
+        )}
+        <Text size="sm" c="dimmed">
+          Photos are resized in your browser to 2048 px and saved as JPEG. Nothing is uploaded until
+          you press Save.
+        </Text>
+      </Stack>
+    </Fieldset>
   )
 }

@@ -21,7 +21,10 @@ async function mountTokens(onSignedOut = vi.fn(), queryClient = makeQueryClient(
 
 /** The open dialog, as a container to scope a query to. */
 function openDialog(): HTMLElement {
-  const dialog = document.querySelector('dialog[open]')
+  // `[role="dialog"]`, not the `dialog` element: the confirm is a Mantine `Modal` now, which is
+  // a portalled div carrying the role rather than the native element. Same role, same accessible
+  // name, same focus trap -- only the tag name changed.
+  const dialog = document.querySelector('[role="dialog"]')
   if (dialog === null) throw new Error('no dialog is open')
   return dialog as HTMLElement
 }

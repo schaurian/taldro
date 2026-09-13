@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { Button, Group, Modal, Stack, Text } from '@mantine/core'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { makeQrReader } from '@/lib/qr'
+import { hasFrame, makeQrReader } from '@/lib/qr'
 
 /**
  * How many decode attempts in a row may reject before the scanner stops and says so. A decoder
@@ -32,9 +33,55 @@ export function QrScanner({
   onRead: (text: string) => void
   onClose: () => void
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  const video = useRef<HTMLVideoElement>(null)
+  /**
+   * The `<video>`, and a flag saying whether it is on screen yet.
+   *
+   * Mantine's `Modal` renders through a `Portal`, and a portal creates its container in an
+   * effect -- so on the render where `open` flips true the element does not exist, and a
+   * `ref.current` read in the camera effect below is `null`. The effect would return early and
+   * never run again, because `open` has not changed since: the camera would never start, in a
+   * browser as much as in the suite.
+   *
+   * So the element lives in a ref (the camera effect MUTATES it -- `srcObject` -- and
+   * `react-hooks/immutability` is right to refuse that on a `useState` value) and the flag is
+   * the state, which is what puts the mount on the effect's dependency list.
+   */
+  const video = useRef<HTMLVideoElement | null>(null)
+  const [mounted, setMounted] = useState(false)
+  const attach = useCallback((el: HTMLVideoElement | null) => {
+    video.current = el
+    setMounted(el !== null)
+  }, [])
   const [error, setError] = useState<string | null>(null)
+  /**
+   * Whether the camera has actually produced a frame yet, as opposed to having been granted.
+   *
+   * A viewfinder that is black because the camera is still warming up and one that is black
+   * because another application holds the device look identical, and the second has no upper
+   * bound: `hasFrame()` failing is indistinguishable from "no code in this frame", so the loop
+   * runs at refresh rate with the OS camera light on and nothing to say. This does not fix that
+   * -- the give-up rule is a separate change -- but it makes the two states visibly different,
+   * which is the part a reader can act on, and leaves the eventual timeout a one-liner.
+   */
+  const [live, setLive] = useState(false)
+
+  /**
+   * Both reset on every open/close transition, and adjusted DURING RENDER rather than in an
+   * effect -- the shape `ListPage` and `DetailPage` already use, for the same two reasons:
+   * React re-runs the body before committing anything, so neither value is ever painted stale,
+   * and `react-hooks/set-state-in-effect` is right that the effect version is a wasted commit.
+   *
+   * `error` has to be one of them. Cleared only once the next `getUserMedia` resolved, a
+   * declined prompt left "The camera is not available…" on screen -- correct until the reader
+   * presses Scan again, at which point the dialog underneath the browser's live permission
+   * prompt was insisting the camera had already been refused.
+   */
+  const [seenOpen, setSeenOpen] = useState(open)
+  if (open !== seenOpen) {
+    setSeenOpen(open)
+    setError(null)
+    setLive(false)
+  }
 
   /**
    * The latest `onRead`, so the camera effect below can depend on `open` ALONE.
@@ -51,48 +98,9 @@ export function QrScanner({
   }, [onRead])
 
   useEffect(() => {
-    const el = dialog.current
-    if (el === null) return
-    if (open && !el.open) el.showModal()
-    if (!open && el.open) el.close()
-  }, [open])
-
-  /**
-   * Escape closes a modal dialog by itself and fires `cancel`. Without this the owner's `open`
-   * stays true while the DOM says otherwise -- the dialog can never be opened again and, worse,
-   * the camera effect below never tears down, so the light stays on over a dialog that is gone.
-   * Same shape, and the same reason, as `ConfirmDialog`.
-   */
-  useEffect(() => {
-    const el = dialog.current
-    if (el === null) return
-    const handler = (e: Event) => {
-      e.preventDefault()
-      onClose()
-    }
-    el.addEventListener('cancel', handler)
-    return () => el.removeEventListener('cancel', handler)
-  }, [onClose])
-
-  // And Escape itself, because a close watcher is not everywhere: jsdom has none at all, and
-  // neither does a browser old enough to want the dialog polyfill. `ConfirmDialog` does the
-  // same, for the same reason, which is why `onClose` has to be idempotent.
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      e.preventDefault()
-      onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [open, onClose])
-
-  useEffect(() => {
-    // Read once, here, rather than in the cleanup: a ref read at teardown is a ref that may
-    // already point somewhere else, which is what `react-hooks/exhaustive-deps` warns about.
-    // The element is mounted for the life of the dialog -- the message is rendered beside it
-    // rather than instead of it -- so this is the same node the whole way through.
+    // The element is mounted for the life of the OPEN dialog -- the message is rendered beside
+    // it rather than instead of it -- so this is the same node the whole way through, and the
+    // cleanup below is releasing the stream it attached rather than whatever is there now.
     const el = video.current
     if (!open || el === null) return
     let stream: MediaStream | null = null
@@ -156,6 +164,10 @@ export function QrScanner({
 
       const tick = async () => {
         if (cancelled || reader === null) return
+        // Asked before the decode and with the decoder's own predicate: a `read()` that answers
+        // `null` means either "no code in this frame" or "no frame yet", and only the message
+        // can tell them apart.
+        if (hasFrame(el)) setLive(true)
         let text: string | null
         try {
           text = await reader.read(el)
@@ -192,34 +204,53 @@ export function QrScanner({
       reader?.stop()
       releaseCamera()
     }
-  }, [open])
+  }, [open, mounted])
 
   return (
-    <dialog ref={dialog} aria-labelledby="scanTitle">
-      <h2 id="scanTitle">Point the camera at a code</h2>
-      {error === null ? null : (
-        <p className="fieldError" role="alert">
-          {error}
-        </p>
-      )}
-      {/* Always mounted and hidden rather than swapped out for the message: the effect needs
-          this element to exist to attach a stream to it, and a `{error ? <p/> : <video/>}` swap
-          means the attempt after permission was granted finds no element and quietly does
-          nothing. `playsInline` is required or iOS Safari opens the video full screen instead of
-          playing it in the dialog; `muted` is required or autoplay is refused outright. */}
-      <video
-        ref={video}
-        className="scanner"
-        hidden={error !== null}
-        playsInline
-        muted
-        aria-label="Camera preview"
-      />
-      <div className="dialogActions">
-        <button type="button" onClick={onClose}>
-          Cancel
-        </button>
-      </div>
-    </dialog>
+    <Modal
+      opened={open}
+      onClose={onClose}
+      title="Point the camera at a code"
+      centered
+      radius="lg"
+      padding="lg"
+      overlayProps={{ backgroundOpacity: 0.6, blur: 2 }}
+      // Duration 0, as on the confirm dialogs: Mantine's transition mounts its children a frame
+      // late, and this dialog's camera effect needs the `<video>` element to exist the moment
+      // `open` turns true. The native `<dialog>` this replaces opened synchronously.
+      transitionProps={{ duration: 0 }}
+      closeButtonProps={{ 'aria-label': 'Close' }}
+    >
+      <Stack gap="md">
+        {error === null ? null : (
+          <Text size="sm" c="danger" role="alert">
+            {error}
+          </Text>
+        )}
+        {/* Not `role="status"`: the app allows exactly ONE polite live region, the toasts'
+            (API design spec section 11), and this message is inside a dialog the reader has just
+            deliberately opened and been focus-trapped into. It is there to be read, not
+            announced over whatever else is being said. */}
+        {error === null && !live ? <Text size="sm">Starting the camera…</Text> : null}
+        {/* Always mounted and hidden rather than swapped out for the message: the effect needs
+            this element to exist to attach a stream to it, and a `{error ? <p/> : <video/>}` swap
+            means the attempt after permission was granted finds no element and quietly does
+            nothing. `playsInline` is required or iOS Safari opens the video full screen instead of
+            playing it in the dialog; `muted` is required or autoplay is refused outright. */}
+        <video
+          ref={attach}
+          className="scanner"
+          hidden={error !== null}
+          playsInline
+          muted
+          aria-label="Camera preview"
+        />
+        <Group justify="flex-end">
+          <Button type="button" variant="default" onClick={onClose}>
+            Cancel
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
   )
 }

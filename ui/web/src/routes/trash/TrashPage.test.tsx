@@ -34,9 +34,14 @@ function rowOf(name: HTMLElement): HTMLElement {
   return li
 }
 
-/** The `<dialog>` a control belongs to, for asserting WHERE a failure is reported. */
+/**
+ * The dialog a control belongs to, for asserting WHERE a failure is reported.
+ *
+ * `[role="dialog"]`, not the `dialog` element: the confirm is a Mantine `Modal` now, which is a
+ * portalled div carrying the role rather than the native element.
+ */
 function dialogOf(control: HTMLElement): HTMLElement {
-  const dialog = control.closest('dialog')
+  const dialog = control.closest<HTMLElement>('[role="dialog"]')
   if (dialog === null) throw new Error('that control is not inside a dialog')
   return dialog
 }
@@ -242,7 +247,7 @@ describe('TrashPage', () => {
     await userEvent.click(within(row).getByRole('button', { name: /restore/i }))
     const banner = await screen.findByRole('alert')
     expect(banner).toHaveTextContent(/could not be restored/i)
-    expect(banner.closest('dialog')).toBeNull()
+    expect(banner.closest('[role="dialog"]')).toBeNull()
     expect(screen.getByText('Loose screw')).toBeInTheDocument()
     // A failure is not a stale row: nothing is announced in the live region.
     expect(

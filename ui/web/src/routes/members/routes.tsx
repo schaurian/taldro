@@ -2,7 +2,6 @@ import type { AnyRoute } from '@tanstack/react-router'
 import { createRoute, useNavigate } from '@tanstack/react-router'
 
 import { MembersPage } from '@/routes/members/MembersPage'
-import '@/styles/sharing.css'
 
 /**
  * No `beforeLoad` role guard. Every member may read this screen and every member may leave from

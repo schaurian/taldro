@@ -1,14 +1,16 @@
-import { Link } from '@tanstack/react-router'
+import { Button, Group, PasswordInput, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
 import { Fragment, useState } from 'react'
 
-import type { ApiError } from '@/api/errors'
 import { toApiError } from '@/api/errors'
+import type { ApiError } from '@/api/errors'
 import type { InventorySummary } from '@/api/types'
 import { useSession } from '@/auth/useSession'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { DangerZone } from '@/components/DangerZone'
 import { ErrorBanner } from '@/components/ErrorBanner'
-import { FieldError, fieldAria, useFieldErrors } from '@/components/FieldErrors'
+import { codeError, fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { useToast } from '@/components/Toasts'
+import { AnchorLink } from '@/components/links'
 import { useInventories } from '@/routes/inventories/useInventories'
 
 import { useChangePassword, useDeleteMe, useUpdateMe } from './useAccount'
@@ -52,15 +54,15 @@ function LastOwnerNote({ entries }: { entries: LastOwner[] }) {
   // `last_owner` with no `inventory_ids` at all: there is a rule to state and nothing to point at.
   if (entries.length === 0) {
     return (
-      <p className="fieldError" role="alert">
+      <Text size="sm" c="danger" role="alert">
         An inventory always has to keep at least one owner. Make somebody else an owner, then try
         again.
-      </p>
+      </Text>
     )
   }
   const pronoun = entries.length === 1 ? 'it' : 'them'
   return (
-    <p className="fieldError" role="alert">
+    <Text size="sm" c="danger" role="alert">
       You are the only owner of{' '}
       {entries.map((e, i) => (
         <Fragment key={e.id}>
@@ -68,14 +70,14 @@ function LastOwnerNote({ entries }: { entries: LastOwner[] }) {
           {e.name === null ? (
             e.id
           ) : (
-            <Link to="/inv/$inv" params={{ inv: e.id }}>
+            <AnchorLink to="/inv/$inv" params={{ inv: e.id }} size="sm">
               {e.name}
-            </Link>
+            </AnchorLink>
           )}
         </Fragment>
       ))}
       . Make somebody else an owner there, or delete {pronoun}, then try again.
-    </p>
+    </Text>
   )
 }
 
@@ -133,175 +135,194 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
   const confirmEmail = email === undefined ? {} : { confirmWord: email }
 
   return (
-    <>
-      <h1 tabIndex={-1}>Your account</h1>
-      <p className="muted">{email}</p>
+    <Stack gap="lg" maw={520} mx="auto" w="100%">
+      <Stack gap={4}>
+        <Title order={1} tabIndex={-1}>
+          Your account
+        </Title>
+        <Text c="dimmed">{email}</Text>
+      </Stack>
 
-      <form
-        className="accountForm"
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault()
-          updateMe.mutate(displayName, { onSuccess: () => toast('Name updated.') })
-        }}
-      >
-        <h2>Display name</h2>
-        <ErrorBanner error={nameErrors.size === 0 ? updateMe.error : null} />
-        <label htmlFor="displayName">Display name</label>
-        <input
-          id="displayName"
-          type="text"
-          required
-          maxLength={100}
-          value={displayName}
-          onChange={(e) => setDisplayName(e.target.value)}
-          {...fieldAria(nameErrors, 'display_name')}
-        />
-        <FieldError errors={nameErrors} field="display_name" />
-        <button type="submit" disabled={updateMe.isPending}>
-          {updateMe.isPending ? 'Saving…' : 'Save'}
-        </button>
-        <p className="hint">
-          This is what other members of an inventory see. Your email cannot be changed.
-        </p>
-      </form>
+      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            updateMe.mutate(displayName, { onSuccess: () => toast('Name updated.') })
+          }}
+        >
+          <Stack gap="sm">
+            <Title order={2} fz="lg">
+              Display name
+            </Title>
+            <ErrorBanner error={nameErrors.size === 0 ? updateMe.error : null} />
+            <div>
+              <TextInput
+                id="displayName"
+                label="Display name"
+                type="text"
+                required
+                maxLength={100}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                {...fieldError(nameErrors, 'display_name')}
+              />
+            </div>
+            <Group>
+              <Button type="submit" disabled={updateMe.isPending} loading={updateMe.isPending}>
+                {updateMe.isPending ? 'Saving…' : 'Save'}
+              </Button>
+            </Group>
+            <Text size="sm" c="dimmed">
+              This is what other members of an inventory see. Your email cannot be changed.
+            </Text>
+          </Stack>
+        </form>
+      </Paper>
 
-      <form
-        className="accountForm"
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (next !== confirm) {
-            // Local only: the API has no confirmation field, so a mismatch must not produce a
-            // request at all.
-            setMismatch(true)
-            return
-          }
-          setMismatch(false)
-          changePassword.mutate(
-            { currentPassword: current, newPassword: next },
-            {
-              onSuccess: () => {
-                // Never leave a typed password sitting in the DOM after a successful change.
-                setCurrent('')
-                setNext('')
-                setConfirm('')
-                toast('Password changed.')
+      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (next !== confirm) {
+              // Local only: the API has no confirmation field, so a mismatch must not produce a
+              // request at all.
+              setMismatch(true)
+              return
+            }
+            setMismatch(false)
+            changePassword.mutate(
+              { currentPassword: current, newPassword: next },
+              {
+                onSuccess: () => {
+                  // Never leave a typed password sitting in the DOM after a successful change.
+                  setCurrent('')
+                  setNext('')
+                  setConfirm('')
+                  toast('Password changed.')
+                },
               },
-            },
-          )
-        }}
-      >
-        <h2>Password</h2>
-        <ErrorBanner error={pwErrors.size === 0 && !wrongCurrent ? changePassword.error : null} />
+            )
+          }}
+        >
+          <Stack gap="sm">
+            <Title order={2} fz="lg">
+              Password
+            </Title>
+            <ErrorBanner
+              error={pwErrors.size === 0 && !wrongCurrent ? changePassword.error : null}
+            />
 
-        <label htmlFor="currentPassword">Current password</label>
-        <input
-          id="currentPassword"
-          type="password"
-          autoComplete="current-password"
-          required
-          value={current}
-          onChange={(e) => setCurrent(e.target.value)}
-          {...(wrongCurrent
-            ? { 'aria-invalid': 'true' as const, 'aria-describedby': 'err-current' }
-            : fieldAria(pwErrors, 'current_password'))}
-        />
-        {wrongCurrent ? (
-          <p className="fieldError" id="err-current">
-            That is not your current password.
-          </p>
-        ) : (
-          <FieldError errors={pwErrors} field="current_password" />
-        )}
+            <div>
+              <PasswordInput
+                id="currentPassword"
+                label="Current password"
+                autoComplete="current-password"
+                // See `SignInPage`: never the word "password" in a control's own name, so the
+                // three fields on this screen keep unambiguous ones.
+                visibilityToggleButtonProps={{ 'aria-label': 'Reveal what is typed' }}
+                required
+                value={current}
+                onChange={(e) => setCurrent(e.target.value)}
+                {...(wrongCurrent
+                  ? codeError(true, 'That is not your current password.')
+                  : fieldError(pwErrors, 'current_password'))}
+              />
+            </div>
 
-        <label htmlFor="newPassword">New password</label>
-        <input
-          id="newPassword"
-          type="password"
-          autoComplete="new-password"
-          required
-          minLength={8}
-          maxLength={128}
-          value={next}
-          onChange={(e) => setNext(e.target.value)}
-          {...fieldAria(pwErrors, 'new_password')}
-        />
-        <FieldError errors={pwErrors} field="new_password" />
-        <p className="hint">8 to 128 characters.</p>
+            <div>
+              <PasswordInput
+                id="newPassword"
+                label="New password"
+                autoComplete="new-password"
+                visibilityToggleButtonProps={{ 'aria-label': 'Reveal what is typed' }}
+                required
+                minLength={8}
+                maxLength={128}
+                value={next}
+                onChange={(e) => setNext(e.target.value)}
+                {...fieldError(pwErrors, 'new_password')}
+              />
+              <Text size="sm" c="dimmed" mt={4}>
+                8 to 128 characters.
+              </Text>
+            </div>
 
-        <label htmlFor="confirmPassword">Repeat the new password</label>
-        <input
-          id="confirmPassword"
-          type="password"
-          autoComplete="new-password"
-          required
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
-          aria-invalid={mismatch ? 'true' : undefined}
-          aria-describedby={mismatch ? 'err-confirm' : undefined}
-        />
-        {mismatch ? (
-          <p className="fieldError" id="err-confirm">
-            The two new passwords do not match.
-          </p>
-        ) : null}
+            <div>
+              <PasswordInput
+                id="confirmPassword"
+                label="Repeat the new password"
+                autoComplete="new-password"
+                visibilityToggleButtonProps={{ 'aria-label': 'Reveal what is typed' }}
+                required
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+                {...codeError(mismatch, 'The two new passwords do not match.')}
+              />
+            </div>
 
-        <button type="submit" disabled={changePassword.isPending}>
-          {changePassword.isPending ? 'Changing…' : 'Change password'}
-        </button>
-        {/* What a password change does and does not do, because the difference matters: it
-            revokes every OTHER token and keeps this one, so it does not evict whoever is on
-            the device you are worried about until you say which device. */}
-        <p className="hint">
-          Changing it signs every other device out and keeps this one. To sign out one device in
-          particular, revoke its token on <Link to="/account/tokens">Signed-in devices</Link>.
-        </p>
-      </form>
+            <Group>
+              <Button
+                type="submit"
+                disabled={changePassword.isPending}
+                loading={changePassword.isPending}
+              >
+                {changePassword.isPending ? 'Changing…' : 'Change password'}
+              </Button>
+            </Group>
+            {/* What a password change does and does not do, because the difference matters: it
+                revokes every OTHER token and keeps this one, so it does not evict whoever is on
+                the device you are worried about until you say which device. */}
+            <Text size="sm" c="dimmed">
+              Changing it signs every other device out and keeps this one. To sign out one device in
+              particular, revoke its token on{' '}
+              <AnchorLink to="/account/tokens" size="sm">
+                Signed-in devices
+              </AnchorLink>
+              .
+            </Text>
+          </Stack>
+        </form>
+      </Paper>
 
-      <section className="dangerZone">
-        <h2>Delete your account</h2>
+      <DangerZone title="Delete your account">
         {/* What the API actually does, which is not what a "delete everything" reading would
             suggest: `DELETE /me` removes the account, its tokens, its memberships and the
             invites it sent, and it is REFUSED with 409 last_owner while the account is the only
             owner of an inventory. No inventory is ever deleted by this button. */}
-        <p>
+        <Text>
           Your account goes, with its tokens, its memberships and the invites you sent. Inventories
           with another owner stay, and you are removed from them. This cannot be undone.
-        </p>
-        <p>
+        </Text>
+        <Text>
           Deletion is refused while you are the only owner of an inventory: make somebody else an
           owner there, or delete that inventory, first.
-        </p>
-        <button type="button" className="danger" onClick={() => setDeleting(true)}>
+        </Text>
+        <Button type="button" color="danger" onClick={() => setDeleting(true)}>
           Delete my account
-        </button>
-      </section>
+        </Button>
+      </DangerZone>
 
       <ConfirmDialog
         open={deleting}
         title="Delete your account"
         body={
-          <>
-            <p>This is permanent.</p>
-            <label htmlFor="deletePassword">Your password</label>
-            <input
-              id="deletePassword"
-              className="accountPasswordInput"
-              type="password"
-              autoComplete="current-password"
-              value={deletePassword}
-              onChange={(e) => setDeletePassword(e.target.value)}
-              aria-invalid={wrongDeletePassword ? 'true' : undefined}
-              aria-describedby={wrongDeletePassword ? 'err-delete-password' : undefined}
-            />
-            {wrongDeletePassword ? (
-              <p className="fieldError" id="err-delete-password">
-                That is not your password.
-              </p>
-            ) : null}
+          <Stack gap="sm">
+            <Text>This is permanent.</Text>
+            <div>
+              <PasswordInput
+                id="deletePassword"
+                label="Your password"
+                autoComplete="current-password"
+                visibilityToggleButtonProps={{ 'aria-label': 'Reveal what is typed' }}
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                {...codeError(wrongDeletePassword, 'That is not your password.')}
+              />
+            </div>
             {lastOwner === null ? null : <LastOwnerNote entries={lastOwner} />}
-          </>
+          </Stack>
         }
         {...confirmEmail}
         confirmLabel="Delete account"
@@ -324,6 +345,6 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
           })
         }
       />
-    </>
+    </Stack>
   )
 }
