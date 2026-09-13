@@ -1,0 +1,81 @@
+appId: com.taldro.app.debug
+env:
+  FORCE_NO_INDEX: "false"
+---
+# Item -> Photo capture -> the image on the item (spec 9.4). Self-contained: the item is created here through
+# Browse, the way flow 13 does, so `run.sh --flows 05,09` is a complete gate with no flow 04 before it.
+#
+# Browse, not the resolve sheet: a create from the sheet leaves the `Here` variant up with 4.4's eight-second
+# auto-dismiss running, and on a software-rendered emulator a hierarchy dump plus a tap can lose that race —
+# which is how the first run of this flow failed, on Scan with the item created and the sheet already gone.
+# `browse.createConfirm` pushes `Item` itself, so there is no sheet and no timer to beat.
+- runFlow: subflows/sign-in.yaml
+- tapOn:
+    id: "scan.browse"
+- extendedWaitUntil:
+    visible:
+      id: "browse.root"
+    timeout: 10000
+- tapOn:
+    id: "browse.create"
+- extendedWaitUntil:
+    visible:
+      id: "browse.createConfirm"
+    timeout: 10000
+- tapOn:
+    id: "browse.createName"
+- inputText: "e2e photo ${RUN_ID}"
+- hideKeyboard
+- tapOn:
+    id: "browse.createConfirm"
+- extendedWaitUntil:
+    visible:
+      id: "item.root"
+    timeout: 15000
+- tapOn:
+    id: "item.addPhoto"
+- extendedWaitUntil:
+    visible:
+      id: "photo.root"
+    timeout: 10000
+# The one system control the flows touch (spec 9.4): the camera permission dialog's allow button.
+- runFlow:
+    when:
+      visible:
+        id: "com.android.permissioncontroller:id/permission_allow_foreground_only_button"
+    commands:
+      - tapOn:
+          id: "com.android.permissioncontroller:id/permission_allow_foreground_only_button"
+- runFlow:
+    when:
+      visible:
+        id: "com.android.permissioncontroller:id/permission_allow_button"
+    commands:
+      - tapOn:
+          id: "com.android.permissioncontroller:id/permission_allow_button"
+- extendedWaitUntil:
+    visible:
+      id: "photo.shutter"
+    timeout: 20000
+- tapOn:
+    id: "photo.shutter"
+- extendedWaitUntil:
+    visible:
+      id: "photo.confirm"
+    timeout: 20000
+- takeScreenshot: app/e2e/out/${RUN_ID}/photo-pending
+- tapOn:
+    id: "photo.confirm"
+# The write closes Photo; Item re-fetches on ON_RESUME and renders the image the API echoed back (4.5).
+- extendedWaitUntil:
+    visible:
+      id: "item.image"
+    timeout: 30000
+- takeScreenshot: app/e2e/out/${RUN_ID}/item-with-photo
+- tapOn:
+    id: "item.image"
+- extendedWaitUntil:
+    visible:
+      id: "photo.image"
+    timeout: 20000
+- takeScreenshot: app/e2e/out/${RUN_ID}/photo-stored

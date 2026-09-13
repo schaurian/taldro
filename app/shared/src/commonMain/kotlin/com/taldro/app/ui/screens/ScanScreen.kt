@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,18 +57,20 @@ import com.taldro.app.vm.ScanViewModel
 import kotlinx.coroutines.delay
 
 /**
- * The armed surface (spec 4.3). Idle and Stow modes; task 12 adds the camera. Stow is on in `Stowing` and in
+ * The armed surface (spec 4.3). Idle, Stow and camera modes. Stow is on in `Stowing` and in
  * `Queued(resume = Stowing)`, and both reach the panel through one `if` at one call site: two `when` arms would
  * be two composition groups, and moving between them would dispose the panel — the rename field's text with it,
  * and its `DisposableEffect` would release the scan the moment it queued.
  *
- * Of the four navigation lambdas, three are wired by `MainNavHost`'s `composable<ScanRoute>`: `onBrowse`
+ * Of the three navigation lambdas, all three are wired by `MainNavHost`'s `composable<ScanRoute>`: `onBrowse`
  * (task 10, `BrowseRoute`), `onOpenItem` (task 11, `ItemRoute`) and `onSettings` (task 13, `SettingsRoute`).
- * **`onCamera` alone is still at its `{}` default**, because no destination opens the camera panel until
- * task 12 adds one — so `scan.camera` renders and does nothing today. That is the whole of the remaining gap,
- * and it closes with task 12; nothing else here is waiting on anybody. A defaulted lambda is not evidence
- * that leaving it defaulted was intended: `onSettings` sat at its default through tasks 8-12 for no reason
- * but that this comment said it should, and shipped dead in v0.5.0.
+ * Camera mode is not among them and never will be: the panel is this screen's own `rememberSaveable` state,
+ * opened from the `Tags.SCAN_CAMERA` button and closed by Close or Back, so there is nothing for a caller to
+ * wire. Task 12 deleted the `onCamera` parameter task 7 had published rather than leave a defaulted lambda
+ * sitting next to a control that works — which is the shape that hid the real gap before: `onSettings` sat at
+ * its default through tasks 8-12 for no reason but that this comment said it should, and shipped dead in
+ * v0.5.0. A defaulted lambda is not evidence that leaving it defaulted was intended, so this screen now has
+ * none that a destination is expected to fill.
  *
  * `keepAwake` is `Settings › Keep the screen on while scanning` (4.8), read from `ScannerPreferences`; it is
  * applied in this wrapper rather than in [ScanIdleContent] because the wrapper is composed in Stow and in the
@@ -82,7 +85,6 @@ fun ScanScreen(
     notice: SessionNotice?,
     onDismissNotice: () -> Unit,
     modifier: Modifier = Modifier,
-    onCamera: () -> Unit = {},
     onBrowse: () -> Unit = {},
     onSettings: () -> Unit = {},
     onOpenItem: (String) -> Unit = {},
@@ -92,6 +94,9 @@ fun ScanScreen(
     // The wrapper, not `ScanIdleContent`: the wrapper is composed in Stow and in the camera panel too.
     KeepScreenOn(enabled = keepAwake)
     val state by vm.state.collectAsStateWithLifecycle()
+    // Camera mode (spec 4.3). Back and Close return to Idle; the panel covers the backdrop, nothing else.
+    var cameraOpen by rememberSaveable { mutableStateOf(false) }
+    val codeScanner = vm.codeScanner
     // 5.9: a scan queued behind the rename field keeps the Stow session it interrupted, and so keeps the panel.
     val stow =
         when (val s = state) {
@@ -156,10 +161,18 @@ fun ScanScreen(
                 debug = debug,
                 notice = notice,
                 onDismissNotice = onDismissNotice,
-                onCamera = onCamera,
+                onCamera = { cameraOpen = true },
                 onBrowse = onBrowse,
                 onSettings = onSettings,
                 onOpenItem = onOpenItem,
+            )
+        }
+        if (cameraOpen && codeScanner != null) {
+            CameraPanel(
+                scanner = codeScanner,
+                onCode = vm::submitScanned,
+                onClose = { cameraOpen = false },
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }

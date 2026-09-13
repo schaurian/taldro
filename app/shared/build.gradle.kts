@@ -36,6 +36,8 @@ kotlin {
             implementation(compose.foundation)
             implementation(compose.material3)
             implementation(compose.ui)
+            // ByteArray.decodeToImageBitmap() renders the just-captured JPEG before it is uploaded (task 12).
+            implementation(compose.components.resources)
             // BackHandler for Android too: compose.ui's Android variant is Google's, which has none.
             implementation(libs.compose.ui.backhandler)
             implementation(libs.kotlinx.coroutines.core)
@@ -61,6 +63,11 @@ kotlin {
             implementation(libs.androidx.activity.compose)
             // Dispatchers.Main: NfcTagScanner touches the NfcAdapter on the main thread.
             implementation(libs.kotlinx.coroutines.android)
+            // The camera (task 12): CameraX preview, analysis and ImageCapture, ML Kit QR decoding, and the
+            // AndroidX ExifInterface compressForUpload reads the capture's orientation with.
+            implementation(libs.bundles.camerax)
+            implementation(libs.mlkit.barcode.scanning)
+            implementation(libs.androidx.exifinterface)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

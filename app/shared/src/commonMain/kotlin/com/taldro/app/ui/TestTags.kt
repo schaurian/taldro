@@ -203,6 +203,29 @@ object Tags {
     const val ITEM_GONE_BACK = "item.goneBack"
     const val ITEM_FLASH = "item.flash"
 
+    // Scan camera mode (spec 4.3, task 12)
+    const val SCAN_CAMERA_CLOSE = "scan.cameraClose"
+    const val SCAN_TORCH = "scan.torch"
+    const val SCAN_CAMERA_PERMISSION = "scan.cameraPermission"
+    const val SCAN_CAMERA_SETTINGS = "scan.cameraSettings"
+
+    // Photo (spec 4.6, task 12)
+    const val PHOTO_ROOT = "photo.root"
+    const val PHOTO_PREVIEW = "photo.preview"
+    const val PHOTO_SHUTTER = "photo.shutter"
+    const val PHOTO_PICK = "photo.pick"
+    const val PHOTO_CONFIRM = "photo.confirm"
+    const val PHOTO_RETAKE = "photo.retake"
+    const val PHOTO_IMAGE = "photo.image"
+    const val PHOTO_REPLACE = "photo.replace"
+    const val PHOTO_DELETE = "photo.delete"
+    const val PHOTO_CLOSE = "photo.close"
+    const val PHOTO_PROGRESS = "photo.progress"
+    const val PHOTO_ERROR = "photo.error"
+
+    /** Sibling of [PHOTO_ERROR]: the API `code`, or the client-side `capture_failed` when the camera refused. */
+    const val PHOTO_ERROR_CODE = "photo.errorCode"
+
     fun itemCrumb(itemId: String): String = "item.crumb.$itemId"
 
     fun itemChild(itemId: String): String = "item.child.$itemId"
@@ -449,5 +472,22 @@ object Tags {
             MEMBERS_NEW_CODE_SHARE,
             MEMBERS_ERROR,
             MEMBERS_ERROR_CODE,
+            SCAN_CAMERA_CLOSE,
+            SCAN_TORCH,
+            SCAN_CAMERA_PERMISSION,
+            SCAN_CAMERA_SETTINGS,
+            PHOTO_ROOT,
+            PHOTO_PREVIEW,
+            PHOTO_SHUTTER,
+            PHOTO_PICK,
+            PHOTO_CONFIRM,
+            PHOTO_RETAKE,
+            PHOTO_IMAGE,
+            PHOTO_REPLACE,
+            PHOTO_DELETE,
+            PHOTO_CLOSE,
+            PHOTO_PROGRESS,
+            PHOTO_ERROR,
+            PHOTO_ERROR_CODE,
         )
 }

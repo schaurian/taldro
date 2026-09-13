@@ -56,7 +56,8 @@ data class SheetModel(
 class ScanViewModel(
     private val pipeline: ScanPipeline,
     private val tagScanner: TagScanner,
-    private val codeScanner: CodeScanner?,
+    // task 12: `CameraPanel` on Scan reads this to bind the preview and collect decoded codes.
+    val codeScanner: CodeScanner?,
     private val tapeStore: Tape,
     private val tagIndex: TagIndex,
     private val active: ActiveInventory,
@@ -123,6 +124,9 @@ class ScanViewModel(
 
     fun submitManual(value: String) = pipeline.submit(ScannedTag(value, ScanSource.MANUAL, clock.now()))
 
+    /** task 12: a decoded QR enters the pipeline exactly like an NFC tag, with its own `ScanSource`. */
+    fun submitScanned(tag: ScannedTag) = pipeline.submit(tag)
+
     fun retryRow(id: RowId) = pipeline.retry(id)
 
     fun undoRow(id: RowId) = pipeline.undo(id)
@@ -187,9 +191,6 @@ class ScanViewModel(
     /** The parent's name from the index, rendered until the single-item GET brings the full path (4.4). */
     private fun parentPath(parentId: String?): List<String>? =
         parentId?.let { id -> tagIndex.byId(id)?.name?.let { listOf(it) } }
-
-    /** Kept so task 12 can bind the camera without changing the constructor. */
-    internal fun codeScannerOrNull(): CodeScanner? = codeScanner
 
     /** Kept so task 8's sheet can read an item the machine has not folded in yet. */
     internal fun repository(): ItemRepository = items

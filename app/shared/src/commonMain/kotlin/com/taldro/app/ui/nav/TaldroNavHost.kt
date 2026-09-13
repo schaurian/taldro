@@ -15,15 +15,18 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.taldro.app.di.AppGraph
+import com.taldro.app.platform.rememberImageSource
 import com.taldro.app.ui.screens.BrowseScreen
 import com.taldro.app.ui.screens.InventoriesScreen
 import com.taldro.app.ui.screens.ItemScreen
 import com.taldro.app.ui.screens.MembersScreen
+import com.taldro.app.ui.screens.PhotoScreen
 import com.taldro.app.ui.screens.ScanScreen
 import com.taldro.app.ui.screens.SettingsScreen
 import com.taldro.app.ui.screens.SignInScreen
 import com.taldro.app.vm.BrowseViewModel
 import com.taldro.app.vm.ItemViewModel
+import com.taldro.app.vm.PhotoViewModel
 
 @Composable
 fun SignInNavHost(graph: AppGraph) {
@@ -100,7 +103,33 @@ fun MainNavHost(
             composable<ItemRoute> { entry ->
                 val route: ItemRoute = entry.toRoute()
                 val vm: ItemViewModel = viewModel(key = route.id) { graph.itemViewModel(route.id) }
-                ItemScreen(vm = vm, navigator = navigator, images = graph.images)
+                ItemScreen(
+                    vm = vm,
+                    navigator = navigator,
+                    images = graph.images,
+                    codeScanner = graph.codeScanner,
+                )
+            }
+            composable<PhotoRoute> { entry ->
+                val route = entry.toRoute<PhotoRoute>()
+                val photoViewModel =
+                    viewModel(key = "photo:${route.itemId}:${route.capture}") {
+                        PhotoViewModel(
+                            itemId = route.itemId,
+                            capture = route.capture,
+                            items = graph.items,
+                            cache = graph.itemCache,
+                            active = graph.activeInventory,
+                            haptics = graph.haptics,
+                        )
+                    }
+                PhotoScreen(
+                    viewModel = photoViewModel,
+                    imageSource = rememberImageSource(),
+                    codeScanner = graph.codeScanner,
+                    imageLoader = graph.images,
+                    onClose = { navigator.back() },
+                )
             }
             composable<InventoriesRoute> {
                 val vm = viewModel { graph.inventoriesViewModel() }

@@ -21,6 +21,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -38,6 +41,7 @@ import coil3.compose.LocalPlatformContext
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.images.imageRef
 import com.taldro.app.images.thumbRef
+import com.taldro.app.scan.CodeScanner
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.Breadcrumb
 import com.taldro.app.ui.components.ErrorBanner
@@ -65,9 +69,13 @@ fun ItemScreen(
     vm: ItemViewModel,
     navigator: Navigator,
     images: ImageLoader?,
+    codeScanner: CodeScanner? = null,
     modifier: Modifier = Modifier,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+
+    // 4.5: the QR fill of the tag field. Task 11 composed item.tagCamera with an inert onClick.
+    var tagCameraOpen by rememberSaveable { mutableStateOf(false) }
 
     RefreshOnResume(vm)
     FlashOnSameItem(vm, navigator)
@@ -81,18 +89,33 @@ fun ItemScreen(
         Column(Modifier.fillMaxSize()) {
             ProgressHairline(visible = state.loading || state.resolving || state.busy)
             LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
-                item { ItemHeader(state, images) }
+                item {
+                    ItemHeader(state, images) {
+                        navigator.openPhoto(vm.itemId, capture = state.item?.image == null)
+                    }
+                }
                 item { CrumbRow(state, navigator) }
                 item { NameBlock(state, vm) }
                 item { DescriptionBlock(state, vm) }
                 item { QuantityBlock(state, vm) }
                 item { PropertiesBlock(state, vm) }
-                item { TagsBlock(state, vm) }
+                item { TagsBlock(state, vm, onOpenCamera = { tagCameraOpen = true }) }
                 items(state.children.size) { index -> ChildRow(state.children[index], images, navigator) }
                 item { ChildrenFooter(state) }
                 item { BrowseChildren(state, vm, navigator) }
             }
             ItemThumbBar(state, vm, navigator)
+        }
+        if (tagCameraOpen && codeScanner != null) {
+            CameraPanel(
+                scanner = codeScanner,
+                onCode = { tag ->
+                    vm.setTagDraft(tag.value)
+                    tagCameraOpen = false
+                },
+                onClose = { tagCameraOpen = false },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
@@ -166,19 +189,27 @@ private fun GoneBody(onBack: () -> Unit) {
 private fun ItemHeader(
     state: ItemUiState,
     images: ImageLoader?,
+    onOpenPhoto: () -> Unit,
 ) {
     val item = state.item
     Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
         if (item?.image != null) {
+            // Viewing the photo is a read, so the image opens `Photo` for every role; `state.editable` still
+            // gates **Add photo**, and `PhotoScreen` hides Replace and Delete when `canEdit` is false.
             AsyncImage(
                 model = item.imageRef(),
                 imageLoader = images ?: SingletonImageLoader.get(LocalPlatformContext.current),
                 contentDescription = "Photo of ${item.name}",
-                modifier = Modifier.fillMaxWidth().height(180.dp).testTag(Tags.ITEM_IMAGE),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(180.dp)
+                        .testTag(Tags.ITEM_IMAGE)
+                        .clickable(onClick = onOpenPhoto),
             )
         } else {
             TextButton(
-                onClick = { },
+                onClick = onOpenPhoto,
                 enabled = state.editable,
                 modifier = Modifier.height(48.dp).testTag(Tags.ITEM_ADD_PHOTO),
             ) {
@@ -385,6 +416,7 @@ private fun RowScope.PropertyCell(
 private fun TagsBlock(
     state: ItemUiState,
     vm: ItemViewModel,
+    onOpenCamera: () -> Unit,
 ) {
     state.tags.forEachIndexed { index, tag ->
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -421,9 +453,12 @@ private fun TagsBlock(
                     modifier = Modifier.height(48.dp).testTag(Tags.ITEM_TAG_ADD_BY_SCAN),
                 ) { Text("Scan NFC tag") }
             }
-            // Inert until task 12 gives it its onClick, as item.addPhoto is (Plan defects, 8).
+            // 4.5: the payload lands in the field, where it can be read and trimmed before **Save** — the
+            // deliberate difference from **Scan NFC tag**, which reaches the pipeline. Composed on
+            // `state.editable` and not on `codeScanner != null`: on a camera-less phone or a denied
+            // permission, `CameraPanel`'s own panel is what says so.
             TextButton(
-                onClick = { },
+                onClick = onOpenCamera,
                 modifier = Modifier.height(48.dp).testTag(Tags.ITEM_TAG_CAMERA),
             ) { Text("Scan QR code") }
         }

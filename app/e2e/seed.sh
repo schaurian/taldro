@@ -87,6 +87,25 @@ new_item() { # <token> <inventory id> <name> <tag> [parent id] -> id
 
 trash_item() { api DELETE "/inventories/$2/items/$3" "$1" >/dev/null; } # <token> <inv> <item>
 
+# The `e2e qr` fixture's tag as a scannable poster (spec 9.5 step 3): TALDRO/e2e?run=<RUN_ID>, verbatim.
+#
+# No automated flow reads it. `set_scene_image` can load it into the emulator's virtual scene, but
+# `Toren1BD.posters` fixes the wall poster at a position the default camera does not face, and the scene
+# camera's pose follows the virtual sensors with no headless way to aim it — so `run.sh` no longer pays an
+# emulator restart to place a poster nothing can see. It is rendered for the runs that CAN use it: a
+# windowed emulator whose camera you drive by hand, and a physical device pointed at the printed file.
+render_qr() {
+  local payload="$1" out="$2"
+  command -v qrencode >/dev/null 2>&1 || die "qrencode is not installed (apt install qrencode)"
+  mkdir -p "$(dirname "$out")"
+  # PNG32, not qrencode's default: the default writes a 1-bit colormap PNG (bit depth 1, colour type 3) and
+  # the emulator's virtual-scene poster loader wants a plain 8-bit RGBA one. A poster it cannot decode is not
+  # an error anywhere — the scene just keeps its placeholder texture, which looks exactly like a poster the
+  # camera is not pointed at. See the PR body for what is and is not proven about flow 09.
+  qrencode -t PNG32 -o "$out" -s 24 -m 6 --level=H "$payload"
+  log "poster $out for payload $payload"
+}
+
 # The fixture shelf of spec 9.5, created in one inventory; prints the KEY=VALUE lines for it.
 seed_fixtures() { # <token> <inventory id>
   local token="$1" inv="$2" box_a box_b in_b item_a item_c item_d stow trashed browse id
@@ -167,6 +186,8 @@ pass1() {
     echo "E2E_OTHER_ITEM_ID=$other_tag"
     seed_fixtures "$token" "$inv"
   } >"$OUT_DIR/env.pass1"
+  # The poster flow 09 scans (spec 9.5 step 3): the payload is the `e2e qr` fixture's tag, verbatim.
+  render_qr "$E2E_TAG_QR" "$E2E_DIR/qr/$RUN_ID.png"
   log "pass 1: wrote $OUT_DIR/env.pass1"
 }
 

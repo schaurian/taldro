@@ -13,6 +13,7 @@ import com.taldro.app.platform.SystemClock
 import com.taldro.app.platform.haptics
 import com.taldro.app.platform.lastBaseUrl
 import com.taldro.app.platform.themePreference
+import com.taldro.app.scan.MlKitCodeScanner
 import com.taldro.app.scan.NfcTagScanner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +33,13 @@ class TaldroApplication : Application() {
         private set
 
     val nfc: NfcTagScanner by lazy { NfcTagScanner(activityProvider = { foregroundActivity }) }
+
+    /**
+     * One CameraX session per process: the QR scanner, the `Photo` preview and its `ImageCapture` share it.
+     * A property of the Application and not something `graph()` builds: a launch whose `Extras` differ gets a
+     * new graph, and every one of those graphs must share this one scanner.
+     */
+    val code: MlKitCodeScanner by lazy { MlKitCodeScanner(this, { foregroundActivity }) }
 
     override fun onCreate() {
         super.onCreate()
@@ -78,7 +86,7 @@ class TaldroApplication : Application() {
                 engine = BuildHooks.httpEngine(),
                 tokenStore = tokenStore(),
                 scanner = BuildHooks.tagScanner(nfc),
-                codeScanner = null,
+                codeScanner = code,
                 haptics = haptics(),
                 clock = SystemClock,
                 scope = scope,
