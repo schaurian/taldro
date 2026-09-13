@@ -24,16 +24,25 @@ const SHOTS = [
   { name: 'detail', screen: 'detail', w: 1280, h: 1100 },
   { name: 'form', screen: 'form', w: 1280, h: 1100 },
   { name: 'lookup', screen: 'lookup', w: 1280, h: 700 },
+  { name: 'lookup-hit', screen: 'lookup-hit', w: 1280, h: 760 },
   { name: 'members', screen: 'members', w: 1280, h: 700 },
   { name: 'settings', screen: 'settings', w: 1280, h: 760 },
   { name: 'dialog', screen: 'settings', w: 1280, h: 760, click: 'Delete this inventory' },
-  { name: 'scanner', screen: 'lookup', w: 1280, h: 900, click: 'Scan a code' },
+  { name: 'scanner', screen: 'lookup', w: 1280, h: 900, click: 'Scan a code', settle: 1500 },
   { name: 'items-phone', screen: 'items', w: 412, h: 1000 },
   { name: 'detail-phone', screen: 'detail', w: 412, h: 1000 },
 ]
 
 await mkdir(OUT, { recursive: true })
-const browser = await chromium.launch()
+/**
+ * A synthetic camera, so the scan shot has a viewfinder in it rather than the "camera is not
+ * available" message a headless browser would otherwise produce. Chrome's fake device plays a
+ * rolling test pattern and its fake UI auto-accepts the permission prompt -- which is the whole
+ * of what the picture needs, and nothing the app can tell apart from a real one.
+ */
+const browser = await chromium.launch({
+  args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+})
 for (const scheme of ['light', 'dark']) {
   for (const s of SHOTS) {
     const page = await browser.newPage({
@@ -44,7 +53,9 @@ for (const scheme of ['light', 'dark']) {
     await page.waitForTimeout(400)
     if (s.click) {
       await page.getByRole('button', { name: s.click }).click()
-      await page.waitForTimeout(300)
+      // The camera takes a moment to produce its first frame, and the scanner says so until it
+      // does -- `settle` is how long a shot waits for the state it is meant to show.
+      await page.waitForTimeout(s.settle ?? 300)
     }
     await page.screenshot({ path: `${OUT}/${s.name}-${scheme}.png` })
     console.log(`${s.name}-${scheme}.png`)

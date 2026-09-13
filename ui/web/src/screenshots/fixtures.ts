@@ -112,3 +112,18 @@ export const members: MemberDto[] = [
     joined_at: '2026-06-02T00:00:00Z',
   },
 ]
+
+/** The tag the lookup harness screen searches for, and the item that carries it. */
+export const LOOKUP_TAG = 'shelf-b-3'
+
+/**
+ * A hit that is in the trash: what the lookup screen looks like at the moment the one control
+ * behind `caps.write` appears. It is the state the restore path is about, so it is the state
+ * worth a picture.
+ */
+export const trashedHit: ItemDto = {
+  ...(items[1] as ItemDto),
+  name: 'Christmas box',
+  tags: [LOOKUP_TAG],
+  deleted_at: '2026-09-02T17:04:00Z',
+}

@@ -27,7 +27,17 @@ import { LookupView } from '@/routes/lookup/LookupView'
 import { MembersPage } from '@/routes/members/MembersPage'
 import { cssVariablesResolver, theme } from '@/theme'
 
-import { INV, detail, inventories, inventory, items, members, user } from './fixtures'
+import {
+  INV,
+  LOOKUP_TAG,
+  detail,
+  inventories,
+  inventory,
+  items,
+  members,
+  trashedHit,
+  user,
+} from './fixtures'
 
 /**
  * The screenshot harness: every screen, painted from a pre-seeded query cache, with no API.
@@ -62,6 +72,9 @@ qc.setQueryData(qk.children(INV, detail.id), {
 })
 qc.setQueryData(qk.item(INV, detail.id), detail)
 qc.setQueryData(qk.members(INV), members)
+// The lookup answer for `LOOKUP_TAG`: an item that is in the trash, which is the state the
+// restore control -- and the banner the H1 fix gave it somewhere to render -- exist for.
+qc.setQueryData(qk.lookup(INV, LOOKUP_TAG), trashedHit)
 
 const params = new URLSearchParams(window.location.search)
 const which = params.get('screen') ?? 'items'
@@ -82,6 +95,9 @@ const screens: Record<string, ReactNode> = {
   detail: scoped(<DetailPage id={detail.id} />),
   form: scoped(<NewPage parent="root" />),
   lookup: scoped(<LookupView inv={INV} tag="" onTagChange={() => undefined} canRestore />),
+  'lookup-hit': scoped(
+    <LookupView inv={INV} tag={LOOKUP_TAG} onTagChange={() => undefined} canRestore />,
+  ),
   members: scoped(<MembersPage onLeft={() => undefined} />),
   settings: scoped(<SettingsPage onDeleted={() => undefined} />),
 }
