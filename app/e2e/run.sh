@@ -6,6 +6,20 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+
+# There is one emulator on this host and more than one lane that wants it. Serialise the whole
+# run on the device, not on a git ref: two branches' `installDebug` have collided on the shared
+# AVD, and the failure surfaces as an unrelated flow timing out, so each lane blames its own
+# change. Re-exec under the lock rather than wrapping a step, because the Gradle install, the
+# Maestro passes and the teardown all touch the same device.
+E2E_LOCK="${TALDRO_E2E_LOCK:-/tmp/taldro-e2e.lock}"
+if [ -z "${TALDRO_E2E_LOCKED:-}" ] && command -v flock >/dev/null 2>&1; then
+  export TALDRO_E2E_LOCKED=1
+  if ! flock --nonblock "$E2E_LOCK" true 2>/dev/null; then
+    echo "e2e: waiting for the emulator lock ($E2E_LOCK)" >&2
+  fi
+  exec flock "$E2E_LOCK" "$0" "$@"
+fi
 E2E_DIR="$ROOT/app/e2e"
 # shellcheck source=lib.sh
 . "$E2E_DIR/lib.sh"
