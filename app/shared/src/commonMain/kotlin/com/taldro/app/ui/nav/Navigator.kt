@@ -63,8 +63,13 @@ class Navigator(
         nav.navigate(route)
     }
 
-    fun popBrowseTo(parentId: String?) {
-        nav.popBackStack(BrowseRoute(parentId = parentId), inclusive = false)
+    /**
+     * A crumb on Browse: pops to the level that shows it. The route carries the pick mode as well as the level,
+     * because type-safe Navigation matches a route by all of its arguments: a picker's levels are
+     * `BrowseRoute(parentId, pickMoveOf = …)` entries, which `BrowseRoute(parentId)` alone never matches.
+     */
+    fun popBrowseTo(route: BrowseRoute) {
+        nav.popBackStack(route, inclusive = false)
     }
 
     fun openPhoto(

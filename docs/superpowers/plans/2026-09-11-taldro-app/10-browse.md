@@ -825,8 +825,10 @@ import com.taldro.app.scan.Resolution
 import com.taldro.app.scan.ScanEffect
 import com.taldro.app.scan.ScanPipeline
 import com.taldro.app.tape.JobRef
+import com.taldro.app.tape.RowId
 import com.taldro.app.tape.RowStatus
 import com.taldro.app.tape.Tape
+import com.taldro.app.tape.TapeRow
 import com.taldro.app.ui.nav.BrowseRoute
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -992,12 +994,13 @@ class BrowseViewModel(
                 }
             }
         }
-        if (pickMode != null) {
-            viewModelScope.launch {
-                pipeline.navigation.filterIsInstance<ScanEffect.PickedInBrowse>().collect { picked ->
-                    picked.itemId?.let(::pickFromScan)
-                }
-            }
+    }
+
+    // Started by `BrowseScreen` while its entry is RESUMED, never from `init` — Plan defects, item 9.
+    suspend fun collectPicks() {
+        if (pickMode == null) return
+        pipeline.navigation.filterIsInstance<ScanEffect.PickedInBrowse>().collect { picked ->
+            picked.itemId?.let(::pickFromScan)
         }
     }
 
@@ -1274,14 +1277,10 @@ class BrowseViewModel(
         _state.update { it.copy(busy = true, error = null) }
         pipeline.perform(controllers.from(ref), resolution)
         viewModelScope.launch {
-            val row =
-                tape.rows
-                    .mapNotNull { rows ->
-                        rows.firstOrNull { it.job == ref && it.id !in before && it.status !is RowStatus.Pending }
-                    }
-                    .first()
+            // Two terminal cases, not one: the row settles, or the row is removed (Plan defects, item 8).
+            val row = awaitPick(ref, before)
             _state.update { it.copy(busy = false) }
-            when (val status = row.status) {
+            when (val status = row?.status) {
                 RowStatus.Done -> _events.tryEmit(BrowseEvent.PopBack)
                 is RowStatus.Refused ->
                     when (val reason = status.reason) {
@@ -1293,6 +1292,31 @@ class BrowseViewModel(
             }
         }
     }
+
+    // The row [pickHere] started, or null when `Tape.clear()` took it away before it settled (Plan defects, item 8).
+    private suspend fun awaitPick(ref: JobRef, before: Set<RowId>): TapeRow? {
+        var watched: RowId? = null
+        return tape.rows
+            .mapNotNull { rows ->
+                val id = watched
+                if (id == null) {
+                    val started = rows.firstOrNull { it.job == ref && it.id !in before }
+                    watched = started?.id
+                    started?.takeUnless { it.status is RowStatus.Pending }?.let(::Settled)
+                } else {
+                    val row = rows.firstOrNull { it.id == id }
+                    when {
+                        row == null -> Settled(null)
+                        row.status is RowStatus.Pending -> null
+                        else -> Settled(row)
+                    }
+                }
+            }
+            .first()
+            .row
+    }
+
+    private class Settled(val row: TapeRow?)
 
     private fun refusalError(reason: RefusalReason, mode: PickMode): TaldroError =
         when (reason) {
@@ -1628,7 +1652,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.Breadcrumb
@@ -1666,6 +1694,8 @@ fun BrowseScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     NavigateOnEvent(vm, navigator, onOpenItem)
+    // Scan-to-pick belongs to the entry the user is looking at; see Plan defects, item 9.
+    RecordPicksWhileResumed(vm)
 
     Box(modifier.fillMaxSize().testTag(Tags.BROWSE_ROOT)) {
         Column(Modifier.fillMaxSize()) {
@@ -1698,23 +1728,35 @@ private fun NavigateOnEvent(vm: BrowseViewModel, navigator: Navigator, onOpenIte
     }
 }
 
+// `pipeline.navigation` is a SharedFlow and `enter()` leaves the picker below alive, so the subscription is the
+// screen's and lives only while this entry is RESUMED — exactly one picker records a pick (Plan defects, item 9).
+@Composable
+private fun RecordPicksWhileResumed(vm: BrowseViewModel) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(vm, lifecycle) {
+        lifecycle.currentStateFlow.collectLatest { state ->
+            if (state.isAtLeast(Lifecycle.State.RESUMED)) vm.collectPicks()
+        }
+    }
+}
+
+// Spec 4.7's segmented control. Both halves stay enabled and the current one is *marked*; see Plan defects,
+// item 7, for the `enabled = state.tab != …` this replaces.
 @Composable
 private fun TabsRow(state: BrowseUiState, vm: BrowseViewModel) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
-        TextButton(
-            onClick = { vm.setTab(BrowseTab.Items) },
-            enabled = state.tab != BrowseTab.Items,
-            modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.BROWSE_TAB_ITEMS),
-        ) {
-            Text("Items")
-        }
-        TextButton(
-            onClick = { vm.setTab(BrowseTab.Trash) },
-            enabled = state.tab != BrowseTab.Trash,
-            modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.BROWSE_TAB_TRASH),
-        ) {
-            Text("Trash")
-        }
+        TabButton("Items", state.tab == BrowseTab.Items, Tags.BROWSE_TAB_ITEMS) { vm.setTab(BrowseTab.Items) }
+        TabButton("Trash", state.tab == BrowseTab.Trash, Tags.BROWSE_TAB_TRASH) { vm.setTab(BrowseTab.Trash) }
+    }
+}
+
+@Composable
+private fun TabButton(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
+    val modifier = Modifier.heightIn(min = SECONDARY_DP).semantics { this.selected = selected }.testTag(tag)
+    if (selected) {
+        Button(onClick = onClick, modifier = modifier) { Text(label) }
+    } else {
+        TextButton(onClick = onClick, modifier = modifier) { Text(label) }
     }
 }
 
@@ -2256,3 +2298,25 @@ done when it is green.
    same rule: its `onOpenBrowse` stays a no-op until this task declares `BrowseRoute` and passes
    `navigator::openBrowse` (step 9), and its `onOpenItem` until task 11. The spec's task breakdown and the
    README's task-index row still say "row body → `pushItem`" for this task; that call arrives with task 11.
+7. **Step 8's `TabsRow` disabled the tab the user is standing on.** `enabled = state.tab != BrowseTab.Items`
+   and `!= BrowseTab.Trash` were this brief's own lines, and they invert the affordance: with the Trash tab
+   open, **Trash** renders greyed out and **Items** renders live, so the control says the opposite of where the
+   user is — visible in the passing e2e screenshot `browse-trash-restored`. Spec 4.7 asks for a *segmented
+   control*, which marks the current segment rather than deadening it. Step 8 now keeps both halves enabled and
+   marks the current one (a filled `Button` against the other's `TextButton`, plus `semantics { selected }`);
+   `setTab` already returns early for the tab it is on, so a tap on the current half is inert either way.
+8. **The pick's Tape wait had one terminal case where it needs two.** `first()` over "a matching non-`Pending`
+   row" never completes if that row is *removed* rather than finished — and `Session` pairs
+   `ScanPipeline.reset()` with `Tape.clear()` (11.4), which does exactly that. The coroutine parked forever with
+   `busy` true, leaving **Move here**, restore / purge / empty trash and **New item** disabled for the life of
+   the entry, with **Cancel** the only way off the screen. `awaitPick` follows the row by id once it has seen
+   it, so "the row is gone" is an observed fact, and answers `null` for it: `busy` clears and no event fires.
+9. **A pick could land on a picker the user cannot see.** `ScanPipeline.navigation` is a `SharedFlow`, so every
+   live collector receives every `PickedInBrowse`, and `enter()` pushes a deeper picker while leaving the one
+   below it alive. A view model that subscribed in its own `init` therefore recorded a scan-to-pick on *both*
+   entries of a two-level pick; back out one level and that picker offered **Move here — &lt;item&gt;** for a target
+   that was in neither its list nor its highlight, and the tap moved the item somewhere invisible. The
+   subscription is now `BrowseViewModel.collectPicks()`, started by `BrowseScreen` and held only while the
+   `NavBackStackEntry` is RESUMED. Gating on `ScanContext` instead **cannot** work: `ScanContextProvider` builds
+   the Browse context from `pickMoveOf` / `pickAttachTag` alone and names no level, so the two entries of one
+   pick are described by the identical context. The lifecycle is the only thing that separates them.

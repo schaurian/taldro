@@ -32,7 +32,9 @@ import com.taldro.app.scan.ScanResolver
 import com.taldro.app.scan.TagScanner
 import com.taldro.app.tape.Tape
 import com.taldro.app.tape.TapeUndo
+import com.taldro.app.ui.nav.BrowseRoute
 import com.taldro.app.ui.nav.Navigator
+import com.taldro.app.vm.BrowseViewModel
 import com.taldro.app.vm.InventoriesViewModel
 import com.taldro.app.vm.ScanViewModel
 import com.taldro.app.vm.SignInViewModel
@@ -175,6 +177,21 @@ class AppGraph(
     val navigatorFactory: (NavHostController) -> Navigator = { nav -> Navigator(nav) }
 
     fun inventoriesViewModel(): InventoriesViewModel = InventoriesViewModel(session, inventories, activeInventory)
+
+    /** One per `BrowseRoute` entry; the route is the picker's whole input (4.7). */
+    fun browseViewModel(route: BrowseRoute): BrowseViewModel =
+        BrowseViewModel(
+            route = route,
+            items = items,
+            trashRepo = trash,
+            cache = itemCache,
+            index = index,
+            lists = listCache,
+            active = activeInventory,
+            pipeline = pipeline,
+            controllers = controllers,
+            tape = tape,
+        )
 
     fun signInViewModel(): SignInViewModel =
         SignInViewModel(

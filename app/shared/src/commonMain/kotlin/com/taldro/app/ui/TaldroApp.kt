@@ -93,7 +93,10 @@ fun TaldroApp(graph: AppGraph) {
                     ScanContextProvider(graph, nav)
                     Box(modifier = Modifier.fillMaxSize()) {
                         MainNavHost(graph, nav, navigator)
-                        ScanNavigationCollector(graph.pipeline.navigation)
+                        ScanNavigationCollector(
+                            graph.pipeline.navigation,
+                            onOpenBrowse = navigator::openBrowse,
+                        )
                         val sheet by graph.scanViewModel.sheet.collectAsStateWithLifecycle()
                         ResolveSheetHost(sheet, graph.scanViewModel, graph.images, graph.scanContext)
                     }

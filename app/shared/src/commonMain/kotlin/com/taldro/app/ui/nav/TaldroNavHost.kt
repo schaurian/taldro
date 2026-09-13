@@ -13,10 +13,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.taldro.app.di.AppGraph
+import com.taldro.app.ui.screens.BrowseScreen
 import com.taldro.app.ui.screens.InventoriesScreen
 import com.taldro.app.ui.screens.ScanScreen
 import com.taldro.app.ui.screens.SignInScreen
+import com.taldro.app.vm.BrowseViewModel
 
 @Composable
 fun SignInNavHost(graph: AppGraph) {
@@ -76,7 +79,14 @@ fun MainNavHost(
                     debug = graph.debug,
                     notice = notice,
                     onDismissNotice = graph.session::clearNotice,
+                    onBrowse = { navigator.openBrowse(BrowseRoute()) },
                 )
+            }
+            composable<BrowseRoute> { entry ->
+                val route: BrowseRoute = entry.toRoute()
+                val key = listOfNotNull(route.parentId, route.pickMoveOf, route.pickAttachTag).joinToString("|")
+                val vm: BrowseViewModel = viewModel(key = "browse:$key") { graph.browseViewModel(route) }
+                BrowseScreen(vm = vm, navigator = navigator)
             }
             composable<InventoriesRoute> {
                 val vm = viewModel { graph.inventoriesViewModel() }

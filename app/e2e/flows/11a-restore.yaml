@@ -1,0 +1,52 @@
+appId: com.taldro.app.debug
+env:
+  FORCE_NO_INDEX: "false"
+---
+- runFlow: subflows/sign-in.yaml
+
+# The trash tab lists the seeded trashed item and restores it from its own row
+- tapOn:
+    id: "scan.browse"
+- extendedWaitUntil:
+    visible:
+      id: "browse.root"
+    timeout: 10000
+- tapOn:
+    id: "browse.tabTrash"
+- extendedWaitUntil:
+    visible:
+      id: "browse.restore.${E2E_TRASHED_BROWSE_ID}"
+    timeout: 10000
+- tapOn:
+    id: "browse.restore.${E2E_TRASHED_BROWSE_ID}"
+- extendedWaitUntil:
+    notVisible:
+      id: "browse.restore.${E2E_TRASHED_BROWSE_ID}"
+    timeout: 15000
+- takeScreenshot: browse-trash-restored
+
+# Back to Scan, idle, nothing queued
+- back
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 10000
+- assertVisible:
+    id: "scan.state"
+    text: "Idle"
+
+# The sheet's own restore: a trashed tag resolves TrashedHere and flips to Here
+- openLink: taldro-debug://scan?tag=${E2E_TAG_TRASHED}
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "TrashedHere"
+    timeout: 10000
+- tapOn:
+    id: "resolve.restore"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "Here"
+    timeout: 15000
+- takeScreenshot: sheet-restored

@@ -139,6 +139,36 @@ object Tags {
     /** One row per `Resolution.Several` match, zero-based in the order the lookup returned them. */
     fun resolveMatch(n: Int) = "resolve.match.$n"
 
+    // Browse (task 10; spec 4.7). Rows and per-row actions are keyed by the server id only;
+    // there is no positional browse.row.<n>.
+    const val BROWSE_ROOT = "browse.root"
+    const val BROWSE_SEARCH = "browse.search"
+    const val BROWSE_TAB_ITEMS = "browse.tabItems"
+    const val BROWSE_TAB_TRASH = "browse.tabTrash"
+    const val BROWSE_CREATE = "browse.create"
+    const val BROWSE_CREATE_NAME = "browse.createName"
+    const val BROWSE_CREATE_CONFIRM = "browse.createConfirm"
+    const val BROWSE_UP = "browse.up"
+    const val BROWSE_CRUMB_ROOT = "browse.crumbRoot"
+    const val BROWSE_EMPTY_TRASH = "browse.emptyTrash"
+    const val BROWSE_EMPTY = "browse.empty"
+    const val BROWSE_PICK_HERE = "browse.pickHere"
+    const val BROWSE_PICK_ROOT = "browse.pickRoot"
+    const val BROWSE_PICK_CANCEL = "browse.pickCancel"
+    const val BROWSE_ERROR = "browse.error"
+    const val BROWSE_ERROR_CODE = "browse.errorCode"
+    const val BROWSE_ERROR_RETRY = "browse.errorRetry"
+
+    fun browseCrumb(itemId: String): String = "browse.crumb.$itemId"
+
+    fun browseRow(itemId: String): String = "browse.row.$itemId"
+
+    fun browseEnter(itemId: String): String = "browse.enter.$itemId"
+
+    fun browseRestore(itemId: String): String = "browse.restore.$itemId"
+
+    fun browsePurge(itemId: String): String = "browse.purge.$itemId"
+
     /** Every constant above, for `TagsTest`. Builders for qualified tags are not listed. */
     val all: List<String> =
         listOf(
@@ -221,5 +251,22 @@ object Tags {
             STOW_BANNER,
             STOW_BANNER_CODE,
             STOW_BANNER_SWITCH,
+            BROWSE_ROOT,
+            BROWSE_SEARCH,
+            BROWSE_TAB_ITEMS,
+            BROWSE_TAB_TRASH,
+            BROWSE_CREATE,
+            BROWSE_CREATE_NAME,
+            BROWSE_CREATE_CONFIRM,
+            BROWSE_UP,
+            BROWSE_CRUMB_ROOT,
+            BROWSE_EMPTY_TRASH,
+            BROWSE_EMPTY,
+            BROWSE_PICK_HERE,
+            BROWSE_PICK_ROOT,
+            BROWSE_PICK_CANCEL,
+            BROWSE_ERROR,
+            BROWSE_ERROR_CODE,
+            BROWSE_ERROR_RETRY,
         )
 }
