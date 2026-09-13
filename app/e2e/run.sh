@@ -10,16 +10,52 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # There is one emulator on this host and more than one lane that wants it. Serialise the whole
 # run on the device, not on a git ref: two branches' `installDebug` have collided on the shared
 # AVD, and the failure surfaces as an unrelated flow timing out, so each lane blames its own
-# change. Re-exec under the lock rather than wrapping a step, because the Gradle install, the
-# Maestro passes and the teardown all touch the same device.
+# change. The lock covers the whole run, because the Gradle install, the Maestro passes and the
+# teardown all touch the same device.
+#
+# It is NOT taken as `flock <file> <command>`, and that is the whole point of this block. flock
+# holds the lock on an open file *description*, and releases it only when the last file descriptor
+# on that description closes. This run deliberately spawns processes that OUTLIVE it -- the
+# emulator (so `--skip-build` can reuse it), the adb server, a Gradle daemon -- and each of them
+# inherits that descriptor. The first version shipped exactly that bug: a finished run left the
+# lock held by the emulator it had booted, `/proc/locks` showed two lanes queued behind a process
+# that was never going to exit, and both read it as a hang rather than as a queue.
+#
+# So the descriptor is opened here, on a numbered fd, handed to a holder process, and closed in
+# this shell before anything else is spawned. Nothing this script starts can inherit it. The
+# holder waits on this script's liveness rather than on a signal, so a `kill -9` releases the lock
+# too -- which the previous design could not do at all.
+#
+# `TALDRO_E2E_LOCKED=1` says the caller already holds it; this script then takes nothing. That
+# escape hatch is not decoration. `flock <file> app/e2e/run.sh` -- the obvious thing to type, and
+# what this script's own docs used to advise -- deadlocks instantly without it: the outer flock
+# holds one description, this script opens a second on the same file, and waits for a lock its own
+# parent will not release until this script exits. Seen in the wild as two processes at
+# `locks_lock_inode_wait` with no children, silent for the full timeout. Do not wrap this script
+# in flock; if you must, export the variable.
 E2E_LOCK="${TALDRO_E2E_LOCK:-/tmp/taldro-e2e.lock}"
-if [ -z "${TALDRO_E2E_LOCKED:-}" ] && command -v flock >/dev/null 2>&1; then
-  export TALDRO_E2E_LOCKED=1
-  if ! flock --nonblock "$E2E_LOCK" true 2>/dev/null; then
+E2E_LOCK_WAIT_S="${TALDRO_E2E_LOCK_WAIT_S:-3600}"
+E2E_LOCK_PID=""
+if [ -n "${TALDRO_E2E_LOCKED:-}" ]; then
+  echo "e2e: TALDRO_E2E_LOCKED is set; trusting the caller to hold $E2E_LOCK" >&2
+elif command -v flock >/dev/null 2>&1; then
+  exec 9>"$E2E_LOCK"
+  if ! flock --nonblock 9 2>/dev/null; then
     echo "e2e: waiting for the emulator lock ($E2E_LOCK)" >&2
+    flock -w "$E2E_LOCK_WAIT_S" 9 ||
+      { echo "e2e: gave up waiting ${E2E_LOCK_WAIT_S}s for $E2E_LOCK" >&2; exit 1; }
   fi
-  exec flock "$E2E_LOCK" "$0" "$@"
+  # The holder keeps the description open and exits with this script. It polls liveness rather
+  # than waiting for a signal, so a `kill -9` of this shell releases the lock too -- the trap below
+  # is the fast path, not the only one. `sleep 2 9>&-` and not `sleep 2`: the holder's own child
+  # would otherwise inherit the descriptor and keep the lock for up to two seconds after the
+  # holder is gone. Measured: it did exactly that.
+  bash -c "while kill -0 $$ 2>/dev/null; do sleep 2 9>&-; done" &
+  E2E_LOCK_PID=$!
+  exec 9>&-
+  trap 'if [ -n "${E2E_LOCK_PID:-}" ]; then kill "$E2E_LOCK_PID" 2>/dev/null || true; fi' EXIT
 fi
+
 E2E_DIR="$ROOT/app/e2e"
 # shellcheck source=lib.sh
 . "$E2E_DIR/lib.sh"
@@ -34,6 +70,10 @@ usage: app/e2e/run.sh [--flows LIST] [--skip-build]
   --skip-build   reuse the installed debug APK: skip Gradle (install and instrumented tests)
 Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN (from .env.e2e; required from task 3),
              RUN_ID (default: UTC timestamp). Output: app/e2e/out/<RUN_ID>/
+             TALDRO_E2E_LOCK (default /tmp/taldro-e2e.lock), TALDRO_E2E_LOCK_WAIT_S (default 3600),
+             TALDRO_E2E_LOCKED=1 if the caller already holds the lock.
+This script takes the emulator lock itself. Do NOT run it under `flock` -- that deadlocks, silently,
+for the whole timeout. One run at a time on the device is what the lock is for; just invoke it.
 EOF
 }
 
