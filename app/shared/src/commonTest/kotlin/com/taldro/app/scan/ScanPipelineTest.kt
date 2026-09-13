@@ -1,6 +1,7 @@
 package com.taldro.app.scan
 
 import com.taldro.app.api.generated.models.InventorySummary
+import com.taldro.app.api.generated.models.PathEntry
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.SessionCommand
 import com.taldro.app.fake.FakeTaldroServer
@@ -729,6 +730,27 @@ class ScanPipelineTest {
 class ScanPipelineSheetTest {
     private fun scanOnScan() =
         ScanContext(ScanHost.Scan, itemOnTop = null, dirty = false, pickMoveOf = null, pickAttachTag = null)
+
+    @Test
+    fun theFetchedPathCarriesEveryAncestorsIdRootFirst() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@example.com")
+            val home = g.server.seedInventory(owner)
+            g.signedIn(owner, home.inventory.id)
+            g.scanContext(scanOnScan())
+
+            g.pipeline.submit(ScannedTag("e2e-item-in-b", ScanSource.NFC, g.clock.now()))
+            runCurrent()
+
+            val resolved = assertIs<ScanState.Resolved>(g.pipeline.state.value)
+            assertEquals("Here", resolved.resolution.variantName)
+            assertEquals(
+                listOf(PathEntry(home.boxA.id, "e2e box A"), PathEntry(home.boxB.id, "e2e box B")),
+                resolved.path,
+                "FetchPath hands the reducer `ItemDetail.path` whole: a crumb needs the id to open its level",
+            )
+        }
 
     @Test
     fun switchFromTheSheetSwitchesTheInventoryAndResubmitsTheTag() =

@@ -484,7 +484,7 @@ class ItemViewModel(
         val item = _state.value.item ?: return
         if (!_state.value.editable) return
         pipeline.input(
-            ScanInput.StowIntoItem(BoxRef(item.id, item.name, _state.value.crumbs.map { it.name })),
+            ScanInput.StowIntoItem(BoxRef(item.id, item.name, _state.value.crumbs)),
         )
     }
 

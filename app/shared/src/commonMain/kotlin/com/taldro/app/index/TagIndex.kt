@@ -1,6 +1,7 @@
 package com.taldro.app.index
 
 import com.taldro.app.api.generated.models.ItemDto
+import com.taldro.app.api.generated.models.PathEntry
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.IndexPart
 import com.taldro.app.net.ApiResult
@@ -75,6 +76,38 @@ class TagIndex(
     fun lookup(tag: String): IndexEntry? = if (forceNoIndex) null else snapshot.value.byTag[tag]
 
     fun byId(itemId: String): IndexEntry? = snapshot.value.byId[itemId]
+
+    /**
+     * The ancestors of [itemId], root first, from the snapshot alone — no network, and the shape of
+     * `ItemDetail.path`, so a sheet or a row can render the chain the instant it opens (redesign 4.2). The
+     * same upward walk as [isDescendant], bounded by [MAX_DEPTH] and by a visited set, so a stale snapshot
+     * holding a cycle still answers. Empty for a top-level item and for one the index has not got; the caller
+     * that must tell those apart checks [byId] first. A BROKEN LINK — an ancestor the index has not got —
+     * ends the chain there: the nearest boxes survive and the root may be missing. That is the honest local
+     * answer (redesign 4.3), and the server's `ItemDetail.path` replaces it when it lands.
+     */
+    fun path(itemId: String): List<PathEntry> {
+        val byId = snapshot.value.byId
+        val chain = ArrayDeque<PathEntry>()
+        val seen = hashSetOf(itemId)
+        var parent = byId[itemId]?.parentId
+        while (parent != null && chain.size < MAX_DEPTH && seen.add(parent)) {
+            val entry = byId[parent] ?: break
+            chain.addFirst(PathEntry(id = entry.itemId, name = entry.name))
+            parent = entry.parentId
+        }
+        return chain.toList()
+    }
+
+    /**
+     * The entries whose `parentId` is [parentId] — null for the top level — in `itemId` order, which for UUIDv7
+     * ids is the server's own `order by id` and therefore the same order a listing would answer. A snapshot
+     * read, so the sheet's place strip costs no request (redesign 4.2); trashed items are never in it.
+     */
+    fun childrenOf(parentId: String?): List<IndexEntry> =
+        snapshot.value.byId.values
+            .filter { it.parentId == parentId }
+            .sortedBy { it.itemId }
 
     /** Walks `parentId` upwards. Advisory: a missing link answers false and the server's `cycle` decides. */
     fun isDescendant(

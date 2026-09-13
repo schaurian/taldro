@@ -2,6 +2,7 @@ package com.taldro.app.vm
 
 import androidx.lifecycle.ViewModel
 import com.taldro.app.api.generated.models.InventorySummary
+import com.taldro.app.api.generated.models.PathEntry
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.Role
 import com.taldro.app.auth.role
@@ -37,10 +38,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** What the sheet host renders; task 8 composes `ResolveSheet` from it. */
+/** What the sheet host renders; task 8 composes `ResolveSheet` from it. `path` is the ancestors, root first. */
 data class SheetModel(
     val state: ScanState,
-    val path: List<String>?,
+    val path: List<PathEntry>?,
     val writesEnabled: Boolean,
     val viewer: Boolean,
     val error: TaldroError?,
@@ -188,9 +189,9 @@ class ScanViewModel(
     private fun ScanState.inStow(): Boolean =
         this is ScanState.Stowing || (this as? ScanState.Queued)?.resume is ScanState.Stowing
 
-    /** The parent's name from the index, rendered until the single-item GET brings the full path (4.4). */
-    private fun parentPath(parentId: String?): List<String>? =
-        parentId?.let { id -> tagIndex.byId(id)?.name?.let { listOf(it) } }
+    /** The parent from the index, rendered until the single-item GET brings the full path (4.4). */
+    private fun parentPath(parentId: String?): List<PathEntry>? =
+        parentId?.let { id -> tagIndex.byId(id)?.let { listOf(PathEntry(id = it.itemId, name = it.name)) } }
 
     /** Kept so task 8's sheet can read an item the machine has not folded in yet. */
     internal fun repository(): ItemRepository = items

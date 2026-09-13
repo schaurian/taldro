@@ -2,6 +2,7 @@ package com.taldro.app.scan
 
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.LookupMatch
+import com.taldro.app.api.generated.models.PathEntry
 import com.taldro.app.auth.SessionCommand
 import com.taldro.app.fake.FakeClock
 import com.taldro.app.fake.FakeTaldroServer
@@ -300,11 +301,12 @@ class ScanMachineTest {
         val t = machine.reduce(unknown, ScanInput.Performed(RowId(1), outcome))
         assertEquals(listOf(ScanEffect.FetchPath(drill.id), ScanEffect.StartAutoDismiss), t.effects)
 
-        val refreshed = machine.reduce(t.state, ScanInput.ItemRefreshed(drill, home, path = listOf("Garage")))
+        val garage = listOf(PathEntry(id = "garage", name = "Garage"))
+        val refreshed = machine.reduce(t.state, ScanInput.ItemRefreshed(drill, home, path = garage))
         assertEquals(
-            ScanState.Resolved(tag, Resolution.Here(tag.value, drill, home, emptyList()), path = listOf("Garage")),
+            ScanState.Resolved(tag, Resolution.Here(tag.value, drill, home, emptyList()), path = garage),
             refreshed.state,
-            "the sheet renders the path the single-item GET brought",
+            "the sheet renders the path the single-item GET brought, ids included so a crumb can open its level",
         )
     }
 
@@ -433,8 +435,9 @@ class ScanMachineTest {
     @Test
     fun the_box_path_arrives_through_item_refreshed() {
         val stowing = ScanState.Stowing(BoxRef(box.id, "Box A", emptyList()), SessionId(1), null)
-        val t = machine.reduce(stowing, ScanInput.ItemRefreshed(box, home, path = listOf("Garage", "Shelf")))
-        assertEquals(listOf("Garage", "Shelf"), assertIs<ScanState.Stowing>(t.state).box.path, "root first")
+        val chain = listOf(PathEntry(id = "garage", name = "Garage"), PathEntry(id = "shelf", name = "Shelf"))
+        val t = machine.reduce(stowing, ScanInput.ItemRefreshed(box, home, path = chain))
+        assertEquals(chain, assertIs<ScanState.Stowing>(t.state).box.path, "root first")
         assertEquals(box.id, assertIs<ScanState.Stowing>(t.state).box.id)
     }
 
@@ -1070,7 +1073,7 @@ class ScanMachineItemTest {
 
     @Test
     fun put_things_in_this_from_item_enters_stowing_with_that_box() {
-        val box = BoxRef(itemC.id, itemC.name, listOf("e2e box A"))
+        val box = BoxRef(itemC.id, itemC.name, listOf(PathEntry(id = "box-a", name = "e2e box A")))
 
         val t = machine.reduce(ScanState.Idle, ScanInput.StowIntoItem(box))
 
@@ -1092,7 +1095,7 @@ class ScanMachineItemTest {
      */
     @Test
     fun put_things_in_this_reaches_stowing_from_every_state() {
-        val box = BoxRef(itemC.id, itemC.name, listOf("e2e box A"))
+        val box = BoxRef(itemC.id, itemC.name, listOf(PathEntry(id = "box-a", name = "e2e box A")))
         val lookupFailed = TaldroError.Server(503, "unavailable", requestId = null)
         val states =
             listOf(

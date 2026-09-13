@@ -456,10 +456,9 @@ class ScanPipeline(
                 scope.launch(dispatcher + work) {
                     val answer = items.get(effect.itemId)
                     if (answer is ApiResult.Ok) {
-                        // An `ItemDetail`: the path is read off it before it is converted (spec 4.4).
+                        // An `ItemDetail`: the path is read off it, ids and all, before it is converted (spec 4.4).
                         val detail = answer.value
-                        val path = detail.path.map { it.name }
-                        reduce(ScanInput.ItemRefreshed(detail.toItem(), active.current.value, path))
+                        reduce(ScanInput.ItemRefreshed(detail.toItem(), active.current.value, detail.path))
                     }
                 }
             is ScanEffect.Perform -> {

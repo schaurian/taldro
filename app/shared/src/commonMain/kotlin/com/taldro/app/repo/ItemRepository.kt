@@ -42,26 +42,54 @@ class ItemRepository(
         return finish(client.call { items.getItem(inv, id) }, inv) { applyItem(it.toItem()) }
     }
 
-    /** One page of a level; stored under `children:<parentId ?: "root">` for Browse and Item (6.3). */
+    /**
+     * One page of a level. The first page — [cursor] null — is stored under `children:<parentId ?: "root">` for
+     * Browse and Item (6.3); a later page is answered and never stored, or it would replace the level's first
+     * page and the next warm start would open the level in its middle. The answer's `nextCursor` is the next
+     * call's [cursor]; null means the level is exhausted.
+     */
     suspend fun children(
         parentId: String?,
         limit: Int = CHILDREN_LIMIT,
-    ): ApiResult<ItemsPage> {
-        val inv = active.id ?: return noInventory()
-        val result = client.call { items.listItems(inv, parent = parentId ?: ROOT, limit = limit.toLong()) }
-        return finish(result, inv) { page ->
-            page.items.forEach { index.apply(it) }
-            lists.put(ListKeys.children(parentId), page)
+        cursor: String? = null,
+    ): ApiResult<ItemsPage> =
+        listing(parent = parentId ?: ROOT, q = null, limit = limit, cursor = cursor) { page ->
+            if (cursor == null) lists.put(ListKeys.children(parentId), page)
         }
-    }
 
+    /** One page of `q` over the whole inventory; [cursor] pages on exactly as [children] does. Never stored. */
     suspend fun search(
         q: String,
         limit: Int = SEARCH_LIMIT,
+        cursor: String? = null,
+    ): ApiResult<ItemsPage> = listing(parent = null, q = q, limit = limit, cursor = cursor)
+
+    /**
+     * One page of `q` inside one level: `parent` AND `q` in the same request, which the server has always
+     * accepted (its two predicates compose) and no caller sent together before. [parentId] null is the top
+     * level, spelled `root` on the wire as [children] spells it; "everywhere" is [search]. Never stored.
+     */
+    suspend fun searchIn(
+        parentId: String?,
+        q: String,
+        limit: Int = SEARCH_LIMIT,
+        cursor: String? = null,
+    ): ApiResult<ItemsPage> = listing(parent = parentId ?: ROOT, q = q, limit = limit, cursor = cursor)
+
+    /** The one `GET …/items` call: every page it answers is applied write-through to the index. */
+    private suspend fun listing(
+        parent: String?,
+        q: String?,
+        limit: Int,
+        cursor: String?,
+        store: suspend (ItemsPage) -> Unit = {},
     ): ApiResult<ItemsPage> {
         val inv = active.id ?: return noInventory()
-        return finish(client.call { items.listItems(inv, q = q, limit = limit.toLong()) }, inv) { page ->
+        val result =
+            client.call { items.listItems(inv, parent = parent, q = q, limit = limit.toLong(), cursor = cursor) }
+        return finish(result, inv) { page ->
             page.items.forEach { index.apply(it) }
+            store(page)
         }
     }
 

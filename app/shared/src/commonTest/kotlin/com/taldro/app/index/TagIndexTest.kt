@@ -1,5 +1,7 @@
 package com.taldro.app.index
 
+import com.taldro.app.api.generated.models.ItemDto
+import com.taldro.app.api.generated.models.PathEntry
 import com.taldro.app.fake.FakeTaldroServer
 import com.taldro.app.fake.Seeded
 import com.taldro.app.fake.TestGraph
@@ -300,5 +302,92 @@ class TagIndexTest {
             assertNull(f.index.lookup("e2e-box-a"))
             assertNull(f.index.byId(f.seeded.boxA.id))
             assertEquals(IndexState.Empty, f.index.state.value)
+        }
+
+    // --- path() and childrenOf(): the snapshot reads the sheet's place block and place strip are drawn from ---
+
+    private fun entry(item: ItemDto) = PathEntry(id = item.id, name = item.name)
+
+    @Test
+    fun path_is_the_ancestors_root_first_from_the_snapshot_alone() =
+        runTest {
+            val f = fixture(TestGraph(scheduler = testScheduler, forceNoIndex = false))
+            val s = f.seeded
+            f.server.clearRequests()
+
+            assertEquals(emptyList(), f.index.path(s.itemA.id), "depth 0: a top-level item has no ancestors")
+            assertEquals(emptyList(), f.index.path("never-indexed"), "an unknown id is the same empty answer")
+            assertEquals(listOf(entry(s.boxA)), f.index.path(s.itemC.id), "depth 1")
+            assertEquals(listOf(entry(s.boxA), entry(s.boxB)), f.index.path(s.itemInB.id), "depth 2, root first")
+            assertEquals(emptyList(), f.server.requests, "a snapshot read: no request, so it works offline")
+        }
+
+    @Test
+    fun path_stops_at_max_depth_at_a_broken_link_and_in_a_cycle() =
+        runTest {
+            val graph = TestGraph(scheduler = testScheduler, forceNoIndex = false)
+            val owner = graph.server.addUser("owner@taldro.test")
+            val inventory = graph.server.addInventory("Deep", owner)
+            // 65 nested boxes, then a leaf inside the deepest: the leaf has 65 ancestors, one past the bound.
+            val boxes = mutableListOf<ItemDto>()
+            repeat(TagIndex.MAX_DEPTH + 1) { n ->
+                boxes += graph.server.addItem(inventory.id, "box $n", parentId = boxes.lastOrNull()?.id)
+            }
+            val leaf = graph.server.addItem(inventory.id, "leaf", parentId = boxes.last().id)
+            graph.signedIn(owner, inventory.id)
+
+            val atBound = graph.index.path(boxes.last().id)
+            assertEquals(TagIndex.MAX_DEPTH, atBound.size, "depth 64: the whole chain")
+            assertEquals(entry(boxes.first()), atBound.first(), "down to the root")
+
+            val pastBound = graph.index.path(leaf.id)
+            assertEquals(TagIndex.MAX_DEPTH, pastBound.size, "depth 65 is cut to MAX_DEPTH")
+            assertEquals(entry(boxes[1]), pastBound.first(), "the nearest 64 survive; the root is what goes")
+            assertEquals(entry(boxes.last()), pastBound.last())
+
+            // A broken link: an ancestor the index has not got ends the chain there, nearest boxes kept.
+            graph.index.remove(boxes[2].id)
+            val broken = graph.index.path(leaf.id)
+            assertEquals(entry(boxes[3]), broken.first(), "the walk stops under the missing ancestor")
+            assertEquals(entry(boxes.last()), broken.last())
+            assertEquals(boxes.size - 3, broken.size)
+
+            // A cycle in a stale snapshot terminates and repeats nothing: box 3 re-parented under the leaf.
+            graph.index.apply(boxes[3].copy(parentId = leaf.id, updatedAt = boxes[3].updatedAt + 1.seconds))
+            val cyclic = graph.index.path(leaf.id)
+            assertEquals(cyclic.size, cyclic.toSet().size, "no entry twice")
+            assertTrue(cyclic.size <= TagIndex.MAX_DEPTH)
+        }
+
+    @Test
+    fun children_of_answers_a_level_in_id_order_from_the_snapshot_alone() =
+        runTest {
+            val f = fixture(TestGraph(scheduler = testScheduler, forceNoIndex = false))
+            val s = f.seeded
+            f.server.clearRequests()
+
+            assertEquals(
+                listOf(s.boxA.id, s.itemA.id, s.itemD.id),
+                f.index.childrenOf(null).map { it.itemId },
+                "the top level, in id order — the server's own order, and never the trashed item",
+            )
+            assertEquals(listOf(s.boxB.id, s.itemC.id), f.index.childrenOf(s.boxA.id).map { it.itemId })
+            assertEquals(listOf(s.itemInB.id), f.index.childrenOf(s.boxB.id).map { it.itemId })
+            assertEquals(emptyList(), f.index.childrenOf(s.itemA.id), "a leaf")
+            assertEquals(emptyList(), f.index.childrenOf("never-indexed"))
+            assertEquals(emptyList(), f.server.requests, "a snapshot read: no request")
+
+            // A restore from the trash is a remove() and then an apply(): the entry re-enters the snapshot's
+            // map LAST, behind every id above it. The level must still answer in id order, or the place strip
+            // would show the restored item where the map happened to put it rather than where a listing does.
+            f.index.remove(s.itemA.id)
+            assertEquals(listOf(s.boxA.id, s.itemD.id), f.index.childrenOf(null).map { it.itemId })
+            f.index.apply(s.itemA)
+            assertEquals(
+                listOf(s.boxA.id, s.itemA.id, s.itemD.id),
+                f.index.childrenOf(null).map { it.itemId },
+                "id order, not the order the snapshot's map was filled in",
+            )
+            assertEquals(emptyList(), f.server.requests, "still no request")
         }
 }

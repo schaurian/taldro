@@ -35,6 +35,7 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
+import com.taldro.app.api.generated.models.PathEntry
 import com.taldro.app.images.ImageRef
 import com.taldro.app.images.thumbRef
 import com.taldro.app.scan.Resolution
@@ -170,7 +171,7 @@ private fun variantColor(state: ScanState): Color =
 @Composable
 private fun SheetHeader(
     name: String,
-    path: List<String>?,
+    path: List<PathEntry>?,
     thumb: Any?,
     images: ImageLoader?,
 ) {
@@ -190,7 +191,7 @@ private fun SheetHeader(
                 modifier = Modifier.testTag(Tags.RESOLVE_NAME),
             )
             Text(
-                text = path.orEmpty().joinToString(" › "),
+                text = path.orEmpty().joinToString(" › ") { it.name },
                 style = MaterialTheme.typography.body,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

@@ -182,7 +182,7 @@ private fun StowHeader(
         Text("Scanning into", style = MaterialTheme.typography.labelMedium)
         Text(box.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.testTag(Tags.STOW_BOX_NAME))
         Text(
-            text = if (box.path.isEmpty()) "Top level" else box.path.joinToString(" › "),
+            text = if (box.path.isEmpty()) "Top level" else box.path.joinToString(" › ") { it.name },
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.testTag(Tags.STOW_BOX_PATH),
         )

@@ -2,6 +2,7 @@ package com.taldro.app.scan
 
 import com.taldro.app.api.generated.models.InventorySummary
 import com.taldro.app.api.generated.models.ItemDto
+import com.taldro.app.api.generated.models.PathEntry
 import com.taldro.app.index.IndexEntry
 import com.taldro.app.job.RowOutcome
 import com.taldro.app.tape.RowId
@@ -30,13 +31,14 @@ sealed interface ScanInput {
 
     /**
      * A `GET …/items/{id}` for `path`, or the item a write returned; `inventory` is `ActiveInventory.current`.
-     * `GET …/items/{id}` answers an `ItemDetail`: the pipeline reads its `path` names here, root first, and converts
-     * the rest with `toItem()`. A write response carries no path, so `path` is null for one.
+     * `GET …/items/{id}` answers an `ItemDetail`: the pipeline reads its `path` here — the ancestors, root first,
+     * id and name each — and converts the rest with `toItem()`. A write response carries no path, so `path` is
+     * null for one.
      */
     data class ItemRefreshed(
         val item: ItemDto,
         val inventory: InventorySummary?,
-        val path: List<String>? = null,
+        val path: List<PathEntry>? = null,
     ) : ScanInput
 
     /** A Perform, Retry or Undo finished; the pipeline has already updated the Tape. */

@@ -21,6 +21,7 @@ import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -118,6 +119,70 @@ class ItemRepositoryTest {
             )
             assertEquals(listOf("1000", "1000"), f.server.requests.map { it.query["limit"] })
             assertEquals(listOf(f.seeded.boxA.id, "root"), f.server.requests.map { it.query["parent"] })
+        }
+
+    @Test
+    fun children_pages_through_a_level_with_the_cursor_and_stores_only_the_first_page() =
+        runTest {
+            val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
+            val root = listOf(f.seeded.boxA.id, f.seeded.itemA.id, f.seeded.itemD.id) // id order = the server's
+
+            val first = (f.items.children(null, limit = 2) as ApiResult.Ok).value
+            assertEquals(root.take(2), first.items.map { it.id })
+            val cursor = assertNotNull(first.nextCursor, "two of three: the page says there is more")
+
+            val second = (f.items.children(null, limit = 2, cursor = cursor) as ApiResult.Ok).value
+            advanceUntilIdle()
+            assertEquals(root.drop(2), second.items.map { it.id }, "the cursor was sent, so the rest came back")
+            assertNull(second.nextCursor, "and the level is exhausted")
+            assertEquals(listOf(null, cursor), f.server.requests.map { it.query["cursor"] })
+            assertEquals(
+                root.take(2),
+                f.graph.lists
+                    .peek<ItemsPage>(ListKeys.children(null))
+                    ?.value
+                    ?.items
+                    ?.map { it.id },
+                "the cache keeps the FIRST page: a later page must never replace it",
+            )
+        }
+
+    @Test
+    fun search_pages_with_the_cursor_and_search_in_sends_parent_and_q_together() =
+        runTest {
+            val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
+            val hits = listOf(f.seeded.itemA.id, f.seeded.itemC.id, f.seeded.itemD.id) // "e2e item …", live
+
+            val first = (f.items.search("e2e item", limit = 2) as ApiResult.Ok).value
+            assertEquals(hits.take(2), first.items.map { it.id })
+            val cursor = assertNotNull(first.nextCursor, "no 50-hit ceiling: the page says there is more")
+            val second = (f.items.search("e2e item", limit = 2, cursor = cursor) as ApiResult.Ok).value
+            assertEquals(hits.drop(2), second.items.map { it.id })
+            assertNull(second.nextCursor)
+            assertEquals(listOf(null, cursor), f.server.requests.map { it.query["cursor"] })
+            assertEquals(listOf(null, null), f.server.requests.map { it.query["parent"] }, "everywhere: no parent")
+
+            f.server.clearRequests()
+            val inBoxA = (f.items.searchIn(f.seeded.boxA.id, "e2e") as ApiResult.Ok).value
+            assertEquals(
+                listOf(f.seeded.boxB.id, f.seeded.itemC.id),
+                inBoxA.items.map { it.id },
+                "parent AND q: only box A's contents, not every 'e2e' item",
+            )
+            val atRoot = (f.items.searchIn(null, "box") as ApiResult.Ok).value
+            assertEquals(listOf(f.seeded.boxA.id), atRoot.items.map { it.id }, "box B is inside A, not at the root")
+            assertEquals(
+                listOf(f.seeded.boxA.id to "e2e", "root" to "box"),
+                f.server.requests.map { it.query["parent"] to it.query["q"] },
+                "both predicates in one request; the top level is spelled `root` as children() spells it",
+            )
+            advanceUntilIdle()
+            assertTrue(
+                f.graph.lists
+                    .keys()
+                    .none { it.startsWith(ListKeys.CHILDREN) },
+                "a search page is never stored as a level",
+            )
         }
 
     @Test

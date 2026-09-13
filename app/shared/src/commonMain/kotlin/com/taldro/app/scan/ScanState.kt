@@ -1,15 +1,16 @@
 package com.taldro.app.scan
 
+import com.taldro.app.api.generated.models.PathEntry
 import com.taldro.app.index.IndexEntry
 import com.taldro.app.net.TaldroError
 import com.taldro.app.tape.RowId
 import com.taldro.app.tape.SessionId
 
-/** The Stow box as a projection, never an `ItemDto` (spec 5.2). */
+/** The Stow box as a projection, never an `ItemDto` (spec 5.2). `path` is its ancestors, root first. */
 data class BoxRef(
     val id: String,
     val name: String,
-    val path: List<String>,
+    val path: List<PathEntry>,
 )
 
 /** The largest quantity the API accepts (API section 10). */
@@ -44,14 +45,14 @@ sealed interface ScanState {
 
     /**
      * `pendingQuantity` is the coalesced stepper value not yet sent (5.7); null when nothing is pending. `path` is
-     * the ancestors' names, root first, that the last `ItemRefreshed` carried; null until the single-item GET of
-     * `FetchPath` has answered (4.4).
+     * the ancestors, root first — each with its id, so a crumb can open its level — that the last `ItemRefreshed`
+     * carried; null until the single-item GET of `FetchPath` has answered (4.4).
      */
     data class Resolved(
         val tag: ScannedTag,
         val resolution: Resolution,
         val pendingQuantity: Int? = null,
-        val path: List<String>? = null,
+        val path: List<PathEntry>? = null,
     ) : ScanState {
         override val name: String get() = "Resolved." + resolution.variantName
     }
