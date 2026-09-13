@@ -44,16 +44,32 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # A push carries the tip it moved from. For a squash merge to main that is the previous
+          # main, so `before...after` is exactly what the merge introduced.
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           on() { printf '%s=true\n' "$1" >> "$GITHUB_OUTPUT"; }
           off() { printf '%s=false\n' "$1" >> "$GITHUB_OUTPUT"; }
 
-          # A push to main, or anything we cannot diff, runs the lot.
+          # On a push there is no pull-request base, but there is the tip the ref moved from.
+          # Without this a push to main fell through to "run everything", so an app-only merge ran
+          # the api and api-fuzz jobs -- the two slowest and, on this build host, the two that fail
+          # under I/O contention. All-zeros is the first push of a ref and has nothing to diff
+          # against; a force-push can leave BEFORE_SHA unreachable, which the `git diff` guard below
+          # catches. Either way the fallback is still "run every area".
           if [ -z "${BASE_SHA:-}" ] || [ -z "${HEAD_SHA:-}" ]; then
-            echo "not a pull request, or shas missing: running every area"
-            on api; on app; on chart; on ui
-            exit 0
+            if [ -n "${BEFORE_SHA:-}" ] && [ -n "${AFTER_SHA:-}" ] &&
+               [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ] &&
+               git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
+              echo "push: diffing $BEFORE_SHA...$AFTER_SHA"
+              BASE_SHA="$BEFORE_SHA"; HEAD_SHA="$AFTER_SHA"
+            else
+              echo "not a pull request and no usable push base: running every area"
+              on api; on app; on chart; on ui
+              exit 0
+            fi
           fi
           # Three dots, not two. `git diff A B` is "what turns A into B", so when the base branch has
           # advanced past this branch it also reports the REVERSE of everything merged meanwhile --
