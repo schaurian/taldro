@@ -468,7 +468,7 @@ class BrowseViewModelTest {
             vm.select(sh.s.boxA.id)
             vm.pickHere()
             val st = settle(vm)
-            assertEquals(listOf(BrowseEvent.PopBack), events)
+            assertEquals(listOf(BrowseEvent.PopPickers), events)
             assertEquals(
                 sh.s.boxA.id,
                 sh.g.server
@@ -481,6 +481,41 @@ class BrowseViewModelTest {
             assertEquals(JobRef.Move(sh.s.itemD.id, sh.s.boxA.id), row.job)
             assertEquals(RowStatus.Done, row.status)
             assertFalse(st.busy)
+        }
+
+    /**
+     * Item D › **Move…** › Enter box A › Enter box B › **Move here**. Every picker `enter()` pushed is still on
+     * the stack, and each one holds a `movedItem` read *before* this move — `MoveController`'s "already there"
+     * guard reads that stale parent, so a second tap on the picker one level up performed a real second move.
+     * A single `PopBack` left the user standing on exactly that picker; the pick asks for all of them to go.
+     */
+    @Test
+    fun a_move_from_a_drilled_in_picker_ends_every_picker_level_of_that_pick() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            val deep = sh.browse(BrowseRoute(parentId = sh.s.boxB.id, pickMoveOf = sh.s.itemD.id))
+            settle(deep) { it.movedItem != null && it.crumbs.isNotEmpty() }
+            val events = record(deep)
+
+            deep.pickHere()
+            settle(deep)
+
+            assertEquals(
+                sh.s.boxB.id,
+                sh.g.server
+                    .item(sh.inv, sh.s.itemD.id)!!
+                    .parentId,
+            )
+            assertEquals(
+                listOf(BrowseEvent.PopPickers),
+                events,
+                "one PopBack lands the user back on a live picker holding a pre-move movedItem",
+            )
+            assertNull(
+                deep.state.value.movedItem
+                    ?.parentId,
+                "the picker's own copy still reads the pre-move parent — which is why none may stay reachable",
+            )
         }
 
     @Test
@@ -575,7 +610,7 @@ class BrowseViewModelTest {
             sh.g.server.clearRequests()
             vm.pickHere()
             settle(vm)
-            assertEquals(listOf(BrowseEvent.PopBack), events)
+            assertEquals(listOf(BrowseEvent.PopPickers), events)
             val calls = sh.calls()
             val patchAt = calls.indexOf("PATCH" to "/items/${sh.s.itemA.id}")
             assertTrue(patchAt >= 1, "a PATCH carrying tags was sent: $calls")

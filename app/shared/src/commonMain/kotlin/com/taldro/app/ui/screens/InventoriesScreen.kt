@@ -3,7 +3,10 @@ package com.taldro.app.ui.screens
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -42,7 +45,22 @@ fun InventoriesScreen(
         vm.events.collect { if (it is InventoriesEvent.Selected) onDone() }
     }
 
-    Column(modifier = modifier.fillMaxSize().testTag(Tags.INVENTORIES_ROOT).padding(16.dp)) {
+    // The window is edge-to-edge (`MainActivity` sets no `decorFitsSystemWindows`), so this screen keeps itself
+    // off all three insets, as `Browse`, `Scan`, `Settings` and `Members` do. `statusBarsPadding`: the reason
+    // line — "Choose an inventory to continue" — is the first child and collided with the clock.
+    // `navigationBarsPadding`: **Create** and **Join with a code** are the last children, inside the gesture
+    // strip. Before `imePadding`, which consumes what it already paid; `imePadding` itself keeps the keyboard
+    // off the create-name and join-code fields' own confirm buttons.
+    Column(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .testTag(Tags.INVENTORIES_ROOT)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(16.dp),
+    ) {
         if (state.loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
 
         state.reason?.let { reason ->

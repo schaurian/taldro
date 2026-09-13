@@ -139,6 +139,13 @@ sealed interface BrowseEvent {
     ) : BrowseEvent
 
     data object PopBack : BrowseEvent
+
+    /**
+     * The pick is over: leave **every** picker level it pushed, not just this one. `enter()` keeps the picker
+     * below alive, so one `PopBack` after a **Move here** two levels down left a live second picker holding a
+     * pre-move `movedItem` — see `Navigator.popPickers`.
+     */
+    data object PopPickers : BrowseEvent
 }
 
 /**
@@ -536,10 +543,13 @@ class BrowseViewModel(
             val row = awaitPick(ref, before)
             _state.update { it.copy(busy = false) }
             when (val status = row?.status) {
-                RowStatus.Done -> _events.tryEmit(BrowseEvent.PopBack)
+                // `PopPickers`, not `PopBack`: the item has moved, so every picker entry of this pick now holds
+                // a `movedItem` loaded before the move, and the one `enter()` left below this entry would offer
+                // a live **Move here** whose "already there" guard compares the old parent (see `PopPickers`).
+                RowStatus.Done -> _events.tryEmit(BrowseEvent.PopPickers)
                 is RowStatus.Refused ->
                     when (val reason = status.reason) {
-                        RefusalReason.AlreadyThere -> _events.tryEmit(BrowseEvent.PopBack)
+                        RefusalReason.AlreadyThere -> _events.tryEmit(BrowseEvent.PopPickers)
                         else -> _state.update { it.copy(error = refusalError(reason, mode)) }
                     }
                 is RowStatus.Failed -> _state.update { it.copy(error = status.error) }

@@ -285,7 +285,13 @@ class ItemViewModel(
 
     fun stepQuantity(delta: Int) {
         if (_state.value.editing != ItemField.Quantity) return
-        val next = ((_state.value.draft.toIntOrNull() ?: 0) + delta).coerceIn(0, MAX_QUANTITY)
+        val draft = _state.value.draft.trim()
+        // A cleared field steps from zero, which is what **+** on an empty box means. Anything else that is not
+        // a number — "12x", a pasted "3 boxes" — is *typed input*, and stepping it used to throw that text away
+        // and replace it with 1: `toIntOrNull() ?: 0` cannot tell the two apart. Stepping is inert there and
+        // `save()` is what reports it.
+        val from = if (draft.isEmpty()) 0 else draft.toIntOrNull() ?: return
+        val next = (from + delta).coerceIn(0, MAX_QUANTITY)
         _state.update { it.copy(draft = next.toString()) }
     }
 
@@ -311,17 +317,37 @@ class ItemViewModel(
         val field = _state.value.editing ?: return
         val draft = _state.value.draft
         if (_state.value.busy) return
+        // Quantity is the one field whose draft can fail to be a value at all, and `toIntOrNull() ?: 0` made a
+        // cleared field and a mistyped "12x" both mean *zero* and PATCHed it — no validation message, and the
+        // quantity the user was looking at simply gone. Checked before anything is committed, the way
+        // `saveTag` checks hygiene: no `busy`, no `setDirty(false)`, and the editor stays open on its draft.
+        val quantity = draft.trim().toIntOrNull()
+        if (field == ItemField.Quantity && quantity == null) return rejectField(field, QUANTITY_NEEDS_A_NUMBER)
         _state.update { it.copy(busy = true, error = null, fieldErrors = emptyMap()) }
         setDirty(false)
         viewModelScope.launch {
             val result =
                 when (field) {
                     ItemField.Name -> items.patch(itemId, UpdateItem(name = draft.trim()))
+                    // Not trimmed, and cleared as `""` rather than dropped: description is the field 4.5's
+                    // tri-state patch rests on (`PatchBody`), and its own leading spaces are the user's.
                     ItemField.Description -> items.patch(itemId, UpdateItem(description = draft))
-                    ItemField.Quantity -> items.setQuantity(itemId, draft.toIntOrNull() ?: 0)
+                    ItemField.Quantity -> items.setQuantity(itemId, checkNotNull(quantity))
                 }
             finishWrite(result, closeEditor = true)
         }
+    }
+
+    /**
+     * A refusal the screen makes without a request (6.7): the draft stays, the editor stays, and the field node
+     * says why. `saveTag`'s two local refusals take the same shape — nothing here may leave `Save` inert and
+     * silent.
+     */
+    private fun rejectField(
+        field: ItemField,
+        message: String,
+    ) {
+        _state.update { it.copy(fieldErrors = mapOf(field.wire to message)) }
     }
 
     // --- properties (read-modify-write, 5.8) ---
@@ -364,7 +390,15 @@ class ItemViewModel(
 
     private fun saveProperty() {
         val draft = _state.value.property ?: return
-        if (_state.value.busy || draft.key.isBlank()) return
+        if (_state.value.busy) return
+        // Not a silent return. `save()` dispatches here while the editor is open and `dirty` stays true either
+        // way, so a blank key left **Save** a live button that did nothing at all: no request, no field error,
+        // no banner, no hairline, and a Save / Cancel bar that never went away. `saveTag` routes its two local
+        // refusals to `fieldErrors`; this is the same refusal, on the node `PropertiesBlock` composes for it.
+        if (draft.key.isBlank()) {
+            _state.update { it.copy(fieldErrors = mapOf(PROPERTIES_FIELD to PROPERTY_NEEDS_A_KEY)) }
+            return
+        }
         _state.update { it.copy(busy = true, error = null, fieldErrors = emptyMap()) }
         setDirty(false)
         viewModelScope.launch {
@@ -520,6 +554,9 @@ class ItemViewModel(
             }
             is ApiResult.Err -> {
                 applyError(result.error)
+                // This write is over, so this is where its `busy` is cleared — `applyError` no longer does it
+                // for anyone; see the note there.
+                _state.update { it.copy(busy = false) }
                 // `saveField` and `saveProperty` settle the field before the request goes out, so a queued scan
                 // is not held by a write in flight. A refusal leaves the editor open (6.7), which is unsaved
                 // input again: report it, or the next scan lands on a field the user is still holding.
@@ -532,23 +569,29 @@ class ItemViewModel(
      * 6.7: a 404 naming the item is "that item is gone"; a 404 naming the inventory was already reported to
      * `ActiveInventory` by the repository (6.8) and is only a banner here; 422 lands on the field nodes, and a
      * field no node carries on the error line.
+     *
+     * It does **not** clear `busy`. `busy` belongs to the write that set it, and only that write's tail clears
+     * it — `finishWrite`, `trash()` and `restore()` each do. This is also reached from `fetch()` and
+     * `loadChildren()`, which are background reads running concurrently with a write: a children `GET` that
+     * failed while a `DELETE` was in flight used to re-enable **Trash** under the banner, and the second hold
+     * sent a second `DELETE` that 404s — leaving the screen saying "That item is gone" about an item that is in
+     * the trash and restorable.
      */
     private fun applyError(error: TaldroError) {
         when {
             error is TaldroError.NotFound && error.resource != ErrorParser.RESOURCE_INVENTORY ->
-                _state.update { it.copy(gone = true, error = null, busy = false, loading = false) }
+                _state.update { it.copy(gone = true, error = null, loading = false) }
             // 4.5: a tag the server says is on another item is the Tag field's answer, not the banner's.
             error is TaldroError.TagTaken ->
                 _state.update {
                     it.copy(
                         fieldErrors = mapOf(TAGS_FIELD to TAG_ON_ANOTHER_ITEM),
                         error = null,
-                        busy = false,
                         loading = false,
                     )
                 }
             error is TaldroError.Validation -> _state.update { it.withValidation(error) }
-            else -> _state.update { it.copy(error = error, busy = false, loading = false) }
+            else -> _state.update { it.copy(error = error, loading = false) }
         }
         if (error !is TaldroError.Validation) haptics.play(Feedback.ERROR)
     }
@@ -570,7 +613,6 @@ class ItemViewModel(
         return copy(
             fieldErrors = onNode.associate { it.field to it.message },
             error = if (onNode.isNotEmpty() && unmapped.isEmpty()) null else rejected.copy(message = message),
-            busy = false,
             loading = false,
         )
     }
@@ -596,5 +638,14 @@ class ItemViewModel(
         const val TAGS_FIELD = "tags"
         const val ALREADY_ON_THIS_ITEM = "This item already has that tag"
         const val TAG_ON_ANOTHER_ITEM = "That tag is on another item"
+
+        /**
+         * The property editor's own error node. A *server* refusal names `properties.<key>`, which varies with
+         * the data and has no node — `withValidation` still sends those to the banner. This is the local
+         * refusal, and it belongs beside the row being edited.
+         */
+        const val PROPERTIES_FIELD = "properties"
+        const val PROPERTY_NEEDS_A_KEY = "Give the property a name"
+        const val QUANTITY_NEEDS_A_NUMBER = "Enter a whole number"
     }
 }

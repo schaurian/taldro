@@ -4,7 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -35,11 +38,19 @@ fun SignInScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
+    // Edge-to-edge, like every other screen: `statusBarsPadding` because the server-URL field is the first
+    // child and ran under the status bar, `navigationBarsPadding` because **Register** is the last one and sat
+    // in the gesture strip. Both outside `verticalScroll`, so they bound the viewport rather than scrolling
+    // away with the content; `imePadding` shrinks that same viewport so the keyboard cannot cover the field
+    // it opened for.
     Column(
         modifier =
             modifier
                 .fillMaxSize()
                 .testTag(Tags.SIGNIN_ROOT)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),

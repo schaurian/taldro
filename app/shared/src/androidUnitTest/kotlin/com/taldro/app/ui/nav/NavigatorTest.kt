@@ -44,13 +44,24 @@ class NavigatorTest {
         navigator.onSameItem = { flashed += it }
     }
 
-    /** The back stack as labels, root graph entry dropped. */
+    /**
+     * The back stack as labels, root graph entry dropped. A `Browse` entry in one of 4.7's pick modes is
+     * labelled `Pick(<level>)` rather than `Browse`, because the whole point of [popPickers] is which of those
+     * two a given entry is.
+     */
     private fun stack(): List<String> =
         nav.currentBackStack.value.mapNotNull { entry: NavBackStackEntry ->
             when {
                 entry.destination.route?.contains("ScanRoute") == true -> "Scan"
                 entry.destination.route?.contains("ItemRoute") == true -> "Item(${entry.toRoute<ItemRoute>().id})"
-                entry.destination.route?.contains("BrowseRoute") == true -> "Browse"
+                entry.destination.route?.contains("BrowseRoute") == true ->
+                    entry.toRoute<BrowseRoute>().let { route ->
+                        if (route.pickMoveOf == null && route.pickAttachTag == null) {
+                            "Browse"
+                        } else {
+                            "Pick(${route.parentId ?: "root"})"
+                        }
+                    }
                 else -> null
             }
         }
@@ -115,5 +126,50 @@ class NavigatorTest {
         assertEquals(listOf("Scan", "Item($garage)"), stack())
         assertEquals(listOf(garage, garage, garage), flashed)
         assertEquals(garage, navigator.itemOnTop.value)
+    }
+
+    /**
+     * The end of a pick, from a picker the user drilled into: Item › **Move…** › Enter Garage › Enter Shelf ›
+     * **Move here**. `BrowseViewModel.enter()` pushes a deeper picker and leaves the one below it alive, so a
+     * single pop landed back on a *picker* holding a `movedItem` read before the move — and a second **Move
+     * here** there was a real second move, one level above where the item had just been put.
+     */
+    @Test
+    fun the_end_of_a_pick_leaves_every_picker_level_it_pushed() {
+        navigator.pushItem(drill)
+        navigator.openBrowse(BrowseRoute(pickMoveOf = drill))
+        navigator.openBrowse(BrowseRoute(parentId = garage, pickMoveOf = drill))
+        navigator.openBrowse(BrowseRoute(parentId = shelf, pickMoveOf = drill))
+        assertEquals(listOf("Scan", "Item($drill)", "Pick(root)", "Pick($garage)", "Pick($shelf)"), stack())
+
+        navigator.popPickers()
+
+        assertEquals(listOf("Scan", "Item($drill)"), stack())
+    }
+
+    /** From the level the picker opened on, that is one entry — exactly what a single pop always did. */
+    @Test
+    fun a_pick_that_never_drilled_pops_the_one_entry() {
+        navigator.pushItem(drill)
+        navigator.openBrowse(BrowseRoute(pickAttachTag = "e2e-new-tag"))
+
+        navigator.popPickers()
+
+        assertEquals(listOf("Scan", "Item($drill)"), stack())
+    }
+
+    /** It stops at the pick: an ordinary `Browse` level underneath is somebody else's entry. */
+    @Test
+    fun popping_the_pickers_stops_at_an_ordinary_browse_level() {
+        navigator.pushItem(garage)
+        // "Browse & add inside": a level, not a pick.
+        navigator.openBrowse(BrowseRoute(parentId = garage))
+        navigator.pushItem(bin)
+        navigator.openBrowse(BrowseRoute(pickMoveOf = bin))
+        navigator.openBrowse(BrowseRoute(parentId = shelf, pickMoveOf = bin))
+
+        navigator.popPickers()
+
+        assertEquals(listOf("Scan", "Item($garage)", "Browse", "Item($bin)"), stack())
     }
 }

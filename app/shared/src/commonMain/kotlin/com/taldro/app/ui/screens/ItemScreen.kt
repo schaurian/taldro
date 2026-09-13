@@ -9,8 +9,11 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -86,7 +89,23 @@ fun ItemScreen(
             GoneBody(onBack = { navigator.back() })
             return@Box
         }
-        Column(Modifier.fillMaxSize()) {
+        // The window is edge-to-edge (`MainActivity` sets no `decorFitsSystemWindows`), so this screen keeps
+        // itself off all three insets, exactly as `Browse`, `Scan`, `Settings` and `Members` do.
+        // `statusBarsPadding`: `ItemHeader` is the first child, so the photo — and **Add photo**, the control
+        // inside it — ran under the status bar and the clock. `navigationBarsPadding`: the `ThumbBar`'s row of
+        // **Move… / Put things in this / Trash** otherwise sits in the gesture strip, where the press goes to
+        // the system and a 600 ms hold on **Trash** never reaches the app. It comes before `imePadding`, which
+        // consumes what it already paid, so the keyboard never adds that height twice. `imePadding`: every
+        // editor on this screen — name, description, quantity, a property row, the **Tag** field — is saved
+        // from the `ThumbBar` below it, and without this the keyboard covers **Save** and **Cancel** outright.
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding(),
+        ) {
             ProgressHairline(visible = state.loading || state.resolving || state.busy)
             LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
                 item {
@@ -357,8 +376,12 @@ private fun PropertiesBlock(
                 onChange = vm::setPropertyValue,
             )
             if (state.editable) {
+                // `enabled`, like every sibling destructive control on this screen and on `Browse`:
+                // `removeProperty` refuses while a write is in flight, so without it the 600 ms hold ran to a
+                // full ring and then did nothing at all.
                 HoldToConfirm(
                     onConfirmed = { vm.removeProperty(entry.first) },
+                    enabled = !state.busy,
                     modifier = Modifier.size(48.dp).testTag(Tags.itemPropRemove(index)),
                 ) { Text("Remove") }
             }
@@ -374,6 +397,10 @@ private fun PropertiesBlock(
             PropertyCell(adding.value, true, Tags.itemPropValue(adding.index), true, { }, vm::setPropertyValue)
         }
     }
+    // The property editor's own refusal (a blank key). Composed once for the whole block, not per row: a
+    // server 422 names `properties.<key>` and still goes to the banner, so this node carries one message at a
+    // time and 9.3's one-node-one-tag rule holds.
+    FieldError(state, ItemViewModel.PROPERTIES_FIELD)
     if (state.editable) {
         TextButton(onClick = vm::addProperty, modifier = Modifier.height(48.dp).testTag(Tags.ITEM_PROP_ADD)) {
             Text("Add property")
@@ -422,8 +449,11 @@ private fun TagsBlock(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(tag, style = MaterialTheme.typography.tagMono, modifier = Modifier.testTag(Tags.itemTag(index)))
             if (state.editable) {
+                // `enabled`, for the same reason as the property Remove above: `removeTag` refuses while a
+                // write is in flight, and a hold that fills its ring and does nothing is a broken control.
                 HoldToConfirm(
                     onConfirmed = { vm.removeTag(tag) },
+                    enabled = !state.busy,
                     modifier = Modifier.size(48.dp).testTag(Tags.itemTagRemove(index)),
                 ) { Text("Remove") }
             }

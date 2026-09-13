@@ -82,6 +82,23 @@ class Navigator(
         nav.popBackStack(route, inclusive = false)
     }
 
+    /**
+     * The end of a pick (4.7): every picker level the pick pushed leaves together.
+     *
+     * `BrowseViewModel.enter()` pushes a *deeper picker* — `BrowseRoute(parentId, pickMoveOf = …)` — and leaves
+     * the one below it alive, so a single `popBackStack()` after **Move here** landed the user back on a picker
+     * one level up, still in pick mode, holding a `movedItem` read before the move. `MoveController`'s "already
+     * there" guard compares that stale parent, so a second tap performed a real second move, one level above
+     * where the user had just put the item. Pops one entry unconditionally — from a picker opened at the root
+     * that is the whole stack, exactly as before — and then keeps popping for as long as the top is still a
+     * picker of that same pick.
+     */
+    fun popPickers() {
+        do {
+            if (!nav.popBackStack()) return
+        } while (nav.currentBackStackEntry?.isPicker() == true)
+    }
+
     fun openPhoto(
         itemId: String,
         capture: Boolean,
@@ -115,6 +132,11 @@ class Navigator(
 
     private fun NavBackStackEntry.itemId(): String? =
         if (destination.hasRoute(ItemRoute::class)) toRoute<ItemRoute>().id else null
+
+    /** A `Browse` entry in one of 4.7's two pick modes, as opposed to an ordinary level. */
+    private fun NavBackStackEntry.isPicker(): Boolean =
+        destination.hasRoute(BrowseRoute::class) &&
+            toRoute<BrowseRoute>().let { it.pickMoveOf != null || it.pickAttachTag != null }
 }
 
 val LocalNavigator: ProvidableCompositionLocal<Navigator> =

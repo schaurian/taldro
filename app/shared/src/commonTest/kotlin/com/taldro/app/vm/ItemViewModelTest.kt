@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -35,6 +36,12 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+// detekt's LargeClass threshold is a production-code size rule and 1.23.x excludes no test source set; the
+// review cases for M2, M4, L9 and the `ItemField.Description` gap carry this class past it. Every case here
+// drives one `Shelf` — a private fixture plus the `shelf()` / `calls()` / `patches()` helpers — so splitting
+// the class would duplicate that fixture rather than simplify anything. `BrowseViewModelTest` makes the same
+// call for the same reason.
+@Suppress("LargeClass")
 class ItemViewModelTest {
     private val scheduler = TestCoroutineScheduler()
     private val dispatcher = StandardTestDispatcher(scheduler)
@@ -786,6 +793,274 @@ class ItemViewModelTest {
             assertEquals("", vm.state.value.tagDraft)
             assertEquals(ItemField.Name, vm.state.value.editing)
             assertTrue(vm.state.value.dirty, "the name draft is unsaved input in its place")
+        }
+
+    // --- `busy` belongs to the write that set it ---
+
+    /**
+     * `refresh()` is what `ON_RESUME` does, and it runs concurrently with every write on this screen. When its
+     * reads failed, `applyError` cleared `busy` — the flag the *write* set — and **Trash** came back to life
+     * under the banner while the `DELETE` was still open. A second hold then sent a second `DELETE`, which 404s,
+     * and 6.7 turned that into `item.gone`: "That item is gone", about an item sitting in the trash, restorable.
+     */
+    @Test
+    fun a_failed_background_read_does_not_re_arm_a_write_that_is_still_in_flight() =
+        runTest {
+            val sh = shelf()
+            val vm = sh.item(sh.s.itemC.id)
+            advanceUntilIdle()
+            // Held open: this is the window the second DELETE used to fit into.
+            val delete = sh.g.server.gate("DELETE", "/inventories/${sh.inv}/items/${sh.s.itemC.id}")
+            vm.trash()
+            delete.arrived.await()
+            runCurrent()
+            assertTrue(vm.state.value.busy, "the DELETE holds the bar")
+
+            // 503 and not a dropped connection: `retryOnExceptionIf` retries a GET, and this has to be the read
+            // failing once. Both reads `refresh()` starts — the item and its children — get one.
+            sh.g.server.fail("GET", "/inventories/${sh.inv}/items", 503, "unavailable", times = 2)
+            vm.refresh()
+            advanceUntilIdle()
+
+            assertIs<TaldroError.Server>(vm.state.value.error, "the failed read is reported")
+            assertTrue(vm.state.value.busy, "…and the write it did not belong to still holds Trash")
+
+            // The damage, spelled out: a second hold under the banner sent a second DELETE, which 404s, and
+            // 6.7 turned that into `item.gone` — for an item that is in the trash and restorable.
+            vm.trash()
+            advanceUntilIdle()
+            assertEquals(
+                1,
+                sh.g.server.requests
+                    .count { it.method == "DELETE" },
+                "exactly one DELETE",
+            )
+            assertFalse(vm.state.value.gone)
+
+            delete.release.complete(Unit)
+            advanceUntilIdle()
+            assertFalse(vm.state.value.busy, "the write's own tail is what clears it")
+            assertTrue(vm.state.value.trashed, "…on the trashed variant, not on `item.gone`")
+        }
+
+    // --- a refusal the screen makes itself is never silent (6.7) ---
+
+    /**
+     * M4: `save()` dispatches to `saveProperty()` whenever a property row is open, and `dirty` stays true either
+     * way, so a blank key left **Save** a live button that did nothing — no request, no message, no hairline,
+     * and a Save / Cancel bar that never left. `saveTag` routes its local refusals to a field node; so does this.
+     */
+    @Test
+    fun a_blank_property_key_lands_on_the_property_field_instead_of_doing_nothing() =
+        runTest {
+            val sh = shelf()
+            val vm = sh.item(sh.s.itemC.id)
+            advanceUntilIdle()
+            sh.g.server.clearRequests()
+
+            vm.addProperty()
+            vm.setPropertyValue("blue")
+            vm.save()
+            advanceUntilIdle()
+
+            assertEquals(
+                ItemViewModel.PROPERTY_NEEDS_A_KEY,
+                vm.state.value.fieldErrors[ItemViewModel.PROPERTIES_FIELD],
+            )
+            assertEquals(emptyList(), sh.calls(), "and nothing was sent")
+            assertFalse(vm.state.value.busy)
+            assertEquals(
+                "blue",
+                vm.state.value.property
+                    ?.value,
+                "the row keeps what was typed",
+            )
+            assertTrue(vm.state.value.dirty)
+        }
+
+    /**
+     * L9: `toIntOrNull() ?: 0` made a cleared field and a mistyped "12x" both mean zero, and PATCHed it. The
+     * quantity the user was looking at was gone, with no validation message anywhere.
+     */
+    @Test
+    fun a_quantity_draft_that_is_not_a_number_refuses_instead_of_patching_zero() =
+        runTest {
+            val sh = shelf()
+            val vm = sh.item(sh.s.itemC.id)
+            advanceUntilIdle()
+            val before =
+                sh.g.server
+                    .item(sh.inv, sh.s.itemC.id)!!
+                    .quantity
+            sh.g.server.clearRequests()
+
+            vm.startEdit(ItemField.Quantity)
+            vm.setDraft("")
+            vm.save()
+            advanceUntilIdle()
+
+            assertEquals(ItemViewModel.QUANTITY_NEEDS_A_NUMBER, vm.state.value.fieldErrors["quantity"])
+            assertEquals(ItemField.Quantity, vm.state.value.editing, "the editor stays open on the draft")
+
+            vm.setDraft("12x")
+            vm.save()
+            advanceUntilIdle()
+
+            assertEquals(ItemViewModel.QUANTITY_NEEDS_A_NUMBER, vm.state.value.fieldErrors["quantity"])
+            assertEquals(emptyList(), sh.calls(), "neither draft reached the server")
+            assertEquals(
+                before,
+                sh.g.server
+                    .item(sh.inv, sh.s.itemC.id)!!
+                    .quantity,
+            )
+
+            vm.setDraft(" 7 ")
+            vm.save()
+            advanceUntilIdle()
+
+            assertEquals(emptyMap(), vm.state.value.fieldErrors)
+            assertEquals(
+                7,
+                sh.g.server
+                    .item(sh.inv, sh.s.itemC.id)!!
+                    .quantity,
+            )
+        }
+
+    /** The stepper reads the same draft, so it drew its zero from the same place. */
+    @Test
+    fun stepping_an_unparseable_quantity_keeps_what_was_typed_and_an_empty_field_steps_from_zero() =
+        runTest {
+            val sh = shelf()
+            val vm = sh.item(sh.s.itemC.id)
+            advanceUntilIdle()
+
+            vm.startEdit(ItemField.Quantity)
+            vm.setDraft("12x")
+            vm.stepQuantity(1)
+            assertEquals("12x", vm.state.value.draft, "stepping must not silently replace typed text with 1")
+
+            vm.setDraft("")
+            vm.stepQuantity(1)
+            assertEquals("1", vm.state.value.draft, "an empty box is a zero, and + on it is one")
+        }
+
+    // --- ItemField.Description: the only untrimmed field, and the only clear-as-"" (T1) ---
+
+    /**
+     * `name` is trimmed on the way out and `description` deliberately is not: a description is prose, and its
+     * own leading blank line or trailing space is the user's. Nothing anywhere exercised this field.
+     */
+    @Test
+    fun a_description_is_saved_exactly_as_typed_and_never_trimmed() =
+        runTest {
+            val sh = shelf()
+            val vm = sh.item(sh.s.itemC.id)
+            advanceUntilIdle()
+            sh.g.server.clearRequests()
+
+            vm.startEdit(ItemField.Description)
+            vm.setDraft("  two spaces in front, and a trailing one  ")
+            vm.save()
+            advanceUntilIdle()
+
+            val patch =
+                sh.g.server.requests
+                    .patches()
+                    .single()
+            assertEquals(setOf("description"), patch.body!!.jsonObject.keys, "one PATCH, carrying only this field")
+            assertEquals(
+                "  two spaces in front, and a trailing one  ",
+                patch.body.jsonObject["description"]!!.jsonPrimitiveContent(),
+            )
+            assertEquals(
+                "  two spaces in front, and a trailing one  ",
+                sh.g.server
+                    .item(sh.inv, sh.s.itemC.id)!!
+                    .description,
+            )
+            assertNull(vm.state.value.editing)
+        }
+
+    /**
+     * The tri-state of 4.5 and `PatchBody`, on the one field that can exercise all three: **clearing** a
+     * description sends `"description": ""` — an explicit empty string that the server stores — and never an
+     * explicit `null` (which means "no change" to no one) nor an omitted key (which would leave the old text).
+     * Every other field on this screen is either non-nullable or never cleared, so this is the only path in the
+     * app where a wrong answer here is visible at all.
+     */
+    @Test
+    fun clearing_a_description_sends_an_explicit_empty_string_and_not_a_null_or_an_omission() =
+        runTest {
+            val sh = shelf()
+            val vm = sh.item(sh.s.itemC.id)
+            advanceUntilIdle()
+            vm.startEdit(ItemField.Description)
+            vm.setDraft("something to erase")
+            vm.save()
+            advanceUntilIdle()
+            sh.g.server.clearRequests()
+
+            vm.startEdit(ItemField.Description)
+            assertEquals("something to erase", vm.state.value.draft, "the editor opens on the stored value")
+            vm.setDraft("")
+            vm.save()
+            advanceUntilIdle()
+
+            val body =
+                sh.g.server.requests
+                    .patches()
+                    .single()
+                    .body!!
+                    .jsonObject
+            assertEquals(setOf("description"), body.keys, "the key is present, not omitted")
+            assertEquals(JsonPrimitive(""), body["description"], "and it is \"\", not null")
+            assertEquals(
+                "",
+                sh.g.server
+                    .item(sh.inv, sh.s.itemC.id)!!
+                    .description,
+            )
+            assertEquals(
+                "",
+                vm.state.value.item
+                    ?.description,
+            )
+        }
+
+    /** 6.7 on the third field: a 422 naming `description` has a node, so it never reaches the banner. */
+    @Test
+    fun a_refused_description_lands_on_its_own_field_node() =
+        runTest {
+            val sh = shelf()
+            val vm = sh.item(sh.s.itemC.id)
+            advanceUntilIdle()
+            sh.g.server.fail(
+                method = "PATCH",
+                pathPrefix = "/inventories/${sh.inv}/items/${sh.s.itemC.id}",
+                status = 422,
+                code = "validation_failed",
+                details =
+                    buildJsonArray {
+                        add(
+                            buildJsonObject {
+                                put("field", "description")
+                                put("message", "must be at most 4096 characters")
+                            },
+                        )
+                    },
+            )
+
+            vm.startEdit(ItemField.Description)
+            vm.setDraft("x".repeat(4_097))
+            vm.save()
+            advanceUntilIdle()
+
+            assertEquals("must be at most 4096 characters", vm.state.value.fieldErrors["description"])
+            assertNull(vm.state.value.error)
+            assertEquals(ItemField.Description, vm.state.value.editing, "the refusal leaves the editor open")
+            assertFalse(vm.state.value.busy)
         }
 }
 

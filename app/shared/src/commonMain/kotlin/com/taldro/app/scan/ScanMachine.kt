@@ -24,7 +24,7 @@ class ScanMachine(
         if (input is ScanInput.Scanned && input.context.host == ScanHost.Inert) {
             return Transition(state, listOf(ScanEffect.Haptic(Feedback.NEUTRAL)))
         }
-        if (input is ScanInput.StowIntoItem) return stowIntoItem(state, input.box)
+        if (input is ScanInput.StowIntoItem) return stowIntoItem(input.box)
         return when (state) {
             ScanState.Idle -> idle(state, input)
             is ScanState.Resolving -> resolving(state, input)
@@ -270,23 +270,21 @@ class ScanMachine(
     }
 
     /**
-     * `Idle`, any `Resolved.*` or `Failed` × `StowIntoItem(box)` → `Stowing`. The sheet, if one is open, closes
-     * with its auto-dismiss timer; no `FetchPath` is needed because `Item` handed over a complete `BoxRef`.
+     * **Every** state × `StowIntoItem(box)` → `Stowing`. The sheet, if one is open, closes with its auto-dismiss
+     * timer; no `FetchPath` is needed because `Item` handed over a complete `BoxRef`.
+     *
+     * Total on purpose. This is not a scan: it is **Put things in this**, tapped on a screen the user is looking
+     * at, and `ItemScreen` navigates to the Stow panel on the same tap. Enumerating `Idle | Resolved.* | Failed`
+     * left the four transient states hitting the `else` arm and returning the state unchanged — so a tap while a
+     * tag lookup was resolving (`Resolving` / `Provisional`, a state this very screen renders a hairline for)
+     * took the user off `Item` and gave them no Stow panel, with nothing on screen saying why; `Linking` and
+     * `Queued` dropped it just as quietly. A background read must not veto an explicit command. From `Stowing`
+     * it re-targets, which is the only honest answer once the panel is about to name a different box.
      */
-    private fun stowIntoItem(
-        state: ScanState,
-        box: BoxRef,
-    ): Transition =
-        when (state) {
-            is ScanState.Idle, is ScanState.Resolved, is ScanState.Failed -> {
-                val stowing = ScanState.Stowing(box, SessionId.PENDING, null)
-                Transition(
-                    stowing,
-                    listOf(ScanEffect.CancelAutoDismiss, ScanEffect.BeginTapeSession(stowing)),
-                )
-            }
-            else -> Transition(state)
-        }
+    private fun stowIntoItem(box: BoxRef): Transition {
+        val stowing = ScanState.Stowing(box, SessionId.PENDING, null)
+        return Transition(stowing, listOf(ScanEffect.CancelAutoDismiss, ScanEffect.BeginTapeSession(stowing)))
+    }
 
     private fun stowInto(here: Resolution.Here): Transition {
         val stowing =

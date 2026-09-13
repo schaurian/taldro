@@ -1081,4 +1081,41 @@ class ScanMachineItemTest {
         assertTrue(t.effects.any { it is ScanEffect.BeginTapeSession })
         assertTrue(t.effects.any { it is ScanEffect.CancelAutoDismiss })
     }
+
+    /**
+     * **Put things in this** is not a scan: it is a button on a screen the user is looking at, and `ItemScreen`
+     * leaves for the Stow panel on the same tap. The row used to name `Idle | Resolved.* | Failed` and let every
+     * other state fall through unchanged — so a tap while a tag lookup was resolving (`Resolving` /
+     * `Provisional`, the state `Item` renders a hairline for) took the user off the screen and gave them no Stow
+     * panel, with nothing saying why; `Linking` and `Queued` swallowed it just as quietly. Every state, one
+     * answer, and from `Stowing` it re-targets — the panel is about to name a different box either way.
+     */
+    @Test
+    fun put_things_in_this_reaches_stowing_from_every_state() {
+        val box = BoxRef(itemC.id, itemC.name, listOf("e2e box A"))
+        val lookupFailed = TaldroError.Server(503, "unavailable", requestId = null)
+        val states =
+            listOf(
+                ScanState.Idle,
+                ScanState.Resolving(1L, tag),
+                ScanState.Provisional(1L, tag, entry(itemC), silent = false),
+                ScanState.Provisional(1L, tag, entry(itemC), silent = true),
+                ScanState.Resolved(tag, here(itemC)),
+                ScanState.Resolved(tag, Resolution.Unknown(tag.value)),
+                ScanState.Failed(tag, lookupFailed, null),
+                ScanState.Linking(itemC.id, null),
+                ScanState.Queued(tag, ScanState.Linking(itemC.id, null)),
+                ScanState.Stowing(BoxRef(itemD.id, itemD.name, emptyList()), SessionId(7), null),
+            )
+
+        states.forEach { from ->
+            val t = machine.reduce(from, ScanInput.StowIntoItem(box))
+
+            val state = assertIs<ScanState.Stowing>(t.state, "from ${from.name}")
+            assertEquals(box, state.box, "from ${from.name}")
+            assertEquals(SessionId.PENDING, state.session, "from ${from.name}")
+            assertTrue(t.effects.any { it is ScanEffect.BeginTapeSession }, "from ${from.name}")
+            assertTrue(t.effects.any { it is ScanEffect.CancelAutoDismiss }, "from ${from.name}")
+        }
+    }
 }
