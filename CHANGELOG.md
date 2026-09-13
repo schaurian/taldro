@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0](https://github.com/schaurian/taldro/compare/v0.4.0...v0.5.0) (2026-09-13)
+
+
+### Features
+
+* **app:** the Stow panel, its controller and the rapid-add session ([#81](https://github.com/schaurian/taldro/issues/81)) ([7764ba6](https://github.com/schaurian/taldro/commit/7764ba69d65a94d6544cd4bd44c649452c8fedec))
+* **ui:** item detail, create, the tri-state patch and trashing ([#80](https://github.com/schaurian/taldro/issues/80)) ([03f0924](https://github.com/schaurian/taldro/commit/03f0924fbae4ccab3ef67281b5c3264d8eac2f7d))
+* **ui:** members, roles and the invite lifecycle ([#76](https://github.com/schaurian/taldro/issues/76)) ([844dc2b](https://github.com/schaurian/taldro/commit/844dc2bd425aeb00299ae4a37ff56ba5d00e03c7))
+* **ui:** photos — downscale in the browser, upload, and display ([#82](https://github.com/schaurian/taldro/issues/82)) ([6d31fa0](https://github.com/schaurian/taldro/commit/6d31fa0e70fc083829b5e7b619888417c53be951))
+* **ui:** the account screen and its active sessions ([#79](https://github.com/schaurian/taldro/issues/79)) ([bad8af4](https://github.com/schaurian/taldro/commit/bad8af4cc68bbb959c1b8ccd42d92eb574b00659))
+* **ui:** the item tree, search and keyset pagination ([#77](https://github.com/schaurian/taldro/issues/77)) ([52dc487](https://github.com/schaurian/taldro/commit/52dc4874ed6bb1a76a61d5512fd3b8347b95319d))
+
 ## [0.4.0](https://github.com/schaurian/taldro/compare/v0.3.0...v0.4.0) (2026-09-12)
 
 
