@@ -1,12 +1,26 @@
 import { HttpResponse, http } from 'msw'
 
 import type { Role } from '@/api/types'
-import { inventory, invite, INVITE_CODE, invitePreview, item, member, page, user } from './fixtures'
+import {
+  inventory,
+  invite,
+  INVITE_CODE,
+  invitePreview,
+  item,
+  member,
+  page,
+  token,
+  user,
+} from './fixtures'
 
 const base = 'http://localhost/api/v1'
 
 export const members = [member(1, 'owner'), member(2, 'editor'), member(3, 'viewer')]
 export const invites = [invite(1), invite(2, { role: 'viewer', max_uses: null, expires_at: null })]
+export const tokens = [
+  token(1, { name: 'Firefox on Linux', current: true }),
+  token(2, { name: 'Pixel 8', last_used_at: null }),
+]
 
 /**
  * Two and a half pages of items, so that keyset pagination is exercised rather than described:
@@ -106,6 +120,16 @@ export const handlers = [
     `${base}/inventories/:inv/invites/:id`,
     () => new HttpResponse(null, { status: 204 }),
   ),
+
+  // --- task 10 ---
+  http.get(`${base}/me/tokens`, () => HttpResponse.json(tokens)),
+  http.delete(`${base}/me/tokens/:id`, () => new HttpResponse(null, { status: 204 })),
+  http.patch(`${base}/me`, async ({ request }) => {
+    const body = (await request.json()) as { display_name: string }
+    return HttpResponse.json({ ...user, display_name: body.display_name })
+  }),
+  http.post(`${base}/me/password`, () => new HttpResponse(null, { status: 204 })),
+  http.delete(`${base}/me`, () => new HttpResponse(null, { status: 204 })),
 ]
 
 export { base }

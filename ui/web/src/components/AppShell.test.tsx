@@ -1,0 +1,69 @@
+import { screen, within } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+
+import { InventoryContext, caps } from '@/api/roles'
+import type { Role } from '@/api/types'
+import { AppShell } from '@/components/AppShell'
+
+import { inventory } from '../../test/fixtures'
+import { renderWithRouter } from '../../test/renderWithRouter'
+
+/**
+ * The nav is a permission boundary as much as a convenience: a link a viewer cannot use is a
+ * link to a 403, and a screen an owner cannot reach is a feature they do not have. Both arms
+ * are asserted here, for task 9's links as well as task 10's.
+ */
+async function mountShell(role: Role | null) {
+  const value = role === null ? null : { inventory: { ...inventory, role }, caps: caps(role) }
+  return renderWithRouter(
+    <InventoryContext.Provider value={value}>
+      <AppShell>
+        <p>a screen</p>
+      </AppShell>
+    </InventoryContext.Provider>,
+  )
+}
+
+function inventoryNav(): HTMLElement {
+  return screen.getByRole('navigation', { name: 'Inventory' })
+}
+
+describe('AppShell', () => {
+  it('offers an owner every inventory screen, including the admin-only ones', async () => {
+    await mountShell('owner')
+    const nav = inventoryNav()
+    for (const name of ['Overview', 'Settings', 'Members', 'Invites']) {
+      expect(within(nav).getByRole('link', { name })).toBeInTheDocument()
+    }
+  })
+
+  it('hides the admin-only links from a viewer and keeps the ones a viewer can use', async () => {
+    await mountShell('viewer')
+    const nav = inventoryNav()
+    // Invites is owner-only, and a link to it would be a link to a screen that refuses.
+    expect(within(nav).queryByRole('link', { name: 'Invites' })).not.toBeInTheDocument()
+    // Members is not: every role may read it, and it carries "Leave this inventory", so a
+    // viewer without the link is a viewer with no way out.
+    expect(within(nav).getByRole('link', { name: 'Members' })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: 'Overview' })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: 'Settings' })).toBeInTheDocument()
+  })
+
+  it('offers the account screens to every role, inside an inventory and outside one', async () => {
+    for (const role of ['viewer', 'owner', null] as const) {
+      const { unmount } = await mountShell(role)
+      const nav = screen.getByRole('navigation', { name: 'Account' })
+      expect(within(nav).getByRole('link', { name: 'Account' })).toHaveAttribute('href', '/account')
+      expect(within(nav).getByRole('link', { name: 'Devices' })).toHaveAttribute(
+        'href',
+        '/account/tokens',
+      )
+      unmount()
+    }
+  })
+
+  it('renders no inventory nav outside an inventory', async () => {
+    await mountShell(null)
+    expect(screen.queryByRole('navigation', { name: 'Inventory' })).not.toBeInTheDocument()
+  })
+})

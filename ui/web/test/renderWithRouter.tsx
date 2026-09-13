@@ -7,7 +7,7 @@ import {
   createRoute,
   createRouter,
 } from '@tanstack/react-router'
-import { render } from '@testing-library/react'
+import { act, render } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
 import { makeQueryClient } from '@/api/client'
@@ -29,6 +29,8 @@ const PATHS = [
   '/inv/$inv/settings',
   '/inv/$inv/members',
   '/inv/$inv/invites',
+  '/account',
+  '/account/tokens',
 ]
 
 /**
@@ -53,14 +55,19 @@ export async function renderWithRouter(
     history: createMemoryHistory({ initialEntries: ['/'] }),
   })
   await router.load()
-  return {
-    router,
-    ...render(
-      <QueryClientProvider client={queryClient}>
-        <ToastProvider>
-          <RouterProvider router={router} />
-        </ToastProvider>
-      </QueryClientProvider>,
-    ),
-  }
+  const result = render(
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
+    </QueryClientProvider>,
+  )
+  // `RouterProvider` finishes its first transition in an effect, one microtask after the mount
+  // act() has already closed. Flushing it here keeps that state update inside an act window
+  // rather than letting it land in whichever assertion the test happens to be executing, which
+  // is what React reports as "an update to Transitioner was not wrapped in act(...)".
+  await act(async () => {
+    await Promise.resolve()
+  })
+  return { router, ...result }
 }

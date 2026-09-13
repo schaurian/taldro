@@ -75,8 +75,15 @@ export function AppShell({ children }: { children: ReactNode }) {
             ) : null}
           </nav>
         )}
+        {/* Both account screens are offered to every role and on every signed-in screen: they
+            belong to the account rather than to an inventory, and Devices is the only place a
+            token can be revoked -- the one control that evicts a device somebody else is
+            holding. Neither is gated, because there is nothing here another member's role can
+            refuse. */}
         <nav aria-label="Account" className="accountNav">
           <span className="muted">{session.data?.display_name ?? ''}</span>
+          <Link to="/account">Account</Link>
+          <Link to="/account/tokens">Devices</Link>
           <button
             type="button"
             onClick={() =>

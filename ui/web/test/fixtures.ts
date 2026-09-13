@@ -7,6 +7,7 @@ import type {
   ItemsPage,
   MemberDto,
   Role,
+  TokenDto,
   UserDto,
 } from '@/api/types'
 
@@ -86,6 +87,19 @@ export function invite(n: number, over: Partial<InviteDto> = {}): InviteDto {
     max_uses: 1,
     expires_at: '2026-12-31T00:00:00Z',
     created_at: '2026-01-05T00:00:00Z',
+    ...over,
+  }
+}
+
+// --- task 10 ---
+
+export function token(n: number, over: Partial<TokenDto> = {}): TokenDto {
+  return {
+    id: `77777777-7777-7777-8777-${String(n).padStart(12, '0')}`,
+    name: `Device ${n}`,
+    created_at: '2026-01-01T00:00:00Z',
+    last_used_at: '2026-02-01T09:00:00Z',
+    current: false,
     ...over,
   }
 }

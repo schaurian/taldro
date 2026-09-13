@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { createRouter } from '@tanstack/react-router'
 
+import { accountRoutes } from '@/routes/account/routes'
 import { inviteRoute, registerRoute, signInRoute } from '@/routes/auth/routes'
 import { inventoryInviteRoutes } from '@/routes/invites/routes'
 import {
@@ -38,7 +39,8 @@ export const routeTree = rootRoute.addChildren([
   inviteRoute,
   appRoute.addChildren([
     inventoriesRoute,
-    // Signed-in screens outside any inventory attach here, e.g. `...accountRoutes(appRoute)`.
+    // Signed-in screens outside any inventory attach here.
+    ...accountRoutes(appRoute),
     inventoryRoute.addChildren([
       ...inventoryCoreRoutes(inventoryRoute),
       ...itemRoutes(inventoryRoute),

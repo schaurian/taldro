@@ -1,0 +1,338 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { HttpResponse, http } from 'msw'
+import { describe, expect, it, vi } from 'vitest'
+
+import { makeQueryClient } from '@/api/client'
+import { qk } from '@/api/queryKeys'
+import { AppShell } from '@/components/AppShell'
+import { AccountPage } from '@/routes/account/AccountPage'
+
+import { envelope, inventory, token, user } from '../../../test/fixtures'
+import { base } from '../../../test/handlers'
+import { renderWithRouter } from '../../../test/renderWithRouter'
+import { server } from '../../../test/server'
+
+const NEW = 'sh0rt-but-fine'
+
+async function mountAccount(onDeleted = vi.fn(), queryClient = makeQueryClient()) {
+  const rendered = await renderWithRouter(<AccountPage onDeleted={onDeleted} />, queryClient)
+  return { onDeleted, queryClient, ...rendered }
+}
+
+/** Fills the three password fields. `repeat` defaults to the new password, i.e. no mismatch. */
+async function typePassword(next: string, repeat: string = next): Promise<void> {
+  await userEvent.type(await screen.findByLabelText(/^current password$/i), 'old-secret')
+  await userEvent.type(screen.getByLabelText(/^new password$/i), next)
+  await userEvent.type(screen.getByLabelText(/^repeat the new password$/i), repeat)
+  await userEvent.click(screen.getByRole('button', { name: /^change password$/i }))
+}
+
+/** Opens the delete dialog and fills it. The confirm word is the account's own email. */
+async function armDelete(password: string): Promise<HTMLElement> {
+  await userEvent.click(await screen.findByRole('button', { name: /^delete my account$/i }))
+  await userEvent.type(screen.getByLabelText(/^your password$/i), password)
+  await userEvent.type(screen.getByLabelText(/type .* to confirm/i), user.email)
+  return screen.getByRole('button', { name: /^delete account$/i })
+}
+
+describe('AccountPage', () => {
+  it('prefills the display name from the session and sends only display_name', async () => {
+    const bodies: unknown[] = []
+    server.use(
+      http.patch(`${base}/me`, async ({ request }) => {
+        bodies.push(await request.json())
+        return HttpResponse.json({ ...user, display_name: 'New Name' })
+      }),
+    )
+    await mountAccount()
+
+    const input = await screen.findByDisplayValue(user.display_name)
+    await userEvent.clear(input)
+    await userEvent.type(input, 'New Name')
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    // Exactly the one field the API declares. An email or an id smuggled in here would be
+    // ignored by the server and would lie to the next reader of this file.
+    expect(bodies[0]).toEqual({ display_name: 'New Name' })
+    expect(bodies).toHaveLength(1)
+  })
+
+  it('updates the header name without a reload', async () => {
+    // The PATCH answers with the user, and the shell's greeting reads the same cache key, so
+    // seeding it is what makes the header agree with the form without a second round trip.
+    await renderWithRouter(
+      <AppShell>
+        <AccountPage onDeleted={vi.fn()} />
+      </AppShell>,
+    )
+    const header = screen.getByRole('banner')
+    expect(await within(header).findByText(user.display_name)).toBeInTheDocument()
+
+    const input = await screen.findByDisplayValue(user.display_name)
+    await userEvent.clear(input)
+    await userEvent.type(input, 'New Name')
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+
+    expect(await within(header).findByText('New Name')).toBeInTheDocument()
+  })
+
+  it('binds a validation_failed on display_name to that input', async () => {
+    server.use(
+      http.patch(`${base}/me`, () =>
+        HttpResponse.json(
+          envelope('validation_failed', 'invalid request', [
+            { field: 'display_name', message: 'must not be blank' },
+          ]),
+          { status: 422 },
+        ),
+      ),
+    )
+    await mountAccount()
+
+    const input = await screen.findByDisplayValue(user.display_name)
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+
+    expect(await screen.findByText('must not be blank')).toBeInTheDocument()
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input).toHaveAccessibleDescription('must not be blank')
+    // Beside the field, not also as a banner over the page: one failure, one message.
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('sends current_password and new_password, and clears both fields on success', async () => {
+    // Leaving a typed password in the DOM after a successful change is the kind of thing a
+    // shoulder-surfer or a screenshot picks up.
+    const bodies: unknown[] = []
+    server.use(
+      http.post(`${base}/me/password`, async ({ request }) => {
+        bodies.push(await request.json())
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    await mountAccount()
+
+    await typePassword(NEW)
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ current_password: 'old-secret', new_password: NEW })
+    await vi.waitFor(() => expect(screen.getByLabelText(/^current password$/i)).toHaveValue(''))
+    expect(screen.getByLabelText(/^new password$/i)).toHaveValue('')
+    expect(screen.getByLabelText(/^repeat the new password$/i)).toHaveValue('')
+  })
+
+  it('refuses to submit when the confirmation does not match, without calling the API', async () => {
+    // The API has no `confirm` field; this check is local, so it must not send anything. Every
+    // write this page can make is counted -- and `onUnhandledRequest: 'error'` fails the test
+    // on any request these three do not cover.
+    let writes = 0
+    server.use(
+      http.post(`${base}/me/password`, () => {
+        writes += 1
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.patch(`${base}/me`, () => {
+        writes += 1
+        return HttpResponse.json(user)
+      }),
+      http.delete(`${base}/me`, () => {
+        writes += 1
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    await mountAccount()
+
+    await typePassword(NEW, `${NEW}-typo`)
+
+    expect(await screen.findByText(/do not match/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^repeat the new password$/i)).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    )
+    expect(writes).toBe(0)
+    // Nothing was sent, so nothing was cleared either: the reader fixes the repeat and submits.
+    expect(screen.getByLabelText(/^current password$/i)).toHaveValue('old-secret')
+  })
+
+  it('renders a 401 invalid_credentials on the current-password field, not as a sign-out', async () => {
+    // A wrong current password is a 401, and 401 is the code the whole app treats as signed
+    // out. Mistyping your own password must not log you out.
+    server.use(
+      http.post(`${base}/me/password`, () =>
+        HttpResponse.json(envelope('invalid_credentials', 'wrong password'), { status: 401 }),
+      ),
+    )
+    const { queryClient } = await mountAccount()
+
+    await typePassword(NEW)
+
+    const message = await screen.findByText(/not your current password/i)
+    const current = screen.getByLabelText(/^current password$/i)
+    expect(current).toHaveAttribute('aria-invalid', 'true')
+    expect(current).toHaveAccessibleDescription(message.textContent ?? '')
+    // Still signed in: the session cache still holds the user, and the page still shows it.
+    expect(queryClient.getQueryData(qk.me())).toMatchObject({ email: user.email })
+    expect(screen.getByText(user.email)).toBeInTheDocument()
+    // And the API's own message is not ALSO shouted as a page-level banner.
+    expect(screen.queryByText('wrong password')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('refetches the token list after a password change', async () => {
+    // The API revokes every OTHER token on a password change, so the sibling screen's list is
+    // now wrong even though nothing on this screen shows it.
+    const { queryClient } = await mountAccount()
+    queryClient.setQueryData(qk.tokens(), [token(1), token(2)])
+
+    await typePassword(NEW)
+
+    await vi.waitFor(() => expect(queryClient.getQueryState(qk.tokens())?.isInvalidated).toBe(true))
+  })
+
+  it('deletes the account only after the password is given and the word typed', async () => {
+    const bodies: unknown[] = []
+    server.use(
+      http.delete(`${base}/me`, async ({ request }) => {
+        bodies.push(await request.json())
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const onDeleted = vi.fn()
+    await mountAccount(onDeleted)
+
+    await userEvent.click(await screen.findByRole('button', { name: /^delete my account$/i }))
+    const confirm = screen.getByRole('button', { name: /^delete account$/i })
+    expect(confirm).toBeDisabled()
+
+    // The password alone does not arm it: the typed word is the deliberate half.
+    await userEvent.type(screen.getByLabelText(/^your password$/i), 'hunter2')
+    expect(confirm).toBeDisabled()
+
+    await userEvent.type(screen.getByLabelText(/type .* to confirm/i), user.email)
+    expect(confirm).toBeEnabled()
+    await userEvent.click(confirm)
+
+    await vi.waitFor(() => expect(onDeleted).toHaveBeenCalled())
+    // A body, on a DELETE: the password is what the API checks, and omitting it is a 400.
+    expect(bodies).toEqual([{ password: 'hunter2' }])
+  })
+
+  it('says a sole owner is refused, rather than promising to delete their inventories', async () => {
+    // `DELETE /me` is refused with 409 last_owner while the account is the only owner of any
+    // inventory (api-design section 5), so none of those inventories is destroyed -- the request
+    // simply cannot succeed. Copy that promises destruction in front of an irreversible button
+    // is both false and the more frightening of the two readings.
+    await mountAccount()
+
+    const heading = await screen.findByRole('heading', { name: /^delete your account$/i })
+    const danger = heading.closest('section')
+    expect(danger).not.toBeNull()
+    const aboutSoleOwnership = (danger?.textContent ?? '')
+      .split(/(?<=\.)\s*/)
+      .filter((sentence) => /sole owner|only owner/i.test(sentence))
+    // Whatever this section says about being the last owner, it says the deletion is refused.
+    expect(aboutSoleOwnership).toHaveLength(1)
+    expect(aboutSoleOwnership[0]).toMatch(/refus/i)
+    // And the true half survives: an inventory with another owner stays, minus you.
+    expect(danger).toHaveTextContent(/another owner/i)
+    expect(danger).toHaveTextContent(/removed from them/i)
+  })
+
+  it('names the inventories a last_owner refusal is about', async () => {
+    // Account deletion is the one refusal that can name SEVERAL inventories at once, and being
+    // told you are the last owner without being told of what is not an instruction.
+    server.use(
+      http.delete(`${base}/me`, () =>
+        HttpResponse.json(
+          envelope('last_owner', 'an inventory must keep an owner', {
+            inventory_ids: [inventory.id],
+          }),
+          { status: 409 },
+        ),
+      ),
+    )
+    const onDeleted = vi.fn()
+    await mountAccount(onDeleted)
+
+    await userEvent.click(await armDelete('hunter2'))
+
+    // By role: the section's own copy speaks about sole ownership too (to say the deletion is
+    // refused), and the refusal returned by the API is the one that is announced.
+    const note = await screen.findByRole('alert')
+    expect(note).toHaveTextContent(/only owner of/i)
+    expect(note).toHaveTextContent(inventory.name)
+    // The name, resolved from the account's own list -- a uuid tells the reader nothing.
+    expect(note).not.toHaveTextContent(inventory.id)
+    expect(onDeleted).not.toHaveBeenCalled()
+    // And not also the generic conflict banner the API's message would have produced.
+    expect(screen.queryByText('an inventory must keep an owner')).not.toBeInTheDocument()
+  })
+
+  it('links the inventories it names, and leaves an id it cannot resolve as text', async () => {
+    // Web design section 6.2: when `details` carries ids they render as links. The reader is being
+    // told to go and make somebody else an owner somewhere; without a way to get there that is
+    // half an instruction. An id the account's own list does not hold has no screen this page can
+    // promise, so it stays text rather than becoming a link to a 404.
+    const STRANGER = '99999999-9999-7999-8999-999999999999'
+    server.use(
+      http.delete(`${base}/me`, () =>
+        HttpResponse.json(
+          envelope('last_owner', 'an inventory must keep an owner', {
+            inventory_ids: [inventory.id, STRANGER],
+          }),
+          { status: 409 },
+        ),
+      ),
+    )
+    await mountAccount()
+
+    await userEvent.click(await armDelete('hunter2'))
+
+    const note = await screen.findByRole('alert')
+    expect(within(note).getByRole('link', { name: inventory.name })).toHaveAttribute(
+      'href',
+      `/inv/${inventory.id}`,
+    )
+    // Named, so the reader can still recognise it, but not offered as somewhere to go.
+    expect(note).toHaveTextContent(STRANGER)
+    expect(within(note).getAllByRole('link')).toHaveLength(1)
+  })
+
+  it('renders a wrong password on the delete dialog field, not as a failed deletion', async () => {
+    // `DELETE /me` answers the same 401 invalid_credentials as the change-password form when the
+    // password is wrong. On the field, not as a banner: it is a typo, not a failed deletion.
+    server.use(
+      http.delete(`${base}/me`, () =>
+        HttpResponse.json(envelope('invalid_credentials', 'invalid password'), { status: 401 }),
+      ),
+    )
+    const onDeleted = vi.fn()
+    await mountAccount(onDeleted)
+
+    await userEvent.click(await armDelete('wrong-one'))
+
+    expect(await screen.findByText(/not your password/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^your password$/i)).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.queryByText('invalid password')).not.toBeInTheDocument()
+    expect(onDeleted).not.toHaveBeenCalled()
+  })
+
+  it('does not carry a failed deletion into the next dialog', async () => {
+    // A react-query mutation error outlives the dialog that produced it, so without a reset the
+    // next dialog opens already showing the previous attempt's banner and request id.
+    server.use(
+      http.delete(`${base}/me`, () =>
+        HttpResponse.json(envelope('forbidden', 'nope'), { status: 403 }),
+      ),
+    )
+    await mountAccount()
+
+    await userEvent.click(await armDelete('hunter2'))
+    expect(await screen.findByText('nope')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /^cancel$/i }))
+    await userEvent.click(screen.getByRole('button', { name: /^delete my account$/i }))
+    expect(screen.queryByText('nope')).not.toBeInTheDocument()
+  })
+})
