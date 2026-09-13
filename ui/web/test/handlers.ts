@@ -2,6 +2,7 @@ import { HttpResponse, http } from 'msw'
 
 import type { Role } from '@/api/types'
 import {
+  imageInfo,
   inventory,
   invite,
   INVITE_CODE,
@@ -10,6 +11,7 @@ import {
   member,
   page,
   token,
+  trashEntry,
   user,
 } from './fixtures'
 
@@ -28,6 +30,18 @@ export const tokens = [
  * has to be followed twice.
  */
 export const manyItems = Array.from({ length: 250 }, (_, i) => item(i))
+
+/**
+ * Two trashed roots, and the pair of numbers the trash screen must not reconcile: `Shelf B` went
+ * to the trash with its whole subtree, so its `child_count` (LIVE children) is 0 while its
+ * `contains` (descendants trashed by the same operation) is 4. Both are correct and they mean
+ * different things -- API spec section 9. `Shelf B` also carries a photo, because a trashed item
+ * keeps its image and the row renders it.
+ */
+export const trashEntries = [
+  trashEntry(900, 4, { name: 'Shelf B', child_count: 0, image: imageInfo(item(900).id) }),
+  trashEntry(901, 0, { name: 'Loose screw' }),
+]
 
 /**
  * The signed-in happy path. A test that wants another answer calls `server.use(...)`.
@@ -118,6 +132,18 @@ export const handlers = [
     }),
   ),
   http.delete(`${base}/inventories/:inv/items/:id`, () => new HttpResponse(null, { status: 204 })),
+
+  // --- task 08 ---
+  // The trash listing is a bare array, not a page: `list_trash` has no cursor and no envelope.
+  // Restore answers the restored ItemDto (200), and both purges answer 204 -- and the purge of
+  // one subtree is DELETE /trash/{id}, NOT DELETE /items/{id}, which is *trashing* and answers
+  // 409 not_trashed on something already in the trash.
+  http.get(`${base}/inventories/:inv/trash`, () => HttpResponse.json(trashEntries)),
+  http.post(`${base}/inventories/:inv/items/:id/restore`, ({ params }) =>
+    HttpResponse.json({ ...item(0), id: params.id as string, deleted_at: null }),
+  ),
+  http.delete(`${base}/inventories/:inv/trash/:id`, () => new HttpResponse(null, { status: 204 })),
+  http.delete(`${base}/inventories/:inv/trash`, () => new HttpResponse(null, { status: 204 })),
 
   // --- task 09 ---
   http.get(`${base}/inventories/:inv/members`, () => HttpResponse.json(members)),

@@ -32,7 +32,7 @@ describe('AppShell', () => {
   it('offers an owner every inventory screen, including the admin-only ones', async () => {
     await mountShell('owner')
     const nav = inventoryNav()
-    for (const name of ['Overview', 'Settings', 'Members', 'Invites']) {
+    for (const name of ['Overview', 'Trash', 'Settings', 'Members', 'Invites']) {
       expect(within(nav).getByRole('link', { name })).toBeInTheDocument()
     }
   })
@@ -47,6 +47,9 @@ describe('AppShell', () => {
     expect(within(nav).getByRole('link', { name: 'Members' })).toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: 'Overview' })).toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: 'Settings' })).toBeInTheDocument()
+    // Neither is Trash: a viewer may read the trash, and it is the only screen that answers
+    // "where did that item go" once something has been trashed out from under them.
+    expect(within(nav).getByRole('link', { name: 'Trash' })).toBeInTheDocument()
   })
 
   it('offers the account screens to every role, inside an inventory and outside one', async () => {

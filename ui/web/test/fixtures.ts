@@ -10,6 +10,7 @@ import type {
   MemberDto,
   Role,
   TokenDto,
+  TrashEntry,
   UserDto,
 } from '@/api/types'
 
@@ -135,5 +136,22 @@ export function imageInfo(itemId = '33333333-3333-7333-8333-000000000000'): Imag
     width: 2048,
     height: 1536,
     updated_at: '2026-01-01T00:00:00Z',
+  }
+}
+
+// --- task 08 ---
+
+/**
+ * One row of `GET /trash`: the root of a trashed subtree, and how many descendants went with it.
+ *
+ * `contains` and `child_count` count different things and legitimately disagree (API spec
+ * section 9): `child_count` counts LIVE children, so it is 0 for a container whose whole subtree
+ * was trashed with it, while `contains` counts the descendants that share its `deletion_id`.
+ * The default `deleted_at` is what makes it a trash row at all.
+ */
+export function trashEntry(n: number, contains: number, over: Partial<ItemDto> = {}): TrashEntry {
+  return {
+    item: item(n, { deleted_at: '2026-02-01T10:00:00Z', ...over }),
+    contains,
   }
 }

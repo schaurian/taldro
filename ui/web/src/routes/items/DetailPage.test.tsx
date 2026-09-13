@@ -143,6 +143,12 @@ describe('DetailPage', () => {
     await wrapAs('owner', <DetailPage id="44444444-4444-7444-8444-000000000000" />)
     expect(await screen.findByText(/that item is not here/i)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /back to the items/i })).toBeInTheDocument()
+    // The one that matters: a trashed item is the common reason to be here, and the trash is
+    // where it is. The link waited on task 8 registering the route it points at.
+    expect(screen.getByRole('link', { name: /check the trash/i })).toHaveAttribute(
+      'href',
+      `/inv/${inventory.id}/trash`,
+    )
   })
 
   it('renders a failure that is not a 404 as a banner with a retry', async () => {

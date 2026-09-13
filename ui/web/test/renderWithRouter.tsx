@@ -31,6 +31,7 @@ const PATHS = [
   '/inv/$inv/settings',
   '/inv/$inv/members',
   '/inv/$inv/invites',
+  '/inv/$inv/trash',
   '/account',
   '/account/tokens',
 ]

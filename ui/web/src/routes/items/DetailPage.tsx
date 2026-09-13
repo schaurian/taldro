@@ -98,12 +98,19 @@ export function DetailPage({ id }: { id: string }) {
         title="That item is not here"
         body="It is in the trash, or it was purged, or it belongs to an inventory you are no longer in."
         action={
-          // Task 8 adds `/inv/$inv/trash` and the link to it here. A `Link`'s `to` is typed
-          // against the registered tree, so one to a route that does not exist yet would not
-          // compile -- and a plain anchor to it would be a 404 on top of a 404.
-          <Link to="/inv/$inv/items" params={{ inv }} search={{ parent: 'root' }}>
-            Back to the items
-          </Link>
+          // The second link is the point of this state: a trashed item 404s on this route, so
+          // the screen has to say where it went. It could only be written once task 8 had
+          // registered `/inv/$inv/trash` -- a `Link`'s `to` is typed against the registered
+          // tree, so one to a route that does not exist would not compile, and a plain anchor
+          // to it would have been a 404 on top of a 404.
+          <p>
+            <Link to="/inv/$inv/items" params={{ inv }} search={{ parent: 'root' }}>
+              Back to the items
+            </Link>{' '}
+            <Link to="/inv/$inv/trash" params={{ inv }}>
+              Check the trash
+            </Link>
+          </p>
         }
       />
     )

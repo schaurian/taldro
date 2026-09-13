@@ -14,6 +14,7 @@ import {
 import { itemRoutes } from '@/routes/items/routes'
 import { memberRoutes } from '@/routes/members/routes'
 import { rootRoute } from '@/routes/registry'
+import { trashRoutes } from '@/routes/trash/routes'
 
 // A validator and a guard are imported FROM THE MODULE THAT OWNS THEM -- `validateItemsSearch`
 // from `@/routes/items/routes`, `requireSignedIn` from `@/auth/guard` -- and not from here. The
@@ -57,7 +58,8 @@ export const routeTree = rootRoute.addChildren([
       ...itemRoutes(inventoryRoute),
       ...memberRoutes(inventoryRoute),
       ...inventoryInviteRoutes(inventoryRoute),
-      // Screens inside one inventory attach here, e.g. `...trashRoutes(inventoryRoute)`.
+      ...trashRoutes(inventoryRoute),
+      // Screens inside one inventory attach here, e.g. `...lookupRoutes(inventoryRoute)`.
     ]),
   ]),
 ])
