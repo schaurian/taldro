@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.1](https://github.com/schaurian/taldro/compare/v0.6.0...v0.6.1) (2026-09-13)
+
+
+### Bug Fixes
+
+* **app:** four silent failures on Item and the pickers, and the missing window insets ([#102](https://github.com/schaurian/taldro/issues/102)) ([a7676e9](https://github.com/schaurian/taldro/commit/a7676e988b67c8bbe4c958d475bb25db0a8c69df))
+* **app:** keep the Scan screen's idle content off the status bar ([#105](https://github.com/schaurian/taldro/issues/105)) ([5735ea0](https://github.com/schaurian/taldro/commit/5735ea0e6af0a10a9183f89ebec69f349a1c04a8))
+
 ## [0.6.0](https://github.com/schaurian/taldro/compare/v0.5.0...v0.6.0) (2026-09-13)
 
 
