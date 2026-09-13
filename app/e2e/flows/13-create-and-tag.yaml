@@ -1,0 +1,68 @@
+appId: com.taldro.app.debug
+env:
+  FORCE_NO_INDEX: "false"
+---
+- runFlow: subflows/sign-in.yaml
+# `InjectedTagScanner` lower-cases every NFC payload, as `NfcTagScanner` does (9.2), so a tag this flow types
+# and then scans back has to be lower-case to begin with: `${RUN_ID}` carries a `T` and a `Z` and would come
+# back as a different string — an `Unknown` sheet for a tag the item really holds. `Date.now()` is digits, and
+# it is what flows 06 and 08 already use to make a tag of their own re-runnable.
+- evalScript: ${output.typedTag = 'e2e-typed-' + Date.now()}
+
+# 4.7: create an item with no tag, from Browse
+- tapOn:
+    id: "scan.browse"
+- extendedWaitUntil:
+    visible:
+      id: "browse.root"
+    timeout: 10000
+- tapOn:
+    id: "browse.create"
+- extendedWaitUntil:
+    visible:
+      id: "browse.createConfirm"
+    timeout: 10000
+- tapOn:
+    id: "browse.createName"
+- inputText: "e2e untagged ${RUN_ID}"
+- hideKeyboard
+- tapOn:
+    id: "browse.createConfirm"
+
+# The create pushes the item, so the flow never needs the server-assigned id
+- extendedWaitUntil:
+    visible:
+      id: "item.root"
+    timeout: 15000
+- assertVisible:
+    id: "item.name"
+- takeScreenshot: item-created-untagged
+
+# 4.5: give it a tag by typing into the field that is already there
+- tapOn:
+    id: "item.tagField"
+- inputText: ${output.typedTag}
+- hideKeyboard
+- tapOn:
+    id: "item.save"
+- extendedWaitUntil:
+    visible:
+      id: "item.tag.0"
+    timeout: 15000
+- takeScreenshot: item-typed-tag
+
+# A typed tag is a real tag: scan it back through the resolver
+- back
+- back
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 10000
+- openLink: "taldro-debug://scan?tag=${output.typedTag}"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "Here"
+    timeout: 10000
+- assertVisible:
+    id: "resolve.name"

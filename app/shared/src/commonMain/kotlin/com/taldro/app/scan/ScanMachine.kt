@@ -24,6 +24,7 @@ class ScanMachine(
         if (input is ScanInput.Scanned && input.context.host == ScanHost.Inert) {
             return Transition(state, listOf(ScanEffect.Haptic(Feedback.NEUTRAL)))
         }
+        if (input is ScanInput.StowIntoItem) return stowIntoItem(state, input.box)
         return when (state) {
             ScanState.Idle -> idle(state, input)
             is ScanState.Resolving -> resolving(state, input)
@@ -267,6 +268,25 @@ class ScanMachine(
         if (name.isEmpty()) return Transition(state)
         return perform(state, JobRef.Create(name, null), resolution)
     }
+
+    /**
+     * `Idle`, any `Resolved.*` or `Failed` × `StowIntoItem(box)` → `Stowing`. The sheet, if one is open, closes
+     * with its auto-dismiss timer; no `FetchPath` is needed because `Item` handed over a complete `BoxRef`.
+     */
+    private fun stowIntoItem(
+        state: ScanState,
+        box: BoxRef,
+    ): Transition =
+        when (state) {
+            is ScanState.Idle, is ScanState.Resolved, is ScanState.Failed -> {
+                val stowing = ScanState.Stowing(box, SessionId.PENDING, null)
+                Transition(
+                    stowing,
+                    listOf(ScanEffect.CancelAutoDismiss, ScanEffect.BeginTapeSession(stowing)),
+                )
+            }
+            else -> Transition(state)
+        }
 
     private fun stowInto(here: Resolution.Here): Transition {
         val stowing =

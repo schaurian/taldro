@@ -36,6 +36,7 @@ import com.taldro.app.ui.nav.BrowseRoute
 import com.taldro.app.ui.nav.Navigator
 import com.taldro.app.vm.BrowseViewModel
 import com.taldro.app.vm.InventoriesViewModel
+import com.taldro.app.vm.ItemViewModel
 import com.taldro.app.vm.ScanViewModel
 import com.taldro.app.vm.SignInViewModel
 import io.ktor.client.engine.HttpClientEngine
@@ -191,6 +192,21 @@ class AppGraph(
             pipeline = pipeline,
             controllers = controllers,
             tape = tape,
+        )
+
+    /** One per `ItemRoute` entry; `viewModel(key = id)` in the NavHost gives each entry its own instance. */
+    fun itemViewModel(itemId: String): ItemViewModel =
+        ItemViewModel(
+            itemId = itemId,
+            items = items,
+            trashRepo = trash,
+            cache = itemCache,
+            lists = listCache,
+            active = activeInventory,
+            pipeline = pipeline,
+            tape = tape,
+            haptics = haptics,
+            scanContext = scanContext,
         )
 
     fun signInViewModel(): SignInViewModel =

@@ -949,3 +949,136 @@ class ScanMachineStowTest {
         assertEquals(queued, machine.reduce(queued, ScanInput.ContextChanged(onScan())).state)
     }
 }
+
+/**
+ * The rows of 5.9 that only fire while `Item` is on top: `Linking`, the silent provisional, the same-item
+ * flash, the suppressed skeleton, and `Put things in this` from `Item` (task 11).
+ */
+class ScanMachineItemTest {
+    private val clock = FakeClock()
+    private val machine = ScanMachine(clock)
+    private val server = FakeTaldroServer(clock = FakeClock())
+    private val owner = server.addUser("owner@example.com")
+    private val home = server.addInventory("Home", owner)
+    private val itemC = server.addItem(home.id, "e2e item C", tags = listOf("e2e-item-c"))
+    private val itemD = server.addItem(home.id, "e2e item D", tags = listOf("e2e-item-d"))
+
+    private val tag = ScannedTag("e2e-item-c", ScanSource.NFC, clock.now())
+    private val onItem = ScanContext(ScanHost.Item, itemC.id, false, null, null)
+
+    /** `ItemDto.childCount` is the API's `i64`, `IndexEntry.childCount` an `Int`: the projection task 6 applies. */
+    private fun entry(item: ItemDto) =
+        IndexEntry(item.id, item.name, item.parentId, null, item.childCount.toInt(), item.tags, item.updatedAt)
+
+    private fun scanned(
+        context: ScanContext,
+        guess: IndexEntry?,
+    ) = ScanInput.Scanned(seq = 1L, tag = tag, context = context, row = null, guess = guess)
+
+    /** Task 7's `Confirmed` carries the context the confirmation lands in; every row here lands over `Item`. */
+    private fun confirmed(
+        resolution: Resolution,
+        corrected: Boolean = false,
+        context: ScanContext = onItem,
+    ) = ScanInput.Confirmed(seq = 1L, resolution = resolution, corrected = corrected, context = context)
+
+    private fun here(item: ItemDto) = Resolution.Here(tag.value, item, home, emptyList())
+
+    @Test
+    fun add_tag_by_scan_enters_linking_and_opens_a_tape_session() {
+        val t = machine.reduce(ScanState.Idle, ScanInput.AddTagByScan(itemC.id))
+
+        assertEquals(ScanState.Linking(itemC.id, null), t.state)
+        assertTrue(t.effects.any { it is ScanEffect.BeginTapeSession })
+    }
+
+    @Test
+    fun a_scan_in_linking_hands_the_tag_to_the_link_row_and_ends_idle() {
+        val t = machine.reduce(ScanState.Linking(itemC.id, null), scanned(onItem, null))
+
+        assertEquals(ScanState.Idle, t.state)
+        val begin = t.effects.filterIsInstance<ScanEffect.BeginRow>().single()
+        assertEquals(JobRef.Link(itemC.id), begin.ref)
+        assertEquals(tag, begin.tag)
+    }
+
+    @Test
+    fun linking_ends_on_cancel_on_back_and_when_the_item_leaves_the_top() {
+        val start = ScanState.Linking(itemC.id, null)
+
+        assertEquals(ScanState.Idle, machine.reduce(start, ScanInput.Cancel).state)
+        assertEquals(ScanState.Idle, machine.reduce(start, ScanInput.Back).state)
+        val left = ScanContext(ScanHost.Item, itemD.id, false, null, null)
+        assertEquals(ScanState.Idle, machine.reduce(start, ScanInput.ContextChanged(left)).state)
+    }
+
+    @Test
+    fun a_scan_of_the_item_on_top_is_a_silent_provisional_that_flashes() {
+        val t = machine.reduce(ScanState.Idle, scanned(onItem, entry(itemC)))
+
+        val state = t.state
+        assertIs<ScanState.Provisional>(state)
+        assertTrue(state.silent)
+        assertTrue(t.effects.any { it is ScanEffect.Flash && it.itemId == itemC.id })
+        assertTrue(t.effects.any { it is ScanEffect.Haptic && it.feedback == Feedback.RESOLVED })
+    }
+
+    @Test
+    fun a_silent_provisional_confirmed_unchanged_shows_nothing() {
+        val provisional = ScanState.Provisional(1L, tag, entry(itemC), silent = true)
+
+        val t = machine.reduce(provisional, confirmed(here(itemC)))
+
+        assertEquals(ScanState.Idle, t.state)
+    }
+
+    @Test
+    fun a_silent_provisional_that_the_server_corrects_opens_the_sheet() {
+        val provisional = ScanState.Provisional(1L, tag, entry(itemC), silent = true)
+
+        val t = machine.reduce(provisional, confirmed(here(itemD), corrected = true))
+
+        assertIs<ScanState.Resolved>(t.state)
+        assertTrue(t.effects.any { it is ScanEffect.Haptic && it.feedback == Feedback.CORRECTED })
+    }
+
+    @Test
+    fun a_silent_provisional_whose_lookup_fails_stays_silent() {
+        val provisional = ScanState.Provisional(1L, tag, entry(itemC), silent = true)
+        val failed = Resolution.Failed(tag.value, TaldroError.Network(RuntimeException("offline")), entry(itemC))
+
+        val t = machine.reduce(provisional, confirmed(failed))
+
+        assertEquals(ScanState.Idle, t.state)
+    }
+
+    @Test
+    fun a_confirmed_here_for_the_item_on_top_flashes_and_opens_no_sheet() {
+        val t = machine.reduce(ScanState.Resolving(1L, tag), confirmed(here(itemC)))
+
+        assertEquals(ScanState.Idle, t.state)
+        assertTrue(t.effects.any { it is ScanEffect.Flash && it.itemId == itemC.id })
+    }
+
+    @Test
+    fun an_index_miss_over_item_starts_no_skeleton_timer() {
+        val t = machine.reduce(ScanState.Idle, scanned(onItem, null))
+
+        assertIs<ScanState.Resolving>(t.state)
+        assertTrue(t.effects.none { it is ScanEffect.StartSkeletonTimer })
+    }
+
+    @Test
+    fun put_things_in_this_from_item_enters_stowing_with_that_box() {
+        val box = BoxRef(itemC.id, itemC.name, listOf("e2e box A"))
+
+        val t = machine.reduce(ScanState.Idle, ScanInput.StowIntoItem(box))
+
+        val state = t.state
+        assertIs<ScanState.Stowing>(state)
+        assertEquals(box, state.box)
+        assertEquals(SessionId.PENDING, state.session)
+        assertTrue(t.effects.any { it is ScanEffect.BeginTapeSession })
+        assertTrue(t.effects.any { it is ScanEffect.CancelAutoDismiss })
+    }
+}

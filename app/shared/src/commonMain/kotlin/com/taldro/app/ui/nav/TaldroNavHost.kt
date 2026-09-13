@@ -17,9 +17,11 @@ import androidx.navigation.toRoute
 import com.taldro.app.di.AppGraph
 import com.taldro.app.ui.screens.BrowseScreen
 import com.taldro.app.ui.screens.InventoriesScreen
+import com.taldro.app.ui.screens.ItemScreen
 import com.taldro.app.ui.screens.ScanScreen
 import com.taldro.app.ui.screens.SignInScreen
 import com.taldro.app.vm.BrowseViewModel
+import com.taldro.app.vm.ItemViewModel
 
 @Composable
 fun SignInNavHost(graph: AppGraph) {
@@ -80,13 +82,19 @@ fun MainNavHost(
                     notice = notice,
                     onDismissNotice = graph.session::clearNotice,
                     onBrowse = { navigator.openBrowse(BrowseRoute()) },
+                    onOpenItem = navigator::openItemFromScan,
                 )
             }
             composable<BrowseRoute> { entry ->
                 val route: BrowseRoute = entry.toRoute()
                 val key = listOfNotNull(route.parentId, route.pickMoveOf, route.pickAttachTag).joinToString("|")
                 val vm: BrowseViewModel = viewModel(key = "browse:$key") { graph.browseViewModel(route) }
-                BrowseScreen(vm = vm, navigator = navigator)
+                BrowseScreen(vm = vm, navigator = navigator, onOpenItem = navigator::pushItem)
+            }
+            composable<ItemRoute> { entry ->
+                val route: ItemRoute = entry.toRoute()
+                val vm: ItemViewModel = viewModel(key = route.id) { graph.itemViewModel(route.id) }
+                ItemScreen(vm = vm, navigator = navigator, images = graph.images)
             }
             composable<InventoriesRoute> {
                 val vm = viewModel { graph.inventoriesViewModel() }

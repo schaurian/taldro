@@ -1,0 +1,600 @@
+package com.taldro.app.vm
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.taldro.app.api.generated.models.ItemDto
+import com.taldro.app.api.generated.models.ItemsPage
+import com.taldro.app.api.generated.models.PathEntry
+import com.taldro.app.api.generated.models.UpdateItem
+import com.taldro.app.auth.ActiveInventory
+import com.taldro.app.auth.role
+import com.taldro.app.cache.ItemCache
+import com.taldro.app.cache.ListCache
+import com.taldro.app.cache.ListKeys
+import com.taldro.app.net.ApiResult
+import com.taldro.app.net.ErrorParser
+import com.taldro.app.net.TaldroError
+import com.taldro.app.platform.Feedback
+import com.taldro.app.platform.Haptics
+import com.taldro.app.repo.ItemRepository
+import com.taldro.app.repo.TrashRepository
+import com.taldro.app.repo.toItem
+import com.taldro.app.scan.BoxRef
+import com.taldro.app.scan.ScanContext
+import com.taldro.app.scan.ScanEffect
+import com.taldro.app.scan.ScanInput
+import com.taldro.app.scan.ScanPipeline
+import com.taldro.app.scan.ScanState
+import com.taldro.app.scan.TagHygiene
+import com.taldro.app.tape.JobRef
+import com.taldro.app.tape.RowStatus
+import com.taldro.app.tape.Tape
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** The three tap-to-edit fields of 4.5; each save is one `PATCH` carrying only that field. */
+enum class ItemField(
+    val wire: String,
+) {
+    Name("name"),
+    Description("description"),
+    Quantity("quantity"),
+}
+
+/**
+ * A property row being edited. `index` is the row's position (the testTag qualifier); `originalKey` is null
+ * for a row added by `item.propAdd` and non-null while an existing row is edited, so a renamed key is a
+ * `setProperties` mutation and not a stray extra key.
+ */
+data class PropertyDraft(
+    val index: Int,
+    val originalKey: String?,
+    val key: String,
+    val value: String,
+)
+
+data class ItemUiState(
+    val id: String,
+    val item: ItemDto? = null,
+    val crumbs: List<PathEntry> = emptyList(),
+    val children: List<ItemDto> = emptyList(),
+    val childrenCapped: Boolean = false,
+    val loading: Boolean = false,
+    val resolving: Boolean = false,
+    val busy: Boolean = false,
+    val editing: ItemField? = null,
+    val draft: String = "",
+    val property: PropertyDraft? = null,
+    val linking: Boolean = false,
+    val queued: Boolean = false,
+    val flashing: Boolean = false,
+    val gone: Boolean = false,
+    val canEdit: Boolean = false,
+    val inventoryName: String? = null,
+    /** 4.5: the **Tag** field. A `String` defaulting to `""`, not a `String?`, so the field is always composed. */
+    val tagDraft: String = "",
+    val error: TaldroError? = null,
+    val fieldErrors: Map<String, String> = emptyMap(),
+) {
+    val trashed: Boolean get() = item?.deletedAt != null
+
+    /** A text field on this screen holds unsaved input (section 4): the pipeline queues scans while it is true. */
+    val dirty: Boolean get() = editing != null || property != null || tagDraft.isNotBlank()
+
+    val editable: Boolean get() = canEdit && !trashed && item != null
+
+    val properties: List<Pair<String, String>> get() =
+        item
+            ?.properties
+            .orEmpty()
+            .toList()
+            .sortedBy { it.first }
+
+    val tags: List<String> get() = item?.tags.orEmpty()
+}
+
+/**
+ * One item. Fetches on construction and on every `ON_RESUME` of its back-stack entry (4.5) — the only refresh
+ * rule; no picker hands a result back. Tags and properties are written through `ItemRepository`'s
+ * read-modify-write functions (5.8), never from `state.item`. Writes are not optimistic: `busy` holds until the
+ * server answers and the returned `ItemDto` is what re-renders.
+ */
+@Suppress("LongParameterList", "TooManyFunctions")
+class ItemViewModel(
+    val itemId: String,
+    private val items: ItemRepository,
+    private val trashRepo: TrashRepository,
+    private val cache: ItemCache,
+    private val lists: ListCache,
+    private val active: ActiveInventory,
+    private val pipeline: ScanPipeline,
+    private val tape: Tape,
+    private val haptics: Haptics,
+    private val scanContext: MutableStateFlow<ScanContext>,
+) : ViewModel() {
+    private val _state =
+        MutableStateFlow(
+            ItemUiState(
+                id = itemId,
+                item = cache.get(itemId),
+                children =
+                    lists
+                        .peek<ItemsPage>(ListKeys.children(itemId))
+                        ?.value
+                        ?.items
+                        .orEmpty(),
+                canEdit =
+                    active.current.value
+                        ?.role()
+                        ?.canEdit == true,
+                inventoryName = active.current.value?.name,
+            ),
+        )
+    val state: StateFlow<ItemUiState> = _state.asStateFlow()
+
+    private var flashJob: Job? = null
+    private val linkJob = JobRef.Link(itemId)
+
+    init {
+        viewModelScope.launch {
+            active.current.collect { inventory ->
+                _state.update {
+                    it.copy(canEdit = inventory?.role()?.canEdit == true, inventoryName = inventory?.name)
+                }
+            }
+        }
+        viewModelScope.launch {
+            pipeline.state.collect { scan ->
+                _state.update {
+                    it.copy(
+                        linking = scan is ScanState.Linking && scan.itemId == itemId,
+                        resolving = scan is ScanState.Resolving || scan is ScanState.Provisional,
+                        queued = scan is ScanState.Queued,
+                    )
+                }
+            }
+        }
+        // The Linking row finishes after the machine has already returned to Idle (5.9), so the refresh hangs
+        // off the Tape row, not off the state.
+        viewModelScope.launch {
+            tape.rows
+                .map { rows -> rows.firstOrNull { it.job == linkJob && it.status != RowStatus.Pending }?.id }
+                .distinctUntilChanged()
+                .filter { it != null }
+                .collect { refresh() }
+        }
+        viewModelScope.launch {
+            pipeline.navigation
+                .filterIsInstance<ScanEffect.Flash>()
+                .filter { it.itemId == itemId }
+                .collect { flash() }
+        }
+        refresh()
+    }
+
+    /**
+     * `ON_RESUME` of this entry (4.5). It refreshes, and it re-reports `dirty`, because this screen owns that
+     * half of the context: `ScanContextProvider` writes the host half for the new top entry and leaves `dirty`
+     * alone for a screen that reports its own, so an entry that comes back with its editor open — covered by a
+     * pushed `Item` or by Browse, and settled by whatever was on top meanwhile — would otherwise read clean and
+     * let a scan through onto unsaved input.
+     */
+    fun onResume() {
+        refresh()
+        setDirty(_state.value.dirty)
+    }
+
+    /** `ON_RESUME` of this entry, and after every write that changed the item or its children (4.5, 6.6). */
+    fun refresh() {
+        if (_state.value.gone) return
+        viewModelScope.launch {
+            _state.update { it.copy(loading = true) }
+            fetch()
+            _state.update { it.copy(loading = false) }
+        }
+        loadChildren()
+    }
+
+    fun retry() {
+        _state.update { it.copy(error = null, gone = false) }
+        refresh()
+    }
+
+    private suspend fun fetch(): Boolean =
+        when (val result = items.get(itemId)) {
+            is ApiResult.Ok -> {
+                // `ItemDetail` is `ItemDto`'s fields plus `path`: the crumbs come off it, `toItem()` copies the rest.
+                val detail = result.value
+                _state.update { it.copy(item = detail.toItem(), crumbs = detail.path, error = null, gone = false) }
+                true
+            }
+            is ApiResult.Err -> {
+                val error = result.error
+                if (error is TaldroError.NotFound && error.resource != ErrorParser.RESOURCE_INVENTORY) {
+                    fromTrash(error)
+                } else {
+                    applyError(error)
+                }
+                false
+            }
+        }
+
+    /**
+     * `GET …/items/{id}` answers 404 for a trashed item exactly as for a purged one, so the trashed variant of
+     * 4.5 is fed from the trash listing's `item` (11.6). Only an id the listing does not carry is `item.gone`.
+     */
+    private suspend fun fromTrash(notFound: TaldroError) {
+        when (val listing = trashRepo.list()) {
+            is ApiResult.Ok -> {
+                val trashed = listing.value.firstOrNull { it.item.id == itemId }?.item
+                if (trashed == null) {
+                    applyError(notFound)
+                } else {
+                    _state.update { it.copy(item = trashed, error = null, gone = false) }
+                }
+            }
+            is ApiResult.Err -> applyError(listing.error)
+        }
+    }
+
+    private fun loadChildren() {
+        viewModelScope.launch {
+            when (val result = items.children(itemId, LEVEL_LIMIT)) {
+                is ApiResult.Ok ->
+                    _state.update {
+                        it.copy(
+                            children = result.value.items,
+                            childrenCapped = result.value.items.size >= LEVEL_LIMIT,
+                        )
+                    }
+                is ApiResult.Err -> applyError(result.error)
+            }
+        }
+    }
+
+    // --- inline field editing ---
+
+    fun startEdit(field: ItemField) {
+        val item = _state.value.item ?: return
+        if (!_state.value.editable || _state.value.busy) return
+        val draft =
+            when (field) {
+                ItemField.Name -> item.name
+                ItemField.Description -> item.description
+                ItemField.Quantity -> item.quantity.toString()
+            }
+        _state.update {
+            it.copy(editing = field, draft = draft, property = null, tagDraft = "", fieldErrors = emptyMap())
+        }
+        setDirty(true)
+    }
+
+    fun setDraft(text: String) {
+        if (_state.value.editing == null) return
+        _state.update { it.copy(draft = text) }
+    }
+
+    fun stepQuantity(delta: Int) {
+        if (_state.value.editing != ItemField.Quantity) return
+        val next = ((_state.value.draft.toIntOrNull() ?: 0) + delta).coerceIn(0, MAX_QUANTITY)
+        _state.update { it.copy(draft = next.toString()) }
+    }
+
+    fun cancel() {
+        _state.update {
+            it.copy(editing = null, property = null, draft = "", tagDraft = "", fieldErrors = emptyMap())
+        }
+        setDirty(false)
+    }
+
+    fun save() {
+        when {
+            // Mutually exclusive by construction — startEdit, addProperty, editProperty and setTagDraft each
+            // null the others — so the order is defensive only.
+            _state.value.property != null -> saveProperty()
+            _state.value.editing != null -> saveField()
+            _state.value.tagDraft.isNotBlank() -> saveTag()
+            else -> Unit
+        }
+    }
+
+    private fun saveField() {
+        val field = _state.value.editing ?: return
+        val draft = _state.value.draft
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true, error = null, fieldErrors = emptyMap()) }
+        setDirty(false)
+        viewModelScope.launch {
+            val result =
+                when (field) {
+                    ItemField.Name -> items.patch(itemId, UpdateItem(name = draft.trim()))
+                    ItemField.Description -> items.patch(itemId, UpdateItem(description = draft))
+                    ItemField.Quantity -> items.setQuantity(itemId, draft.toIntOrNull() ?: 0)
+                }
+            finishWrite(result, closeEditor = true)
+        }
+    }
+
+    // --- properties (read-modify-write, 5.8) ---
+
+    fun addProperty() {
+        if (!_state.value.editable || _state.value.busy) return
+        val index = _state.value.properties.size
+        _state.update {
+            it.copy(
+                property = PropertyDraft(index, null, "", ""),
+                editing = null,
+                tagDraft = "",
+                fieldErrors = emptyMap(),
+            )
+        }
+        setDirty(true)
+    }
+
+    fun editProperty(index: Int) {
+        if (!_state.value.editable || _state.value.busy) return
+        val (key, value) = _state.value.properties.getOrNull(index) ?: return
+        _state.update {
+            it.copy(
+                property = PropertyDraft(index, key, key, value),
+                editing = null,
+                tagDraft = "",
+                fieldErrors = emptyMap(),
+            )
+        }
+        setDirty(true)
+    }
+
+    fun setPropertyKey(key: String) {
+        _state.update { it.copy(property = it.property?.copy(key = key)) }
+    }
+
+    fun setPropertyValue(value: String) {
+        _state.update { it.copy(property = it.property?.copy(value = value)) }
+    }
+
+    private fun saveProperty() {
+        val draft = _state.value.property ?: return
+        if (_state.value.busy || draft.key.isBlank()) return
+        _state.update { it.copy(busy = true, error = null, fieldErrors = emptyMap()) }
+        setDirty(false)
+        viewModelScope.launch {
+            val key = draft.key.trim()
+            val previous = draft.originalKey
+            val result =
+                if (previous != null && previous != key) {
+                    items.setProperties(itemId) { fresh -> fresh - previous + (key to draft.value) }
+                } else {
+                    items.setProperty(itemId, key, draft.value)
+                }
+            finishWrite(result, closeEditor = true)
+        }
+    }
+
+    fun removeProperty(key: String) {
+        if (!_state.value.editable || _state.value.busy) return
+        _state.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch { finishWrite(items.removeProperty(itemId, key), closeEditor = false) }
+    }
+
+    // --- tags ---
+
+    fun removeTag(tag: String) {
+        if (!_state.value.editable || _state.value.busy) return
+        _state.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch { finishWrite(items.removeTag(itemId, tag), closeEditor = false) }
+    }
+
+    /** 4.5: the Tag field. Typed, pasted, or filled from a QR payload (task 12) — one string, one write. */
+    fun setTagDraft(text: String) {
+        if (!_state.value.editable) return
+        val was = _state.value.tagDraft.isNotBlank()
+        _state.update { it.copy(tagDraft = text, editing = null, property = null) }
+        // Only on the edge: setDirty(false) also sends FieldSettled, which releases a queued scan.
+        if (text.isNotBlank() != was) setDirty(text.isNotBlank())
+    }
+
+    private fun saveTag() {
+        val raw = _state.value.tagDraft
+        if (_state.value.busy || !_state.value.editable) return
+        when (val checked = TagHygiene.check(raw)) {
+            is TagHygiene.Result.Rejected ->
+                _state.update { it.copy(fieldErrors = mapOf(TAGS_FIELD to checked.message)) }
+            is TagHygiene.Result.Accepted -> {
+                // A tag this item already has is refused locally; a tag held by *another* item never is —
+                // TagIndex is a guess and Global Constraints forbid a write decision on one, so the 409 is the
+                // authority (see `applyError`).
+                if (checked.value in _state.value.tags) {
+                    _state.update { it.copy(fieldErrors = mapOf(TAGS_FIELD to ALREADY_ON_THIS_ITEM)) }
+                    return
+                }
+                _state.update { it.copy(busy = true, error = null, fieldErrors = emptyMap()) }
+                setDirty(false)
+                viewModelScope.launch { finishWrite(items.addTag(itemId, checked.value), closeEditor = true) }
+            }
+        }
+    }
+
+    /** Enters `Linking(itemId)` (5.9): the next scan goes to `LinkTagController`, the banner shows meanwhile. */
+    fun addTagByScan() {
+        if (!_state.value.editable) return
+        // Step 12 composes this button only while the field is empty, so this is the invariant in code, not a
+        // path: `Linking` must never be armed from a dirty context or the reducer queues the read instead
+        // (07-scan-pipeline.md) and `state.linking` goes false, taking the banner and its Cancel with it.
+        // setDirty writes the flag before it sends anything, and `input()` is FIFO on the one state dispatcher,
+        // so FieldSettled is reduced before AddTagByScan.
+        if (_state.value.tagDraft.isNotBlank()) {
+            _state.update { it.copy(tagDraft = "") }
+            setDirty(false)
+        }
+        pipeline.input(ScanInput.AddTagByScan(itemId))
+    }
+
+    fun cancelLinking() {
+        pipeline.input(ScanInput.Cancel)
+    }
+
+    // --- thumb bar ---
+
+    /** **Put things in this**: the box projection is built from the item and its crumbs; no `GET` is needed. */
+    fun stowInto() {
+        val item = _state.value.item ?: return
+        if (!_state.value.editable) return
+        pipeline.input(
+            ScanInput.StowIntoItem(BoxRef(item.id, item.name, _state.value.crumbs.map { it.name })),
+        )
+    }
+
+    /** `DELETE`, then `fetch()`, so the screen re-renders in place as the trashed variant (4.5, 11.6). */
+    fun trash() {
+        if (!_state.value.editable || _state.value.busy) return
+        _state.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            when (val result = items.trash(itemId)) {
+                is ApiResult.Ok -> fetch()
+                is ApiResult.Err -> applyError(result.error)
+            }
+            _state.update { it.copy(busy = false) }
+        }
+    }
+
+    /** The restore body has no `path` (API section 8) and may have re-parented the item, so refetch. */
+    fun restore() {
+        if (!_state.value.canEdit || _state.value.busy) return
+        _state.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            when (val result = items.restore(itemId)) {
+                is ApiResult.Ok -> fetch()
+                is ApiResult.Err -> applyError(result.error)
+            }
+            _state.update { it.copy(busy = false) }
+            loadChildren()
+        }
+    }
+
+    /** A re-scan of the open item, or an open that resolves to it (section 4): the header flashes for 600 ms. */
+    fun flash() {
+        flashJob?.cancel()
+        flashJob =
+            viewModelScope.launch {
+                _state.update { it.copy(flashing = true) }
+                delay(FLASH_MS)
+                _state.update { it.copy(flashing = false) }
+            }
+    }
+
+    fun clearError() {
+        _state.update { it.copy(error = null) }
+    }
+
+    // --- shared write tail ---
+
+    private fun finishWrite(
+        result: ApiResult<ItemDto>,
+        closeEditor: Boolean,
+    ) {
+        when (result) {
+            is ApiResult.Ok -> {
+                _state.update {
+                    it.copy(
+                        item = result.value,
+                        busy = false,
+                        error = null,
+                        fieldErrors = emptyMap(),
+                        editing = if (closeEditor) null else it.editing,
+                        property = if (closeEditor) null else it.property,
+                        draft = if (closeEditor) "" else it.draft,
+                        tagDraft = if (closeEditor) "" else it.tagDraft,
+                    )
+                }
+                refresh()
+            }
+            is ApiResult.Err -> {
+                applyError(result.error)
+                // `saveField` and `saveProperty` settle the field before the request goes out, so a queued scan
+                // is not held by a write in flight. A refusal leaves the editor open (6.7), which is unsaved
+                // input again: report it, or the next scan lands on a field the user is still holding.
+                setDirty(_state.value.dirty)
+            }
+        }
+    }
+
+    /**
+     * 6.7: a 404 naming the item is "that item is gone"; a 404 naming the inventory was already reported to
+     * `ActiveInventory` by the repository (6.8) and is only a banner here; 422 lands on the field nodes, and a
+     * field no node carries on the error line.
+     */
+    private fun applyError(error: TaldroError) {
+        when {
+            error is TaldroError.NotFound && error.resource != ErrorParser.RESOURCE_INVENTORY ->
+                _state.update { it.copy(gone = true, error = null, busy = false, loading = false) }
+            // 4.5: a tag the server says is on another item is the Tag field's answer, not the banner's.
+            error is TaldroError.TagTaken ->
+                _state.update {
+                    it.copy(
+                        fieldErrors = mapOf(TAGS_FIELD to TAG_ON_ANOTHER_ITEM),
+                        error = null,
+                        busy = false,
+                        loading = false,
+                    )
+                }
+            error is TaldroError.Validation -> _state.update { it.withValidation(error) }
+            else -> _state.update { it.copy(error = error, busy = false, loading = false) }
+        }
+        if (error !is TaldroError.Validation) haptics.play(Feedback.ERROR)
+    }
+
+    /**
+     * Only the three `ItemField.wire` names have an `item.fieldError.<field>` node. A property write is refused
+     * on `properties.<key>`, a name that varies with the data, so every such field goes to the banner as
+     * `field: message` — 6.7's "unmapped fields into the screen's error line" — or the refusal would show
+     * nowhere.
+     */
+    private fun ItemUiState.withValidation(rejected: TaldroError.Validation): ItemUiState {
+        val (onNode, unmapped) =
+            rejected.fields.partition { f ->
+                // `tags` has a node too since 4.5 gave the screen a Tag field; without it a 422 naming `tags`
+                // would fall into `unmapped` and render on the banner instead of `item.fieldError.tags`.
+                f.field == TAGS_FIELD || ItemField.entries.any { it.wire == f.field }
+            }
+        val message = unmapped.joinToString("; ") { "${it.field}: ${it.message}" }.ifEmpty { rejected.message }
+        return copy(
+            fieldErrors = onNode.associate { it.field to it.message },
+            error = if (onNode.isNotEmpty() && unmapped.isEmpty()) null else rejected.copy(message = message),
+            busy = false,
+            loading = false,
+        )
+    }
+
+    /**
+     * The screen's edit state is one half of `ScanContext` (section 4). The view model writes it itself so the
+     * context is already clean when `FieldSettled` releases a queued scan; a composition-driven callback would
+     * race the input. `FieldSettled` is sent only on the edge from dirty to clean: `onResume()` re-reports the
+     * same value on every return to the top, and a settled field must not be announced twice.
+     */
+    private fun setDirty(dirty: Boolean) {
+        val was = scanContext.value.dirty
+        scanContext.update { it.copy(dirty = dirty) }
+        if (was && !dirty) pipeline.input(ScanInput.FieldSettled)
+    }
+
+    companion object {
+        const val FLASH_MS = 600L
+        const val LEVEL_LIMIT = 1000
+        const val MAX_QUANTITY = 1_000_000
+
+        /** The API's field name for the tag list, and the two refusals the screen makes without a request. */
+        const val TAGS_FIELD = "tags"
+        const val ALREADY_ON_THIS_ITEM = "This item already has that tag"
+        const val TAG_ON_ANOTHER_ITEM = "That tag is on another item"
+    }
+}

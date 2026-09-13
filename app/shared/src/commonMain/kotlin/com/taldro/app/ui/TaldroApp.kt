@@ -95,6 +95,7 @@ fun TaldroApp(graph: AppGraph) {
                         MainNavHost(graph, nav, navigator)
                         ScanNavigationCollector(
                             graph.pipeline.navigation,
+                            onOpenItem = navigator::openItemFromScan,
                             onOpenBrowse = navigator::openBrowse,
                         )
                         val sheet by graph.scanViewModel.sheet.collectAsStateWithLifecycle()

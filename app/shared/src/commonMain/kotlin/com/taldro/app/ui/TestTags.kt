@@ -169,6 +169,56 @@ object Tags {
 
     fun browsePurge(itemId: String): String = "browse.purge.$itemId"
 
+    // Item (task 11; spec 4.5). Crumbs and children are keyed by server id, properties and tags by position.
+    const val ITEM_ROOT = "item.root"
+    const val ITEM_IMAGE = "item.image"
+    const val ITEM_ADD_PHOTO = "item.addPhoto"
+    const val ITEM_NAME = "item.name"
+    const val ITEM_NAME_FIELD = "item.nameField"
+    const val ITEM_DESCRIPTION = "item.description"
+    const val ITEM_DESCRIPTION_FIELD = "item.descriptionField"
+    const val ITEM_QUANTITY = "item.quantity"
+    const val ITEM_QTY_MINUS = "item.qtyMinus"
+    const val ITEM_QTY_PLUS = "item.qtyPlus"
+    const val ITEM_SAVE = "item.save"
+    const val ITEM_CANCEL = "item.cancel"
+    const val ITEM_PROP_ADD = "item.propAdd"
+    const val ITEM_TAG_FIELD = "item.tagField"
+    const val ITEM_TAG_ADD_BY_SCAN = "item.tagAddByScan"
+    const val ITEM_TAG_CAMERA = "item.tagCamera"
+    const val ITEM_LINKING_BANNER = "item.linkingBanner"
+    const val ITEM_LINKING_CANCEL = "item.linkingCancel"
+    const val ITEM_BROWSE_CHILDREN = "item.browseChildren"
+    const val ITEM_MOVE = "item.move"
+    const val ITEM_STOW_INTO = "item.stowInto"
+    const val ITEM_TRASH = "item.trash"
+    const val ITEM_TRASHED_BANNER = "item.trashedBanner"
+    const val ITEM_RESTORE = "item.restore"
+    const val ITEM_ERROR = "item.error"
+    const val ITEM_ERROR_CODE = "item.errorCode"
+    const val ITEM_ERROR_RETRY = "item.errorRetry"
+    const val ITEM_GONE = "item.gone"
+    const val ITEM_GONE_BACK = "item.goneBack"
+    const val ITEM_FLASH = "item.flash"
+
+    fun itemCrumb(itemId: String): String = "item.crumb.$itemId"
+
+    fun itemChild(itemId: String): String = "item.child.$itemId"
+
+    fun itemProp(n: Int): String = "item.prop.$n"
+
+    fun itemPropKey(n: Int): String = "item.propKey.$n"
+
+    fun itemPropValue(n: Int): String = "item.propValue.$n"
+
+    fun itemPropRemove(n: Int): String = "item.propRemove.$n"
+
+    fun itemTag(n: Int): String = "item.tag.$n"
+
+    fun itemTagRemove(n: Int): String = "item.tagRemove.$n"
+
+    fun itemFieldError(field: String): String = "item.fieldError.$field"
+
     /** Every constant above, for `TagsTest`. Builders for qualified tags are not listed. */
     val all: List<String> =
         listOf(
@@ -268,5 +318,35 @@ object Tags {
             BROWSE_ERROR,
             BROWSE_ERROR_CODE,
             BROWSE_ERROR_RETRY,
+            ITEM_ROOT,
+            ITEM_IMAGE,
+            ITEM_ADD_PHOTO,
+            ITEM_NAME,
+            ITEM_NAME_FIELD,
+            ITEM_DESCRIPTION,
+            ITEM_DESCRIPTION_FIELD,
+            ITEM_QUANTITY,
+            ITEM_QTY_MINUS,
+            ITEM_QTY_PLUS,
+            ITEM_SAVE,
+            ITEM_CANCEL,
+            ITEM_PROP_ADD,
+            ITEM_TAG_FIELD,
+            ITEM_TAG_ADD_BY_SCAN,
+            ITEM_TAG_CAMERA,
+            ITEM_LINKING_BANNER,
+            ITEM_LINKING_CANCEL,
+            ITEM_BROWSE_CHILDREN,
+            ITEM_MOVE,
+            ITEM_STOW_INTO,
+            ITEM_TRASH,
+            ITEM_TRASHED_BANNER,
+            ITEM_RESTORE,
+            ITEM_ERROR,
+            ITEM_ERROR_CODE,
+            ITEM_ERROR_RETRY,
+            ITEM_GONE,
+            ITEM_GONE_BACK,
+            ITEM_FLASH,
         )
 }

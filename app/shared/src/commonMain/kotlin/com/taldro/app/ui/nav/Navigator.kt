@@ -25,6 +25,16 @@ class Navigator(
     /** Called instead of navigating when the target is already on top; TaldroApp wires ItemViewModel.flash(). */
     var onSameItem: (String) -> Unit = {}
 
+    init {
+        // `onEntryChanged` is the host's `LaunchedEffect`, which lands a frame late and never runs at all in a
+        // test that composes no host. `openAncestor` and `openItemFromScan` read `itemOnTop` in the same call
+        // that pushed the entry, so the value has to move synchronously with the back stack: the listener does
+        // that, and the host's call then writes the value the listener already wrote.
+        nav.addOnDestinationChangedListener { _, _, _ ->
+            _itemOnTop.value = nav.currentBackStackEntry?.itemId()
+        }
+    }
+
     /** The host calls this on every back-stack change, so `itemOnTop` needs no coroutine of its own. */
     fun onEntryChanged(entry: NavBackStackEntry?) {
         _itemOnTop.value = entry?.itemId()

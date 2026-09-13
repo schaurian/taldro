@@ -1,0 +1,54 @@
+appId: com.taldro.app.debug
+env:
+  FORCE_NO_INDEX: "false"
+---
+- runFlow: subflows/sign-in.yaml
+- openLink: "taldro-debug://scan?tag=${E2E_TAG_NEW}"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "Unknown"
+    timeout: 10000
+- tapOn:
+    id: "resolve.createName"
+- inputText: "e2e created ${RUN_ID}"
+- hideKeyboard
+- tapOn:
+    id: "resolve.create"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "Here"
+    timeout: 10000
+- tapOn:
+    id: "resolve.open"
+- assertVisible:
+    id: "item.root"
+- assertVisible:
+    id: "item.name"
+    text: "e2e created ${RUN_ID}"
+- tapOn:
+    id: "item.propAdd"
+- tapOn:
+    id: "item.propKey.0"
+- inputText: "color"
+- tapOn:
+    id: "item.propValue.0"
+- inputText: "red"
+- hideKeyboard
+- tapOn:
+    id: "item.save"
+# `item.prop.0` is the row being edited as well as the saved one, so the proof the PATCH landed is the
+# Save / Cancel pair going away: the thumb bar shows it while `property != null` and nowhere else.
+- extendedWaitUntil:
+    notVisible:
+      id: "item.save"
+    timeout: 10000
+- assertVisible:
+    id: "item.prop.0"
+- back
+- assertVisible:
+    id: "scan.root"
+- assertVisible:
+    id: "scan.state"
+    text: "Idle"

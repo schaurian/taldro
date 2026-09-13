@@ -1,0 +1,37 @@
+appId: com.taldro.app.debug
+env:
+  FORCE_NO_INDEX: "false"
+---
+- runFlow: subflows/sign-in.yaml
+- openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_D}"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "Here"
+    timeout: 10000
+- tapOn:
+    id: "resolve.open"
+- assertVisible:
+    id: "item.root"
+- tapOn:
+    id: "item.move"
+- assertVisible:
+    id: "browse.root"
+- tapOn:
+    id: "browse.row.${E2E_BOX_A_ID}"
+- tapOn:
+    id: "browse.pickHere"
+- extendedWaitUntil:
+    visible:
+      id: "item.crumb.${E2E_BOX_A_ID}"
+    timeout: 15000
+- back
+- assertVisible:
+    id: "scan.root"
+- tapOn:
+    id: "scan.tapeStrip"
+- extendedWaitUntil:
+    visible:
+      id: "tape.row.status.0"
+      text: "Done"
+    timeout: 10000

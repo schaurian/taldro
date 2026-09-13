@@ -1,0 +1,26 @@
+appId: com.taldro.app.debug
+env:
+  FORCE_NO_INDEX: "false"
+---
+- runFlow: subflows/sign-in.yaml
+- openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_C}"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "Here"
+    timeout: 10000
+- tapOn:
+    id: "resolve.open"
+- assertVisible:
+    id: "item.root"
+- assertVisible:
+    id: "item.crumb.${E2E_BOX_A_ID}"
+- openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_C}&delay_ms=2000"
+- extendedWaitUntil:
+    visible:
+      id: "item.flash"
+    timeout: 8000
+- assertNotVisible:
+    id: "resolve.sheet"
+- assertVisible:
+    id: "item.root"

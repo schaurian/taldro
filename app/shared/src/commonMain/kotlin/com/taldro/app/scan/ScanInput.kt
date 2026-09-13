@@ -82,6 +82,14 @@ sealed interface ScanInput {
     data object Done : ScanInput
 
     /**
+     * `Item` › Put things in this (4.5). No scan is behind it, so the box comes from the screen that already
+     * holds the item and its `path`; `StowInto` stays the sheet's input.
+     */
+    data class StowIntoItem(
+        val box: BoxRef,
+    ) : ScanInput
+
+    /**
      * The id `BeginTapeSession` produced. The pipeline performs that effect inline and feeds this back in the
      * same `stateDispatcher` slice (5.6, One writer), so `Stowing.session` is `PENDING` for one reduction and
      * nothing — not `submit`, not a collector — can observe a `Stowing` without its session. Task 9.
