@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 
 import { api, unwrap } from '@/api/client'
@@ -49,6 +50,11 @@ function sorted(items: ItemDto[], key: SortKey): ItemDto[] {
       return copy.sort((a, b) => b.quantity - a.quantity)
     case 'updated':
       return copy.sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    // The route re-validates its search, but `ItemsView` is exported and is what every test and
+    // every future caller mounts directly, so the route is not a guard on this function. Falling
+    // off the end returns undefined and the caller's `.map` throws, a long way from here.
+    default:
+      return items
   }
 }
 
@@ -188,9 +194,15 @@ export function ItemsView({
         <p className="hint">Sorting applies to the loaded pages only.</p>
 
         {caps.write ? (
-          <a href={`/inv/${inv}/items/new${levelId === null ? '' : `?parent=${levelId}`}`}>
+          // A typed `Link` now that task 6 has registered the route: the plain anchor it
+          // replaces was a full page load in an SPA, and nothing type-checked its href.
+          <Link
+            to="/inv/$inv/items/new"
+            params={{ inv }}
+            search={levelId === null ? {} : { parent: levelId }}
+          >
             New item
-          </a>
+          </Link>
         ) : null}
       </div>
 

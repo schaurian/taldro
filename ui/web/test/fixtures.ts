@@ -3,6 +3,7 @@ import type {
   InventorySummary,
   InviteDto,
   InvitePreview,
+  ItemDetail,
   ItemDto,
   ItemsPage,
   MemberDto,
@@ -64,6 +65,18 @@ export function page(all: ItemDto[], cursor: string | null, limit: number): Item
   const last = slice.at(-1)
   const more = from + limit < all.length
   return { items: slice, next_cursor: more && last !== undefined ? last.id : null }
+}
+
+// --- task 06 ---
+
+/**
+ * What `GET /items/{id}` answers: an `ItemDto` plus the ancestor path, which is the only field
+ * the detail adds. Typed rather than hand-shaped, so a regenerated `schema.d.ts` that renames a
+ * field fails here rather than silently keeping a test green against a body the API stopped
+ * sending.
+ */
+export function detail(n: number, over: Partial<ItemDetail> = {}): ItemDetail {
+  return { ...item(n), path: [], ...over }
 }
 
 // --- task 09 ---

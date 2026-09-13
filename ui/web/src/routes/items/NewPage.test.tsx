@@ -1,0 +1,139 @@
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { HttpResponse, http } from 'msw'
+import type { ReactNode } from 'react'
+import { describe, expect, it, vi } from 'vitest'
+
+import { InventoryContext, caps } from '@/api/roles'
+import { NewPage } from '@/routes/items/NewPage'
+import { envelope, inventory, item } from '../../../test/fixtures'
+import { base } from '../../../test/handlers'
+import { renderWithRouter } from '../../../test/renderWithRouter'
+import { server } from '../../../test/server'
+
+const MADE = item(999)
+const PARENT = '33333333-3333-7333-8333-000000000042'
+
+function mount(node: ReactNode) {
+  return renderWithRouter(
+    <InventoryContext.Provider value={{ inventory, caps: caps('owner') }}>
+      {node}
+    </InventoryContext.Provider>,
+  )
+}
+
+/** Records every POST body and answers the way `create_item` does: 201 with the new item. */
+function postRecorder(bodies: unknown[]) {
+  return http.post(`${base}/inventories/:inv/items`, async ({ request }) => {
+    const body = await request.json()
+    bodies.push(body)
+    return HttpResponse.json({ ...MADE, ...(body as object) }, { status: 201 })
+  })
+}
+
+describe('NewPage', () => {
+  it('creates with only a name when nothing else was touched', async () => {
+    // Absent means the API's documented default for every one of these, so sending
+    // `description: ""`, `quantity: 1`, `[]` and `{}` would be noise on every create.
+    const bodies: unknown[] = []
+    server.use(postRecorder(bodies))
+    await mount(<NewPage />)
+
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'Drill')
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ name: 'Drill' })
+  })
+
+  it('sends parent_id when the create screen was opened inside something', async () => {
+    const bodies: unknown[] = []
+    server.use(postRecorder(bodies))
+    await mount(<NewPage parent={PARENT} />)
+
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'Drill')
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ name: 'Drill', parent_id: PARENT })
+  })
+
+  it('sends no parent_id at all for ?parent=root', async () => {
+    // `root` is the list screen's word for "no parent"; on POST that is an absent key, never a
+    // null and never the literal string.
+    const bodies: unknown[] = []
+    server.use(postRecorder(bodies))
+    await mount(<NewPage parent="root" />)
+
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'Drill')
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ name: 'Drill' })
+    expect(JSON.stringify(bodies[0])).not.toContain('parent_id')
+  })
+
+  it('sends what was typed, and nothing that was not', async () => {
+    const bodies: unknown[] = []
+    server.use(postRecorder(bodies))
+    await mount(<NewPage />)
+
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'Drill')
+    await userEvent.type(screen.getByLabelText(/add a tag/i), 'shed-1')
+    await userEvent.click(screen.getByRole('button', { name: /^add$/i }))
+    await userEvent.type(screen.getByLabelText(/new property name/i), 'colour')
+    await userEvent.type(screen.getByLabelText(/new property value/i), 'blue')
+    await userEvent.click(screen.getByRole('button', { name: /add property/i }))
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({
+      name: 'Drill',
+      tags: ['shed-1'],
+      properties: { colour: 'blue' },
+    })
+  })
+
+  it('lands on the new item and replaces the create screen in the history', async () => {
+    // `replace`, so Back from the item that was just made goes where the user came from rather
+    // than to an empty create form that would make a second item if it were submitted again.
+    const { router } = await mount(<NewPage />)
+    const before = router.history.length
+
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'Drill')
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+
+    await vi.waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/inv/${inventory.id}/items/${MADE.id}`),
+    )
+    expect(router.history.length).toBe(before)
+  })
+
+  it('will not submit a blank name', async () => {
+    await mount(<NewPage />)
+    expect(screen.getByRole('button', { name: /create item/i })).toBeDisabled()
+    await userEvent.type(screen.getByLabelText(/^name$/i), '   ')
+    expect(screen.getByRole('button', { name: /create item/i })).toBeDisabled()
+  })
+
+  it('binds a validation_failed on name to the input rather than to a banner', async () => {
+    server.use(
+      http.post(`${base}/inventories/:inv/items`, () =>
+        HttpResponse.json(
+          envelope('validation_failed', 'check the fields', [
+            { field: 'name', message: 'must be 1 to 200 characters' },
+          ]),
+          { status: 422 },
+        ),
+      ),
+    )
+    await mount(<NewPage />)
+
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'Drill')
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+
+    expect(await screen.findByText(/1 to 200/)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^name$/i)).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.queryByText('check the fields')).not.toBeInTheDocument()
+  })
+})

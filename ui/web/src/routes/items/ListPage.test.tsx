@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { InventoryContext, caps } from '@/api/roles'
 import { ItemsView } from '@/routes/items/ListPage'
-import type { ItemsSearch } from '@/routes/items/ListPage'
+import type { ItemsSearch, SortKey } from '@/routes/items/ListPage'
 import { envelope, inventory, page } from '../../../test/fixtures'
 import { base, manyItems } from '../../../test/handlers'
 import { renderWithRouter } from '../../../test/renderWithRouter'
@@ -108,6 +108,15 @@ describe('ItemsView', () => {
       .getAllByRole('link')
       .map((a) => a.textContent ?? '')
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)))
+  })
+
+  it('renders rather than crashing on a sort key it has no case for', async () => {
+    // The route component re-validates and would rewrite `?sort=bogus` away, but `ItemsView` is
+    // exported and is what every test here mounts, so the route is not a guard on it. Without a
+    // default in the switch, `sorted` falls off the end, returns undefined, and `items.map`
+    // throws -- a crash one careless caller away from a function that looks total.
+    await view({ parent: 'root', sort: 'bogus' as SortKey })
+    expect(await screen.findByText('Item 0')).toBeInTheDocument()
   })
 
   it('shows an empty state for a search that matches nothing', async () => {

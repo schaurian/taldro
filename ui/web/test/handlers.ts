@@ -101,6 +101,24 @@ export const handlers = [
         )
       : HttpResponse.json({ ...found, path: [] })
   }),
+
+  // --- task 06 ---
+  // The item writes. `test/setup.ts` listens with `onUnhandledRequest: 'error'`, so a screen
+  // that submits anything nobody stubbed blows up on the request rather than on an assertion --
+  // and a test that cares about the body overrides one of these with `server.use`.
+  // POST is 201 (`api/src/items/handlers.rs`) and DELETE is 204 (`api/src/items/trash.rs`).
+  http.post(`${base}/inventories/:inv/items`, async ({ request }) =>
+    HttpResponse.json({ ...item(999), ...((await request.json()) as object) }, { status: 201 }),
+  ),
+  http.patch(`${base}/inventories/:inv/items/:id`, async ({ params, request }) =>
+    HttpResponse.json({
+      ...item(0),
+      id: params.id as string,
+      ...((await request.json()) as object),
+    }),
+  ),
+  http.delete(`${base}/inventories/:inv/items/:id`, () => new HttpResponse(null, { status: 204 })),
+
   // --- task 09 ---
   http.get(`${base}/inventories/:inv/members`, () => HttpResponse.json(members)),
   http.patch(`${base}/inventories/:inv/members/:user`, async ({ params, request }) => {

@@ -15,13 +15,24 @@ import { itemRoutes } from '@/routes/items/routes'
 import { memberRoutes } from '@/routes/members/routes'
 import { rootRoute } from '@/routes/registry'
 
-// The public surface this module has always had. The declarations moved to the modules that own
-// them -- the guard next to the session query it primes, each validator next to the route whose
-// search it validates -- so that a route module can use them without importing the file that
-// imports every route module. `@/router` stays the import path for all of them.
+// A validator and a guard are imported FROM THE MODULE THAT OWNS THEM -- `validateItemsSearch`
+// from `@/routes/items/routes`, `requireSignedIn` from `@/auth/guard` -- and not from here. The
+// registry refactor moved them out so that a route module could use one without importing the
+// file that imports every route module, and re-exporting them here put that import path back
+// within reach of exactly the modules it would make circular again. Task 5's
+// `validateItemsSearch` was the first that could not use it; this is the convention now, and
+// tasks 7, 8 and 11 follow it. `RouterContext` stays: it is the context type, not a route's.
+//
+// The four re-exports below are the old path, kept until both web lanes have merged: this file
+// is one of five that every lane appends to, the agreed resolution there is "keep both sides",
+// and a union merge cannot express a deletion -- it would either resurrect them silently or
+// break a lane that still imports one. A follow-up deletes them once the lanes have landed.
 export type { RouterContext } from '@/routes/registry'
+/** @deprecated import from `@/auth/guard` */
 export { requireSignedIn } from '@/auth/guard'
+/** @deprecated import from `@/routes/auth/routes` */
 export { validateInvite, validateNext } from '@/routes/auth/routes'
+/** @deprecated import from `@/routes/inventories/routes` */
 export { validateGone } from '@/routes/inventories/routes'
 
 /**

@@ -4,10 +4,12 @@ import { describe, expect, it } from 'vitest'
 
 import { makeQueryClient } from '@/api/client'
 import { qk } from '@/api/queryKeys'
+import { requireSignedIn } from '@/auth/guard'
+import { validateInvite, validateNext } from '@/routes/auth/routes'
+import { validateGone } from '@/routes/inventories/routes'
 import { envelope, user } from '../test/fixtures'
 import { base } from '../test/handlers'
 import { server } from '../test/server'
-import { requireSignedIn, validateGone, validateInvite, validateNext } from './router'
 
 /**
  * `?next=` is attacker-controlled: anyone can mail a link to /signin?next=…, and whatever

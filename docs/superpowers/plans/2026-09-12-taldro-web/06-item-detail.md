@@ -752,12 +752,12 @@ export function DetailPage({ id }: { id: string }) {
         noValidate
         onSubmit={(e) => {
           e.preventDefault()
-          const body = buildUpdateItem(item, form)
-          if (Object.keys(body).length === 0) {
-            toast('Nothing to save.')
-            return
-          }
-          update.mutate(body, { onSuccess: () => toast('Saved.') })
+          // No empty-body branch here. `dirty` below is `buildUpdateItem(item, form)` being
+          // non-empty, so a guard testing the same call on the same inputs in the same render
+          // is the exact negation of the condition that enabled the button -- unreachable by
+          // construction, not merely unlikely. Save is the screen's one answer to "nothing
+          // changed"; see the note on `dirty`.
+          update.mutate(buildUpdateItem(item, form), { onSuccess: () => toast('Saved.') })
         }}
       >
         <label htmlFor="name">Name</label>
@@ -1228,7 +1228,11 @@ In the browser, with devtools → Network open and **Preserve log** on:
    `PATCH` replaces wholesale.
 4. Add a property `size: large` and Save. The payload is
    `{"properties":{"colour":"blue","size":"large"}}` — again the whole object.
-5. Press Save with nothing changed: **no request is sent** and the toast says "Nothing to save."
+5. With nothing changed, Save is **disabled** — there is nothing to press and no toast. Type a
+   character into Name and it enables; delete that character again and it disables, because
+   `dirty` is a comparison against the loaded item and not a touched flag. Press Enter in Name
+   while it is disabled: **no request is sent**, because HTML cancels implicit submission when the
+   form's default button is disabled.
 6. Move the item under another one with the picker: the payload is `{"parent_id":"<uuid>"}`.
 7. Press **Move to the top level**: the payload is `{"parent_id":null}`. This is the only request
    in the whole session that contains a `null`.

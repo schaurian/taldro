@@ -12,10 +12,9 @@ export function ItemCard({ inv, item }: { inv: string; item: ItemDto }) {
       {/* Task 7 replaces this block with <Photo>. Until then the box is reserved so the grid
           does not shift when photos arrive. */}
       <div className="thumb" aria-hidden="true" />
-      {/* A plain anchor, like the "New item" control on the list screen: `/items/$id` is
-          registered by task 6, and `Link`'s `to` is typed against the registered tree, so a
-          `Link` to it fails `npm run typecheck` today. Task 6 turns both into typed `Link`s. */}
-      <a href={`/inv/${inv}/items/${item.id}`}>{item.name}</a>
+      <Link to="/inv/$inv/items/$id" params={{ inv, id: item.id }}>
+        {item.name}
+      </Link>
       <p className="muted">
         {item.quantity === 1 ? null : <span>{item.quantity}× </span>}
         {item.child_count === 0 ? null : (

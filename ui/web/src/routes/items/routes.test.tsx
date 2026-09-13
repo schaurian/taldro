@@ -8,6 +8,7 @@ import { makeQueryClient } from '@/api/client'
 import { routeTree } from '@/router'
 import { validateItemsSearch } from '@/routes/items/routes'
 import { inventory } from '../../../test/fixtures'
+import { manyItems } from '../../../test/handlers'
 
 /**
  * `?parent=`, `?q=` and `?sort=` are the whole state of the item list, and anyone can hand-edit
@@ -97,5 +98,32 @@ describe('the items route', () => {
     await mountAt(`/inv/${inventory.id}/items?parent=root&sort=bogus`)
     expect(await screen.findByText('Item 0')).toBeInTheDocument()
     expect(screen.getByLabelText('Sort')).toHaveValue('server')
+  })
+
+  /**
+   * `/items/new` is declared before `/items/$id` because `new` is otherwise a perfectly good
+   * value for `$id`: the create screen becomes unreachable and the detail screen 404s on the
+   * literal string `new`, which reads as a missing item rather than as a routing mistake.
+   */
+  it('renders the create screen at /items/new rather than matching it as an id', async () => {
+    await mountAt(`/inv/${inventory.id}/items/new`)
+    expect(await screen.findByRole('heading', { level: 1, name: /new item/i })).toBeInTheDocument()
+  })
+
+  it('renders the detail screen at /items/$id', async () => {
+    await mountAt(`/inv/${inventory.id}/items/${manyItems[0]!.id}`)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Item 0' })).toBeInTheDocument()
+  })
+
+  it('links from a tile to that item, and from the list to the create screen', async () => {
+    // A screen nothing navigates to is a screen nobody reaches, and both of these were plain
+    // anchors until this route existed -- a full page load in an SPA, and untyped.
+    await mountAt(`/inv/${inventory.id}/items?parent=root`)
+    const tile = await screen.findByRole('link', { name: 'Item 0' })
+    expect(tile).toHaveAttribute('href', `/inv/${inventory.id}/items/${manyItems[0]!.id}`)
+    expect(screen.getByRole('link', { name: /new item/i })).toHaveAttribute(
+      'href',
+      `/inv/${inventory.id}/items/new`,
+    )
   })
 })

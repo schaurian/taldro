@@ -1,8 +1,10 @@
 import type { AnyRoute } from '@tanstack/react-router'
-import { createRoute, useNavigate } from '@tanstack/react-router'
+import { createRoute, useNavigate, useParams } from '@tanstack/react-router'
 
+import { DetailPage } from '@/routes/items/DetailPage'
 import { ItemsView } from '@/routes/items/ListPage'
 import type { ItemsSearch, SortKey } from '@/routes/items/ListPage'
+import { NewPage } from '@/routes/items/NewPage'
 import '@/styles/items.css'
 
 const SORTS: SortKey[] = ['server', 'name', 'quantity', 'updated']
@@ -28,7 +30,16 @@ export function validateItemsSearch(search: Record<string, unknown>): ItemsSearc
 }
 
 /**
- * The item list, hung off whatever route the composition in `router.tsx` hands us. See
+ * `/items/new` carries the level the create screen was opened at, so an item made from inside
+ * something lands there rather than at the top. `root` and an absent key both mean the top
+ * level, which is what the POST body's absent `parent_id` means (`api/patch.ts`).
+ */
+export function validateNewItemSearch(search: Record<string, unknown>): { parent?: string } {
+  return typeof search.parent === 'string' && search.parent !== '' ? { parent: search.parent } : {}
+}
+
+/**
+ * The item screens, hung off whatever route the composition in `router.tsx` hands us. See
  * `routes/registry.ts` for why the parent arrives as an argument rather than as an import.
  */
 export function itemRoutes<TParent extends AnyRoute>(parent: TParent) {
@@ -51,5 +62,37 @@ export function itemRoutes<TParent extends AnyRoute>(parent: TParent) {
       )
     },
   })
-  return [itemsRoute] as const
+
+  const itemNewRoute = createRoute({
+    getParentRoute: () => parent,
+    path: '/items/new',
+    validateSearch: validateNewItemSearch,
+    component: function New() {
+      // Re-validated at the point of use, for the reason `validateItemsSearch` is: a match's
+      // search is its parent's raw search merged with what the validator returned, so a
+      // validator can rewrite a key but never remove one.
+      const { parent: from } = validateNewItemSearch(itemNewRoute.useSearch())
+      return <NewPage {...(from === undefined ? {} : { parent: from })} />
+    },
+  })
+
+  const itemDetailRoute = createRoute({
+    getParentRoute: () => parent,
+    path: '/items/$id',
+    component: function Detail() {
+      // `strict: false`, the way `useInventoryScope` reads `$inv`: this route is built against a
+      // generic parent, so `itemDetailRoute.useParams()` cannot resolve its own params type here
+      // and hands back a union with no `id` on it. The registered tree's params do have one, and
+      // it is undefined only on a route that is not this one -- which is a programming error, not
+      // a state, so it says so rather than rendering a screen with no item.
+      const { id } = useParams({ strict: false })
+      if (id === undefined) throw new Error('items/$id rendered without an id')
+      return <DetailPage id={id} />
+    },
+  })
+
+  // `/items/new` before `/items/$id`: `new` is a perfectly good value for `$id`, and the wrong
+  // order makes the create screen unreachable while the detail screen 404s on the literal string
+  // `new` -- which reads as a missing item rather than as a routing mistake.
+  return [itemsRoute, itemNewRoute, itemDetailRoute] as const
 }
