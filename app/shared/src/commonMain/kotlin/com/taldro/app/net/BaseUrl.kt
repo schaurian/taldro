@@ -10,13 +10,22 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 class BaseUrl(
     initial: String = DEFAULT,
+    private val onSet: (String) -> Unit = {},
 ) {
     private val state = MutableStateFlow(normalize(initial).getOrDefault(DEFAULT))
 
     val value: StateFlow<String> = state.asStateFlow()
 
-    /** Validates and stores. On failure the previous value is kept and the message is what the field renders. */
-    fun set(origin: String): Result<Unit> = normalize(origin).map { state.value = it }
+    /**
+     * Validates and stores. On failure the previous value is kept and the message is what the field renders, and
+     * [onSet] does not run — only an accepted origin is remembered (task 13's `LastBaseUrl`). The constructor
+     * normalizes `initial` without the hook, so building a `BaseUrl` writes nothing.
+     */
+    fun set(origin: String): Result<Unit> =
+        normalize(origin).map {
+            state.value = it
+            onSet(it)
+        }
 
     companion object {
         const val DEFAULT = "https://api.taldro.com"

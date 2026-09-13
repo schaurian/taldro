@@ -1,0 +1,17 @@
+appId: com.taldro.app.debug
+env:
+  FORCE_NO_INDEX: "false"
+---
+- runFlow: subflows/sign-in.yaml
+- tapOn:
+    id: "scan.settings"
+- assertVisible:
+    id: "settings.root"
+- assertVisible:
+    id: "settings.inventoryName"
+- tapOn:
+    id: "settings.signOut"
+- assertVisible:
+    id: "signin.root"
+- assertNotVisible:
+    id: "scan.root"

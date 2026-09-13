@@ -18,6 +18,10 @@ import com.taldro.app.net.BaseUrl
 import com.taldro.app.net.TaldroClient
 import com.taldro.app.platform.AppClock
 import com.taldro.app.platform.Haptics
+import com.taldro.app.platform.LastBaseUrl
+import com.taldro.app.platform.ScannerPreferences
+import com.taldro.app.platform.ThemePreference
+import com.taldro.app.platform.appVersion
 import com.taldro.app.platform.deviceModel
 import com.taldro.app.repo.AccountRepository
 import com.taldro.app.repo.InventoryRepository
@@ -37,7 +41,9 @@ import com.taldro.app.ui.nav.Navigator
 import com.taldro.app.vm.BrowseViewModel
 import com.taldro.app.vm.InventoriesViewModel
 import com.taldro.app.vm.ItemViewModel
+import com.taldro.app.vm.MembersViewModel
 import com.taldro.app.vm.ScanViewModel
+import com.taldro.app.vm.SettingsViewModel
 import com.taldro.app.vm.SignInViewModel
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineDispatcher
@@ -71,13 +77,17 @@ class AppGraph(
     private val launchBaseUrl: String? = null,
     /** The one writer (Global Constraints): every ScanMachine reduction and every cache mutation runs here. */
     val stateDispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
+    /** The last accepted origin, outside the session record every sign-out wipes (spec 4.1, 7.4). */
+    private val lastBaseUrl: LastBaseUrl = LastBaseUrl.InMemory(),
+    /** System / Light / Dark, remembered across restarts; `TaldroApp` resolves it (spec 4.8). */
+    themePreference: ThemePreference = ThemePreference.InMemory(),
 ) {
     /** Built first: the send side goes to ScanPipeline (task 7), the receive side into Session. */
     val sessionCommands: Channel<SessionCommand> = Channel(Channel.UNLIMITED)
 
     val activeInventory: ActiveInventory = ActiveInventory()
 
-    val baseUrl: BaseUrl = BaseUrl()
+    val baseUrl: BaseUrl = BaseUrl(onSet = lastBaseUrl::write)
 
     /** `token` is a hook read at request time, after init, so Session may be built below it. */
     val client: TaldroClient =
@@ -89,6 +99,9 @@ class AppGraph(
         )
 
     val itemCache: ItemCache = ItemCache(stateDispatcher)
+
+    /** Scanner and appearance preferences (task 13); built over the haptics seam and the theme store. */
+    val preferences: ScannerPreferences = ScannerPreferences(haptics, themePreference)
 
     val listCache: ListCache = ListCache(stateDispatcher, clock = clock)
 
@@ -209,6 +222,26 @@ class AppGraph(
             scanContext = scanContext,
         )
 
+    /** Settings (4.8). The version is read here, so the view model itself stays buildable in `commonTest`. */
+    fun settingsViewModel(): SettingsViewModel =
+        SettingsViewModel(
+            session = session,
+            account = account,
+            inventories = inventories,
+            active = activeInventory,
+            preferences = preferences,
+            baseUrl = baseUrl,
+            version = appVersion(),
+        )
+
+    /** Members (4.9). */
+    fun membersViewModel(): MembersViewModel =
+        MembersViewModel(
+            session = session,
+            inventories = inventories,
+            active = activeInventory,
+        )
+
     fun signInViewModel(): SignInViewModel =
         SignInViewModel(
             account = account,
@@ -240,6 +273,8 @@ class AppGraph(
                         if (stored != null && storedOrigin != launch) tokenStore.clear()
                     }
                     stored != null -> baseUrl.set(stored.baseUrl)
+                    // Spec 4.1's third arm: the last origin the user accepted, which outlives a sign-out.
+                    else -> lastBaseUrl.read()?.let { baseUrl.set(it) }
                 }
                 session.restore().also { bootResult = it }
             }

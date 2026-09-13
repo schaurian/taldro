@@ -1,17 +1,26 @@
 package com.taldro.app.repo
 
 import com.taldro.app.api.generated.models.AuthResponse
+import com.taldro.app.api.generated.models.ChangePasswordRequest
+import com.taldro.app.api.generated.models.DeleteMeRequest
 import com.taldro.app.api.generated.models.InvitePreview
 import com.taldro.app.api.generated.models.LoginRequest
 import com.taldro.app.api.generated.models.RegisterRequest
 import com.taldro.app.api.generated.models.RegisterResponse
+import com.taldro.app.api.generated.models.TokenDto
+import com.taldro.app.api.generated.models.UpdateMeRequest
 import com.taldro.app.api.generated.models.UserDto
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.TaldroClient
+import io.ktor.client.request.delete
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import kotlinx.serialization.builtins.serializer
 
 /**
  * The account half of spec 6.6. `previewInvite` lives here because SignIn needs it before an InventoryRepository
- * exists (task 4); display name, password and tokens arrive in task 13.
+ * exists (task 4); display name, password, tokens and the account delete are task 13's.
  */
 class AccountRepository(
     private val client: TaldroClient,
@@ -52,4 +61,45 @@ class AccountRepository(
 
     suspend fun previewInvite(code: String): ApiResult<InvitePreview> =
         client.call(auth = false) { invites.previewInvite(code) }
+
+    /** `PATCH /me` (spec 4.8). 422 lands on `settings.fieldError.display_name`. */
+    suspend fun setDisplayName(name: String): ApiResult<UserDto> =
+        client.call { account.updateMe(UpdateMeRequest(displayName = name.trim())) }
+
+    /** `POST /me/password`; on success the server revoked every other token, so the caller refetches. */
+    suspend fun changePassword(
+        current: String,
+        new: String,
+    ): ApiResult<Unit> =
+        client.call {
+            account.changePassword(ChangePasswordRequest(currentPassword = current, newPassword = new))
+        }
+
+    /** `GET /me/tokens`; exactly one entry carries `current = true`. */
+    suspend fun tokens(): ApiResult<List<TokenDto>> = client.call { account.listTokens() }
+
+    /** `DELETE /me/tokens/{id}`. Revoking the current token is a sign-out and never comes here. */
+    suspend fun revokeToken(id: String): ApiResult<Unit> = client.call { account.revokeToken(id) }
+
+    /**
+     * `DELETE /me` (4.8). The body carries the current password (`DeleteMeRequest`, required); a wrong one is
+     * 401 `invalid_credentials` and a 409 `last_owner` lists the inventories that would be left ownerless.
+     * On 204 the caller wipes the session — the token is gone with the account.
+     *
+     * `raw {}` and not `call {}`: the generated `ApiClient.request` sets a body only for PUT, POST and PATCH
+     * (`if (requestConfig.method in listOf(PUT, POST, PATCH))`), so `account.deleteMe(...)` builds the
+     * `DeleteMeRequest` and then sends the request without it — the password would never leave the device and
+     * the API would answer 422. Generated files are never edited (Global Constraints), and this is what
+     * `raw {}` is for: "whatever the generator cannot say".
+     */
+    suspend fun deleteAccount(password: String): ApiResult<Unit> =
+        client.raw(
+            {
+                delete("me") {
+                    contentType(ContentType.Application.Json)
+                    setBody(DeleteMeRequest(password = password))
+                }
+            },
+            Unit.serializer(),
+        )
 }

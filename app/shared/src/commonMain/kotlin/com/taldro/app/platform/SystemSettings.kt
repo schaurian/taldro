@@ -12,3 +12,9 @@ package com.taldro.app.platform
 expect fun openNfcSystemSettings()
 
 expect fun openAppSystemSettings()
+
+/** The installed app's version name; rendered verbatim by `settings.version` (spec 4.8). */
+expect fun appVersion(): String
+
+/** Hands `text` to the platform share sheet; `members.newCodeShare` (spec 4.9). */
+expect fun shareText(text: String)

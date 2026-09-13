@@ -11,6 +11,8 @@ import com.taldro.app.images.imageLoader
 import com.taldro.app.platform.PlatformContext
 import com.taldro.app.platform.SystemClock
 import com.taldro.app.platform.haptics
+import com.taldro.app.platform.lastBaseUrl
+import com.taldro.app.platform.themePreference
 import com.taldro.app.scan.NfcTagScanner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -86,6 +88,8 @@ class TaldroApplication : Application() {
                     imageLoader(this, client, baseUrl, cacheDir.resolve("taldro_images").absolutePath.toPath())
                 },
                 launchBaseUrl = extras.baseUrl,
+                lastBaseUrl = lastBaseUrl(),
+                themePreference = themePreference(),
             ).also { graph ->
                 built = graph
                 builtFrom = extras

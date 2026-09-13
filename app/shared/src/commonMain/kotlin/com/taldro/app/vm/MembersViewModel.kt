@@ -1,0 +1,226 @@
+package com.taldro.app.vm
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.taldro.app.api.generated.models.InviteDto
+import com.taldro.app.api.generated.models.MemberDto
+import com.taldro.app.auth.ActiveInventory
+import com.taldro.app.auth.Role
+import com.taldro.app.auth.Session
+import com.taldro.app.auth.isOwner
+import com.taldro.app.net.ApiResult
+import com.taldro.app.net.TaldroError
+import com.taldro.app.repo.InventoryRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class MembersUiState(
+    val inventoryName: String = "",
+    val isOwner: Boolean = false,
+    val meUserId: String? = null,
+    val members: List<MemberDto> = emptyList(),
+    val invites: List<InviteDto> = emptyList(),
+    val loading: Boolean = false,
+    val busyUserId: String? = null,
+    val busyInviteId: String? = null,
+    val composing: Boolean = false,
+    val inviteRole: Role = Role.EDITOR,
+    val expiryHours: String = "",
+    val maxUses: String = "",
+    val creating: Boolean = false,
+    val newInvite: InviteDto? = null,
+    val error: TaldroError? = null,
+    val errorMessage: String? = null,
+)
+
+/** Spec 4.9. Editors and viewers see the member list only, so 403 forbidden is unreachable by design. */
+class MembersViewModel(
+    private val session: Session,
+    private val inventories: InventoryRepository,
+    private val active: ActiveInventory,
+    scope: CoroutineScope? = null,
+) : ViewModel() {
+    private val work: CoroutineScope = scope ?: viewModelScope
+
+    private val mutable = MutableStateFlow(MembersUiState())
+    val state: StateFlow<MembersUiState> = mutable.asStateFlow()
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        work.launch {
+            val owner = active.current.value.isOwner
+            mutable.update {
+                it.copy(
+                    loading = true,
+                    isOwner = owner,
+                    inventoryName =
+                        active.current.value
+                            ?.name
+                            .orEmpty(),
+                    meUserId = session.current.value?.userId,
+                    error = null,
+                    errorMessage = null,
+                )
+            }
+            when (val result = inventories.members()) {
+                is ApiResult.Ok -> mutable.update { it.copy(members = result.value) }
+                is ApiResult.Err -> mutable.update { it.withError(result.error) }
+            }
+            if (owner) {
+                when (val result = inventories.invites()) {
+                    is ApiResult.Ok -> mutable.update { it.copy(invites = result.value) }
+                    is ApiResult.Err -> mutable.update { it.withError(result.error) }
+                }
+            }
+            mutable.update { it.copy(loading = false) }
+        }
+    }
+
+    /** The row carries exactly one testTag, so the chooser is a chip that advances viewer → editor → owner. */
+    fun cycleRole(userId: String) {
+        val snapshot = mutable.value
+        if (!snapshot.isOwner || snapshot.busyUserId != null) return
+        if (userId == snapshot.meUserId) return
+        val member = snapshot.members.firstOrNull { it.userId == userId } ?: return
+        val next = nextRole(Role.fromWire(member.role.value))
+        work.launch {
+            mutable.update { it.copy(busyUserId = userId, error = null, errorMessage = null) }
+            when (val result = inventories.setRole(userId, next)) {
+                is ApiResult.Ok ->
+                    mutable.update { current ->
+                        current.copy(
+                            busyUserId = null,
+                            members = current.members.map { if (it.userId == userId) result.value else it },
+                        )
+                    }
+
+                is ApiResult.Err -> mutable.update { it.copy(busyUserId = null).withError(result.error) }
+            }
+        }
+    }
+
+    /**
+     * Never the caller's own row: `DELETE …/members/{me}` must run the inventory-gone rule of 6.8, and
+     * `SettingsViewModel.leave` is the one place that does. `MembersScreen` renders neither control on that row.
+     */
+    fun remove(userId: String) {
+        val snapshot = mutable.value
+        if (!snapshot.isOwner || snapshot.busyUserId != null) return
+        if (userId == snapshot.meUserId) return
+        work.launch {
+            mutable.update { it.copy(busyUserId = userId, error = null, errorMessage = null) }
+            when (val result = inventories.remove(userId)) {
+                is ApiResult.Ok ->
+                    mutable.update { current ->
+                        current.copy(busyUserId = null, members = current.members.filterNot { it.userId == userId })
+                    }
+
+                is ApiResult.Err -> mutable.update { it.copy(busyUserId = null).withError(result.error) }
+            }
+        }
+    }
+
+    fun toggleCompose() {
+        mutable.update { it.copy(composing = !it.composing, newInvite = null, error = null, errorMessage = null) }
+    }
+
+    fun cycleInviteRole() {
+        mutable.update { it.copy(inviteRole = nextRole(it.inviteRole)) }
+    }
+
+    fun setExpiryHours(value: String) {
+        mutable.update { it.copy(expiryHours = value, errorMessage = null) }
+    }
+
+    fun setMaxUses(value: String) {
+        mutable.update { it.copy(maxUses = value, errorMessage = null) }
+    }
+
+    fun createInvite() {
+        val snapshot = mutable.value
+        if (!snapshot.isOwner || snapshot.creating) return
+        val hours = snapshot.expiryHours.trim()
+        val cap = snapshot.maxUses.trim()
+        val expires = if (hours.isEmpty()) null else hours.toIntOrNull()
+        val uses = if (cap.isEmpty()) null else cap.toIntOrNull()
+        if (hours.isNotEmpty() && expires == null) {
+            mutable.update { it.copy(errorMessage = "Hours must be a whole number") }
+            return
+        }
+        if (cap.isNotEmpty() && uses == null) {
+            mutable.update { it.copy(errorMessage = "Max uses must be a whole number") }
+            return
+        }
+        work.launch {
+            mutable.update { it.copy(creating = true, error = null, errorMessage = null) }
+            when (val result = inventories.createInvite(snapshot.inviteRole, expires, uses)) {
+                is ApiResult.Ok ->
+                    mutable.update {
+                        it.copy(
+                            creating = false,
+                            composing = false,
+                            expiryHours = "",
+                            maxUses = "",
+                            newInvite = result.value,
+                            invites = it.invites + result.value,
+                        )
+                    }
+
+                is ApiResult.Err -> mutable.update { it.copy(creating = false).withError(result.error) }
+            }
+        }
+    }
+
+    fun revokeInvite(id: String) {
+        val snapshot = mutable.value
+        if (!snapshot.isOwner || snapshot.busyInviteId != null) return
+        work.launch {
+            mutable.update { it.copy(busyInviteId = id, error = null, errorMessage = null) }
+            when (val result = inventories.revokeInvite(id)) {
+                is ApiResult.Ok ->
+                    mutable.update { current ->
+                        current.copy(
+                            busyInviteId = null,
+                            invites = current.invites.filterNot { it.id == id },
+                            newInvite = current.newInvite?.takeIf { it.id != id },
+                        )
+                    }
+
+                is ApiResult.Err -> mutable.update { it.copy(busyInviteId = null).withError(result.error) }
+            }
+        }
+    }
+
+    fun clearError() {
+        mutable.update { it.copy(error = null, errorMessage = null) }
+    }
+
+    private fun nextRole(role: Role): Role =
+        when (role) {
+            Role.VIEWER -> Role.EDITOR
+            Role.EDITOR -> Role.OWNER
+            Role.OWNER -> Role.VIEWER
+        }
+
+    private fun MembersUiState.withError(error: TaldroError): MembersUiState =
+        copy(
+            error = error,
+            errorMessage =
+                when (error) {
+                    is TaldroError.LastOwner -> "Make someone else an owner first"
+                    is TaldroError.Validation -> error.fields.joinToString("; ") { "${it.field}: ${it.message}" }
+                    is TaldroError.Network -> "No connection"
+                    is TaldroError.Timeout -> "That took too long"
+                    is TaldroError.Forbidden -> "Only an owner can do that"
+                    is TaldroError.NotFound -> "That is gone"
+                    else -> error.message.ifBlank { "Something went wrong" }
+                },
+        )
+}

@@ -18,7 +18,9 @@ import com.taldro.app.di.AppGraph
 import com.taldro.app.ui.screens.BrowseScreen
 import com.taldro.app.ui.screens.InventoriesScreen
 import com.taldro.app.ui.screens.ItemScreen
+import com.taldro.app.ui.screens.MembersScreen
 import com.taldro.app.ui.screens.ScanScreen
+import com.taldro.app.ui.screens.SettingsScreen
 import com.taldro.app.ui.screens.SignInScreen
 import com.taldro.app.vm.BrowseViewModel
 import com.taldro.app.vm.ItemViewModel
@@ -56,6 +58,7 @@ fun MainNavHost(
     val active by graph.session.active.collectAsStateWithLifecycle()
     val notice by graph.session.notice.collectAsStateWithLifecycle()
     val mustPick by graph.session.mustPickInventory.collectAsStateWithLifecycle()
+    val keepAwake by graph.preferences.keepAwake.collectAsStateWithLifecycle()
     val entry by nav.currentBackStackEntryAsState()
     LaunchedEffect(entry) { navigator.onEntryChanged(entry) }
 
@@ -83,6 +86,9 @@ fun MainNavHost(
                     onDismissNotice = graph.session::clearNotice,
                     onBrowse = { navigator.openBrowse(BrowseRoute()) },
                     onOpenItem = navigator::openItemFromScan,
+                    // Task 7 left `onSettings` at its `{}` default, so `scan.settings` rendered and did nothing.
+                    onSettings = { navigator.openSettings() },
+                    keepAwake = keepAwake,
                 )
             }
             composable<BrowseRoute> { entry ->
@@ -99,6 +105,19 @@ fun MainNavHost(
             composable<InventoriesRoute> {
                 val vm = viewModel { graph.inventoriesViewModel() }
                 InventoriesScreen(vm = vm, canGoBack = active != null, onDone = navigator::popToScan)
+            }
+            composable<SettingsRoute> {
+                val settings = viewModel { graph.settingsViewModel() }
+                SettingsScreen(
+                    vm = settings,
+                    onMembers = { navigator.openMembers() },
+                    onSwitch = { navigator.openInventories() },
+                    onLeft = { navigator.popToScan() },
+                )
+            }
+            composable<MembersRoute> {
+                val members = viewModel { graph.membersViewModel() }
+                MembersScreen(vm = members)
             }
         }
     }

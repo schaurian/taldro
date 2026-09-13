@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -49,6 +50,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import coil3.ImageLoader
 import com.taldro.app.di.AppGraph
+import com.taldro.app.platform.ThemeChoice
 import com.taldro.app.scan.ScanContext
 import com.taldro.app.scan.ScanEffect
 import com.taldro.app.scan.ScanHost
@@ -76,7 +78,16 @@ import kotlinx.coroutines.flow.update
  */
 @Composable
 fun TaldroApp(graph: AppGraph) {
-    TaldroTheme {
+    // Settings' three-state theme preference (4.8). `System` is what the app has always done — `TaldroTheme`'s
+    // own default — and the other two override it; the palette itself is untouched.
+    val choice by graph.preferences.theme.collectAsStateWithLifecycle()
+    val dark =
+        when (choice) {
+            ThemeChoice.SYSTEM -> isSystemInDarkTheme()
+            ThemeChoice.LIGHT -> false
+            ThemeChoice.DARK -> true
+        }
+    TaldroTheme(darkTheme = dark) {
         val booted by produceState(initialValue = false, graph) {
             graph.boot()
             value = true
@@ -381,10 +392,11 @@ internal fun sheetBack(
 /**
  * The pipeline's navigation effects, handed to the caller. Composed beside the host, never inside it: `OpenItem`
  * arrives in the same transition that closes the sheet, so a collector that lived in the host would be gone
- * before the effect landed. Both lambdas default to doing nothing, because `NavHostController.navigate` throws
- * for a route the graph does not declare: task 10 passes `navigator::openBrowse` when it declares `BrowseRoute`,
- * and task 11 `navigator::openItemFromScan` (which pops to `Scan` first, so sheet-opened items never stack) when
- * it declares `ItemRoute`.
+ * before the effect landed. Both lambdas still carry `{}` defaults, because `NavHostController.navigate` throws
+ * for a route the graph does not declare — but neither default is in use any more: task 10 declared
+ * `BrowseRoute` and passes `navigator::openBrowse`, and task 11 declared `ItemRoute` and passes
+ * `navigator::openItemFromScan` (which pops to `Scan` first, so sheet-opened items never stack). The defaults
+ * survive only for a caller that composes this collector over a graph without those routes.
  */
 @Composable
 fun ScanNavigationCollector(

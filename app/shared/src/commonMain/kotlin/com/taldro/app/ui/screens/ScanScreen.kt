@@ -61,10 +61,18 @@ import kotlinx.coroutines.delay
  * be two composition groups, and moving between them would dispose the panel — the rename field's text with it,
  * and its `DisposableEffect` would release the scan the moment it queued.
  *
- * The four lambdas are the wiring points for later tasks — `MainNavHost` has no `Browse`,
- * `Settings` or `Item` destination yet, so `TaldroApp` leaves them at their defaults. `notice` and
- * `onDismissNotice` are task 4's, carried through unchanged: the `SessionNotice` line of 6.2 and 6.8 lives
- * on this screen and nowhere else.
+ * Of the four navigation lambdas, three are wired by `MainNavHost`'s `composable<ScanRoute>`: `onBrowse`
+ * (task 10, `BrowseRoute`), `onOpenItem` (task 11, `ItemRoute`) and `onSettings` (task 13, `SettingsRoute`).
+ * **`onCamera` alone is still at its `{}` default**, because no destination opens the camera panel until
+ * task 12 adds one — so `scan.camera` renders and does nothing today. That is the whole of the remaining gap,
+ * and it closes with task 12; nothing else here is waiting on anybody. A defaulted lambda is not evidence
+ * that leaving it defaulted was intended: `onSettings` sat at its default through tasks 8-12 for no reason
+ * but that this comment said it should, and shipped dead in v0.5.0.
+ *
+ * `keepAwake` is `Settings › Keep the screen on while scanning` (4.8), read from `ScannerPreferences`; it is
+ * applied in this wrapper rather than in [ScanIdleContent] because the wrapper is composed in Stow and in the
+ * camera panel too. `notice` and `onDismissNotice` are task 4's, carried through unchanged: the
+ * `SessionNotice` line of 6.2 and 6.8 lives on this screen and nowhere else.
  */
 @Composable
 fun ScanScreen(
@@ -78,7 +86,11 @@ fun ScanScreen(
     onBrowse: () -> Unit = {},
     onSettings: () -> Unit = {},
     onOpenItem: (String) -> Unit = {},
+    keepAwake: Boolean = true,
 ) {
+    // Keep the screen on while Scan is visible, in every mode it has (3.3); Settings owns the switch (4.8).
+    // The wrapper, not `ScanIdleContent`: the wrapper is composed in Stow and in the camera panel too.
+    KeepScreenOn(enabled = keepAwake)
     val state by vm.state.collectAsStateWithLifecycle()
     // 5.9: a scan queued behind the rename field keeps the Stow session it interrupted, and so keeps the panel.
     val stow =
@@ -176,9 +188,6 @@ fun ScanIdleContent(
     var expanded by remember { mutableStateOf(false) }
     var manual by remember { mutableStateOf<String?>(null) }
     var dimmed by remember { mutableStateOf(false) }
-
-    // Keep the screen on while Scan is visible; task 13 turns the setting into the argument (3.3).
-    KeepScreenOn(enabled = true)
 
     LaunchedEffect(state) {
         dimmed = false

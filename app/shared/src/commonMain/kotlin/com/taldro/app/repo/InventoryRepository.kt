@@ -2,8 +2,14 @@ package com.taldro.app.repo
 
 import com.taldro.app.api.generated.models.InventorySummary
 import com.taldro.app.api.generated.models.InventoryWrite
+import com.taldro.app.api.generated.models.InviteDto
 import com.taldro.app.api.generated.models.InvitePreview
+import com.taldro.app.api.generated.models.InviteWrite
+import com.taldro.app.api.generated.models.MemberDto
+import com.taldro.app.api.generated.models.RoleWrite
 import com.taldro.app.auth.ActiveInventory
+import com.taldro.app.auth.Role
+import com.taldro.app.auth.toWire
 import com.taldro.app.cache.ListCache
 import com.taldro.app.cache.ListKeys
 import com.taldro.app.net.ApiResult
@@ -51,6 +57,69 @@ class InventoryRepository(
     suspend fun leave(userId: String): ApiResult<Unit> {
         val inventoryId = active.id ?: return ApiResult.Err(noActiveInventory())
         return client.call { members.removeMember(inventoryId, userId) }.reportGone(inventoryId)
+    }
+
+    /** `GET /inventories/{inv}/members` — viewer and up (API section 7). */
+    suspend fun members(): ApiResult<List<MemberDto>> {
+        val inv = active.id ?: return ApiResult.Err(noActiveInventory())
+        return client.call { members.listMembers(inv) }.reportGone(inv)
+    }
+
+    /** `PATCH /inventories/{inv}/members/{user}` — owner only; 409 `last_owner` on demoting the last owner. */
+    suspend fun setRole(
+        userId: String,
+        role: Role,
+    ): ApiResult<MemberDto> {
+        val inv = active.id ?: return ApiResult.Err(noActiveInventory())
+        return client.call { members.updateMember(inv, userId, RoleWrite(role = role.toWire())) }.reportGone(inv)
+    }
+
+    /** `DELETE /inventories/{inv}/members/{user}` — owner, or self (`leave`). */
+    suspend fun remove(userId: String): ApiResult<Unit> {
+        val inv = active.id ?: return ApiResult.Err(noActiveInventory())
+        return client.call { members.removeMember(inv, userId) }.reportGone(inv)
+    }
+
+    /** `GET /inventories/{inv}/invites` — owner only; the screen asks only when the role is owner. */
+    suspend fun invites(): ApiResult<List<InviteDto>> {
+        val inv = active.id ?: return ApiResult.Err(noActiveInventory())
+        return client.call { invites.listInvites(inv) }.reportGone(inv)
+    }
+
+    /** `POST /inventories/{inv}/invites`; `expires_in_hours` 1…8760 and `max_uses` 1…1000 when given. */
+    suspend fun createInvite(
+        role: Role,
+        expiresInHours: Int?,
+        maxUses: Int?,
+    ): ApiResult<InviteDto> {
+        val inv = active.id ?: return ApiResult.Err(noActiveInventory())
+        val body =
+            InviteWrite(
+                role = role.toWire(),
+                expiresInHours = expiresInHours?.toLong(),
+                maxUses = maxUses,
+            )
+        return client.call { invites.createInvite(inv, body) }.reportGone(inv)
+    }
+
+    /** `DELETE /inventories/{inv}/invites/{id}`. */
+    suspend fun revokeInvite(id: String): ApiResult<Unit> {
+        val inv = active.id ?: return ApiResult.Err(noActiveInventory())
+        return client.call { invites.revokeInvite(inv, id) }.reportGone(inv)
+    }
+
+    /** `PATCH /inventories/{inv}` (4.8) — owner only; the body is `{"name"}` and the answer the fresh summary. */
+    suspend fun rename(name: String): ApiResult<InventorySummary> {
+        val inv = active.id ?: return ApiResult.Err(noActiveInventory())
+        return client
+            .call { inventories.updateInventory(inv, InventoryWrite(name = name.trim())) }
+            .reportGone(inv)
+    }
+
+    /** `DELETE /inventories/{inv}` (4.8) — owner only; 204, and everything in it goes with it. */
+    suspend fun delete(): ApiResult<Unit> {
+        val inv = active.id ?: return ApiResult.Err(noActiveInventory())
+        return client.call { inventories.deleteInventory(inv) }.reportGone(inv)
     }
 
     /** The server trims and upper-cases the code (API section 7); sending it normalised keeps the paths stable. */

@@ -1,6 +1,7 @@
 package com.taldro.app.auth
 
 import com.taldro.app.api.generated.models.InventorySummary
+import com.taldro.app.api.generated.models.Role as WireRole
 
 /**
  * The app-side role (spec 4.2, 6.6). `com.taldro.app.api.generated.models.Role` is the generated enum on
@@ -30,3 +31,9 @@ fun InventorySummary.role(): Role = Role.fromWire(role.value)
 val InventorySummary?.canEdit: Boolean get() = this?.role()?.canEdit == true
 
 val InventorySummary?.isOwner: Boolean get() = this?.role()?.isOwner == true
+
+/** The app role as the generated request models want it. */
+fun Role.toWire(): WireRole = WireRole.entries.first { it.value == wire }
+
+/** The generated role as the app wants it; an unknown value is a viewer, like `Role.fromWire`. */
+fun WireRole.toRole(): Role = Role.fromWire(value)

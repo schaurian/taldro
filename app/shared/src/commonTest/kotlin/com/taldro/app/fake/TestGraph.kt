@@ -1,6 +1,8 @@
 package com.taldro.app.fake
 
 import com.taldro.app.di.AppGraph
+import com.taldro.app.platform.LastBaseUrl
+import com.taldro.app.platform.ThemePreference
 import com.taldro.app.scan.ScanContext
 import com.taldro.app.scan.ScanInput
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +31,8 @@ class TestGraph(
     val scheduler: TestCoroutineScheduler,
     val forceNoIndex: Boolean = true,
     val launchBaseUrl: String? = null,
+    val lastBaseUrl: LastBaseUrl = LastBaseUrl.InMemory(),
+    val themePreference: ThemePreference = ThemePreference.InMemory(),
 ) {
     val dispatcher: TestDispatcher = StandardTestDispatcher(scheduler)
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -45,6 +49,8 @@ class TestGraph(
             forceNoIndex = forceNoIndex,
             launchBaseUrl = launchBaseUrl,
             stateDispatcher = dispatcher,
+            lastBaseUrl = lastBaseUrl,
+            themePreference = themePreference,
         )
 
     val session get() = graph.session
@@ -62,6 +68,7 @@ class TestGraph(
     val pipeline get() = graph.pipeline
     val tape get() = graph.tape
     val controllers get() = graph.controllers
+    val preferences get() = graph.preferences
 
     /**
      * Sets the host context and tells the pipeline about it, exactly as `ScanContextProvider` does (section 4).

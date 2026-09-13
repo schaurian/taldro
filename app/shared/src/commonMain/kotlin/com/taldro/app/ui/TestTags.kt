@@ -2,6 +2,8 @@
 
 package com.taldro.app.ui
 
+import com.taldro.app.platform.ThemeChoice
+
 /**
  * Every testTag the app composes (spec section 4; plan "testTag catalogue"). Screens never write a tag string
  * inline: the audit (task 14) and the Maestro flows read the same names. Convention `<screen>.<element>[.<qualifier>]`,
@@ -219,6 +221,69 @@ object Tags {
 
     fun itemFieldError(field: String): String = "item.fieldError.$field"
 
+    const val SETTINGS_ROOT = "settings.root"
+    const val SETTINGS_INVENTORY_NAME = "settings.inventoryName"
+    const val SETTINGS_INVENTORY_NAME_FIELD = "settings.inventoryNameField"
+    const val SETTINGS_INVENTORY_NAME_SAVE = "settings.inventoryNameSave"
+    const val SETTINGS_INVENTORY_ROLE = "settings.inventoryRole"
+    const val SETTINGS_MEMBERS = "settings.members"
+    const val SETTINGS_LEAVE = "settings.leave"
+    const val SETTINGS_DELETE_INVENTORY = "settings.deleteInventory"
+    const val SETTINGS_SWITCH = "settings.switch"
+    const val SETTINGS_DISPLAY_NAME = "settings.displayName"
+    const val SETTINGS_DISPLAY_NAME_FIELD = "settings.displayNameField"
+    const val SETTINGS_DISPLAY_NAME_SAVE = "settings.displayNameSave"
+    const val SETTINGS_PASSWORD_CURRENT = "settings.passwordCurrent"
+    const val SETTINGS_PASSWORD_NEW = "settings.passwordNew"
+    const val SETTINGS_PASSWORD_SAVE = "settings.passwordSave"
+    const val SETTINGS_DELETE_ACCOUNT_PASSWORD = "settings.deleteAccountPassword"
+    const val SETTINGS_DELETE_ACCOUNT = "settings.deleteAccount"
+    const val SETTINGS_HAPTICS = "settings.haptics"
+    const val SETTINGS_KEEP_AWAKE = "settings.keepAwake"
+    const val SETTINGS_THEME = "settings.theme"
+    const val SETTINGS_BASE_URL = "settings.baseUrl"
+    const val SETTINGS_SIGN_OUT = "settings.signOut"
+    const val SETTINGS_VERSION = "settings.version"
+    const val SETTINGS_ERROR = "settings.error"
+    const val SETTINGS_ERROR_CODE = "settings.errorCode"
+
+    const val MEMBERS_ROOT = "members.root"
+    const val MEMBERS_INVITE_CREATE = "members.inviteCreate"
+    const val MEMBERS_INVITE_ROLE = "members.inviteRole"
+    const val MEMBERS_INVITE_EXPIRY = "members.inviteExpiry"
+    const val MEMBERS_INVITE_MAX_USES = "members.inviteMaxUses"
+    const val MEMBERS_INVITE_CONFIRM = "members.inviteConfirm"
+    const val MEMBERS_NEW_CODE = "members.newCode"
+    const val MEMBERS_NEW_CODE_COPY = "members.newCodeCopy"
+    const val MEMBERS_NEW_CODE_SHARE = "members.newCodeShare"
+    const val MEMBERS_ERROR = "members.error"
+    const val MEMBERS_ERROR_CODE = "members.errorCode"
+
+    /** `settings.token.<tokenId>` — the qualifier is the server id (spec 4.8). */
+    fun settingsToken(tokenId: String): String = "settings.token.$tokenId"
+
+    fun settingsTokenRevoke(tokenId: String): String = "settings.tokenRevoke.$tokenId"
+
+    /** `settings.fieldError.<field>` — the qualifier is the API field name of `details[].field`. */
+    fun settingsFieldError(field: String): String = "settings.fieldError.$field"
+
+    /** `settings.theme.<system|light|dark>` — one node per choice, so a flow can tap the one it wants. */
+    fun settingsTheme(choice: ThemeChoice): String = "settings.theme.${choice.wire}"
+
+    fun membersRow(userId: String): String = "members.row.$userId"
+
+    fun membersRole(userId: String): String = "members.role.$userId"
+
+    fun membersRemove(userId: String): String = "members.remove.$userId"
+
+    fun membersInvite(inviteId: String): String = "members.invite.$inviteId"
+
+    fun membersInviteCode(inviteId: String): String = "members.inviteCode.$inviteId"
+
+    fun membersInviteCopy(inviteId: String): String = "members.inviteCopy.$inviteId"
+
+    fun membersInviteRevoke(inviteId: String): String = "members.inviteRevoke.$inviteId"
+
     /** Every constant above, for `TagsTest`. Builders for qualified tags are not listed. */
     val all: List<String> =
         listOf(
@@ -348,5 +413,41 @@ object Tags {
             ITEM_GONE,
             ITEM_GONE_BACK,
             ITEM_FLASH,
+            SETTINGS_ROOT,
+            SETTINGS_INVENTORY_NAME,
+            SETTINGS_INVENTORY_NAME_FIELD,
+            SETTINGS_INVENTORY_NAME_SAVE,
+            SETTINGS_INVENTORY_ROLE,
+            SETTINGS_MEMBERS,
+            SETTINGS_LEAVE,
+            SETTINGS_DELETE_INVENTORY,
+            SETTINGS_SWITCH,
+            SETTINGS_DISPLAY_NAME,
+            SETTINGS_DISPLAY_NAME_FIELD,
+            SETTINGS_DISPLAY_NAME_SAVE,
+            SETTINGS_PASSWORD_CURRENT,
+            SETTINGS_PASSWORD_NEW,
+            SETTINGS_PASSWORD_SAVE,
+            SETTINGS_DELETE_ACCOUNT_PASSWORD,
+            SETTINGS_DELETE_ACCOUNT,
+            SETTINGS_HAPTICS,
+            SETTINGS_KEEP_AWAKE,
+            SETTINGS_THEME,
+            SETTINGS_BASE_URL,
+            SETTINGS_SIGN_OUT,
+            SETTINGS_VERSION,
+            SETTINGS_ERROR,
+            SETTINGS_ERROR_CODE,
+            MEMBERS_ROOT,
+            MEMBERS_INVITE_CREATE,
+            MEMBERS_INVITE_ROLE,
+            MEMBERS_INVITE_EXPIRY,
+            MEMBERS_INVITE_MAX_USES,
+            MEMBERS_INVITE_CONFIRM,
+            MEMBERS_NEW_CODE,
+            MEMBERS_NEW_CODE_COPY,
+            MEMBERS_NEW_CODE_SHARE,
+            MEMBERS_ERROR,
+            MEMBERS_ERROR_CODE,
         )
 }
