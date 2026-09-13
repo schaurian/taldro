@@ -49,8 +49,14 @@ val LightColors: ColorScheme =
         surfaceContainer = Color(0xFFF0EBE4), // derived: gray[1], the doc's surfaceVariant
         surfaceContainerHigh = Color(0xFFECE6DE), // derived: the doc's Disabled/fill (light)
         surfaceContainerHighest = Color(0xFFE4DDD3), // derived: gray[2]
-        outline = Color(0xFFD6CFC5),
-        outlineVariant = Color(0xFFE4DDD3), // derived: gray[2] — one step lighter than outline, the subtler divider.
+        // M3's `outline` is the CONTROL boundary -- an OutlinedTextField's border, an OutlinedButton's,
+        // a Checkbox's -- and `outlineVariant` is the decorative edge. The doc's `outline` (#D6CFC5) is the
+        // decorative one and measures 1.55:1 against the surface: fine for a card, which is identified by
+        // what is inside it, and short of WCAG 1.4.11's 3:1 for a field whose edge is the only thing saying
+        // where the control is. So the two roles take the doc's two outline values rather than one value and
+        // a shade of it.
+        outline = Color(0xFF7A7268), // the doc's outlineStrong — gray[6], 4.74:1 on surface
+        outlineVariant = Color(0xFFD6CFC5), // the doc's outline — gray[3], the decorative edge
         inverseSurface = Color(0xFF1E1B16), // derived: dark[7], the dark scheme's surface
         inverseOnSurface = Color(0xFFF2EDE5), // derived: dark[0], the dark scheme's onSurface
         inversePrimary = Color(0xFF3FB8C4), // derived: teal[4], the dark scheme's primary
@@ -90,9 +96,10 @@ val DarkColors: ColorScheme =
         surfaceContainerLow = Color(0xFF14120F), // derived: dark[8]
         surfaceContainer = Color(0xFF1E1B16), // derived: dark[7], the doc's surface
         surfaceContainerHigh = Color(0xFF2A2621), // derived: dark[6], the doc's surfaceVariant
-        surfaceContainerHighest = Color(0xFF343029), // derived: dark[5] — dark[4] is the outline, too pale to sit under
-        outline = Color(0xFF4A443B),
-        outlineVariant = Color(0xFF343029), // derived: dark[5] — one step darker than outline, the subtler divider.
+        surfaceContainerHighest = Color(0xFF343029), // derived: dark[5]; dark[4] is outlineVariant, too pale here
+        // See the light scheme: `outline` is the control boundary and `outlineVariant` the decorative edge.
+        outline = Color(0xFF7E756A), // the doc's outlineStrong — dark[3], 3.79:1 on surface
+        outlineVariant = Color(0xFF4A443B), // the doc's outline — dark[4], the decorative edge
         inverseSurface = Color(0xFFF2EDE5), // derived: dark[0]
         inverseOnSurface = Color(0xFF1E1B16), // derived: dark[7]
         inversePrimary = Color(0xFF0F6E77), // derived: teal[7], the light scheme's primary

@@ -45,7 +45,8 @@ under the touch target and under the size iOS Safari zooms the viewport for.
 | `surfaceVariant` | `#F0EBE4` | `--taldro-surface-variant` | reserved photo boxes, subtle fills |
 | `onSurface` | `#1A1714` | `--mantine-color-text` | body text |
 | `onSurfaceVariant` | `#5A5249` | `c="dimmed"` | secondary lines, metadata |
-| `outline` | `#D6CFC5` | `--taldro-outline` | borders, dividers |
+| `outlineVariant` | `#D6CFC5` | `--taldro-outline` | card edges, dividers, the empty state |
+| `outline` | `#7A7268` | `--taldro-outline-strong`, `gray[6]` | **control boundaries**: input, select, textarea, outlined button |
 | `error` | `#A4212B` | `danger[7]` | destructive controls, field errors |
 | `onError` | `#FFFFFF` | — | text on a filled destructive |
 | `errorContainer` | `#FFDAD8` | `danger[1]` | the error banner's ground |
@@ -64,7 +65,8 @@ under the touch target and under the size iOS Safari zooms the viewport for.
 | `surfaceVariant` | `#2A2621` | `dark[6]` | reserved photo boxes, subtle fills |
 | `onSurface` | `#F2EDE5` | `dark[0]` | body text |
 | `onSurfaceVariant` | `#B6ADA1` | `dark[2]`, `c="dimmed"` | secondary lines, metadata |
-| `outline` | `#4A443B` | `dark[4]` | borders, dividers |
+| `outlineVariant` | `#4A443B` | `dark[4]`, `--taldro-outline` | card edges, dividers, the empty state |
+| `outline` | `#7E756A` | `dark[3]`, `--taldro-outline-strong` | **control boundaries**: input, select, textarea, outlined button |
 | `error` | `#F2796F` | `danger[4]` | destructive controls, field errors |
 | `onError` | `#5F000B` | — | text on a filled destructive |
 | `errorContainer` | `#8B1A24` | — | the error banner's ground |
@@ -192,15 +194,29 @@ palette that is AA by assertion.
 | resolved text on surface | 6.15:1 | 7.37:1 |
 | pending text on surface | 5.93:1 | 8.10:1 |
 | disabled text on disabled fill | 5.73:1 | 5.63:1 |
+| `outline` on surface — a control boundary | 4.74:1 | 3.79:1 |
+| `outline` on the input's own fill | 4.74:1 | 3.32:1 |
+| `outlineVariant` on surface — a card edge | 1.55:1 | 1.78:1 |
 
-**One number here is not AA and is not exempt**, and it is recorded rather than rounded up:
-`outline` (`#D6CFC5` / `#4A443B`) measures **1.55:1 / 1.78:1** against the surface it borders.
-For a card that is fine — a card is identified by the text and controls inside it, not by its
-edge. For a **text input**, whose boundary is the only thing that says where the control is,
-WCAG 1.4.11 asks for 3:1 and this does not reach it. Neither platform should fix that by
-darkening `outline` wholesale, which would make every card edge heavy; the fix is a second token
-used by input borders alone. It is not in this file yet because the Android repaint is in flight
-against the values above, and moving the contract under it would be worse than the bug.
+**`outlineVariant` is below 3:1 and that is the decision, not an oversight.** A card edge at
+1.55:1 is a hairline that says "these things belong together", and a card is identified by the
+text and controls inside it rather than by its border — WCAG 1.4.11 is about the boundary that
+is the *only* thing identifying a control, which is not this. Darkening it wholesale would make
+every panel in the app read as a table.
+
+The boundary that *is* the only such thing is a text input's, and it takes `outline`, which
+measures **4.74:1 / 3.79:1**. That is the split M3 already names, and the two platforms get it
+from the same two values:
+
+- **Android** — `outline` and `outlineVariant` are exactly these roles, so `OutlinedTextField`,
+  `OutlinedButton` and `Checkbox` pick the strong one up with no further work.
+- **Web** — Mantine separates them too, as `--input-bd` and `--paper-border-color`. Only
+  `--input-bd` is pointed at `--taldro-outline-strong`; see the note in `ui/web/src/styles/components.css`
+  for why that is a stylesheet rule rather than a theme value.
+
+**Read the web variable names carefully**: `--taldro-outline` is the *decorative* edge and maps
+to M3 `outlineVariant`; `--taldro-outline-strong` is the *control* boundary and maps to M3
+`outline`. The names predate the split. The M3 column above is the authority.
 
 ## Colour scheme
 

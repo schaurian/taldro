@@ -41,6 +41,7 @@ export const anchors = {
     onSurface: '#1a1714',
     onSurfaceVariant: '#5a5249',
     outline: '#d6cfc5',
+    outlineStrong: '#7a7268',
     success: '#1f6f43',
     onSuccess: '#ffffff',
     warning: '#8a5a00',
@@ -59,6 +60,7 @@ export const anchors = {
     onSurface: '#f2ede5',
     onSurfaceVariant: '#b6ada1',
     outline: '#4a443b',
+    outlineStrong: '#7e756a',
     success: '#4dbe85',
     onSuccess: '#00391d',
     warning: '#e0a93f',
@@ -235,6 +237,14 @@ export const theme: MantineThemeOverride = createTheme({
  * `--taldro-*` are the M3 anchors that Mantine has no variable of its own for: the container
  * pairs and the surface variant. They are what the feature stylesheets and the Android side both
  * read, and they are named after the M3 role rather than after where they happen to be used.
+ *
+ * The two outlines are the exception worth reading twice, because the names do not line up with
+ * M3's on their own. `--taldro-outline` is the DECORATIVE edge -- a card, a dashed empty state,
+ * the skip link -- and it is M3's `outlineVariant`. `--taldro-outline-strong` is the CONTROL
+ * boundary, M3's `outline`, and it exists because the decorative one measures 1.55:1 against the
+ * surface behind it: fine for a card, which is identified by the text and controls inside it,
+ * and short of WCAG 1.4.11's 3:1 for a text input, whose edge is the only thing saying where the
+ * control is. `docs/design-tokens.md` carries the mapping and the measurements.
  */
 export const cssVariablesResolver: CSSVariablesResolver = () => ({
   variables: {},
@@ -250,6 +260,7 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
     '--taldro-surface-variant': anchors.light.surfaceVariant,
     '--taldro-on-surface-variant': anchors.light.onSurfaceVariant,
     '--taldro-outline': anchors.light.outline,
+    '--taldro-outline-strong': anchors.light.outlineStrong,
     '--taldro-primary-container': anchors.light.primaryContainer,
     '--taldro-on-primary-container': anchors.light.onPrimaryContainer,
   },
@@ -265,6 +276,7 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
     '--taldro-surface-variant': anchors.dark.surfaceVariant,
     '--taldro-on-surface-variant': anchors.dark.onSurfaceVariant,
     '--taldro-outline': anchors.dark.outline,
+    '--taldro-outline-strong': anchors.dark.outlineStrong,
     '--taldro-primary-container': anchors.dark.primaryContainer,
     '--taldro-on-primary-container': anchors.dark.onPrimaryContainer,
   },

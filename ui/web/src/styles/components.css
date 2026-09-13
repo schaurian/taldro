@@ -93,3 +93,18 @@ img.thumb {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* --- the control boundary --- */
+/* Mantine already separates the two edges this palette needs to keep apart: an input's border is
+   `--input-bd` and a card's is `--paper-border-color`. Only the first is a control boundary, so
+   only the first takes the stronger outline -- a card edge at 4.7:1 would read as a table.
+
+   The specificity is deliberate and is why this is a stylesheet rather than a theme value.
+   Mantine sets `--input-bd` from `[data-mantine-color-scheme='…'] .m_<hash>:where(…)`, which is
+   (0,2,0); `:root[…]` plus the class is (0,3,0) and wins wherever it lands in the cascade. The
+   variable, rather than `border-color` directly: `:focus` swaps in `--input-bd-focus`, and a
+   colour hard-set here would outrank it and take the focus ring with it. */
+:root[data-mantine-color-scheme='light'] .mantine-Input-input,
+:root[data-mantine-color-scheme='dark'] .mantine-Input-input {
+  --input-bd: var(--taldro-outline-strong);
+}
