@@ -34,11 +34,18 @@ env:
     timeout: 15000
 - tapOn:
     id: "item.addPhoto"
+# Wait for the Item screen to be GONE rather than for the Photo screen to be visible. Photo asks
+# for the camera permission the moment it opens, and while the system dialog is up the top window
+# is the permission controller's, so `photo.root` is not in the hierarchy Maestro sees. Asserting it
+# here first failed on a fresh boot (dialog present for the whole 10 s) and passed only when the
+# permission had been granted by an earlier run -- an ordering that depended on device state.
+# `item.addPhoto` leaves the hierarchy either way, so this settles without racing the dialog.
 - extendedWaitUntil:
-    visible:
-      id: "photo.root"
+    notVisible:
+      id: "item.addPhoto"
     timeout: 10000
 # The one system control the flows touch (spec 9.4): the camera permission dialog's allow button.
+# Handled BEFORE asserting the Photo screen, for the reason above.
 - runFlow:
     when:
       visible:
@@ -53,6 +60,10 @@ env:
     commands:
       - tapOn:
           id: "com.android.permissioncontroller:id/permission_allow_button"
+- extendedWaitUntil:
+    visible:
+      id: "photo.root"
+    timeout: 10000
 - extendedWaitUntil:
     visible:
       id: "photo.shutter"

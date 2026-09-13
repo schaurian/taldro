@@ -209,7 +209,25 @@ fun ScanIdleContent(
     }
 
     StateBackdrop(color = backdropOf(state), dimmed = dimmed) {
-        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        // The same insets the Stow branch pays, for the same reason, and one more: the window is
+        // edge-to-edge (targetSdk 36), `StateBackdrop` is a bare Box, and nothing above this Column
+        // supplies an inset. Without `statusBarsPadding` the inventory chip -- this Column's first
+        // child -- laid out at 16 dp from the top: on a 128 px status bar at 420 dpi that is y 42..168,
+        // so a tap at its centre (y 105) landed in SystemUI's status-bar window, which sits above the
+        // app's and owns y 0..128. `onClick` never ran, `tapOn: scan.inventoryChip` did not error
+        // (the node existed, with bounds), and flow 03 died a step later waiting for Inventories.
+        // Pre-existing since #63 top-aligned this Column; the "missing window insets" pass (#102)
+        // skipped this branch because a comment elsewhere said Scan already had them. It did -- on
+        // the Stow branch only. Only a hit test on a device catches this; no Compose UI test models
+        // a system window consuming the touch.
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(16.dp),
+        ) {
             AssistChip(
                 onClick = { navigator.openInventories() },
                 label = { Text(chipLabel(inventory?.name, inventory?.role()?.name)) },
