@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { useState } from 'react'
@@ -82,7 +82,10 @@ describe('ItemsView', () => {
     const onSearchChange = vi.fn()
     await view({ parent: 'root' }, onSearchChange)
     await screen.findByText('Item 0')
-    await userEvent.type(screen.getByLabelText(/search/i), 'Item 4')
+    // One change event rather than six keystrokes. What is under test is where a settled term
+    // goes, not anything per-keystroke, and every keystroke re-renders a hundred-tile grid --
+    // six of them put this test within a rerun of vitest's 5 s default on a loaded runner.
+    fireEvent.change(screen.getByLabelText(/search/i), { target: { value: 'Item 4' } })
     // `waitFor` from testing-library, not `vi.waitFor`: the debounce settles on a timer rather
     // than on an event, and only this one wraps the polling in `act` -- otherwise the state
     // update it is waiting for lands outside one and React says so on stderr.

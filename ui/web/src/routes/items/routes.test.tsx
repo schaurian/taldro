@@ -1,5 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { validateItemsSearch, validateNewItemSearch } from '@/routes/items/routes'
@@ -98,7 +97,15 @@ describe('the items route', () => {
     const { router } = await mountAt(`/inv/${inventory.id}/items?parent=root`)
     await screen.findByText('Item 0')
 
-    await userEvent.type(screen.getByLabelText(/search/i), 'Item 42')
+    // Two edits, because "replacing rather than stacking" is a claim about a *second* settled
+    // term landing on top of the first -- but one change event apiece rather than a keystroke
+    // apiece, which is seven re-renders of a hundred-tile grid and puts this test within a
+    // rerun of vitest's 5 s default on a loaded runner. The first has to reach the URL before
+    // the second is typed, or the 250 ms debounce swallows it and there is only ever one edit.
+    const box = screen.getByLabelText(/search/i)
+    fireEvent.change(box, { target: { value: 'Item 4' } })
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ q: 'Item 4' }))
+    fireEvent.change(box, { target: { value: 'Item 42' } })
 
     // `waitFor` from testing-library rather than `vi.waitFor`: the debounce settles on a timer,
     // and only this one wraps the polling in `act`.
