@@ -1,9 +1,10 @@
 package com.taldro.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,12 +12,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,46 +32,79 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import com.taldro.app.images.thumbRef
 import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.BackTarget
 import com.taldro.app.ui.components.Breadcrumb
+import com.taldro.app.ui.components.EmptyState
+import com.taldro.app.ui.components.EmptyStateAction
 import com.taldro.app.ui.components.ErrorBanner
-import com.taldro.app.ui.components.HoldToConfirm
+import com.taldro.app.ui.components.ItemCard
 import com.taldro.app.ui.components.ItemRow
+import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.ProgressHairline
+import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.ThumbBar
+import com.taldro.app.ui.icons.TaldroIcons
 import com.taldro.app.ui.nav.Navigator
-import com.taldro.app.ui.theme.body
 import com.taldro.app.vm.BrowseEvent
-import com.taldro.app.vm.BrowseTab
+import com.taldro.app.vm.BrowseScope
 import com.taldro.app.vm.BrowseUiState
+import com.taldro.app.vm.BrowseView
 import com.taldro.app.vm.BrowseViewModel
 import com.taldro.app.vm.PickMode
 import com.taldro.app.vm.PickSelection
 import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.foundation.lazy.grid.items as gridItems
 
-private val PRIMARY_DP = 56.dp
-private val SECONDARY_DP = 48.dp
+private val PRIMARY_DP = PRIMARY_TARGET_DP.dp
+private val SECONDARY_DP = SECONDARY_TARGET_DP.dp
+
+/** The token file's compact in-content control. The scope, sort and view controls are all one of these. */
+private val COMPACT_DP = 34.dp
+
+private const val GUTTER_DP = 16
+private const val COLUMNS = 2
 
 /**
- * Browse (spec 4.7): one level or one search above the `ThumbBar`, the Items / Trash segmented control, and
- * the two pickers. The view model owns every decision; this screen turns `BrowseEvent`s into `Navigator`
- * calls and nothing else, except `OpenItem`, which goes to [onOpenItem]: `Navigator.pushItem` navigates to
- * `ItemRoute`, and the destination passes it only once `ItemRoute` has a destination (task 11). The pick
- * fields of `ScanContext` come from the route through task 7's `ScanContextProvider`, so the screen
- * contributes nothing to it — see the note under this block.
+ * A PLACE — one level of the tree (`BrowseRoute`; spec 4.7, redesign spec 3.3). It answers "what is in here",
+ * and the header answers "where is here" once, at the top, so nothing in the list below repeats it: this is a
+ * SINGLE-LOCATION list, so it is photo cards with no locate line, and that split is the design's one
+ * structural rule (§1c). The rows/cards toggle is the escape hatch for a level of forty identical bins.
+ *
+ * Top to bottom: a back bar (a 48 dp back target, then the breadcrumb — the separate **Up** button is retired,
+ * because the crumb above the current one IS Up); the identity row, which is the only thing on the screen that
+ * says where you are; the search field, ABOVE the list it filters rather than under it in a bar; the scope,
+ * sort and view controls; the grid; and the `ThumbBar`.
+ *
+ * PICK MODE is behaviourally untouched. It composes rows rather than cards, no search field, no scope row and
+ * no create control — exactly what it composed before — the pinned **Top level** row at the root, and
+ * [RecordPicksWhileResumed] with the same RESUMED scoping, which is the only thing that keeps two live pickers
+ * from both recording one scan.
+ *
+ * The view model owns every decision; this screen turns `BrowseEvent`s into `Navigator` calls and nothing else,
+ * except `OpenItem`, which goes to [onOpenItem].
  */
 @Composable
 fun BrowseScreen(
     vm: BrowseViewModel,
     navigator: Navigator,
     modifier: Modifier = Modifier,
+    images: ImageLoader? = null,
     onOpenItem: (String) -> Unit = {},
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -74,13 +113,12 @@ fun BrowseScreen(
 
     Box(modifier.fillMaxSize().testTag(Tags.BROWSE_ROOT)) {
         // The window is edge-to-edge (`MainActivity` sets no `decorFitsSystemWindows`), so this screen keeps
-        // itself off all three insets, exactly as the Stow panel does. `statusBarsPadding`: `TabsRow` is the
-        // first child, and without it `browse.tabItems` / `browse.tabTrash` sit under the status bar, where a
-        // thumb cannot reach them and Maestro reports them as not found — which is how flow 11a failed before
-        // this line existed. `navigationBarsPadding`: the `ThumbBar`'s last control — the search field, **Add**,
-        // **Move here** — is otherwise inside the gesture strip, where the tap goes to the system. It comes
-        // before `imePadding`, which consumes what it already paid, so the keyboard never adds that height
-        // twice. `imePadding`: the search and **New item** fields raise the keyboard over the bar they live in.
+        // itself off all three insets. `statusBarsPadding`: the back bar is the first child, and without it the
+        // back target and the crumbs sit under the status bar, where a thumb cannot reach them and Maestro
+        // reports them as not found. `navigationBarsPadding`: the `ThumbBar`'s last control is otherwise inside
+        // the gesture strip, where the tap goes to the system. It comes before `imePadding`, which consumes what
+        // it already paid, so the keyboard never adds that height twice. `imePadding`: the search field and the
+        // **New item** field both raise the keyboard.
         Column(
             modifier =
                 Modifier
@@ -90,14 +128,17 @@ fun BrowseScreen(
                     .imePadding(),
         ) {
             ProgressHairline(visible = state.loading || state.busy)
-            if (state.pickMode == null) TabsRow(state, vm)
-            CrumbRow(state, vm)
-            if (state.tab == BrowseTab.Trash) {
-                TrashList(state, vm, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp))
-            } else {
-                LevelList(state, vm, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp))
+            BackBar(state, vm)
+            IdentityRow(state, images)
+            if (state.pickMode == null) {
+                SearchRow(state, vm)
+                ScopeSortRow(state, vm)
+                (state.scopeCaveat ?: state.sortCaveat)?.let { Caveat(it) }
             }
-            BrowseBar(state, vm)
+            Contents(state, vm, images, Modifier.weight(1f).fillMaxWidth())
+            // A viewer outside a pick has nothing to put in the bar now that search lives above the list, and an
+            // empty 88 dp band is the "void" the content-height bar was built to remove.
+            if (state.error != null || state.pickMode != null || state.canShowCreate) BrowseBar(state, vm)
         }
     }
 }
@@ -119,6 +160,7 @@ private fun NavigateOnEvent(
                 BrowseEvent.PopBack -> navigator.back()
                 BrowseEvent.PopToHome -> navigator.popToScan()
                 BrowseEvent.PopPickers -> navigator.popPickers()
+                BrowseEvent.PopToScan -> navigator.popToScan()
             }
         }
     }
@@ -149,49 +191,21 @@ private fun RecordPicksWhileResumed(vm: BrowseViewModel) {
 }
 
 /**
- * Spec 4.7's segmented control. Both halves stay **enabled**: `enabled = state.tab != …` disabled the tab the
- * user is standing on, so the open tab rendered greyed out and the one they could switch to rendered live —
- * the affordance exactly inverted. The current tab is marked instead: a filled [Button] against the other
- * half's [TextButton], plus the `selected` semantics flag, which is what a screen reader reads out and what
- * task 14's audit can assert. `setTab` already ignores the tab it is on, so a tap on the current half is inert.
+ * A 48 dp back target, then the trail. `browse.up` is gone: a breadcrumb whose every crumb is a 48 dp target
+ * already contains Up — it is the crumb above the current one — and a trail plus an Up button was two controls
+ * for one idea. The back target stays, because every pushed destination carries one (redesign spec 2.4) and
+ * because at the root level there is no crumb above to press.
  */
 @Composable
-private fun TabsRow(
+private fun BackBar(
     state: BrowseUiState,
     vm: BrowseViewModel,
 ) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
-        TabButton("Items", state.tab == BrowseTab.Items, Tags.BROWSE_TAB_ITEMS) { vm.setTab(BrowseTab.Items) }
-        TabButton("Trash", state.tab == BrowseTab.Trash, Tags.BROWSE_TAB_TRASH) { vm.setTab(BrowseTab.Trash) }
-    }
-}
-
-@Composable
-private fun TabButton(
-    label: String,
-    selected: Boolean,
-    tag: String,
-    onClick: () -> Unit,
-) {
-    val modifier =
-        Modifier
-            .heightIn(min = SECONDARY_DP)
-            .semantics { this.selected = selected }
-            .testTag(tag)
-    if (selected) {
-        Button(onClick = onClick, modifier = modifier) { Text(label) }
-    } else {
-        TextButton(onClick = onClick, modifier = modifier) { Text(label) }
-    }
-}
-
-@Composable
-private fun CrumbRow(
-    state: BrowseUiState,
-    vm: BrowseViewModel,
-) {
-    if (state.tab == BrowseTab.Trash) return
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = SECONDARY_DP).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BackTarget(onBack = { vm.up() }, tag = Tags.BROWSE_BACK)
         Breadcrumb(
             root = state.inventoryName,
             rootTag = Tags.BROWSE_CRUMB_ROOT,
@@ -201,52 +215,350 @@ private fun CrumbRow(
             onCrumb = { id -> vm.crumb(id) },
             modifier = Modifier.weight(1f),
         )
+    }
+}
+
+/**
+ * The place itself: its own reserved 56 dp photo, its name at h2, and one dimmed line counting what is in it.
+ * This is the block that lets every card below drop its locate line, so it is not decoration — it is the
+ * header carrying the ancestry the list no longer repeats.
+ */
+@Composable
+private fun IdentityRow(
+    state: BrowseUiState,
+    images: ImageLoader?,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = IDENTITY_DP.dp)
+            .padding(horizontal = GUTTER_DP.dp, vertical = 4.dp)
+            .testTag(Tags.BROWSE_IDENTITY),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // Only a real place has a photograph; at the root level there is no item to photograph, so no reserved
+        // box is painted — an empty square standing in for the whole inventory would be a promise of a picture
+        // that can never arrive.
         if (state.parentId != null) {
-            TextButton(
-                onClick = { vm.up() },
-                modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.BROWSE_UP),
+            Box(
+                Modifier
+                    .size(IDENTITY_PHOTO_DP.dp)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
-                Text("Up")
+                val thumb = state.levelItem?.thumbRef()
+                if (thumb != null) {
+                    AsyncImage(
+                        model = thumb,
+                        imageLoader = images ?: SingletonImageLoader.get(LocalPlatformContext.current),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = state.levelName,
+                style = MaterialTheme.typography.headlineMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            // Null while searching and on an empty level: the result set is not the place, and the empty panel
+            // below already says so. The row then carries the name alone rather than a counted falsehood.
+            state.contentsLine?.let { line ->
+                Text(
+                    text = line,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
         }
     }
 }
 
+/**
+ * The search field, ABOVE the list it filters — the inverse of the old screen, where it was the last child of
+ * a 40 % bar, physically below the results and shrinking them further when the keyboard opened.
+ *
+ * The **Search everywhere** chip appears beside it only while a level-scoped query is actually typed, which is
+ * the only moment it would do anything; it is the same decision as the scope row, taken from the other end.
+ */
 @Composable
-private fun LevelList(
+private fun SearchRow(
+    state: BrowseUiState,
+    vm: BrowseViewModel,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedTextField(
+            value = state.query,
+            onValueChange = { vm.setQuery(it) },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            leadingIcon = { Icon(TaldroIcons.Search, contentDescription = null) },
+            placeholder = {
+                Text(
+                    text = if (state.parentId == null) "Search the top level" else "Search inside ${state.levelName}",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            modifier = Modifier.weight(1f).heightIn(min = SECONDARY_DP).testTag(Tags.BROWSE_SEARCH),
+        )
+        if (state.searching && state.scope == BrowseScope.ThisLevel) {
+            TextButton(
+                onClick = { vm.setScope(BrowseScope.Everywhere) },
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.heightIn(min = COMPACT_DP).testTag(Tags.BROWSE_SEARCH_EVERYWHERE),
+            ) {
+                Text("Search everywhere", style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+            }
+        }
+    }
+}
+
+/**
+ * The web's own control and the web's own labels. Inside a Place the default is **This level** — the level is
+ * what the screen is about — and the scope steers the SEARCH: with a blank query a Place always shows its own
+ * level, because a flat listing of everything is Home's screen. The caveat line says so rather than leaving
+ * **Everything** selected over a list that is plainly one level.
+ */
+@Composable
+private fun ScopeSortRow(
+    state: BrowseUiState,
+    vm: BrowseViewModel,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ScopeButton("Everything", state.scope == BrowseScope.Everywhere, Tags.BROWSE_SCOPE_ALL) {
+            vm.setScope(BrowseScope.Everywhere)
+        }
+        ScopeButton("This level", state.scope == BrowseScope.ThisLevel, Tags.BROWSE_SCOPE_LEVEL) {
+            vm.setScope(BrowseScope.ThisLevel)
+        }
+        Box(Modifier.weight(1f))
+        TextButton(
+            onClick = { vm.cycleSort() },
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.heightIn(min = COMPACT_DP).testTag(Tags.BROWSE_SORT),
+        ) {
+            Text(state.sort.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+        }
+        TextButton(
+            onClick = { vm.toggleView() },
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.heightIn(min = COMPACT_DP).testTag(Tags.BROWSE_VIEW),
+        ) {
+            Text(
+                text = if (state.view == BrowseView.Cards) "Cards" else "Rows",
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
+ * Both halves stay **enabled**: disabling the one you are standing on renders the open choice greyed out and
+ * the other one live, which is the affordance exactly inverted. The current one is marked instead — a filled
+ * [Button] against the other half's [TextButton], plus the `selected` semantics flag a screen reader reads.
+ */
+@Composable
+private fun ScopeButton(
+    label: String,
+    selected: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    val modifier =
+        Modifier
+            .heightIn(min = COMPACT_DP)
+            .semantics { this.selected = selected }
+            .testTag(tag)
+    if (selected) {
+        Button(onClick = onClick, shape = MaterialTheme.shapes.medium, modifier = modifier) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+        }
+    } else {
+        TextButton(onClick = onClick, shape = MaterialTheme.shapes.medium, modifier = modifier) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+        }
+    }
+}
+
+/** 12/400 dimmed, and composed only when a cap is actually in play. Not a permanent apology line. */
+@Composable
+private fun Caveat(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp),
+    )
+}
+
+@Composable
+private fun Contents(
+    state: BrowseUiState,
+    vm: BrowseViewModel,
+    images: ImageLoader?,
+    modifier: Modifier = Modifier,
+) {
+    when {
+        state.pickMode != null || state.view == BrowseView.Rows -> RowsList(state, vm, modifier)
+        else -> CardGrid(state, vm, images, modifier)
+    }
+}
+
+/** The 2-up grid of §3.3: THE CARD, twice across, 16 dp gutter and 16 dp gap. */
+@Composable
+private fun CardGrid(
+    state: BrowseUiState,
+    vm: BrowseViewModel,
+    images: ImageLoader?,
+    modifier: Modifier = Modifier,
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(COLUMNS),
+        modifier = modifier,
+        contentPadding = PaddingValues(GUTTER_DP.dp),
+        horizontalArrangement = Arrangement.spacedBy(GUTTER_DP.dp),
+        verticalArrangement = Arrangement.spacedBy(GUTTER_DP.dp),
+    ) {
+        // Keyed by item id, not by index: an unkeyed grid re-anchors the scroll position by index whenever the
+        // level is refetched, and a reused slot keeps the previous cell's captured callbacks.
+        gridItems(state.rows, key = { it.item.id }) { row ->
+            ItemCard(
+                item = row.item,
+                rowTag = Tags.browseRow(row.item.id),
+                enterTag = Tags.browseEnter(row.item.id),
+                onOpen = { vm.open(row.item.id) },
+                // A leaf composes no count control at all, which is what makes a box and a thing tell apart
+                // with no photograph. In CARDS an empty box has no control either — its door is the card body,
+                // then `Item`'s own "Open inside" (§5). In ROWS every item gets an enter target.
+                onEnter = if (row.hasChildren) ({ vm.enter(row.item.id) }) else null,
+                images = images,
+                enabled = !row.disabled,
+                selected = row.selected,
+            )
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) { Footer(state, vm) }
+    }
+}
+
+/** The rows half of the toggle, and the one idiom a pick uses: denser, and it carries the selection highlight. */
+@Composable
+private fun RowsList(
     state: BrowseUiState,
     vm: BrowseViewModel,
     modifier: Modifier = Modifier,
 ) {
-    LazyColumn(modifier) {
+    LazyColumn(modifier.padding(horizontal = GUTTER_DP.dp)) {
         if (state.pickMode is PickMode.MoveTarget && state.parentId == null && !state.searching) {
             item { TopLevelRow(selected = state.selection == PickSelection.Root, onClick = { vm.selectRoot() }) }
         }
         // Keyed by item id, not by index: a slot reused across a refetch would otherwise keep the previous
-        // row's captured callbacks (`HoldToConfirm` captures `onConfirmed` once per gesture), and an unkeyed
-        // list re-anchors the scroll position by index whenever the level is refetched.
+        // row's captured callbacks, and an unkeyed list re-anchors the scroll position by index.
         items(state.rows, key = { it.item.id }) { row ->
-            val enter: (() -> Unit)? = if (row.enterable) ({ vm.enter(row.item.id) }) else null
             ItemRow(
                 item = row.item,
                 rowTag = Tags.browseRow(row.item.id),
                 enterTag = Tags.browseEnter(row.item.id),
                 onOpen = { if (state.pickMode == null) vm.open(row.item.id) else vm.select(row.item.id) },
-                onEnter = enter,
+                // Every row descends, `child_count` zero included: an empty box used to be the one thing in
+                // the app with no door into it from a list at all (§5).
+                onEnter = { vm.enter(row.item.id) },
                 enabled = !row.disabled,
                 selected = row.selected,
             )
         }
+        item { Footer(state, vm) }
+    }
+}
+
+/**
+ * The paging sentinel, its keyboard-reachable twin, the empty state and the terminator — one block, because
+ * exactly one of them is ever the right thing to compose.
+ *
+ * The sentinel is keyed on `rows.size`: it re-fires when a page lands and it is still on screen, which is what
+ * keeps a fast flick paging, and it does not re-fire on an unrelated recomposition. `loadMore()` is itself
+ * guarded, so a sentinel that fires while a fetch is in flight costs nothing.
+ */
+@Composable
+private fun Footer(
+    state: BrowseUiState,
+    vm: BrowseViewModel,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         if (state.rows.isEmpty() && !state.loading) {
-            item {
-                Text(
-                    text = if (state.searching) "No matches" else "Nothing here yet",
-                    style = MaterialTheme.typography.body,
-                    modifier = Modifier.testTag(Tags.BROWSE_EMPTY),
-                )
+            Empty(state, vm)
+            return@Column
+        }
+        if (state.morePages) {
+            LaunchedEffect(state.rows.size) { vm.loadMore() }
+            TextButton(
+                onClick = { vm.loadMore() },
+                enabled = !state.loadingMore,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.BROWSE_LOAD_MORE),
+            ) {
+                Text(if (state.loadingMore) "Loading…" else "Load more")
             }
         }
-        state.capped?.let { cap -> item { Text("First $cap matches", style = MaterialTheme.typography.body) } }
+        state.terminator?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag(Tags.BROWSE_TERMINATOR),
+            )
+        }
+    }
+}
+
+/**
+ * A dashed panel that says what is missing and offers the one thing to do about it, replacing the bare
+ * `Text("Nothing here yet")` this screen used to render. A search that found nothing says plainly what the
+ * field matches — `name ilike $4 or description ilike $4` is what the handler runs, so not tags and not
+ * property values — because a silent zero over a tag-shaped query is the screen lying about its own reach.
+ */
+@Composable
+private fun Empty(
+    state: BrowseUiState,
+    vm: BrowseViewModel,
+) {
+    if (state.searching) {
+        EmptyState(
+            title = "No matches",
+            body = "Search looks at names and descriptions — not tags, and not the details in a property.",
+            modifier = Modifier.testTag(Tags.BROWSE_EMPTY),
+        )
+    } else {
+        EmptyState(
+            title = "Nothing is in here yet",
+            body = "Put something in, or scan things into this box.",
+            action =
+                if (state.canShowCreate) {
+                    EmptyStateAction("Put something in", Tags.BROWSE_EMPTY_CREATE) { vm.toggleCreate() }
+                } else {
+                    null
+                },
+            modifier = Modifier.testTag(Tags.BROWSE_EMPTY),
+        )
     }
 }
 
@@ -257,80 +569,17 @@ private fun TopLevelRow(
 ) {
     TextButton(
         onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth().heightIn(min = SECONDARY_DP).testTag(Tags.BROWSE_PICK_ROOT),
     ) {
         Text(if (selected) "✓ Top level" else "Top level")
     }
 }
 
-@Composable
-private fun TrashList(
-    state: BrowseUiState,
-    vm: BrowseViewModel,
-    modifier: Modifier = Modifier,
-) {
-    LazyColumn(modifier) {
-        // Keyed by item id: `TrashActions` hands `HoldToConfirm` a `{ vm.purge(entry.item.id) }` that the
-        // gesture captures, so an index-keyed slot reused by a different entry after a refetch would purge the
-        // item that used to sit there. Purge is irreversible; the key makes the slot follow the id.
-        items(state.trash, key = { it.item.id }) { entry ->
-            ItemRow(
-                item = entry.item,
-                rowTag = Tags.browseRow(entry.item.id),
-                enterTag = Tags.browseEnter(entry.item.id),
-                onOpen = { vm.open(entry.item.id) },
-                onEnter = null,
-                subtitle = if (entry.contains > 0) "${entry.contains} inside" else null,
-                trailing = if (state.canEdit) ({ TrashActions(entry.item.id, state, vm) }) else null,
-            )
-        }
-        if (state.trash.isEmpty() && !state.loading) {
-            item {
-                Text(
-                    text = "Trash is empty",
-                    style = MaterialTheme.typography.body,
-                    modifier = Modifier.testTag(Tags.BROWSE_EMPTY),
-                )
-            }
-        }
-        if (state.trashCapped) {
-            item { Text("First ${BrowseViewModel.TRASH_CAP} entries", style = MaterialTheme.typography.body) }
-        }
-    }
-}
-
-@Composable
-private fun TrashActions(
-    itemId: String,
-    state: BrowseUiState,
-    vm: BrowseViewModel,
-) {
-    TextButton(
-        onClick = { vm.restore(itemId) },
-        enabled = !state.busy,
-        modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.browseRestore(itemId)),
-    ) {
-        Text("Restore")
-    }
-    // `width(IntrinsicSize.Max)` is load-bearing. `HoldToConfirm` is built for a bar button: its body is
-    // `fillMaxWidth()`, so as an unweighted child of `ItemRow`'s row it is measured against the whole
-    // remaining width and takes all of it, leaving the `weight(1f)` body — the item's name — zero dp. The
-    // first e2e run of flow 11a screenshotted exactly that: two trash rows reading "Restore  Purge" and
-    // naming nothing. This bounds it to the width its own content needs, which the name then keeps.
-    HoldToConfirm(
-        onConfirmed = { vm.purge(itemId) },
-        enabled = !state.busy,
-        modifier =
-            Modifier
-                .width(IntrinsicSize.Max)
-                .heightIn(min = SECONDARY_DP)
-                .testTag(Tags.browsePurge(itemId)),
-    ) {
-        Text("Purge")
-    }
-}
-
-/** The bottom 40 %: the error banner, then the mode's own controls (3.3). */
+/**
+ * The thumb zone (3.3, as amended): the error banner, then the mode's own controls, primary LAST — the bar is
+ * as tall as its content now, and its guarantee is that the primary is bottom-anchored.
+ */
 @Composable
 private fun BrowseBar(
     state: BrowseUiState,
@@ -347,48 +596,61 @@ private fun BrowseBar(
             )
         }
         when {
-            // The pick and Trash arms keep precedence, so neither mode ever shows the create control.
+            // The pick arm keeps precedence, so a pick never shows the create control.
             state.pickMode != null -> PickBar(state, vm)
-            state.tab == BrowseTab.Trash -> EmptyTrashBar(state, vm)
             state.creating -> CreatePanel(state, vm)
-            else -> {
-                if (state.canShowCreate) {
-                    TextButton(
-                        onClick = { vm.toggleCreate() },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = SECONDARY_DP).testTag(Tags.BROWSE_CREATE),
-                    ) { Text("New item") }
+            state.canShowCreate -> {
+                // The strongest workflow in the app, and before this it was reachable only from a text button
+                // near the bottom of Item's scroll. Only a real box can be stowed into.
+                if (state.parentId != null) {
+                    OutlinedButton(
+                        onClick = { vm.stowIntoLevel() },
+                        shape = MaterialTheme.shapes.medium,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = SECONDARY_DP)
+                                .testTag(Tags.BROWSE_STOW_INTO),
+                    ) { Text("Scan things into this") }
                 }
-                SearchField(state, vm)
+                Button(
+                    onClick = { vm.toggleCreate() },
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_DP).testTag(Tags.BROWSE_CREATE),
+                ) { Text("New item here") }
             }
         }
     }
 }
 
-/** 4.7: a name and **Add**. The search field steps aside while it is open — the ThumbBar is 40 % of one screen. */
+/** 4.7: a name and **Add**. The same node and the same tag as the closed state, so the panel adds no cancel node. */
 @Composable
 private fun CreatePanel(
     state: BrowseUiState,
     vm: BrowseViewModel,
 ) {
-    // The same node and the same tag as the closed state: one node, one tag, so the panel adds no cancel node.
     TextButton(
         onClick = { vm.toggleCreate() },
+        shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth().heightIn(min = SECONDARY_DP).testTag(Tags.BROWSE_CREATE),
     ) { Text("Cancel") }
     OutlinedTextField(
         value = state.createName,
         onValueChange = { vm.setCreateName(it) },
         singleLine = true,
+        shape = MaterialTheme.shapes.medium,
         label = { Text("Name") },
         modifier = Modifier.fillMaxWidth().heightIn(min = SECONDARY_DP).testTag(Tags.BROWSE_CREATE_NAME),
     )
     Button(
         onClick = { vm.create() },
         enabled = state.canCreate,
+        shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_DP).testTag(Tags.BROWSE_CREATE_CONFIRM),
     ) { Text("Add") }
 }
 
+/** Unchanged: the pick bar is the one part of this screen the redesign does not touch. */
 @Composable
 private fun PickBar(
     state: BrowseUiState,
@@ -398,43 +660,19 @@ private fun PickBar(
     Button(
         onClick = { vm.pickHere() },
         enabled = state.canPickHere,
+        shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_DP).testTag(Tags.BROWSE_PICK_HERE),
     ) {
         Text(text = state.targetName?.let { "$label — $it" } ?: label)
     }
     TextButton(
         onClick = { vm.cancelPick() },
+        shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth().heightIn(min = SECONDARY_DP).testTag(Tags.BROWSE_PICK_CANCEL),
     ) {
         Text("Cancel")
     }
 }
 
-@Composable
-private fun EmptyTrashBar(
-    state: BrowseUiState,
-    vm: BrowseViewModel,
-) {
-    if (!state.canEdit) return
-    HoldToConfirm(
-        onConfirmed = { vm.emptyTrash() },
-        enabled = !state.busy && state.trash.isNotEmpty(),
-        modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_DP).testTag(Tags.BROWSE_EMPTY_TRASH),
-    ) {
-        Text("Empty trash")
-    }
-}
-
-@Composable
-private fun SearchField(
-    state: BrowseUiState,
-    vm: BrowseViewModel,
-) {
-    OutlinedTextField(
-        value = state.query,
-        onValueChange = { vm.setQuery(it) },
-        singleLine = true,
-        label = { Text("Search") },
-        modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_DP).testTag(Tags.BROWSE_SEARCH),
-    )
-}
+private const val IDENTITY_DP = 72
+private const val IDENTITY_PHOTO_DP = 56

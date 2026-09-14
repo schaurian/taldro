@@ -108,7 +108,12 @@ fun MainNavHost(
                 val route: BrowseRoute = entry.toRoute()
                 val key = listOfNotNull(route.parentId, route.pickMoveOf, route.pickAttachTag).joinToString("|")
                 val vm: BrowseViewModel = viewModel(key = "browse:$key") { graph.browseViewModel(route) }
-                BrowseScreen(vm = vm, navigator = navigator, onOpenItem = navigator::pushItem)
+                BrowseScreen(
+                    vm = vm,
+                    navigator = navigator,
+                    images = graph.images,
+                    onOpenItem = navigator::pushItem,
+                )
             }
             composable<ItemRoute> { entry ->
                 val route: ItemRoute = entry.toRoute()

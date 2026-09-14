@@ -1,14 +1,17 @@
 package com.taldro.app.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -17,25 +20,40 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.images.thumbRef
-import com.taldro.app.ui.theme.body
+import com.taldro.app.ui.icons.TaldroIcons
 import com.taldro.app.ui.theme.itemName
 
-private val THUMB_DP = 44.dp
+private val THUMB_DP = 56.dp
 private val ENTER_DP = 48.dp
 
 /**
- * One item in a list (spec 4.7): 44 dp thumbnail, name, `child_count` chip, a tag glyph when `tags` is not
- * empty, and — when [onEnter] is given — the trailing **Enter** chevron. The body and the chevron are separate
- * targets with separate testTags; a disabled row ([enabled] false) is inert and dimmed, a [selected] row is
- * filled with the secondary container. Images come from Coil's singleton loader, which `TaldroApplication`
- * installs from `AppGraph.images` (task 6), exactly as `TapeRowView` draws its thumbnails.
+ * One item as a full-width row — the MIXED-LOCATION idiom (redesign spec 3.9), and the rows half of a Place's
+ * rows/cards toggle. A reserved 56 dp square thumbnail on `surfaceVariant`, the name, an optional [subtitle],
+ * the meta line, and — when [onEnter] is given — a trailing **Open** target. The body and the enter target are
+ * separate nodes with separate testTags; a disabled row ([enabled] false) is inert and dimmed, a [selected] row
+ * is filled with the secondary container.
+ *
+ * Three things the redesign fixed here, all of them §3.9's "ItemRow (keep, fix)":
+ *  - the 44 dp thumbnail is now a RESERVED 56 dp square, painted whether or not there is an image, so a row
+ *    does not jump when the bytes land and a photoless item is a deliberate empty box rather than a hole;
+ *  - the bare "›" `Text` is an icon with a content description AND the word **Open**, because a glyph alone is
+ *    never the only signal (§1);
+ *  - the naked child-count integer in a 28 dp `Box` reads "7 inside", and the bare "#" is a real [TagBadges].
+ *
+ * And the one behaviour change: **[onEnter] is composed whenever the caller passes one, `child_count` zero
+ * included.** `ItemRow` used to compose no chevron at all for a childless item (the old `ItemRow.kt:66`), which
+ * made an EMPTY box the one thing in the app you could not open — its level was reachable only through `Item`'s
+ * last `item {}`, a text button at the bottom of a long scroll (redesign spec §5). Whether a row descends is the
+ * caller's decision now, not this component's.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -58,6 +76,7 @@ fun ItemRow(
             TextButton(
                 onClick = onOpen,
                 enabled = enabled,
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.weight(1f).testTag(rowTag),
             ) {
                 RowBody(item = item, subtitle = subtitle, dimmed = !enabled)
@@ -67,9 +86,11 @@ fun ItemRow(
                 TextButton(
                     onClick = onEnter,
                     enabled = enabled,
-                    modifier = Modifier.size(ENTER_DP).testTag(enterTag),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.heightIn(min = ENTER_DP).testTag(enterTag),
                 ) {
-                    Text(text = "›", style = MaterialTheme.typography.itemName)
+                    Icon(TaldroIcons.Chevron, contentDescription = null, modifier = Modifier.size(ICON_DP.dp))
+                    Text(text = "Open", style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                 }
             }
         }
@@ -83,11 +104,23 @@ private fun RowBody(
     dimmed: Boolean,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        AsyncImage(
-            model = item.thumbRef(),
-            contentDescription = null,
-            modifier = Modifier.size(THUMB_DP),
-        )
+        Box(
+            modifier =
+                Modifier
+                    .size(THUMB_DP)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            val thumb = item.thumbRef()
+            if (thumb != null) {
+                AsyncImage(
+                    model = thumb,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
         Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(
                 text = item.name,
@@ -97,20 +130,43 @@ private fun RowBody(
                 color = if (dimmed) LocalContentColor.current.copy(alpha = DIM) else Color.Unspecified,
             )
             if (subtitle != null) {
-                Text(text = subtitle, style = MaterialTheme.typography.body, maxLines = 1)
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (item.childCount > 0) {
-                Box(modifier = Modifier.width(28.dp)) {
-                    Text(text = item.childCount.toString(), style = MaterialTheme.typography.body)
-                }
-            }
-            if (item.tags.isNotEmpty()) {
-                Text(text = "#", style = MaterialTheme.typography.body)
-            }
+            MetaLine(item)
         }
     }
 }
 
+/** `7 inside · 3×` plus up to two tag badges. Words and values, never a bare integer and never a bare "#". */
+@Composable
+private fun MetaLine(item: ItemDto) {
+    val parts =
+        buildList {
+            if (item.childCount > 0) add("${item.childCount} inside")
+            if (item.quantity != 1) add("${item.quantity}×")
+        }
+    if (parts.isEmpty() && item.tags.isEmpty()) return
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (parts.isNotEmpty()) {
+            Text(
+                text = parts.joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+        TagBadges(tags = item.tags, max = DEFAULT_MAX)
+    }
+}
+
+private const val ICON_DP = 20
 private const val DIM = 0.38f

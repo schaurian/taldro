@@ -146,14 +146,10 @@ object Tags {
     // there is no positional browse.row.<n>.
     const val BROWSE_ROOT = "browse.root"
     const val BROWSE_SEARCH = "browse.search"
-    const val BROWSE_TAB_ITEMS = "browse.tabItems"
-    const val BROWSE_TAB_TRASH = "browse.tabTrash"
     const val BROWSE_CREATE = "browse.create"
     const val BROWSE_CREATE_NAME = "browse.createName"
     const val BROWSE_CREATE_CONFIRM = "browse.createConfirm"
-    const val BROWSE_UP = "browse.up"
     const val BROWSE_CRUMB_ROOT = "browse.crumbRoot"
-    const val BROWSE_EMPTY_TRASH = "browse.emptyTrash"
     const val BROWSE_EMPTY = "browse.empty"
     const val BROWSE_PICK_HERE = "browse.pickHere"
     const val BROWSE_PICK_ROOT = "browse.pickRoot"
@@ -161,6 +157,46 @@ object Tags {
     const val BROWSE_ERROR = "browse.error"
     const val BROWSE_ERROR_CODE = "browse.errorCode"
     const val BROWSE_ERROR_RETRY = "browse.errorRetry"
+
+    // --- Place, redesign step 6 (spec 3.3). `browse.tabItems` / `browse.tabTrash` are GONE: Trash is its own
+    // route (3.6), not a segmented tab that silently vanishes during a pick. `browse.up` is GONE too: the crumb
+    // above the current one IS Up, and a trail plus an Up button is two controls for one idea. What replaces it
+    // is BROWSE_BACK, the 48 dp back target every pushed destination carries (2.4).
+    //
+    // These are `browse.*` and not the `home.*` of spec 3.1 deliberately: Place and Home are different
+    // destinations and one node per tag is the rule, so each screen names its own scope, sort and view controls.
+
+    const val BROWSE_BACK = "browse.back"
+
+    /** The identity row: the place's own photo, its name, and "12 things · 3 of them are boxes". */
+    const val BROWSE_IDENTITY = "browse.identity"
+
+    /** Beside the search field while a level-scoped query is typed: drops the parent and searches everywhere. */
+    const val BROWSE_SEARCH_EVERYWHERE = "browse.searchEverywhere"
+
+    const val BROWSE_SCOPE_ALL = "browse.scopeAll"
+    const val BROWSE_SCOPE_LEVEL = "browse.scopeLevel"
+
+    /** Cycles As added / Name A–Z / Recently changed; the label says which one is on. */
+    const val BROWSE_SORT = "browse.sort"
+
+    /** The cards/rows toggle. Cards is the default inside a Place (owner's decision, redesign spec 10 §9.4). */
+    const val BROWSE_VIEW = "browse.view"
+
+    /** The keyboard-reachable twin of the paging sentinel (a sentinel alone is unreachable without a pointer). */
+    const val BROWSE_LOAD_MORE = "browse.loadMore"
+
+    /** The honest terminator: "12 things. That's all of them." Not interactive; tagged so a flow can read it. */
+    const val BROWSE_TERMINATOR = "browse.terminator"
+
+    /** "Scan things into this" — starts a Stow session in the open level. */
+    const val BROWSE_STOW_INTO = "browse.stowInto"
+
+    /**
+     * The empty state's own action, **Put something in**. A separate node from [BROWSE_CREATE], which is the
+     * `ThumbBar`'s create control: both are composed at once on an empty level, and one node per tag is the rule.
+     */
+    const val BROWSE_EMPTY_CREATE = "browse.emptyCreate"
 
     fun browseCrumb(itemId: String): String = "browse.crumb.$itemId"
 
@@ -204,6 +240,30 @@ object Tags {
     const val ITEM_GONE_BACK = "item.goneBack"
     const val ITEM_FLASH = "item.flash"
 
+    // --- Item, redesign step 6 (spec 3.4) ---
+
+    /** The 48 dp back target at the top of Item's locate block (2.4). */
+    const val ITEM_BACK = "item.back"
+
+    /**
+     * The immediate parent as a 48 dp `primaryContainer` chip; a tap pushes that ONE Place, which is what keeps
+     * spec 4.7's level-entered-from-above invariant true for a hit opened from anywhere. At the root it reads
+     * "Top level" and is inert, so the tag is on a working node whenever it is composed.
+     */
+    const val ITEM_LOCATE = "item.locate"
+
+    /** The 34 dp pencil beside the name; every editable field used to be a bare `clickable` with no affordance. */
+    const val ITEM_NAME_EDIT = "item.nameEdit"
+
+    /** The pencil beside the description, or the dashed "Add a description" row when it is empty — one node. */
+    const val ITEM_DESCRIPTION_EDIT = "item.descriptionEdit"
+
+    /** The "Inside — 7 things" section header, hoisted above the description (3.4). */
+    const val ITEM_INSIDE = "item.inside"
+
+    /** "Added 4 Mar · changed 2 days ago", from created_at / updated_at — on every DTO, rendered nowhere before. */
+    const val ITEM_FOOTER = "item.footer"
+
     // Scan camera mode (spec 4.3, task 12)
     const val SCAN_CAMERA_CLOSE = "scan.cameraClose"
     const val SCAN_TORCH = "scan.torch"
@@ -230,6 +290,9 @@ object Tags {
     fun itemCrumb(itemId: String): String = "item.crumb.$itemId"
 
     fun itemChild(itemId: String): String = "item.child.$itemId"
+
+    /** The "N inside" target on a child card in Item's own grid: descends into that child's level (3.4). */
+    fun itemChildEnter(itemId: String): String = "item.childEnter.$itemId"
 
     fun itemProp(n: Int): String = "item.prop.$n"
 
@@ -459,14 +522,10 @@ object Tags {
             STOW_BANNER_SWITCH,
             BROWSE_ROOT,
             BROWSE_SEARCH,
-            BROWSE_TAB_ITEMS,
-            BROWSE_TAB_TRASH,
             BROWSE_CREATE,
             BROWSE_CREATE_NAME,
             BROWSE_CREATE_CONFIRM,
-            BROWSE_UP,
             BROWSE_CRUMB_ROOT,
-            BROWSE_EMPTY_TRASH,
             BROWSE_EMPTY,
             BROWSE_PICK_HERE,
             BROWSE_PICK_ROOT,
@@ -474,6 +533,17 @@ object Tags {
             BROWSE_ERROR,
             BROWSE_ERROR_CODE,
             BROWSE_ERROR_RETRY,
+            BROWSE_BACK,
+            BROWSE_IDENTITY,
+            BROWSE_SEARCH_EVERYWHERE,
+            BROWSE_SCOPE_ALL,
+            BROWSE_SCOPE_LEVEL,
+            BROWSE_SORT,
+            BROWSE_VIEW,
+            BROWSE_LOAD_MORE,
+            BROWSE_TERMINATOR,
+            BROWSE_STOW_INTO,
+            BROWSE_EMPTY_CREATE,
             ITEM_ROOT,
             ITEM_IMAGE,
             ITEM_ADD_PHOTO,
@@ -504,6 +574,12 @@ object Tags {
             ITEM_GONE,
             ITEM_GONE_BACK,
             ITEM_FLASH,
+            ITEM_BACK,
+            ITEM_LOCATE,
+            ITEM_NAME_EDIT,
+            ITEM_DESCRIPTION_EDIT,
+            ITEM_INSIDE,
+            ITEM_FOOTER,
             SETTINGS_ROOT,
             SETTINGS_BACK,
             SETTINGS_HUB,

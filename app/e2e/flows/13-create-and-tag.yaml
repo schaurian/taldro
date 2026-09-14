@@ -34,7 +34,13 @@ env:
     id: "item.name"
 - takeScreenshot: item-created-untagged
 
-# 4.5: give it a tag by typing into the field that is already there
+# 4.5: give it a tag by typing into the field that is already there. Step 6 moved the tags below the photo box
+# and the hoisted "Inside" block (redesign spec 3.4), so the field starts below the fold: scroll to it first.
+- scrollUntilVisible:
+    element:
+      id: "item.tagField"
+    direction: DOWN
+    timeout: 15000
 - tapOn:
     id: "item.tagField"
 - inputText: ${output.typedTag}

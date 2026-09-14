@@ -63,7 +63,6 @@ class BrowseViewModelTest {
             BrowseViewModel(
                 route = route,
                 items = g.items,
-                trashRepo = g.trash,
                 cache = g.cache,
                 index = g.index,
                 lists = g.lists,
@@ -134,9 +133,9 @@ class BrowseViewModelTest {
             assertEquals(setOf(sh.s.boxA.id, sh.s.itemA.id, sh.s.itemD.id), st.rows.map { it.item.id }.toSet())
             assertTrue(st.crumbs.isEmpty())
             assertEquals("Home", st.inventoryName)
-            assertTrue(st.rows.single { it.item.id == sh.s.boxA.id }.enterable)
-            assertFalse(st.rows.single { it.item.id == sh.s.itemA.id }.enterable)
-            assertNull(st.capped)
+            assertTrue(st.rows.single { it.item.id == sh.s.boxA.id }.hasChildren)
+            assertFalse(st.rows.single { it.item.id == sh.s.itemA.id }.hasChildren)
+            assertFalse(st.morePages)
             assertNull(st.error)
             assertTrue(st.canEdit)
             val listing = sh.listings().single { it.query["parent"] == "root" }
@@ -230,27 +229,449 @@ class BrowseViewModelTest {
             assertEquals(1, searches.size)
             assertEquals("e2e%_b", searches.single().query["q"], "escaping is the server's job")
             assertEquals("50", searches.single().query["limit"])
-            assertFalse(searches.single().query.containsKey("parent"))
+            // Step 6: the top level is a Place too, and a Place searches its own level by default, so the root's
+            // `parent=root` travels with the term. Before, Browse search was everywhere-only and sent no parent.
+            assertEquals("root", searches.single().query["parent"])
         }
 
+    /**
+     * Redesign spec 3.9: `SEARCH_LIMIT` stays 50 per PAGE but is no longer a CEILING. The dead-end "First 50
+     * matches" footer becomes a real second request for the cursor the first answer carried, and an honest
+     * terminator once the listing is exhausted.
+     */
     @Test
-    fun search_results_are_capped_at_50_and_the_cursor_is_not_followed() =
+    fun search_pages_past_fifty_on_the_cursor_and_then_says_it_is_all_of_them() =
         runTest(dispatcher) {
             val sh = shelf()
             repeat(60) { sh.g.server.addItem(sh.inv, "many $it") }
             val vm = sh.browse()
+            vm.setScope(BrowseScope.Everywhere)
             vm.setQuery("many")
             // While a query is set the rows are the search results only, so they are empty until the search lands.
-            val st = settle(vm) { it.rows.isNotEmpty() }
-            assertEquals(50, st.rows.size)
-            assertEquals(50, st.capped)
+            val first = settle(vm) { it.rows.isNotEmpty() }
+            assertEquals(50, first.rows.size)
+            assertTrue(first.morePages, "the first page carried a cursor")
+            assertNull(first.terminator, "a listing with a page still out terminates nothing")
+
+            val firstSearch = sh.listings().single { it.query.containsKey("q") }
+            assertNull(firstSearch.query["cursor"], "the FIRST page is fetched without one")
+
+            vm.loadMore()
+            val all = settle(vm) { it.rows.size > 50 }
+            assertEquals(60, all.rows.size, "the second page is appended, not swapped in")
+            assertFalse(all.morePages)
+            assertEquals("60 matches. That's all of them.", all.terminator)
             val searches = sh.listings().filter { it.query.containsKey("q") }
-            assertEquals(1, searches.size)
-            assertFalse(searches.single().query.containsKey("cursor"))
+            assertEquals(2, searches.size)
+            assertEquals(1, searches.count { it.query["cursor"] != null }, "exactly one page followed a cursor")
+
             vm.setQuery("")
             advanceUntilIdle()
             assertEquals(63, vm.state.value.rows.size, "clearing the query shows the level again")
-            assertNull(vm.state.value.capped)
+            assertFalse(vm.state.value.morePages)
+        }
+
+    /** The sentinel fires on every relayout; one page in flight must not become a dozen identical requests. */
+    @Test
+    fun a_second_load_more_while_the_first_is_in_flight_sends_nothing() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            repeat(60) { sh.g.server.addItem(sh.inv, "many $it") }
+            val vm = sh.browse()
+            vm.setScope(BrowseScope.Everywhere)
+            vm.setQuery("many")
+            settle(vm) { it.rows.isNotEmpty() }
+            sh.g.server.clearRequests()
+            val gate = sh.g.server.gate("GET", "/inventories/${sh.inv}/items")
+            vm.loadMore()
+            gate.arrived.await()
+            runCurrent()
+            vm.loadMore()
+            vm.loadMore()
+            runCurrent()
+            gate.release.complete(Unit)
+            settle(vm) { it.rows.size > 50 }
+            assertEquals(1, sh.listings().size, "three calls, one request: ${sh.calls()}")
+        }
+
+    /**
+     * The request the client had never made. `api/src/items/handlers.rs` composes its two predicates, so
+     * `parent` AND `q` in one call is "search inside THIS box" — before this the field searched the whole
+     * inventory from inside a level and showed hits that were not in it.
+     *
+     * The mutation this kills: send `search(q)` instead of `searchIn(parentId, q)` and the `parent` assertion
+     * below fails outright.
+     */
+    @Test
+    fun a_search_inside_a_place_sends_parent_and_q_in_one_request() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            val vm = sh.browse(BrowseRoute(parentId = sh.s.boxA.id))
+            settle(vm) { it.crumbs.isNotEmpty() }
+            assertEquals(BrowseScope.ThisLevel, vm.state.value.scope, "a Place defaults to This level")
+            sh.g.server.clearRequests()
+            vm.setQuery("e2e")
+            advanceTimeBy(BrowseViewModel.SEARCH_DEBOUNCE_MS + 50)
+            settle(vm)
+            val search = sh.listings().single { it.query.containsKey("q") }
+            assertEquals("e2e", search.query["q"])
+            assertEquals(sh.s.boxA.id, search.query["parent"], "the level is sent with the term")
+            assertEquals("50", search.query["limit"])
+        }
+
+    /**
+     * **Search everywhere** drops the parent, and re-runs AT ONCE rather than waiting out the 250 ms debounce:
+     * the term is already typed and the user is answering a question about it.
+     *
+     * The mutation this kills: have `setScope` only store the scope and leave the re-run to the debounce — the
+     * second listing never arrives inside `settle` and the `parent`-free assertion fails.
+     */
+    @Test
+    fun search_everywhere_drops_the_parent_and_re_runs_without_waiting_for_the_debounce() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            val vm = sh.browse(BrowseRoute(parentId = sh.s.boxA.id))
+            settle(vm) { it.crumbs.isNotEmpty() }
+            vm.setQuery("e2e")
+            advanceTimeBy(BrowseViewModel.SEARCH_DEBOUNCE_MS + 50)
+            settle(vm)
+            sh.g.server.clearRequests()
+            vm.setScope(BrowseScope.Everywhere)
+            runCurrent()
+            settle(vm)
+            val search = sh.listings().single { it.query.containsKey("q") }
+            assertFalse(search.query.containsKey("parent"), "the parent is dropped: ${search.query}")
+            assertNull(vm.state.value.scopeCaveat, "a typed query under Everything needs no caveat")
+            assertTrue(
+                vm.state.value.rows
+                    .map { it.item.id }
+                    .contains(sh.s.itemA.id),
+                "a hit outside the level is now reachable",
+            )
+        }
+
+    /**
+     * The identity row is what lets every card below it drop its locate line, so the count it carries has to be
+     * true: things and boxes, over what is LOADED, and "so far" while a page is still out.
+     *
+     * The mutation this kills: count every row as a box (`hasChildren = true`) and the "1 of them is a box"
+     * assertion fails; drop the "so far" and the paged assertion fails.
+     */
+    @Test
+    fun the_identity_row_counts_the_things_and_the_boxes_of_the_level() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            val vm = sh.browse()
+            val st = settle(vm)
+            // The seeded root holds box A (which has children) and two leaves.
+            assertEquals(3, st.rows.size)
+            assertEquals(1, st.boxCount)
+            assertEquals("3 things · 1 of them is a box", st.contentsLine)
+            assertEquals("Home", st.levelName, "at the root the identity row is the inventory")
+
+            val inside = sh.browse(BrowseRoute(parentId = sh.s.boxA.id))
+            val level = settle(inside) { it.crumbs.isNotEmpty() }
+            assertEquals("e2e box A", level.levelName)
+            assertEquals(sh.s.boxA.id, level.levelItem?.id, "the place's own item, for its photo")
+        }
+
+    /**
+     * **Everything** with nothing typed still shows the level, so the screen says so in words.
+     *
+     * The mutation this kills: return null from `scopeCaveat` unconditionally and the first assertion fails.
+     */
+    @Test
+    fun everything_with_a_blank_query_says_it_only_steers_the_search() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            val vm = sh.browse(BrowseRoute(parentId = sh.s.boxA.id))
+            settle(vm) { it.crumbs.isNotEmpty() }
+            assertNull(vm.state.value.scopeCaveat, "This level is the default and needs no caveat")
+            vm.setScope(BrowseScope.Everywhere)
+            val st = settle(vm)
+            assertEquals("Type to search the whole inventory.", st.scopeCaveat)
+            assertEquals(
+                setOf(sh.s.boxB.id, sh.s.itemC.id),
+                st.rows.map { it.item.id }.toSet(),
+                "the list is still the level",
+            )
+        }
+
+    /**
+     * A count that is still paging says so, rather than claiming a total it cannot know.
+     *
+     * Read off a constructed state rather than driven through the fake. This branch belongs to a LEVEL with a
+     * page still out, and a level pages at `LEVEL_LIMIT` = 1000, not at the search's 50 — seeding a thousand
+     * items to reach one string is a minute of fixture for nothing. A search cannot reach the line at all any
+     * more (see [the_identity_row_is_silent_while_a_search_is_running]), which is why the old version of this
+     * case — which typed a query — stopped meaning what its name says.
+     */
+    @Test
+    fun a_level_with_a_page_still_out_counts_so_far() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            val box = BrowseRow(item = sh.s.boxA, hasChildren = true, disabled = false, selected = false)
+            val leaf = BrowseRow(item = sh.s.itemA, hasChildren = false, disabled = false, selected = false)
+            val loaded = List(3) { box } + List(47) { leaf }
+            assertEquals(
+                "50 things so far · 3 of them are boxes",
+                BrowseUiState(rows = loaded, morePages = true).contentsLine,
+            )
+            assertEquals(
+                "50 things · 3 of them are boxes",
+                BrowseUiState(rows = loaded, morePages = false).contentsLine,
+                "and it drops the hedge once the last page is in",
+            )
+        }
+
+    /**
+     * The identity row names WHERE YOU ARE. `rows` becomes the result set while a query is typed, so counting it
+     * there made the header say "1 thing" over a place holding three — a plain falsehood about the place, and a
+     * duplicate of the terminator, which reports matches in its own words.
+     */
+    @Test
+    fun the_identity_row_is_silent_while_a_search_is_running() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            val vm = sh.browse()
+            val before = settle(vm)
+            assertEquals("3 things · 1 of them is a box", before.contentsLine)
+
+            vm.setQuery("box A")
+            val searching = settle(vm) { it.searching && it.rows.size == 1 }
+            assertNull(searching.contentsLine, "the place did not shrink to one thing because you typed")
+            assertEquals("1 match. That's all of them.", searching.terminator)
+        }
+
+    /**
+     * The debounce window, which the screen used to fill with an answer it did not have. `setQuery` renders at
+     * once and the request leaves 250 ms later, so for those 250 ms `rows` was the empty result set and the
+     * footer composed **No matches** under a level the user could still see a moment earlier — on the FIRST
+     * character typed, every time.
+     *
+     * MUTATION: drop `searchPending` from `loading` in `render()` and the first assertion fails; render `results`
+     * instead of `results ?: level` and the second does.
+     */
+    @Test
+    fun the_first_keystroke_keeps_the_level_on_screen_until_the_search_lands() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            val vm = sh.browse()
+            assertEquals(3, settle(vm).rows.size)
+
+            vm.setQuery("b")
+            runCurrent()
+
+            val typing = vm.state.value
+            assertTrue(typing.loading, "a listing that has not answered yet is loading, so nothing calls it empty")
+            assertEquals(3, typing.rows.size, "the level stays on screen until the matches replace it")
+
+            val landed = settle(vm)
+            assertEquals(setOf(sh.s.boxA.id), landed.rows.map { it.item.id }.toSet())
+            assertFalse(landed.loading)
+        }
+
+    /**
+     * The race the review found. `collectLatest` on the debounce cancels one search when the next KEYSTROKE
+     * arrives, and that is the only thing it cancels: [BrowseViewModel.setScope] launches its own search
+     * outside that collector, so a slow level search and the **Search everywhere** that replaced it were both
+     * in flight, and whichever landed last won. The generation guard drops the loser.
+     *
+     * MUTATION: delete the `if (gen != generation) return` in `search` and this fails with the level's answer
+     * (no rows) showing under the Everywhere chip.
+     */
+    @Test
+    fun a_slow_level_search_does_not_overwrite_the_everywhere_results_it_lost_the_race_to() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            // Lives at the root, so it is invisible to a search scoped to box A and found by one that is not.
+            sh.g.server.addItem(sh.inv, "target far away")
+            val vm = sh.browse(BrowseRoute(parentId = sh.s.boxA.id))
+            settle(vm) { it.crumbs.isNotEmpty() }
+
+            val slow = sh.g.server.gate("GET", "/inventories/${sh.inv}/items")
+            vm.setQuery("target")
+            slow.arrived.await()
+            runCurrent()
+
+            // The level search is out. Switch scope; its request is not gated and lands first.
+            vm.setScope(BrowseScope.Everywhere)
+            settle(vm) { it.rows.isNotEmpty() }
+            // Now let the loser answer.
+            slow.release.complete(Unit)
+            advanceUntilIdle()
+
+            // And then RE-RENDER. The loser's `finally` is generation-guarded too, so a stale write to
+            // `results` leaves the state object untouched until the next render — latent, not absent. Any
+            // later interaction pays for it, so the assertion has to look after one rather than at the
+            // moment of the write; cycling the sort is the cheapest render this screen has.
+            vm.cycleSort()
+            advanceUntilIdle()
+
+            val st = vm.state.value
+            assertEquals(BrowseScope.Everywhere, st.scope)
+            assertEquals(
+                listOf("target far away"),
+                st.rows.map { it.item.name },
+                "the level search answered last and overwrote the Everywhere results",
+            )
+        }
+
+    /**
+     * M4: a page belongs to the listing that asked for it. **Load more** on a level-scoped search followed by
+     * **Search everywhere** appended the first listing's page two to the second listing's page one.
+     *
+     * MUTATION: delete the `if (gen != generation)` guard in `loadMore` and the row count comes back 60.
+     */
+    @Test
+    fun load_more_does_not_append_its_page_to_the_listing_that_replaced_it() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            repeat(60) { sh.g.server.addItem(sh.inv, "many $it", parentId = sh.s.boxA.id) }
+            val vm = sh.browse(BrowseRoute(parentId = sh.s.boxA.id))
+            settle(vm) { it.crumbs.isNotEmpty() }
+            vm.setQuery("many")
+            val page1 = settle(vm) { it.rows.isNotEmpty() }
+            assertEquals(50, page1.rows.size)
+            assertTrue(page1.morePages)
+
+            val slow = sh.g.server.gate("GET", "/inventories/${sh.inv}/items")
+            vm.loadMore()
+            slow.arrived.await()
+            runCurrent()
+
+            // The new listing must land BEFORE the page the old one asked for, or there is nothing for the
+            // stale page to corrupt: appended to a null listing it is simply ten rows that the new answer then
+            // replaces, and the bug hides. `settle` returns on `!loading`, which the gated page does not hold.
+            vm.setScope(BrowseScope.Everywhere)
+            val fresh = settle(vm) { it.rows.size == 50 }
+            assertEquals(BrowseScope.Everywhere, fresh.scope)
+
+            slow.release.complete(Unit)
+            advanceUntilIdle()
+
+            val st = vm.state.value
+            assertEquals(50, st.rows.size, "the page the level search paged for was appended to the new listing")
+        }
+
+    /** An empty level: the `EmptyState` panel says it, so the header does not say "0 things" above it. */
+    @Test
+    fun the_identity_row_is_silent_on_an_empty_level() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            val vm = sh.browse(BrowseRoute(parentId = sh.s.itemC.id))
+            val st = settle(vm) { it.crumbs.isNotEmpty() }
+            assertTrue(st.rows.isEmpty())
+            assertNull(st.contentsLine)
+        }
+
+    /** One thing is "it", never "them": the plural branch used to read "1 thing · 1 of them is a box". */
+    @Test
+    fun a_level_holding_one_thing_says_it_rather_than_them() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            // box B holds exactly one leaf.
+            val leafLevel = sh.browse(BrowseRoute(parentId = sh.s.boxB.id))
+            assertEquals("1 thing · it is not a box", settle(leafLevel) { it.rows.size == 1 }.contentsLine)
+
+            // And one level holding exactly one BOX, which is the case that read worst.
+            val onlyBox = sh.g.server.addItem(sh.inv, "only a box", parentId = sh.s.itemD.id)
+            sh.g.server.addItem(sh.inv, "inside the only box", parentId = onlyBox.id)
+            val boxLevel = sh.browse(BrowseRoute(parentId = sh.s.itemD.id))
+            assertEquals("1 thing · it is a box", settle(boxLevel) { it.rows.size == 1 }.contentsLine)
+        }
+
+    /**
+     * Sorting is client-side over the loaded pages, and the caveat that says so is composed ONLY while a page
+     * is actually out — it is not a permanent apology line (3.1).
+     *
+     * The mutation this kills: make `sortCaveat` unconditional on `morePages` and the exhausted-listing
+     * assertion fails; make `sorted` a no-op for `NameAZ` and the order assertion fails.
+     */
+    @Test
+    fun sort_reorders_the_loaded_pages_and_the_caveat_is_composed_only_while_one_is_out() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            val vm = sh.browse()
+            val asAdded = settle(vm)
+            assertEquals(BrowseSort.AsAdded, asAdded.sort, "the server's own order is the default")
+            assertNull(asAdded.sortCaveat, "an exhausted listing has nothing to apologise for")
+
+            vm.cycleSort()
+            val byName = vm.state.value
+            assertEquals(BrowseSort.NameAZ, byName.sort)
+            assertEquals(
+                byName.rows.map { it.item.name.lowercase() }.sorted(),
+                byName.rows.map { it.item.name.lowercase() },
+            )
+            assertNull(byName.sortCaveat, "still exhausted, still no caveat")
+
+            // Now with a page genuinely out.
+            repeat(60) { sh.g.server.addItem(sh.inv, "many $it") }
+            val paged = sh.browse()
+            paged.setScope(BrowseScope.Everywhere)
+            paged.setQuery("many")
+            settle(paged) { it.rows.isNotEmpty() }
+            paged.cycleSort()
+            assertEquals("Sorting applies to the 50 items loaded.", paged.state.value.sortCaveat)
+        }
+
+    /**
+     * **Scan things into this** — the strongest workflow in the app, reachable before this only from a text
+     * button near the bottom of `Item`'s scroll. The session is started for the OPEN LEVEL, and then the entry
+     * pops to `ScanRoute`, in that order: `ScanMachine` reads `host == ScanHost.Scan` as "the Stow panel is
+     * composed", and the panel lives inside that route.
+     *
+     * The mutation this kills: emit `PopToScan` without the `StowIntoItem` input (the session never starts), or
+     * pass the wrong id (the box the panel names is not the one the user was standing in).
+     */
+    @Test
+    fun scan_things_into_this_starts_a_session_for_the_open_level_and_pops_to_scan() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            val vm = sh.browse(BrowseRoute(parentId = sh.s.boxB.id))
+            settle(vm) { it.crumbs.isNotEmpty() }
+            val events = record(vm)
+            vm.stowIntoLevel()
+            runCurrent()
+            val pipeline = sh.g.pipeline
+            val stowing = pipeline.state.value
+            assertIs<ScanState.Stowing>(stowing)
+            assertEquals(sh.s.boxB.id, stowing.box.id)
+            assertEquals("e2e box B", stowing.box.name)
+            assertEquals(listOf(sh.s.boxA.id), stowing.box.path.map { it.id }, "the box's ancestors, not itself")
+            assertEquals(listOf(BrowseEvent.PopToScan), events)
+        }
+
+    /** At the top level there is no box to stow into, so the control is not composed and the call is inert. */
+    @Test
+    fun scan_things_into_this_does_nothing_at_the_top_level() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            val vm = sh.browse()
+            settle(vm)
+            val events = record(vm)
+            vm.stowIntoLevel()
+            runCurrent()
+            assertTrue(events.isEmpty())
+            val pipeline = sh.g.pipeline
+            assertIs<ScanState.Idle>(pipeline.state.value)
+        }
+
+    /** Cards inside a Place (owner's decision on 9.4), rows inside a picker: a picker is a list you choose from. */
+    @Test
+    fun a_place_defaults_to_cards_and_a_picker_to_rows() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            val place = sh.browse()
+            val picker = sh.browse(BrowseRoute(pickMoveOf = sh.s.itemD.id))
+            assertEquals(BrowseView.Cards, place.state.value.view)
+            assertEquals(BrowseView.Rows, picker.state.value.view)
+            val vm = sh.browse()
+            vm.toggleView()
+            assertEquals(BrowseView.Rows, vm.state.value.view)
+            vm.toggleView()
+            assertEquals(BrowseView.Cards, vm.state.value.view)
         }
 
     // --- navigation events ---
@@ -325,80 +746,10 @@ class BrowseViewModelTest {
             )
         }
 
-    // --- trash ---
+    // --- roles ---
 
     @Test
-    fun trash_tab_lists_entries_and_refetches_after_restore() =
-        runTest(dispatcher) {
-            val sh = shelf()
-            val vm = sh.browse()
-            vm.setTab(BrowseTab.Trash)
-            assertEquals(listOf(sh.s.trashed.id), settle(vm) { it.trash.isNotEmpty() }.trash.map { it.item.id })
-            sh.g.server.clearRequests()
-            vm.restore(sh.s.trashed.id)
-            val st = settle(vm)
-            assertEquals(listOf("POST" to "/items/${sh.s.trashed.id}/restore", "GET" to "/trash"), sh.calls())
-            assertTrue(st.trash.isEmpty())
-            assertNull(
-                sh.g.server
-                    .item(sh.inv, sh.s.trashed.id)!!
-                    .deletedAt,
-            )
-            assertNull(st.error)
-            assertFalse(st.busy)
-        }
-
-    @Test
-    fun purge_and_empty_trash_refetch_the_listing() =
-        runTest(dispatcher) {
-            val sh = shelf()
-            val extra = sh.g.server.addItem(sh.inv, "e2e trashed for browse", tags = listOf("e2e-item-trashed-browse"))
-            sh.g.server.trashItem(sh.inv, extra.id)
-            val vm = sh.browse()
-            vm.setTab(BrowseTab.Trash)
-            val listed = settle(vm) { it.trash.isNotEmpty() }
-            assertEquals(setOf(sh.s.trashed.id, extra.id), listed.trash.map { it.item.id }.toSet())
-
-            sh.g.server.clearRequests()
-            vm.purge(extra.id)
-            val purged = settle(vm)
-            assertEquals(listOf("DELETE" to "/trash/${extra.id}", "GET" to "/trash"), sh.calls())
-            assertNull(sh.g.server.item(sh.inv, extra.id))
-            assertEquals(listOf(sh.s.trashed.id), purged.trash.map { it.item.id })
-
-            sh.g.server.clearRequests()
-            vm.emptyTrash()
-            val emptied = settle(vm)
-            assertEquals(listOf("DELETE" to "/trash", "GET" to "/trash"), sh.calls())
-            assertTrue(emptied.trash.isEmpty())
-            assertNull(sh.g.server.item(sh.inv, sh.s.trashed.id))
-        }
-
-    @Test
-    fun not_trashed_on_restore_refreshes_silently() =
-        runTest(dispatcher) {
-            val sh = shelf()
-            val vm = sh.browse()
-            vm.setTab(BrowseTab.Trash)
-            settle(vm) { it.trash.isNotEmpty() }
-            sh.g.server.fail("POST", "/inventories/${sh.inv}/items/${sh.s.trashed.id}/restore", 409, "not_trashed")
-            sh.g.server.clearRequests()
-            vm.restore(sh.s.trashed.id)
-            val st = settle(vm)
-            assertNull(st.error)
-            val calls = sh.calls()
-            assertEquals(
-                listOf("POST" to "/items/${sh.s.trashed.id}/restore", "GET" to "/trash"),
-                calls.take(2),
-                "the 409 is swallowed and the listing is refetched",
-            )
-            // 6.4 runs TagIndex.refresh() for the 409 too; its debounce and its paged listing land afterwards.
-            assertTrue(calls.drop(2).all { it == "GET" to "/items" }, "only the index rebuild follows: $calls")
-            assertEquals(listOf(sh.s.trashed.id), st.trash.map { it.item.id }, "nothing was restored")
-        }
-
-    @Test
-    fun a_viewer_gets_no_trash_actions() =
+    fun a_viewer_gets_no_create_control() =
         runTest(dispatcher) {
             val g = TestGraph(scheduler = testScheduler, forceNoIndex = false)
             val owner = g.server.addUser("owner@example.com")

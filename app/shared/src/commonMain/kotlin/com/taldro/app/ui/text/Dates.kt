@@ -33,6 +33,9 @@ fun formatRelative(
     val phrase =
         when {
             distance < JUST_NOW -> return "just now"
+            // Up to TWO minutes, not up to 90 seconds. `inWholeMinutes` truncates, so the 90-120 s band fell
+            // into the plural branch and rendered "1 minutes ago" — `Item`'s footer is the first screen that
+            // shows `updated_at`, and it lands in that band every time you change something and look at it.
             distance < ONE_MINUTE_UPPER -> "a minute"
             distance < MINUTES_UPPER -> "${distance.inWholeMinutes} minutes"
             distance < ONE_HOUR_UPPER -> "an hour"
@@ -84,7 +87,7 @@ private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Au
 // The thresholds: each phrase gives way to the next where rounding would start to lie. "45 minutes" is the last
 // minute count a reader believes; past that "an hour" is nearer the truth than "52 minutes".
 private val JUST_NOW = 45.seconds
-private val ONE_MINUTE_UPPER = 90.seconds
+private val ONE_MINUTE_UPPER = 2.minutes
 private val MINUTES_UPPER = 45.minutes
 private val ONE_HOUR_UPPER = 90.minutes
 private val HOURS_UPPER = 22.hours

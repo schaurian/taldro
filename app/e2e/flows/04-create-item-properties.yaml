@@ -27,6 +27,13 @@ env:
 - assertVisible:
     id: "item.name"
     text: "e2e created ${RUN_ID}"
+# Step 6 relaid Item out (redesign spec 3.4): the properties table now sits below the photo box and the hoisted
+# "Inside" block, so on a phone it starts below the fold. Scroll to it; nothing about what is asserted changes.
+- scrollUntilVisible:
+    element:
+      id: "item.propAdd"
+    direction: DOWN
+    timeout: 15000
 - tapOn:
     id: "item.propAdd"
 - tapOn:
@@ -44,6 +51,11 @@ env:
     notVisible:
       id: "item.save"
     timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "item.prop.0"
+    direction: DOWN
+    timeout: 15000
 - assertVisible:
     id: "item.prop.0"
 - back

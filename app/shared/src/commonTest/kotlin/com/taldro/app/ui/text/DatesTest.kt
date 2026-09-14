@@ -38,6 +38,22 @@ class DatesTest {
         assertEquals("21 hours ago", ago(21.hours))
     }
 
+    /**
+     * The 90-120 second band. `inWholeMinutes` truncates, so while the singular phrase stopped at 90 s this band
+     * rendered "**1 minutes** ago" — and `Item`'s footer, the first screen to show `updated_at`, lands in it
+     * every time you change something and look at the result. The plural starts at two, where it is true.
+     */
+    @Test
+    fun theSingularMinuteRunsToTwoMinutesSoItIsNeverOneMinutes() {
+        assertEquals("a minute ago", ago(89.seconds))
+        assertEquals("a minute ago", ago(91.seconds))
+        assertEquals("a minute ago", ago(119.seconds))
+        assertEquals("2 minutes ago", ago(121.seconds))
+        // Symmetrically ahead, which is the same branch.
+        assertEquals("in a minute", ahead(91.seconds))
+        assertEquals("in 2 minutes", ahead(121.seconds))
+    }
+
     @Test
     fun daysAreCalendarDaysNotMultiplesOfTwentyFourHours() {
         // 23:00 the evening before, ten hours back: still the hours branch.

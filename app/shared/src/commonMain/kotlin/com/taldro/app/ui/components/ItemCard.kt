@@ -1,16 +1,18 @@
 package com.taldro.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -23,21 +25,30 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.images.thumbRef
-import com.taldro.app.ui.icons.TaldroIcons
-import com.taldro.app.ui.theme.itemName
 
 /**
- * The 2-up grid cell (redesign spec 3.3, 3.9): the app's ONE photo-first item rendering, used by a Place, by
- * Item's "Inside" grid and by Home in cards mode. There is deliberately NO locate line on it — a card belongs
- * to a SINGLE-location list, where the header already said where you are, and repeating the place on every
- * cell is the noise §1(c) exists to remove. A mixed-location list gets [LocateRow] instead.
+ * The app's one item rendering for a SINGLE-LOCATION list (redesign spec 3.3, 3.9): the cell of the 2-up grid
+ * inside a Place and of `Item`'s "Inside" grid. The sibling of [ItemRow], which is the mixed-location idiom and
+ * carries a locate line; a card carries none, because the header of the screen it sits on already said where
+ * you are, and that split is the design's one structural rule (§1c).
  *
- * Exactly two targets, both tagged: the card body ([rowTag]) opens the item, and "7 inside" ([enterTag]) is
- * its own 34 dp control that descends. A leaf composes no count control at all, so a box and a thing are
- * distinguishable at a glance even with no photograph.
+ * Exactly two targets, both tagged:
+ *  - the card body ([rowTag]) opens the item;
+ *  - **"7 inside"** ([enterTag]) is its own 34 dp target that descends one level.
+ *
+ * A leaf composes no count control at all, which is what makes a box and a thing tell apart at a glance even
+ * when neither has a photograph — the count is the word, not a glyph and not a bare integer (§1, "every
+ * affordance carries a word"). Pass [onEnter] null for a leaf.
+ *
+ * The photo box is reserved WHETHER OR NOT there is an image: a square painted on `surfaceVariant` at the `md`
+ * radius, so nothing below it jumps when the bytes land and a photoless item reads as a deliberate empty box
+ * rather than a hole.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -48,92 +59,122 @@ fun ItemCard(
     onOpen: () -> Unit,
     onEnter: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    images: ImageLoader? = null,
+    enabled: Boolean = true,
+    selected: Boolean = false,
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shape = MaterialTheme.shapes.medium,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            TextButton(
-                onClick = onOpen,
-                shape = MaterialTheme.shapes.medium,
-                contentPadding = PaddingValues(CARD_PAD_DP.dp),
-                modifier = Modifier.fillMaxWidth().testTag(rowTag),
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    // The reserved square: painted whether or not there is an image, so nothing jumps when
-                    // bytes land and a photoless item is a deliberate empty box rather than a hole.
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(1f)
-                                .clip(MaterialTheme.shapes.medium)
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                    ) {
-                        val ref = item.thumbRef()
-                        if (ref != null) {
-                            AsyncImage(
-                                model = ref,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                            )
-                        }
-                    }
-                    Text(
-                        text = item.name,
-                        style = MaterialTheme.typography.itemName,
-                        // The card body is a TextButton, whose content colour is `primary`: a name is not a link.
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    val meta = cardMetaLine(item)
-                    if (meta.isNotEmpty()) {
-                        Text(
-                            text = meta,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    TagBadges(tags = item.tags, modifier = Modifier.fillMaxWidth())
-                }
-            }
-            if (onEnter != null) {
-                TextButton(
-                    onClick = onEnter,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier =
-                        Modifier
-                            .padding(horizontal = CARD_PAD_DP.dp, vertical = 0.dp)
-                            .heightIn(min = COMPACT_TARGET_DP.dp)
-                            .testTag(enterTag),
-                ) {
-                    Icon(TaldroIcons.Box, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text(
-                        text = "  ${item.childCount} inside",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-            }
-            Box(modifier = Modifier.size(CARD_PAD_DP.dp))
+    val ground =
+        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
+    Surface(color = ground, shape = MaterialTheme.shapes.medium, modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    // The body is the outer target and the count control below is nested inside it. A nested
+                    // `clickable` consumes the press before the parent sees it, so the two never both fire —
+                    // `ItemCardTest.theCountControlDescendsAndDoesNotOpenTheItem` is what pins that.
+                    .clickable(enabled = enabled, onClick = onOpen)
+                    .testTag(rowTag)
+                    .padding(PAD_DP.dp),
+            verticalArrangement = Arrangement.spacedBy(GAP_DP.dp),
+        ) {
+            PhotoBox(item = item, images = images)
+            Text(
+                text = item.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = NAME_LINES,
+                overflow = TextOverflow.Ellipsis,
+                color = if (enabled) LocalContentColor.current else LocalContentColor.current.copy(alpha = DIM),
+            )
+            MetaRow(item = item, enterTag = enterTag, onEnter = onEnter, enabled = enabled)
+            TagBadges(tags = item.tags, max = DEFAULT_MAX)
         }
     }
 }
 
-/** "3×" only — the count is its own control on a card, so it is not repeated in the text (3.3). */
-fun cardMetaLine(item: ItemDto): String = if (item.quantity != 1) "${item.quantity}×" else ""
+/**
+ * The square that is always there. `ContentScale.Crop` because a grid cell is a fixed shape and a letterboxed
+ * thumbnail in it is the "flat and empty" complaint in miniature; `Item`'s own 4:3 hero box fits instead.
+ */
+@Composable
+private fun PhotoBox(
+    item: ItemDto,
+    images: ImageLoader?,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(MaterialTheme.shapes.medium)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        val thumb = item.thumbRef()
+        if (thumb != null) {
+            AsyncImage(
+                model = thumb,
+                imageLoader = images ?: SingletonImageLoader.get(LocalPlatformContext.current),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
 
-/** docs/design-tokens.md, Control sizes: a compact button inside a list row is 34 px. */
+/**
+ * `3× · 7 inside`. The quantity is composed only when it is not one, because "1×" on every card is noise; the
+ * count is composed only for a box, and it is a 34 dp target of its own rather than a label, so descending
+ * costs one tap from the grid (redesign spec 3.3).
+ */
+@Composable
+private fun MetaRow(
+    item: ItemDto,
+    enterTag: String,
+    onEnter: (() -> Unit)?,
+    enabled: Boolean,
+) {
+    val dimmed = MaterialTheme.colorScheme.onSurfaceVariant
+    // A leaf at quantity one has neither half of this row, and reserving 34 dp for it put a band of dead space
+    // under the name of most cards in a grid — and left the tag badges of two cards in the same row sitting at
+    // different heights, because only one of them had paid for it.
+    if (item.quantity == 1 && onEnter == null) return
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = COMPACT_TARGET_DP.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(GAP_DP.dp),
+    ) {
+        if (item.quantity != 1) {
+            Text(
+                text = "${item.quantity}×",
+                style = MaterialTheme.typography.bodyMedium,
+                color = dimmed,
+                maxLines = 1,
+            )
+        }
+        if (onEnter != null) {
+            TextButton(
+                onClick = onEnter,
+                enabled = enabled,
+                shape = MaterialTheme.shapes.medium,
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).testTag(enterTag),
+            ) {
+                Text(text = "${item.childCount} inside", style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+            }
+        }
+    }
+}
+
+/**
+ * The token file's compact control (34 dp); the card's one in-content target is one of those.
+ *
+ * Public, and named for the token rather than for this file: step 4's `Home` imports it for its own compact
+ * controls (`scan.lookup`, the scope and sort chips), so the two screens cannot drift apart on the number.
+ */
 const val COMPACT_TARGET_DP: Int = 34
 
-private const val CARD_PAD_DP = 10
+private const val PAD_DP = 10
+private const val GAP_DP = 6
+private const val NAME_LINES = 2
+private const val DIM = 0.38f

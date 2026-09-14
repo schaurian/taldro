@@ -1,14 +1,17 @@
 package com.taldro.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -16,7 +19,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,7 +38,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -41,31 +51,89 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
-import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.images.imageRef
-import com.taldro.app.images.thumbRef
+import com.taldro.app.images.photoAspect
 import com.taldro.app.scan.CodeScanner
 import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.BackTarget
 import com.taldro.app.ui.components.Breadcrumb
+import com.taldro.app.ui.components.DashedPanel
 import com.taldro.app.ui.components.ErrorBanner
 import com.taldro.app.ui.components.HoldToConfirm
+import com.taldro.app.ui.components.ItemCard
+import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.ProgressHairline
+import com.taldro.app.ui.components.QuantityStepper
 import com.taldro.app.ui.components.QueuedChip
+import com.taldro.app.ui.components.SECONDARY_TARGET_DP
+import com.taldro.app.ui.components.TagBadge
 import com.taldro.app.ui.components.ThumbBar
+import com.taldro.app.ui.icons.TaldroIcons
 import com.taldro.app.ui.nav.BrowseRoute
 import com.taldro.app.ui.nav.Navigator
+import com.taldro.app.ui.text.formatDate
+import com.taldro.app.ui.text.formatRelative
 import com.taldro.app.ui.theme.body
 import com.taldro.app.ui.theme.extended
 import com.taldro.app.ui.theme.itemName
-import com.taldro.app.ui.theme.tagMono
 import com.taldro.app.vm.ItemField
 import com.taldro.app.vm.ItemUiState
 import com.taldro.app.vm.ItemViewModel
 
+private val PRIMARY_DP = PRIMARY_TARGET_DP.dp
+private val SECONDARY_DP = SECONDARY_TARGET_DP.dp
+private val COMPACT_DP = 34.dp
+
+private const val GUTTER_DP = 16
+private const val COLUMNS = 2
+private const val CHILDREN_SHOWN = 6
+
 /**
- * One item (4.5). Every edit is its own Save / Cancel pair in the `ThumbBar`; crumbs go through
- * `Navigator.openAncestor`, children through `pushItem`, Move through `BrowseRoute(pickMoveOf)`. The screen
- * re-fetches on every `ON_RESUME` of its back-stack entry, which is the only refresh rule.
+ * Whether **See all N** belongs under the "Inside" grid — only when the grid is actually holding something
+ * back. It was composed unconditionally, so an item with two children offered "See all 2" directly beneath
+ * both of them: a control whose whole promise is to show you what is already on the screen. The way into the
+ * level for its own sake is the childless branch's **Open inside**, on this same tag.
+ */
+fun showsSeeAll(total: Long): Boolean = total > CHILDREN_SHOWN
+
+/**
+ * The destructive **Remove** beside a property row and beside a tag badge — one composable so the two cannot
+ * drift, and public so a test can measure the real one.
+ *
+ * It is `HoldToConfirm`'s `label:` overload, which draws its own outlined container and sizes to its content.
+ * The content overload inside `Modifier.size(SECONDARY_DP)` is what this replaces: a 48 dp SQUARE, width and
+ * height both, around a row that pays 16 dp of padding on each side — 16 dp of text column for the word
+ * "Remove", which wrapped to one character per line and clipped after two. It rendered as "R" over "e".
+ */
+@Composable
+fun RemoveControl(
+    onConfirm: () -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    HoldToConfirm(
+        label = "Remove",
+        onConfirm = onConfirm,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = SECONDARY_DP),
+    )
+}
+
+/**
+ * One item (4.5, relaid out by redesign spec 3.4). Still ONE `LazyColumn` of fixed-order `item {}` blocks and
+ * still the same single-field `ItemUiState.editing` state machine — this screen is relaid out, not rearchitected,
+ * because reworking that editor into a real multi-field form is a separate change with double the blast radius.
+ *
+ * What moved, and why:
+ *  1. the LOCATE BLOCK is first, above the photo — a locator's first job is to say where the thing is, and the
+ *     immediate parent is a 48 dp chip that opens that one Place, which keeps spec 4.7's
+ *     level-entered-from-above invariant true for an item opened from anywhere;
+ *  2. the name carries the quantity stepper and a pencil, because every editable field on this screen used to
+ *     be a bare `clickable` with no affordance whatever;
+ *  3. **"Inside — 7 things"** is HOISTED above the description from second-to-last. That hoist alone is what
+ *     turns "see what is in this box" from three taps and a long scroll into no scroll at all;
+ *  4. properties are a real two-column table, tags are badges, and the footer finally renders `created_at` /
+ *     `updated_at`, which are on every DTO and were drawn nowhere.
  */
 @Composable
 fun ItemScreen(
@@ -91,8 +159,8 @@ fun ItemScreen(
         }
         // The window is edge-to-edge (`MainActivity` sets no `decorFitsSystemWindows`), so this screen keeps
         // itself off all three insets, exactly as `Browse`, `Scan`, `Settings` and `Members` do.
-        // `statusBarsPadding`: `ItemHeader` is the first child, so the photo — and **Add photo**, the control
-        // inside it — ran under the status bar and the clock. `navigationBarsPadding`: the `ThumbBar`'s row of
+        // `statusBarsPadding`: the locate block is the first child, so without it the back target and the
+        // crumbs run under the status bar and the clock. `navigationBarsPadding`: the `ThumbBar`'s row of
         // **Move… / Put things in this / Trash** otherwise sits in the gesture strip, where the press goes to
         // the system and a 600 ms hold on **Trash** never reaches the app. It comes before `imePadding`, which
         // consumes what it already paid, so the keyboard never adds that height twice. `imePadding`: every
@@ -107,21 +175,22 @@ fun ItemScreen(
                     .imePadding(),
         ) {
             ProgressHairline(visible = state.loading || state.resolving || state.busy)
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = GUTTER_DP.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item { LocateBlock(state, navigator) }
+                item { NameBlock(state, vm) }
                 item {
-                    ItemHeader(state, images) {
+                    PhotoBlock(state, images) {
                         navigator.openPhoto(vm.itemId, capture = state.item?.image == null)
                     }
                 }
-                item { CrumbRow(state, navigator) }
-                item { NameBlock(state, vm) }
                 item { DescriptionBlock(state, vm) }
-                item { QuantityBlock(state, vm) }
+                item { InsideBlock(state, vm, images, navigator) }
                 item { PropertiesBlock(state, vm) }
                 item { TagsBlock(state, vm, onOpenCamera = { tagCameraOpen = true }) }
-                items(state.children.size) { index -> ChildRow(state.children[index], images, navigator) }
-                item { ChildrenFooter(state) }
-                item { BrowseChildren(state, vm, navigator) }
+                item { FooterBlock(state) }
             }
             ItemThumbBar(state, vm, navigator)
         }
@@ -191,7 +260,7 @@ private fun ItemBackHandler(
 
 @Composable
 private fun GoneBody(onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxSize().padding(GUTTER_DP.dp), verticalArrangement = Arrangement.Center) {
         Text(
             text = "That item is gone",
             style = MaterialTheme.typography.itemName,
@@ -199,66 +268,83 @@ private fun GoneBody(onBack: () -> Unit) {
         )
         Button(
             onClick = onBack,
-            modifier = Modifier.height(56.dp).testTag(Tags.ITEM_GONE_BACK),
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.height(PRIMARY_DP).testTag(Tags.ITEM_GONE_BACK),
         ) { Text("Back") }
     }
 }
 
+/**
+ * FIRST, above the photo: a back target, then "IN", the ancestor trail, and the immediate parent as the one
+ * coloured chip on the screen. A tap on the chip pushes exactly ONE Place — the level the item is in — which
+ * is why a search hit can open the item directly and still leave the tree enterable from above (4.7).
+ *
+ * At the root it reads "Top level", in words, because a blank line where the location goes is the defect this
+ * whole redesign is about (§4.3: the degradations are rendered as words, never as an empty row).
+ */
 @Composable
-private fun ItemHeader(
+private fun LocateBlock(
     state: ItemUiState,
-    images: ImageLoader?,
-    onOpenPhoto: () -> Unit,
+    navigator: Navigator,
 ) {
-    val item = state.item
-    Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
-        if (item?.image != null) {
-            // Viewing the photo is a read, so the image opens `Photo` for every role; `state.editable` still
-            // gates **Add photo**, and `PhotoScreen` hides Replace and Delete when `canEdit` is false.
-            AsyncImage(
-                model = item.imageRef(),
-                imageLoader = images ?: SingletonImageLoader.get(LocalPlatformContext.current),
-                contentDescription = "Photo of ${item.name}",
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(180.dp)
-                        .testTag(Tags.ITEM_IMAGE)
-                        .clickable(onClick = onOpenPhoto),
+    val parent = state.crumbs.lastOrNull()
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = SECONDARY_DP),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BackTarget(onBack = { navigator.back() }, tag = Tags.ITEM_BACK)
+            Text(
+                text = "IN",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp),
             )
-        } else {
-            TextButton(
-                onClick = onOpenPhoto,
-                enabled = state.editable,
-                modifier = Modifier.height(48.dp).testTag(Tags.ITEM_ADD_PHOTO),
-            ) {
-                Text("Add photo")
-            }
         }
-        if (state.flashing) {
-            Surface(
-                color = MaterialTheme.extended.liveContainer,
-                modifier = Modifier.fillMaxWidth().height(8.dp).testTag(Tags.ITEM_FLASH),
-            ) { Box(Modifier.fillMaxWidth()) }
+        // The whole trail, parent included, exactly as before: a crumb opens that ancestor as an ITEM
+        // (`openAncestor`, which never stacks an Item on an Item), and flows 07 and 10 assert on
+        // `item.crumb.<parent>`. The chip below is a DIFFERENT verb on the same parent — it opens the PLACE —
+        // which is why the parent is named twice rather than the crumb being restyled into the chip.
+        Breadcrumb(
+            root = null,
+            rootTag = null,
+            crumbs = state.crumbs,
+            tagFor = { id -> Tags.itemCrumb(id) },
+            onRoot = { },
+            onCrumb = { id -> navigator.openAncestor(id) },
+        )
+        Surface(
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            val open = parent?.let { { navigator.openBrowse(BrowseRoute(parentId = it.id)) } }
+            Row(
+                Modifier
+                    .heightIn(min = SECONDARY_DP)
+                    .then(if (open != null) Modifier.clickable(onClick = open) else Modifier)
+                    .padding(horizontal = 12.dp)
+                    .testTag(Tags.ITEM_LOCATE),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(TaldroIcons.Place, contentDescription = null, modifier = Modifier.size(ICON_DP.dp))
+                Text(
+                    text = parent?.name ?: "Top level",
+                    style = MaterialTheme.typography.headlineMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
 
-@Composable
-private fun CrumbRow(
-    state: ItemUiState,
-    navigator: Navigator,
-) {
-    Breadcrumb(
-        root = null,
-        rootTag = null,
-        crumbs = state.crumbs,
-        tagFor = { id -> Tags.itemCrumb(id) },
-        onRoot = { },
-        onCrumb = { id -> navigator.openAncestor(id) },
-    )
-}
-
+/**
+ * The name at h1, the quantity stepper right-aligned on the same row, and a 34 dp pencil. The stepper is the
+ * shared `QuantityStepper` the sheet uses, so ± is a control rather than the two bare `TextButton`s labelled
+ * "-" and "+" that used to sit beside a `clickable` number.
+ */
 @Composable
 private fun NameBlock(
     state: ItemUiState,
@@ -268,23 +354,164 @@ private fun NameBlock(
         OutlinedTextField(
             value = state.draft,
             onValueChange = vm::setDraft,
+            shape = MaterialTheme.shapes.medium,
             label = { Text("Name") },
             modifier = Modifier.fillMaxWidth().testTag(Tags.ITEM_NAME_FIELD),
         )
-    } else {
+        FieldError(state, "name")
+        return
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = state.item?.name.orEmpty(),
-            style = MaterialTheme.typography.itemName,
+            style = MaterialTheme.typography.headlineLarge,
             modifier =
                 Modifier
-                    .fillMaxWidth()
+                    .weight(1f)
                     .clickable(enabled = state.editable) { vm.startEdit(ItemField.Name) }
                     .testTag(Tags.ITEM_NAME),
         )
+        if (state.editable) {
+            IconButton(
+                onClick = { vm.startEdit(ItemField.Name) },
+                modifier = Modifier.size(COMPACT_DP).testTag(Tags.ITEM_NAME_EDIT),
+            ) {
+                Icon(TaldroIcons.Pencil, contentDescription = "Rename", modifier = Modifier.size(ICON_DP.dp))
+            }
+        }
     }
+    QuantityBlock(state, vm)
     FieldError(state, "name")
 }
 
+/**
+ * The quantity, on its own row under the name. `editable` gates the stepper, and the number keeps the
+ * `item.quantity` tag and its tap-to-type editor, because a stepper is for ±1 and typing is for "forty-three".
+ *
+ * Composed only when there is something to say: a quantity that is not one, or the editor already open. `1×`
+ * is the default on almost every item, and `ItemCard` suppresses it there for exactly that reason — printing
+ * it here under the h1 contradicted the card the user had just tapped to arrive. The row stays reachable while
+ * editing, so the stepper never vanishes under its own **Save**.
+ */
+@Composable
+private fun QuantityBlock(
+    state: ItemUiState,
+    vm: ItemViewModel,
+) {
+    val editing = state.editing == ItemField.Quantity
+    val quantity = state.item?.quantity ?: 1
+    // A viewer looking at the default quantity gets no row: nothing to read, nothing to do.
+    if (!editing && quantity == 1 && !state.editable) return
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (editing) {
+            // The stepper's own value node carries `item.quantity` while it is up: the number has exactly one
+            // node at any moment, which is 9.3's rule, and `draft` is stepper-only — nothing on this screen ever
+            // typed into it.
+            QuantityStepper(
+                value = state.draft.trim().toIntOrNull() ?: 0,
+                onDelta = { vm.stepQuantity(it) },
+                minusTag = Tags.ITEM_QTY_MINUS,
+                plusTag = Tags.ITEM_QTY_PLUS,
+                valueTag = Tags.ITEM_QUANTITY,
+                enabled = state.editable,
+            )
+        } else if (quantity == 1) {
+            // `1×` is the default on nearly every item, and `ItemCard` suppresses it there precisely because it
+            // is noise — printing it under the h1 contradicted the card the user tapped to get here. What it
+            // must NOT do is disappear: this tap is the ONLY way into the stepper, so at one an editor gets the
+            // affordance as a word instead of a redundant fact, on the same tag.
+            TextButton(
+                onClick = { vm.startEdit(ItemField.Quantity) },
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.ITEM_QUANTITY),
+            ) { Text("Set quantity") }
+        } else {
+            Text(
+                text = "$quantity×",
+                style = MaterialTheme.typography.itemName,
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = SECONDARY_DP)
+                        .clickable(enabled = state.editable) { vm.startEdit(ItemField.Quantity) }
+                        .padding(vertical = 8.dp)
+                        .testTag(Tags.ITEM_QUANTITY),
+            )
+        }
+    }
+    FieldError(state, "quantity")
+}
+
+/**
+ * The photograph, at the shape of the photograph — the one place in the app that shows the WHOLE image rather
+ * than a cropped cell, so `ContentScale.Fit` and a box whose aspect comes from [photoAspect].
+ *
+ * Sized by what is there, which a fixed 4:3 reservation could not be. An item with NO photo now gets a compact
+ * dashed **Add a photo** row of [ADD_PHOTO_DP], not a third of the viewport painted `surfaceVariant` to say
+ * that there is nothing to see; there is no jump to protect against, because nothing loads into a row the user
+ * has to tap first. An item WITH one gets that photo's own ratio, clamped, so an upright phone photograph fills
+ * the width instead of being pillarboxed inside a landscape box with bare ground down both sides.
+ */
+@Composable
+private fun PhotoBlock(
+    state: ItemUiState,
+    images: ImageLoader?,
+    onOpenPhoto: () -> Unit,
+) {
+    val item = state.item
+    val image = item?.image
+    val shape =
+        if (image != null) {
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(photoAspect(image))
+                .clip(MaterialTheme.shapes.medium)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        } else {
+            Modifier.fillMaxWidth().heightIn(min = ADD_PHOTO_DP)
+        }
+    Box(shape, contentAlignment = Alignment.Center) {
+        if (image != null) {
+            // Viewing the photo is a read, so the image opens `Photo` for every role; `state.editable` still
+            // gates **Add a photo**, and `PhotoScreen` hides Replace and Delete when `canEdit` is false.
+            AsyncImage(
+                model = item.imageRef(),
+                imageLoader = images ?: SingletonImageLoader.get(LocalPlatformContext.current),
+                contentDescription = "Photo of ${item.name}",
+                contentScale = ContentScale.Fit,
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .testTag(Tags.ITEM_IMAGE)
+                        .clickable(onClick = onOpenPhoto),
+            )
+        } else {
+            DashedPanel(Modifier.fillMaxWidth()) {
+                TextButton(
+                    onClick = onOpenPhoto,
+                    enabled = state.editable,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.ITEM_ADD_PHOTO),
+                ) {
+                    Text("Add a photo")
+                }
+            }
+        }
+        if (state.flashing) {
+            Surface(
+                color = MaterialTheme.extended.liveContainer,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .align(Alignment.TopCenter)
+                        .testTag(Tags.ITEM_FLASH),
+            ) { Box(Modifier.fillMaxWidth()) }
+        }
+    }
+}
+
+/** Body copy, with the pencil beside it; empty, it is a dashed **Add a description** row instead of a void. */
 @Composable
 private fun DescriptionBlock(
     state: ItemUiState,
@@ -294,116 +521,224 @@ private fun DescriptionBlock(
         OutlinedTextField(
             value = state.draft,
             onValueChange = vm::setDraft,
+            shape = MaterialTheme.shapes.medium,
             label = { Text("Description") },
             modifier = Modifier.fillMaxWidth().testTag(Tags.ITEM_DESCRIPTION_FIELD),
         )
+        FieldError(state, "description")
+        return
+    }
+    val description = state.item?.description.orEmpty()
+    if (description.isBlank()) {
+        // One node for the whole affordance: the dashed row IS the control, so `item.descriptionEdit` is on a
+        // working target whether the description is there or not.
+        DashedPanel(Modifier.fillMaxWidth()) {
+            TextButton(
+                onClick = { vm.startEdit(ItemField.Description) },
+                enabled = state.editable,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.ITEM_DESCRIPTION_EDIT),
+            ) { Text("Add a description") }
+        }
     } else {
-        Text(
-            text = state.item?.description.orEmpty(),
-            style = MaterialTheme.typography.body,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = state.editable) { vm.startEdit(ItemField.Description) }
-                    .testTag(Tags.ITEM_DESCRIPTION),
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Text(
+                text = description,
+                style = MaterialTheme.typography.body,
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .clickable(enabled = state.editable) { vm.startEdit(ItemField.Description) }
+                        .testTag(Tags.ITEM_DESCRIPTION),
+            )
+            if (state.editable) {
+                IconButton(
+                    onClick = { vm.startEdit(ItemField.Description) },
+                    modifier = Modifier.size(COMPACT_DP).testTag(Tags.ITEM_DESCRIPTION_EDIT),
+                ) {
+                    Icon(TaldroIcons.Pencil, contentDescription = "Edit the description", Modifier.size(ICON_DP.dp))
+                }
+            }
+        }
     }
     FieldError(state, "description")
 }
 
+/**
+ * **Inside — 7 things**, hoisted here from second-to-last (3.4). The same 2-up card grid a Place draws, capped
+ * at six cards, then **See all 7** into that level. This hoist is the single largest tap saving in the
+ * redesign: what used to be three taps and a full scroll past photo, crumbs, name, description, quantity,
+ * every property, every tag, the tag field and two scan buttons is now no scroll at all.
+ *
+ * It is a `Column` of rows and not a nested `LazyVerticalGrid`: a lazy grid inside a `LazyColumn` has no
+ * bounded height and crashes at measure, and six cards are six cards — there is nothing to virtualise.
+ *
+ * For a childless item it is a dashed prompt with ONE door, **Open inside** → this item's own level, because
+ * an empty box with no way in is exactly the defect §5 names.
+ */
 @Composable
-private fun QuantityBlock(
+private fun InsideBlock(
     state: ItemUiState,
     vm: ItemViewModel,
+    images: ImageLoader?,
+    navigator: Navigator,
 ) {
-    val editing = state.editing == ItemField.Quantity
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    val item = state.item ?: return
+    val children = state.children
+    // `child_count` on the item decides, not the loaded list: the children arrive on their own request after the
+    // item, and a box read off its list first would otherwise flash "Nothing is in this yet" until they land.
+    val total = maxOf(item.childCount, children.size.toLong())
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text =
-                if (editing) {
-                    state.draft
-                } else {
-                    state.item
-                        ?.quantity
-                        ?.toString()
-                        .orEmpty()
+                when (total) {
+                    0L -> "Inside — nothing yet"
+                    1L -> "Inside — 1 thing"
+                    else -> "Inside — $total things"
                 },
-            style = MaterialTheme.typography.itemName,
-            modifier =
-                Modifier
-                    .clickable(enabled = state.editable) { vm.startEdit(ItemField.Quantity) }
-                    .testTag(Tags.ITEM_QUANTITY),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.testTag(Tags.ITEM_INSIDE),
         )
-        if (editing) {
-            TextButton(
-                onClick = { vm.stepQuantity(-1) },
-                modifier = Modifier.size(48.dp).testTag(Tags.ITEM_QTY_MINUS),
-            ) { Text("-") }
-            TextButton(
-                onClick = { vm.stepQuantity(1) },
-                modifier = Modifier.size(48.dp).testTag(Tags.ITEM_QTY_PLUS),
-            ) { Text("+") }
+        if (total == 0L) {
+            DashedPanel(Modifier.fillMaxWidth()) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Nothing is in this yet",
+                        style = MaterialTheme.typography.body,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    BrowseChildren(state, vm, navigator, label = "Open inside")
+                }
+            }
+            return@Column
+        }
+        children.take(CHILDREN_SHOWN).chunked(COLUMNS).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GUTTER_DP.dp)) {
+                pair.forEach { child ->
+                    ItemCard(
+                        item = child,
+                        rowTag = Tags.itemChild(child.id),
+                        enterTag = Tags.itemChildEnter(child.id),
+                        onOpen = { navigator.pushItem(child.id) },
+                        onEnter =
+                            if (child.childCount > 0) {
+                                { navigator.openBrowse(BrowseRoute(parentId = child.id)) }
+                            } else {
+                                null
+                            },
+                        images = images,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                // A trailing odd card must not stretch across both columns: the empty half is a spacer.
+                if (pair.size < COLUMNS) Box(Modifier.weight(1f))
+            }
+        }
+        if (showsSeeAll(total)) {
+            BrowseChildren(state, vm, navigator, label = "See all $total")
         }
     }
-    FieldError(state, "quantity")
 }
 
+/**
+ * 4.5: the way into this item's own level, where **New item here** and **Scan things into this** are. It keeps
+ * `item.browseChildren` — the tag is unmoved (3.4) — and it is now composed for a CHILDLESS item too, with a
+ * label that says so, which is the other half of §5's empty-box fix. Composed for every role: opening a level
+ * is a read.
+ */
+@Composable
+private fun BrowseChildren(
+    state: ItemUiState,
+    vm: ItemViewModel,
+    navigator: Navigator,
+    label: String,
+) {
+    if (state.item == null || state.trashed) return
+    OutlinedButton(
+        onClick = { navigator.openBrowse(BrowseRoute(parentId = vm.itemId)) },
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.ITEM_BROWSE_CHILDREN),
+    ) { Text(label) }
+}
+
+/**
+ * A real two-column table on a `surfaceContainer` ground with `outlineVariant` dividers. This is where serial
+ * numbers, models and warranty dates live in a home inventory, and no screen had ever given them shape.
+ */
 @Composable
 private fun PropertiesBlock(
     state: ItemUiState,
     vm: ItemViewModel,
 ) {
-    state.properties.forEachIndexed { index, entry ->
-        val draft = state.property?.takeIf { it.index == index }
-        Row(
-            Modifier.fillMaxWidth().testTag(Tags.itemProp(index)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PropertyCell(
-                text = draft?.key ?: entry.first,
-                editing = draft != null,
-                tag = Tags.itemPropKey(index),
-                enabled = state.editable,
-                onEdit = { vm.editProperty(index) },
-                onChange = vm::setPropertyKey,
-            )
-            PropertyCell(
-                text = draft?.value ?: entry.second,
-                editing = draft != null,
-                tag = Tags.itemPropValue(index),
-                enabled = state.editable,
-                onEdit = { vm.editProperty(index) },
-                onChange = vm::setPropertyValue,
-            )
-            if (state.editable) {
-                // `enabled`, like every sibling destructive control on this screen and on `Browse`:
-                // `removeProperty` refuses while a write is in flight, so without it the 600 ms hold ran to a
-                // full ring and then did nothing at all.
-                HoldToConfirm(
-                    onConfirmed = { vm.removeProperty(entry.first) },
-                    enabled = !state.busy,
-                    modifier = Modifier.size(48.dp).testTag(Tags.itemPropRemove(index)),
-                ) { Text("Remove") }
-            }
-        }
-    }
     val adding = state.property?.takeIf { it.originalKey == null }
-    if (adding != null) {
-        Row(
-            Modifier.fillMaxWidth().testTag(Tags.itemProp(adding.index)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PropertyCell(adding.key, true, Tags.itemPropKey(adding.index), true, { }, vm::setPropertyKey)
-            PropertyCell(adding.value, true, Tags.itemPropValue(adding.index), true, { }, vm::setPropertyValue)
-        }
-    }
-    // The property editor's own refusal (a blank key). Composed once for the whole block, not per row: a
-    // server 422 names `properties.<key>` and still goes to the banner, so this node carries one message at a
-    // time and 9.3's one-node-one-tag rule holds.
-    FieldError(state, ItemViewModel.PROPERTIES_FIELD)
-    if (state.editable) {
-        TextButton(onClick = vm::addProperty, modifier = Modifier.height(48.dp).testTag(Tags.ITEM_PROP_ADD)) {
-            Text("Add property")
+    if (state.properties.isEmpty() && adding == null && !state.editable) return
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.medium) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            state.properties.forEachIndexed { index, entry ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                val draft = state.property?.takeIf { it.index == index }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag(Tags.itemProp(index)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PropertyCell(
+                        text = draft?.key ?: entry.first,
+                        editing = draft != null,
+                        tag = Tags.itemPropKey(index),
+                        enabled = state.editable,
+                        dimmed = true,
+                        onEdit = { vm.editProperty(index) },
+                        onChange = vm::setPropertyKey,
+                    )
+                    PropertyCell(
+                        text = draft?.value ?: entry.second,
+                        editing = draft != null,
+                        tag = Tags.itemPropValue(index),
+                        enabled = state.editable,
+                        dimmed = false,
+                        onEdit = { vm.editProperty(index) },
+                        onChange = vm::setPropertyValue,
+                    )
+                    if (state.editable) {
+                        // `enabled`, like every sibling destructive control on this screen and on `Browse`:
+                        // `removeProperty` refuses while a write is in flight, so without it the 600 ms hold ran
+                        // to a full ring and then did nothing at all.
+                        RemoveControl(
+                            onConfirm = { vm.removeProperty(entry.first) },
+                            enabled = !state.busy,
+                            modifier = Modifier.testTag(Tags.itemPropRemove(index)),
+                        )
+                    }
+                }
+            }
+            if (adding != null) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag(Tags.itemProp(adding.index)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PropertyCell(adding.key, true, Tags.itemPropKey(adding.index), true, true, { }, vm::setPropertyKey)
+                    PropertyCell(
+                        adding.value,
+                        true,
+                        Tags.itemPropValue(adding.index),
+                        true,
+                        false,
+                        { },
+                        vm::setPropertyValue,
+                    )
+                }
+            }
+            // The property editor's own refusal (a blank key). Composed once for the whole block, not per row: a
+            // server 422 names `properties.<key>` and still goes to the banner, so this node carries one message
+            // at a time and 9.3's one-node-one-tag rule holds.
+            FieldError(state, ItemViewModel.PROPERTIES_FIELD)
+            if (state.editable) {
+                TextButton(
+                    onClick = vm::addProperty,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.ITEM_PROP_ADD),
+                ) { Text("Add detail") }
+            }
         }
     }
 }
@@ -415,11 +750,13 @@ private fun PropertiesBlock(
  * fixed width instead, which the field's `defaultMinSize` cannot widen.
  */
 @Composable
+@Suppress("LongParameterList")
 private fun RowScope.PropertyCell(
     text: String,
     editing: Boolean,
     tag: String,
     enabled: Boolean,
+    dimmed: Boolean,
     onEdit: () -> Unit,
     onChange: (String) -> Unit,
 ) {
@@ -428,13 +765,21 @@ private fun RowScope.PropertyCell(
             value = text,
             onValueChange = onChange,
             singleLine = true,
+            shape = MaterialTheme.shapes.medium,
             modifier = Modifier.weight(1f).testTag(tag),
         )
     } else {
         Text(
             text = text,
-            style = MaterialTheme.typography.body,
-            modifier = Modifier.weight(1f).clickable(enabled = enabled) { onEdit() }.testTag(tag),
+            style = if (dimmed) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.body,
+            color = if (dimmed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = SECONDARY_DP)
+                    .clickable(enabled = enabled) { onEdit() }
+                    .padding(vertical = 12.dp)
+                    .testTag(tag),
         )
     }
 }
@@ -445,117 +790,91 @@ private fun TagsBlock(
     vm: ItemViewModel,
     onOpenCamera: () -> Unit,
 ) {
-    state.tags.forEachIndexed { index, tag ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(tag, style = MaterialTheme.typography.tagMono, modifier = Modifier.testTag(Tags.itemTag(index)))
-            if (state.editable) {
-                // `enabled`, for the same reason as the property Remove above: `removeTag` refuses while a
-                // write is in flight, and a hold that fills its ring and does nothing is a broken control.
-                HoldToConfirm(
-                    onConfirmed = { vm.removeTag(tag) },
-                    enabled = !state.busy,
-                    modifier = Modifier.size(48.dp).testTag(Tags.itemTagRemove(index)),
-                ) { Text("Remove") }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        state.tags.forEachIndexed { index, tag ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TagBadge(text = tag, modifier = Modifier.testTag(Tags.itemTag(index)))
+                if (state.editable) {
+                    // `enabled`, for the same reason as the property Remove above: `removeTag` refuses while a
+                    // write is in flight, and a hold that fills its ring and does nothing is a broken control.
+                    RemoveControl(
+                        onConfirm = { vm.removeTag(tag) },
+                        enabled = !state.busy,
+                        modifier = Modifier.testTag(Tags.itemTagRemove(index)),
+                    )
+                }
             }
         }
-    }
-    // 4.5: one field, three fills. The field is composed whenever the item is editable and no other editor is
-    // open — nothing opens it — and **Scan NFC tag** only while it is blank, so a typed value and an armed NFC
-    // read can never contend (the machine queues any scan whose context is dirty). **Scan QR code** stays
-    // composed with the field: it reaches no part of the pipeline, so it inherits none of that restriction, and
-    // a user three characters into a long code must not have to erase them to reach the camera.
-    val noOtherEditor = state.editing == null && state.property == null
-    if (state.editable && !state.linking && noOtherEditor) {
-        OutlinedTextField(
-            value = state.tagDraft,
-            onValueChange = vm::setTagDraft,
-            // Not singleLine: a QR payload is a URL 40-100 characters long, and the whole reason it lands in
-            // the field rather than being written is that you can read and trim it before **Save**.
-            maxLines = 3,
-            label = { Text("Tag") },
-            modifier = Modifier.fillMaxWidth().testTag(Tags.ITEM_TAG_FIELD),
-        )
-        FieldError(state, ItemViewModel.TAGS_FIELD)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (state.tagDraft.isBlank()) {
+        // 4.5: one field, three fills. The field is composed whenever the item is editable and no other editor
+        // is open — nothing opens it — and **Scan NFC tag** only while it is blank, so a typed value and an
+        // armed NFC read can never contend (the machine queues any scan whose context is dirty). **Scan QR
+        // code** stays composed with the field: it reaches no part of the pipeline, so it inherits none of that
+        // restriction, and a user three characters into a long code must not have to erase them to reach the
+        // camera.
+        val noOtherEditor = state.editing == null && state.property == null
+        if (state.editable && !state.linking && noOtherEditor) {
+            OutlinedTextField(
+                value = state.tagDraft,
+                onValueChange = vm::setTagDraft,
+                // Not singleLine: a QR payload is a URL 40-100 characters long, and the whole reason it lands in
+                // the field rather than being written is that you can read and trim it before **Save**.
+                maxLines = 3,
+                shape = MaterialTheme.shapes.medium,
+                label = { Text("Tag") },
+                modifier = Modifier.fillMaxWidth().testTag(Tags.ITEM_TAG_FIELD),
+            )
+            FieldError(state, ItemViewModel.TAGS_FIELD)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (state.tagDraft.isBlank()) {
+                    TextButton(
+                        onClick = vm::addTagByScan,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.ITEM_TAG_ADD_BY_SCAN),
+                    ) { Text("Scan NFC tag") }
+                }
+                // 4.5: the payload lands in the field, where it can be read and trimmed before **Save** — the
+                // deliberate difference from **Scan NFC tag**, which reaches the pipeline. Composed on
+                // `state.editable` and not on `codeScanner != null`: on a camera-less phone or a denied
+                // permission, `CameraPanel`'s own panel is what says so.
                 TextButton(
-                    onClick = vm::addTagByScan,
-                    modifier = Modifier.height(48.dp).testTag(Tags.ITEM_TAG_ADD_BY_SCAN),
-                ) { Text("Scan NFC tag") }
+                    onClick = onOpenCamera,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.ITEM_TAG_CAMERA),
+                ) { Text("Scan QR code") }
             }
-            // 4.5: the payload lands in the field, where it can be read and trimmed before **Save** — the
-            // deliberate difference from **Scan NFC tag**, which reaches the pipeline. Composed on
-            // `state.editable` and not on `codeScanner != null`: on a camera-less phone or a denied
-            // permission, `CameraPanel`'s own panel is what says so.
-            TextButton(
-                onClick = onOpenCamera,
-                modifier = Modifier.height(48.dp).testTag(Tags.ITEM_TAG_CAMERA),
-            ) { Text("Scan QR code") }
         }
-    }
-    if (state.linking) {
-        Surface(color = MaterialTheme.extended.unknownContainer, modifier = Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "Hold the new tag to the phone",
-                    color = MaterialTheme.extended.onUnknownContainer,
-                    modifier = Modifier.weight(1f).testTag(Tags.ITEM_LINKING_BANNER),
-                )
-                TextButton(
-                    onClick = vm::cancelLinking,
-                    modifier = Modifier.height(48.dp).testTag(Tags.ITEM_LINKING_CANCEL),
-                ) { Text("Cancel") }
+        if (state.linking) {
+            Surface(color = MaterialTheme.extended.unknownContainer, modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Hold the new tag to the phone",
+                        color = MaterialTheme.extended.onUnknownContainer,
+                        modifier = Modifier.weight(1f).testTag(Tags.ITEM_LINKING_BANNER),
+                    )
+                    TextButton(
+                        onClick = vm::cancelLinking,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.ITEM_LINKING_CANCEL),
+                    ) { Text("Cancel") }
+                }
             }
         }
     }
-}
-
-@Composable
-private fun ChildRow(
-    child: ItemDto,
-    images: ImageLoader?,
-    navigator: Navigator,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .clickable { navigator.pushItem(child.id) }
-            .testTag(Tags.itemChild(child.id)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AsyncImage(
-            model = child.thumbRef(),
-            imageLoader = images ?: SingletonImageLoader.get(LocalPlatformContext.current),
-            contentDescription = null,
-            modifier = Modifier.size(44.dp),
-        )
-        Text(child.name, style = MaterialTheme.typography.body, modifier = Modifier.weight(1f))
-        if (child.childCount > 0) Text("${child.childCount}", style = MaterialTheme.typography.body)
-    }
-}
-
-@Composable
-private fun ChildrenFooter(state: ItemUiState) {
-    if (state.childrenCapped) Text("first 1000", style = MaterialTheme.typography.body)
 }
 
 /**
- * 4.5: the way into this item's own level in `Browse`, where **New item** is. `Browse` composes an **Enter**
- * chevron only on rows with `child_count > 0` (4.7), so without this the level of a box with no children is
- * unreachable and nothing could ever be created inside one. Composed for every role: opening a level is a read.
+ * "Added 4 Mar · changed 2 days ago". `created_at` and `updated_at` are on every `ItemDto` and were rendered
+ * nowhere in the app at all before step 1 gave `commonMain` a date helper to render them with.
  */
 @Composable
-private fun BrowseChildren(
-    state: ItemUiState,
-    vm: ItemViewModel,
-    navigator: Navigator,
-) {
-    if (state.item == null || state.trashed) return
-    TextButton(
-        onClick = { navigator.openBrowse(BrowseRoute(parentId = vm.itemId)) },
-        modifier = Modifier.height(48.dp).testTag(Tags.ITEM_BROWSE_CHILDREN),
-    ) { Text("Browse & add inside") }
+private fun FooterBlock(state: ItemUiState) {
+    val item = state.item ?: return
+    Text(
+        text = "Added ${formatDate(item.createdAt)} · changed ${formatRelative(item.updatedAt)}",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag(Tags.ITEM_FOOTER),
+    )
 }
 
 @Composable
@@ -572,7 +891,10 @@ private fun FieldError(
     )
 }
 
-/** 3.3: the bottom 40 % holds the primary and every destructive action, and the Save / Cancel pair. */
+/**
+ * The thumb zone (3.3, as amended): on a locator, relocating is the primary verb, so **Move…** is the 56 dp
+ * primary and it is LAST, which is what the content-height bar's reach guarantee is built on.
+ */
 @Composable
 private fun ItemThumbBar(
     state: ItemUiState,
@@ -594,7 +916,7 @@ private fun ItemThumbBar(
         if (state.queued) QueuedChip()
         if (state.trashed) {
             Text(
-                text = "In trash since ${state.item?.deletedAt}",
+                text = state.item?.deletedAt?.let { "In the trash since ${formatDate(it)}" } ?: "In the trash",
                 color = MaterialTheme.extended.onTrashedContainer,
                 modifier = Modifier.fillMaxWidth().testTag(Tags.ITEM_TRASHED_BANNER),
             )
@@ -602,61 +924,103 @@ private fun ItemThumbBar(
         when {
             state.dirty ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TextButton(
+                        onClick = vm::cancel,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.height(SECONDARY_DP).testTag(Tags.ITEM_CANCEL),
+                    ) { Text("Cancel") }
                     Button(
                         onClick = vm::save,
                         enabled = !state.busy,
-                        modifier = Modifier.height(56.dp).weight(1f).testTag(Tags.ITEM_SAVE),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.height(PRIMARY_DP).weight(1f).testTag(Tags.ITEM_SAVE),
                     ) { Text("Save") }
-                    TextButton(
-                        onClick = vm::cancel,
-                        modifier = Modifier.height(48.dp).testTag(Tags.ITEM_CANCEL),
-                    ) { Text("Cancel") }
                 }
             state.trashed && state.canEdit ->
                 Button(
                     onClick = vm::restore,
                     enabled = !state.busy,
-                    modifier = Modifier.fillMaxWidth().height(56.dp).testTag(Tags.ITEM_RESTORE),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().height(PRIMARY_DP).testTag(Tags.ITEM_RESTORE),
                 ) { Text("Restore") }
-            state.editable ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(
-                        onClick = { navigator.openBrowse(BrowseRoute(pickMoveOf = vm.itemId)) },
-                        modifier = Modifier.height(56.dp).testTag(Tags.ITEM_MOVE),
-                    ) { Text("Move…") }
-                    Button(
-                        onClick = {
-                            navigator.popToScan()
-                            vm.stowInto()
-                        },
-                        modifier = Modifier.height(56.dp).testTag(Tags.ITEM_STOW_INTO),
-                    ) { Text("Put things in this") }
-                    TrashControl(state, vm)
-                }
+            state.editable -> {
+                ItemActionRow(
+                    hasChildren = (state.item?.childCount ?: 0) > 0,
+                    busy = state.busy,
+                    onStowInto = {
+                        navigator.popToScan()
+                        vm.stowInto()
+                    },
+                    onTrash = vm::trash,
+                )
+                Button(
+                    onClick = { navigator.openBrowse(BrowseRoute(pickMoveOf = vm.itemId)) },
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().height(PRIMARY_DP).testTag(Tags.ITEM_MOVE),
+                ) { Text("Move…") }
+            }
             else ->
                 Text("Viewer in ${state.inventoryName.orEmpty()}", style = MaterialTheme.typography.body)
         }
     }
 }
 
-/** 4.5: `HoldToConfirm` when the item has children, a plain 48 dp target otherwise. */
+/**
+ * The editable item's secondary row: **Put things in this** beside the trash control, which is a
+ * [HoldToConfirm] when the item has children and a plain 48 dp target otherwise (4.5).
+ *
+ * **Both children carry a weight, and that is the whole point of this being one composable.** `HoldToConfirm`
+ * lays its content out in a `fillMaxWidth` row, and a `Row` measures its UNWEIGHTED children first, against the
+ * full width — so an unweighted trash control took the entire row and left `weight(1f)` **Put things in this**
+ * exactly zero pixels. The stow control was invisible and unreachable on every BOX in the app, which is the one
+ * kind of item you would want to scan things into; a leaf was fine, because its trash is an `OutlinedButton`
+ * that wraps its content. Nothing caught it: no flow taps `item.stowInto` and, at zero width, it is still in
+ * the semantics tree for anything that only looks the tag up.
+ *
+ * Public, and taking plain values rather than the view model, so `ItemActionRowTest` can compose the real row
+ * at a known width and measure both targets.
+ */
 @Composable
-private fun TrashControl(
-    state: ItemUiState,
-    vm: ItemViewModel,
+fun ItemActionRow(
+    hasChildren: Boolean,
+    busy: Boolean,
+    onStowInto: () -> Unit,
+    onTrash: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val hasChildren = (state.item?.childCount ?: 0) > 0
-    if (hasChildren) {
-        HoldToConfirm(
-            onConfirmed = vm::trash,
-            enabled = !state.busy,
-            modifier = Modifier.height(56.dp).testTag(Tags.ITEM_TRASH),
-        ) { Text("Trash") }
-    } else {
-        Button(
-            onClick = vm::trash,
-            enabled = !state.busy,
-            modifier = Modifier.height(56.dp).testTag(Tags.ITEM_TRASH),
-        ) { Text("Trash") }
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedButton(
+            onClick = onStowInto,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.height(SECONDARY_DP).weight(STOW_WEIGHT).testTag(Tags.ITEM_STOW_INTO),
+        ) { Text("Put things in this") }
+        if (hasChildren) {
+            // The `label:` overload, which draws the outline and the `md` radius itself. The content overload
+            // draws no container at all, so a BOX's Trash was a bare word floating beside an outlined **Put
+            // things in this** — the same control, in the same row, looking like two different kinds of thing
+            // depending on whether the item happened to have children.
+            HoldToConfirm(
+                label = "Trash",
+                onConfirm = onTrash,
+                enabled = !busy,
+                modifier = Modifier.heightIn(min = SECONDARY_DP).weight(TRASH_WEIGHT).testTag(Tags.ITEM_TRASH),
+            )
+        } else {
+            OutlinedButton(
+                onClick = onTrash,
+                enabled = !busy,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.height(SECONDARY_DP).weight(TRASH_WEIGHT).testTag(Tags.ITEM_TRASH),
+            ) { Text("Trash") }
+        }
     }
 }
+
+/** Two thirds to the long label, one third to the short one, so neither wraps at 360 dp. */
+private const val STOW_WEIGHT = 2f
+private const val TRASH_WEIGHT = 1f
+
+private const val ICON_DP = 20
+
+/** The photoless **Add a photo** row: one secondary target plus the dashed panel's own padding. */
+private val ADD_PHOTO_DP = 72.dp

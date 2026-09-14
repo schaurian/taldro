@@ -28,15 +28,37 @@ env:
 - back
 - assertVisible:
     id: "scan.root"
+# STEP 6 CHANGED THIS FLOW. `browse.tabTrash` is gone with the tabs row (redesign spec 3.3/3.6), so the proof
+# that item C is out of the trash is taken on the PLACE it went back to, not on a trash listing.
+#
+# LOST until step 7/8 reconcile: `assertNotVisible: browse.restore.${E2E_ITEM_C_ID}` against a real trash
+# listing. WHAT REPLACES IT: the restored item is visible in its own level, which is the same fact from the
+# other side and exercises step 6's grid as well.
 - tapOn:
     id: "browse.enter.${E2E_BOX_A_ID}"
 - extendedWaitUntil:
     visible:
       id: "browse.root"
     timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: "browse.row.${E2E_ITEM_C_ID}"
+    timeout: 10000
+- takeScreenshot: place-after-restore
+
+# §5's empty-box fix, end to end. Item C has no children, and in ROWS every item composes an enter target —
+# before step 6 a childless item composed none at all, so its level was reachable only from a text button at
+# the bottom of Item's scroll. Cards is the default, so switch first.
 - tapOn:
-    id: "browse.tabTrash"
-- assertVisible:
-    id: "browse.root"
-- assertNotVisible:
-    id: "browse.restore.${E2E_ITEM_C_ID}"
+    id: "browse.view"
+- extendedWaitUntil:
+    visible:
+      id: "browse.enter.${E2E_ITEM_C_ID}"
+    timeout: 10000
+- tapOn:
+    id: "browse.enter.${E2E_ITEM_C_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "browse.empty"
+    timeout: 10000
+- takeScreenshot: place-empty-box

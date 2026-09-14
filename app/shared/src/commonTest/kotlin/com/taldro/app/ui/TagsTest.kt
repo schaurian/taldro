@@ -2,6 +2,7 @@ package com.taldro.app.ui
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class TagsTest {
@@ -120,6 +121,61 @@ class TagsTest {
                 it == "scan.browse" || it == "scan.settings"
             }}",
         )
+    }
+
+    /**
+     * Redesign step 6: the Place's own controls, Item's locate block and footer — and the three tags that are
+     * GONE. `browse.tabItems` / `browse.tabTrash` died with the segmented control (Trash is its own route, 3.6)
+     * and `browse.up` died with the Up button (the crumb above the current one IS Up, 3.3). A constant left in
+     * [Tags.all] that nothing composes is exactly what step 8's audit fails on, so they are removed here and
+     * this case is what stops one being reintroduced by habit.
+     */
+    @Test
+    fun stepSixComposesThePlaceAndTheItem() {
+        assertEquals("browse.back", Tags.BROWSE_BACK)
+        assertEquals("browse.identity", Tags.BROWSE_IDENTITY)
+        assertEquals("browse.searchEverywhere", Tags.BROWSE_SEARCH_EVERYWHERE)
+        assertEquals("browse.scopeAll", Tags.BROWSE_SCOPE_ALL)
+        assertEquals("browse.scopeLevel", Tags.BROWSE_SCOPE_LEVEL)
+        assertEquals("browse.sort", Tags.BROWSE_SORT)
+        assertEquals("browse.view", Tags.BROWSE_VIEW)
+        assertEquals("browse.loadMore", Tags.BROWSE_LOAD_MORE)
+        assertEquals("browse.terminator", Tags.BROWSE_TERMINATOR)
+        assertEquals("browse.stowInto", Tags.BROWSE_STOW_INTO)
+        assertEquals("browse.emptyCreate", Tags.BROWSE_EMPTY_CREATE)
+        assertEquals("item.back", Tags.ITEM_BACK)
+        assertEquals("item.locate", Tags.ITEM_LOCATE)
+        assertEquals("item.nameEdit", Tags.ITEM_NAME_EDIT)
+        assertEquals("item.descriptionEdit", Tags.ITEM_DESCRIPTION_EDIT)
+        assertEquals("item.inside", Tags.ITEM_INSIDE)
+        assertEquals("item.footer", Tags.ITEM_FOOTER)
+        assertEquals("item.childEnter.abc", Tags.itemChildEnter("abc"))
+        assertTrue(
+            Tags.all.containsAll(
+                listOf(
+                    Tags.BROWSE_BACK,
+                    Tags.BROWSE_IDENTITY,
+                    Tags.BROWSE_SEARCH_EVERYWHERE,
+                    Tags.BROWSE_SCOPE_ALL,
+                    Tags.BROWSE_SCOPE_LEVEL,
+                    Tags.BROWSE_SORT,
+                    Tags.BROWSE_VIEW,
+                    Tags.BROWSE_LOAD_MORE,
+                    Tags.BROWSE_TERMINATOR,
+                    Tags.BROWSE_STOW_INTO,
+                    Tags.BROWSE_EMPTY_CREATE,
+                    Tags.ITEM_BACK,
+                    Tags.ITEM_LOCATE,
+                    Tags.ITEM_NAME_EDIT,
+                    Tags.ITEM_DESCRIPTION_EDIT,
+                    Tags.ITEM_INSIDE,
+                    Tags.ITEM_FOOTER,
+                ),
+            ),
+        )
+        listOf("browse.tabItems", "browse.tabTrash", "browse.up").forEach { retired ->
+            assertFalse(retired in Tags.all, "'$retired' is retired and must not be listed in Tags.all")
+        }
     }
 
     @Test

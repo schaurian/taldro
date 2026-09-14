@@ -74,12 +74,28 @@ class Navigator(
     }
 
     /**
-     * A crumb on Browse: pops to the level that shows it. The route carries the pick mode as well as the level,
-     * because type-safe Navigation matches a route by all of its arguments: a picker's levels are
-     * `BrowseRoute(parentId, pickMoveOf = …)` entries, which `BrowseRoute(parentId)` alone never matches.
+     * A crumb on Browse: go to the level that shows it — popping to it when it is behind us, PUSHING it when it
+     * is not. The route carries the pick mode as well as the level, because type-safe Navigation matches a route
+     * by all of its arguments: a picker's levels are `BrowseRoute(parentId, pickMoveOf = …)` entries, which
+     * `BrowseRoute(parentId)` alone never matches.
+     *
+     * The push half is not a nicety. This used to be `popBackStack` alone, which does nothing at all when the
+     * route is absent, and a Place is very often reached without its ancestors underneath it: step 6's parent
+     * chip (`item.locate`) pushes ONE Place from an Item, so scanning a tag and tapping through leaves
+     * `[Scan, Item, Browse(P)]` — a stack where no crumb above P matches anything. Every crumb in the trail was
+     * a dead tap, silently, and the trail is the only Up this screen has now that `browse.up` is retired.
      */
     fun popBrowseTo(route: BrowseRoute) {
-        nav.popBackStack(route, inclusive = false)
+        if (nav.currentBackStack.value.any { it.browseRoute() == route }) {
+            nav.popBackStack(route, inclusive = false)
+            return
+        }
+        // Push only a route that NAMES somewhere: a level, or a picker's own root. A bare `BrowseRoute()` is the
+        // top level, and since step 4 that is Home, not a Browse entry anybody pushes — `BrowseViewModel.crumb`
+        // sends an ordinary root crumb to `PopToHome` and never gets here. Creating one on demand would put a
+        // second, emptier top level behind Home, which is the entry step 4 deleted.
+        if (route.parentId == null && route.pickMoveOf == null && route.pickAttachTag == null) return
+        nav.navigate(route)
     }
 
     /**
@@ -141,10 +157,13 @@ class Navigator(
     private fun NavBackStackEntry.itemId(): String? =
         if (destination.hasRoute(ItemRoute::class)) toRoute<ItemRoute>().id else null
 
+    /** The whole `BrowseRoute` of a Browse entry, else null — compared by value, pick mode included. */
+    private fun NavBackStackEntry.browseRoute(): BrowseRoute? =
+        if (destination.hasRoute(BrowseRoute::class)) toRoute<BrowseRoute>() else null
+
     /** A `Browse` entry in one of 4.7's two pick modes, as opposed to an ordinary level. */
     private fun NavBackStackEntry.isPicker(): Boolean =
-        destination.hasRoute(BrowseRoute::class) &&
-            toRoute<BrowseRoute>().let { it.pickMoveOf != null || it.pickAttachTag != null }
+        browseRoute()?.let { it.pickMoveOf != null || it.pickAttachTag != null } == true
 }
 
 val LocalNavigator: ProvidableCompositionLocal<Navigator> =

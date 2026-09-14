@@ -6,7 +6,6 @@ import com.taldro.app.api.generated.models.CreateItem
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.ItemsPage
 import com.taldro.app.api.generated.models.PathEntry
-import com.taldro.app.api.generated.models.TrashEntry
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.role
 import com.taldro.app.cache.ItemCache
@@ -18,10 +17,11 @@ import com.taldro.app.job.RefusalReason
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.TaldroError
 import com.taldro.app.repo.ItemRepository
-import com.taldro.app.repo.TrashRepository
 import com.taldro.app.repo.toItem
+import com.taldro.app.scan.BoxRef
 import com.taldro.app.scan.Resolution
 import com.taldro.app.scan.ScanEffect
+import com.taldro.app.scan.ScanInput
 import com.taldro.app.scan.ScanPipeline
 import com.taldro.app.tape.JobRef
 import com.taldro.app.tape.RowId
@@ -45,7 +45,34 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class BrowseTab { Items, Trash }
+/**
+ * What a query is matched against (redesign spec 3.3). `ThisLevel` sends `parent` AND `q` in one request — a
+ * server capability (`api/src/items/handlers.rs`: the two predicates compose) that the client never used before
+ * step 2 gave `ItemRepository` a `searchIn`. `Everywhere` drops the parent.
+ *
+ * It steers the SEARCH and nothing else: with a blank query a Place always shows its own level, because a flat
+ * listing of the whole inventory is Home's screen, not this one. The scope row says so in words.
+ */
+enum class BrowseScope { ThisLevel, Everywhere }
+
+/**
+ * Client-side over the pages that are loaded, because `list_items` is `order by id` over UUIDv7 and the API
+ * offers no sort key. [AsAdded] is the server's own order and therefore the only one that does not rewrite
+ * itself as pages land — which is why it is the default.
+ */
+enum class BrowseSort(
+    val label: String,
+) {
+    AsAdded("As added"),
+    NameAZ("Name A–Z"),
+    RecentlyChanged("Recently changed"),
+    ;
+
+    fun next(): BrowseSort = entries[(ordinal + 1) % entries.size]
+}
+
+/** Cards is the default inside a Place: the owner's answer to spec 9.4 is that most items have photographs. */
+enum class BrowseView { Cards, Rows }
 
 /** The two pickers of spec 4.7. At most one is set; both come from the route. */
 sealed interface PickMode {
@@ -73,24 +100,33 @@ sealed interface PickSelection {
 
 data class BrowseRow(
     val item: ItemDto,
-    val enterable: Boolean,
+    /**
+     * The item has children, so the CARD composes its "7 inside" count control (3.3). It is not "can this be
+     * entered": every ROW composes an enter target, `child_count` zero included, because an empty box used to
+     * be the one thing in the app with no door into it (§5).
+     */
+    val hasChildren: Boolean,
     val disabled: Boolean,
     val selected: Boolean,
 )
 
 data class BrowseUiState(
-    val tab: BrowseTab = BrowseTab.Items,
     val parentId: String? = null,
     val pickMode: PickMode? = null,
     val inventoryName: String = "",
     val query: String = "",
+    val scope: BrowseScope = BrowseScope.ThisLevel,
+    val sort: BrowseSort = BrowseSort.AsAdded,
+    val view: BrowseView = BrowseView.Cards,
     /** Ancestors of the level box, root first, then the box itself; empty at the root level. */
     val crumbs: List<PathEntry> = emptyList(),
+    /** The place itself — its photo and its name for the identity row. Null at the root level, and until it lands. */
+    val levelItem: ItemDto? = null,
     val rows: List<BrowseRow> = emptyList(),
-    /** 50 (search) or 1000 (level) when the page hit the cap and the footer says "first N"; null otherwise. */
-    val capped: Int? = null,
-    val trash: List<TrashEntry> = emptyList(),
-    val trashCapped: Boolean = false,
+    /** A further page exists: the sentinel and **Load more** are composed and the terminator is not. */
+    val morePages: Boolean = false,
+    /** A **Load more** or a sentinel fetch is in flight; the first page's fetch is [loading]. */
+    val loadingMore: Boolean = false,
     /** A fetch is in flight while the current content renders (the hairline of 6.3). */
     val loading: Boolean = false,
     val selection: PickSelection = PickSelection.None,
@@ -98,7 +134,7 @@ data class BrowseUiState(
     val targetName: String? = null,
     /** MoveTarget: the item being moved, from ItemCache or one GET; the bar is enabled once it is here. */
     val movedItem: ItemDto? = null,
-    /** A write is in flight (restore, purge, empty trash, a pick). */
+    /** A write is in flight (a pick, a create). */
     val busy: Boolean = false,
     /** 4.7: the **New item** panel is open, holding [createName] instead of the search field. */
     val creating: Boolean = false,
@@ -108,10 +144,81 @@ data class BrowseUiState(
 ) {
     val searching: Boolean get() = query.isNotBlank()
 
-    /** 4.7: the create control is an Items-mode affordance, hidden for viewers and while a pick is running. */
-    val canShowCreate: Boolean get() = canEdit && pickMode == null && tab == BrowseTab.Items
+    /** 4.7: the create control is hidden for viewers and while a pick is running. */
+    val canShowCreate: Boolean get() = canEdit && pickMode == null
 
     val canCreate: Boolean get() = creating && canEdit && !busy && createName.isNotBlank()
+
+    /** The name at h2 in the identity row: the place, the crumb that named it, or the inventory at the root. */
+    val levelName: String get() = levelItem?.name ?: crumbs.lastOrNull()?.name ?: inventoryName
+
+    val boxCount: Int get() = rows.count { it.hasChildren }
+
+    /**
+     * "12 things · 3 of them are boxes", counted over what is LOADED — "so far" while a page is still out, so
+     * the line never claims to be a total it cannot know (the locate line's honesty rule, §4.3, applied to a count).
+     *
+     * NULL in the two states where a count would be a lie or an echo, and the identity row then composes the
+     * place's name alone:
+     *  - while a SEARCH is running, `rows` is the RESULT SET and not the level. The header names where you
+     *    ARE, and typing a query does not move you: "1 thing" over a place holding four of them is simply
+     *    false, and the terminator below already reports the match count in its own words.
+     *  - when the level is EMPTY, the `EmptyState` panel directly beneath says "Nothing is in here yet" in
+     *    much bigger type. "0 things · none of them are boxes" above it is that same fact, said worse.
+     */
+    val contentsLine: String?
+        get() {
+            if (searching || rows.isEmpty()) return null
+            val things = if (rows.size == 1) "1 thing" else "${rows.size} things"
+            val head = if (morePages) "$things so far" else things
+            // A single thing is "it", never "them": the plural branch rendered "1 thing · 1 of them is a box".
+            val boxes =
+                if (rows.size == 1) {
+                    if (boxCount == 1) "it is a box" else "it is not a box"
+                } else {
+                    when (boxCount) {
+                        0 -> "none of them are boxes"
+                        1 -> "1 of them is a box"
+                        else -> "$boxCount of them are boxes"
+                    }
+                }
+            return "$head · $boxes"
+        }
+
+    /**
+     * The honest terminator, composed only once the listing is exhausted. A dead-end "First 50 matches" footer
+     * is what this replaces: the pages are real now.
+     */
+    val terminator: String?
+        get() {
+            if (morePages || loading) return null
+            val count = rows.size
+            if (count == 0) return null
+            val noun =
+                when {
+                    searching && count == 1 -> "match"
+                    searching -> "matches"
+                    count == 1 -> "thing"
+                    else -> "things"
+                }
+            return "$count $noun. That's all of them."
+        }
+
+    /**
+     * **Everything** is selected but nothing is typed, so the list below is still this level: the scope steers
+     * the search, and a flat listing of the whole inventory is Home's screen. Said in words rather than leaving
+     * a selected control over a list that plainly contradicts it.
+     */
+    val scopeCaveat: String?
+        get() = if (scope == BrowseScope.Everywhere && !searching) "Type to search the whole inventory." else null
+
+    /**
+     * Spec 3.1's cap caveat, and NOT a permanent apology line: a client-side sort only misrepresents the
+     * listing while there is a page it has not seen.
+     */
+    val sortCaveat: String?
+        get() =
+            if (sort == BrowseSort.AsAdded || !morePages) null else "Sorting applies to the ${rows.size} items loaded."
 
     val canPickHere: Boolean
         get() =
@@ -154,20 +261,25 @@ sealed interface BrowseEvent {
      * pre-move `movedItem` — see `Navigator.popPickers`.
      */
     data object PopPickers : BrowseEvent
+
+    /** **Scan things into this** started a Stow session: the panel lives on `ScanRoute`, so pop to it. */
+    data object PopToScan : BrowseEvent
 }
 
 /**
- * One instance per `BrowseRoute` back-stack entry (spec 4.7). Levels and search render from `ItemRepository`
- * pages; the crumbs come from the level box's `path`; the pickers perform a `MoveController` or
- * `LinkTagController` row through the pipeline and pop back when the row is `Done`; the trash tab writes
- * through the repositories directly and refetches the listing after every write.
+ * One Place — one `BrowseRoute` back-stack entry (spec 4.7, redesign spec 3.3). Levels and search render from
+ * cursor-paged `ItemRepository` listings; the crumbs and the identity row come from the level box; the pickers
+ * perform a `MoveController` or `LinkTagController` row through the pipeline and pop back when the row is `Done`.
+ *
+ * Trash is NOT here any more. It was a segmented tab on this screen that was not composed at all during a pick,
+ * and it is its own route now (redesign spec 3.6); step 7's `TrashViewModel` owns the listing, restore, purge
+ * and "Empty the trash".
  */
 @Suppress("LongParameterList", "TooManyFunctions")
 @OptIn(FlowPreview::class)
 class BrowseViewModel(
     val route: BrowseRoute,
     private val items: ItemRepository,
-    private val trashRepo: TrashRepository,
     private val cache: ItemCache,
     private val index: TagIndex,
     private val lists: ListCache,
@@ -196,6 +308,9 @@ class BrowseViewModel(
                     active.current.value
                         ?.role()
                         ?.canEdit == true,
+                // A picker is a list you choose from, not a gallery: rows are denser and carry the selection
+                // highlight the pick mode draws. Cards are the default only outside a pick.
+                view = if (pickMode == null) BrowseView.Cards else BrowseView.Rows,
             ),
         )
     val state: StateFlow<BrowseUiState> = _state.asStateFlow()
@@ -205,19 +320,47 @@ class BrowseViewModel(
 
     private val query = MutableStateFlow("")
 
-    /** The level page: the ListCache copy first (6.3), replaced by the fetched one. */
-    private var level: ItemsPage? = null
+    /** Accumulated pages of one listing, with the cursor that would fetch the next one. */
+    private class Listing(
+        val items: List<ItemDto>,
+        val cursor: String?,
+    )
+
+    /** The level: the ListCache copy first (6.3), replaced by the fetched first page, then grown by `loadMore`. */
+    private var level: Listing? = null
 
     /** Results of the last debounced search; null when no search is showing. */
-    private var results: ItemsPage? = null
+    private var results: Listing? = null
 
     private var levelLoading = false
     private var searchLoading = false
-    private var trashLoading = false
+    private var pagingLoading = false
+
+    /**
+     * A keystroke has changed the query and its response has not landed. It is not [searchLoading]: that only
+     * covers the request itself, and the 250 ms debounce before it is exactly the window in which the screen
+     * used to blank. Cleared by the response, by a blank query, and by a scope change that starts a new search.
+     */
+    private var searchPending = false
+
+    /**
+     * Which listing the screen is currently asking for. Bumped by every query, scope change and retry, and
+     * captured by each fetch: a response whose generation is stale is DROPPED rather than applied.
+     *
+     * `collectLatest` on the debounce cancels one in-flight search when the next keystroke arrives, and that is
+     * all it can do — [setScope] and [retry] start their own searches outside that collector, so nothing
+     * cancelled the request they raced. **Search everywhere** over a slow level search therefore showed the
+     * level's answer under the Everywhere chip, and a **Load more** taken before a scope switch appended the
+     * previous listing's page two to the new one.
+     */
+    private var generation = 0
+
+    /** Starts a new listing; every fetch below compares what it captured against this. */
+    private fun newGeneration(): Int = ++generation
 
     init {
         loadLevel()
-        loadCrumbs()
+        loadPlace()
         loadMovedItem()
         viewModelScope.launch {
             // No `distinctUntilChanged` after the debounce. `query` is a StateFlow, which already conflates a
@@ -264,13 +407,15 @@ class BrowseViewModel(
     // stay outside the launch: an expression body would move the cache peek inside the coroutine and change when
     // the cached page first renders, which `a_stale_cached_level_renders_before_the_refetch_lands` asserts.
     private fun loadLevel(): Job {
-        lists.peek<ItemsPage>(ListKeys.children(route.parentId))?.let { level = it.value }
+        lists.peek<ItemsPage>(ListKeys.children(route.parentId))?.let {
+            level = Listing(it.value.items, it.value.nextCursor)
+        }
         levelLoading = true
         render()
         return viewModelScope.launch {
             when (val r = items.children(route.parentId, LEVEL_LIMIT)) {
                 is ApiResult.Ok -> {
-                    level = r.value
+                    level = Listing(r.value.items, r.value.nextCursor)
                     _state.update { it.copy(error = null) }
                 }
                 is ApiResult.Err -> _state.update { it.copy(error = r.error) }
@@ -281,13 +426,18 @@ class BrowseViewModel(
     }
 
     /**
-     * The crumbs are the level box's `path` plus its own name. `ItemCache` holds `ItemDto`, which carries no
-     * `path` (task 6), so the built list is memoised in `ListCache` under [pathKey] instead: the key shares the
-     * `children:` prefix, so 6.4's `ListCache.invalidate("children:")` drops it and `ListKeys.ttlOf` gives it
+     * The identity row and the crumbs, both off the level box. `ItemCache` holds `ItemDto`, which carries no
+     * `path` (task 6), so the built crumb list is memoised in `ListCache` under [pathKey] instead: the key shares
+     * the `children:` prefix, so 6.4's `ListCache.invalidate("children:")` drops it and `ListKeys.ttlOf` gives it
      * the same 30 s staleness bound as the level page it belongs to.
+     *
+     * The box's own `ItemDto` — the photo and the name the identity row draws — comes from the cache when it is
+     * warm, and the memo is still enough on its own: with no cached item the row falls back to the last crumb's
+     * name and draws the reserved photo box empty, rather than spending a GET on a header.
      */
-    private fun loadCrumbs() {
+    private fun loadPlace() {
         val id = route.parentId ?: return
+        cache.get(id)?.let { item -> _state.update { it.copy(levelItem = item) } }
         val memo = lists.peek<List<PathEntry>>(pathKey(id))?.takeUnless { it.stale }
         if (memo != null) {
             _state.update { it.copy(crumbs = memo.value) }
@@ -299,7 +449,7 @@ class BrowseViewModel(
                 is ApiResult.Ok -> {
                     val crumbs = r.value.path + PathEntry(id = r.value.id, name = r.value.name)
                     lists.put(pathKey(id), crumbs)
-                    _state.update { it.copy(crumbs = crumbs) }
+                    _state.update { it.copy(crumbs = crumbs, levelItem = r.value.toItem()) }
                 }
                 is ApiResult.Err -> _state.update { it.copy(error = it.error ?: r.error) }
             }
@@ -323,59 +473,119 @@ class BrowseViewModel(
         }
     }
 
+    /**
+     * One page of `q`. `ThisLevel` sends `parent` and `q` together — the request the client never made — so a
+     * search inside a box answers with what is inside THAT box; `Everywhere` drops the parent and searches the
+     * whole inventory.
+     */
     private suspend fun search(q: String) {
+        val gen = generation
         searchLoading = true
         render()
         try {
-            when (val r = items.search(q, SEARCH_LIMIT)) {
+            val r =
+                if (_state.value.scope == BrowseScope.ThisLevel) {
+                    items.searchIn(route.parentId, q, SEARCH_LIMIT)
+                } else {
+                    items.search(q, SEARCH_LIMIT)
+                }
+            // The race this drops: a slow ThisLevel search still in flight when **Search everywhere** starts its
+            // own. Without the guard the loser landed last and overwrote the answer the user is looking at.
+            if (gen != generation) return
+            when (r) {
                 is ApiResult.Ok -> {
-                    results = r.value
+                    results = Listing(r.value.items, r.value.nextCursor)
                     _state.update { it.copy(error = null) }
                 }
                 is ApiResult.Err -> _state.update { it.copy(error = r.error) }
             }
         } finally {
-            searchLoading = false
+            // Only the current listing owns the flags. A cancelled or superseded search that cleared them would
+            // hand the screen back to the empty branch while the request that replaced it is still out.
+            if (gen == generation) {
+                searchLoading = false
+                searchPending = false
+                render()
+            }
+        }
+    }
+
+    /**
+     * The next page of whichever listing is showing — the sentinel's and **Load more**'s one entry point. Both
+     * are composed, and both call this: a sentinel that only fires on scroll is unreachable without a pointer,
+     * which is the web's own rule.
+     *
+     * Guarded on `pagingLoading` rather than on `busy`: the sentinel fires on every relayout while the footer is
+     * on screen, so without it one flick queued a dozen identical requests for the same cursor.
+     */
+    fun loadMore() {
+        val st = _state.value
+        if (pagingLoading || st.loading || !st.morePages) return
+        val searching = st.searching
+        val cursor = (if (searching) results else level)?.cursor ?: return
+        val gen = generation
+        pagingLoading = true
+        render()
+        viewModelScope.launch {
+            val r =
+                when {
+                    !searching -> items.children(route.parentId, LEVEL_LIMIT, cursor)
+                    st.scope == BrowseScope.ThisLevel -> items.searchIn(route.parentId, st.query, SEARCH_LIMIT, cursor)
+                    else -> items.search(st.query, SEARCH_LIMIT, cursor)
+                }
+            // A page belongs to the listing that asked for it. **Load more** on a level search followed by
+            // **Search everywhere** used to append that first listing's page two to the Everywhere results.
+            if (gen != generation) {
+                pagingLoading = false
+                return@launch
+            }
+            when (r) {
+                is ApiResult.Ok -> {
+                    val seen = (if (searching) results else level)?.items.orEmpty()
+                    val grown = Listing(seen + r.value.items, r.value.nextCursor)
+                    if (searching) results = grown else level = grown
+                    _state.update { it.copy(error = null) }
+                }
+                is ApiResult.Err -> _state.update { it.copy(error = r.error) }
+            }
+            pagingLoading = false
             render()
         }
     }
 
-    private fun loadTrash(): Job = viewModelScope.launch { fetchTrash() }
-
-    /**
-     * The listing itself, suspending in the caller's coroutine. `trashWrite` calls it directly rather than
-     * through [loadTrash]: a refused write sends `ItemRepository` through `invalidateOnWriteFailure`, which
-     * launches `TagIndex.refresh()` on the graph scope, and a second `viewModelScope.launch` here would queue
-     * the refetch *behind* that rebuild's paged listing. `not_trashed_on_restore_refreshes_silently` pins the
-     * order the user sees: the trash refetch answers the write, the index rebuild follows it.
-     */
-    private suspend fun fetchTrash() {
-        trashLoading = true
-        render()
-        when (val r = trashRepo.list()) {
-            is ApiResult.Ok ->
-                _state.update {
-                    it.copy(trash = r.value, trashCapped = r.value.size >= TRASH_CAP, error = null)
-                }
-            is ApiResult.Err -> _state.update { it.copy(error = r.error) }
-        }
-        trashLoading = false
-        render()
-    }
-
     private fun render() {
         _state.update { st ->
-            val page = if (st.searching) results else level
-            val rows = page?.items.orEmpty().map { row(it, st.selection) }
-            val limit = if (st.searching) SEARCH_LIMIT else LEVEL_LIMIT
+            // `results ?: level` and not `results`: between a keystroke and the response 250 ms later there is no
+            // result set yet, and rendering the empty one blanked a full level and composed "No matches" under
+            // it on the FIRST character typed — an answer to a question the app had not asked yet. The rows the
+            // user was already looking at stay until the new ones land, and [searchPending] keeps the listing
+            // marked loading throughout, so nothing below it claims those rows are matches.
+            val listing = if (st.searching) results ?: level else level
+            val rows = sorted(listing?.items.orEmpty(), st.sort).map { row(it, st.selection) }
+            val settling = st.searching && results == null
             st.copy(
                 rows = rows,
-                capped = if (page != null && page.items.size >= limit) limit else null,
-                loading = levelLoading || searchLoading || trashLoading,
+                morePages = !settling && listing?.cursor != null,
+                loading = levelLoading || searchLoading || searchPending,
+                loadingMore = pagingLoading,
                 targetName = targetName(st, rows),
             )
         }
     }
+
+    /**
+     * Client-side, over the loaded pages, and stable: `sortedBy` is a stable sort, so two items that compare
+     * equal keep the server's `order by id` between them rather than shuffling on every re-render.
+     */
+    private fun sorted(
+        items: List<ItemDto>,
+        sort: BrowseSort,
+    ): List<ItemDto> =
+        when (sort) {
+            BrowseSort.AsAdded -> items
+            BrowseSort.NameAZ -> items.sortedBy { it.name.lowercase() }
+            BrowseSort.RecentlyChanged -> items.sortedByDescending { it.updatedAt }
+        }
 
     private fun row(
         item: ItemDto,
@@ -387,7 +597,7 @@ class BrowseViewModel(
                 (item.id == mode.itemId || index.isDescendant(item.id, ofId = mode.itemId))
         return BrowseRow(
             item = item,
-            enterable = item.childCount > 0,
+            hasChildren = item.childCount > 0,
             disabled = disabled,
             selected = selection == PickSelection.Target(item.id),
         )
@@ -409,41 +619,75 @@ class BrowseViewModel(
         }
     }
 
-    // --- items tab ---
+    // --- the level's controls ---
 
     fun setQuery(q: String) {
+        newGeneration()
         _state.update { it.copy(query = q) }
         query.value = q
-        if (q.isBlank()) results = null
+        if (q.isBlank()) {
+            results = null
+            searchPending = false
+        } else {
+            // From the keystroke, not from the request 250 ms later: the debounce window is the gap the empty
+            // panel used to fill.
+            searchPending = true
+        }
         render()
     }
 
-    fun setTab(tab: BrowseTab) {
-        if (pickMode != null || _state.value.tab == tab) return
-        _state.update { it.copy(tab = tab, error = null) }
-        if (tab == BrowseTab.Trash) loadTrash()
-    }
-
-    fun retry() {
-        _state.update { it.copy(error = null) }
-        val st = _state.value
-        when {
-            st.tab == BrowseTab.Trash -> loadTrash()
-            st.searching -> viewModelScope.launch { search(st.query) }
-            else -> {
-                loadLevel()
-                loadCrumbs()
-                loadMovedItem()
-            }
+    /**
+     * The scope row, and the **Search everywhere** chip beside the field, which is the same decision taken from
+     * the other end. A change re-runs the search at once rather than waiting out the debounce: the user has
+     * already typed the term and is answering a question about it.
+     */
+    fun setScope(scope: BrowseScope) {
+        if (_state.value.scope == scope) return
+        newGeneration()
+        _state.update { it.copy(scope = scope) }
+        results = null
+        val q = _state.value.query
+        if (q.isBlank()) {
+            searchPending = false
+            render()
+        } else {
+            searchPending = true
+            viewModelScope.launch { search(q) }
         }
     }
 
-    /** Row body outside a pick mode: push the item; Back returns to this level. */
+    /** One 34 dp target cycling the three orders, because three radio buttons for three orders is a bar of its own. */
+    fun cycleSort() {
+        _state.update { it.copy(sort = it.sort.next()) }
+        render()
+    }
+
+    fun toggleView() {
+        _state.update {
+            it.copy(view = if (it.view == BrowseView.Cards) BrowseView.Rows else BrowseView.Cards)
+        }
+    }
+
+    fun retry() {
+        newGeneration()
+        _state.update { it.copy(error = null) }
+        val st = _state.value
+        if (st.searching) {
+            searchPending = true
+            viewModelScope.launch { search(st.query) }
+        } else {
+            loadLevel()
+            loadPlace()
+            loadMovedItem()
+        }
+    }
+
+    /** Row or card body outside a pick mode: push the item; Back returns to this level. */
     fun open(id: String) {
         _events.tryEmit(BrowseEvent.OpenItem(id))
     }
 
-    /** **Enter**: one level down, keeping the pick mode so a nested box can be picked. */
+    /** The enter target: one level down, keeping the pick mode so a nested box can be picked. */
     fun enter(id: String) {
         _events.tryEmit(
             BrowseEvent.EnterLevel(
@@ -452,7 +696,11 @@ class BrowseViewModel(
         )
     }
 
-    /** **Up** and Back: one level, the entry below this one. */
+    /**
+     * The back target at the start of the back bar, and system Back: one level, the entry below this one. The
+     * separate **Up** button is retired — the crumb above the current one is Up, and a trail plus an Up button
+     * is two controls for one idea (redesign spec 3.3).
+     */
     fun up() {
         _events.tryEmit(BrowseEvent.PopBack)
     }
@@ -477,6 +725,23 @@ class BrowseViewModel(
                 BrowseRoute(parentId = id, pickMoveOf = route.pickMoveOf, pickAttachTag = route.pickAttachTag),
             ),
         )
+    }
+
+    /**
+     * **Scan things into this** (redesign spec 3.3): the strongest workflow in the app, reachable before this
+     * only from a text button near the bottom of `Item`'s scroll. The Stow panel is composed inside
+     * `ScanRoute` — `ScanMachine` reads `host == ScanHost.Scan` as "the Stow panel is on screen" — so the
+     * session is started and this entry pops to it, in that order, exactly as `Item › Put things in this` does.
+     *
+     * At the root level there is no box to stow into, so the control is not composed and this is a no-op.
+     */
+    fun stowIntoLevel() {
+        val st = _state.value
+        if (!st.canEdit || st.pickMode != null) return
+        val id = route.parentId ?: return
+        val crumbs = st.crumbs.dropLast(1)
+        pipeline.input(ScanInput.StowIntoItem(BoxRef(id, st.levelName, crumbs)))
+        _events.tryEmit(BrowseEvent.PopToScan)
     }
 
     // --- pick modes ---
@@ -581,7 +846,7 @@ class BrowseViewModel(
      *
      * Waiting for a matching non-`Pending` row alone had no terminal case at all: `Session` pairs
      * `ScanPipeline.reset()` with `Tape.clear()` (11.4), and `clear()` drops the row rather than finishing it,
-     * so the wait parked forever with `busy` true — **Move here**, the three trash writes and **New item** all
+     * so the wait parked forever with `busy` true — **Move here**, the create panel and **New item** all
      * disabled for the life of the entry, Cancel the only way off the screen. Once the row has been seen it is
      * followed by id, so "it is gone" is a fact this can observe rather than a timeout it has to guess at.
      */
@@ -644,28 +909,8 @@ class BrowseViewModel(
                 TaldroError.Forbidden(403, "You can only view this inventory", requestId = null)
         }
 
-    // --- trash tab ---
-
-    private fun trashWrite(call: suspend () -> ApiResult<*>) {
-        if (_state.value.busy || !_state.value.canEdit) return
-        // Before the launch, as in pickHere: a second tap in the same frame finds the bar busy.
-        _state.update { it.copy(busy = true, error = null) }
-        viewModelScope.launch {
-            // 409 not_trashed: someone restored or purged it first; the refetch below is the whole answer (6.7).
-            val err = (call() as? ApiResult.Err)?.error?.takeUnless { it is TaldroError.NotTrashed }
-            fetchTrash()
-            _state.update { it.copy(busy = false, error = err ?: it.error) }
-        }
-    }
-
-    fun restore(id: String) = trashWrite { items.restore(id) }
-
-    fun purge(id: String) = trashWrite { trashRepo.purge(id) }
-
-    fun emptyTrash() = trashWrite { trashRepo.purgeAll() }
-
-    // --- new item (4.7): the one create that needs no tag. A plain repository call, like every other write
-    // this screen starts: no JobRef, no controller, no Tape row — Browse composes no Tape strip.
+    // --- new item (4.7): the one create that needs no tag. A plain repository call: no JobRef, no controller,
+    // no Tape row — a Place composes no Tape strip.
 
     fun toggleCreate() {
         _state.update { it.copy(creating = !it.creating, createName = "", error = null) }
@@ -678,10 +923,10 @@ class BrowseViewModel(
 
     fun create() {
         val st = _state.value
-        // The guard trashWrite opens with: canEdit is recomputed continuously from active.current, so a role
-        // downgrade with the panel open must not be able to POST.
+        // canEdit is recomputed continuously from active.current, so a role downgrade with the panel open must
+        // not be able to POST.
         if (st.busy || !st.canEdit || !st.canCreate) return
-        // Before the launch, as trashWrite and pickHere do: two taps in one frame must not both write.
+        // Before the launch: two taps in one frame must not both write.
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             when (val r = items.create(CreateItem(name = st.createName.trim(), parentId = route.parentId))) {
@@ -702,14 +947,13 @@ class BrowseViewModel(
         }
     }
 
-    /** The crumb memo of one level. Under the `children:` prefix on purpose — see [loadCrumbs]. */
+    /** The crumb memo of one level. Under the `children:` prefix on purpose — see [loadPlace]. */
     private fun pathKey(id: String): String = ListKeys.CHILDREN + PATH + id
 
     companion object {
         const val SEARCH_DEBOUNCE_MS = 250L
         const val SEARCH_LIMIT = 50
         const val LEVEL_LIMIT = 1000
-        const val TRASH_CAP = 1000
         const val TOP_LEVEL = "Top level"
         const val PATH = "path:"
     }

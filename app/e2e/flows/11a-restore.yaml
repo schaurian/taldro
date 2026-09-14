@@ -4,30 +4,38 @@ env:
 ---
 - runFlow: subflows/sign-in.yaml
 
-# The trash tab lists the seeded trashed item and restores it from its own row
-# Redesign step 4: `scan.browse` is gone; Home reaches a level through a row's own **Open** target. The
-# trash tab is inventory-wide, so any level does.
+# STEP 6 CHANGED THIS FLOW. Trash is no longer a segmented tab inside Browse (`browse.tabTrash`, deleted with
+# the tabs row in redesign spec 3.3/3.6): it is its own route behind the Hub. Step 3 landed that route with a
+# header and no rows, and step 7 lifts the listing, Restore and "Delete forever" into it — so what this flow
+# asserts here, for now, is the FRONT DOOR, and what it lost is named below.
+#
+# LOST until step 7/8 reconcile: restoring `${E2E_TRASHED_BROWSE_ID}` from a trash ROW
+# (`browse.restore.<id>` tapped, then gone from the listing) and the `browse-trash-restored` screenshot.
+# STILL CARRIED, in the second half of this same flow: restore_item itself, through `resolve.restore` on a
+# trashed tag, which is the path the owner actually uses.
 - tapOn:
-    id: "browse.enter.${E2E_BOX_A_ID}"
+    id: "scan.settings"
 - extendedWaitUntil:
     visible:
-      id: "browse.root"
+      id: "settings.hub"
     timeout: 10000
 - tapOn:
-    id: "browse.tabTrash"
+    id: "settings.hub"
 - extendedWaitUntil:
     visible:
-      id: "browse.restore.${E2E_TRASHED_BROWSE_ID}"
+      id: "hub.trash"
     timeout: 10000
 - tapOn:
-    id: "browse.restore.${E2E_TRASHED_BROWSE_ID}"
+    id: "hub.trash"
 - extendedWaitUntil:
-    notVisible:
-      id: "browse.restore.${E2E_TRASHED_BROWSE_ID}"
-    timeout: 15000
-- takeScreenshot: browse-trash-restored
+    visible:
+      id: "trash.root"
+    timeout: 10000
+- takeScreenshot: trash-route
 
 # Back to Scan, idle, nothing queued
+- back
+- back
 - back
 - extendedWaitUntil:
     visible:

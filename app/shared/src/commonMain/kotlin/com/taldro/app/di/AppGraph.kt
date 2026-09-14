@@ -236,7 +236,6 @@ class AppGraph(
         BrowseViewModel(
             route = route,
             items = items,
-            trashRepo = trash,
             cache = itemCache,
             index = index,
             lists = listCache,

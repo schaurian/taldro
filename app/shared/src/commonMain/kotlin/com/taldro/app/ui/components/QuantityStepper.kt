@@ -35,9 +35,13 @@ fun QuantityStepper(
     enabled: Boolean = true,
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        // `shape` explicitly, on both halves: M3's `ButtonDefaults.shape` is `shapes.full`, a pill, whatever
+        // `MaterialTheme.shapes` says — so a button that does not pass one ignores the radius tokens entirely
+        // (docs/design-tokens.md: "never a pill on anything that holds text").
         FilledTonalButton(
             onClick = { onDelta(-1) },
             enabled = enabled && value > MIN_QUANTITY,
+            shape = MaterialTheme.shapes.medium,
             modifier =
                 Modifier
                     .size(48.dp)
@@ -54,6 +58,7 @@ fun QuantityStepper(
         FilledTonalButton(
             onClick = { onDelta(1) },
             enabled = enabled && value < MAX_QUANTITY,
+            shape = MaterialTheme.shapes.medium,
             modifier =
                 Modifier
                     .size(48.dp)

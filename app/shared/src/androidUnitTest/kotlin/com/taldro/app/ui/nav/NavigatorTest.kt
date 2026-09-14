@@ -233,4 +233,71 @@ class NavigatorTest {
 
         assertEquals(listOf("Scan", "Item($garage)", "Browse", "Item($bin)"), stack())
     }
+
+    /** The level of the top entry, when the top entry is a Place. `stack()` labels every Place "Browse". */
+    private fun topBrowse(): BrowseRoute? =
+        nav.currentBackStackEntry
+            ?.takeIf { it.destination.route?.contains("BrowseRoute") == true }
+            ?.toRoute<BrowseRoute>()
+
+    /**
+     * A crumb on a Place whose ancestors are NOT underneath it. `popBrowseTo` was `popBackStack` alone, which
+     * does nothing whatsoever when the route is absent — so every crumb was a dead tap, and the crumb trail is
+     * the only Up this screen has now that `browse.up` is retired.
+     *
+     * The stack here is the one step 6's own parent chip builds: scan a tag, open the item, tap `item.locate`,
+     * and exactly ONE Place sits on top of an Item. Nothing above it has ever been visited.
+     */
+    @Test
+    fun a_crumb_on_a_place_reached_through_an_item_pushes_the_ancestor_level() {
+        navigator.openItemFromScan(bin)
+        navigator.openBrowse(BrowseRoute(parentId = shelf))
+        assertEquals(listOf("Scan", "Item($bin)", "Browse"), stack())
+
+        navigator.popBrowseTo(BrowseRoute(parentId = garage))
+
+        assertEquals(listOf("Scan", "Item($bin)", "Browse", "Browse"), stack())
+        assertEquals(BrowseRoute(parentId = garage), topBrowse())
+    }
+
+    /**
+     * The push is scoped to routes that NAME somewhere. A bare `BrowseRoute()` is the top level, and since
+     * step 4 that is Home — `BrowseViewModel.crumb` sends an ordinary root crumb to `PopToHome` and never
+     * reaches this method. Pushing one on demand would rebuild the root Browse entry step 4 deleted, behind
+     * Home, which is what `the_root_crumb_leaves_browse_because_a_root_browse_entry_no_longer_exists` forbids.
+     */
+    @Test
+    fun the_root_route_is_never_pushed_even_though_deeper_levels_are() {
+        navigator.openItemFromScan(bin)
+        navigator.openBrowse(BrowseRoute(parentId = shelf))
+        val before = stack()
+
+        navigator.popBrowseTo(BrowseRoute())
+
+        assertEquals(before, stack())
+    }
+
+    /** The pop half is unchanged: a level that IS behind us is returned to, not pushed a second time. */
+    @Test
+    fun a_crumb_still_pops_when_the_level_is_behind_us() {
+        navigator.openBrowse(BrowseRoute())
+        navigator.openBrowse(BrowseRoute(parentId = garage))
+        navigator.openBrowse(BrowseRoute(parentId = shelf))
+        assertEquals(listOf("Scan", "Browse", "Browse", "Browse"), stack())
+
+        navigator.popBrowseTo(BrowseRoute(parentId = garage))
+
+        assertEquals(listOf("Scan", "Browse", "Browse"), stack())
+        assertEquals(BrowseRoute(parentId = garage), topBrowse())
+    }
+
+    /** A picker's crumb stays inside the pick: the route compares by every argument, pick mode included. */
+    @Test
+    fun a_crumb_in_a_pick_pushes_a_picker_and_not_a_plain_level() {
+        navigator.openBrowse(BrowseRoute(parentId = shelf, pickMoveOf = drill))
+
+        navigator.popBrowseTo(BrowseRoute(parentId = garage, pickMoveOf = drill))
+
+        assertEquals(listOf("Scan", "Pick($shelf)", "Pick($garage)"), stack())
+    }
 }
