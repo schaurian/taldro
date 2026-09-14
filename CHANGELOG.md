@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.8.0](https://github.com/schaurian/taldro/compare/v0.7.0...v0.8.0) (2026-09-14)
+
+
+### Features
+
+* **api:** give every item a number, 000-000 to 999-999, per inventory ([#118](https://github.com/schaurian/taldro/issues/118)) ([46add46](https://github.com/schaurian/taldro/commit/46add465a52cb31b1a8b2793b6b9a9c62865e1e3))
+* **app:** redesign step 3 — HubRoute, TrashRoute, back targets everywhere ([#111](https://github.com/schaurian/taldro/issues/111)) ([304ee2b](https://github.com/schaurian/taldro/commit/304ee2b9aefea74ec88bf4c3b5f17458d9ebb61b))
+* **app:** redesign step 4 — Home, the inventory on the scan route, and the state bloom ([#117](https://github.com/schaurian/taldro/issues/117)) ([7ecc7b5](https://github.com/schaurian/taldro/commit/7ecc7b5a99ec68cb7c3cc5f90d180978d0f3f946))
+* **app:** redesign step 5 — the resolve sheet says where it belongs ([#113](https://github.com/schaurian/taldro/issues/113)) ([963d6e9](https://github.com/schaurian/taldro/commit/963d6e90af97a525b1016dbce2396dda696f2bda))
+* **app:** redesign step 6 — the Place screen and the Item screen ([#116](https://github.com/schaurian/taldro/issues/116)) ([18f3587](https://github.com/schaurian/taldro/commit/18f35878abd58fd8fb0601adaec02150c2fd0e8f))
+* **app:** redesign step 7 — the hub, trash, inventories, settings and members ([#114](https://github.com/schaurian/taldro/issues/114)) ([0ca31cb](https://github.com/schaurian/taldro/commit/0ca31cb41ab8cb3f8c087102d0831b3a8bf48140))
+* **ui:** create a new item on a tag from the lookup screen ([#115](https://github.com/schaurian/taldro/issues/115)) ([e958a9a](https://github.com/schaurian/taldro/commit/e958a9a664784b5db7231aa04184f6de9e660a95))
+* **ui:** show, edit and settle every item's number ([#122](https://github.com/schaurian/taldro/issues/122)) ([e8cd5b5](https://github.com/schaurian/taldro/commit/e8cd5b53aaa3e7ed6b0013c18fbf741b62822db8))
+
+
+### Bug Fixes
+
+* **app:** the back-target walk follows the hub link that pops ([#124](https://github.com/schaurian/taldro/issues/124)) ([120fca8](https://github.com/schaurian/taldro/commit/120fca87630ca4f77fb678e34238c717aac455cc))
+* **app:** the status bar icons follow the in-app theme, not the system one ([#120](https://github.com/schaurian/taldro/issues/120)) ([e9b5a49](https://github.com/schaurian/taldro/commit/e9b5a491ddff70f9a97917a53b695640bf6313f8))
+
 ## [0.7.0](https://github.com/schaurian/taldro/compare/v0.6.1...v0.7.0) (2026-09-13)
 
 

@@ -3,7 +3,7 @@ name: taldro
 description: taldro home inventory API with an in-cluster PostgreSQL
 type: application
 # release-please rewrites the version on the line carrying the marker, and only that line.
-version: 0.7.0 # x-release-please-version
+version: 0.8.0 # x-release-please-version
 # Placeholder. Whichever pipeline packages this chart passes --app-version with the exact tag of
 # the image it just pushed (`vX.Y.Z` on a release, `sha-<sha>` for staging), so the value committed
 # here never reaches a published chart -- and a local `helm template` of this directory therefore
