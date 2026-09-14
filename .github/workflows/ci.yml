@@ -378,7 +378,7 @@ jobs:
   app:
     needs: changes
     if: needs.changes.outputs.app == 'true'
-    runs-on: arc-runner-taldro
+    runs-on: [self-hosted, w0] # Gradle + the Android SDK live on w0; a k8s-infra runner pod has neither the SDK nor the memory
     # ~10 minutes with warm Gradle and Kotlin/Native caches; the headroom is for cold ones.
     timeout-minutes: 40
     permissions:

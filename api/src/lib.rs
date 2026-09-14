@@ -313,7 +313,11 @@ async fn timeout_layer(State(state): State<AppState>, req: Request, next: Next) 
 /// timeout layer answers without a handler that is slow by accident. The sleep never finishes:
 /// the layer drops this future at the deadline, so the test costs the timeout, not the sleep.
 async fn slow(State(state): State<AppState>) -> &'static str {
-    tokio::time::sleep(state.config.request_timeout * 2).await;
+    // Far past the timeout, not merely twice it: `Timeout` polls the inner future before its
+    // deadline, so on a starved runner a scheduling stall longer than the sleep let this handler
+    // finish first and the 408 test saw a 200. The layer drops the future at the deadline, so the
+    // test still costs one timeout, never the sleep.
+    tokio::time::sleep(state.config.request_timeout + std::time::Duration::from_secs(60)).await;
     "done"
 }
 

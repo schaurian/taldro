@@ -3,3 +3,4 @@
 self-hosted-runner:
   labels:
     - arc-runner-taldro
+    - w0 # the two runners on the w0 build box (Gradle, the Android SDK, the emulator)

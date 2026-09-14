@@ -1,0 +1,7 @@
+# Eight tests at a time, not one per core. Every `#[sqlx::test]` creates its own database and
+# opens its own pool (5 connections in tests, config.rs), and the CI Postgres service keeps the
+# default max_connections = 100: on the 16-core w0 runners 16 concurrent tests exhaust it and the
+# 54th test fails with "failed to connect to setup test database: PoolTimedOut". The 2-CPU
+# k8s-infra pods never ran enough in parallel to hit it, which is why it looked like a w0 flake.
+[profile.default]
+test-threads = 8
