@@ -20,12 +20,13 @@ import { Breadcrumbs } from '@/components/Breadcrumbs'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { ItemCard } from '@/components/ItemCard'
+import { tabularNums } from '@/components/ItemNumber'
 import { SearchBox } from '@/components/SearchBox'
-import { ButtonLink } from '@/components/links'
+import { AnchorLink, ButtonLink } from '@/components/links'
 import { useDebounced } from '@/lib/useDebounced'
 import { useInfiniteItems } from '@/lib/useInfiniteItems'
 
-export type SortKey = 'server' | 'name' | 'quantity' | 'updated'
+export type SortKey = 'server' | 'name' | 'number' | 'quantity' | 'updated'
 
 /**
  * A type alias rather than an interface, deliberately: the route's component re-validates the
@@ -57,6 +58,19 @@ function sorted(items: ItemDto[], key: SortKey): ItemDto[] {
   switch (key) {
     case 'name':
       return copy.sort((a, b) => a.name.localeCompare(b.name))
+    case 'number':
+      // Unnumbered last, never first: an item with no number is not "before `000-000`", and a
+      // block of blanks at the top of a list sorted by number is the opposite of what was asked
+      // for. Counter numbers are zero-padded, so comparing them as text is comparing them as
+      // numbers -- and a custom number is text that was never a number to begin with.
+      return copy.sort((a, b) => {
+        const an = a.number ?? ''
+        const bn = b.number ?? ''
+        if (an === bn) return 0
+        if (an === '') return 1
+        if (bn === '') return -1
+        return an.localeCompare(bn)
+      })
     case 'quantity':
       return copy.sort((a, b) => b.quantity - a.quantity)
     case 'updated':
@@ -149,7 +163,25 @@ export function ItemsView({
   }, [list.hasNextPage, list.fetchNextPage]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const items = sorted(list.items, search.sort ?? 'server')
-  const searching = search.q !== undefined && search.q !== ''
+  const term = search.q ?? ''
+  const searching = term !== ''
+  /**
+   * `GET /items?q=` reads the name and the description and NOTHING else — not the tags, and not
+   * the number. So the one search a numbered inventory invites, typing `000-042` off a label
+   * into the box on the item screen, matches nothing and says "no item's name or description
+   * contains 000-042", which is true and useless.
+   *
+   * The screen that answers that question is the lookup, which finds an item by its number
+   * exactly as it finds one by a tag. So a number-shaped term is offered the lookup rather than
+   * left at a dead end. Offered, not followed: the term settles on a debounce, and a box that
+   * navigated away the moment three digits, a dash and three digits had been typed would take
+   * the screen out from under somebody halfway through typing something else.
+   *
+   * Client-side matching on `number` was the alternative and cannot work here: the server has
+   * already filtered the page down to name and description matches, so there are no loaded rows
+   * left for a number to match against.
+   */
+  const numberShaped = /^\d{3}-\d{3}$/.test(term)
 
   return (
     <Stack gap="md">
@@ -193,6 +225,7 @@ export function ItemsView({
           data={[
             { value: 'server', label: 'Oldest first (as stored)' },
             { value: 'name', label: 'Name' },
+            { value: 'number', label: 'Number' },
             { value: 'quantity', label: 'Quantity' },
             { value: 'updated', label: 'Recently changed' },
           ]}
@@ -218,6 +251,19 @@ export function ItemsView({
         Sorting applies to the loaded pages only.
       </Text>
 
+      {numberShaped ? (
+        <Text size="sm">
+          <Text span ff="monospace" fz="sm" style={tabularNums}>
+            {term}
+          </Text>{' '}
+          looks like an item number, and this box reads names and descriptions only —{' '}
+          <AnchorLink to="/inv/$inv/lookup" params={{ inv }} search={{ tag: term }} size="sm">
+            look the number up
+          </AnchorLink>
+          .
+        </Text>
+      ) : null}
+
       <ErrorBanner error={list.error} onRetry={list.refetch} />
 
       {list.status === 'success' && items.length === 0 ? (
@@ -225,7 +271,7 @@ export function ItemsView({
           title={searching ? 'Nothing matches' : 'Nothing here yet'}
           body={
             searching
-              ? `No item's name or description contains “${search.q ?? ''}”.`
+              ? `No item's name or description contains “${term}”.`
               : 'Add an item, or switch to Everything to see items filed elsewhere.'
           }
         />

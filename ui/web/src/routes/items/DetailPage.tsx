@@ -14,6 +14,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { ImagePicker } from '@/components/ImagePicker'
+import { ItemNumberBadge, ItemNumberField } from '@/components/ItemNumber'
 import { ItemPicker } from '@/components/ItemPicker'
 import { Photo } from '@/components/Photo'
 import { PropertiesEditor } from '@/components/PropertiesEditor'
@@ -88,14 +89,6 @@ export function DetailPage({ id }: { id: string }) {
   }
 
   const errors = useFieldErrors(update.error)
-  const err = update.error === null ? null : toApiError(update.error)
-  const taken = err?.code === 'tag_taken' ? err.objectDetail() : null
-  const conflict =
-    taken !== null && typeof taken.tag === 'string' && typeof taken.item_id === 'string'
-      ? { tag: taken.tag, itemId: taken.item_id, inv }
-      : null
-  const cycle = err?.code === 'cycle'
-  const banner = err !== null && errors.size === 0 && conflict === null && !cycle ? err : null
 
   if (detail.isError && toApiError(detail.error).code === 'not_found') {
     return (
@@ -138,12 +131,55 @@ export function DetailPage({ id }: { id: string }) {
   const item = detail.data
   const dirty = Object.keys(buildUpdateItem(item, form)).length > 0
 
+  /**
+   * Which control a refused string belongs to.
+   *
+   * The number box and the tag editor write into ONE namespace and get back ONE code for a
+   * collision (`tag_taken`, and `number_retired` for the deleted-item case), so the only thing
+   * that says which of the two the API was answering is `details.tag`. A refusal naming exactly
+   * what the number box is being changed to is the number's; anything else is the tag editor's.
+   * Getting this wrong is not cosmetic -- it puts "already belongs to another item" under a tag
+   * list that has nothing wrong with it, and leaves the offending number with no message at all.
+   */
+  const err = update.error === null ? null : toApiError(update.error)
+  const refused = err === null ? null : err.objectDetail()
+  const refusedTag = typeof refused?.tag === 'string' ? refused.tag : null
+  const holder = typeof refused?.item_id === 'string' ? refused.item_id : null
+  const pendingNumber = form.number.trim()
+  const aboutNumber =
+    refusedTag !== null && refusedTag === pendingNumber && refusedTag !== (item.number ?? '')
+
+  const numberTaken =
+    err?.code === 'tag_taken' && aboutNumber && refusedTag !== null && holder !== null
+      ? { tag: refusedTag, itemId: holder, inv }
+      : null
+  const conflict =
+    err?.code === 'tag_taken' && !aboutNumber && refusedTag !== null && holder !== null
+      ? { tag: refusedTag, itemId: holder, inv }
+      : null
+  const numberRetired = err?.code === 'number_retired' && aboutNumber ? refusedTag : null
+  const cycle = err?.code === 'cycle'
+  const banner =
+    err !== null &&
+    errors.size === 0 &&
+    conflict === null &&
+    numberTaken === null &&
+    numberRetired === null &&
+    !cycle
+      ? err
+      : null
+
   return (
     <Stack gap="md" maw={720} mx="auto" w="100%">
       <Breadcrumbs inv={inv} path={item.path} currentName={item.name} />
-      <Title order={1} tabIndex={-1}>
-        {item.name}
-      </Title>
+      {/* The number sits with the name because it IS the name, for anyone reading a label off a
+          box rather than looking at the thing. */}
+      <Group gap="sm" align="center" wrap="wrap">
+        <Title order={1} tabIndex={-1}>
+          {item.name}
+        </Title>
+        <ItemNumberBadge number={item.number} />
+      </Group>
       <ErrorBanner error={banner} />
       {cycle ? (
         <Text size="sm" c="danger" role="alert">
@@ -206,6 +242,22 @@ export function DetailPage({ id }: { id: string }) {
                   {...fieldError(errors, 'quantity')}
                 />
               </div>
+
+              {/* Beside the other facts about the item and saved by the same Save, rather than
+                  as a control of its own on the badge: the number is a field like the name, and
+                  a second write path would need its own pending state, its own failure surface
+                  and its own answer to "what happens to the edit in the box below". */}
+              <ItemNumberField
+                value={form.number}
+                onChange={(number) => setForm({ ...form, number })}
+                errors={errors}
+                readOnly={!caps.write}
+                conflict={numberTaken}
+                retired={numberRetired}
+                {...(caps.write
+                  ? { description: 'Any short text. Clear the box to take the number off.' }
+                  : {})}
+              />
             </Stack>
           </Paper>
 
@@ -339,6 +391,14 @@ export function DetailPage({ id }: { id: string }) {
           // reader's next move is to scan the same label again.
           if (form.tags.includes(t)) {
             toast(`${t} is already on this item.`)
+            return
+          }
+          // The item's own number as one of its own tags is a 422 on `tags` (API spec section
+          // 9), and the number is not in `form.tags` for the check above to catch. Refused
+          // locally for the same reason a duplicate is: the label is in the reader's hand and
+          // the answer is already known.
+          if (t === form.number.trim()) {
+            toast(`${t} is this item's number.`)
             return
           }
           setForm({ ...form, tags: [...form.tags, t] })

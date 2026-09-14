@@ -13,6 +13,12 @@ export interface ItemForm {
   properties: Record<string, string>
   parentId: string | null
   image: ImageWrite | null | undefined
+  /**
+   * The item's number as a *text box* holds it: the empty string is "no number", never a value.
+   * The tri-state is derived rather than held, because a text input cannot be `undefined` --
+   * `buildUpdateItem` compares it with what the item has and sends `null` only for a removal.
+   */
+  number: string
 }
 
 /** The form as it should start for an existing item. `image` is always `undefined` here. */
@@ -25,6 +31,7 @@ export function formOf(item: ItemDto): ItemForm {
     properties: { ...item.properties },
     parentId: item.parent_id ?? null,
     image: undefined,
+    number: item.number ?? '',
   }
 }
 
@@ -41,9 +48,10 @@ function sameRecord(a: Record<string, string>, b: Record<string, string>): boole
 /**
  * Builds the PATCH body **by omission**: only the keys whose value differs from the loaded item.
  *
- * `null` is emitted for exactly two fields and for nothing else, ever:
+ * `null` is emitted for exactly three fields and for nothing else, ever:
  *   parent_id -> move to the root
  *   image     -> remove the photo
+ *   number    -> remove the number
  *
  * `name`, `description`, `quantity`, `tags` and `properties` are a 422 on null (API spec
  * section 9), and `patch.test.ts` asserts across every producible body that none of them can be.
@@ -70,6 +78,13 @@ export function buildUpdateItem(before: ItemDto, after: ItemForm): UpdateItem {
   // but an explicit key would make a later `in` check wrong.
   if (after.image !== undefined) body.image = after.image
 
+  // The third legitimate null, and the only one a text box produces. The API trims a number the
+  // way it trims a tag, so the trimmed value is what "differs" is decided on as well as what is
+  // sent -- otherwise typing a trailing space would arm Save and then send a no-op.
+  const beforeNumber = before.number ?? ''
+  const afterNumber = after.number.trim()
+  if (afterNumber !== beforeNumber) body.number = afterNumber === '' ? null : afterNumber
+
   return body
 }
 
@@ -88,5 +103,10 @@ export function buildCreateItem(form: ItemForm): CreateItem {
   if (form.parentId !== null) body.parent_id = form.parentId
   // Absent and null both mean "no image" on create (the schema says so), so only a value is.
   if (form.image !== undefined && form.image !== null) body.image = form.image
+  // Absent is what asks the counter for the next number, so an empty box must send no key at
+  // all: `number: null` on POST is "no number", which is the opposite of what a blank field in
+  // an auto-numbering inventory means.
+  const number = form.number.trim()
+  if (number !== '') body.number = number
   return body
 }

@@ -25,6 +25,7 @@ const SHOTS = [
   { name: 'form', screen: 'form', w: 1280, h: 1100 },
   { name: 'lookup', screen: 'lookup', w: 1280, h: 700 },
   { name: 'lookup-hit', screen: 'lookup-hit', w: 1280, h: 760 },
+  { name: 'lookup-retired', screen: 'lookup-retired', w: 1280, h: 760 },
   { name: 'members', screen: 'members', w: 1280, h: 700 },
   { name: 'settings', screen: 'settings', w: 1280, h: 760 },
   { name: 'dialog', screen: 'settings', w: 1280, h: 760, click: 'Delete this inventory' },

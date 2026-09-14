@@ -27,9 +27,12 @@ import { LookupView } from '@/routes/lookup/LookupView'
 import { MembersPage } from '@/routes/members/MembersPage'
 import { cssVariablesResolver, theme } from '@/theme'
 
+import { ApiError } from '@/api/errors'
+
 import {
   INV,
   LOOKUP_TAG,
+  RETIRED_NUMBER,
   detail,
   inventories,
   inventory,
@@ -56,7 +59,16 @@ import {
 
 const qc = new QueryClient({
   defaultOptions: {
-    queries: { retry: false, staleTime: Infinity, gcTime: Infinity, refetchOnMount: false },
+    queries: {
+      retry: false,
+      staleTime: Infinity,
+      gcTime: Infinity,
+      refetchOnMount: false,
+      // `retryOnMount` is the one that matters for the retired-lookup screen below: a query
+      // seeded in the error state is retried on mount by default, and the retry -- against no
+      // API at all -- would replace the 404 with a network failure and paint a banner.
+      retryOnMount: false,
+    },
   },
 })
 qc.setQueryData(qk.me(), user)
@@ -75,6 +87,27 @@ qc.setQueryData(qk.members(INV), members)
 // The lookup answer for `LOOKUP_TAG`: an item that is in the trash, which is the state the
 // restore control -- and the banner the H1 fix gave it somewhere to render -- exist for.
 qc.setQueryData(qk.lookup(INV, LOOKUP_TAG), trashedHit)
+
+/**
+ * The retired-number lookup, which is an ERROR state and so cannot be seeded with
+ * `setQueryData`: the query is built in the cache and put straight into the state React Query
+ * would have left it in, carrying the 404 body the API sends for a number whose item was purged
+ * (`details.reason === 'retired'`, API spec section 9). `retryOnMount: false` above is what
+ * stops the mount from retrying it against an API that is not there.
+ */
+qc.getQueryCache()
+  .build(qc, { queryKey: qk.lookup(INV, RETIRED_NUMBER) })
+  .setState({
+    status: 'error',
+    fetchStatus: 'idle',
+    errorUpdatedAt: Date.now(),
+    error: new ApiError({
+      status: 404,
+      code: 'not_found',
+      message: 'no item in this inventory holds that tag',
+      detail: { resource: 'tag', reason: 'retired' },
+    }),
+  })
 
 const params = new URLSearchParams(window.location.search)
 const which = params.get('screen') ?? 'items'
@@ -97,6 +130,17 @@ const screens: Record<string, ReactNode> = {
   lookup: scoped(<LookupView inv={INV} tag="" onTagChange={() => undefined} canWrite />),
   'lookup-hit': scoped(
     <LookupView inv={INV} tag={LOOKUP_TAG} onTagChange={() => undefined} canWrite />,
+  ),
+  // `reuseNumbers` on, so one picture carries both halves of this state: what a retired number
+  // means, and the offer that appears only where claiming it would not be a 409.
+  'lookup-retired': scoped(
+    <LookupView
+      inv={INV}
+      tag={RETIRED_NUMBER}
+      onTagChange={() => undefined}
+      canWrite
+      reuseNumbers
+    />,
   ),
   members: scoped(<MembersPage onLeft={() => undefined} />),
   settings: scoped(<SettingsPage onDeleted={() => undefined} />),

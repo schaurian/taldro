@@ -22,6 +22,11 @@ export const inventory: InventorySummary = {
   item_count: 128,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-09-11T18:20:00Z',
+  // A loft that has been numbering since it was made: the counter is well past 000-000, so the
+  // settings panel paints a real number rather than a screenful of zeros.
+  numbering: 'auto',
+  next_number: 131,
+  reuse_numbers: false,
 }
 
 export const inventories: InventorySummary[] = [
@@ -50,35 +55,47 @@ function swatch(bg: string, glyph: string) {
   }
 }
 
-const ROWS: [string, number, number, string[], ReturnType<typeof swatch> | null][] = [
-  ['Drill, cordless', 1, 0, ['tool-014'], swatch('#cfe9ec', '\u{1F529}')],
-  ['Christmas box', 1, 14, ['xmas'], swatch('#f6dcd2', '\u{1F384}')],
-  ['Camping stove', 1, 0, [], swatch('#dfe9d2', '\u{26FA}')],
-  ['Skis, 170cm', 2, 0, ['winter', 'sport'], null],
-  ['Paint, eggshell', 3, 0, ['decor'], swatch('#e8e0f0', '\u{1F3A8}')],
-  ['Spare tiles', 40, 0, [], null],
-  ['Suitcase, large', 1, 3, ['travel'], swatch('#e4ded2', '\u{1F9F3}')],
-  ['Router, old', 1, 0, ['net-2'], null],
-  ['Baby clothes 0-6m', 1, 22, ['kids'], swatch('#f2e2ea', '\u{1F9F8}')],
-  ['Garden hose', 1, 0, [], null],
-  ['Photo albums', 6, 0, ['memories'], swatch('#dde6ee', '\u{1F5BC}')],
-  ['Tent, 4 person', 1, 0, ['camping', 'summer', 'outdoor'], null],
-]
+/**
+ * Name, quantity, children, tags, photo, number.
+ *
+ * The numbers are the counter's, in the order the items were added, with two deliberate
+ * exceptions: `Spare tiles` carries a custom number somebody printed before taldro existed, and
+ * `Garden hose` carries none at all -- an item made while numbering was off. Both are states the
+ * screens have to render, and a grid where every tile reads `000-0nn` would show neither.
+ */
+const ROWS: [string, number, number, string[], ReturnType<typeof swatch> | null, string | null][] =
+  [
+    ['Drill, cordless', 1, 0, ['tool-014'], swatch('#cfe9ec', '\u{1F529}'), '000-042'],
+    ['Christmas box', 1, 14, ['xmas'], swatch('#f6dcd2', '\u{1F384}'), '000-043'],
+    ['Camping stove', 1, 0, [], swatch('#dfe9d2', '\u{26FA}'), '000-051'],
+    ['Skis, 170cm', 2, 0, ['winter', 'sport'], null, '000-052'],
+    ['Paint, eggshell', 3, 0, ['decor'], swatch('#e8e0f0', '\u{1F3A8}'), '000-060'],
+    ['Spare tiles', 40, 0, [], null, 'TILE-07'],
+    ['Suitcase, large', 1, 3, ['travel'], swatch('#e4ded2', '\u{1F9F3}'), '000-077'],
+    ['Router, old', 1, 0, ['net-2'], null, '000-088'],
+    ['Baby clothes 0-6m', 1, 22, ['kids'], swatch('#f2e2ea', '\u{1F9F8}'), '000-104'],
+    ['Garden hose', 1, 0, [], null, null],
+    ['Photo albums', 6, 0, ['memories'], swatch('#dde6ee', '\u{1F5BC}'), '000-119'],
+    ['Tent, 4 person', 1, 0, ['camping', 'summer', 'outdoor'], null, '000-130'],
+  ]
 
-export const items: ItemDto[] = ROWS.map(([name, quantity, childCount, tags, image], n) => ({
-  id: `33333333-3333-7333-8333-${String(n).padStart(12, '0')}`,
-  inventory_id: INV,
-  name,
-  description: '',
-  quantity,
-  tags,
-  properties: {},
-  child_count: childCount,
-  parent_id: null,
-  image,
-  created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-09-10T00:00:00Z',
-}))
+export const items: ItemDto[] = ROWS.map(
+  ([name, quantity, childCount, tags, image, number], n) => ({
+    id: `33333333-3333-7333-8333-${String(n).padStart(12, '0')}`,
+    inventory_id: INV,
+    name,
+    description: '',
+    quantity,
+    tags,
+    properties: {},
+    child_count: childCount,
+    parent_id: null,
+    image,
+    number,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-09-10T00:00:00Z',
+  }),
+)
 
 export const detail: ItemDetail = {
   ...(items[0] as ItemDto),
@@ -127,3 +144,6 @@ export const trashedHit: ItemDto = {
   tags: [LOOKUP_TAG],
   deleted_at: '2026-09-02T17:04:00Z',
 }
+
+/** The number the retired-lookup screen searches for: held once, by an item that was purged. */
+export const RETIRED_NUMBER = '000-018'

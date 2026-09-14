@@ -6,6 +6,7 @@ import { toApiError } from '@/api/errors'
 import type { ItemDto } from '@/api/types'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
+import { ItemNumberLine } from '@/components/ItemNumber'
 import { AnchorLink, ButtonLink } from '@/components/links'
 import { Photo } from '@/components/Photo'
 import { QrScanner } from '@/components/QrScanner'
@@ -26,6 +27,7 @@ export function LookupView({
   tag,
   onTagChange,
   canWrite = false,
+  reuseNumbers = false,
 }: {
   inv: string | null
   tag: string
@@ -38,6 +40,12 @@ export function LookupView({
    * control that is not offered is a 403 that cannot happen.
    */
   canWrite?: boolean
+  /**
+   * The inventory's `reuse_numbers`. Handed down from the summary the scoped screen already
+   * holds, for the same reason the caps are. It decides one thing here: whether a RETIRED number
+   * can be put on a new item, or whether offering that would be a button that 409s.
+   */
+  reuseNumbers?: boolean
 }) {
   const [typed, setTyped] = useState(tag)
   const [scanning, setScanning] = useState(false)
@@ -46,7 +54,18 @@ export function LookupView({
   const restore = useRestoreItem(inv ?? '')
   const toast = useToast()
 
-  const scopedMiss = scoped.isError && toApiError(scoped.error).code === 'not_found'
+  const scopedError = scoped.isError ? toApiError(scoped.error) : null
+  const scopedMiss = scopedError?.code === 'not_found'
+  /**
+   * A miss with a reason. The API distinguishes "nothing here has ever held this" from "an item
+   * held it as its NUMBER and was deleted", and only the second is a fact about the inventory's
+   * own history: the string stays taken, so the reader who cannot find the box is not in the
+   * wrong inventory -- the box is gone. `details.reason === 'retired'`, API spec section 9.
+   */
+  const retiredMiss =
+    scopedError !== null &&
+    scopedError.code === 'not_found' &&
+    scopedError.objectDetail()?.reason === 'retired'
   /**
    * A failed restore, which used to be reported NOWHERE: `restore.error` was rendered by nothing
    * and `restore.mutate` passed no `onError`, so a 500 produced no alert, no toast and no change
@@ -117,7 +136,33 @@ export function LookupView({
       <ErrorBanner error={scopedMiss ? null : (scoped.error ?? global.error)} />
       <ErrorBanner error={restoreFailed} />
 
-      {inv !== null && scopedMiss ? (
+      {/* Two misses, and they are not the same answer. "Nobody here has this" sends the reader
+          to the other inventories and offers a fresh start on the label; "this number belonged
+          to something that was deleted" is the end of the search -- /scan would be a dead end
+          too, because the cross-inventory lookup does not list a retired number either. */}
+      {inv !== null && retiredMiss ? (
+        <EmptyState
+          title="This number belonged to an item that was deleted"
+          body={
+            <>
+              Numbers of deleted items stay taken in this inventory, so nothing carries it now. An
+              owner can change that in the inventory&rsquo;s settings.
+            </>
+          }
+          action={
+            // Offered only where it can succeed. Claiming a retired number is a 409
+            // `number_retired` while the inventory retires them, so without `reuse_numbers` this
+            // is a form that fills itself in and is then refused. `?number=`, not `?tag=`: the
+            // string was this inventory's NUMBER, and seeding it as a tag would claim it as a
+            // different kind of thing in a different place.
+            canWrite && reuseNumbers ? (
+              <ButtonLink to="/inv/$inv/items/new" params={{ inv }} search={{ number: tag }}>
+                New item on this number
+              </ButtonLink>
+            ) : null
+          }
+        />
+      ) : inv !== null && scopedMiss ? (
         <EmptyState
           title="No item in this inventory carries that tag"
           body={
@@ -191,6 +236,7 @@ export function LookupView({
                   >
                     {m.item.name}
                   </AnchorLink>
+                  <ItemNumberLine number={m.item.number} />
                   <Text size="sm" c="dimmed">
                     in {m.inventory.name}
                     {m.item.deleted_at == null ? null : ' · in the trash'}
@@ -247,6 +293,9 @@ function Hit({
             <AnchorLink to="/inv/$inv/items/$id" params={{ inv, id: item.id }} fw={600}>
               {item.name}
             </AnchorLink>
+            {/* The string that was typed may have been the number, and an answer carrying the
+                number is a match the reader can check against the label in their hand. */}
+            <ItemNumberLine number={item.number} />
             {/* Lookups return trashed items too, with deleted_at set, precisely so a restore can
                 be offered right here (API spec section 9). Said to every role: a viewer who
                 cannot restore it still has to be told where it went, which is the same reason

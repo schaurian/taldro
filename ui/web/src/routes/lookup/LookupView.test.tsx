@@ -23,13 +23,36 @@ function Lookup({
   inv,
   tag = '',
   canWrite = true,
+  reuseNumbers = false,
 }: {
   inv: string | null
   tag?: string
   canWrite?: boolean
+  reuseNumbers?: boolean
 }) {
   const [current, setCurrent] = useState(tag)
-  return <LookupView inv={inv} tag={current} onTagChange={setCurrent} canWrite={canWrite} />
+  return (
+    <LookupView
+      inv={inv}
+      tag={current}
+      onTagChange={setCurrent}
+      canWrite={canWrite}
+      reuseNumbers={reuseNumbers}
+    />
+  )
+}
+
+/** A scoped 404 whose `details` say the string is a number whose item was purged. */
+function retired() {
+  return http.get(`${base}/inventories/:inv/lookup/:tag`, () =>
+    HttpResponse.json(
+      envelope('not_found', 'no item holds that tag', {
+        resource: 'tag',
+        reason: 'retired',
+      }),
+      { status: 404 },
+    ),
+  )
 }
 
 /** The `?tag=` a link carries, read out of its href rather than out of an exact string. */
@@ -433,5 +456,67 @@ describe('LookupView', () => {
     await userEvent.type(screen.getByLabelText('Tag'), LOOKUP_TAG)
     await userEvent.click(screen.getByRole('button', { name: 'Look up' }))
     await vi.waitFor(() => expect(looked).toBe(LOOKUP_TAG))
+  })
+  // --- a retired number: a miss with a history, which is a different answer ---
+
+  it('says a retired number belonged to a deleted item, rather than "no item carries that tag"', async () => {
+    server.use(retired())
+    await renderWithRouter(<Lookup inv={inventory.id} tag="000-042" />)
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'This number belonged to an item that was deleted',
+      }),
+    ).toBeInTheDocument()
+    // The other miss sends the reader to the other inventories, which is wrong here: the
+    // cross-inventory lookup does not list a retired number either, so that link is a dead end.
+    expect(
+      screen.queryByText(/No item in this inventory carries that tag/i),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /search everywhere/i })).not.toBeInTheDocument()
+    // Still a 404 the API meant, not a failure: no banner.
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('offers no new item on a retired number while the inventory retires them', async () => {
+    // Claiming it would be a 409 `number_retired`, so the offer main makes on a plain miss would
+    // be a form that fills itself in and is then refused.
+    server.use(retired())
+    await renderWithRouter(<Lookup inv={inventory.id} tag="000-042" reuseNumbers={false} />)
+
+    await screen.findByRole('heading', { name: /belonged to an item that was deleted/i })
+    expect(screen.queryByRole('link', { name: /new item on this/i })).not.toBeInTheDocument()
+  })
+
+  it('offers a new item on a retired number where the inventory reuses them', async () => {
+    server.use(retired())
+    await renderWithRouter(<Lookup inv={inventory.id} tag="000-042" reuseNumbers />)
+
+    const link = await screen.findByRole('link', { name: /new item on this number/i })
+    expect(link.getAttribute('href')).toContain(`/inv/${inventory.id}/items/new`)
+    // `?number=`, never `?tag=`: the string was this inventory's number, and seeding it as a tag
+    // would claim it as a different kind of thing in a different place.
+    expect(searchOf(link)).toEqual({ number: '000-042' })
+  })
+
+  it('offers no new item on a retired number to a reader who cannot create one', async () => {
+    // Hidden rather than disabled, the way every other write control on this screen is.
+    server.use(retired())
+    await renderWithRouter(
+      <Lookup inv={inventory.id} tag="000-042" reuseNumbers canWrite={false} />,
+    )
+
+    await screen.findByRole('heading', { name: /belonged to an item that was deleted/i })
+    expect(screen.queryByRole('link', { name: /new item on this/i })).not.toBeInTheDocument()
+  })
+
+  it('shows the number on a hit, so the label in the reader\u2019s hand can be checked', async () => {
+    server.use(
+      http.get(`${base}/inventories/:inv/lookup/:tag`, () =>
+        HttpResponse.json(item(1, { tags: [LOOKUP_TAG], number: '000-042' })),
+      ),
+    )
+    await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
+    expect(await screen.findByText('\u2116 000-042')).toBeInTheDocument()
   })
 })

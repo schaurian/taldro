@@ -14,6 +14,7 @@ const base: ItemDto = {
   child_count: 0,
   parent_id: 'p1',
   image: null,
+  number: '000-042',
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
 }
@@ -21,7 +22,16 @@ const base: ItemDto = {
 const NEVER_NULL = ['name', 'description', 'quantity', 'tags', 'properties'] as const
 
 /** Every key a PATCH body may carry. Hoisted so the assertion below fits a line. */
-const PATCH_KEYS = ['name', 'description', 'quantity', 'tags', 'properties', 'parent_id', 'image']
+const PATCH_KEYS = [
+  'name',
+  'description',
+  'quantity',
+  'tags',
+  'properties',
+  'parent_id',
+  'image',
+  'number',
+]
 
 describe('buildUpdateItem', () => {
   it('emits nothing when nothing changed', () => {
@@ -75,6 +85,26 @@ describe('buildUpdateItem', () => {
     expect(buildUpdateItem(base, { ...untouched, image: w })).toEqual({ image: w })
   })
 
+  it('emits number null for a removal, the trimmed value for a change, nothing for untouched', () => {
+    // The third and last legitimate null in this UI, and the only one a TEXT BOX produces:
+    // `parent_id` and `image` are pressed, this one is an empty field.
+    expect(buildUpdateItem(base, formOf(base))).toEqual({})
+    expect(buildUpdateItem(base, { ...formOf(base), number: '' })).toEqual({ number: null })
+    expect(buildUpdateItem(base, { ...formOf(base), number: '   ' })).toEqual({ number: null })
+    expect(buildUpdateItem(base, { ...formOf(base), number: 'shelf-b-3' })).toEqual({
+      number: 'shelf-b-3',
+    })
+    // Trimmed on BOTH sides of the comparison, not just on the way out: the API trims a number
+    // as it trims a tag, so a trailing space is not a change and must not arm Save either.
+    expect(buildUpdateItem(base, { ...formOf(base), number: '000-042 ' })).toEqual({})
+    // And from nothing: an empty box over an unnumbered item is not a removal to send.
+    const none: ItemDto = { ...base, number: null }
+    expect(buildUpdateItem(none, { ...formOf(none), number: '' })).toEqual({})
+    expect(buildUpdateItem(none, { ...formOf(none), number: '000-007' })).toEqual({
+      number: '000-007',
+    })
+  })
+
   it('NEVER emits null for the five fields the API answers 422 for', () => {
     // The whole point. TypeScript stops a literal null, but not a variable widened along the
     // way, so this asserts over every body the builder can produce.
@@ -89,6 +119,8 @@ describe('buildUpdateItem', () => {
       { ...formOf(base), parentId: 'p2' },
       { ...formOf(base), image: null },
       { ...formOf(base), image: { base64: 'AAAA', mime: 'image/jpeg' } },
+      { ...formOf(base), number: '' },
+      { ...formOf(base), number: 'x' },
       {
         ...formOf(base),
         name: 'x',
@@ -98,12 +130,14 @@ describe('buildUpdateItem', () => {
         properties: { k: 'v' },
         parentId: null,
         image: null,
+        number: '',
       },
     ]
     const befores: ItemDto[] = [
       base,
       { ...base, parent_id: null },
       { ...base, tags: [], properties: {} },
+      { ...base, number: null },
       {
         ...base,
         image: {
@@ -143,6 +177,7 @@ describe('buildCreateItem', () => {
       properties: {},
       parentId: null,
       image: undefined,
+      number: '',
     }
     expect(buildCreateItem(empty)).toEqual({ name: 'New' })
   })
@@ -156,8 +191,30 @@ describe('buildCreateItem', () => {
       properties: {},
       parentId: 'p1',
       image: undefined,
+      number: '',
     }
     expect(buildCreateItem(under)).toEqual({ name: 'New', parent_id: 'p1' })
+  })
+
+  it('sends a number only when one was typed, because absent is what asks the counter', () => {
+    // `number: null` on POST means "no number", which is the OPPOSITE of a blank box in an
+    // inventory that numbers automatically -- there, blank means "give it the next one".
+    const form = {
+      name: 'New',
+      description: '',
+      quantity: 1,
+      tags: [],
+      properties: {},
+      parentId: null,
+      image: undefined,
+      number: '   ',
+    }
+    expect(buildCreateItem(form)).toEqual({ name: 'New' })
+    expect(JSON.stringify(buildCreateItem(form))).not.toContain('number')
+    expect(buildCreateItem({ ...form, number: ' 000-042 ' })).toEqual({
+      name: 'New',
+      number: '000-042',
+    })
   })
 
   it('never sends null for the five, on POST either', () => {
@@ -171,6 +228,7 @@ describe('buildCreateItem', () => {
         properties: {},
         parentId: null,
         image: null,
+        number: '',
       }),
     )
     for (const field of NEVER_NULL) expect(json).not.toContain(`"${field}":null`)

@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { InventoryContext, caps } from '@/api/roles'
-import type { ImageWrite } from '@/api/types'
+import type { ImageWrite, InventorySummary } from '@/api/types'
 import * as imageWrite from '@/lib/imageWrite'
 import { NewPage } from '@/routes/items/NewPage'
 import { envelope, inventory, item, LOOKUP_TAG } from '../../../test/fixtures'
@@ -16,9 +16,9 @@ import { server } from '../../../test/server'
 const MADE = item(999)
 const PARENT = '33333333-3333-7333-8333-000000000042'
 
-function mount(node: ReactNode) {
+function mount(node: ReactNode, inv: InventorySummary = inventory) {
   return renderWithRouter(
-    <InventoryContext.Provider value={{ inventory, caps: caps('owner') }}>
+    <InventoryContext.Provider value={{ inventory: inv, caps: caps('owner') }}>
       {node}
     </InventoryContext.Provider>,
   )
@@ -219,5 +219,83 @@ describe('NewPage', () => {
     expect(await screen.findByText(/1 to 200/)).toBeInTheDocument()
     expect(screen.getByLabelText(/^name$/i)).toHaveAttribute('aria-invalid', 'true')
     expect(screen.queryByText('check the fields')).not.toBeInTheDocument()
+  })
+
+  // --- the number, which an empty box answers differently per inventory ---
+
+  it('says an empty box gets the next number where the inventory numbers automatically', async () => {
+    await mount(<NewPage />)
+    expect(screen.getByText('Gets the next number automatically')).toBeInTheDocument()
+    expect(screen.queryByText('No number unless you give one')).not.toBeInTheDocument()
+
+    // And says nothing once a number is in the box: neither sentence is true of a filled field,
+    // and "gets the next number automatically" under a number somebody just typed is a lie.
+    await userEvent.type(screen.getByLabelText(/^number$/i), '000-042')
+    expect(screen.queryByText('Gets the next number automatically')).not.toBeInTheDocument()
+  })
+
+  it('says no number will be given where the inventory numbers nothing', async () => {
+    await mount(<NewPage />, { ...inventory, numbering: 'off' })
+    expect(screen.getByText('No number unless you give one')).toBeInTheDocument()
+    expect(screen.queryByText('Gets the next number automatically')).not.toBeInTheDocument()
+  })
+
+  it('treats an inventory that has said nothing about numbering as numbering automatically', async () => {
+    // `numbering` is `required: false` in the document for fixture reasons and the API always
+    // sends it, so an absent one is a gap, not a state -- and a gap falls back to the API's own
+    // default, `auto`. Reading `undefined` as "off" would promise no number over an API that is
+    // numbering every item it is given.
+    const silent: InventorySummary = { ...inventory }
+    delete silent.numbering
+    await mount(<NewPage />, silent)
+    expect(screen.getByText('Gets the next number automatically')).toBeInTheDocument()
+  })
+
+  it('sends no number key at all when the box is blank', async () => {
+    // Absent is what asks the counter for the next one; `number: null` would be "no number",
+    // which is the opposite of what a blank box means in an auto-numbering inventory.
+    const bodies: unknown[] = []
+    server.use(postRecorder(bodies))
+    await mount(<NewPage />)
+
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'Drill')
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ name: 'Drill' })
+    expect(JSON.stringify(bodies[0])).not.toContain('number')
+  })
+
+  it('creates with the number it was given, trimmed', async () => {
+    const bodies: unknown[] = []
+    server.use(postRecorder(bodies))
+    await mount(<NewPage />)
+
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'Drill')
+    await userEvent.type(screen.getByLabelText(/^number$/i), '  000-042  ')
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ name: 'Drill', number: '000-042' })
+  })
+
+  it('caps the number at the 64 characters the API accepts', async () => {
+    await mount(<NewPage />)
+    expect(screen.getByLabelText(/^number$/i)).toHaveAttribute('maxlength', '64')
+  })
+
+  it('starts from the number the lookup screen handed it', async () => {
+    // `/items/new?number=000-042`, which is how a retired number that the inventory now reuses
+    // gets onto a new item without anybody retyping the label.
+    const bodies: unknown[] = []
+    server.use(postRecorder(bodies))
+    await mount(<NewPage number="000-042" />)
+
+    expect(screen.getByLabelText(/^number$/i)).toHaveValue('000-042')
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'Drill')
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ name: 'Drill', number: '000-042' })
   })
 })

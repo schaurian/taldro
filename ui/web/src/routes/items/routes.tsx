@@ -6,7 +6,7 @@ import { ItemsView } from '@/routes/items/ListPage'
 import type { ItemsSearch, SortKey } from '@/routes/items/ListPage'
 import { NewPage } from '@/routes/items/NewPage'
 
-const SORTS: SortKey[] = ['server', 'name', 'quantity', 'updated']
+const SORTS: SortKey[] = ['server', 'name', 'number', 'quantity', 'updated']
 
 /**
  * Typed and validated, so a hand-edited URL cannot put an arbitrary string into a query the API
@@ -45,14 +45,25 @@ export function validateItemsSearch(search: Record<string, unknown>): ItemsSearc
  * the one that was scanned would leave it findable by the other two. Blanks, non-strings and
  * repeats are dropped (a repeated tag in one POST is a 422), and a list that ends up empty is no
  * key at all.
+ *
+ * `?number=` is the third, and it is NOT one of the tags: the lookup screen sends it when a
+ * retired number may be claimed again, and it seeds the number box. Putting it through `tag`
+ * instead would claim the string as a tag, which is a different thing the API stores in a
+ * different place. Like `?tag=`, a hand-typed `?number=42` arrives as the NUMBER 42 -- the
+ * router JSON-parses each value -- and is dropped here; a link the app writes round-trips
+ * because the same serializer quotes it.
  */
 export function validateNewItemSearch(search: Record<string, unknown>): {
   parent?: string
   tag?: string | string[]
+  number?: string
 } {
   return {
     ...(typeof search.parent === 'string' && search.parent !== '' ? { parent: search.parent } : {}),
     ...tagSearch(search.tag),
+    ...(typeof search.number === 'string' && search.number.trim() !== ''
+      ? { number: search.number.trim() }
+      : {}),
   }
 }
 
@@ -97,11 +108,12 @@ export function itemRoutes<TParent extends AnyRoute>(parent: TParent) {
       // Re-validated at the point of use, for the reason `validateItemsSearch` is: a match's
       // search is its parent's raw search merged with what the validator returned, so a
       // validator can rewrite a key but never remove one.
-      const { parent: from, tag } = validateNewItemSearch(itemNewRoute.useSearch())
+      const { parent: from, tag, number } = validateNewItemSearch(itemNewRoute.useSearch())
       return (
         <NewPage
           {...(from === undefined ? {} : { parent: from })}
           {...(tag === undefined ? {} : { tags: typeof tag === 'string' ? [tag] : tag })}
+          {...(number === undefined ? {} : { number })}
         />
       )
     },

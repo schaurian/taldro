@@ -8,6 +8,11 @@ export const ERROR_CODES = [
   'not_found',
   'email_taken',
   'tag_taken',
+  // Both 409s, both about the number/tag namespace. Without them here `isApiErrorCode` rejects
+  // the code, `fromResponse` falls back to `bad_request` for the 409, and every screen that
+  // branches on the code renders a generic banner instead of the sentence it has for the case.
+  'number_retired',
+  'numbers_exhausted',
   'cycle',
   'last_owner',
   'not_trashed',
@@ -66,7 +71,10 @@ export class ApiError extends Error {
     )
   }
 
-  /** `details` as a record, for tag_taken / last_owner / not_found. `null` otherwise. */
+  /**
+   * `details` as a record, for tag_taken / number_retired / last_owner / not_found. `null`
+   * otherwise.
+   */
   objectDetail(): Record<string, unknown> | null {
     if (typeof this.detail !== 'object' || this.detail === null || Array.isArray(this.detail)) {
       return null

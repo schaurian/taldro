@@ -16,8 +16,13 @@ import { envelope, inventory } from '../../../test/fixtures'
 import { base } from '../../../test/handlers'
 import { server } from '../../../test/server'
 
-function wrapAs(role: Role, node: ReactNode, onDeleted = vi.fn()) {
-  const inv: InventorySummary = { ...inventory, role }
+function wrapAs(
+  role: Role,
+  node: ReactNode,
+  onDeleted = vi.fn(),
+  over: Partial<InventorySummary> = {},
+) {
+  const inv: InventorySummary = { ...inventory, role, ...over }
   return {
     onDeleted,
     ...render(
@@ -30,6 +35,20 @@ function wrapAs(role: Role, node: ReactNode, onDeleted = vi.fn()) {
       </QueryClientProvider>,
     ),
   }
+}
+
+/**
+ * The summary with the three numbering keys missing. They are `required: false` in the document
+ * for fixture reasons and the API always sends them, so this is a gap to survive rather than a
+ * state to render -- `delete` rather than a rest destructure, because the keys are optional and
+ * the alternative leaves three bindings nothing reads.
+ */
+function withoutNumbering(inv: InventorySummary): InventorySummary {
+  const copy = { ...inv }
+  delete copy.numbering
+  delete copy.next_number
+  delete copy.reuse_numbers
+  return copy
 }
 
 describe('SettingsPage', () => {
@@ -60,7 +79,7 @@ describe('SettingsPage', () => {
     const field = screen.getByLabelText(/name/i)
     await userEvent.clear(field)
     await userEvent.type(field, 'Pantry')
-    await userEvent.click(screen.getByRole('button', { name: /save/i }))
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
 
     await vi.waitFor(() => expect(bodies[0]).toEqual({ name: 'Pantry' }))
   })
@@ -99,8 +118,120 @@ describe('SettingsPage', () => {
       ),
     )
     wrapAs('owner', <SettingsPage onDeleted={() => {}} />)
-    await userEvent.click(screen.getByRole('button', { name: /save/i }))
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
     expect(await screen.findByText(/1 to 100/)).toBeInTheDocument()
     expect(screen.getByLabelText(/name/i)).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  // --- numbering: the three settings the owner asked for, and nobody else may see ---
+
+  it('shows an editor no numbering block at all', () => {
+    // The same gate as the rename and the delete: the whole screen is owner work, and a control
+    // that is not offered is a 403 that cannot happen.
+    wrapAs('editor', <SettingsPage onDeleted={() => {}} />)
+    expect(screen.queryByLabelText(/next number/i)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/number new items/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /save numbering/i })).not.toBeInTheDocument()
+  })
+
+  it('renders the counter as the number it will hand out', () => {
+    // 42 is the integer the API stores and `000-042` is what goes on the label. The screen says
+    // both, because a plain 42 in a box is not a number anybody can match against a box.
+    wrapAs('owner', <SettingsPage onDeleted={() => {}} />)
+    expect(screen.getByLabelText('Next number')).toHaveValue(42)
+    expect(screen.getByText('The next item gets 000-042.')).toBeInTheDocument()
+  })
+
+  it('says so rather than rendering a number when the counter has run out', () => {
+    wrapAs('owner', <SettingsPage onDeleted={() => {}} />, vi.fn(), { next_number: 1000000 })
+    expect(screen.getByText('Every number up to 999-999 is used.')).toBeInTheDocument()
+  })
+
+  it('posts the three numbering settings, with the name the API requires alongside', async () => {
+    const bodies: unknown[] = []
+    server.use(
+      http.patch(`${base}/inventories/:inv`, async ({ request }) => {
+        bodies.push(await request.json())
+        return HttpResponse.json(inventory)
+      }),
+    )
+    wrapAs('owner', <SettingsPage onDeleted={() => {}} />)
+
+    await userEvent.click(screen.getByLabelText(/number new items automatically/i))
+    const next = screen.getByLabelText('Next number')
+    await userEvent.clear(next)
+    await userEvent.type(next, '7')
+    await userEvent.click(screen.getByLabelText(/numbers of deleted items stay taken/i))
+    await userEvent.click(screen.getByRole('button', { name: /save numbering/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    // `name` is required on every PATCH, numbering-only ones included -- and it is the name the
+    // server already has, not the rename form's draft, which is a different form with its own
+    // Save. The stay-taken switch is the NEGATION of `reuse_numbers`: turning it off reuses.
+    expect(bodies[0]).toEqual({
+      name: 'Kitchen',
+      numbering: 'off',
+      next_number: 7,
+      reuse_numbers: true,
+    })
+  })
+
+  it('defaults the three to what the API defaults them to when the summary omits them', async () => {
+    // The three are `required: false` in the document for fixture reasons and the API always
+    // sends them, so a missing one is a gap: it falls back to the API's own default -- `auto`, 0
+    // and `false` -- rather than painting a blank box or a switch that disagrees with the
+    // inventory. Reading `undefined` as "off" and "reuse" would turn numbering off on the first
+    // save of an inventory nobody had ever changed the setting on.
+    const silent = withoutNumbering(inventory)
+    const bodies: unknown[] = []
+    server.use(
+      http.patch(`${base}/inventories/:inv`, async ({ request }) => {
+        bodies.push(await request.json())
+        return HttpResponse.json(inventory)
+      }),
+    )
+    render(
+      <QueryClientProvider client={makeQueryClient()}>
+        <ToastProvider>
+          <InventoryContext.Provider value={{ inventory: silent, caps: caps('owner') }}>
+            <SettingsPage onDeleted={() => {}} />
+          </InventoryContext.Provider>
+        </ToastProvider>
+      </QueryClientProvider>,
+    )
+
+    expect(screen.getByLabelText(/number new items automatically/i)).toBeChecked()
+    expect(screen.getByLabelText(/numbers of deleted items stay taken/i)).toBeChecked()
+    await userEvent.click(screen.getByRole('button', { name: /save numbering/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({
+      name: 'Kitchen',
+      numbering: 'auto',
+      next_number: 0,
+      reuse_numbers: false,
+    })
+  })
+
+  it('refuses to save a counter outside 0 to 1000000, and sends nothing', async () => {
+    const bodies: unknown[] = []
+    server.use(
+      http.patch(`${base}/inventories/:inv`, async ({ request }) => {
+        bodies.push(await request.json())
+        return HttpResponse.json(inventory)
+      }),
+    )
+    wrapAs('owner', <SettingsPage onDeleted={() => {}} />)
+
+    const next = screen.getByLabelText('Next number')
+    await userEvent.clear(next)
+    await userEvent.type(next, '9999999')
+
+    expect(screen.getByRole('button', { name: /save numbering/i })).toBeDisabled()
+    expect(screen.getByLabelText('Next number')).toHaveAttribute('aria-invalid', 'true')
+    // The keyboard cannot reach what the button cannot: HTML cancels implicit submission when
+    // the form's default button is disabled.
+    await userEvent.type(next, '{enter}')
+    expect(bodies).toEqual([])
   })
 })

@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { InventoryContext, caps } from '@/api/roles'
 import { ItemsView } from '@/routes/items/ListPage'
 import type { ItemsSearch, SortKey } from '@/routes/items/ListPage'
-import { envelope, inventory, page } from '../../../test/fixtures'
+import { envelope, inventory, item, page } from '../../../test/fixtures'
 import { base, manyItems } from '../../../test/handlers'
 import { renderWithRouter } from '../../../test/renderWithRouter'
 import { server } from '../../../test/server'
@@ -111,6 +111,75 @@ describe('ItemsView', () => {
       .getAllByRole('link')
       .map((a) => a.textContent ?? '')
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)))
+  })
+
+  /**
+   * Four tiles with numbers out of order and one without, so that "sorted" is a claim the data
+   * can refute: the fixture order is not the sorted order, and the unnumbered item is last only
+   * if the comparator says so rather than by luck.
+   */
+  function numbered() {
+    return [
+      item(1, { name: 'Skis', number: '000-009' }),
+      item(2, { name: 'Drill', number: '000-100' }),
+      item(3, { name: 'Tent', number: null }),
+      item(4, { name: 'Stove', number: '000-011' }),
+    ]
+  }
+
+  it('shows the number on every tile that has one, and none on one that has not', async () => {
+    server.use(
+      http.get(`${base}/inventories/:inv/items`, () =>
+        HttpResponse.json(page(numbered(), null, 100)),
+      ),
+    )
+    await view({ parent: 'root' })
+
+    expect(await screen.findByText('№ 000-009')).toBeInTheDocument()
+    expect(screen.getByText('№ 000-100')).toBeInTheDocument()
+    // The tile whose item has no number carries no line at all: four tiles, three numbers.
+    expect(screen.getAllByText(/^№ /)).toHaveLength(3)
+  })
+
+  it('sorts by number, with the unnumbered item last', async () => {
+    // Counter numbers are zero-padded, so text order IS numeric order -- `000-009` before
+    // `000-011` before `000-100`, which a naive numeric parse of "000-100" would get wrong and
+    // an unpadded sort would put `000-100` first. An item with no number is not "before
+    // 000-000", so it goes to the end rather than to the top.
+    server.use(
+      http.get(`${base}/inventories/:inv/items`, () =>
+        HttpResponse.json(page(numbered(), null, 100)),
+      ),
+    )
+    await view({ parent: 'root', sort: 'number' })
+    await screen.findByText('Skis')
+
+    const list = screen.getByRole('list', { name: /items/i })
+    const names = within(list)
+      .getAllByRole('link')
+      .map((a) => a.textContent ?? '')
+    expect(names).toEqual(['Skis', 'Stove', 'Drill', 'Tent'])
+  })
+
+  it('sends a number typed into the search box to the lookup, which is what can find it', async () => {
+    // `GET /items?q=` reads the name and the description and nothing else, so typing a number
+    // off a label into this box matches nothing and reports it as an absence. The lookup finds
+    // an item by its number exactly as it finds one by a tag, and that is where the offer goes.
+    await view({ parent: 'root', q: '000-042' })
+
+    const link = await screen.findByRole('link', { name: /look the number up/i })
+    expect(
+      new URL(link.getAttribute('href') ?? '', 'http://localhost').searchParams.get('tag'),
+    ).toBe('000-042')
+    expect(link.getAttribute('href')).toContain(`/inv/${inventory.id}/lookup`)
+  })
+
+  it('offers no lookup for a search term that is not number-shaped', async () => {
+    // A word is a word. The offer is for the one term this box cannot answer, not a permanent
+    // apology under the search field.
+    await view({ parent: 'root', q: 'Item 4' })
+    await screen.findByText('Item 4')
+    expect(screen.queryByRole('link', { name: /look the number up/i })).not.toBeInTheDocument()
   })
 
   it('renders rather than crashing on a sort key it has no case for', async () => {

@@ -30,6 +30,13 @@ export const inventory: InventorySummary = {
   item_count: 3,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-02T00:00:00Z',
+  // Spelled out rather than left absent, so the settings screen has values to render and the
+  // create screen has a numbering to describe. All three are the API's own defaults except the
+  // counter, which is past 000-000 precisely so a test cannot pass on a formatter that only
+  // ever prints zeros.
+  numbering: 'auto',
+  next_number: 42,
+  reuse_numbers: false,
 }
 
 export function envelope(code: string, message: string, details: unknown = null): ErrorBody {
@@ -56,6 +63,10 @@ export function item(n: number, over: Partial<ItemDto> = {}): ItemDto {
     child_count: 0,
     parent_id: null,
     image: null,
+    // Unnumbered by default: the badge and the tile line both have to disappear for an item
+    // without a number, and a fixture that always carried one would make that impossible to
+    // assert. A test that wants a number passes `{ number: '000-042' }`.
+    number: null,
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
     ...over,

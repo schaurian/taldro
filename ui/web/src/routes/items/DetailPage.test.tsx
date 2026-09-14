@@ -531,4 +531,132 @@ describe('DetailPage', () => {
     expect(await screen.findByRole('link', { name: 'Item 7' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /contents \(2\)/i })).toBeInTheDocument()
   })
+
+  // --- the item's number: the fourth field that is tri-state on the wire ---
+
+  it('shows the number beside the name', async () => {
+    getReturns(detail(0, { number: '000-042' }))
+    await wrapAs('viewer', <DetailPage id={ITEM.id} />)
+    expect(await screen.findByText('№ 000-042')).toBeInTheDocument()
+  })
+
+  it('shows no number badge at all for an item that has none', async () => {
+    // Not `№ —`, not an empty chip: an item created while numbering was off has no number, and
+    // a placeholder where a number goes is a number as far as anyone scanning the screen is
+    // concerned. `number` is nullable on every `ItemDto`, so this is the common case, not an edge.
+    getReturns(detail(0, { number: null }))
+    await wrapAs('viewer', <DetailPage id={ITEM.id} />)
+    await screen.findByRole('heading', { level: 1, name: ITEM.name })
+    expect(screen.queryByText(/№/)).not.toBeInTheDocument()
+  })
+
+  it('sends the number it was given, trimmed, and only that', async () => {
+    const bodies: unknown[] = []
+    server.use(patchRecorder(bodies))
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+
+    await userEvent.type(await screen.findByLabelText(/^number$/i), '  shelf-b-3  ')
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ number: 'shelf-b-3' })
+  })
+
+  it('sends number null when the box is emptied', async () => {
+    // The third and last legitimate null in this UI. `""` is not a number the API would store,
+    // and absent would leave the old one on the item -- so an emptied box is a null or nothing.
+    getReturns(detail(0, { number: '000-042' }))
+    const bodies: unknown[] = []
+    server.use(patchRecorder(bodies))
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+
+    await userEvent.clear(await screen.findByLabelText(/^number$/i))
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ number: null })
+  })
+
+  it('explains number_retired under the number box, and says where the setting is', async () => {
+    // The one 409 that is not about a thing the reader can go and look at: the item that held
+    // the number is gone, and the number stays taken on purpose. So the message is not "already
+    // belongs to another item" with a dead link -- it says what happened and that an owner can
+    // change the rule.
+    server.use(
+      http.patch(`${base}/inventories/:inv/items/:id`, () =>
+        HttpResponse.json(
+          envelope('number_retired', 'that number is retired', { tag: '000-042' }),
+          {
+            status: 409,
+          },
+        ),
+      ),
+    )
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+
+    await userEvent.type(await screen.findByLabelText(/^number$/i), '000-042')
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+
+    const message = await screen.findByText(/belonged to an item that was deleted/i)
+    expect(message).toHaveTextContent('000-042')
+    expect(message).toHaveTextContent(/numbers of deleted items stay taken here/i)
+    expect(message).toHaveTextContent(/owner can change that in the inventory’s settings/i)
+    // And not ALSO as a banner repeating the API's own sentence over the top of it.
+    expect(screen.queryByText('that number is retired')).not.toBeInTheDocument()
+  })
+
+  it('puts a tag_taken about the number under the number box, not under the tags', async () => {
+    // Numbers and tags are one namespace and one error code, so `details.tag` is the only thing
+    // that says which control the API was answering. Without that check the tag editor -- which
+    // has nothing wrong with it -- carries the complaint, and the number box that caused it
+    // carries nothing.
+    server.use(
+      http.patch(`${base}/inventories/:inv/items/:id`, () =>
+        HttpResponse.json(
+          envelope('tag_taken', 'that is taken', { tag: '000-042', item_id: 'other-id' }),
+          { status: 409 },
+        ),
+      ),
+    )
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+
+    await userEvent.type(await screen.findByLabelText(/^number$/i), '000-042')
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+
+    const links = await screen.findAllByRole('link', { name: /another item/i })
+    expect(links).toHaveLength(1)
+    expect(links[0]?.getAttribute('href')).toContain('other-id')
+    expect(screen.getByText(/already belongs to/i)).toHaveTextContent('000-042')
+    // The number's wording, not the tag editor's: a reader who sees "a tag can only be on one
+    // item" over a number box is being told about the wrong field.
+    expect(screen.getByText(/a number, like a tag, is on one item/i)).toBeInTheDocument()
+  })
+
+  it('refuses to scan the item’s own number into its tags', async () => {
+    // A tag list carrying the item's own number is a 422 on `tags` (API spec section 9), and the
+    // number is not in `form.tags` for the duplicate check to catch. The label is in the
+    // reader's hand; the answer is already known, so it is given here rather than by the server.
+    SCANNED = '000-042'
+    getReturns(detail(0, { number: '000-042', tags: [] }))
+    const track = { stop: vi.fn() }
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: { getUserMedia: () => Promise.resolve({ getTracks: () => [track] }) },
+      configurable: true,
+      writable: true,
+    })
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    frames = videoFrames()
+    vi.stubGlobal(
+      'BarcodeDetector',
+      class {
+        detect = () => Promise.resolve([{ rawValue: SCANNED }])
+      },
+    )
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Scan a code' }))
+    expect(await screen.findByText(/is this item's number/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Remove tag 000-042' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^save$/i })).toBeDisabled()
+  })
 })

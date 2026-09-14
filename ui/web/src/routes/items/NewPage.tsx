@@ -8,6 +8,7 @@ import { useInventory } from '@/api/roles'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { ImagePicker } from '@/components/ImagePicker'
+import { ItemNumberField } from '@/components/ItemNumber'
 import { PropertiesEditor } from '@/components/PropertiesEditor'
 import { TagInput } from '@/components/TagInput'
 import { useToast } from '@/components/Toasts'
@@ -22,11 +23,13 @@ const EMPTY: ItemForm = {
   properties: {},
   parentId: null,
   image: undefined,
+  number: '',
 }
 
 export function NewPage({
   parent,
   tags,
+  number,
 }: {
   parent?: string
   /**
@@ -36,6 +39,13 @@ export function NewPage({
    * are visible before Create, and a label that is not being reused can be taken off.
    */
   tags?: readonly string[]
+  /**
+   * The number the new item should start with, from `?number=` -- what the lookup screen sends
+   * when a RETIRED number may be claimed again. Separate from `tags` and not one of them: a
+   * number is not a tag, and putting a retired number into the tag editor would claim it as a
+   * tag rather than as the item's number.
+   */
+  number?: string
 }) {
   const { inventory } = useInventory()
   const inv = inventory.id
@@ -46,8 +56,30 @@ export function NewPage({
     ...EMPTY,
     parentId: parent === undefined || parent === 'root' ? null : parent,
     tags: tags === undefined ? [] : [...tags],
+    number: number ?? '',
   })
   const errors = useFieldErrors(create.error)
+
+  /**
+   * What an empty box will do, which is the whole question this field raises and the one the API
+   * answers differently per inventory.
+   *
+   * `numbering` is `required: false` in the document for fixture reasons and the API always
+   * sends it, so a missing one is a gap rather than a state -- and the fallback is the API's own
+   * default, `auto` (API spec section 9). Reading `undefined` as "off" would promise no number
+   * on an inventory that numbers every item it is given.
+   *
+   * Nothing is said once something has been typed: neither line is true of a box with a number
+   * in it, and "gets the next number automatically" under a number somebody just wrote would be
+   * a straightforward lie.
+   */
+  const numbering = inventory.numbering ?? 'auto'
+  const numberHint =
+    form.number.trim() !== ''
+      ? undefined
+      : numbering === 'off'
+        ? 'No number unless you give one'
+        : 'Gets the next number automatically'
 
   return (
     <Stack gap="md" maw={640} mx="auto" w="100%">
@@ -118,6 +150,13 @@ export function NewPage({
                   {...fieldError(errors, 'quantity')}
                 />
               </div>
+
+              <ItemNumberField
+                value={form.number}
+                onChange={(n) => setForm({ ...form, number: n })}
+                errors={errors}
+                {...(numberHint === undefined ? {} : { description: numberHint })}
+              />
             </Stack>
           </Paper>
 

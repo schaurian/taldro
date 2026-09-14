@@ -1,6 +1,7 @@
 import { Badge, Card, Group, Stack, Text } from '@mantine/core'
 
 import type { ItemDto } from '@/api/types'
+import { ItemNumberLine } from '@/components/ItemNumber'
 import { AnchorLink } from '@/components/links'
 
 import { Photo } from './Photo'
@@ -19,6 +20,9 @@ export function ItemCard({ inv, item }: { inv: string; item: ItemDto }) {
         <AnchorLink to="/inv/$inv/items/$id" params={{ inv, id: item.id }} fw={600} lineClamp={2}>
           {item.name}
         </AnchorLink>
+        {/* Under the name, above the counts: somebody matching a number off a printed label
+            reads down one column, and tabular figures are what make that column a column. */}
+        <ItemNumberLine number={item.number} />
         <Text size="sm" c="dimmed">
           {item.quantity === 1 ? null : <span>{item.quantity}× </span>}
           {item.child_count === 0 ? null : (

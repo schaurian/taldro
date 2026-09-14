@@ -4,7 +4,7 @@ import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query'
 import { api, unwrap, unwrapVoid } from '@/api/client'
 import type { ApiError } from '@/api/errors'
 import { forgetInventory, qk } from '@/api/queryKeys'
-import type { InventorySummary } from '@/api/types'
+import type { InventorySummary, InventoryWrite } from '@/api/types'
 
 export function useInventories(): UseQueryResult<InventorySummary[], ApiError> {
   return useQuery<InventorySummary[], ApiError>({
@@ -41,13 +41,40 @@ export function useCreateInventory(): UseMutationResult<InventorySummary, ApiErr
   })
 }
 
+function patchInventory(inv: string, body: InventoryWrite): Promise<InventorySummary> {
+  return unwrap(api.PATCH('/api/v1/inventories/{inv}', { params: { path: { inv } }, body }))
+}
+
 export function useRenameInventory(
   inv: string,
 ): UseMutationResult<InventorySummary, ApiError, string> {
   const qc = useQueryClient()
   return useMutation<InventorySummary, ApiError, string>({
-    mutationFn: (name) =>
-      unwrap(api.PATCH('/api/v1/inventories/{inv}', { params: { path: { inv } }, body: { name } })),
+    mutationFn: (name) => patchInventory(inv, { name }),
+    onSuccess: async (updated) => {
+      qc.setQueryData(qk.inventory(inv), updated)
+      await qc.invalidateQueries({ queryKey: qk.inventories() })
+    },
+  })
+}
+
+/**
+ * The whole inventory write, for the settings that are not the name.
+ *
+ * Separate from `useRenameInventory` rather than replacing it, because the two are separate
+ * forms with separate Save buttons and a mutation carries the pending and error state of ONE of
+ * them: sharing one would put a failed numbering save's banner over the name field, and would
+ * make both buttons spin for either.
+ *
+ * `name` is required on `PATCH /inventories/{inv}` even when only a numbering setting is moving
+ * (API spec section 9), so a caller changing the counter sends the name the server already has.
+ */
+export function useUpdateInventory(
+  inv: string,
+): UseMutationResult<InventorySummary, ApiError, InventoryWrite> {
+  const qc = useQueryClient()
+  return useMutation<InventorySummary, ApiError, InventoryWrite>({
+    mutationFn: (body) => patchInventory(inv, body),
     onSuccess: async (updated) => {
       qc.setQueryData(qk.inventory(inv), updated)
       await qc.invalidateQueries({ queryKey: qk.inventories() })

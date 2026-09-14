@@ -1,4 +1,4 @@
-import { Button, Group, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
+import { Button, Group, Paper, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
 import { useState } from 'react'
 
 import { useInventory } from '@/api/roles'
@@ -7,17 +7,42 @@ import { DangerZone } from '@/components/DangerZone'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { useToast } from '@/components/Toasts'
+import { COUNTER_EXHAUSTED, counterNumber } from '@/lib/itemNumber'
 
-import { useDeleteInventory, useRenameInventory } from './useInventories'
+import { useDeleteInventory, useRenameInventory, useUpdateInventory } from './useInventories'
 
 export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
   const { inventory, caps } = useInventory()
   const rename = useRenameInventory(inventory.id)
+  const numbering = useUpdateInventory(inventory.id)
   const del = useDeleteInventory()
   const toast = useToast()
   const [name, setName] = useState(inventory.name)
   const [confirming, setConfirming] = useState(false)
   const errors = useFieldErrors(rename.error)
+
+  /**
+   * The three numbering settings, seeded from the summary the way the name is.
+   *
+   * All three are `required: false` in the document for fixture reasons and the API always sends
+   * them, so a missing one is a gap and never a state: each falls back to the API's own default,
+   * `auto`, 0 and `false` (API spec section 9), so this block cannot paint a blank field or a
+   * switch that disagrees with what the inventory actually does.
+   */
+  const numberingErrors = useFieldErrors(numbering.error)
+  const [auto, setAuto] = useState((inventory.numbering ?? 'auto') === 'auto')
+  const [next, setNext] = useState(String(inventory.next_number ?? 0))
+  /**
+   * The owner's own words -- "every id is only used once. So if something gets deleted, the
+   * number is still taken. That can be changed though also in the settings" -- so the switch is
+   * that sentence and the wire field is its negation. The default is ON, which is
+   * `reuse_numbers: false`.
+   */
+  const [stayTaken, setStayTaken] = useState(!(inventory.reuse_numbers ?? false))
+
+  const nextValue = Number.parseInt(next, 10)
+  const nextOk = /^\d{1,7}$/.test(next.trim()) && nextValue >= 0 && nextValue <= COUNTER_EXHAUSTED
+  const nextRendered = nextOk ? counterNumber(nextValue) : null
 
   if (!caps.admin) {
     return (
@@ -65,6 +90,94 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
             <Group>
               <Button type="submit" disabled={rename.isPending} loading={rename.isPending}>
                 {rename.isPending ? 'Saving…' : 'Save'}
+              </Button>
+            </Group>
+          </Stack>
+        </form>
+      </Paper>
+
+      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)" maw={480}>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            numbering.mutate(
+              {
+                // Required on every PATCH, numbering-only ones included, so the name the server
+                // already holds goes back with the settings. Not the rename form's draft: that
+                // is a different form with its own Save, and carrying half-typed text along
+                // would rename the inventory from the numbering panel.
+                name: inventory.name,
+                numbering: auto ? 'auto' : 'off',
+                next_number: nextValue,
+                reuse_numbers: !stayTaken,
+              },
+              { onSuccess: () => toast('Numbering saved.') },
+            )
+          }}
+        >
+          <Stack gap="sm">
+            <Title order={2} fz="lg">
+              Numbering
+            </Title>
+            <ErrorBanner error={numberingErrors.size === 0 ? numbering.error : null} />
+
+            <Switch
+              id="numberingAuto"
+              label="Number new items automatically"
+              description="Every item added gets the next free number, 000-000 upwards."
+              checked={auto}
+              onChange={(e) => setAuto(e.currentTarget.checked)}
+              {...fieldError(numberingErrors, 'numbering')}
+            />
+
+            <div>
+              {/* A plain numeric input over the counter's integer, with the number it renders
+                  spelled out underneath: `000-042` is what goes on the label, and 42 is what the
+                  API stores. A masked six-digit control would hide that they are the same thing
+                  and would have nothing to say at 1 000 000. */}
+              <TextInput
+                id="nextNumber"
+                label="Next number"
+                type="number"
+                min={0}
+                max={COUNTER_EXHAUSTED}
+                w={200}
+                value={next}
+                onChange={(e) => setNext(e.target.value)}
+                {...(nextOk
+                  ? {
+                      description:
+                        nextRendered === null
+                          ? 'Every number up to 999-999 is used.'
+                          : `The next item gets ${nextRendered}.`,
+                    }
+                  : {})}
+                {...(nextOk
+                  ? fieldError(numberingErrors, 'next_number')
+                  : {
+                      error: 'A whole number from 0 to 1000000.',
+                      'aria-invalid': 'true' as const,
+                    })}
+              />
+            </div>
+
+            <Switch
+              id="reuseNumbers"
+              label="Numbers of deleted items stay taken"
+              description="Off, a number goes back into use when the item holding it is purged."
+              checked={stayTaken}
+              onChange={(e) => setStayTaken(e.currentTarget.checked)}
+              {...fieldError(numberingErrors, 'reuse_numbers')}
+            />
+
+            <Group>
+              <Button
+                type="submit"
+                disabled={numbering.isPending || !nextOk}
+                loading={numbering.isPending}
+              >
+                {numbering.isPending ? 'Saving…' : 'Save numbering'}
               </Button>
             </Group>
           </Stack>

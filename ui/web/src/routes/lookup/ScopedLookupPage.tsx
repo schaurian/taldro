@@ -17,5 +17,17 @@ export function ScopedLookupPage({
   onTagChange: (t: string) => void
 }) {
   const { inventory, caps } = useInventory()
-  return <LookupView inv={inventory.id} tag={tag} onTagChange={onTagChange} canWrite={caps.write} />
+  return (
+    <LookupView
+      inv={inventory.id}
+      tag={tag}
+      onTagChange={onTagChange}
+      canWrite={caps.write}
+      // `required: false` in the document for fixture reasons; the API always sends it, so a
+      // missing one is a gap and the fallback is the API's own default, `false` (API spec
+      // section 9): a purged item's number is retired and stays taken. Reading `undefined` as
+      // "reuse" would offer a create the API then refuses with a 409.
+      reuseNumbers={inventory.reuse_numbers ?? false}
+    />
+  )
 }
