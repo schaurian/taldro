@@ -42,7 +42,7 @@ jobs:
       github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.head_repository.full_name == github.repository
       && github.event.workflow_run.event == 'push'
-    runs-on: arc-runner-taldro
+    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
     # The scale set allows one runner at a time, so a hung build starves every other job.
     # ~6 minutes with a warm buildx cache; the headroom is for a cold one.
     timeout-minutes: 30
@@ -86,7 +86,7 @@ jobs:
       github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.head_repository.full_name == github.repository
       && github.event.workflow_run.event == 'push'
-    runs-on: arc-runner-taldro
+    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
     timeout-minutes: 30
     permissions:
       contents: read
@@ -128,7 +128,7 @@ jobs:
   # does not carry.
   chart:
     needs: [image, ui-image]
-    runs-on: arc-runner-taldro
+    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
     timeout-minutes: 10
     permissions:
       contents: read

@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   renovate:
-    runs-on: arc-runner-taldro
+    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
     container:
       image: renovate/renovate:41@sha256:e998e1218fe572e23278d8808186a310784f7cb2ac8055307183ffc51d3a59e5 # 41.x
     steps:

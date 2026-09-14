@@ -24,7 +24,7 @@ jobs:
   # versions, the hook config) turns every area back on. Skipping wrongly is the only failure mode
   # that matters, so every ambiguous case resolves to running.
   changes:
-    runs-on: arc-runner-taldro
+    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
     timeout-minutes: 5
     permissions:
       contents: read
@@ -119,7 +119,7 @@ jobs:
 
   pr-title:
     if: github.event_name == 'pull_request'
-    runs-on: arc-runner-taldro
+    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
     timeout-minutes: 5
     permissions:
       pull-requests: read
@@ -141,7 +141,7 @@ jobs:
           requireScope: false
 
   workflows:
-    runs-on: arc-runner-taldro
+    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
     timeout-minutes: 10
     permissions:
       contents: read
@@ -165,7 +165,7 @@ jobs:
   api:
     needs: changes
     if: needs.changes.outputs.api == 'true'
-    runs-on: arc-runner-taldro
+    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
     # Roughly 3 minutes with a warm rust-cache and a working apt mirror. The two runs that were
     # cancelled at 15 and 30 minutes both spent all of it in the toolchain install, against apt
     # sources that answered this cluster at 8 kB/s; the arc-runners ConfigMap now owns
@@ -267,7 +267,7 @@ jobs:
   api-fuzz:
     needs: changes
     if: needs.changes.outputs.api == 'true'
-    runs-on: arc-runner-taldro
+    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
     # Most of this job is building the API image, and most of that is restoring the cached
     # dependency layer from the GitHub Actions cache. That download is what varies: the same
     # 406 MB layer has come down in about a minute and, on 2026-09-12, at 0.4 MB/s for 17
@@ -303,7 +303,7 @@ jobs:
   chart:
     needs: changes
     if: needs.changes.outputs.chart == 'true'
-    runs-on: arc-runner-taldro
+    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
     timeout-minutes: 10
     permissions:
       contents: read
@@ -322,7 +322,7 @@ jobs:
   ui:
     needs: changes
     if: needs.changes.outputs.ui == 'true'
-    runs-on: arc-runner-taldro
+    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
     # ~5 minutes with a warm rust-cache; the headroom is for a cold one. Far below the api job's
     # 30 because there is no database, no sqlx and no coverage instrumentation here.
     timeout-minutes: 25

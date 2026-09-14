@@ -29,7 +29,7 @@ env:
 
 jobs:
   release-please:
-    runs-on: arc-runner-taldro
+    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
     timeout-minutes: 10
     permissions:
       contents: write
@@ -52,7 +52,7 @@ jobs:
   publish:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
-    runs-on: arc-runner-taldro
+    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
     # ~6 minutes with a warm buildx cache; the headroom is for a cold one.
     timeout-minutes: 30
     permissions:
