@@ -2,15 +2,18 @@ package com.taldro.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -18,19 +21,28 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.api.generated.models.TokenDto
+import com.taldro.app.auth.Role
 import com.taldro.app.platform.ThemeChoice
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.HoldToConfirm
@@ -38,19 +50,27 @@ import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.components.ThumbBar
+import com.taldro.app.ui.nav.Sections
+import com.taldro.app.ui.text.formatDate
+import com.taldro.app.ui.text.formatRelative
 import com.taldro.app.ui.theme.body
-import com.taldro.app.ui.theme.itemName
 import com.taldro.app.vm.SettingsEvent
 import com.taldro.app.vm.SettingsUiState
 import com.taldro.app.vm.SettingsViewModel
 
 /**
- * Spec 4.8. The `ThumbBar` owns the bottom 40 % and holds every primary and destructive action; the per-row
- * Revoke belongs to its row and is a 48 dp `HoldToConfirm` there (spec 3.3).
+ * Spec 4.8, rebuilt to redesign spec 3.7: four grouped blocks on `surfaceContainer` at the `md` radius, each
+ * under a 14/600 `onSurfaceVariant` heading, then a fifth under a heading in `error` — "These cannot be undone" —
+ * and an About block. The `ThumbBar` keeps ONE control, **Sign out**; every Save and every destructive hold moved
+ * next to the thing it acts on, which is what stopped the bar from being five stacked reds with no hierarchy.
+ *
+ * The two rows that both read "Revoke" are fixed here and not by renaming them: a device row now carries its own
+ * name at 18/600, a "This device" badge for `current`, and "last used 2 minutes ago · added 14 Mar" from
+ * `TokenDto.last_used_at` / `created_at` — both of which were already in `SettingsUiState.tokens` and rendered
+ * nowhere at all.
  *
  * The window is edge-to-edge (`MainActivity` sets no `decorFitsSystemWindows`), so the screen keeps itself off
- * both bars — without `statusBarsPadding` the inventory name starts under the status bar, where Maestro reports
- * it as not visible, and without `navigationBarsPadding` **Sign out** sits in the navigation strip.
+ * all three insets in the order the shared rules fix: status bar, navigation bar, then the keyboard.
  */
 @Composable
 fun SettingsScreen(
@@ -61,45 +81,100 @@ fun SettingsScreen(
     onSwitch: () -> Unit,
     onLeft: () -> Unit,
     modifier: Modifier = Modifier,
+    section: String? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(vm) {
         vm.events.collect { event -> if (event is SettingsEvent.Left) onLeft() }
+    }
+    val scroll = rememberScrollState()
+    // Where "Your account" starts inside the scrolling content, measured rather than guessed: the blocks above
+    // it change height with the role, the device list and the text size, so a constant would be wrong on most
+    // screens. 0 means "not laid out yet", which is also the value that makes the effect below wait.
+    var accountTop by remember { mutableIntStateOf(0) }
+    LaunchedEffect(section, accountTop) {
+        if (section == Sections.ACCOUNT && accountTop > 0) scroll.animateScrollTo(accountTop)
     }
     Column(
         modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
+            .imePadding()
             .testTag(Tags.SETTINGS_ROOT),
     ) {
         ScreenHeader(title = "Settings", backTag = Tags.SETTINGS_BACK, onBack = onBack)
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.weight(1f).verticalScroll(scroll).padding(GUTTER_DP.dp),
+            verticalArrangement = Arrangement.spacedBy(GROUP_GAP_DP.dp),
         ) {
-            InventoryCard(state, vm, onHub, onMembers, onSwitch)
-            HorizontalDivider()
-            AccountSection(state, vm)
-            HorizontalDivider()
-            TokenSection(state, vm)
-            HorizontalDivider()
-            PreferenceSection(state, vm)
-            Text(state.baseUrl, Modifier.testTag(Tags.SETTINGS_BASE_URL), style = MaterialTheme.typography.body)
-            Text(
-                state.version,
-                Modifier.testTag(Tags.SETTINGS_VERSION),
-                style = MaterialTheme.typography.bodySmall,
-            )
+            SettingsGroup("This inventory") { InventoryBlock(state, vm, onHub, onMembers, onSwitch) }
+            SettingsGroup(
+                "Your account",
+                modifier =
+                    Modifier
+                        .onGloballyPositioned { accountTop = it.positionInParent().y.toInt() }
+                        .testTag(Tags.SETTINGS_ACCOUNT_BLOCK),
+            ) { AccountBlock(state, vm) }
+            SettingsGroup("Devices") { DeviceBlock(state, vm) }
+            SettingsGroup("Appearance") { AppearanceBlock(state, vm) }
+            SettingsGroup("These cannot be undone", headingColor = MaterialTheme.colorScheme.error) {
+                DangerBlock(state, vm)
+            }
+            SettingsGroup("About") { AboutBlock(state) }
         }
         SettingsBanner(state)
-        SettingsThumbBar(state, vm)
+        ThumbBar {
+            Button(
+                onClick = vm::signOut,
+                enabled = !state.signOutBusy,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.SETTINGS_SIGN_OUT),
+            ) { Text("Sign out") }
+        }
     }
+}
+
+/**
+ * One block: a 14/600 heading, then a tonal card at the `md` radius. The heading is outside the card, because a
+ * heading inside one reads as its first row.
+ */
+@Composable
+private fun SettingsGroup(
+    heading: String,
+    headingColor: Color = Color.Unspecified,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            heading,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (headingColor == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else headingColor,
+        )
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                Modifier.padding(CARD_PAD_DP.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                content = content,
+            )
+        }
+    }
+}
+
+/** An `outlineVariant` rule between two rows of one block (3.7); never between two blocks — those are 24 dp apart. */
+@Composable
+private fun BlockDivider() {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun InventoryCard(
+private fun InventoryBlock(
     state: SettingsUiState,
     vm: SettingsViewModel,
     onHub: () -> Unit,
@@ -109,57 +184,107 @@ private fun InventoryCard(
     Text(
         state.inventoryName.orEmpty(),
         Modifier.testTag(Tags.SETTINGS_INVENTORY_NAME),
-        style = MaterialTheme.typography.itemName,
+        style = MaterialTheme.typography.titleMedium,
+    )
+    // The role in words, not the wire enum a bare `Text(role.wire)` printed (3.7).
+    Text(
+        roleSentence(state.role),
+        Modifier.testTag(Tags.SETTINGS_INVENTORY_ROLE),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     // 4.8: renaming is owner-only and hidden, not disabled, for anyone else (3.2). Empty means "unchanged",
     // so the field seeds itself from the active inventory the first time it is touched, like the display name.
     if (state.isOwner) {
+        BlockDivider()
         OutlinedTextField(
             value = state.inventoryNameDraft.ifEmpty { state.inventoryName.orEmpty() },
             onValueChange = vm::setInventoryName,
             label = { Text("Inventory name") },
             singleLine = true,
+            shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_INVENTORY_NAME_FIELD),
         )
         FieldError(state, "name")
+        Button(
+            onClick = vm::saveInventoryName,
+            enabled = state.inventoryNameDirty && !state.inventoryNameBusy,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_INVENTORY_NAME_SAVE),
+        ) { Text("Save name") }
     }
-    Text(state.role?.wire.orEmpty(), Modifier.testTag(Tags.SETTINGS_INVENTORY_ROLE))
+    BlockDivider()
     // Three worded links wrap rather than overflow: a `Row` would push the third one off a 400 dp screen.
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         TextButton(
             onClick = onHub,
-            modifier = Modifier.height(SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_HUB),
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_HUB),
         ) { Text("Inventory hub") }
         TextButton(
             onClick = onMembers,
-            modifier = Modifier.height(SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_MEMBERS),
-        ) { Text("Members & invites") }
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_MEMBERS),
+        ) { Text("People") }
         TextButton(
             onClick = onSwitch,
-            modifier = Modifier.height(SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_SWITCH),
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_SWITCH),
         ) { Text("Switch inventory") }
     }
 }
 
+/** The same vocabulary the hub's summary and the member rows use, so one set of words covers all three (3.7). */
+private fun roleSentence(role: Role?): String =
+    when (role) {
+        Role.OWNER -> "You are the owner"
+        Role.EDITOR -> "You can edit"
+        Role.VIEWER -> "You can view"
+        null -> ""
+    }
+
 @Composable
-private fun AccountSection(
+private fun AccountBlock(
     state: SettingsUiState,
     vm: SettingsViewModel,
 ) {
-    Text(state.savedDisplayName, Modifier.testTag(Tags.SETTINGS_DISPLAY_NAME), style = MaterialTheme.typography.body)
+    // `GET /me` has been fetched on every restore since task 4 and its address was rendered nowhere (3.7).
+    Text(
+        state.email,
+        Modifier.testTag(Tags.SETTINGS_EMAIL),
+        style = MaterialTheme.typography.titleMedium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+    Text(
+        state.savedDisplayName,
+        Modifier.testTag(Tags.SETTINGS_DISPLAY_NAME),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    BlockDivider()
     OutlinedTextField(
         value = state.displayName,
         onValueChange = vm::setDisplayName,
         label = { Text("Display name") },
         singleLine = true,
+        shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_DISPLAY_NAME_FIELD),
     )
     FieldError(state, "display_name")
+    Button(
+        onClick = vm::saveDisplayName,
+        enabled = state.displayNameDirty && !state.displayNameBusy,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_DISPLAY_NAME_SAVE),
+    ) { Text("Save name") }
+    BlockDivider()
     OutlinedTextField(
         value = state.currentPassword,
         onValueChange = vm::setCurrentPassword,
         label = { Text("Current password") },
         singleLine = true,
+        shape = MaterialTheme.shapes.medium,
         visualTransformation = PasswordVisualTransformation(),
         modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_PASSWORD_CURRENT),
     )
@@ -169,23 +294,24 @@ private fun AccountSection(
         onValueChange = vm::setNewPassword,
         label = { Text("New password") },
         singleLine = true,
+        shape = MaterialTheme.shapes.medium,
         visualTransformation = PasswordVisualTransformation(),
         modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_PASSWORD_NEW),
     )
     FieldError(state, "new_password")
     if (state.passwordChanged) {
-        Text("Password changed — your other devices were signed out", style = MaterialTheme.typography.bodySmall)
+        Text(
+            "Password changed — your other devices were signed out",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
-    // 4.8: `DELETE /me` carries the current password, and the confirm itself is in the ThumbBar below.
-    OutlinedTextField(
-        value = state.deleteAccountPassword,
-        onValueChange = vm::setDeleteAccountPassword,
-        label = { Text("Password, to delete this account") },
-        singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
-        modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_DELETE_ACCOUNT_PASSWORD),
-    )
-    FieldError(state, "password")
+    Button(
+        onClick = vm::savePassword,
+        enabled = state.passwordDirty && !state.passwordBusy,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_PASSWORD_SAVE),
+    ) { Text("Change password") }
 }
 
 @Composable
@@ -203,16 +329,21 @@ private fun FieldError(
 }
 
 @Composable
-private fun TokenSection(
+private fun DeviceBlock(
     state: SettingsUiState,
     vm: SettingsViewModel,
 ) {
-    Text("This account's devices", style = MaterialTheme.typography.titleMedium)
-    state.tokens.forEach { token ->
+    state.tokens.forEachIndexed { index, token ->
+        if (index > 0) BlockDivider()
         TokenRow(token, busy = state.busyTokenId == token.id, vm = vm)
     }
 }
 
+/**
+ * One device. The name is the row's identity — "Pixel 7 (taldro)" — the badge says which one you are holding,
+ * and the dimmed line dates it. THAT is the fix for "two rows both labelled Revoke": the label was never the
+ * problem, the absence of anything else on the row was.
+ */
 @Composable
 private fun TokenRow(
     token: TokenDto,
@@ -220,65 +351,99 @@ private fun TokenRow(
     vm: SettingsViewModel,
 ) {
     Row(
-        Modifier.fillMaxWidth().height(SECONDARY_TARGET_DP.dp).testTag(Tags.settingsToken(token.id)),
+        Modifier.fillMaxWidth().heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.settingsToken(token.id)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            if (token.current) "${token.name} (this device)" else token.name,
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.body,
-        )
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    token.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (token.current) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        shape = MaterialTheme.shapes.small,
+                    ) {
+                        Text(
+                            "This device",
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+            Text(
+                tokenSubtitle(token),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         HoldToConfirm(
-            onConfirmed = { vm.revokeToken(token.id) },
-            modifier = Modifier.height(SECONDARY_TARGET_DP.dp).testTag(Tags.settingsTokenRevoke(token.id)),
+            label = if (token.current) "Sign out" else "Revoke",
+            onConfirm = { vm.revokeToken(token.id) },
+            modifier = Modifier.testTag(Tags.settingsTokenRevoke(token.id)),
             enabled = !busy,
-        ) { Text(if (token.current) "Sign out" else "Revoke") }
+            destructive = true,
+            dense = true,
+        )
     }
 }
 
+/** "last used 2 minutes ago · added 14 Mar" — both fields were in the state and on no screen (3.7). */
+private fun tokenSubtitle(token: TokenDto): String =
+    listOfNotNull(
+        token.lastUsedAt?.let { "last used ${formatRelative(it)}" },
+        "added ${formatDate(token.createdAt)}",
+    ).joinToString(" · ")
+
 @Composable
-private fun PreferenceSection(
+private fun AppearanceBlock(
     state: SettingsUiState,
     vm: SettingsViewModel,
 ) {
-    Row(Modifier.fillMaxWidth().height(SECONDARY_TARGET_DP.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Haptics", Modifier.weight(1f), style = MaterialTheme.typography.body)
-        Switch(
-            checked = state.hapticsEnabled,
-            onCheckedChange = vm::setHaptics,
-            modifier = Modifier.testTag(Tags.SETTINGS_HAPTICS),
-        )
+    ThemeRow(state, vm)
+    BlockDivider()
+    SwitchRow("Haptics", state.hapticsEnabled, Tags.SETTINGS_HAPTICS, vm::setHaptics)
+    SwitchRow("Keep the screen on while scanning", state.keepAwake, Tags.SETTINGS_KEEP_AWAKE, vm::setKeepAwake)
+}
+
+@Composable
+private fun SwitchRow(
+    label: String,
+    checked: Boolean,
+    tag: String,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = SECONDARY_TARGET_DP.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.body)
+        Switch(checked = checked, onCheckedChange = onChange, modifier = Modifier.testTag(tag))
     }
-    Row(Modifier.fillMaxWidth().height(SECONDARY_TARGET_DP.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Keep the screen on while scanning", Modifier.weight(1f), style = MaterialTheme.typography.body)
-        Switch(
-            checked = state.keepAwake,
-            onCheckedChange = vm::setKeepAwake,
-            modifier = Modifier.testTag(Tags.SETTINGS_KEEP_AWAKE),
-        )
-    }
-    ThemeSection(state, vm)
 }
 
 /**
  * System / Light / Dark, the owner's request. Three nodes rather than one cycling chip, because a preference the
  * user reaches for once should not need two taps to land on the value they can already see. `System` is the
  * default and is what `TaldroApp` resolves through `isSystemInDarkTheme()`; the other two override it.
- *
- * The colours themselves are `theme/Color.kt`'s and are deliberately untouched here — a new palette is being
- * defined on the web side and Android will mirror it from a token file.
  */
 @Composable
-private fun ThemeSection(
+private fun ThemeRow(
     state: SettingsUiState,
     vm: SettingsViewModel,
 ) {
-    Text("Theme", style = MaterialTheme.typography.titleMedium)
     Text(
         state.theme.label,
         Modifier.testTag(Tags.SETTINGS_THEME),
-        style = MaterialTheme.typography.bodySmall,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         ThemeChoice.entries.forEach { choice ->
@@ -286,16 +451,91 @@ private fun ThemeSection(
                 selected = state.theme == choice,
                 onClick = { vm.setTheme(choice) },
                 label = { Text(choice.label) },
-                modifier = Modifier.height(SECONDARY_TARGET_DP.dp).testTag(Tags.settingsTheme(choice)),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.settingsTheme(choice)),
             )
         }
+    }
+}
+
+/**
+ * The three writes that cannot be taken back, under one heading in `error` rather than scattered through a bar
+ * (3.7). Every one is a hold; there are no confirmation dialogs anywhere in this app (spec 3.3). The account
+ * delete keeps its password field, because `DELETE /me` requires `DeleteMeRequest.password` — and the control
+ * itself is composed only once a password is typed, so the row cannot be held by accident.
+ */
+@Composable
+private fun DangerBlock(
+    state: SettingsUiState,
+    vm: SettingsViewModel,
+) {
+    HoldToConfirm(
+        label = "Leave inventory",
+        destructive = true,
+        onConfirm = vm::leave,
+        enabled = !state.leaveBusy,
+        modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_LEAVE),
+    )
+    // Owner only, and hidden for anyone else: deleting takes every item in the inventory with it (4.8).
+    if (state.isOwner) {
+        HoldToConfirm(
+            label = "Delete this inventory and everything in it",
+            destructive = true,
+            onConfirm = vm::deleteInventory,
+            enabled = !state.deleteInventoryBusy,
+            modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_DELETE_INVENTORY),
+        )
+    }
+    BlockDivider()
+    OutlinedTextField(
+        value = state.deleteAccountPassword,
+        onValueChange = vm::setDeleteAccountPassword,
+        label = { Text("Password, to delete this account") },
+        singleLine = true,
+        shape = MaterialTheme.shapes.medium,
+        visualTransformation = PasswordVisualTransformation(),
+        modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_DELETE_ACCOUNT_PASSWORD),
+    )
+    FieldError(state, "password")
+    if (state.deleteAccountPassword.isNotEmpty()) {
+        HoldToConfirm(
+            label = "Delete this account",
+            destructive = true,
+            onConfirm = vm::deleteAccount,
+            enabled = !state.deleteAccountBusy,
+            modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_DELETE_ACCOUNT),
+        )
+    }
+}
+
+/** Two labelled values in two columns, instead of two orphaned strings at the bottom of a scroll (3.7). */
+@Composable
+private fun AboutBlock(state: SettingsUiState) {
+    AboutRow("Connected to", state.baseUrl, Tags.SETTINGS_BASE_URL)
+    AboutRow("Version", state.version, Tags.SETTINGS_VERSION)
+}
+
+@Composable
+private fun AboutRow(
+    label: String,
+    value: String,
+    tag: String,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label,
+            Modifier.width(ABOUT_LABEL_DP.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(value, Modifier.weight(1f).testTag(tag), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
 @Composable
 private fun SettingsBanner(state: SettingsUiState) {
     val error = state.error ?: return
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp)) {
         Text(
             state.errorMessage ?: error.message,
             Modifier.testTag(Tags.SETTINGS_ERROR),
@@ -306,67 +546,7 @@ private fun SettingsBanner(state: SettingsUiState) {
     }
 }
 
-@Composable
-private fun SettingsThumbBar(
-    state: SettingsUiState,
-    vm: SettingsViewModel,
-) {
-    ThumbBar {
-        if (state.displayNameDirty) {
-            Button(
-                onClick = vm::saveDisplayName,
-                enabled = !state.displayNameBusy,
-                modifier =
-                    Modifier.fillMaxWidth().height(PRIMARY_TARGET_DP.dp).testTag(
-                        Tags.SETTINGS_DISPLAY_NAME_SAVE,
-                    ),
-            ) { Text("Save name") }
-        }
-        if (state.passwordDirty) {
-            Button(
-                onClick = vm::savePassword,
-                enabled = !state.passwordBusy,
-                modifier = Modifier.fillMaxWidth().height(PRIMARY_TARGET_DP.dp).testTag(Tags.SETTINGS_PASSWORD_SAVE),
-            ) { Text("Change password") }
-        }
-        if (state.inventoryNameDirty) {
-            Button(
-                onClick = vm::saveInventoryName,
-                enabled = !state.inventoryNameBusy,
-                modifier =
-                    Modifier.fillMaxWidth().height(PRIMARY_TARGET_DP.dp).testTag(
-                        Tags.SETTINGS_INVENTORY_NAME_SAVE,
-                    ),
-            ) { Text("Save inventory name") }
-        }
-        HoldToConfirm(
-            onConfirmed = vm::leave,
-            modifier = Modifier.fillMaxWidth().height(SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_LEAVE),
-            enabled = !state.leaveBusy,
-        ) { Text("Leave inventory") }
-        // Owner only, and hidden for anyone else: deleting takes every item in the inventory with it (4.8).
-        if (state.isOwner) {
-            HoldToConfirm(
-                onConfirmed = vm::deleteInventory,
-                modifier =
-                    Modifier.fillMaxWidth().height(SECONDARY_TARGET_DP.dp).testTag(
-                        Tags.SETTINGS_DELETE_INVENTORY,
-                    ),
-                enabled = !state.deleteInventoryBusy,
-            ) { Text("Delete this inventory and everything in it") }
-        }
-        Button(
-            onClick = vm::signOut,
-            enabled = !state.signOutBusy,
-            modifier = Modifier.fillMaxWidth().height(PRIMARY_TARGET_DP.dp).testTag(Tags.SETTINGS_SIGN_OUT),
-        ) { Text("Sign out") }
-        // Composed only once the password is typed, so the row cannot be held by accident.
-        if (state.deleteAccountPassword.isNotEmpty()) {
-            HoldToConfirm(
-                onConfirmed = vm::deleteAccount,
-                modifier = Modifier.fillMaxWidth().height(SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_DELETE_ACCOUNT),
-                enabled = !state.deleteAccountBusy,
-            ) { Text("Delete this account") }
-        }
-    }
-}
+private const val GUTTER_DP = 16
+private const val GROUP_GAP_DP = 24
+private const val CARD_PAD_DP = 12
+private const val ABOUT_LABEL_DP = 120

@@ -32,11 +32,35 @@ data class BrowseRoute(
 @Serializable
 object InventoriesRoute
 
+/**
+ * Settings (redesign spec 3.7). [section] is an ANCHOR, not a mode: the screen is the same whatever it holds,
+ * and it only decides where the scroll opens. The hub has two tiles that lead here — "Inventory settings" and
+ * "Your account" — and a tile that promises one block and lands on the top of another is the tile lying about
+ * where it goes. Null means the top, which is what every other caller wants.
+ */
 @Serializable
-object SettingsRoute
+data class SettingsRoute(
+    val section: String? = null,
+)
 
+/** Members (3.7), with the same anchor: the hub's owner-only "Invite codes" tile opens it at the codes. */
 @Serializable
-object MembersRoute
+data class MembersRoute(
+    val section: String? = null,
+)
+
+/**
+ * The anchors [SettingsRoute.section] and [MembersRoute.section] accept. Strings and not an enum because a
+ * typed route's arguments go through `NavType`, and `BrowseRoute`'s nullable `String`s are the shape this
+ * graph already proves; the constants are here so no caller spells one by hand.
+ */
+object Sections {
+    /** Settings, at "Your account". */
+    const val ACCOUNT = "account"
+
+    /** Members, at the owner-only invite-codes block. */
+    const val INVITES = "invites"
+}
 
 /** The inventory hub (redesign spec 3.5): administration, one push from Home. Scan-inert. */
 @Serializable

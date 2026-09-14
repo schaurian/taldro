@@ -49,10 +49,20 @@ fun SignInNavHost(graph: AppGraph) {
  * Starts on Scan and never pops it. While `Session.mustPickInventory` is true — a restore or a login that left
  * nothing selected, or 6.8 phase three with zero or several inventories left — Inventories is kept on top.
  *
- * The graph is a star around `ScanRoute` (redesign spec 2.2, 2.5): every other destination is pushed over it and
- * carries a 48 dp back target at the start of its header (2.4). `HubRoute` and `TrashRoute` are `object`s, not
- * arguments of `BrowseRoute`, and both fall through `scanContextOf`'s `else` to `ScanHost.Inert` (2.3) —
- * `ScanContextOfTest` pins that, because the fall-through is silent.
+ * The graph is a star around `ScanRoute` (redesign spec 2.2, 2.5) with one two-level spoke. The step 3 version of
+ * this comment called it a flat star — "every other destination is pushed over it" — which holds for Browse,
+ * Item, Settings and Inventories but not for Trash: `HubRoute` is a hub in its own right (3.5), and Trash, People
+ * and Invite codes hang off it. So the deepest screen is TWO pushes from the base, not one. Every one of them
+ * still carries a 48 dp back target at the start of its header (2.4).
+ *
+ * The Hub's door is Home's `home.hub` entry, which step 4 put on the place bar when it retired `scan.settings`,
+ * so Trash is exactly the two pushes the spec counts: Home › Hub › Trash. Settings sits beside Trash under the
+ * hub rather than above it, and its "Inventory hub" link POPS back rather than pushing a second hub — see
+ * `Navigator.openHub`, because pushing in both directions is a cycle the back stack has no bottom for.
+ *
+ * `HubRoute` and `TrashRoute` are `object`s, not arguments of `BrowseRoute`, and both fall through
+ * `scanContextOf`'s `else` to `ScanHost.Inert` (2.3) — `ScanContextOfTest` pins that, because the fall-through
+ * is silent.
  *
  * The `NavHostController` and the `Navigator` are parameters, not locals: `TaldroApp` hoists them so
  * `ScanContextProvider` and the sheet host — both composed *above* this NavHost — read and navigate the same back
@@ -65,7 +75,8 @@ fun MainNavHost(
     nav: NavHostController,
     navigator: Navigator,
 ) {
-    val active by graph.session.active.collectAsStateWithLifecycle()
+    // The active inventory reached the hub as a parameter while its screen was a stub; `HubViewModel` reads
+    // `ActiveInventory` itself now, along with the role, the item count and the date the summary line needs.
     val notice by graph.session.notice.collectAsStateWithLifecycle()
     val mustPick by graph.session.mustPickInventory.collectAsStateWithLifecycle()
     val keepAwake by graph.preferences.keepAwake.collectAsStateWithLifecycle()
@@ -150,10 +161,11 @@ fun MainNavHost(
                 val vm = viewModel { graph.inventoriesViewModel() }
                 InventoriesScreen(vm = vm, onBack = { navigator.back() }, onDone = navigator::popToScan)
             }
-            composable<SettingsRoute> {
+            composable<SettingsRoute> { entry ->
                 val settings = viewModel { graph.settingsViewModel() }
                 SettingsScreen(
                     vm = settings,
+                    section = entry.toRoute<SettingsRoute>().section,
                     onBack = { navigator.back() },
                     onHub = { navigator.openHub() },
                     onMembers = { navigator.openMembers() },
@@ -161,20 +173,35 @@ fun MainNavHost(
                     onLeft = { navigator.popToScan() },
                 )
             }
-            composable<MembersRoute> {
+            composable<MembersRoute> { entry ->
                 val members = viewModel { graph.membersViewModel() }
-                MembersScreen(vm = members, onBack = { navigator.back() })
+                MembersScreen(
+                    vm = members,
+                    section = entry.toRoute<MembersRoute>().section,
+                    onBack = { navigator.back() },
+                )
             }
             composable<HubRoute> {
+                val hub = viewModel { graph.hubViewModel() }
                 HubScreen(
-                    inventoryName = active?.name.orEmpty(),
+                    vm = hub,
                     onBack = { navigator.back() },
+                    // "Everything in here" is Home, which is the never-popped base of this graph (2.2).
+                    onEverything = navigator::popToScan,
                     onTrash = { navigator.openTrash() },
+                    // People and Invite codes are two doors into one screen: `list_members` is a Viewer
+                    // operation and `list_invites` an owner one, and Members composes both sections (3.5).
+                    // The anchor is what keeps two doors honest — each opens at the block it named.
+                    onPeople = { navigator.openMembers() },
+                    onInvites = { navigator.openMembers(Sections.INVITES) },
                     onSettings = { navigator.openSettings() },
+                    onSwitch = { navigator.openInventories() },
+                    onAccount = { navigator.openSettings(Sections.ACCOUNT) },
                 )
             }
             composable<TrashRoute> {
-                TrashScreen(onBack = { navigator.back() })
+                val trash = viewModel { graph.trashViewModel() }
+                TrashScreen(vm = trash, onBack = { navigator.back() })
             }
         }
     }

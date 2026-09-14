@@ -26,6 +26,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -43,6 +44,7 @@ fun HoldToConfirm(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     holdMillis: Long = 600L,
+    minHeight: Dp = PRIMARY_TARGET_DP.dp,
     content: @Composable RowScope.() -> Unit,
 ) {
     val manager = LocalAccessibilityManager.current
@@ -60,7 +62,10 @@ fun HoldToConfirm(
     Box(
         modifier =
             modifier
-                .heightIn(min = 56.dp)
+                // The floor is a parameter, not a constant: a 34 dp row control (`COMPACT_TARGET_DP`) has to be
+                // able to ask for less than a 56 dp bar button, and a hard-wired 56 dp here quietly won over
+                // whatever the caller's own modifier asked for.
+                .heightIn(min = minHeight)
                 .semantics(mergeDescendants = true) {
                     // The click action exists only where the spec grants the exception: touch exploration on
                     // (10), where a screen reader consumes the long press and TalkBack's activation gesture —
@@ -120,26 +125,48 @@ fun HoldToConfirm(
     }
 }
 
-/** The label-only form, for a bar button whose whole body is one word (task 9's Stow banner uses it). */
+/**
+ * The label-only form, for a control whose whole body is one phrase (task 9's Stow banner was the first).
+ *
+ * PREFER THIS OVERLOAD FOR ANYTHING DESTRUCTIVE. The content overload draws exactly what it is handed, so a bare
+ * `Text` inside it is a hold that looks like prose: "Delete forever" sat beside a perfectly ordinary "Restore"
+ * link with no border, no tint and nothing to say it behaves differently — the user finds out it is a hold by
+ * tapping it and having nothing happen. This one draws the outline, and [destructive] tints outline and label
+ * `error`, so a hold looks like a hold *before* it is pressed.
+ *
+ * [dense] is the 34 dp row form (`COMPACT_TARGET_DP`): the same outline at `labelMedium` with tighter padding,
+ * so a per-row Revoke/Remove/Delete forever still fits beside the name it acts on.
+ */
 @Composable
 fun HoldToConfirm(
     label: String,
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    destructive: Boolean = false,
+    dense: Boolean = false,
 ) {
-    HoldToConfirm(onConfirmed = onConfirm, modifier = modifier, enabled = enabled) {
+    HoldToConfirm(
+        onConfirmed = onConfirm,
+        modifier = modifier,
+        enabled = enabled,
+        minHeight = if (dense) COMPACT_TARGET_DP.dp else PRIMARY_TARGET_DP.dp,
+    ) {
         // Not an `OutlinedButton`. The parent owns the gesture, so a button here has to be `enabled = false` to
         // let the press through — and Material then paints it with the *disabled* palette whatever the wrapper's
         // own `enabled` says, which makes an available hold-to-confirm indistinguishable from an unavailable one.
         // Task 9's Stow banner is the first caller that composes it both ways, so the outline is drawn here and
         // takes its colours from `enabled`. A Surface consumes no pointer input.
+        val accent = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
         val content =
             if (enabled) {
-                MaterialTheme.colorScheme.primary
+                accent
             } else {
                 MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_CONTENT_ALPHA)
             }
+        // A destructive hold outlines itself in `error` rather than in the neutral `outline`: the tint is the
+        // second signal after the border, and the word alone was carrying both.
+        val edge = if (destructive) accent else MaterialTheme.colorScheme.outline
         Surface(
             color = Color.Transparent,
             contentColor = content,
@@ -147,7 +174,7 @@ fun HoldToConfirm(
                 BorderStroke(
                     1.dp,
                     if (enabled) {
-                        MaterialTheme.colorScheme.outline
+                        edge
                     } else {
                         MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_OUTLINE_ALPHA)
                     },
@@ -158,11 +185,18 @@ fun HoldToConfirm(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                modifier =
+                    Modifier.fillMaxWidth().padding(
+                        horizontal = if (dense) 12.dp else 16.dp,
+                        vertical = if (dense) 4.dp else 10.dp,
+                    ),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(label, style = MaterialTheme.typography.labelLarge)
+                Text(
+                    label,
+                    style = if (dense) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                )
             }
         }
     }

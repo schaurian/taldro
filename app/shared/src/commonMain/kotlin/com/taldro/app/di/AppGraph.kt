@@ -43,12 +43,14 @@ import com.taldro.app.ui.nav.BrowseRoute
 import com.taldro.app.ui.nav.Navigator
 import com.taldro.app.vm.BrowseViewModel
 import com.taldro.app.vm.HomeViewModel
+import com.taldro.app.vm.HubViewModel
 import com.taldro.app.vm.InventoriesViewModel
 import com.taldro.app.vm.ItemViewModel
 import com.taldro.app.vm.MembersViewModel
 import com.taldro.app.vm.ScanViewModel
 import com.taldro.app.vm.SettingsViewModel
 import com.taldro.app.vm.SignInViewModel
+import com.taldro.app.vm.TrashViewModel
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -277,6 +279,23 @@ class AppGraph(
         MembersViewModel(
             session = session,
             inventories = inventories,
+            active = activeInventory,
+        )
+
+    /** The inventory hub (redesign spec 3.5). Read-only: three listings for three counts. */
+    fun hubViewModel(): HubViewModel =
+        HubViewModel(
+            session = session,
+            inventories = inventories,
+            trash = trash,
+            active = activeInventory,
+        )
+
+    /** Trash (redesign spec 3.6), lifted out of `BrowseViewModel`'s tab into its own destination. */
+    fun trashViewModel(): TrashViewModel =
+        TrashViewModel(
+            items = items,
+            trash = trash,
             active = activeInventory,
         )
 

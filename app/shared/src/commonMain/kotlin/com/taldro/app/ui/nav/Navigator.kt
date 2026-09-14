@@ -126,15 +126,30 @@ class Navigator(
         nav.navigate(InventoriesRoute)
     }
 
-    fun openSettings() {
-        nav.navigate(SettingsRoute)
+    /** [section] is one of [Sections], or null for the top of the screen. */
+    fun openSettings(section: String? = null) {
+        nav.navigate(SettingsRoute(section))
     }
 
-    fun openMembers() {
-        nav.navigate(MembersRoute)
+    fun openMembers(section: String? = null) {
+        nav.navigate(MembersRoute(section))
     }
 
+    /**
+     * The hub is a hub, and Settings links back to it while two of the hub's own tiles link forward to Settings.
+     * Pushing in BOTH directions made a cycle the back stack has no bottom for: Hub › Settings › Hub › Settings …
+     * grew one entry per tap and Back then walked every one of them back out, which is the defect this replaces.
+     *
+     * So the link back POPS. If a hub is already underneath, this returns to that entry — the one the user left,
+     * with its scroll and its counts — instead of composing a second one; only a Settings that was reached some
+     * other way, with no hub beneath it, pushes a new one. The forward direction still pushes, because the hub's
+     * tiles genuinely go somewhere new, and one Settings on top of one Hub is a stack of three, not of thirty.
+     */
     fun openHub() {
+        if (nav.currentBackStack.value.any { it.destination.hasRoute(HubRoute::class) }) {
+            nav.popBackStack(HubRoute, inclusive = false)
+            return
+        }
         nav.navigate(HubRoute)
     }
 

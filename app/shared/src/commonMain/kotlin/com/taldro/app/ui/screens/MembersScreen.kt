@@ -2,10 +2,11 @@ package com.taldro.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -13,30 +14,43 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.api.generated.models.InviteDto
 import com.taldro.app.api.generated.models.MemberDto
+import com.taldro.app.auth.Role
 import com.taldro.app.platform.shareText
 import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.COMPACT_TARGET_DP
+import com.taldro.app.ui.components.EmptyState
 import com.taldro.app.ui.components.HoldToConfirm
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.components.ThumbBar
+import com.taldro.app.ui.nav.Sections
+import com.taldro.app.ui.text.formatDate
+import com.taldro.app.ui.text.formatRelative
 import com.taldro.app.ui.theme.body
 import com.taldro.app.ui.theme.itemName
 import com.taldro.app.ui.theme.tagMono
@@ -44,8 +58,13 @@ import com.taldro.app.vm.MembersUiState
 import com.taldro.app.vm.MembersViewModel
 
 /**
- * Spec 4.9. An owner sees the role chip, Remove and the invites; everyone else sees the list alone, so a
- * `403 forbidden` is unreachable by design (Global Constraints, role gating).
+ * Spec 4.9, rebuilt to redesign spec 3.7. An owner sees the role control, Remove and the invites; everyone else
+ * sees the list alone, so a `403 forbidden` is unreachable by design — and the list itself is offered to every
+ * role, because `list_members` takes `Member<Viewer>` (api/src/inventories/members.rs:102-105).
+ *
+ * What changed: the screen has a back target (it took no navigation callback at all before step 3), it says what
+ * it is — "Who can get in" — and every role reads as WORDS, because `member.role.value` printed the wire enum.
+ * `joined_at` has been in the state since task 13 and on no screen; it is the second line of a row now.
  *
  * Compose 1.9 deprecates `LocalClipboardManager` in favour of the suspending `LocalClipboard`; the deprecation
  * carries no level, so it is a warning, and `ClipboardManager.setText` is synchronous — which is what a Copy tap
@@ -56,9 +75,17 @@ fun MembersScreen(
     vm: MembersViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    section: String? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
+    val scroll = rememberScrollState()
+    // The hub's "Invite codes" tile opens this screen at the codes rather than at the people above them; the
+    // offset is measured because the member rows above it are as tall as the member list is long.
+    var invitesTop by remember { mutableIntStateOf(0) }
+    LaunchedEffect(section, invitesTop) {
+        if (section == Sections.INVITES && invitesTop > 0) scroll.animateScrollTo(invitesTop)
+    }
     Column(
         modifier
             .fillMaxSize()
@@ -67,22 +94,42 @@ fun MembersScreen(
             .imePadding()
             .testTag(Tags.MEMBERS_ROOT),
     ) {
-        ScreenHeader(title = state.inventoryName, backTag = Tags.MEMBERS_BACK, onBack = onBack)
+        ScreenHeader(title = "Who can get in", backTag = Tags.MEMBERS_BACK, onBack = onBack)
+        Text(
+            text = countLine(state),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = GUTTER_DP.dp, vertical = 4.dp).testTag(Tags.MEMBERS_COUNT),
+        )
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.weight(1f).verticalScroll(scroll).padding(GUTTER_DP.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             state.members.forEach { member -> MemberRow(member, state, vm) }
             if (state.isOwner) {
-                HorizontalDivider()
-                Text("Invites", style = MaterialTheme.typography.titleMedium)
-                state.invites.forEach { invite -> InviteRow(invite, state, vm, clipboard) }
-                state.newInvite?.let { invite -> NewCode(invite, clipboard) }
+                Column(
+                    Modifier
+                        .onGloballyPositioned { invitesTop = it.positionInParent().y.toInt() }
+                        .testTag(Tags.MEMBERS_INVITES_BLOCK),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) { InviteSection(state, vm, clipboard) }
             }
         }
         MembersBanner(state)
         MembersThumbBar(state, vm)
     }
+}
+
+/** "3 people · you are the owner": the count the hub's People tile promised, spelled out on arrival. */
+private fun countLine(state: MembersUiState): String {
+    val n = state.members.size
+    val people = if (n == 1) "1 person" else "$n people"
+    val you =
+        when {
+            state.isOwner -> "you are the owner"
+            else -> "only an owner can change this"
+        }
+    return "$people · $you"
 }
 
 @Composable
@@ -91,33 +138,136 @@ private fun MemberRow(
     state: MembersUiState,
     vm: MembersViewModel,
 ) {
-    // The signed-in user's own row carries no role chip and no Remove: leaving is Settings › Leave
+    // The signed-in user's own row carries no role control and no Remove: leaving is Settings › Leave
     // inventory, the one path that runs the inventory-gone rule of 6.8. Hidden, not disabled (3.3).
     val admin = state.isOwner && member.userId != state.meUserId
-    Row(
-        Modifier.fillMaxWidth().testTag(Tags.membersRow(member.userId)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().testTag(Tags.membersRow(member.userId)),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(member.displayName, style = MaterialTheme.typography.body)
-            Text(member.email, style = MaterialTheme.typography.bodySmall)
-        }
-        if (admin) {
-            TextButton(
-                onClick = { vm.cycleRole(member.userId) },
-                enabled = state.busyUserId == null,
-                modifier = Modifier.height(SECONDARY_TARGET_DP.dp).testTag(Tags.membersRole(member.userId)),
-            ) { Text(member.role.value) }
-            HoldToConfirm(
-                onConfirmed = { vm.remove(member.userId) },
-                modifier = Modifier.height(SECONDARY_TARGET_DP.dp).testTag(Tags.membersRemove(member.userId)),
-                enabled = state.busyUserId == null,
-            ) { Text("Remove") }
-        } else {
-            Text(member.role.value, Modifier.testTag(Tags.membersRole(member.userId)))
+        Row(
+            Modifier.heightIn(min = ROW_DP.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    member.displayName,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    "${member.email} · joined ${formatDate(member.joinedAt)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // Two lines, not one: at one line a long address ate the whole width and the ellipsis
+                    // swallowed "joined 4 Mar" entirely — the row promised a date it never showed. The row
+                    // is `heightIn(min = 72)`, so the second line costs nothing when it is not needed.
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (admin) {
+                // Still the cycle control of 4.9 — one node, one tag — but its label is the word, not the wire
+                // value, and it is drawn as the chip it always behaved like.
+                RoleChip(
+                    label = roleWord(Role.fromWire(member.role.value)),
+                    tag = Tags.membersRole(member.userId),
+                    enabled = state.busyUserId == null,
+                    onClick = { vm.cycleRole(member.userId) },
+                )
+                HoldToConfirm(
+                    label = "Remove",
+                    onConfirm = { vm.remove(member.userId) },
+                    modifier = Modifier.testTag(Tags.membersRemove(member.userId)),
+                    enabled = state.busyUserId == null,
+                    destructive = true,
+                    dense = true,
+                )
+            } else {
+                RoleChip(
+                    label = roleWord(Role.fromWire(member.role.value)),
+                    tag = Tags.membersRole(member.userId),
+                    enabled = false,
+                    onClick = null,
+                )
+            }
         }
     }
+}
+
+/**
+ * Owner / Can edit / Can view — the same three words Settings and the hub use for the signed-in user (3.7).
+ * `internal` rather than private because Inventories says it too: its rows used to print `role.wire`, so one
+ * push away from "Can edit" the same person read "editor". One vocabulary, one function.
+ */
+internal fun roleWord(role: Role): String =
+    when (role) {
+        Role.OWNER -> "Owner"
+        Role.EDITOR -> "Can edit"
+        Role.VIEWER -> "Can view"
+    }
+
+/**
+ * A role as a chip. [onClick] null makes it a label rather than a control — the same node and the same tag, so a
+ * flow reads one role from one place whether or not it may change it.
+ */
+@Composable
+private fun RoleChip(
+    label: String,
+    tag: String,
+    enabled: Boolean,
+    onClick: (() -> Unit)?,
+) {
+    val shape = MaterialTheme.shapes.small
+    if (onClick == null) {
+        Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            shape = shape,
+            modifier = Modifier.testTag(tag),
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
+    } else {
+        TextButton(
+            onClick = onClick,
+            enabled = enabled,
+            shape = shape,
+            contentPadding = CHIP_PADDING,
+            modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).testTag(tag),
+        ) { Text(label, style = MaterialTheme.typography.labelMedium) }
+    }
+}
+
+@Composable
+private fun InviteSection(
+    state: MembersUiState,
+    vm: MembersViewModel,
+    clipboard: ClipboardManager,
+) {
+    Text(
+        "Invite codes",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 12.dp),
+    )
+    if (state.invites.isEmpty()) {
+        EmptyState(
+            title = "No codes are out",
+            body = "A code lets one person — or a few — into this inventory.",
+            modifier = Modifier.testTag(Tags.MEMBERS_INVITES_EMPTY),
+        )
+    } else {
+        state.invites.forEach { invite -> InviteRow(invite, state, vm, clipboard) }
+    }
+    state.newInvite?.let { invite -> NewCode(invite, clipboard) }
 }
 
 @Composable
@@ -127,35 +277,72 @@ private fun InviteRow(
     vm: MembersViewModel,
     clipboard: ClipboardManager,
 ) {
-    Row(
-        Modifier.fillMaxWidth().testTag(Tags.membersInvite(invite.id)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().testTag(Tags.membersInvite(invite.id)),
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = MaterialTheme.shapes.small,
+            ) {
+                Text(
+                    invite.code,
+                    Modifier
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .testTag(Tags.membersInviteCode(invite.id)),
+                    style = MaterialTheme.typography.tagMono,
+                )
+            }
             Text(
-                invite.code,
-                Modifier.testTag(Tags.membersInviteCode(invite.id)),
-                style = MaterialTheme.typography.tagMono,
+                inviteSubtitle(invite),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(inviteSubtitle(invite), style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CompactButton("Copy", Tags.membersInviteCopy(invite.id)) {
+                    clipboard.setText(AnnotatedString(invite.code))
+                }
+                CompactButton("Share", Tags.membersInviteShare(invite.id)) { shareText(invite.code) }
+                HoldToConfirm(
+                    label = "Revoke",
+                    onConfirm = { vm.revokeInvite(invite.id) },
+                    modifier = Modifier.testTag(Tags.membersInviteRevoke(invite.id)),
+                    enabled = state.busyInviteId == null,
+                    destructive = true,
+                    dense = true,
+                )
+            }
         }
-        TextButton(
-            onClick = { clipboard.setText(AnnotatedString(invite.code)) },
-            modifier = Modifier.height(SECONDARY_TARGET_DP.dp).testTag(Tags.membersInviteCopy(invite.id)),
-        ) { Text("Copy") }
-        HoldToConfirm(
-            onConfirmed = { vm.revokeInvite(invite.id) },
-            modifier = Modifier.height(SECONDARY_TARGET_DP.dp).testTag(Tags.membersInviteRevoke(invite.id)),
-            enabled = state.busyInviteId == null,
-        ) { Text("Revoke") }
     }
 }
 
+@Composable
+private fun CompactButton(
+    label: String,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    TextButton(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        contentPadding = CHIP_PADDING,
+        modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).testTag(tag),
+    ) { Text(label, style = MaterialTheme.typography.labelMedium) }
+}
+
+/** "can edit · 2 of 5 uses · expires in 6 days" (3.7); the expiry is a phrase now, not a raw `Instant`. */
 private fun inviteSubtitle(invite: InviteDto): String {
-    val uses = invite.maxUses?.let { "${invite.uses}/$it uses" } ?: "${invite.uses} uses"
-    val expiry = invite.expiresAt?.let { "expires $it" } ?: "no expiry"
-    return "${invite.role.value} · $uses · $expiry"
+    val role =
+        when (Role.fromWire(invite.role.value)) {
+            Role.OWNER -> "owner"
+            Role.EDITOR -> "can edit"
+            Role.VIEWER -> "can view"
+        }
+    val uses = invite.maxUses?.let { "${invite.uses} of $it uses" } ?: "${invite.uses} uses"
+    val expiry = invite.expiresAt?.let { "expires ${formatRelative(it)}" } ?: "never expires"
+    return "$role · $uses · $expiry"
 }
 
 @Composable
@@ -172,11 +359,13 @@ private fun NewCode(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TextButton(
                 onClick = { clipboard.setText(AnnotatedString(invite.code)) },
-                modifier = Modifier.height(SECONDARY_TARGET_DP.dp).testTag(Tags.MEMBERS_NEW_CODE_COPY),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.MEMBERS_NEW_CODE_COPY),
             ) { Text("Copy") }
             TextButton(
                 onClick = { shareText(invite.code) },
-                modifier = Modifier.height(SECONDARY_TARGET_DP.dp).testTag(Tags.MEMBERS_NEW_CODE_SHARE),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.MEMBERS_NEW_CODE_SHARE),
             ) { Text("Share") }
         }
     }
@@ -185,7 +374,7 @@ private fun NewCode(
 @Composable
 private fun MembersBanner(state: MembersUiState) {
     val error = state.error ?: return
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp)) {
         Text(
             state.errorMessage ?: error.message,
             Modifier.testTag(Tags.MEMBERS_ERROR),
@@ -206,13 +395,15 @@ private fun MembersThumbBar(
         if (state.composing) {
             TextButton(
                 onClick = vm::cycleInviteRole,
-                modifier = Modifier.height(SECONDARY_TARGET_DP.dp).testTag(Tags.MEMBERS_INVITE_ROLE),
-            ) { Text("Role: ${state.inviteRole.wire}") }
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.MEMBERS_INVITE_ROLE),
+            ) { Text("They ${roleWord(state.inviteRole).lowercase()}") }
             OutlinedTextField(
                 value = state.expiryHours,
                 onValueChange = vm::setExpiryHours,
                 label = { Text("Expires in hours (optional)") },
                 singleLine = true,
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth().testTag(Tags.MEMBERS_INVITE_EXPIRY),
             )
             OutlinedTextField(
@@ -220,18 +411,34 @@ private fun MembersThumbBar(
                 onValueChange = vm::setMaxUses,
                 label = { Text("Max uses (optional)") },
                 singleLine = true,
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth().testTag(Tags.MEMBERS_INVITE_MAX_USES),
             )
             Button(
                 onClick = vm::createInvite,
                 enabled = !state.creating,
-                modifier = Modifier.fillMaxWidth().height(PRIMARY_TARGET_DP.dp).testTag(Tags.MEMBERS_INVITE_CONFIRM),
-            ) { Text("Create invite") }
+                shape = MaterialTheme.shapes.medium,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = PRIMARY_TARGET_DP.dp)
+                        .testTag(Tags.MEMBERS_INVITE_CONFIRM),
+            ) { Text("Create the code") }
         } else {
             Button(
                 onClick = vm::toggleCompose,
-                modifier = Modifier.fillMaxWidth().height(PRIMARY_TARGET_DP.dp).testTag(Tags.MEMBERS_INVITE_CREATE),
-            ) { Text("Create invite") }
+                shape = MaterialTheme.shapes.medium,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = PRIMARY_TARGET_DP.dp)
+                        .testTag(Tags.MEMBERS_INVITE_CREATE),
+            ) { Text("Invite someone") }
         }
     }
 }
+
+private val CHIP_PADDING = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+
+private const val ROW_DP = 72
+private const val GUTTER_DP = 16

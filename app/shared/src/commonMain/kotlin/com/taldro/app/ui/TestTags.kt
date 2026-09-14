@@ -208,6 +208,14 @@ object Tags {
 
     fun browsePurge(itemId: String): String = "browse.purge.$itemId"
 
+    /**
+     * `purge_all`, the one control in Trash's ThumbBar (3.6, operation 32). Step 6 deleted this name with
+     * Browse's trash tab; the CONTROL moved to `TrashScreen` rather than dying with the tab, so the name comes
+     * back here. It keeps its `browse.` spelling for the same reason `browseRestore` and `browsePurge` do —
+     * the flows that already select it do not move when the screen does.
+     */
+    const val BROWSE_EMPTY_TRASH = "browse.emptyTrash"
+
     // Item (task 11; spec 4.5). Crumbs and children are keyed by server id, properties and tags by position.
     const val ITEM_ROOT = "item.root"
     const val ITEM_IMAGE = "item.image"
@@ -313,8 +321,14 @@ object Tags {
     /** The 48 dp back target every pushed destination carries (redesign spec 2.4). */
     const val SETTINGS_BACK = "settings.back"
 
+    /** The signed-in address, from `GET /me` through `Session.user`; rendered nowhere before step 7 (3.7). */
+    const val SETTINGS_EMAIL = "settings.email"
+
     /** Settings › the inventory hub (`HubRoute`). */
     const val SETTINGS_HUB = "settings.hub"
+
+    /** The "Your account" block, which `SettingsRoute(Sections.ACCOUNT)` opens the screen scrolled to (3.5). */
+    const val SETTINGS_ACCOUNT_BLOCK = "settings.accountBlock"
     const val SETTINGS_INVENTORY_NAME = "settings.inventoryName"
     const val SETTINGS_INVENTORY_NAME_FIELD = "settings.inventoryNameField"
     const val SETTINGS_INVENTORY_NAME_SAVE = "settings.inventoryNameSave"
@@ -342,6 +356,15 @@ object Tags {
 
     const val MEMBERS_ROOT = "members.root"
     const val MEMBERS_BACK = "members.back"
+
+    /** "3 people · you are the owner" — the dimmed line under "Who can get in" (3.7). */
+    const val MEMBERS_COUNT = "members.count"
+
+    /** The owner-only invite-codes block, which `MembersRoute(Sections.INVITES)` scrolls to (3.5). */
+    const val MEMBERS_INVITES_BLOCK = "members.invitesBlock"
+
+    /** The `EmptyState` under the "Invite codes" heading when an owner has issued none (3.7). */
+    const val MEMBERS_INVITES_EMPTY = "members.invitesEmpty"
     const val MEMBERS_INVITE_CREATE = "members.inviteCreate"
     const val MEMBERS_INVITE_ROLE = "members.inviteRole"
     const val MEMBERS_INVITE_EXPIRY = "members.inviteExpiry"
@@ -376,6 +399,9 @@ object Tags {
 
     fun membersInviteCopy(inviteId: String): String = "members.inviteCopy.$inviteId"
 
+    /** Per-row Share, beside Copy and Revoke (3.7); the new-code block has had one since task 13. */
+    fun membersInviteShare(inviteId: String): String = "members.inviteShare.$inviteId"
+
     fun membersInviteRevoke(inviteId: String): String = "members.inviteRevoke.$inviteId"
 
     // --- Hub and Trash (redesign spec 3.5, 3.6; step 3 lands the routes, step 7 the screens) ---
@@ -383,17 +409,42 @@ object Tags {
     const val HUB_ROOT = "hub.root"
     const val HUB_BACK = "hub.back"
 
+    /** The inventory name at h1, and the one dimmed line under it: "You are the owner · 247 items · …" (3.5). */
+    const val HUB_NAME = "hub.name"
+    const val HUB_SUMMARY = "hub.summary"
+
+    /** The seven tiles of 3.5, in the order they are composed. */
+    const val HUB_EVERYTHING = "hub.everything"
+
     /** The "Trash" tile → `TrashRoute`. */
     const val HUB_TRASH = "hub.trash"
 
+    /** Visible to EVERY role: `list_members` takes `Member<Viewer>` (api/src/inventories/members.rs). */
+    const val HUB_PEOPLE = "hub.people"
+
+    /** The one owner-only tile, hidden — never disabled — for anyone else (3.5, app spec 3.2). */
+    const val HUB_INVITES = "hub.invites"
+
     /**
-     * The "Settings" tile → `SettingsRoute`. Home retires `scan.settings` (redesign 7), and the Hub is the door
-     * the redesign puts in its place ("Settings is one tap further away, through the Hub"). Step 7 rebuilds the
-     * rest of this screen around it.
+     * The "Settings" tile → `SettingsRoute`. Home retired `scan.settings` in step 4, and the Hub is the door the
+     * redesign puts in its place ("Settings is one tap further away, through the Hub").
      */
     const val HUB_SETTINGS = "hub.settings"
+    const val HUB_SWITCH = "hub.switch"
+    const val HUB_ACCOUNT = "hub.account"
+    const val HUB_ERROR = "hub.error"
+    const val HUB_ERROR_CODE = "hub.errorCode"
+
     const val TRASH_ROOT = "trash.root"
     const val TRASH_BACK = "trash.back"
+
+    /** "12 things · the server lists at most 1000" (3.6). */
+    const val TRASH_COUNT = "trash.count"
+
+    /** The `EmptyState` panel, composed instead of the list when the trash holds nothing. */
+    const val TRASH_EMPTY = "trash.empty"
+    const val TRASH_ERROR = "trash.error"
+    const val TRASH_ERROR_CODE = "trash.errorCode"
 
     // --- Home (redesign spec 3.1, step 4). The route is still `ScanRoute`, so the scan band keeps its
     // `scan.*` names and only the controls that are new to the inventory body are `home.*`.
@@ -582,7 +633,9 @@ object Tags {
             ITEM_FOOTER,
             SETTINGS_ROOT,
             SETTINGS_BACK,
+            SETTINGS_EMAIL,
             SETTINGS_HUB,
+            SETTINGS_ACCOUNT_BLOCK,
             SETTINGS_INVENTORY_NAME,
             SETTINGS_INVENTORY_NAME_FIELD,
             SETTINGS_INVENTORY_NAME_SAVE,
@@ -609,6 +662,9 @@ object Tags {
             SETTINGS_ERROR_CODE,
             MEMBERS_ROOT,
             MEMBERS_BACK,
+            MEMBERS_COUNT,
+            MEMBERS_INVITES_BLOCK,
+            MEMBERS_INVITES_EMPTY,
             MEMBERS_INVITE_CREATE,
             MEMBERS_INVITE_ROLE,
             MEMBERS_INVITE_EXPIRY,
@@ -638,10 +694,24 @@ object Tags {
             PHOTO_ERROR_CODE,
             HUB_ROOT,
             HUB_BACK,
+            HUB_NAME,
+            HUB_SUMMARY,
+            HUB_EVERYTHING,
             HUB_TRASH,
+            HUB_PEOPLE,
+            HUB_INVITES,
             HUB_SETTINGS,
+            HUB_SWITCH,
+            HUB_ACCOUNT,
+            HUB_ERROR,
+            HUB_ERROR_CODE,
             TRASH_ROOT,
             TRASH_BACK,
+            TRASH_COUNT,
+            TRASH_EMPTY,
+            TRASH_ERROR,
+            TRASH_ERROR_CODE,
+            BROWSE_EMPTY_TRASH,
             HOME_HUB,
             HOME_SCOPE_ALL,
             HOME_SCOPE_LEVEL,

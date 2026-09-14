@@ -1,22 +1,86 @@
 package com.taldro.app.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import com.taldro.app.api.generated.models.TrashEntry
+import com.taldro.app.images.thumbRef
 import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.COMPACT_TARGET_DP
+import com.taldro.app.ui.components.EmptyState
+import com.taldro.app.ui.components.HoldToConfirm
+import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.ScreenHeader
+import com.taldro.app.ui.components.ThumbBar
+import com.taldro.app.ui.text.formatDate
+import com.taldro.app.ui.theme.body
+import com.taldro.app.ui.theme.extended
+import com.taldro.app.vm.TrashUiState
+import com.taldro.app.vm.TrashViewModel
 
 /**
- * Trash, promoted out of Browse's segmented control (redesign spec 3.6). Step 3 lands the route and its back
- * target; step 7 lifts the rows, restore, purge and "Empty the trash" out of `BrowseScreen` into here.
+ * Trash, promoted out of Browse's segmented control into its own destination (redesign spec 3.6). A back target,
+ * "Trash" at h2, the count line, then a ONE-column list — not a grid, because these rows carry per-row actions —
+ * of 72 dp rows tonally filled with `ExtendedColors.trashedContainer`, a role that has existed since task 3 and
+ * had never been drawn.
+ *
+ * `purge_item` lives here and nowhere else in the app (3.10, operation 31): **Delete forever** on a row. It was
+ * the one operation the move out of Browse could silently have lost.
  */
 @Composable
 fun TrashScreen(
+    vm: TrashViewModel,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    TrashScreen(
+        state = state,
+        onBack = onBack,
+        onRestore = vm::restore,
+        onPurge = vm::purge,
+        onEmpty = vm::emptyTrash,
+        modifier = modifier,
+    )
+}
+
+/** The stateless half, so a Compose test can drive a full list, an empty one and a viewer without a server. */
+@Composable
+fun TrashScreen(
+    state: TrashUiState,
+    onBack: () -> Unit,
+    onRestore: (String) -> Unit,
+    onPurge: (String) -> Unit,
+    onEmpty: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -26,6 +90,220 @@ fun TrashScreen(
             .navigationBarsPadding()
             .testTag(Tags.TRASH_ROOT),
     ) {
-        ScreenHeader(title = "Trash", backTag = Tags.TRASH_BACK, onBack = onBack)
+        ScreenHeader(
+            title = "Trash",
+            backTag = Tags.TRASH_BACK,
+            onBack = onBack,
+            titleStyle = MaterialTheme.typography.headlineMedium,
+        )
+        Text(
+            text = countLine(state),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = GUTTER_DP.dp, vertical = 4.dp).testTag(Tags.TRASH_COUNT),
+        )
+        if (state.isEmpty) {
+            Box(Modifier.weight(1f).padding(horizontal = GUTTER_DP.dp, vertical = 8.dp)) {
+                EmptyState(
+                    title = "The trash is empty",
+                    body = "Anything you remove lands here first, with everything that was inside it.",
+                    modifier = Modifier.testTag(Tags.TRASH_EMPTY),
+                )
+            }
+        } else {
+            TrashList(state, onRestore, onPurge, Modifier.weight(1f))
+        }
+        TrashError(state)
+        TrashBar(state, onEmpty)
     }
 }
+
+/**
+ * "12 things · the server lists at most 1000" (3.6). The cap is named on the line and not in a footer nobody
+ * scrolls to, because a trash that is 1000 long is exactly when the user is about to conclude the rest is gone.
+ */
+private fun countLine(state: TrashUiState): String {
+    // Before the first listing answers there is no count to give, and "0 things" would be a claim.
+    if (!state.loaded) return "Looking in the trash…"
+    val n = state.entries.size
+    val things = if (n == 1) "1 thing" else "$n things"
+    // The cap is a warning about a list long enough to be truncated, so it belongs on a list. Printing
+    // "0 things · the server lists at most 1000" over an EmptyState that already says the trash is empty is
+    // a limit nobody is near, next to a panel saying there is nothing here at all.
+    if (n == 0) return things
+    return "$things · the server lists at most ${TrashViewModel.TRASH_CAP}"
+}
+
+@Composable
+private fun TrashList(
+    state: TrashUiState,
+    onRestore: (String) -> Unit,
+    onPurge: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Keyed by the item id, never by position: the actions capture `entry.item.id`, and a slot reused by a
+        // different entry after a refetch would purge the item that used to sit there. A purge is irreversible.
+        items(state.entries, key = { it.item.id }) { entry ->
+            TrashRow(entry, state, onRestore, onPurge)
+        }
+    }
+}
+
+@Composable
+private fun TrashRow(
+    entry: TrashEntry,
+    state: TrashUiState,
+    onRestore: (String) -> Unit,
+    onPurge: (String) -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.extended.trashedContainer,
+        contentColor = MaterialTheme.extended.onTrashedContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().testTag(Tags.browseRow(entry.item.id)),
+    ) {
+        Row(
+            modifier = Modifier.heightIn(min = ROW_DP.dp).padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            PhotoBox(entry)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    entry.item.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    subtitle(entry),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.extended.onTrashedContainer.copy(alpha = DIM),
+                )
+            }
+            if (state.canEdit) TrashActions(entry.item.id, state, onRestore, onPurge)
+        }
+    }
+}
+
+/**
+ * The reserved photo box of the shared rules: painted on `surfaceVariant` at the `md` radius whether or not
+ * there is an image, so nothing jumps when the bytes land and a photoless thing is a deliberate empty square
+ * rather than a hole.
+ */
+@Composable
+private fun PhotoBox(entry: TrashEntry) {
+    Box(
+        Modifier
+            .size(PHOTO_DP.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        val thumb = entry.item.thumbRef()
+        if (thumb != null) {
+            AsyncImage(
+                model = thumb,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+/**
+ * "4 things inside it went with it · removed 4 Sep". `TrashEntry.contains` is the API's only recursive count and
+ * the reason this screen can say what a restore would bring back; `deleted_at` is the date, through the shared
+ * `formatDate` rather than the raw `Instant` the trashed banner used to print.
+ */
+private fun subtitle(entry: TrashEntry): String {
+    val inside =
+        when (entry.contains) {
+            0L -> null
+            1L -> "1 thing inside it went with it"
+            else -> "${entry.contains} things inside it went with it"
+        }
+    val removed = entry.item.deletedAt?.let { "removed ${formatDate(it)}" }
+    return listOfNotNull(inside, removed).joinToString(" · ").ifEmpty { "removed" }
+}
+
+/**
+ * The two per-row actions, stacked: each is the token file's 34 dp compact control, and two of them side by side
+ * would leave the name nothing to be drawn in on a 400 dp screen — which is exactly the defect flow 11a
+ * screenshotted on Browse, two rows reading "Restore  Purge" and naming nothing.
+ *
+ * `width(IntrinsicSize.Max)` is load-bearing for the same reason it was there: `HoldToConfirm`'s body is
+ * `fillMaxWidth()`, so as an unweighted child it measures against every remaining pixel and takes them all.
+ */
+@Composable
+private fun TrashActions(
+    itemId: String,
+    state: TrashUiState,
+    onRestore: (String) -> Unit,
+    onPurge: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier.width(IntrinsicSize.Max),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalAlignment = Alignment.End,
+    ) {
+        TextButton(
+            onClick = { onRestore(itemId) },
+            enabled = !state.busy,
+            shape = MaterialTheme.shapes.medium,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+            modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).testTag(Tags.browseRestore(itemId)),
+        ) {
+            Text("Restore", style = MaterialTheme.typography.labelMedium)
+        }
+        HoldToConfirm(
+            label = "Delete forever",
+            onConfirm = { onPurge(itemId) },
+            enabled = !state.busy,
+            destructive = true,
+            dense = true,
+            modifier = Modifier.testTag(Tags.browsePurge(itemId)),
+        )
+    }
+}
+
+@Composable
+private fun TrashError(state: TrashUiState) {
+    val error = state.error ?: return
+    Column(Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp)) {
+        Text(
+            state.errorMessage ?: error.message,
+            Modifier.testTag(Tags.TRASH_ERROR),
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.body,
+        )
+        Text(error.code, Modifier.testTag(Tags.TRASH_ERROR_CODE), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** One 56 dp hold: **Empty the trash**, `purge_all` (3.10, operation 32). A viewer gets no bar at all. */
+@Composable
+private fun TrashBar(
+    state: TrashUiState,
+    onEmpty: () -> Unit,
+) {
+    if (!state.canEdit) return
+    ThumbBar {
+        HoldToConfirm(
+            label = "Empty the trash",
+            onConfirm = onEmpty,
+            destructive = true,
+            enabled = !state.busy && state.entries.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.BROWSE_EMPTY_TRASH),
+        )
+    }
+}
+
+private const val ROW_DP = 72
+private const val PHOTO_DP = 56
+private const val GUTTER_DP = 16
+private const val DIM = 0.75f

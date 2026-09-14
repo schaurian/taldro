@@ -29,6 +29,12 @@ import kotlinx.coroutines.launch
 data class SettingsUiState(
     val inventoryName: String? = null,
     val role: Role? = null,
+    /**
+     * The signed-in address, from `GET /me` through `Session.user`. It has been fetched on every restore since
+     * task 4 and rendered on no screen at all; redesign spec 3.7 puts it at the head of "Your account", because
+     * "which account am I signed in as" is the one question that section could not answer.
+     */
+    val email: String = "",
     val displayName: String = "",
     val savedDisplayName: String = "",
     val displayNameBusy: Boolean = false,
@@ -110,6 +116,7 @@ class SettingsViewModel(
     private data class Ambient(
         val name: String?,
         val role: Role?,
+        val email: String,
         val displayName: String,
         val haptics: Boolean,
         val keepAwake: Boolean,
@@ -128,6 +135,7 @@ class SettingsViewModel(
                 Ambient(
                     name = inventory?.name,
                     role = inventory?.role(),
+                    email = user?.email.orEmpty(),
                     displayName = user?.displayName.orEmpty(),
                     haptics = haptics,
                     keepAwake = awake,
@@ -138,6 +146,7 @@ class SettingsViewModel(
                     it.copy(
                         inventoryName = ambient.name,
                         role = ambient.role,
+                        email = ambient.email,
                         savedDisplayName = ambient.displayName,
                         displayName = if (displayNameTouched) it.displayName else ambient.displayName,
                         hapticsEnabled = ambient.haptics,

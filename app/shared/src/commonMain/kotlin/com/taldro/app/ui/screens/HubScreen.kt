@@ -6,34 +6,111 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.taldro.app.auth.Role
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.icons.TaldroIcons
+import com.taldro.app.ui.text.formatRelative
 import com.taldro.app.ui.theme.body
+import com.taldro.app.vm.HubUiState
+import com.taldro.app.vm.HubViewModel
 
 /**
- * The inventory hub (redesign spec 3.5): a list of destinations, no ThumbBar. Step 3 lands the route, the back
- * target and the one tile that gives Trash its front door; step 7 ports the rest of the web's Overview here.
+ * The inventory hub (redesign spec 3.5): the web's `/inv/$inv` Overview, ported. A back target, the inventory
+ * name at h1, one dimmed sentence about it, and a column of 72 dp tiles — each a leading icon, a title at 18/600
+ * and one dimmed sentence saying what is behind it.
+ *
+ * **No ThumbBar.** This screen is a list of doors; it has no primary action of its own, and a bottom bar with
+ * nothing to put in it is the void the redesign exists to remove.
+ *
+ * ROLE GATING, the thing two critics caught a proposal getting backwards: `list_members` is a VIEWER operation
+ * (api/src/inventories/members.rs:102-105 takes `Member<Viewer>`), so **People** is composed for every role.
+ * **Invite codes** is the only owner-only tile, and it is hidden rather than disabled (app spec 3.2).
  */
 @Composable
 fun HubScreen(
-    inventoryName: String,
+    vm: HubViewModel,
     onBack: () -> Unit,
+    onEverything: () -> Unit,
     onTrash: () -> Unit,
+    onPeople: () -> Unit,
+    onInvites: () -> Unit,
     onSettings: () -> Unit,
+    onSwitch: () -> Unit,
+    onAccount: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    RecountWhenReturnedTo(vm)
+    HubScreen(
+        state = state,
+        onBack = onBack,
+        onEverything = onEverything,
+        onTrash = onTrash,
+        onPeople = onPeople,
+        onInvites = onInvites,
+        onSettings = onSettings,
+        onSwitch = onSwitch,
+        onAccount = onAccount,
+        modifier = modifier,
+    )
+}
+
+/**
+ * The hub stays on the back stack under every screen it opens, and three of those screens change what it counts:
+ * empty the trash, remove a person, revoke a code, and Back used to land on "Trash (12)" for a trash that is
+ * empty. So every return to this entry recounts.
+ *
+ * Skipping the very first RESUMED — the view model's `init` has already started that listing — is
+ * `HubViewModel.refreshOnResume`'s job and not this effect's. A `var first` local here looks equivalent and is
+ * not: the NavHost composes one destination at a time, so this effect is cancelled when Trash covers the hub and
+ * started again on the way back, with the local reset. It then swallowed the return it was written for.
+ */
+@Composable
+private fun RecountWhenReturnedTo(vm: HubViewModel) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(vm, lifecycle) {
+        lifecycle.currentStateFlow.collect { current ->
+            if (current == Lifecycle.State.RESUMED) vm.refreshOnResume()
+        }
+    }
+}
+
+/** The stateless half, so a Compose test can drive every role without a view model or a server. */
+@Composable
+@Suppress("LongParameterList")
+fun HubScreen(
+    state: HubUiState,
+    onBack: () -> Unit,
+    onEverything: () -> Unit,
+    onTrash: () -> Unit,
+    onPeople: () -> Unit,
+    onInvites: () -> Unit,
+    onSettings: () -> Unit,
+    onSwitch: () -> Unit,
+    onAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -43,57 +120,160 @@ fun HubScreen(
             .navigationBarsPadding()
             .testTag(Tags.HUB_ROOT),
     ) {
-        ScreenHeader(title = inventoryName, backTag = Tags.HUB_BACK, onBack = onBack)
-        HubTile(
-            title = "Trash",
-            sentence = "Things you removed. Restore them or clear them out.",
-            icon = TaldroIcons.Trash,
-            onClick = onTrash,
-            modifier = Modifier.testTag(Tags.HUB_TRASH),
+        ScreenHeader(
+            title = state.inventoryName,
+            backTag = Tags.HUB_BACK,
+            onBack = onBack,
+            titleModifier = Modifier.testTag(Tags.HUB_NAME),
+            titleStyle = MaterialTheme.typography.headlineLarge,
         )
-        // Step 4's one addition to this screen, and it is not decoration: Home retires `scan.settings`
-        // (redesign 7), and the redesign's answer to "where did Settings go" is "one tap further away, through
-        // the Hub". Without this tile that PR would ship an app whose Settings — sign out, theme, devices,
-        // danger zone — is reachable from nowhere at all. Step 7 rebuilds the rest of this screen around it.
-        HubTile(
-            title = "Settings",
-            sentence = "Your account, this inventory, devices and appearance.",
-            icon = TaldroIcons.Person,
-            onClick = onSettings,
-            modifier = Modifier.testTag(Tags.HUB_SETTINGS),
+        Text(
+            text = summaryOf(state),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = GUTTER_DP.dp, vertical = 4.dp).testTag(Tags.HUB_SUMMARY),
         )
-    }
-}
-
-/** A 72 dp tile row: a leading icon, the title, and one dimmed sentence saying what is behind it (3.5). */
-@Composable
-private fun HubTile(
-    title: String,
-    sentence: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .height(TILE_DP.dp)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                sentence,
-                style = MaterialTheme.typography.body,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        HubError(state)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            HubTile(
+                icon = TaldroIcons.Place,
+                title = "Everything in here",
+                sentence = "Every item, at every level, or one box at a time.",
+                tag = Tags.HUB_EVERYTHING,
+                onClick = onEverything,
+            )
+            HubTile(
+                icon = TaldroIcons.Trash,
+                title = counted("Trash", state.trashCount),
+                sentence = "Things you removed. Restore them or clear them out.",
+                tag = Tags.HUB_TRASH,
+                onClick = onTrash,
+            )
+            HubTile(
+                icon = TaldroIcons.Person,
+                title = counted("People", state.memberCount),
+                sentence = "Who can see and change this inventory.",
+                tag = Tags.HUB_PEOPLE,
+                onClick = onPeople,
+            )
+            if (state.isOwner) {
+                HubTile(
+                    icon = TaldroIcons.Tag,
+                    title = counted("Invite codes", state.inviteCount),
+                    sentence = "Let someone else in.",
+                    tag = Tags.HUB_INVITES,
+                    onClick = onInvites,
+                )
+            }
+            HubTile(
+                icon = TaldroIcons.Pencil,
+                title = "Inventory settings",
+                sentence = "Rename it, leave it, delete it.",
+                tag = Tags.HUB_SETTINGS,
+                onClick = onSettings,
+            )
+            HubTile(
+                icon = TaldroIcons.Box,
+                title = "Switch inventory",
+                sentence = "You are in ${state.inventoryCount}.",
+                tag = Tags.HUB_SWITCH,
+                onClick = onSwitch,
+            )
+            HubTile(
+                icon = TaldroIcons.Person,
+                title = "Your account",
+                sentence = "Name, password, devices, appearance.",
+                tag = Tags.HUB_ACCOUNT,
+                onClick = onAccount,
             )
         }
     }
 }
 
+/**
+ * "You are the owner · 247 items · last changed 2 days ago". `InventorySummary` has carried all three since the
+ * first release; the app rendered the first two and printed the role as the raw wire enum. The words are the
+ * same ones the member rows use (3.7), so one vocabulary covers both screens.
+ */
+private fun summaryOf(state: HubUiState): String =
+    listOfNotNull(
+        when (state.role) {
+            Role.OWNER -> "You are the owner"
+            Role.EDITOR -> "You can edit"
+            Role.VIEWER -> "You can view"
+            null -> null
+        },
+        "${state.itemCount} ${if (state.itemCount == 1L) "item" else "items"}",
+        state.updatedAt?.let { "last changed ${formatRelative(it)}" },
+    ).joinToString(" · ")
+
+/** "Trash (12)" once the listing lands, "Trash" until then: a count this screen does not know is not a zero. */
+private fun counted(
+    title: String,
+    count: Int?,
+): String = if (count == null) title else "$title ($count)"
+
+@Composable
+private fun HubError(state: HubUiState) {
+    val error = state.error ?: return
+    Column(Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp)) {
+        Text(
+            state.errorMessage ?: error.message,
+            Modifier.testTag(Tags.HUB_ERROR),
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.body,
+        )
+        Text(error.code, Modifier.testTag(Tags.HUB_ERROR_CODE), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/**
+ * A 72 dp tile row: a leading icon, the title at 18/600 and one dimmed sentence (3.5). `heightIn` and not
+ * `height`, so the sentence still fits at 200 % text instead of being clipped to a fixed box.
+ */
+@Composable
+private fun HubTile(
+    icon: ImageVector,
+    title: String,
+    sentence: String,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = TILE_DP.dp)
+                .clickable(onClick = onClick)
+                .testTag(tag)
+                .padding(horizontal = GUTTER_DP.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(GUTTER_DP.dp),
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(ICON_DP.dp),
+        )
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                sentence,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        // The word is the affordance; the chevron is redundancy, never the only signal (3, "Shared rules").
+        Icon(
+            TaldroIcons.Chevron,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(ICON_DP.dp),
+        )
+    }
+}
+
 private const val TILE_DP = 72
+private const val GUTTER_DP = 16
+private const val ICON_DP = 24

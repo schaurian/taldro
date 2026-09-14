@@ -40,6 +40,7 @@ class NavigatorTest {
                 composable<ItemRoute> { }
                 composable<BrowseRoute> { }
                 composable<SettingsRoute> { }
+                composable<MembersRoute> { }
                 composable<HubRoute> { }
                 composable<TrashRoute> { }
             }
@@ -52,23 +53,35 @@ class NavigatorTest {
      * labelled `Pick(<level>)` rather than `Browse`, because the whole point of [popPickers] is which of those
      * two a given entry is.
      */
-    private fun stack(): List<String> =
-        nav.currentBackStack.value.mapNotNull { entry: NavBackStackEntry ->
-            when {
-                entry.destination.route?.contains("ScanRoute") == true -> "Scan"
-                entry.destination.route?.contains("SettingsRoute") == true -> "Settings"
-                entry.destination.route?.contains("HubRoute") == true -> "Hub"
-                entry.destination.route?.contains("TrashRoute") == true -> "Trash"
-                entry.destination.route?.contains("ItemRoute") == true -> "Item(${entry.toRoute<ItemRoute>().id})"
-                entry.destination.route?.contains("BrowseRoute") == true ->
-                    entry.toRoute<BrowseRoute>().let { route ->
-                        if (route.pickMoveOf == null && route.pickAttachTag == null) {
-                            "Browse"
-                        } else {
-                            "Pick(${route.parentId ?: "root"})"
-                        }
-                    }
-                else -> null
+    private fun stack(): List<String> = nav.currentBackStack.value.mapNotNull(::label)
+
+    /** One entry's label, split out of [stack] so neither half trips detekt's complexity threshold. */
+    private fun label(entry: NavBackStackEntry): String? {
+        val route = entry.destination.route ?: return null
+        return when {
+            route.contains("ScanRoute") -> "Scan"
+            route.contains("SettingsRoute") -> anchored("Settings", entry.toRoute<SettingsRoute>().section)
+            route.contains("MembersRoute") -> anchored("Members", entry.toRoute<MembersRoute>().section)
+            route.contains("HubRoute") -> "Hub"
+            route.contains("TrashRoute") -> "Trash"
+            route.contains("ItemRoute") -> "Item(${entry.toRoute<ItemRoute>().id})"
+            route.contains("BrowseRoute") -> browseLabel(entry)
+            else -> null
+        }
+    }
+
+    /** "Settings" or "Settings(account)": the anchor is visible, so a test can assert which door was taken. */
+    private fun anchored(
+        name: String,
+        section: String?,
+    ): String = if (section == null) name else "$name($section)"
+
+    private fun browseLabel(entry: NavBackStackEntry): String =
+        entry.toRoute<BrowseRoute>().let { route ->
+            if (route.pickMoveOf == null && route.pickAttachTag == null) {
+                "Browse"
+            } else {
+                "Pick(${route.parentId ?: "root"})"
             }
         }
 
@@ -299,5 +312,82 @@ class NavigatorTest {
         navigator.popBrowseTo(BrowseRoute(parentId = garage, pickMoveOf = drill))
 
         assertEquals(listOf("Scan", "Pick($shelf)", "Pick($garage)"), stack())
+    }
+
+    /**
+     * The push loop the review caught: Settings links back to the hub and two of the hub's tiles link forward to
+     * Settings, so pushing in both directions grew the stack one entry per tap and Back then walked all of it.
+     *
+     * MUTATION that fails this test: put `nav.navigate(HubRoute)` back as the whole body of `openHub`. The third
+     * assertion sees ["Scan", "Hub", "Settings", "Hub"] — a second hub composed over the Settings that the first
+     * one opened — instead of returning to the hub that was already there.
+     */
+    @Test
+    fun the_hub_link_pops_back_to_the_hub_instead_of_pushing_a_second_one() {
+        navigator.openHub()
+        navigator.openSettings()
+        assertEquals(listOf("Scan", "Hub", "Settings"), stack())
+
+        navigator.openHub()
+
+        assertEquals(listOf("Scan", "Hub"), stack())
+    }
+
+    /**
+     * The unbounded half of the same defect. Five round trips is the review's number; the point is that the
+     * count does not appear in the answer.
+     *
+     * MUTATION that fails this test: the same one. Without the pop the stack ends up eleven entries deep, with
+     * five Settings and five extra Hubs on it, and the two `count` assertions both fail.
+     */
+    @Test
+    fun five_round_trips_between_the_hub_and_settings_leave_one_of_each() {
+        navigator.openHub()
+        repeat(5) {
+            navigator.openSettings()
+            navigator.openHub()
+        }
+
+        assertEquals(listOf("Scan", "Hub"), stack())
+        assertEquals("no duplicate Settings entries", 0, stack().count { it.startsWith("Settings") })
+        assertEquals("and exactly one hub", 1, stack().count { it == "Hub" })
+        // One Back leaves the graph's base, which is the whole point of a bounded stack.
+        navigator.back()
+        assertEquals(listOf("Scan"), stack())
+    }
+
+    /**
+     * A Settings reached from somewhere other than the hub still PUSHES a hub, because there is none to go back
+     * to — the pop is a return, not a redirect.
+     */
+    @Test
+    fun a_settings_with_no_hub_beneath_it_still_pushes_one() {
+        navigator.openSettings()
+        navigator.openHub()
+        assertEquals(listOf("Scan", "Settings", "Hub"), stack())
+    }
+
+    /**
+     * The anchors that let two hub tiles lead to one screen honestly (3.5): "Your account" opens Settings at the
+     * account block and "Inventory settings" at the top, and "Invite codes" opens Members at the codes.
+     *
+     * MUTATION that fails this test: drop the `section` argument from `openSettings`/`openMembers` (or pass null
+     * from the hub's `onAccount`/`onInvites`). Every push is then an anchorless "Settings"/"Members" and the
+     * tile that promised a block lands on the top of the screen above it.
+     */
+    @Test
+    fun the_account_and_invite_tiles_carry_the_section_they_promised() {
+        navigator.openHub()
+        navigator.openSettings(Sections.ACCOUNT)
+        assertEquals(listOf("Scan", "Hub", "Settings(account)"), stack())
+
+        navigator.openHub()
+        navigator.openMembers(Sections.INVITES)
+        assertEquals(listOf("Scan", "Hub", "Members(invites)"), stack())
+
+        // The plain doors stay plain: People and "Inventory settings" open at the top.
+        navigator.openHub()
+        navigator.openMembers()
+        assertEquals(listOf("Scan", "Hub", "Members"), stack())
     }
 }

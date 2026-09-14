@@ -1,0 +1,144 @@
+appId: com.taldro.app.debug
+env:
+  FORCE_NO_INDEX: "false"
+---
+# Redesign spec 3.6, end to end: Hub -> Trash, then the three writes that live on this screen and nowhere else —
+# restore_item on a row, purge_item on a row (operation 31 of the coverage table; it existed only on the Browse
+# trash rows and is exactly what the move out of Browse could have lost), and purge_all in the ThumbBar.
+#
+# It runs LAST on purpose. It trashes two seeded items and then empties the trash, so anything that ran before it
+# and wanted a trashed fixture — 11a, 11b — has already had it. It seeds its own two rows rather than relying on
+# what the runner left in the trash, because 11a restores both of the seeded trashed items on its way past.
+- runFlow: subflows/sign-in.yaml
+
+# --- two rows to work with: trash item A and item D through the sheet and the item screen ---
+- openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_A}"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "Here"
+    timeout: 20000
+- tapOn:
+    id: "resolve.open"
+- extendedWaitUntil:
+    visible:
+      id: "item.root"
+    timeout: 20000
+- tapOn:
+    id: "item.trash"
+- extendedWaitUntil:
+    visible:
+      id: "item.trashedBanner"
+    timeout: 15000
+- back
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 20000
+
+- openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_D}"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "Here"
+    timeout: 20000
+- tapOn:
+    id: "resolve.open"
+- extendedWaitUntil:
+    visible:
+      id: "item.root"
+    timeout: 20000
+- tapOn:
+    id: "item.trash"
+- extendedWaitUntil:
+    visible:
+      id: "item.trashedBanner"
+    timeout: 15000
+- back
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 20000
+
+# --- the hub is the front door of the trash (3.5) ---
+# One tap, not three: step 4 retired `scan.settings` and put `home.hub` on the place bar, so the hub is
+# reached straight off Home and Trash is the two pushes the spec counts rather than three.
+- tapOn:
+    id: "home.hub"
+- extendedWaitUntil:
+    visible:
+      id: "hub.root"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "hub.summary"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "hub.people"
+    timeout: 15000
+- tapOn:
+    id: "hub.trash"
+- extendedWaitUntil:
+    visible:
+      id: "trash.root"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "trash.count"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "browse.restore.${E2E_ITEM_A_ID}"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "browse.purge.${E2E_ITEM_D_ID}"
+    timeout: 15000
+- takeScreenshot: trash-rows
+
+# --- restore_item: the row leaves, and the listing is refetched because a restore may re-parent ---
+- tapOn:
+    id: "browse.restore.${E2E_ITEM_A_ID}"
+- extendedWaitUntil:
+    notVisible:
+      id: "browse.restore.${E2E_ITEM_A_ID}"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "browse.purge.${E2E_ITEM_D_ID}"
+    timeout: 15000
+
+# --- purge_item: a hold, never a tap (spec 3.3). The row goes for good. ---
+- longPressOn:
+    id: "browse.purge.${E2E_ITEM_D_ID}"
+- extendedWaitUntil:
+    notVisible:
+      id: "browse.purge.${E2E_ITEM_D_ID}"
+    timeout: 15000
+
+# --- purge_all: the one control in the ThumbBar, also a hold ---
+- longPressOn:
+    id: "browse.emptyTrash"
+- extendedWaitUntil:
+    visible:
+      id: "trash.empty"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "trash.count"
+    timeout: 15000
+- takeScreenshot: trash-empty
+
+# Back out to the hub, which recounts on return: it was opened over a full trash, and "Trash (0)" is the proof
+# that it did not keep the count it had when it was covered.
+- tapOn:
+    id: "trash.back"
+- extendedWaitUntil:
+    visible:
+      id: "hub.root"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      text: ".*Trash \\(0\\).*"
+    timeout: 15000

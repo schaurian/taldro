@@ -108,6 +108,46 @@ class TagsTest {
         )
     }
 
+    /** Redesign step 7: the hub's seven tiles, the trash count line and the two new screens' error nodes. */
+    @Test
+    fun stepSevenComposesTheHubTilesAndTheTrashScreen() {
+        assertEquals("hub.summary", Tags.HUB_SUMMARY)
+        assertEquals("hub.people", Tags.HUB_PEOPLE)
+        assertEquals("hub.invites", Tags.HUB_INVITES)
+        assertEquals("trash.count", Tags.TRASH_COUNT)
+        assertEquals("settings.email", Tags.SETTINGS_EMAIL)
+        assertEquals("members.count", Tags.MEMBERS_COUNT)
+        assertEquals("members.inviteShare.i-1", Tags.membersInviteShare("i-1"))
+        // The two per-row trash actions keep the `browse.` names the spec fixed, so the flows that already
+        // select them do not move when the screen does (3.6, 3.10 operation 31).
+        assertEquals("browse.restore.itm-1", Tags.browseRestore("itm-1"))
+        assertEquals("browse.purge.itm-1", Tags.browsePurge("itm-1"))
+        assertEquals("browse.emptyTrash", Tags.BROWSE_EMPTY_TRASH)
+        assertTrue(
+            Tags.all.containsAll(
+                listOf(
+                    Tags.HUB_NAME,
+                    Tags.HUB_SUMMARY,
+                    Tags.HUB_EVERYTHING,
+                    Tags.HUB_PEOPLE,
+                    Tags.HUB_INVITES,
+                    Tags.HUB_SETTINGS,
+                    Tags.HUB_SWITCH,
+                    Tags.HUB_ACCOUNT,
+                    Tags.HUB_ERROR,
+                    Tags.HUB_ERROR_CODE,
+                    Tags.TRASH_COUNT,
+                    Tags.TRASH_EMPTY,
+                    Tags.TRASH_ERROR,
+                    Tags.TRASH_ERROR_CODE,
+                    Tags.SETTINGS_EMAIL,
+                    Tags.MEMBERS_COUNT,
+                    Tags.MEMBERS_INVITES_EMPTY,
+                ),
+            ),
+        )
+    }
+
     /**
      * The two ids step 4 retired. They are not merely unused: `Tags.all` is what `TestTagAuditTest` walks, and
      * a name left in it is a promise that some screen still composes that control. Home composes neither — the

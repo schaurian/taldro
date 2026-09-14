@@ -63,6 +63,27 @@ class SettingsViewModelTest {
         return vm
     }
 
+    /**
+     * Redesign spec 3.7: "the signed-in email (fetched by GET /me and rendered NOWHERE today)".
+     *
+     * MUTATION that fails this test: drop `email = ambient.email` from the `mutable.update` in
+     * `SettingsViewModel`'s init (or `email = user?.email.orEmpty()` from the `Ambient` it is built from). The
+     * state keeps its `""` default, "Your account" heads a block that cannot say which account it is, and the
+     * one question that section could not answer stays unanswered.
+     */
+    @Test
+    fun the_signed_in_address_reaches_the_state_for_your_account_to_render() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@taldro.test")
+            val home = g.server.addInventory("Home", owner)
+            g.signedIn(owner, home.id)
+            val vm = settingsWithTokens(g)
+
+            assertEquals("owner@taldro.test", vm.state.value.email)
+            assertEquals("owner", vm.state.value.savedDisplayName, "the display name is still its own field")
+        }
+
     @Test
     fun a_password_change_reports_its_field_error_and_a_success_refetches_the_token_list() =
         runTest {
