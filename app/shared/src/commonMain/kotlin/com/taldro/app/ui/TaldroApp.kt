@@ -50,7 +50,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import coil3.ImageLoader
 import com.taldro.app.di.AppGraph
-import com.taldro.app.platform.ThemeChoice
 import com.taldro.app.scan.ScanContext
 import com.taldro.app.scan.ScanEffect
 import com.taldro.app.scan.ScanHost
@@ -84,12 +83,7 @@ fun TaldroApp(graph: AppGraph) {
     // Settings' three-state theme preference (4.8). `System` is what the app has always done — `TaldroTheme`'s
     // own default — and the other two override it; the palette itself is untouched.
     val choice by graph.preferences.theme.collectAsStateWithLifecycle()
-    val dark =
-        when (choice) {
-            ThemeChoice.SYSTEM -> isSystemInDarkTheme()
-            ThemeChoice.LIGHT -> false
-            ThemeChoice.DARK -> true
-        }
+    val dark = choice.isDark(systemDark = isSystemInDarkTheme())
     TaldroTheme(darkTheme = dark) {
         val booted by produceState(initialValue = false, graph) {
             graph.boot()

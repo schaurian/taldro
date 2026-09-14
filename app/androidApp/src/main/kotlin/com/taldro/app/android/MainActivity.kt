@@ -8,12 +8,18 @@ import android.nfc.NfcAdapter
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.taldro.app.di.AppGraph
 import com.taldro.app.platform.SystemClock
 import com.taldro.app.scan.NfcTagIntents
@@ -62,9 +68,40 @@ class MainActivity : ComponentActivity() {
         // FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY.
         if (savedInstanceState == null) offerLaunchedTag(intent)
         setContent {
+            val choice by graph.preferences.theme.collectAsState()
+            SystemBarsFollowTheTheme(dark = choice.isDark(systemDark = isSystemInDarkTheme()))
             // The one root semantics node (spec 9.3): every testTag below becomes a resource id for Maestro's `id:`.
             Box(Modifier.semantics { testTagsAsResourceId = true }) {
                 TaldroApp(graph)
+            }
+        }
+    }
+
+    /**
+     * Paints the status- and navigation-bar *icons* for the theme the app actually resolved (spec 4.8), which is
+     * the only thing that follows `ThemeChoice` at runtime.
+     *
+     * `themes.xml` cannot do this. Its `android:windowLightStatusBar` is selected by the `-night` resource
+     * qualifier — the *system* theme — while the app paints its ground from the user's in-app choice, so Settings
+     * on **Dark** under a light system left `values/themes.xml`'s `true` in force and the clock and status icons
+     * were drawn black on the app's near-black bar: invisible. The two XML files stay as they are and now serve
+     * only as the pre-composition default, which is the correct first frame for the `System` choice the app ships
+     * with (and for the window background their parents pick, which follows the same qualifier); this effect owns
+     * the appearance from the first composition on, before anything Compose draws reaches the screen.
+     *
+     * A `SideEffect` and not `onCreate`: `isDark` changes while the Activity lives — a tap on Settings › Theme, or
+     * the system flipping to night under `ThemeChoice.SYSTEM` — and each of those has to repaint the bars. Writing
+     * it once at startup is the bug in a second costume. `enableEdgeToEdge` is deliberately not used: at
+     * `targetSdk 36` the platform already enforces edge-to-edge, its `SystemBarStyle` reads the *configuration*
+     * uiMode rather than `ThemeChoice`, and on API 28-34 it would additionally change how every screen lays out —
+     * far past a status-bar fix.
+     */
+    @Composable
+    private fun SystemBarsFollowTheTheme(dark: Boolean) {
+        SideEffect {
+            WindowInsetsControllerCompat(window, window.decorView).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
             }
         }
     }

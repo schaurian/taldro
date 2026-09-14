@@ -19,6 +19,22 @@ enum class ThemeChoice(
     /** The label the Settings row renders; copy only, never a selector (flows assert on ids). */
     val label: String get() = wire.replaceFirstChar { it.uppercase() }
 
+    /**
+     * The scheme this choice resolves to: [SYSTEM] defers to the platform, the other two override it.
+     *
+     * It lives here, and not inline in `TaldroApp`, because more than one caller needs the answer and a second
+     * copy of the `when` is exactly how the two drifted apart: the app painted its ground from the choice while
+     * the status bar's icons still followed the system night qualifier `values-night/themes.xml` keys off, so
+     * Dark-under-a-light-system drew a black clock on a near-black bar. `TaldroApp` picks
+     * `TaldroTheme(darkTheme)` from this; `MainActivity` paints the system bars' icons from the same value.
+     */
+    fun isDark(systemDark: Boolean): Boolean =
+        when (this) {
+            SYSTEM -> systemDark
+            LIGHT -> false
+            DARK -> true
+        }
+
     companion object {
         fun fromWire(wire: String?): ThemeChoice = entries.firstOrNull { it.wire == wire } ?: SYSTEM
     }
