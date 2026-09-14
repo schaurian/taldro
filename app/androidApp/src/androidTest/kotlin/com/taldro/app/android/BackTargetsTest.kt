@@ -23,9 +23,17 @@ import org.junit.runner.RunWith
 
 /**
  * Redesign spec 2.4, on a device: every pushed destination carries a 48 dp back target at the start of its
- * header, and each one pops exactly one entry — Settings › Members › back lands on Settings, Settings › hub ›
- * Trash › back › back lands on Settings. Inventories is the one exception: while an inventory must be picked
- * the target is hidden, never disabled (app spec 3.2), because there is nothing to go back to.
+ * header, and each one pops exactly one entry — Settings › Members › back lands on Settings, hub › Trash ›
+ * back lands on the hub. Inventories is the one exception: while an inventory must be picked the target is
+ * hidden, never disabled (app spec 3.2), because there is nothing to go back to.
+ *
+ * "Pops one entry" is a claim about the TARGET, not about the route the walk took to get there. The hub link
+ * in Settings' header is not a push at all — `Navigator.openHub` RETURNS to the hub already beneath, dropping
+ * the Settings entry, because pushing in both directions grew the stack one entry per tap (step 7; pinned by
+ * `NavigatorTest.the_hub_link_pops_back_to_the_hub_instead_of_pushing_a_second_one` and by
+ * `five_round_trips_between_the_hub_and_settings_leave_one_of_each`). This test used to walk Settings › hub ›
+ * Trash › back › back and expect Settings at the end; after step 7 that stack is Scan › Hub throughout, so the
+ * last Back lands on Scan and the old expectation timed out on a device that was behaving correctly.
  *
  * Same launch order as `SmokeTest`: the canned engine is installed before `MainActivity` exists, and a fresh
  * `base_url` extra makes `TaldroApplication.graph` build over it rather than reuse another class's graph.
@@ -80,6 +88,9 @@ class BackTargetsTest {
         compose.onNodeWithTag(Tags.MEMBERS_BACK).assertIsDisplayed().performClick()
         await(Tags.SETTINGS_ROOT)
 
+        // The hub link RETURNS to the hub this Settings was opened from, so the Settings entry goes with it and
+        // the stack under Trash is Scan › Hub — which is why the last Back here lands on Scan and not on the
+        // Settings that opened the hub. Both back targets still pop exactly one entry, which is the claim.
         compose.onNodeWithTag(Tags.SETTINGS_HUB).performClick()
         await(Tags.HUB_ROOT)
         compose.onNodeWithTag(Tags.HUB_TRASH).assertIsDisplayed().performClick()
@@ -87,9 +98,14 @@ class BackTargetsTest {
         compose.onNodeWithTag(Tags.TRASH_BACK).assertIsDisplayed().performClick()
         await(Tags.HUB_ROOT)
         compose.onNodeWithTag(Tags.HUB_BACK).assertIsDisplayed().performClick()
-        await(Tags.SETTINGS_ROOT)
+        await(Tags.SCAN_ROOT)
 
-        // With an inventory active, Inventories offers its back target too.
+        // With an inventory active, Inventories offers its back target too. Settings is reached the way the
+        // reader reaches it, through the hub, because the walk above left nothing on the stack above Scan.
+        compose.onNodeWithTag(Tags.HOME_HUB).performClick()
+        await(Tags.HUB_ROOT)
+        compose.onNodeWithTag(Tags.HUB_SETTINGS).performClick()
+        await(Tags.SETTINGS_ROOT)
         compose.onNodeWithTag(Tags.SETTINGS_SWITCH).performClick()
         await(Tags.INVENTORIES_ROOT)
         compose.onNodeWithTag(Tags.INVENTORIES_BACK).assertIsDisplayed().performClick()
