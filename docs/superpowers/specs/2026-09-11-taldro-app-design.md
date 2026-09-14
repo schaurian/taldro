@@ -156,12 +156,34 @@ appends a row to the Tape (section 5.6). Done returns to idle.
 ### 3.2 ResolveSheet variants
 
 One sheet, six variants, named after the `Resolution` that selects them. The
-`resolve.variant` node renders the name verbatim.
+`resolve.variant` node renders the state **in English** — "In this inventory",
+"In the trash", "In another inventory", "Found in *n* inventories", "This tag
+is not used yet", "Could not read that tag" — in the variant's `ExtendedColors`
+role (redesign step 5, redesign spec 4.1). It rendered the class name verbatim
+until then; the debug-only `scan.state` node still carries the machine's name
+for flows that need it.
+
+**Order (redesign spec 4.1, amended here).** Top to bottom: the handle; the
+state line; **the place** — a 12/400 "IN", the ancestors as tappable crumbs
+(`resolve.crumb.<id>`), and the immediate parent last in a 48 dp
+`primaryContainer` chip (`resolve.parent`), all inside `resolve.path`; a crumb
+or the chip closes the sheet and opens that level (`ScanInput.OpenCrumb` →
+`ScanEffect.OpenPlace` → pop to Scan, push `BrowseRoute(parentId)`); **the
+thing** — 64 dp reserved photo, name, stepper, tag badges; **the place strip**
+(`resolve.strip`) — a box's children ("Inside this — *n*"), otherwise its
+siblings with the scanned one first, ringed and captioned "this one"
+("Also in *box*"), each tile `resolve.tile.<id>` opening that item; then the
+actions in a bottom band. The place and the strip come from the local
+`TagIndex` (`path()`, `childrenOf()`) with no request. The place has three
+states that are drawn differently and never collapsed: known (an empty chain
+reads "Top level"), building (a skeleton, while the index or the single-item
+`GET` has not answered), and not recorded ("Location not recorded"; on a
+trashed item, "Where it was is no longer recorded.").
 
 | Variant | Colour | Primary action | Secondary actions |
 |---|---|---|---|
 | `Here` | live green | Open | quantity ±, Take out of box, Put in box…, Put things in this, also-elsewhere chip |
-| `TrashedHere` | amber | Restore | Open (read-only) |
+| `TrashedHere` | amber | Restore | Create a new item on this tag *(name field, not focused)* — exactly these two (redesign spec 10.5); a viewer sees Open (read-only) |
 | `Elsewhere` | blue | Switch to *inventory* | — |
 | `Several` | blue | one row per match: *inventory* › *item*, tap switches | — |
 | `Unknown` | blue | Create item *(name field pre-focused)* | Attach to an existing item… |
@@ -563,8 +585,9 @@ tag. Maestro flows select by `id:` only.
   accessibility expand / collapse action as well (3.3); the scrim behind the
   sheet, whose tap dismisses it.
 - testTags: `resolve.sheet`, `resolve.scrim`, `resolve.handle`,
-  `resolve.variant` (text: the `Resolution` class name), `resolve.name`,
-  `resolve.path`, `resolve.thumb`,
+  `resolve.variant` (text: the state in English, 3.2), `resolve.name`,
+  `resolve.path`, `resolve.parent`, `resolve.crumb.<id>`, `resolve.strip`,
+  `resolve.tile.<id>`, `resolve.thumb`,
   `resolve.qtyMinus`, `resolve.qtyPlus`, `resolve.qtyValue`,
   `resolve.primary`, `resolve.open`, `resolve.checkOut`, `resolve.putInBox`,
   `resolve.stowInto`, `resolve.restore`, `resolve.switch`,
@@ -1395,13 +1418,22 @@ effects (someone restored it first) and a silent refresh.
 `ItemRepository.addTag(itemId, tag)` → `Done`, `[Linked(itemId, tag)]`. A
 resolution `Here` for another item → `Refused(TagTaken(holder))` without a
 call; `Here` for the same item → `Refused(AlreadyThere)`; `TrashedHere` →
-`Refused(TagTaken)`; `Elsewhere` or `Several` → proceed (uniqueness is per
+proceed: a TRASHED holder yields its tag (API #106 moves the `item_tags` row
+inside `lock_inventory`; redesign spec 10.5), so the request is sent and the
+server's answer decides; `Elsewhere` or `Several` → proceed (uniqueness is per
 inventory); `Unknown` → proceed; 409 `tag_taken` from the server →
 `Refused(TagTaken(details.item_id))`.
 
-**CreateController(name, parentId)** — the `Unknown` variant's *Create*:
+**CreateController(name, parentId)** — the `Unknown` variant's *Create*, and
+the `TrashedHere` variant's *Create a new item on this tag*:
 `POST .../items` `{"name": name, "parent_id": parentId, "tags": [tag]}` →
-`Done`, `[Created(id)]`; 409 `tag_taken` → `Refused(TagTaken)`; 422 →
+`Done`, `[Created(id)]`. A `Here` resolution is refused `TagTaken` without a
+call; a `TrashedHere` one is NOT — the body carries EVERY tag the trashed item
+holds (`TrashedHere.item.tags`, the scanned one first), because one thing can
+carry an NFC id, a QR payload and a printed number and the API moves only the
+tags a write names; the trashed holder yields them all, stays in the trash
+without them, and is found by none of them from then on (redesign spec 10.5).
+The sheet has no tag editor, so all of them go and the sheet says so. 409 `tag_taken` → `Refused(TagTaken)`; 422 →
 `Failed(Validation, retryable = false)` with the field message on the name
 field.
 
@@ -1475,6 +1507,9 @@ way "per the row for `resume`" names a row that exists.
 | `Resolved.Here` | `StowInto` | `GET .../items/{id}` for `path`; `Tape.beginSession()` | `Stowing(BoxRef)` |
 | `Resolved.Here` | `Quantity(±1)` | `Perform(QuantityController)` after 400 ms | `Resolved.Here` |
 | `Resolved.TrashedHere` | `Restore` | `Perform(RestoreController(id))` | `Resolved.Here` (from the restore response) |
+| `Resolved.TrashedHere` | `Create(name)` | `Perform(CreateController(name, null))`; the created item carries the tag, so its `ItemRefreshed` replaces the trashed item under the sheet (redesign spec 10.5) | `Resolved.Here` for the NEW item |
+| `Resolved.Here`, `Provisional` | `OpenCrumb(id?)` | `Navigator.openPlaceFromScan(id)`: pop to Scan, push `BrowseRoute(parentId = id)` | `Idle` |
+| `Resolved.Here`, `Provisional` | `OpenNeighbour(id)` | `Navigator.openItemFromScan(id)` | `Idle` |
 | `Resolved.Elsewhere` | `Switch` | sheet closes; `sessionCommands.trySend(SwitchInventory(inv, resubmit = tag))`. `Session` then runs `selectInventory(inv)` (which resets the pipeline and clears the Tape), joins the index rebuild and calls `pipeline.submit(tag)` (6.2), so the tag resolves again on the new inventory | `Idle`; then `Provisional` / `Resolving` from the resubmission |
 | `Resolved.Several` | `Pick(n)` | as `Switch` for that match's inventory | `Idle`; then as `Switch` |
 | `Resolved.Unknown` | `Create(name)` | `Perform(CreateController(name, null))` | `Resolved.Here` (from the create response) |
@@ -2481,7 +2516,7 @@ emulator even though `NfcAdapter.getDefaultAdapter()` is null there.
   `commonMain` sets no root semantics. It is what turns every `testTag` into
   a resource id for Maestro's `id:` selector.
 - `scan.state` renders `ScanState.name` verbatim (section 5.2);
-  `resolve.variant` renders the `Resolution` class name; `tape.row.status.<n>`
+  `resolve.variant` renders the state in English (3.2); `tape.row.status.<n>`
   renders the `RowStatus` class name; `*.error` nodes carry the API `code` in
   a sibling `*.errorCode` node so flows assert on codes, not copy.
 - Every interactive element has a `testTag`. `TestTagAuditTest`
@@ -2522,17 +2557,17 @@ failure. The runner exports the variables in 9.5.
 | `01-login.yaml` | SignIn → Inventories → Scan | `launchApp clearState`; `inputText` `signin.email`/`signin.password`, `tapOn signin.submit`; `inventories.row.${E2E_INVENTORY_ID}` | `inventories.root`; then `scan.root`, `scan.state` = `Idle`, `scan.inventoryChip` |
 | `02-register-invite.yaml` | SignIn → Scan | `launchApp clearState`; `signin.registerToggle`, `signin.inviteCode` = `${E2E_INVITE_CODE_B}`, `signin.invitePreview` visible, `signin.email` = `${E2E_EMAIL_B}`, `signin.password`, `signin.displayName`, `signin.register` | `scan.root`, `scan.state` = `Idle` (user b has one inventory, so `Scan` opens directly, and the flow needs nothing beyond task 3's screens); user b is signed out by the runner's teardown, which deletes the account (9.5) |
 | `03-create-inventory.yaml` | Scan → Inventories | sign-in; `scan.inventoryChip`, `inventories.create`, `inventories.createName`, `inventories.createConfirm` | new `inventories.row.*` selected; back to `scan.root`; then `scan.inventoryChip`, `inventories.row.${E2E_INVENTORY_ID}`, `scan.root` |
-| `04-create-item-properties.yaml` | Scan → sheet → Item | sign-in; `openLink taldro-debug://scan?tag=${E2E_TAG_NEW}`; `resolve.variant` = `Unknown`; `resolve.createName`, `resolve.create`; `resolve.variant` = `Here`; `resolve.open`; `item.propAdd`, `item.propKey.0`, `item.propValue.0`, `item.save` | `item.name` text; `item.prop.0` visible; back; `scan.state` = `Idle` |
+| `04-create-item-properties.yaml` | Scan → sheet → Item | sign-in; `openLink taldro-debug://scan?tag=${E2E_TAG_NEW}`; `resolve.variant` = `This tag is not used yet`; `resolve.createName`, `resolve.create`; `resolve.variant` = `In this inventory`; `resolve.open`; `item.propAdd`, `item.propKey.0`, `item.propValue.0`, `item.save` | `item.name` text; `item.prop.0` visible; back; `scan.state` = `Idle` |
 | `05-photo.yaml` | Scan → sheet → Item → Photo | sign-in; `openLink …tag=${E2E_TAG_NEW}` (created by `04`); `resolve.open`; `item.addPhoto`; allow camera permission (`id:` of the system dialog's allow button, the one system control the flows touch); `photo.shutter`, `photo.confirm` | `item.image` visible; `photo.image` after tap |
-| `06-link-unknown-tag.yaml` | Scan → sheet | sign-in; `openLink` a random tag; `resolve.variant` = `Unknown`; `resolve.createName`, `resolve.create`; `resolve.dismiss`; `openLink` same tag | `resolve.variant` = `Here`; `resolve.name` |
-| `07-open-known-tag.yaml` | Scan → sheet → Item | sign-in; `openLink …tag=${E2E_TAG_ITEM_C}`; `resolve.variant` = `Here`; `resolve.open`; wait 2 s (outside the 1500 ms dedupe window); `openLink` the same tag again | `item.root`; `item.crumb.${E2E_BOX_A_ID}`; after the second scan `item.flash` visible **first**, then `resolve.sheet` not visible; run twice — index on exercises the silent provisional row of 5.9, `force_no_index` the confirmation row |
+| `06-link-unknown-tag.yaml` | Scan → sheet | sign-in; `openLink` a random tag; `resolve.variant` = `This tag is not used yet`; `resolve.createName`, `resolve.create`; `resolve.dismiss`; `openLink` same tag | `resolve.variant` = `In this inventory`; `resolve.name` |
+| `07-open-known-tag.yaml` | Scan → sheet → Item | sign-in; `openLink …tag=${E2E_TAG_ITEM_C}`; `resolve.variant` = `In this inventory`; `resolve.open`; wait 2 s (outside the 1500 ms dedupe window); `openLink` the same tag again; back; scan it once more and tap `resolve.parent` | `item.root`; `item.crumb.${E2E_BOX_A_ID}`; after the second scan `item.flash` visible **first**, then `resolve.sheet` not visible; on the third, `resolve.tile.${E2E_ITEM_C_ID}` (index pass only), `resolve.parent` naming box A, and `browse.root` after the tap; run twice — index on exercises the silent provisional row of 5.9, `force_no_index` the confirmation row |
 | `08-rapid-add.yaml` | Scan → sheet → Stow | sign-in; `openLink …tag=${E2E_TAG_BOX_A}`; `resolve.stowInto`; `openLink` `${E2E_TAG_ITEM_A}`, `${E2E_TAG_ITEM_IN_B}`, a random tag, `${E2E_TAG_BOX_A}` (self), `${E2E_TAG_TRASHED_STOW}`, `${E2E_TAG_OTHER}`, each at least 2 s apart so no scan falls inside the dedupe window; then `stow.done`, `openLink …tag=${E2E_TAG_BOX_B}`, `resolve.stowInto`, `openLink …tag=${E2E_TAG_BOX_A}` (cycle) | first session: `stow.count` = `4`; `tape.row.status.0…5` = `Refused`, `Done`, `Refused`, `Done`, `Done`, `Done`; `tape.row.undo.1` → count `3`; no `tape.row.retry.*`; second session: `tape.row.status.0` = `Refused`, `stow.count` = `0`; run twice |
-| `09-qr-virtual-scene.yaml` | Scan → Camera → sheet | sign-in; `scan.camera`; the virtual scene shows `qr/${RUN_ID}.png` | `resolve.variant` = `Here` within 10 s; `resolve.name` |
+| `09-qr-virtual-scene.yaml` | Scan → Camera → sheet | sign-in; `scan.camera`; the virtual scene shows `qr/${RUN_ID}.png` | `resolve.variant` = `In this inventory` within 10 s; `resolve.name` |
 | `10-move-item.yaml` | Scan → sheet → Item → Browse picker | sign-in; `openLink …tag=${E2E_TAG_ITEM_D}`; `resolve.open`; `item.move`; `browse.row.${E2E_BOX_A_ID}`; `browse.pickHere` | `item.crumb.${E2E_BOX_A_ID}` (rendered by `Item`'s re-fetch on return, 4.5); `scan.tapeStrip` text contains `1` after back |
-| `11a-restore.yaml` | Scan → Browse trash → sheet | sign-in; `scan.browse`, `browse.tabTrash`, `browse.restore.${E2E_TRASHED_BROWSE_ID}`; back; then `openLink …tag=${E2E_TAG_TRASHED}`, `resolve.variant` = `TrashedHere`, `resolve.restore` | `browse.restore.${E2E_TRASHED_BROWSE_ID}` gone; `resolve.variant` = `Here`; needs Browse and the sheet only (task 10's gate) |
+| `11a-restore.yaml` | Scan → Browse trash → sheet | sign-in; `scan.browse`, `browse.tabTrash`, `browse.restore.${E2E_TRASHED_BROWSE_ID}`; back; then `openLink …tag=${E2E_TAG_TRASHED}`, `resolve.variant` = `In the trash`, `resolve.restore`; then `openLink …tag=${E2E_TAG_TRASHED_NEW}`, `resolve.createName`, `resolve.create`, and the same tag again | `browse.restore.${E2E_TRASHED_BROWSE_ID}` gone; `resolve.variant` = `In this inventory`; after the create and after the re-scan, `resolve.name` = the new item's name (redesign spec 10.5); needs Browse and the sheet only (task 10's gate) |
 | `11b-trash-item.yaml` | Scan → sheet → Item → Browse trash | sign-in; `openLink …tag=${E2E_TAG_ITEM_C}`; `resolve.open`; `item.trash`; `item.restore`; back; `scan.browse`, `browse.tabTrash` | `item.trashedBanner` visible after trash and gone after restore; no `browse.restore.${E2E_ITEM_C_ID}` in the trash tab (task 11's gate) |
 | `12-logout.yaml` | Scan → Settings → SignIn | sign-in; `scan.settings`, `settings.signOut` | `signin.root` |
-| `13-create-and-tag.yaml` | Scan → Browse → Item → sheet | sign-in; `scan.browse`; `browse.create`, `browse.createName` = `e2e untagged ${RUN_ID}`, `browse.createConfirm`; then on the pushed `Item`: `item.tagField` = `e2e-typed-${RUN_ID}`, `item.save`; back; `openLink taldro-debug://scan?tag=e2e-typed-${RUN_ID}` | `item.root` and `item.name` after the create (the app pushes it, so the flow never needs the server-assigned id); `item.tag.0` after the save; `resolve.variant` = `Here` and `resolve.name` for the typed tag (task 11's gate) |
+| `13-create-and-tag.yaml` | Scan → Browse → Item → sheet | sign-in; `scan.browse`; `browse.create`, `browse.createName` = `e2e untagged ${RUN_ID}`, `browse.createConfirm`; then on the pushed `Item`: `item.tagField` = `e2e-typed-${RUN_ID}`, `item.save`; back; `openLink taldro-debug://scan?tag=e2e-typed-${RUN_ID}` | `item.root` and `item.name` after the create (the app pushes it, so the flow never needs the server-assigned id); `item.tag.0` after the save; `resolve.variant` = `In this inventory` and `resolve.name` for the typed tag (task 11's gate) |
 
 The delivery design's eleven flows are thirteen files: login / register and
 trash / restore are each split in two so that every file needs only the

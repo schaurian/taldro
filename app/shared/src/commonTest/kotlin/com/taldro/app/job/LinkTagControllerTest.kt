@@ -103,18 +103,50 @@ class LinkTagControllerTest {
             )
         }
 
+    /**
+     * The INVERSE of what this file pinned until redesign 10.5. It asserted "uniqueness holds across live and
+     * trashed rows" and that ZERO requests went out — a local write decision that made the owner's scenario
+     * impossible on the phone even after API #106 landed. A trashed holder yields its tag now: the PATCH goes
+     * out, the server moves the `item_tags` row, and the trashed item stays in the trash without it.
+     */
     @Test
-    fun aTrashedHolderIsRefusedTagTaken() =
+    fun aTrashedHolderYieldsItsTagAndTheServerIsAsked() =
         runTest {
             val c = ctx()
             val trashed = c.s.trashed
-            val r = Resolution.TrashedHere(trashed.tags.first(), trashed, c.inventory)
+            val tag = trashed.tags.first()
+            val r = Resolution.TrashedHere(tag, trashed, c.inventory)
             val out = c.controller(c.s.itemD.id).onResolution(r)
-            assertEquals(RowStatus.Refused(RefusalReason.TagTaken(trashed.id)), out.status)
+            assertEquals(RowStatus.Done, out.status)
+            assertEquals(listOf(RowEffect.Linked(c.s.itemD.id, tag)), out.effects)
+            assertEquals(
+                listOf("GET", "PATCH"),
+                c.g.server.requests
+                    .map { it.method },
+                "the 409 is the authority: the client sends and reads the answer",
+            )
+            assertTrue(
+                c.g.server
+                    .item(c.s.inventory.id, c.s.itemD.id)!!
+                    .tags
+                    .contains(tag),
+                "the live item holds the tag",
+            )
+            val old = c.g.server.item(c.s.inventory.id, trashed.id)!!
+            assertTrue(tag !in old.tags, "the old one is not found by that tag any more")
+            assertTrue(old.deletedAt != null, "and it is still in the trash, restorable")
+        }
+
+    /** A LIVE holder is still refused with no request at all: the server would only say the same thing. */
+    @Test
+    fun aLiveHolderIsStillRefusedWithoutACall() =
+        runTest {
+            val c = ctx()
+            val out = c.controller(c.s.itemD.id).onResolution(c.here(c.s.itemA))
+            assertEquals(RowStatus.Refused(RefusalReason.TagTaken(c.s.itemA.id)), out.status)
             assertTrue(
                 c.g.server.requests
                     .isEmpty(),
-                "uniqueness holds across live and trashed rows",
             )
         }
 

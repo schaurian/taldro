@@ -79,6 +79,7 @@ class SmokeTest {
         // Never leave a gated request suspended: the next test's graph shares this process.
         SmokeApi.createGate?.complete(Unit)
         SmokeApi.createGate = null
+        SmokeApi.createRefused = false
         scenario.close()
         DebugGraph.engineOverride = null
     }
@@ -90,7 +91,8 @@ class SmokeTest {
         awaitState("Resolved.Unknown")
         compose.onNodeWithTag(Tags.RESOLVE_SHEET).assertIsDisplayed()
         compose.onNodeWithTag(Tags.RESOLVE_HANDLE).assertIsDisplayed()
-        compose.onNodeWithTag(Tags.RESOLVE_VARIANT).assertTextEquals("Unknown")
+        // The state in English since redesign step 5; `scan.state` still carries the machine's own name.
+        compose.onNodeWithTag(Tags.RESOLVE_VARIANT).assertTextEquals("This tag is not used yet")
         compose.onNodeWithTag(Tags.RESOLVE_CREATE_NAME).assertIsDisplayed()
     }
 
@@ -153,6 +155,38 @@ class SmokeTest {
     }
 
     /**
+     * Spec 5.9, the other half of the case above: **Create** must send the write AND let the waiting scan
+     * through, "in the same transition". The reducer always did (`ScanMachineTest.createWhileAScanIsQueued…`);
+     * what did not was the sheet, which kept reporting `ScanContext.dirty` for the whole POST because the name
+     * was still in the field. The released scan was then reduced against a dirty context, `resolved × Scanned`
+     * queued it again, and the chip came straight back — e2e flow 06 failed on exactly this, 15 s later.
+     */
+    @Test
+    fun create_releases_the_scan_waiting_behind_the_sheet() {
+        signIn()
+        scan("smoke-release-tag")
+        awaitState("Resolved.Unknown")
+        compose.onNodeWithTag(Tags.RESOLVE_CREATE_NAME).performTextInput("drill")
+
+        scan("smoke-release-waiting")
+        awaitState("Queued")
+        compose.onNodeWithTag(Tags.SCAN_QUEUED_CHIP).assertIsDisplayed()
+
+        compose.onNodeWithTag(Tags.RESOLVE_CREATE).performClick()
+
+        // The waiting tag is not the one just created on, so it resolves as an `Unknown` of its own — and the
+        // chip is gone, because nothing is waiting any more.
+        compose.waitUntil(TIMEOUT_MS) {
+            compose
+                .onAllNodesWithTag(Tags.SCAN_QUEUED_CHIP)
+                .fetchSemanticsNodes()
+                .isEmpty()
+        }
+        compose.onNodeWithTag(Tags.SCAN_QUEUED_CHIP).assertDoesNotExist()
+        compose.onNodeWithTag(Tags.RESOLVE_SHEET).assertIsDisplayed()
+    }
+
+    /**
      * The sheet stays on `Unknown` for the whole POST, so nothing but this latch stops a second tap from
      * opening a second row — whose write the first one has already beaten to the tag (409 `tag_taken`), leaving
      * a refused row for a create that succeeded. The gate holds the POST open so the latch can be seen.
@@ -177,6 +211,59 @@ class SmokeTest {
         }
         compose.onNodeWithTag(Tags.RESOLVE_CREATE).assertIsNotEnabled()
         gate.complete(Unit)
+    }
+
+    /**
+     * A refusal is an ANSWER. `SheetModel.error` was built from `RowStatus.Failed` alone, so a create the
+     * server answered 409 `tag_taken` — what a trashed hit carrying three tags gets when a live item already
+     * holds one of them — raised no banner; and since the arrival of an error is the sheet's only reset of its
+     * `sent` latch, **Create** stayed dead with the typed name still in the field until the 8 s auto-dismiss
+     * threw both away. The person was told nothing and could do nothing.
+     */
+    @Test
+    fun a_refused_create_says_so_and_leaves_the_sheet_usable() {
+        signIn()
+        SmokeApi.createRefused = true
+        scan("smoke-refused-tag")
+        awaitState("Resolved.Unknown")
+        compose.onNodeWithTag(Tags.RESOLVE_CREATE_NAME).performTextInput("drill")
+        compose.onNodeWithTag(Tags.RESOLVE_CREATE).performClick()
+
+        compose.waitUntil(TIMEOUT_MS) {
+            compose.onAllNodesWithTag(Tags.RESOLVE_ERROR).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag(Tags.RESOLVE_ERROR).assertIsDisplayed()
+        compose.onNodeWithTag(Tags.RESOLVE_ERROR_CODE).assertTextEquals("tag_taken")
+        // And the name is still there to send somewhere else, on a button that will take it.
+        compose.onNodeWithTag(Tags.RESOLVE_CREATE_NAME).assertTextContains("drill")
+        compose.onNodeWithTag(Tags.RESOLVE_CREATE).assertIsEnabled()
+    }
+
+    /**
+     * 4.3 and 5.9: the scrim, **Dismiss** and Back are one gesture as far as a WAITING scan is concerned.
+     * `Queued × Dismiss` and `Queued × Back` both answer `Idle`, so a queued scan survives only the settle
+     * `sheetBack` tries first — and the Dismiss button did not go through it, so tapping it threw the waiting
+     * scan away in silence while Back performed it.
+     */
+    @Test
+    fun dismiss_does_not_throw_away_the_scan_waiting_behind_the_sheet() {
+        signIn()
+        scan("smoke-dismiss-tag")
+        awaitState("Resolved.Unknown")
+        compose.onNodeWithTag(Tags.RESOLVE_CREATE_NAME).performTextInput("queued name")
+
+        scan("smoke-dismiss-waiting")
+        awaitState("Queued")
+        compose.onNodeWithTag(Tags.SCAN_QUEUED_CHIP).assertIsDisplayed()
+
+        compose.onNodeWithTag(Tags.RESOLVE_DISMISS).performClick()
+
+        // The waiting scan is performed, not dropped: the sheet comes back on the tag that was waiting.
+        awaitState("Resolved.Unknown")
+        compose.waitUntil(TIMEOUT_MS) {
+            compose.onAllNodesWithTag(Tags.SCAN_QUEUED_CHIP).fetchSemanticsNodes().isEmpty()
+        }
+        compose.onNodeWithTag(Tags.RESOLVE_SHEET).assertIsDisplayed()
     }
 
     // --- the steps every case above is built from ---

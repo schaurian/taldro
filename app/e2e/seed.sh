@@ -108,7 +108,7 @@ render_qr() {
 
 # The fixture shelf of spec 9.5, created in one inventory; prints the KEY=VALUE lines for it.
 seed_fixtures() { # <token> <inventory id>
-  local token="$1" inv="$2" box_a box_b in_b item_a item_c item_d stow trashed browse id
+  local token="$1" inv="$2" box_a box_b in_b item_a item_c item_d stow trashed browse trashed_new id
   box_a="$(new_item "$token" "$inv" 'e2e box A' 'e2e-box-a')"
   box_b="$(new_item "$token" "$inv" 'e2e box B' 'e2e-box-b' "$box_a")"
   in_b="$(new_item "$token" "$inv" 'e2e in B' 'e2e-item-in-b' "$box_b")"
@@ -118,8 +118,10 @@ seed_fixtures() { # <token> <inventory id>
   stow="$(new_item "$token" "$inv" 'e2e trashed for stow' 'e2e-item-trashed-stow')"
   trashed="$(new_item "$token" "$inv" 'e2e trashed' 'e2e-item-trashed')"
   browse="$(new_item "$token" "$inv" 'e2e trashed for browse' 'e2e-item-trashed-browse')"
+  # Redesign 10.5: 11a creates a new item on this one's tag, which moves the tag off it for good.
+  trashed_new="$(new_item "$token" "$inv" 'e2e trashed for a new item' 'e2e-item-trashed-new')"
   new_item "$token" "$inv" 'e2e qr' "$E2E_TAG_QR" >/dev/null
-  for id in "$stow" "$trashed" "$browse"; do trash_item "$token" "$inv" "$id"; done
+  for id in "$stow" "$trashed" "$browse" "$trashed_new"; do trash_item "$token" "$inv" "$id"; done
   cat <<EOF
 E2E_TAG_BOX_A=e2e-box-a
 E2E_BOX_A_ID=$box_a
@@ -138,6 +140,8 @@ E2E_TAG_TRASHED=e2e-item-trashed
 E2E_TRASHED_ID=$trashed
 E2E_TAG_TRASHED_BROWSE=e2e-item-trashed-browse
 E2E_TRASHED_BROWSE_ID=$browse
+E2E_TAG_TRASHED_NEW=e2e-item-trashed-new
+E2E_TRASHED_NEW_ID=$trashed_new
 E2E_TAG_QR=$E2E_TAG_QR
 E2E_TAG_NEW=e2e-new-$RUN_ID
 EOF

@@ -10,6 +10,7 @@ import androidx.navigation.createGraph
 import androidx.navigation.toRoute
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -119,6 +120,33 @@ class NavigatorTest {
         navigator.openItemFromScan(drill)
 
         assertEquals(listOf("Scan", "Item($drill)"), stack())
+    }
+
+    /**
+     * Redesign 4.1: a crumb on the resolve sheet. The sheet floats over whatever was on top, so the level goes
+     * on top of Scan and nothing else — a level pushed onto the Item that happened to be underneath would
+     * leave Back walking a stack the user never built.
+     */
+    @Test
+    fun a_sheet_crumb_pops_to_scan_and_pushes_the_level() {
+        navigator.pushItem(garage)
+        navigator.pushItem(shelf)
+
+        navigator.openPlaceFromScan(bin)
+
+        assertEquals(listOf("Scan", "Browse"), stack())
+        assertEquals(bin, nav.currentBackStackEntry!!.toRoute<BrowseRoute>().parentId)
+    }
+
+    /** "Top level" is a level like any other, and it is the one `BrowseRoute` opens with no parent. */
+    @Test
+    fun the_top_level_chip_opens_the_root_level() {
+        navigator.pushItem(garage)
+
+        navigator.openPlaceFromScan(null)
+
+        assertEquals(listOf("Scan", "Browse"), stack())
+        assertNull(nav.currentBackStackEntry!!.toRoute<BrowseRoute>().parentId)
     }
 
     @Test

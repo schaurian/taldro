@@ -53,6 +53,13 @@ sealed interface ScanState {
         val resolution: Resolution,
         val pendingQuantity: Int? = null,
         val path: List<PathEntry>? = null,
+        /**
+         * The single-item GET behind the sheet came back an error. The chain is then not "still loading" —
+         * nothing else is going to answer it — so the place block must stop drawing a skeleton and say what it
+         * knows, which is nothing (4.3). Without this the failed GET was dropped in silence and the grey bars
+         * stayed for the sheet's whole life.
+         */
+        val pathUnavailable: Boolean = false,
     ) : ScanState {
         override val name: String get() = "Resolved." + resolution.variantName
     }

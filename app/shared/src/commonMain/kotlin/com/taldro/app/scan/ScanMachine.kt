@@ -1,5 +1,6 @@
 package com.taldro.app.scan
 
+import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.auth.SessionCommand
 import com.taldro.app.index.IndexEntry
 import com.taldro.app.platform.AppClock
@@ -112,6 +113,10 @@ class ScanMachine(
                 }
             // A read; the confirmation continues and its result reaches the cache only (5.9).
             ScanInput.Open -> Transition(ScanState.Idle, listOf(ScanEffect.OpenItem(state.guess.itemId)))
+            // The provisional sheet draws the index's chain and strip too (redesign 4.2), so its crumbs and tiles
+            // are reads exactly like **Open**: they leave the guess to the confirmation and go where they point.
+            is ScanInput.OpenCrumb -> Transition(ScanState.Idle, listOf(ScanEffect.OpenPlace(input.itemId)))
+            is ScanInput.OpenNeighbour -> Transition(ScanState.Idle, listOf(ScanEffect.OpenItem(input.itemId)))
             ScanInput.Dismiss, ScanInput.Back, ScanInput.AutoDismissElapsed -> closeSheet()
             else -> Transition(state)
         }
@@ -190,6 +195,13 @@ class ScanMachine(
                     scan(input)
                 }
             is ScanInput.ItemRefreshed -> refreshed(state, input)
+            // Only for the item this sheet is about: a GET for the sheet before it must not blank this one.
+            is ScanInput.PathUnavailable ->
+                if (openable(resolution) == input.itemId) {
+                    Transition(state.copy(pathUnavailable = true))
+                } else {
+                    Transition(state)
+                }
             is ScanInput.Performed -> performed(state, input)
             // Open is a read: `Here` and `TrashedHere` both have an item to open (3.2).
             ScanInput.Open ->
@@ -199,6 +211,18 @@ class ScanMachine(
                         listOf(ScanEffect.CancelAutoDismiss, ScanEffect.OpenItem(id)),
                     )
                 } ?: Transition(state)
+            // The place block and the place strip (redesign 4.1). Both close the sheet, exactly as **Open**
+            // does, and neither reads the resolution: the ids came from the model the sheet is rendering.
+            is ScanInput.OpenCrumb ->
+                Transition(
+                    ScanState.Idle,
+                    listOf(ScanEffect.CancelAutoDismiss, ScanEffect.OpenPlace(input.itemId)),
+                )
+            is ScanInput.OpenNeighbour ->
+                Transition(
+                    ScanState.Idle,
+                    listOf(ScanEffect.CancelAutoDismiss, ScanEffect.OpenItem(input.itemId)),
+                )
             ScanInput.CheckOut ->
                 here?.let { perform(state, JobRef.Move(it.item.id, null), resolution) } ?: Transition(state)
             ScanInput.PutInBox ->
@@ -235,7 +259,10 @@ class ScanMachine(
             // still cancels one: `performed` arms the timer when a create answers, and a create that came back
             // refused or failed leaves that timer over a sheet whose name field the user is about to retype.
             is ScanInput.ContextChanged ->
-                if (resolution is Resolution.Unknown && input.context.dirty) {
+                // `TrashedHere` is here as well as `Unknown` because it grew a name field of its own
+                // (redesign 10.5): it DOES arm the 8 s timer when it opens, and a timer that fires while the
+                // user is typing the new item's name closes the sheet under them.
+                if (resolution.offersCreate && input.context.dirty) {
                     Transition(state, listOf(ScanEffect.CancelAutoDismiss))
                 } else {
                     Transition(state)
@@ -257,13 +284,20 @@ class ScanMachine(
             else -> null
         }
 
-    /** API section 10 rejects a blank name; nothing is sent and no Tape row is begun (5.7). */
+    /**
+     * API section 10 rejects a blank name; nothing is sent and no Tape row is begun (5.7).
+     *
+     * A `TrashedHere` resolution creates too (redesign 10.5). The API takes a trashed holder's tag now (#106),
+     * and the owner's rule is "I want the option to find the old one or create a new one" — so the machine
+     * lets the request go and the server's 201 or 409 decides. Every other variant has a live holder or no
+     * tag to give, and stays a no-op.
+     */
     private fun create(
         state: ScanState.Resolved,
         resolution: Resolution,
         typed: String,
     ): Transition {
-        if (resolution !is Resolution.Unknown) return Transition(state)
+        if (!resolution.offersCreate) return Transition(state)
         val name = typed.trim()
         if (name.isEmpty()) return Transition(state)
         return perform(state, JobRef.Create(name, null), resolution)
@@ -348,19 +382,37 @@ class ScanMachine(
         )
     }
 
-    private fun refreshed(
+    /**
+     * Whether [item] is the one this sheet is about, and may therefore replace what it renders.
+     *
+     * Three ways in. The item the sheet already names is one. `Unknown` has no item yet, so only the item that
+     * now carries the scanned tag may flip it (5.9). And since redesign 10.5 the TAG ITSELF can move: "Create
+     * a new item on this tag" on a trashed sheet answers with a DIFFERENT, live item, and the sheet has to
+     * follow the tag rather than the row it opened on — the trashed one does not hold it any more, and the
+     * owner's rule is that it is not found by that tag from then on. Only from `TrashedHere`, and only to a
+     * live item carrying this very tag: nothing else may swap the item out from under a sheet.
+     */
+    private fun followsRefresh(
         state: ScanState.Resolved,
-        input: ScanInput.ItemRefreshed,
-    ): Transition {
+        item: ItemDto,
+    ): Boolean {
         val current =
             when (val r = state.resolution) {
                 is Resolution.Here -> r.item.id
                 is Resolution.TrashedHere -> r.item.id
                 else -> null
             }
-        if (current != null && current != input.item.id) return Transition(state)
-        // `Unknown` has no item yet: only the item that now carries the scanned tag may flip it (5.9).
-        if (current == null && state.tag.value !in input.item.tags) return Transition(state)
+        val carriesTheTag = state.tag.value in item.tags
+        if (current == null) return carriesTheTag
+        if (current == item.id) return true
+        return state.resolution is Resolution.TrashedHere && carriesTheTag && item.deletedAt == null
+    }
+
+    private fun refreshed(
+        state: ScanState.Resolved,
+        input: ScanInput.ItemRefreshed,
+    ): Transition {
+        if (!followsRefresh(state, input.item)) return Transition(state)
         val inventory =
             when (val r = state.resolution) {
                 is Resolution.Here -> r.inventory

@@ -688,6 +688,172 @@ class ScanMachineSheetTest {
         assertEquals(state, ignored.state)
     }
 
+    // --- redesign 10.5: a trashed holder yields its tag, and the app stops refusing it client-side ---
+
+    /**
+     * `create()` accepted `Unknown` and nothing else, so **Create a new item on this tag** on a trashed sheet
+     * was a no-op that sent nothing — the owner's scenario dying one layer above the two controllers.
+     */
+    @Test
+    fun createOnATrashedSheetPerformsLikeAnUnknownOneDoes() {
+        val f = fx()
+        val state = f.trashed(f.s.trashed)
+        val t = f.machine.reduce(state, ScanInput.Create("  Drill  "))
+        assertEquals(state, t.state, "the sheet stays put for the whole POST")
+        val perform = t.effects.filterIsInstance<ScanEffect.Perform>().single()
+        assertEquals(JobRef.Create("Drill", null), perform.ref)
+        assertEquals(state.resolution, perform.resolution, "the controller sees the trashed holder")
+
+        // A blank name is still rejected before anything is sent (API section 10).
+        val blank = f.machine.reduce(state, ScanInput.Create("   "))
+        assertTrue(blank.effects.isEmpty())
+    }
+
+    /**
+     * The created item is a DIFFERENT item, so the guard "the refresh must name the item this sheet is about"
+     * silently kept the trashed record on screen after a successful create. The sheet follows the TAG.
+     */
+    @Test
+    fun aFinishedCreateOnATrashedTagMovesTheSheetToTheNewItem() {
+        val f = fx()
+        val tagValue =
+            f.s.trashed.tags
+                .first()
+        val state = f.trashed(f.s.trashed)
+        val created = f.server.addItem(f.s.inventory.id, "Drill", tags = listOf(tagValue))
+        val outcome = RowOutcome(RowStatus.Done, listOf(RowEffect.Created(created.id)), "Drill", created.id, null)
+        val performed = f.machine.reduce(state, ScanInput.Performed(RowId(3), outcome))
+        assertTrue(ScanEffect.FetchPath(created.id) in performed.effects)
+
+        val refreshed = f.machine.reduce(performed.state, ScanInput.ItemRefreshed(created, f.inventory))
+        val resolution = assertIs<Resolution.Here>((refreshed.state as ScanState.Resolved).resolution)
+        assertEquals(created.id, resolution.item.id, "the tag resolves to the new item from now on")
+    }
+
+    /**
+     * …and nothing else may replace the item under a sheet: only a LIVE item carrying THIS tag, and only from a
+     * TRASHED sheet. Each refresh below differs from the one that is followed in exactly one of those three.
+     */
+    @Test
+    fun onlyALiveItemTakingTheTagFromATrashedSheetReplacesIt() {
+        val f = fx()
+        val state = f.trashed(f.s.trashed)
+        val tagValue =
+            f.s.trashed.tags
+                .first()
+        val other = f.server.addItem(f.s.inventory.id, "unrelated", tags = listOf("e2e-other-105"))
+        val onOther = f.machine.reduce(state, ScanInput.ItemRefreshed(other, f.inventory))
+        assertEquals(state, onOther.state, "no tag")
+
+        // It carries the scanned tag, but it is in the trash itself: nothing took the tag from anyone.
+        val stillTrashed = f.server.addItem(f.s.inventory.id, "also trashed", tags = listOf(tagValue))
+        f.server.trashItem(f.s.inventory.id, stillTrashed.id)
+        val trashedBody = f.server.item(f.s.inventory.id, stillTrashed.id)!!
+        val onTrashed = f.machine.reduce(state, ScanInput.ItemRefreshed(trashedBody, f.inventory))
+        assertEquals(state, onTrashed.state, "not live")
+
+        // A LIVE sheet is never swapped for another item, whatever tags that item carries.
+        val here = f.here(f.s.itemA)
+        val sameTag =
+            f.server.addItem(
+                f.s.inventory.id,
+                "same tag",
+                tags =
+                    f.s.itemA.tags
+                        .take(1),
+            )
+        val onHere = f.machine.reduce(here, ScanInput.ItemRefreshed(sameTag, f.inventory))
+        assertEquals(here, onHere.state, "not trashed")
+    }
+
+    /**
+     * The trashed sheet grew a name field, and unlike `Unknown` it DOES arm the 8 s auto-dismiss when it opens.
+     * Without this the sheet closed under the user while they were typing the new item's name.
+     */
+    @Test
+    fun aTrashedSheetCancelsItsAutoDismissWhileTheNameFieldIsDirty() {
+        val f = fx()
+        val state = f.trashed(f.s.trashed)
+        val dirty =
+            ScanContext(ScanHost.Scan, itemOnTop = null, dirty = true, pickMoveOf = null, pickAttachTag = null)
+        val typed = f.machine.reduce(state, ScanInput.ContextChanged(dirty))
+        assertEquals(state, typed.state)
+        assertEquals(listOf(ScanEffect.CancelAutoDismiss), typed.effects)
+
+        // A variant with no field of its own keeps its timer: nothing on it takes typing.
+        val here = f.here(f.s.itemA)
+        val untouched = f.machine.reduce(here, ScanInput.ContextChanged(dirty))
+        assertTrue(untouched.effects.isEmpty())
+    }
+
+    // --- redesign 4.1: the place block and the place strip are ScanInputs like every other sheet action ---
+
+    @Test
+    fun aCrumbClosesTheSheetAndOpensThatLevel() {
+        val f = fx()
+        val t = f.machine.reduce(f.here(f.s.itemInB), ScanInput.OpenCrumb(f.s.boxB.id))
+        assertEquals(ScanState.Idle, t.state)
+        assertTrue(ScanEffect.CancelAutoDismiss in t.effects)
+        assertTrue(ScanEffect.OpenPlace(f.s.boxB.id) in t.effects)
+        assertTrue(t.effects.none { it is ScanEffect.OpenItem }, "a crumb opens the LEVEL, not the item")
+    }
+
+    /** "Top level" is a level like any other: `BrowseRoute(parentId = null)`. */
+    @Test
+    fun theTopLevelChipOpensTheRootLevel() {
+        val f = fx()
+        val t = f.machine.reduce(f.here(f.s.itemA), ScanInput.OpenCrumb(null))
+        assertEquals(ScanState.Idle, t.state)
+        assertTrue(ScanEffect.OpenPlace(null) in t.effects)
+    }
+
+    @Test
+    fun aStripTileClosesTheSheetAndOpensThatItem() {
+        val f = fx()
+        val t = f.machine.reduce(f.here(f.s.itemC), ScanInput.OpenNeighbour(f.s.boxB.id))
+        assertEquals(ScanState.Idle, t.state)
+        assertTrue(ScanEffect.CancelAutoDismiss in t.effects)
+        assertTrue(ScanEffect.OpenItem(f.s.boxB.id) in t.effects)
+    }
+
+    /**
+     * The provisional sheet draws the index's chain and strip before the server has confirmed (4.2), so a tap on
+     * them has to go somewhere; the reducer used to drop both there, and the crumb looked live and did nothing.
+     */
+    @Test
+    fun aProvisionalSheetsCrumbsAndTilesOpenWhereTheyPoint() {
+        val f = fx()
+        val guess =
+            IndexEntry(
+                itemId = f.s.itemC.id,
+                name = f.s.itemC.name,
+                parentId = f.s.boxA.id,
+                thumbUrl = null,
+                childCount = 0,
+                tags = f.s.itemC.tags,
+                updatedAt = f.clock.now(),
+            )
+        val tagValue =
+            f.s.itemC.tags
+                .first()
+        val state = ScanState.Provisional(seq = 1, tag = f.tag(tagValue), guess = guess, silent = false)
+        val crumb = f.machine.reduce(state, ScanInput.OpenCrumb(f.s.boxA.id))
+        assertEquals(ScanState.Idle, crumb.state)
+        assertTrue(ScanEffect.OpenPlace(f.s.boxA.id) in crumb.effects)
+        val tile = f.machine.reduce(state, ScanInput.OpenNeighbour(f.s.boxB.id))
+        assertEquals(ScanState.Idle, tile.state)
+        assertTrue(ScanEffect.OpenItem(f.s.boxB.id) in tile.effects)
+    }
+
+    /** Both are dropped while a scan waits, like every other action but `Create` (5.9, 9f). */
+    @Test
+    fun theCrumbsAndTheStripAreInertWhileAScanIsQueued() {
+        val f = fx()
+        val queued = ScanState.Queued(f.tag("e2e-queued-105"), f.here(f.s.itemInB))
+        assertEquals(queued, f.machine.reduce(queued, ScanInput.OpenCrumb(f.s.boxB.id)).state)
+        assertEquals(queued, f.machine.reduce(queued, ScanInput.OpenNeighbour(f.s.boxB.id)).state)
+    }
+
     @Test
     fun attachNavigatesToTheAttachPicker() {
         val f = fx()

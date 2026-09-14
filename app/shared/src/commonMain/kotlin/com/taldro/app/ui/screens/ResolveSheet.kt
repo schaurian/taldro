@@ -1,19 +1,31 @@
 package com.taldro.app.ui.screens
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,25 +49,39 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
-import com.taldro.app.api.generated.models.PathEntry
+import com.taldro.app.api.generated.models.ItemDto
+import com.taldro.app.api.generated.models.LookupMatch
 import com.taldro.app.images.ImageRef
 import com.taldro.app.images.thumbRef
 import com.taldro.app.scan.Resolution
 import com.taldro.app.scan.ScanInput
 import com.taldro.app.scan.ScanState
-import com.taldro.app.scan.variantName
+import com.taldro.app.scan.offersCreate
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.ErrorBanner
 import com.taldro.app.ui.components.ProgressHairline
 import com.taldro.app.ui.components.QuantityStepper
 import com.taldro.app.ui.components.QueuedChip
+import com.taldro.app.ui.components.TagBadges
+import com.taldro.app.ui.icons.TaldroIcons
+import com.taldro.app.ui.text.formatDate
 import com.taldro.app.ui.theme.body
 import com.taldro.app.ui.theme.extended
-import com.taldro.app.ui.theme.itemName
 import com.taldro.app.ui.theme.tagMono
 import com.taldro.app.vm.SheetModel
+import com.taldro.app.vm.SheetPath
+import com.taldro.app.vm.SheetStrip
+import com.taldro.app.vm.StripTile
 
-/** The sheet body. Pure rendering of [SheetModel]: every action is one [ScanInput]. */
+/**
+ * The sheet body. Pure rendering of [SheetModel]: every action is one [ScanInput] — the crumbs and the strip
+ * tiles included — so the sheet decides nothing and the machine is what closes it.
+ *
+ * The order is redesign 4.1's and it is fixed: the handle (the host's, above this), THE STATE IN ENGLISH, THE
+ * PLACE as the headline, the thing itself second, the place strip, and the actions in a bottom band that lands
+ * under the thumb at 45 %. The place is first because the owner's sentence is "if someone scans it, he wanna
+ * know where it belongs"; the thing is second because you already know what you are holding.
+ */
 @Composable
 fun ResolveSheet(
     model: SheetModel,
@@ -63,15 +91,43 @@ fun ResolveSheet(
     modifier: Modifier = Modifier,
 ) {
     val writes = model.writesEnabled && !model.viewer
+    val resolution = (model.state as? ScanState.Resolved)?.resolution
+    // The typed name for the two variants that can create on this tag — `Unknown`, and, since redesign 10.5,
+    // `TrashedHere`. Hoisted out of the bodies because the field is content and **Create** is in the action
+    // band, and they are one control. Re-keyed on the tag, so the next scan opens an empty field.
+    val createKey = resolution?.takeIf { it.offersCreate }?.tag
+    var typed by remember(createKey) { mutableStateOf("") }
+    // The sheet stays on its variant for the whole POST — `Create` leaves the state alone (5.9) — so without
+    // this latch the button is still live, still full, and a second tap opens a second row whose POST the first
+    // one has already beaten to the tag: a refused `tag_taken` row for a create that in fact succeeded. It is
+    // released again if that write comes back failed, so the name can be sent a second time on purpose.
+    var sent by remember(createKey) { mutableStateOf(false) }
+    LaunchedEffect(model.error) {
+        if (model.error != null) {
+            sent = false
+            // The name is unsaved input again: the write that was carrying it came back refused or failed, so a
+            // scan arriving now must wait behind the sheet exactly as it would have before the tap.
+            onDirtyChanged(sheetFieldDirty(typed, sent = false))
+        }
+    }
+    // Hoisted with the text: on a trashed sheet the field sits below the fold at 45 %, and **Create a new item on
+    // this tag** with nothing typed brings it up rather than sitting there disabled with no field in sight.
+    val nameFocus = remember(createKey) { FocusRequester() }
+    // The field's text dies with the sheet, so the sheet reports clean on the way out — the same contract
+    // `UnknownBody` had, moved up to where the text now lives.
+    DisposableEffect(createKey) { onDispose { if (createKey != null) onDirtyChanged(false) } }
     Column(
         modifier =
             modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .testTag(Tags.RESOLVE_SHEET)
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                // The window is edge-to-edge and the band is bottom-anchored, so without this the last row of
+                // actions sits under the gesture bar. The handle above already gives the top its air.
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SheetTopRow(model, onInput)
+        SheetTopRow(model.state, onInput)
         // A scan is waiting behind this sheet (5.9); the chip is task 7's, tagged `scan.queuedChip`. It is the
         // only node carrying that tag: `ScanIdleContent` draws none while the resume is a sheet (step 1), and
         // the Stow panel that also composes it is never on screen with the sheet.
@@ -92,24 +148,156 @@ fun ResolveSheet(
             )
         }
         Column(
-            modifier = Modifier.verticalScroll(rememberScrollState()),
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            when (val state = model.state) {
-                is ScanState.Resolving ->
-                    ProgressHairline(visible = true, modifier = Modifier.testTag(Tags.RESOLVE_PROGRESS))
-                is ScanState.Provisional -> ProvisionalBody(state, model, images, onInput)
-                is ScanState.Resolved -> ResolvedBody(state, model, images, writes, onInput, onDirtyChanged)
-                is ScanState.Failed -> FailedBody(state, model.queued, onInput)
-                else -> Unit
-            }
+            SheetContent(
+                model = model,
+                images = images,
+                writes = writes,
+                typed = typed,
+                sent = sent,
+                nameFocus = nameFocus,
+                onInput = onInput,
+                onDirtyChanged = onDirtyChanged,
+                onTyped = {
+                    typed = it
+                    // Editing after a refused or failed create is the other way back to a live button.
+                    sent = false
+                },
+            )
+        }
+        // 4.1, item 6: the actions sit in the sheet's bottom band, not at the end of a scroll, so at 45 % they
+        // are the part under the thumb.
+        // `onSent` runs AFTER the button has posted `Create` (see `ResolvedActions`), and that order is the
+        // whole fix for 5.9: the reducer's `queuedCreate` writes and releases the waiting scan together, and the
+        // released scan is reduced against `ScanContext.dirty` as it stands THEN. Clearing the flag here is
+        // synchronous — `ScanViewModel.setDirty` writes the context itself — while `Create` and the
+        // `FieldSettled` this sends travel the same channel in the order they were posted, so `FieldSettled`
+        // lands after the create, against a state that is no longer `Queued`, and does nothing.
+        SheetActions(model, writes, typed, sent, nameFocus, onInput) {
+            sent = true
+            onDirtyChanged(false)
         }
     }
 }
 
 @Composable
-private fun SheetTopRow(
+@Suppress("LongParameterList")
+private fun SheetContent(
     model: SheetModel,
+    images: ImageLoader?,
+    writes: Boolean,
+    typed: String,
+    sent: Boolean,
+    nameFocus: FocusRequester,
+    onInput: (ScanInput) -> Unit,
+    onDirtyChanged: (Boolean) -> Unit,
+    onTyped: (String) -> Unit,
+) {
+    when (val state = model.state) {
+        is ScanState.Resolving ->
+            ProgressHairline(visible = true, modifier = Modifier.testTag(Tags.RESOLVE_PROGRESS))
+        is ScanState.Provisional -> {
+            PlaceBlock(model, onInput)
+            ThingRow(state.guess.name, state.guess.thumbUrl?.let { ImageRef(it) }, images)
+            ProgressHairline(visible = true, modifier = Modifier.testTag(Tags.RESOLVE_PROGRESS))
+            PlaceStrip(model.strip, images, enabled = !model.queued, onInput = onInput)
+        }
+        is ScanState.Resolved ->
+            ResolvedContent(state, model, images, writes, typed, sent, nameFocus, onInput, onDirtyChanged, onTyped)
+        is ScanState.Failed -> FailedContent(state)
+        else -> Unit
+    }
+}
+
+@Composable
+@Suppress("LongParameterList")
+private fun ResolvedContent(
+    state: ScanState.Resolved,
+    model: SheetModel,
+    images: ImageLoader?,
+    writes: Boolean,
+    typed: String,
+    sent: Boolean,
+    nameFocus: FocusRequester,
+    onInput: (ScanInput) -> Unit,
+    onDirtyChanged: (Boolean) -> Unit,
+    onTyped: (String) -> Unit,
+) {
+    when (val r = state.resolution) {
+        is Resolution.Here -> {
+            PlaceBlock(model, onInput)
+            ThingRow(r.item.name, r.item.thumbRef(), images) {
+                QuantityStepper(
+                    value = state.pendingQuantity ?: r.item.quantity,
+                    onDelta = { onInput(ScanInput.Quantity(it)) },
+                    minusTag = Tags.RESOLVE_QTY_MINUS,
+                    plusTag = Tags.RESOLVE_QTY_PLUS,
+                    valueTag = Tags.RESOLVE_QTY_VALUE,
+                    enabled = writes && !model.queued,
+                )
+            }
+            TagBadges(r.item.tags)
+            PlaceStrip(model.strip, images, enabled = !model.queued, onInput = onInput)
+            ElsewhereExpander(r.elsewhere, images)
+        }
+        is Resolution.TrashedHere -> {
+            PlaceBlock(model, onInput)
+            ThingRow(r.item.name, r.item.thumbRef(), images)
+            TagBadges(r.item.tags)
+            TrashedLine(r.item)
+            // No strip: a trashed box's contents went into the trash with it, and the index holds neither.
+            if (writes) {
+                CreateNameField(typed, sent, nameFocus, autofocus = false, onTyped, onDirtyChanged)
+                // A new item takes EVERY tag the trashed one holds, not only the one scanned, so the old one is
+                // found by none of them (redesign 10.5). The sheet has no editor to drop one, so it says so.
+                if (r.item.tags.size > 1) {
+                    Text(
+                        text = "The new item takes all ${r.item.tags.size} of its tags.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        // 4.4: `Elsewhere` and `Several` render the same photo, name and location every other variant does.
+        // Until step 5 they called no header at all, so the two variants where "where is it" matters most
+        // showed a bare name, no thumbnail and no location.
+        is Resolution.Elsewhere -> ForeignMatches(listOf(r.match), images, onPick = null)
+        is Resolution.Several ->
+            ForeignMatches(r.matches, images, onPick = { n -> onInput(ScanInput.Pick(n)) })
+        is Resolution.Unknown -> {
+            Text(
+                text = "New tag",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.testTag(Tags.RESOLVE_NAME),
+            )
+            Text(text = r.tag, style = MaterialTheme.typography.tagMono)
+            if (writes) CreateNameField(typed, sent, nameFocus, autofocus = true, onTyped, onDirtyChanged)
+        }
+        is Resolution.Failed -> FailedContent(ScanState.Failed(state.tag, r.error, r.guess))
+    }
+}
+
+@Composable
+private fun FailedContent(state: ScanState.Failed) {
+    Text(
+        text = state.guess?.name ?: "Could not read that tag",
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.testTag(Tags.RESOLVE_NAME),
+    )
+    ErrorBanner(
+        error = state.error,
+        tag = Tags.RESOLVE_ERROR,
+        codeTag = Tags.RESOLVE_ERROR_CODE,
+    )
+}
+
+/** 4.1, item 2: the state in English, in its `ExtendedColors` role, with a 24 dp leading icon. */
+@Composable
+private fun SheetTopRow(
+    state: ScanState,
     onInput: (ScanInput) -> Unit,
 ) {
     Row(
@@ -117,16 +305,30 @@ private fun SheetTopRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val variant = variantOf(model.state)
-        if (variant != null) {
+        val label = sheetStateLabel(state)
+        val role = sheetStateRole(state)
+        val tint = roleColor(role)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f, fill = false),
+        ) {
+            if (label != null) {
+                Icon(
+                    imageVector = stateIcon(state, role),
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
             Text(
-                text = variant,
-                style = MaterialTheme.typography.labelLarge,
-                color = variantColor(model.state),
+                text = label ?: "Reading…",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (label == null) MaterialTheme.colorScheme.onSurface else tint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag(Tags.RESOLVE_VARIANT),
             )
-        } else {
-            Text(text = "Reading…", style = MaterialTheme.typography.labelLarge)
         }
         TextButton(
             onClick = { onInput(ScanInput.Dismiss) },
@@ -137,68 +339,406 @@ private fun SheetTopRow(
     }
 }
 
+@Composable
+private fun roleColor(role: SheetRole): Color =
+    when (role) {
+        SheetRole.LIVE -> MaterialTheme.extended.live
+        SheetRole.TRASHED -> MaterialTheme.extended.trashed
+        SheetRole.UNKNOWN -> MaterialTheme.extended.unknown
+        SheetRole.REFUSED -> MaterialTheme.extended.refused
+    }
+
+private fun stateIcon(
+    state: ScanState,
+    role: SheetRole,
+): ImageVector {
+    val r = (state as? ScanState.Resolved)?.resolution
+    return when {
+        r is Resolution.Elsewhere || r is Resolution.Several -> TaldroIcons.Nfc
+        role == SheetRole.LIVE -> TaldroIcons.Place
+        role == SheetRole.TRASHED -> TaldroIcons.Trash
+        role == SheetRole.REFUSED -> TaldroIcons.Close
+        else -> TaldroIcons.Question
+    }
+}
+
 /**
- * `SheetModel.error` is the state's own error on a `Failed` sheet and the newest failed Tape row's on a resolved one
- * (task 7). A `Failed` body shows its error itself, so the sheet-level banner stands down for it.
+ * `SheetModel.error` is the state's own error on a `Failed` sheet and the newest failed Tape row's on a resolved
+ * one (task 7). A `Failed` body shows its error itself, so the sheet-level banner stands down for it.
  */
 private fun showsOwnError(state: ScanState): Boolean =
     state is ScanState.Failed || (state is ScanState.Resolved && state.resolution is Resolution.Failed)
 
-/** `resolve.variant` renders the `Resolution` class name verbatim (spec 3.2); a provisional sheet is a `Here`. */
-private fun variantOf(state: ScanState): String? =
-    when (state) {
-        is ScanState.Provisional -> "Here"
-        is ScanState.Resolved -> state.resolution.variantName
-        is ScanState.Failed -> "Failed"
-        else -> null
+/**
+ * 4.1, item 3 — THE PLACE, AND IT IS THE HEADLINE. A 12/400 "IN", the ancestors as tappable crumbs, and the
+ * IMMEDIATE PARENT last, alone, at 21/650 inside a 48 dp `primaryContainer` chip: the largest and the only
+ * coloured thing above the fold. Redesign 4.3's three states are drawn as three different things and never as
+ * the blank line this used to compose whenever `path` was null.
+ */
+@Composable
+private fun PlaceBlock(
+    model: SheetModel,
+    onInput: (ScanInput) -> Unit,
+) {
+    val enabled = !model.queued
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_PATH),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = "IN",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        when (val place = model.place) {
+            is SheetPath.Known -> KnownPlace(place, enabled, onInput)
+            SheetPath.Building -> PathSkeleton()
+            SheetPath.NotRecorded ->
+                Text(
+                    text = notRecordedCopy(model.state),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+        }
     }
+}
 
 @Composable
-private fun variantColor(state: ScanState): Color =
-    when (state) {
-        is ScanState.Provisional -> MaterialTheme.extended.live
-        is ScanState.Failed -> MaterialTheme.extended.refused
-        is ScanState.Resolved ->
-            when (state.resolution) {
-                is Resolution.Here -> MaterialTheme.extended.live
-                is Resolution.TrashedHere -> MaterialTheme.extended.trashed
-                is Resolution.Failed -> MaterialTheme.extended.refused
-                else -> MaterialTheme.extended.unknown
+private fun KnownPlace(
+    place: SheetPath.Known,
+    enabled: Boolean,
+    onInput: (ScanInput) -> Unit,
+) {
+    Crumbs(place.crumbs.dropLast(1).map { it.id to it.name }, enabled, onInput)
+    val parent = place.crumbs.lastOrNull()
+    // At the top level there is no parent to name, and "Top level" IS a level: the chip opens
+    // `BrowseRoute(parentId = null)`, the same place the crumb of a root box would open.
+    ParentChip(
+        name = parent?.name ?: "Top level",
+        itemId = parent?.id,
+        enabled = enabled,
+        onInput = onInput,
+    )
+}
+
+/** The ancestors above the parent, wrapping to at most two lines; each one a 48 dp target that opens it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Crumbs(
+    crumbs: List<Pair<String, String>>,
+    enabled: Boolean,
+    onInput: (ScanInput) -> Unit,
+) {
+    if (crumbs.isEmpty()) return
+    FlowRow(modifier = Modifier.fillMaxWidth()) {
+        crumbs.forEachIndexed { n, (id, name) ->
+            TextButton(
+                onClick = { onInput(ScanInput.OpenCrumb(id)) },
+                enabled = enabled,
+                contentPadding = PaddingValues(horizontal = 4.dp),
+                modifier = Modifier.heightIn(min = 48.dp).testTag(Tags.resolveCrumb(id)),
+            ) {
+                // The separator rides on the crumb before it, so the chain is one node per crumb and a bare
+                // "›" is never a node of its own — spec 3.2's "every affordance carries a word".
+                Text(
+                    text = if (n < crumbs.lastIndex) "$name  ›" else name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-        else -> MaterialTheme.colorScheme.onSurface
+        }
     }
+}
 
 @Composable
-private fun SheetHeader(
+private fun ParentChip(
     name: String,
-    path: List<PathEntry>?,
+    itemId: String?,
+    enabled: Boolean,
+    onInput: (ScanInput) -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier =
+            Modifier
+                .heightIn(min = 48.dp)
+                .clickable(enabled = enabled) { onInput(ScanInput.OpenCrumb(itemId)) }
+                .testTag(Tags.RESOLVE_PARENT),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Icon(imageVector = TaldroIcons.Place, contentDescription = null, modifier = Modifier.size(20.dp))
+            Text(
+                text = name,
+                style = MaterialTheme.typography.headlineMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** 4.3's middle state: a `surfaceVariant` bar, not a spinner and not a blank line. */
+@Composable
+private fun PathSkeleton() {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.width(SKELETON_WIDTH_DP.dp).height(SKELETON_HEIGHT_DP.dp),
+        content = {},
+    )
+}
+
+/** 4.1, item 4 — the thing itself, SECOND: a 64 dp reserved photo, the name, and whatever the variant adds. */
+@Composable
+private fun ThingRow(
+    name: String,
     thumb: Any?,
     images: ImageLoader?,
+    trailing: @Composable (() -> Unit)? = null,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ReservedPhoto(thumb, images, THUMB_DP, Modifier.testTag(Tags.RESOLVE_THUMB))
+        Text(
+            text = name,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).testTag(Tags.RESOLVE_NAME),
+        )
+        trailing?.invoke()
+    }
+}
+
+/**
+ * A reserved square box on `surfaceVariant`, painted whether or not there is an image, so nothing jumps when
+ * the bytes land and a photoless item is a deliberate empty box rather than a hole (redesign 3, shared rules).
+ */
+@Composable
+private fun ReservedPhoto(
+    thumb: Any?,
+    images: ImageLoader?,
+    sizeDp: Int,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.medium,
+        modifier = modifier.size(sizeDp.dp),
+    ) {
         AsyncImage(
             model = thumb,
             imageLoader = images ?: SingletonImageLoader.get(LocalPlatformContext.current),
             contentDescription = null,
-            modifier = Modifier.size(64.dp).testTag(Tags.RESOLVE_THUMB),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
         )
-        Column {
+    }
+}
+
+/**
+ * The trashed sheet's one factual line. `deleted_at` is on every `ItemDto` and was rendered nowhere; the count
+ * is claimed only when the server reports one, so the sheet never asserts that a box took things with it that
+ * it cannot see. Redesign 10 withdrew the former location — the owner's "when I delete something it should be
+ * gone" — so there is nothing else true to say here.
+ */
+@Composable
+private fun TrashedLine(item: ItemDto) {
+    val since = item.deletedAt?.let { "In the trash since ${formatDate(it)}" } ?: "In the trash"
+    val inside = if (item.childCount > 0) " — ${item.childCount} things inside it went with it" else ""
+    Text(
+        text = since + inside,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.extended.trashed,
+    )
+}
+
+/**
+ * 4.1, item 5 — THE PLACE STRIP. A scanned box shows what is inside it; anything else shows what shares its
+ * box, with the scanned thing FIRST, ringed 2 dp in `primary` and captioned "this one". This is what turns the
+ * sheet from a record of an item into a picture of a place: the reader recognises the shelf faster than they
+ * parse "Home › Garage › Shelf B › Bin 4".
+ */
+@Composable
+private fun PlaceStrip(
+    strip: SheetStrip?,
+    images: ImageLoader?,
+    enabled: Boolean,
+    onInput: (ScanInput) -> Unit,
+) {
+    if (strip == null) return
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_STRIP),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(text = strip.heading, style = MaterialTheme.typography.titleSmall)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(strip.tiles.size) { n -> StripTileCell(strip.tiles[n], images, enabled, onInput) }
+        }
+    }
+}
+
+@Composable
+private fun StripTileCell(
+    tile: StripTile,
+    images: ImageLoader?,
+    enabled: Boolean,
+    onInput: (ScanInput) -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier =
+            Modifier
+                .width(TILE_DP.dp)
+                .clickable(enabled = enabled) { onInput(ScanInput.OpenNeighbour(tile.itemId)) }
+                .testTag(Tags.resolveTile(tile.itemId)),
+    ) {
+        val ring =
+            if (tile.scanned) {
+                Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium)
+            } else {
+                Modifier
+            }
+        ReservedPhoto(tile.thumbUrl?.let { ImageRef(it) }, images, sizeDp = TILE_DP, modifier = ring)
+        Text(
+            text = tile.name,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (tile.scanned) {
             Text(
-                text = name,
-                style = MaterialTheme.typography.itemName,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag(Tags.RESOLVE_NAME),
-            )
-            Text(
-                text = path.orEmpty().joinToString(" › ") { it.name },
-                style = MaterialTheme.typography.body,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag(Tags.RESOLVE_PATH),
+                text = "this one",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
             )
         }
     }
+}
+
+/**
+ * 4.4 — the two variants that get told the truth instead of a guess. Each match is a row with the reserved
+ * photo, the name, and a location line: the inventory the tag was found in. On `Several` the row IS the
+ * control, as it has always been (`resolve.match.<n>` → `Pick`); on `Elsewhere` the single row is the record
+ * and **Switch** in the band is the decision, so switching stays a decision rather than a leap.
+ */
+@Composable
+private fun ForeignMatches(
+    matches: List<LookupMatch>,
+    images: ImageLoader?,
+    onPick: ((Int) -> Unit)?,
+) {
+    matches.forEachIndexed { n, match ->
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 64.dp)
+                    .let { if (onPick != null) it.clickable { onPick(n) } else it }
+                    .testTag(Tags.resolveMatch(n)),
+        ) {
+            ReservedPhoto(
+                match.item.thumbRef(),
+                images,
+                THUMB_DP,
+                Modifier.testTag(Tags.resolveMatchThumb(n)),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = match.item.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag(Tags.resolveMatchName(n)),
+                )
+                // The inventory is the whole of the location the app knows without a second membership read;
+                // the sheet says that much rather than nothing.
+                Text(
+                    text = match.inventory.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 4.4: the dead `AssistChip(onClick = { })` labelled "Also in <inventory>" becomes a real control that expands
+ * those matches INLINE. It does not switch — switching from a live local hit is not a decision this sheet
+ * offers — it answers "the same tag is on something over there, and here is what".
+ */
+@Composable
+private fun ElsewhereExpander(
+    elsewhere: List<LookupMatch>,
+    images: ImageLoader?,
+) {
+    if (elsewhere.isEmpty()) return
+    var open by remember(elsewhere) { mutableStateOf(false) }
+    TextButton(
+        onClick = { open = !open },
+        modifier = Modifier.heightIn(min = 48.dp).testTag(Tags.RESOLVE_ELSEWHERE_CHIP),
+    ) {
+        val label =
+            if (elsewhere.size == 1) {
+                "Also in ${elsewhere.first().inventory.name}"
+            } else {
+                "Also in ${elsewhere.size} other inventories"
+            }
+        Text(if (open) "$label — hide" else "$label — show")
+    }
+    if (open) ForeignMatches(elsewhere, images, onPick = null)
+}
+
+/**
+ * The name for the item this tag is about to carry. `Unknown` asks for focus as it opens — that variant exists
+ * to be typed into; `TrashedHere` does not, because its primary action is **Restore** and a keyboard raised
+ * over the sheet would bury it.
+ *
+ * The text it edits is hoisted into `ResolveSheet`, and so is the `ScanContext.dirty` report made from it
+ * ([sheetFieldDirty]) — that is what makes a scan arriving behind it wait as `Queued` rather than replace the
+ * sheet under the user's hands, and what lets it through again once the name has been sent.
+ */
+@Composable
+private fun CreateNameField(
+    typed: String,
+    sent: Boolean,
+    focus: FocusRequester,
+    autofocus: Boolean,
+    onTyped: (String) -> Unit,
+    onDirtyChanged: (Boolean) -> Unit,
+) {
+    if (autofocus) {
+        // Inside the branch: a viewer's sheet has no field, and requesting focus with nothing attached throws.
+        LaunchedEffect(Unit) { focus.requestFocus() }
+    }
+    OutlinedTextField(
+        value = typed,
+        onValueChange = {
+            onTyped(it)
+            // Synchronously, on the keystroke. `ScanViewModel.setDirty` writes `ScanContext` itself for exactly
+            // this reason: a scan broadcast in the same breath as the typing must find the flag already set, or
+            // it replaces the sheet instead of waiting behind it (5.9). `onTyped` has just cleared `sent`.
+            onDirtyChanged(sheetFieldDirty(it, sent = false))
+        },
+        singleLine = true,
+        label = { Text("Name") },
+        modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag(Tags.RESOLVE_CREATE_NAME),
+    )
+    // The write has no other sign on the sheet: `ProgressHairline` is composed for `Resolving` and
+    // `Provisional`, and neither is this state. The two never overlap, so the tag is on one node at a time.
+    ProgressHairline(visible = sent, modifier = Modifier.testTag(Tags.RESOLVE_PROGRESS))
 }
 
 /** The slot every variant's primary action sits in, so a flow can tap `resolve.primary` whatever the variant. */
@@ -207,284 +747,166 @@ private fun PrimarySlot(content: @Composable () -> Unit) {
     Box(modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_PRIMARY)) { content() }
 }
 
+/**
+ * 4.1, item 6. The `resolve.primary` slot, then a wrapping row of 48 dp secondaries. While a scan waits behind
+ * the sheet the reducer answers `Create`, `Dismiss` and `Back` and drops every other input (9f), so each
+ * variant shows its controls DISABLED rather than live and inert — N6's rule for the Stow panel, applied to the
+ * sheet. The name field and **Create** stay live: they are what releases the waiting scan.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProvisionalBody(
-    state: ScanState.Provisional,
+@Suppress("LongParameterList", "LongMethod")
+private fun SheetActions(
     model: SheetModel,
-    images: ImageLoader?,
+    writes: Boolean,
+    typed: String,
+    sent: Boolean,
+    nameFocus: FocusRequester,
     onInput: (ScanInput) -> Unit,
+    onSent: () -> Unit,
 ) {
-    SheetHeader(state.guess.name, model.path, state.guess.thumbUrl?.let { ImageRef(it) }, images)
-    ProgressHairline(visible = true, modifier = Modifier.testTag(Tags.RESOLVE_PROGRESS))
-    PrimarySlot {
-        Button(
-            onClick = { onInput(ScanInput.Open) },
-            modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_OPEN),
-        ) {
-            Text("Open")
+    val enabled = !model.queued
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        when (val state = model.state) {
+            // No mutating control on an unconfirmed guess (5.4): the writing buttons arrive with the
+            // confirmation, so a provisional sheet offers the one read.
+            is ScanState.Provisional ->
+                PrimarySlot { SheetButton("Open", Tags.RESOLVE_OPEN, true) { onInput(ScanInput.Open) } }
+            is ScanState.Failed ->
+                PrimarySlot { SheetButton("Retry", Tags.RESOLVE_RETRY, enabled) { onInput(ScanInput.Retry) } }
+            is ScanState.Resolved -> ResolvedActions(state, writes, enabled, typed, sent, nameFocus, onInput, onSent)
+            else -> Unit
         }
     }
-    // No mutating control on an unconfirmed guess (5.4): the writing buttons arrive with the confirmation.
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ResolvedBody(
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
+private fun ResolvedActions(
     state: ScanState.Resolved,
-    model: SheetModel,
-    images: ImageLoader?,
     writes: Boolean,
+    enabled: Boolean,
+    typed: String,
+    sent: Boolean,
+    nameFocus: FocusRequester,
     onInput: (ScanInput) -> Unit,
-    onDirtyChanged: (Boolean) -> Unit,
+    onSent: () -> Unit,
 ) {
-    // While a scan waits behind the sheet the reducer answers `Create`, `Dismiss` and `Back` and drops every
-    // other input (9f), so each variant shows its controls disabled rather than live and inert — N6's rule for
-    // the Stow panel, applied to the sheet. `Unknown`'s name field and **Create** stay live: they are what
-    // releases the waiting scan.
     when (val r = state.resolution) {
-        is Resolution.Here -> HereBody(state, r, model, images, writes, onInput)
-        is Resolution.TrashedHere -> TrashedBody(r, model, images, writes, onInput)
-        is Resolution.Elsewhere -> ElsewhereBody(r, model.queued, onInput)
-        is Resolution.Several -> SeveralBody(r, model.queued, onInput)
-        is Resolution.Unknown -> UnknownBody(r, model, writes, onInput, onDirtyChanged)
-        is Resolution.Failed -> FailedBody(ScanState.Failed(state.tag, r.error, r.guess), model.queued, onInput)
+        is Resolution.Here -> {
+            PrimarySlot { SheetButton("Open", Tags.RESOLVE_OPEN, enabled) { onInput(ScanInput.Open) } }
+            if (writes) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (r.item.parentId != null) {
+                        SheetSecondary("Take out of box", Tags.RESOLVE_CHECK_OUT, enabled) {
+                            onInput(ScanInput.CheckOut)
+                        }
+                    }
+                    SheetSecondary("Put in box…", Tags.RESOLVE_PUT_IN_BOX, enabled) {
+                        onInput(ScanInput.PutInBox)
+                    }
+                    SheetSecondary("Put things in this", Tags.RESOLVE_STOW_INTO, enabled) {
+                        onInput(ScanInput.StowInto)
+                    }
+                }
+            }
+        }
+        // Redesign 10.5, the owner's words: "I want the option to find the old one or create a new one. If i
+        // create a new the old should not be found anymore." EXACTLY TWO actions — and "Open (read-only)" is
+        // gone, because a trashed record is not what the person holding the tag came for.
+        is Resolution.TrashedHere ->
+            if (writes) {
+                PrimarySlot { SheetButton("Restore", Tags.RESOLVE_RESTORE, enabled) { onInput(ScanInput.Restore) } }
+                // Live while nothing is typed, unlike `Unknown`'s: this sheet's field is below the fold and not
+                // focused, so the tap with an empty name is what brings it up (and the keyboard with it).
+                SheetButton("Create a new item on this tag", Tags.RESOLVE_CREATE, !sent) {
+                    if (typed.isBlank()) {
+                        nameFocus.requestFocus()
+                    } else {
+                        onInput(ScanInput.Create(typed))
+                        onSent()
+                    }
+                }
+            } else {
+                // A viewer can write neither, so the read they used to have is all that is left.
+                PrimarySlot { SheetButton("Open", Tags.RESOLVE_OPEN, enabled) { onInput(ScanInput.Open) } }
+            }
+        is Resolution.Elsewhere ->
+            PrimarySlot {
+                SheetButton("Switch to ${r.match.inventory.name}", Tags.RESOLVE_SWITCH, enabled, maxLines = 2) {
+                    onInput(ScanInput.Switch)
+                }
+            }
+        // `Several` has no one primary: each match row above IS its own control (`resolve.match.<n>`).
+        is Resolution.Several -> Unit
+        is Resolution.Unknown ->
+            if (writes) {
+                PrimarySlot {
+                    SheetButton("Create item", Tags.RESOLVE_CREATE, typed.isNotBlank() && !sent) {
+                        onInput(ScanInput.Create(typed))
+                        onSent()
+                    }
+                }
+                SheetSecondary(
+                    "Attach to an existing item…",
+                    Tags.RESOLVE_ATTACH,
+                    // Attach leaves the sheet, which a waiting scan would outlive with nowhere to land; the
+                    // queued chip above says why it is inert until the field settles (5.9).
+                    enabled,
+                ) { onInput(ScanInput.Attach) }
+            }
+        is Resolution.Failed ->
+            PrimarySlot { SheetButton("Retry", Tags.RESOLVE_RETRY, enabled) { onInput(ScanInput.Retry) } }
     }
 }
 
 @Composable
-private fun HereBody(
-    state: ScanState.Resolved,
-    r: Resolution.Here,
-    model: SheetModel,
-    images: ImageLoader?,
-    writes: Boolean,
-    onInput: (ScanInput) -> Unit,
+private fun SheetButton(
+    label: String,
+    tag: String,
+    enabled: Boolean,
+    // "Switch to <inventory>" carries a name the user chose, and at one line everything past about twenty
+    // characters became an ellipsis — the button named no inventory at all. The others are fixed copy that
+    // fits, so they keep the single line and the taller button stays the exception.
+    maxLines: Int = 1,
+    onClick: () -> Unit,
 ) {
-    // Every control here is one the reducer drops while a scan waits, so they are disabled together (5.9).
-    val actionsEnabled = !model.queued
-    SheetHeader(r.item.name, model.path, r.item.thumbRef(), images)
-    QuantityStepper(
-        value = state.pendingQuantity ?: r.item.quantity,
-        onDelta = { onInput(ScanInput.Quantity(it)) },
-        minusTag = Tags.RESOLVE_QTY_MINUS,
-        plusTag = Tags.RESOLVE_QTY_PLUS,
-        valueTag = Tags.RESOLVE_QTY_VALUE,
-        enabled = writes && actionsEnabled,
-    )
-    PrimarySlot {
-        Button(
-            onClick = { onInput(ScanInput.Open) },
-            enabled = actionsEnabled,
-            modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_OPEN),
-        ) {
-            Text("Open")
-        }
-    }
-    if (writes) {
-        if (r.item.parentId != null) {
-            OutlinedButton(
-                onClick = { onInput(ScanInput.CheckOut) },
-                enabled = actionsEnabled,
-                modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_CHECK_OUT),
-            ) {
-                Text("Take out of box")
-            }
-        }
-        OutlinedButton(
-            onClick = { onInput(ScanInput.PutInBox) },
-            enabled = actionsEnabled,
-            modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_PUT_IN_BOX),
-        ) {
-            Text("Put in box…")
-        }
-        OutlinedButton(
-            onClick = { onInput(ScanInput.StowInto) },
-            enabled = actionsEnabled,
-            modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_STOW_INTO),
-        ) {
-            Text("Put things in this")
-        }
-    }
-    if (r.elsewhere.isNotEmpty()) {
-        AssistChip(
-            onClick = { },
-            label = { Text("Also in ${r.elsewhere.first().inventory.name}") },
-            modifier = Modifier.testTag(Tags.RESOLVE_ELSEWHERE_CHIP),
-        )
-    }
-}
-
-@Composable
-private fun TrashedBody(
-    r: Resolution.TrashedHere,
-    model: SheetModel,
-    images: ImageLoader?,
-    writes: Boolean,
-    onInput: (ScanInput) -> Unit,
-) {
-    val actionsEnabled = !model.queued
-    SheetHeader(r.item.name, model.path, r.item.thumbRef(), images)
-    Text(text = "In trash", style = MaterialTheme.typography.body, color = MaterialTheme.extended.trashed)
-    if (writes) {
-        PrimarySlot {
-            Button(
-                onClick = { onInput(ScanInput.Restore) },
-                enabled = actionsEnabled,
-                modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_RESTORE),
-            ) {
-                Text("Restore")
-            }
-        }
-    }
-    OutlinedButton(
-        onClick = { onInput(ScanInput.Open) },
-        enabled = actionsEnabled,
-        modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_OPEN),
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_DP.dp).testTag(tag),
     ) {
-        Text("Open")
+        Text(label, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-private fun ElsewhereBody(
-    r: Resolution.Elsewhere,
-    queued: Boolean,
-    onInput: (ScanInput) -> Unit,
+private fun SheetSecondary(
+    label: String,
+    tag: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
 ) {
-    Text(
-        text = r.match.item.name,
-        style = MaterialTheme.typography.itemName,
-        modifier = Modifier.testTag(Tags.RESOLVE_NAME),
-    )
-    PrimarySlot {
-        Button(
-            onClick = { onInput(ScanInput.Switch) },
-            enabled = !queued,
-            modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_SWITCH),
-        ) {
-            Text("Switch to ${r.match.inventory.name}")
-        }
+    // 14 sp and 12 dp of side padding — the token file's in-content control, at the 48 dp thumb target — so the
+    // three secondaries of a live item fit ONE row on a 411 dp phone. At 16 sp they wrapped to two, and the band
+    // grew until it pushed the place, the headline, below the fold of a 45 % sheet (seen on the e2e AVD).
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        modifier = Modifier.heightIn(min = SECONDARY_DP.dp).testTag(tag),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-@Composable
-private fun SeveralBody(
-    r: Resolution.Several,
-    queued: Boolean,
-    onInput: (ScanInput) -> Unit,
-) {
-    Text(
-        text = "Found in ${r.matches.size} inventories",
-        style = MaterialTheme.typography.itemName,
-        modifier = Modifier.testTag(Tags.RESOLVE_NAME),
-    )
-    r.matches.forEachIndexed { n, match ->
-        OutlinedButton(
-            onClick = { onInput(ScanInput.Pick(n)) },
-            enabled = !queued,
-            modifier = Modifier.fillMaxWidth().testTag(Tags.resolveMatch(n)),
-        ) {
-            Text("${match.inventory.name} › ${match.item.name}")
-        }
-    }
-}
-
-@Composable
-private fun UnknownBody(
-    r: Resolution.Unknown,
-    model: SheetModel,
-    writes: Boolean,
-    onInput: (ScanInput) -> Unit,
-    onDirtyChanged: (Boolean) -> Unit,
-) {
-    val queued = model.queued
-    var name by remember(r.tag) { mutableStateOf("") }
-    // The sheet stays on `Unknown` for the whole POST — `Create` leaves the state alone (5.9) — so without this
-    // latch the button is still live, still full, and a second tap opens a second row whose POST the first one
-    // has already beaten to the tag: a refused `tag_taken` row for a create that in fact succeeded. It is
-    // released again if that write comes back failed, so the name can be sent a second time on purpose.
-    var sent by remember(r.tag) { mutableStateOf(false) }
-    LaunchedEffect(model.error) { if (model.error != null) sent = false }
-    val focus = remember { FocusRequester() }
-    DisposableEffect(r.tag) { onDispose { onDirtyChanged(false) } }
-    Text(
-        text = "New tag",
-        style = MaterialTheme.typography.itemName,
-        modifier = Modifier.testTag(Tags.RESOLVE_NAME),
-    )
-    Text(text = r.tag, style = MaterialTheme.typography.tagMono)
-    if (writes) {
-        // Inside the branch: a viewer's sheet has no field, and requesting focus with nothing attached throws.
-        LaunchedEffect(r.tag) { focus.requestFocus() }
-        OutlinedTextField(
-            value = name,
-            onValueChange = {
-                name = it
-                // Editing after a refused or failed create is the other way back to a live button.
-                sent = false
-                onDirtyChanged(it.isNotBlank())
-            },
-            singleLine = true,
-            label = { Text("Name") },
-            modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag(Tags.RESOLVE_CREATE_NAME),
-        )
-        // The write has no other sign on the sheet: `ProgressHairline` is composed for `Resolving` and
-        // `Provisional`, and neither is this state. The two never overlap, so the tag is on one node at a time.
-        ProgressHairline(visible = sent, modifier = Modifier.testTag(Tags.RESOLVE_PROGRESS))
-        PrimarySlot {
-            // The field is settled *before* the input goes out, so `AppGraph.scanContext` is already clean when
-            // the reducer releases a scan waiting behind it (9f) and it is not queued a second time. The
-            // `ContextChanged(dirty = false)` this produces reaches the reducer behind the tap's own
-            // `CancelAutoDismiss` — it travels through a `StateFlow` and `ScanContextProvider`, so it always
-            // does — and now that 4.4 arms no 8 s timer on `Unknown` at all, it answers with nothing: there is
-            // no timer left here for the ordering to lose. The pipeline's in-flight guard (step 10) stays for
-            // the variants that do arm one.
-            Button(
-                onClick = {
-                    sent = true
-                    onDirtyChanged(false)
-                    onInput(ScanInput.Create(name))
-                },
-                enabled = name.isNotBlank() && !sent,
-                modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_CREATE),
-            ) {
-                Text("Create item")
-            }
-        }
-        OutlinedButton(
-            onClick = { onInput(ScanInput.Attach) },
-            // Attach leaves the sheet, which a waiting scan would outlive with nowhere to land; the chip above
-            // says why it is inert until the field settles (5.9).
-            enabled = !queued,
-            modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_ATTACH),
-        ) {
-            Text("Attach to an existing item…")
-        }
-    }
-}
-
-@Composable
-private fun FailedBody(
-    state: ScanState.Failed,
-    queued: Boolean,
-    onInput: (ScanInput) -> Unit,
-) {
-    Text(
-        text = state.guess?.name ?: "Could not read that tag",
-        style = MaterialTheme.typography.itemName,
-        modifier = Modifier.testTag(Tags.RESOLVE_NAME),
-    )
-    ErrorBanner(
-        error = state.error,
-        tag = Tags.RESOLVE_ERROR,
-        codeTag = Tags.RESOLVE_ERROR_CODE,
-    )
-    PrimarySlot {
-        Button(
-            onClick = { onInput(ScanInput.Retry) },
-            enabled = !queued,
-            modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_RETRY),
-        ) {
-            Text("Retry")
-        }
-    }
-}
+private const val THUMB_DP = 64
+private const val TILE_DP = 72
+private const val PRIMARY_DP = 56
+private const val SECONDARY_DP = 48
+private const val SKELETON_WIDTH_DP = 160
+private const val SKELETON_HEIGHT_DP = 24

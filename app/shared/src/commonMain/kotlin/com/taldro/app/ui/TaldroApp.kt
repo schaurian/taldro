@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -106,6 +107,7 @@ fun TaldroApp(graph: AppGraph) {
                             graph.pipeline.navigation,
                             onOpenItem = navigator::openItemFromScan,
                             onOpenBrowse = navigator::openBrowse,
+                            onOpenPlace = navigator::openPlaceFromScan,
                         )
                         val sheet by graph.scanViewModel.sheet.collectAsStateWithLifecycle()
                         ResolveSheetHost(sheet, graph.scanViewModel, graph.images, graph.scanContext)
@@ -206,6 +208,31 @@ private const val SHEET_FRACTION = 0.45f
 private const val EXPANDED_FRACTION = 1f
 
 /**
+ * The collapsed sheet never gets less than this much room. 45 % is a fraction of the WINDOW while the action
+ * band is a fixed number of dp, so the two diverge as the screen gets shorter: on a 360x640 dp phone 45 % is
+ * 288 dp, and a `Here` band — Open at 56 dp over a `FlowRow` of three 48 dp secondaries that wraps to two rows
+ * at that width — takes about 168 of them. The content column's `weight(1f)` then resolved to ZERO and the
+ * place headline and the item row rendered at zero height: the same failure 2595073 fixed at 411 dp, one
+ * screen size down. 360 dp is the band at its tallest plus the handle, the state row, the place block and the
+ * item row.
+ */
+internal const val SHEET_MIN_DP = 360f
+
+/** …but "collapsed" has to keep meaning collapsed: past this the sheet is the full-height one with extra steps. */
+internal const val SHEET_MAX_COLLAPSED_FRACTION = 0.70f
+
+/**
+ * The share of [windowHeightDp] the collapsed sheet takes: 45 %, but never less than [SHEET_MIN_DP] and never
+ * more than [SHEET_MAX_COLLAPSED_FRACTION]. Pure, so the arithmetic that decides whether the headline is on
+ * screen at all is a unit test rather than a screenshot.
+ */
+internal fun collapsedSheetFraction(windowHeightDp: Float): Float {
+    if (windowHeightDp <= 0f) return SHEET_FRACTION
+    val needed = SHEET_MIN_DP / windowHeightDp
+    return minOf(SHEET_MAX_COLLAPSED_FRACTION, maxOf(SHEET_FRACTION, needed))
+}
+
+/**
  * The sheet slot, composed above the `NavHost` so it opens over `Scan`, `Item` and `Browse` alike (section 4).
  * It is a scrim and a `Surface` in this composition, not a `ModalBottomSheet`: a popup would open a second
  * Compose root, which `MainActivity`'s `testTagsAsResourceId` node does not reach, and Maestro selects by
@@ -253,7 +280,11 @@ fun ResolveSheetHost(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                    ) { vm.input(ScanInput.Dismiss) },
+                        // 4.3 and 5.9: as far as a WAITING scan is concerned the scrim, the Dismiss button
+                        // and Back are one gesture. `Queued × Dismiss` and `Queued × Back` both answer `Idle`,
+                        // so the scan survives only the settle `sheetBack` tries first — and neither the scrim
+                        // nor the button went through it, so either one threw the waiting scan away in silence.
+                    ) { sheetBack(scanContext, vm, ownsTheDirtyField) },
         )
         // The window is edge-to-edge (`MainActivity` sets no `decorFitsSystemWindows`), so the sheet has to
         // keep itself off both bars. `imePadding`: the name field asks for focus the moment an `Unknown` sheet
@@ -270,7 +301,13 @@ fun ResolveSheetHost(
                 ResolveSheet(
                     model = model,
                     images = images,
-                    onInput = vm::input,
+                    onInput = { input ->
+                        if (input is ScanInput.Dismiss) {
+                            sheetBack(scanContext, vm, ownsTheDirtyField)
+                        } else {
+                            vm.input(input)
+                        }
+                    },
                     onDirtyChanged = { dirty ->
                         fieldHasText = dirty
                         reportDirty(scanContext, vm, dirty)
@@ -295,31 +332,39 @@ fun SheetSurface(
 ) {
     var draggedUp by remember { mutableStateOf(false) }
     val atFullHeight = draggedUp || imeVisible
-    val fraction by animateFloatAsState(
-        targetValue = if (atFullHeight) EXPANDED_FRACTION else SHEET_FRACTION,
-        label = "resolveSheetHeight",
-    )
     val focus = LocalFocusManager.current
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        tonalElevation = 3.dp,
-        modifier = modifier.fillMaxHeight(fraction),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            SheetHandle(
-                atFullHeight = atFullHeight,
-                // Coming down while the keyboard is what holds the sheet up, dropping `draggedUp` alone would
-                // change nothing on screen — the same silent no-op the handle used to advertise, from the
-                // other end. So the way down dismisses focus too: the field lets the keyboard go,
-                // `WindowInsets.ime` falls to zero and the sheet settles back at 45 %. Refusing `collapse`
-                // while the IME is up was the alternative, and it leaves the one variant that has a field with
-                // a handle offering no action at all — worse for a screen reader than one that works.
-                onFullHeightChange = { wanted ->
-                    draggedUp = wanted
-                    if (!wanted) focus.clearFocus()
-                },
-            )
-            body()
+    // `BoxWithConstraints` and not a window query: what the collapsed height has to fit into is the room this
+    // slot is actually offered — the window less the status bar and, when it is up, the keyboard.
+    BoxWithConstraints(modifier = modifier) {
+        val collapsed = collapsedSheetFraction(maxHeight.value)
+        val fraction by animateFloatAsState(
+            targetValue = if (atFullHeight) EXPANDED_FRACTION else collapsed,
+            label = "resolveSheetHeight",
+        )
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            tonalElevation = 3.dp,
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(fraction).align(Alignment.BottomCenter),
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                SheetHandle(
+                    atFullHeight = atFullHeight,
+                    // Coming down while the keyboard is what holds the sheet up, dropping `draggedUp` alone
+                    // would change nothing on screen — the same silent no-op the handle used to advertise,
+                    // from the other end. So the way down dismisses focus too: the field lets the keyboard go,
+                    // `WindowInsets.ime` falls to zero and the sheet settles back. Refusing `collapse` while
+                    // the IME is up was the alternative, and it leaves the one variant that has a field with
+                    // a handle offering no action at all — worse for a screen reader than one that works.
+                    onFullHeightChange = { wanted ->
+                        draggedUp = wanted
+                        if (!wanted) focus.clearFocus()
+                    },
+                )
+                // The body takes everything the handle left, so the sheet's own action band can be
+                // BOTTOM-anchored inside it (redesign 4.1, item 6). A wrap-height body would let the band ride
+                // up with the content and put the primary action wherever the scroll happened to end.
+                Box(modifier = Modifier.weight(1f)) { body() }
+            }
         }
     }
 }
@@ -434,13 +479,17 @@ fun ScanNavigationCollector(
     navigation: SharedFlow<ScanEffect>,
     onOpenItem: (String) -> Unit = {},
     onOpenBrowse: (BrowseRoute) -> Unit = {},
+    onOpenPlace: (String?) -> Unit = {},
 ) {
     val openItem by rememberUpdatedState(onOpenItem)
     val openBrowse by rememberUpdatedState(onOpenBrowse)
+    val openPlace by rememberUpdatedState(onOpenPlace)
     LaunchedEffect(navigation) {
         navigation.collect { effect ->
             when (effect) {
                 is ScanEffect.OpenItem -> openItem(effect.itemId)
+                // The sheet's crumbs and its parent chip (redesign 4.1): the LEVEL, not the item.
+                is ScanEffect.OpenPlace -> openPlace(effect.parentId)
                 is ScanEffect.PickMoveTarget -> openBrowse(BrowseRoute(pickMoveOf = effect.itemId))
                 is ScanEffect.PickAttachTarget -> openBrowse(BrowseRoute(pickAttachTag = effect.tag))
                 else -> Unit

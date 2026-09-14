@@ -28,14 +28,13 @@ class CreateController(
         val label = name.ifBlank { r.tag }
         if (r is Resolution.Failed) return failedOutcome(r.error, label, null, retryable = true)
         if (!active.canWrite()) return refusedOutcome(RefusalReason.Viewer, label, null)
-        val holder =
-            when (r) {
-                is Resolution.Here -> r.item
-                is Resolution.TrashedHere -> r.item
-                else -> null
-            }
+        // Only a LIVE holder is refused without a request. A TRASHED one yields its tag to the item this
+        // create is about to make (redesign 10.5, API #106): the request goes out, the server moves the
+        // `item_tags` row inside `lock_inventory`, and the trashed item stays in the trash without the tag —
+        // which is the owner's rule, "if I create a new the old should not be found anymore".
+        val holder = (r as? Resolution.Here)?.item
         if (holder != null) return refusedOutcome(RefusalReason.TagTaken(holder.id), holder.name, holder.id)
-        val body = CreateItem(name = name, parentId = parentId, tags = listOf(r.tag))
+        val body = CreateItem(name = name, parentId = parentId, tags = tagsFor(r))
         return when (val res = items.create(body)) {
             is ApiResult.Ok -> doneOutcome(res.value, listOf(RowEffect.Created(res.value.id)))
             is ApiResult.Err ->
@@ -47,4 +46,18 @@ class CreateController(
                 }
         }
     }
+
+    /**
+     * The tags the new item takes. For a trashed hit that is EVERY tag the trashed item holds, the scanned one
+     * first — the owner's rule is "if I create a new one the old should not be found anymore with the NFC or QR
+     * code or number", and one physical thing can carry all three as three tags. API #106 moves only the tags a
+     * write names, so creating on the scanned tag alone would leave the old item findable by the other two. The
+     * sheet has no tag editor to drop one before saving, so all of them go (the sheet shows them first).
+     * `TrashedHere.item` is the lookup's full `ItemDto`, so no fetch is needed to know them.
+     */
+    private fun tagsFor(r: Resolution): List<String> =
+        when (r) {
+            is Resolution.TrashedHere -> (listOf(r.tag) + r.item.tags).distinct()
+            else -> listOf(r.tag)
+        }
 }

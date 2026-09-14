@@ -932,10 +932,10 @@ class FakeTaldroServer(
             return validation(listOf("parent_id" to "must reference a live item"), req.requestId)
         }
         val tags = obj["tags"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
-        tags.forEach { tag ->
-            val holder = itemsModel.firstOrNull { it.inventoryId == inv && tag in it.tags }
-            if (holder != null) return tagTaken(tag, holder.id, req.requestId)
+        liveHolderOf(inv, tags, exceptId = null)?.let { (tag, holder) ->
+            return tagTaken(tag, holder.id, req.requestId)
         }
+        yieldTags(inv, tags, toId = null)
         val created =
             addItem(
                 inventoryId = inv,
@@ -949,6 +949,43 @@ class FakeTaldroServer(
         val row = itemsModel.first { it.id == created.id }
         row.description = obj["description"]?.jsonPrimitive?.contentOrNull.orEmpty()
         return json(HttpStatusCode.Created, itemJson(row), req.requestId)
+    }
+
+    /**
+     * The LIVE holder of one of [tags] other than [exceptId], and which tag it holds. Only a live holder stops
+     * a write: API #106 makes `(inventory_id, tag)` a row that a TRASHED holder yields, so `tag_taken` names
+     * a live item or nothing. `order by (deleted_at is not null), tag` in the real query means a live holder
+     * sorts first; here the trashed ones are simply not candidates.
+     */
+    private fun liveHolderOf(
+        inventoryId: String,
+        tags: List<String>,
+        exceptId: String?,
+    ): Pair<String, Row>? {
+        tags.sorted().forEach { tag ->
+            val holder =
+                itemsModel.firstOrNull {
+                    it.inventoryId == inventoryId && it.id != exceptId && it.deletedAt == null && tag in it.tags
+                }
+            if (holder != null) return tag to holder
+        }
+        return null
+    }
+
+    /**
+     * The move of API #106: every TRASHED holder of one of [tags] loses it, so the item at [toId] — or the one
+     * about to be created — is the single holder. The trashed item stays in the trash, restorable, tagless,
+     * which is the owner's rule: "if I create a new the old should not be found anymore."
+     */
+    private fun yieldTags(
+        inventoryId: String,
+        tags: List<String>,
+        toId: String?,
+    ) {
+        if (tags.isEmpty()) return
+        itemsModel
+            .filter { it.inventoryId == inventoryId && it.id != toId && it.deletedAt != null }
+            .forEach { holder -> holder.tags.removeAll { it in tags } }
     }
 
     @Suppress("CyclomaticComplexMethod")
@@ -975,10 +1012,10 @@ class FakeTaldroServer(
             row.parentId = parentId
         }
         obj["tags"]?.jsonArray?.map { it.jsonPrimitive.content }?.let { tags ->
-            tags.forEach { tag ->
-                val holder = itemsModel.firstOrNull { it.inventoryId == inv && it.id != id && tag in it.tags }
-                if (holder != null) return tagTaken(tag, holder.id, req.requestId)
+            liveHolderOf(inv, tags, exceptId = id)?.let { (tag, holder) ->
+                return tagTaken(tag, holder.id, req.requestId)
             }
+            yieldTags(inv, tags, toId = id)
             row.tags = tags.toMutableList()
         }
         obj["properties"]?.jsonObject?.let { props ->

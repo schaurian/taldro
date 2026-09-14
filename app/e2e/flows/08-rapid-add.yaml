@@ -13,11 +13,12 @@ env:
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
-      text: "Here"
+      text: "In this inventory"
     timeout: 10000
-# The sheet's actions are a scrolling column and `resolve.stowInto` is the last of them, so on a collapsed
-# sheet it sits clipped at the very bottom of the screen, where a tap lands on the system navigation bar and
-# dismisses the sheet instead. The drag expands the sheet to full height first (3.3). From the handle's id, as
+# Since redesign step 5 the sheet's actions sit in a bottom band rather than at the end of its scroll, but the
+# secondaries wrap, and on a small or large-font screen `resolve.stowInto` can still be the row that lands at
+# the very bottom edge, where a tap hits the system navigation bar and dismisses the sheet instead. The drag
+# expands the sheet to full height first (3.3). From the handle's id, as
 # 06 does (06-link-unknown-tag.yaml:125-128) — Maestro selects by `id:` here, never by a coordinate that
 # depends on where the collapsed sheet's top edge happens to fall. What 08 cannot copy from 06 is the
 # `assertVisible: id: resolve.handle` before it: the `Here` variant's 8 s auto-dismiss is running from the
@@ -191,11 +192,12 @@ env:
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
-      text: "Here"
+      text: "In this inventory"
     timeout: 10000
-# The sheet's actions are a scrolling column and `resolve.stowInto` is the last of them, so on a collapsed
-# sheet it sits clipped at the very bottom of the screen, where a tap lands on the system navigation bar and
-# dismisses the sheet instead. The drag expands the sheet to full height first (3.3). From the handle's id, as
+# Since redesign step 5 the sheet's actions sit in a bottom band rather than at the end of its scroll, but the
+# secondaries wrap, and on a small or large-font screen `resolve.stowInto` can still be the row that lands at
+# the very bottom edge, where a tap hits the system navigation bar and dismisses the sheet instead. The drag
+# expands the sheet to full height first (3.3). From the handle's id, as
 # 06 does (06-link-unknown-tag.yaml:125-128) — Maestro selects by `id:` here, never by a coordinate that
 # depends on where the collapsed sheet's top edge happens to fall. What 08 cannot copy from 06 is the
 # `assertVisible: id: resolve.handle` before it: the `Here` variant's 8 s auto-dismiss is running from the

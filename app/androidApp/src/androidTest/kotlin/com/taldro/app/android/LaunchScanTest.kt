@@ -74,7 +74,8 @@ class LaunchScanTest {
         signIn()
         awaitState("Resolved.Unknown")
         compose.onNodeWithTag(Tags.RESOLVE_SHEET).assertIsDisplayed()
-        compose.onNodeWithTag(Tags.RESOLVE_VARIANT).assertTextEquals("Unknown")
+        // The state in English since redesign step 5; `scan.state` still carries the machine's own name.
+        compose.onNodeWithTag(Tags.RESOLVE_VARIANT).assertTextEquals("This tag is not used yet")
         compose.onNodeWithText(UID_A_HEX).assertIsDisplayed()
 
         back()

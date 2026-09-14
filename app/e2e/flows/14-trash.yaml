@@ -16,7 +16,9 @@ env:
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
-      text: "Here"
+      # Redesign 4.1, item 2 (step 5): `resolve.variant` says the state in ENGLISH now and no longer renders
+      # `Resolution::simpleName`, so the word this flow waited for — "Here" — is not on the sheet any more.
+      text: "In this inventory"
     timeout: 20000
 - tapOn:
     id: "resolve.open"
@@ -40,7 +42,9 @@ env:
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
-      text: "Here"
+      # Redesign 4.1, item 2 (step 5): `resolve.variant` says the state in ENGLISH now and no longer renders
+      # `Resolution::simpleName`, so the word this flow waited for — "Here" — is not on the sheet any more.
+      text: "In this inventory"
     timeout: 20000
 - tapOn:
     id: "resolve.open"

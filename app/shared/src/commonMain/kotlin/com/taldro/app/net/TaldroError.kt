@@ -165,6 +165,19 @@ sealed interface TaldroError {
         override val code: String get() = "network"
     }
 
+    /**
+     * Client only: the server (or a local pre-check) answered a write with a REFUSAL rather than an error —
+     * the tag is taken, the box is inside the thing, the member may only look. It is not retryable and it is
+     * not a fault; it is the answer, and the sheet has to be able to show it (`sheetBannerError`).
+     */
+    data class Refused(
+        override val message: String,
+    ) : TaldroError {
+        override val status: Int? get() = null
+        override val requestId: String? get() = null
+        override val code: String get() = "refused"
+    }
+
     /** Client only: the scan channel was full (spec 5.6). */
     data object Overflow : TaldroError {
         override val status: Int? get() = null

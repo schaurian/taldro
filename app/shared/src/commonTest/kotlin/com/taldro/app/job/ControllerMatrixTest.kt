@@ -347,6 +347,77 @@ class ControllerMatrixTest {
             )
         }
 
+    /**
+     * Redesign 10.5, the owner's "I want the option to find the old one or create a new one. If i create a new
+     * the old should not be found anymore." `CreateController` refused a trashed holder locally, with ZERO
+     * requests, so this path could not be reached from the phone at all even after API #106 landed.
+     */
+    @Test
+    fun createOnATrashedHoldersTagSendsTheRequestAndTakesTheTag() =
+        runTest {
+            val c = ctx()
+            val tag =
+                c.s.trashed.tags
+                    .first()
+            val out =
+                CreateController("Drill", null, c.g.items, c.g.index, c.g.active)
+                    .onResolution(c.trashedHere(c.s.trashed))
+            assertEquals(RowStatus.Done, out.status)
+            val created = assertIs<RowEffect.Created>(out.effects.single())
+            assertEquals(
+                listOf("POST"),
+                c.g.server.requests
+                    .map { it.method },
+            )
+            assertEquals(
+                listOf(tag),
+                c.g.server
+                    .item(c.s.inventory.id, created.itemId)!!
+                    .tags,
+                "the new item holds the tag",
+            )
+            val old = c.g.server.item(c.s.inventory.id, c.s.trashed.id)!!
+            assertTrue(tag !in old.tags, "the old should not be found anymore")
+            assertTrue(old.deletedAt != null, "and it stays in the trash")
+        }
+
+    /**
+     * The coordinator's product ruling on 10.5: one physical thing can carry an NFC id, a QR payload and a printed
+     * number as three tags, and API #106 moves only the tags a write names. Creating on the scanned tag alone
+     * left the old item findable by the other two — against "the old should not be found anymore".
+     */
+    @Test
+    fun createOnATrashedHitCarriesEveryTagTheTrashedItemHolds() =
+        runTest {
+            val c = ctx()
+            val inv = c.s.inventory.id
+            val tags = listOf("e2e-nfc-3t", "TALDRO/e2e?three", "0042")
+            val live = c.g.server.addItem(inv, "three tags", tags = tags)
+            c.g.server.trashItem(inv, live.id)
+            val trashed = c.g.server.item(inv, live.id)!!
+            c.g.server.clearRequests()
+            // Scanned by its QR payload, the second of the three.
+            val r = Resolution.TrashedHere(tags[1], trashed, c.inventory)
+
+            val out = CreateController("Drill", null, c.g.items, c.g.index, c.g.active).onResolution(r)
+
+            assertEquals(RowStatus.Done, out.status)
+            val sent =
+                c
+                    .requests("POST")
+                    .single()
+                    .body!!
+                    .jsonObject["tags"]!!
+                    .jsonArray
+                    .map { it.jsonPrimitive.content }
+            assertEquals(listOf(tags[1], tags[0], tags[2]), sent, "all three, the scanned one first")
+            val created = assertIs<RowEffect.Created>(out.effects.single())
+            val newItem = c.g.server.item(inv, created.itemId)!!
+            assertEquals(tags.toSet(), newItem.tags.toSet())
+            val oldItem = c.g.server.item(inv, live.id)!!
+            assertTrue(oldItem.tags.isEmpty(), "the old one is found by none of them")
+        }
+
     @Test
     fun createRefusedByTheServerCarriesDetailsItemId() =
         runTest {

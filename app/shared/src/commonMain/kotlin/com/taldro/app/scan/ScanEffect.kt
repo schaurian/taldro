@@ -75,6 +75,16 @@ sealed interface ScanEffect {
         val itemId: String,
     ) : ScanEffect
 
+    /**
+     * Open the LEVEL [parentId] holds, not the item — the sheet's crumbs and its parent chip (redesign 4.1).
+     * The host pops to Scan first and then pushes `BrowseRoute(parentId)`, so a crumb tapped from a sheet that
+     * floated over Item leaves no Item underneath it, and spec 4.7's "a level is only ever entered from the
+     * level above" survives: the crumb IS the level above.
+     */
+    data class OpenPlace(
+        val parentId: String?,
+    ) : ScanEffect
+
     data class PickMoveTarget(
         val itemId: String,
     ) : ScanEffect

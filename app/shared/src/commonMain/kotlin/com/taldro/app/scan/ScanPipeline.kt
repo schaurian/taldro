@@ -90,7 +90,10 @@ class ScanPipeline(
     private val _rowErrors = MutableSharedFlow<RowError>(replay = 0, extraBufferCapacity = 4)
     val rowErrors: SharedFlow<RowError> = _rowErrors.asSharedFlow()
 
-    /** `OpenItem`, `Flash`, `PickMoveTarget`, `PickAttachTarget`, `PickedInBrowse`; the pipeline holds no Navigator. */
+    /**
+     * `OpenItem`, `OpenPlace`, `Flash`, `PickMoveTarget`, `PickAttachTarget`, `PickedInBrowse`; the pipeline
+     * holds no Navigator.
+     */
     private val _navigation =
         MutableSharedFlow<ScanEffect>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val navigation: SharedFlow<ScanEffect> = _navigation.asSharedFlow()
@@ -454,11 +457,16 @@ class ScanPipeline(
             }
             is ScanEffect.FetchPath ->
                 scope.launch(dispatcher + work) {
-                    val answer = items.get(effect.itemId)
-                    if (answer is ApiResult.Ok) {
-                        // An `ItemDetail`: the path is read off it, ids and all, before it is converted (spec 4.4).
-                        val detail = answer.value
-                        reduce(ScanInput.ItemRefreshed(detail.toItem(), active.current.value, detail.path))
+                    when (val answer = items.get(effect.itemId)) {
+                        is ApiResult.Ok -> {
+                            // An `ItemDetail`: the path is read off it, ids and all, before it is converted
+                            // (spec 4.4).
+                            val detail = answer.value
+                            reduce(ScanInput.ItemRefreshed(detail.toItem(), active.current.value, detail.path))
+                        }
+                        // Dropping this is what left the place block drawing a skeleton for the life of the
+                        // sheet: nothing else was ever going to answer the chain.
+                        is ApiResult.Err -> reduce(ScanInput.PathUnavailable(effect.itemId))
                     }
                 }
             is ScanEffect.Perform -> {
@@ -503,6 +511,7 @@ class ScanPipeline(
             ScanEffect.Arm -> scope.launch(work) { scanner.arm() }
             is ScanEffect.Flash,
             is ScanEffect.OpenItem,
+            is ScanEffect.OpenPlace,
             is ScanEffect.PickMoveTarget,
             is ScanEffect.PickAttachTarget,
             is ScanEffect.PickedInBrowse,

@@ -33,8 +33,12 @@ class LinkTagController(
                 } else {
                     refusedOutcome(RefusalReason.TagTaken(r.item.id), r.item.name, r.item.id)
                 }
-            is Resolution.TrashedHere ->
-                return refusedOutcome(RefusalReason.TagTaken(r.item.id), r.item.name, r.item.id)
+            // A TRASHED holder is not a refusal any more (redesign 10.5). The API moves the `item_tags` row
+            // to the live item inside `lock_inventory` (#106), so the PATCH goes out and the server's 200 or
+            // 409 decides — the client refusing here was a local write decision this file's own convention
+            // forbids ("the 409 is the authority"), and it made the owner's scenario impossible with ZERO
+            // requests sent. A LIVE holder is still refused above, without a request, because the server
+            // would only say the same thing.
             else -> Unit
         }
         return when (val res = items.addTag(itemId, r.tag)) {

@@ -111,10 +111,22 @@ object Tags {
     /** The drag handle: a vertical drag expands the sheet to full height (3.3), so it too is interactive. */
     const val RESOLVE_HANDLE = "resolve.handle"
 
-    /** Renders the `Resolution` class name verbatim (spec 3.2); `Provisional` renders `Here`. */
+    /**
+     * The scan's state **in English** — "In this inventory", "In the trash", "This tag is not used yet"
+     * (redesign 4.1). It rendered the `Resolution` class name until step 5; the debug-only [SCAN_STATE] node is
+     * where the machine's own name still goes.
+     */
     const val RESOLVE_VARIANT = "resolve.variant"
     const val RESOLVE_NAME = "resolve.name"
+
+    /** The whole place block: the "IN" label, the ancestor crumbs and the parent chip (redesign 4.1). */
     const val RESOLVE_PATH = "resolve.path"
+
+    /** The immediate parent, the largest and only coloured thing above the fold; a tap opens that level. */
+    const val RESOLVE_PARENT = "resolve.parent"
+
+    /** The place strip: a scanned box's children, or a scanned thing's siblings (redesign 4.1). */
+    const val RESOLVE_STRIP = "resolve.strip"
     const val RESOLVE_THUMB = "resolve.thumb"
     const val RESOLVE_QTY_MINUS = "resolve.qtyMinus"
     const val RESOLVE_QTY_PLUS = "resolve.qtyPlus"
@@ -141,6 +153,22 @@ object Tags {
 
     /** One row per `Resolution.Several` match, zero-based in the order the lookup returned them. */
     fun resolveMatch(n: Int) = "resolve.match.$n"
+
+    /**
+     * The foreign rows' OWN name and thumbnail. Row 0 used to borrow [RESOLVE_NAME] and [RESOLVE_THUMB], which
+     * is fine while `Elsewhere` or `Several` IS the body — but a `Here` sheet composes `ThingRow` with those
+     * same two tags and the "Also in …" expander composes the rows underneath it, so opening the expander put
+     * two nodes on each constant and every `resolve.name` assertion (flows 06, 07, 11a, 13) became ambiguous.
+     */
+    fun resolveMatchName(n: Int) = "resolve.match.$n.name"
+
+    fun resolveMatchThumb(n: Int) = "resolve.match.$n.thumb"
+
+    /** One ancestor crumb on the sheet, keyed by the server id: a tap opens that level (redesign 4.1). */
+    fun resolveCrumb(itemId: String) = "resolve.crumb.$itemId"
+
+    /** One tile of the place strip, keyed by the server id; the scanned thing's own tile is in it too. */
+    fun resolveTile(itemId: String) = "resolve.tile.$itemId"
 
     // Browse (task 10; spec 4.7). Rows and per-row actions are keyed by the server id only;
     // there is no positional browse.row.<n>.
@@ -542,6 +570,8 @@ object Tags {
             RESOLVE_VARIANT,
             RESOLVE_NAME,
             RESOLVE_PATH,
+            RESOLVE_PARENT,
+            RESOLVE_STRIP,
             RESOLVE_THUMB,
             RESOLVE_QTY_MINUS,
             RESOLVE_QTY_PLUS,

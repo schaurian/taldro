@@ -74,6 +74,16 @@ class Navigator(
     }
 
     /**
+     * From a crumb or the parent chip on the resolve sheet (redesign 4.1). Pops to Scan first, for the same
+     * reason [openItemFromScan] does: the sheet floats over whatever was on top, and a level pushed onto an
+     * Item that happened to be underneath would leave Back walking through a stack the user never built.
+     */
+    fun openPlaceFromScan(parentId: String?) {
+        nav.popBackStack(ScanRoute, inclusive = false)
+        nav.navigate(BrowseRoute(parentId = parentId))
+    }
+
+    /**
      * A crumb on Browse: go to the level that shows it — popping to it when it is behind us, PUSHING it when it
      * is not. The route carries the pick mode as well as the level, because type-safe Navigation matches a route
      * by all of its arguments: a picker's levels are `BrowseRoute(parentId, pickMoveOf = …)` entries, which

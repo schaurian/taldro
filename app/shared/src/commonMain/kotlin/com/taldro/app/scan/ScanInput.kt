@@ -50,6 +50,21 @@ sealed interface ScanInput {
     // sheet actions
     data object Open : ScanInput
 
+    /**
+     * A crumb on the sheet's place block (redesign 4.1): the sheet closes and the level that crumb names opens.
+     * One `ScanInput` like every other sheet action, so the sheet stays a pure rendering of `SheetModel` and
+     * the closing half of the gesture is the machine's, not a navigation callback's.
+     */
+    data class OpenCrumb(
+        /** Null is the top level, which is a level like any other: `BrowseRoute(parentId = null)`. */
+        val itemId: String?,
+    ) : ScanInput
+
+    /** A tile in the place strip (redesign 4.1): a sibling or a child, opened as an item. */
+    data class OpenNeighbour(
+        val itemId: String,
+    ) : ScanInput
+
     data object CheckOut : ScanInput
 
     data object PutInBox : ScanInput
@@ -123,6 +138,11 @@ sealed interface ScanInput {
 
     data class ContextChanged(
         val context: ScanContext,
+    ) : ScanInput
+
+    /** The `FetchPath` GET behind an open sheet failed; [itemId] is the item it was about (4.3). */
+    data class PathUnavailable(
+        val itemId: String,
     ) : ScanInput
 
     data class SkeletonElapsed(

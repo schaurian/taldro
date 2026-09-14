@@ -218,6 +218,17 @@ class TagsTest {
         }
     }
 
+    /** Redesign step 5: the place block, the parent chip, the crumbs and the place strip (4.1). */
+    @Test
+    fun stepFiveComposesThePlaceAndTheStrip() {
+        assertEquals("resolve.path", Tags.RESOLVE_PATH)
+        assertEquals("resolve.parent", Tags.RESOLVE_PARENT)
+        assertEquals("resolve.strip", Tags.RESOLVE_STRIP)
+        assertEquals("resolve.crumb.itm_7", Tags.resolveCrumb("itm_7"))
+        assertEquals("resolve.tile.itm_7", Tags.resolveTile("itm_7"))
+        assertTrue(Tags.all.containsAll(listOf(Tags.RESOLVE_PATH, Tags.RESOLVE_PARENT, Tags.RESOLVE_STRIP)))
+    }
+
     @Test
     fun taskEightComposesTheResolveSheet() {
         assertEquals("resolve.sheet", Tags.RESOLVE_SHEET)
@@ -237,5 +248,24 @@ class TagsTest {
                 ),
             ),
         )
+    }
+
+    /**
+     * The foreign rows carry their OWN name and thumbnail tags. Row 0 borrowed `resolve.name` and
+     * `resolve.thumb`, which is harmless while `Elsewhere` IS the body — but a `Here` sheet composes its
+     * `ThingRow` with those two and the "Also in …" expander composes the foreign rows underneath it, so
+     * opening the expander put two nodes on each constant and every `resolve.name` assertion (flows 06, 07,
+     * 11a, 13) silently became a choice between them.
+     */
+    @Test
+    fun theForeignRowsDoNotBorrowTheSheetsOwnNameAndThumb() {
+        listOf(0, 1, 2).forEach { n ->
+            assertTrue(Tags.resolveMatchName(n) != Tags.RESOLVE_NAME, "match $n still borrows resolve.name")
+            assertTrue(Tags.resolveMatchThumb(n) != Tags.RESOLVE_THUMB, "match $n still borrows resolve.thumb")
+        }
+        assertEquals("resolve.match.0.name", Tags.resolveMatchName(0))
+        assertEquals("resolve.match.1.thumb", Tags.resolveMatchThumb(1))
+        val perRow = listOf(Tags.resolveMatch(0), Tags.resolveMatchName(0), Tags.resolveMatchThumb(0))
+        assertEquals(perRow.size, perRow.toSet().size, "a row's three tags have to be three different tags")
     }
 }

@@ -13,18 +13,18 @@ env:
 # (`browse.restore.<id>` tapped, then gone from the listing) and the `browse-trash-restored` screenshot.
 # STILL CARRIED, in the second half of this same flow: restore_item itself, through `resolve.restore` on a
 # trashed tag, which is the path the owner actually uses.
+# Step 4 retired `scan.settings`: the Hub is reached from Home's own tile now, and Settings sits INSIDE the
+# Hub rather than the other way round. Two pushes from Home (Hub, then Trash), so two Backs below.
 - tapOn:
-    id: "scan.settings"
+    id: "home.hub"
 - extendedWaitUntil:
     visible:
-      id: "settings.hub"
-    timeout: 10000
-- tapOn:
-    id: "settings.hub"
+      id: "hub.root"
+    timeout: 20000
 - extendedWaitUntil:
     visible:
       id: "hub.trash"
-    timeout: 10000
+    timeout: 15000
 - tapOn:
     id: "hub.trash"
 - extendedWaitUntil:
@@ -33,8 +33,7 @@ env:
     timeout: 10000
 - takeScreenshot: trash-route
 
-# Back to Scan, idle, nothing queued
-- back
+# Back to Scan, idle, nothing queued: Home -> Hub -> Trash is two pushes.
 - back
 - back
 - extendedWaitUntil:
@@ -45,18 +44,71 @@ env:
     id: "scan.state"
     text: "Idle"
 
-# The sheet's own restore: a trashed tag resolves TrashedHere and flips to Here
+# The sheet's own restore: a trashed tag reads "In the trash" and flips to a live item
 - openLink: taldro-debug://scan?tag=${E2E_TAG_TRASHED}
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
-      text: "TrashedHere"
+      text: "In the trash"
     timeout: 10000
 - tapOn:
     id: "resolve.restore"
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
-      text: "Here"
+      text: "In this inventory"
     timeout: 15000
 - takeScreenshot: sheet-restored
+
+- tapOn:
+    id: "resolve.dismiss"
+- extendedWaitUntil:
+    notVisible:
+      id: "resolve.sheet"
+    timeout: 10000
+
+# Redesign 10.5, the trashed tag's other action. The owner: "I want the option to find the old one or create a
+# new one. If i create a new the old should not be found anymore." A NEW item takes the tag, and the same tag
+# scanned again finds the new item and not the one in the trash. The trashed sheet arms the 8 s auto-dismiss
+# when it opens, and a keystroke is what cancels it, so typing is the first thing that happens.
+- openLink: taldro-debug://scan?tag=${E2E_TAG_TRASHED_NEW}
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "In the trash"
+    timeout: 10000
+# 4.1 keeps the place above the fold and puts the actions in a bottom band, so on a trashed sheet at 45 % the
+# name field is BELOW the fold — and unlike `Unknown`'s it is not focused, because this variant's primary action
+# is Restore and a keyboard over the sheet would bury it. The tap on **Create a new item on this tag** with
+# nothing typed is what brings the field up and focuses it (ResolveSheet.ResolvedActions); the second tap sends
+# the name. Tapping `resolve.createName` first is what this flow used to do, and it fails with "Element not
+# found": the node is real but off screen.
+- tapOn:
+    id: "resolve.create"
+- inputText: "e2e took the tag"
+- assertVisible:
+    id: "resolve.createName"
+    text: "e2e took the tag"
+- hideKeyboard
+- tapOn:
+    id: "resolve.create"
+# The create answers and the sheet re-arms its 8 s auto-dismiss (4.4) on the spot, so every intermediate
+# assertion is racing that window — and on this emulator it lost twice, with the create having plainly
+# succeeded both times ("2 changes this session"). So this waits the sheet out and then asserts 10.5's ACTUAL
+# claim, on a fresh scan with a window of its own: the tag now finds the NEW item and not the one in the trash.
+- extendedWaitUntil:
+    notVisible:
+      id: "resolve.sheet"
+    timeout: 30000
+- openLink: "taldro-debug://scan?tag=${E2E_TAG_TRASHED_NEW}&delay_ms=2000"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.name"
+      text: "e2e took the tag"
+    timeout: 15000
+- takeScreenshot: sheet-trashed-tag-new-item
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "In this inventory"
+    timeout: 15000

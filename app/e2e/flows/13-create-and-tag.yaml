@@ -65,7 +65,7 @@ env:
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
-      text: "Here"
+      text: "In this inventory"
     timeout: 10000
 - assertVisible:
     id: "resolve.name"

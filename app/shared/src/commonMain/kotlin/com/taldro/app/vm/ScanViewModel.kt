@@ -6,12 +6,14 @@ import com.taldro.app.api.generated.models.PathEntry
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.Role
 import com.taldro.app.auth.role
+import com.taldro.app.index.IndexEntry
 import com.taldro.app.index.IndexState
 import com.taldro.app.index.TagIndex
 import com.taldro.app.net.TaldroError
 import com.taldro.app.platform.AppClock
 import com.taldro.app.repo.ItemRepository
 import com.taldro.app.scan.CodeScanner
+import com.taldro.app.scan.Resolution
 import com.taldro.app.scan.ScanContext
 import com.taldro.app.scan.ScanEffect
 import com.taldro.app.scan.ScanInput
@@ -38,10 +40,18 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** What the sheet host renders; task 8 composes `ResolveSheet` from it. `path` is the ancestors, root first. */
+/**
+ * What the sheet host renders; task 8 composes `ResolveSheet` from it.
+ *
+ * [place] is the headline (redesign 4.1): the ancestors, root first, in one of 4.3's three states. [strip] is
+ * the place strip — a scanned box's children, or a scanned thing's siblings — or null when there is nothing
+ * honest to show. Both are read from the local `TagIndex` snapshot on the frame the sheet opens and cost no
+ * request (4.2); the server's `ItemDetail.path` replaces [place] behind them.
+ */
 data class SheetModel(
     val state: ScanState,
-    val path: List<PathEntry>?,
+    val place: SheetPath,
+    val strip: SheetStrip?,
     val writesEnabled: Boolean,
     val viewer: Boolean,
     val error: TaldroError?,
@@ -94,9 +104,19 @@ class ScanViewModel(
             .map { rows -> rows.firstOrNull { it.status is RowStatus.Failed } }
             .stateIn(scope, SharingStarted.Eagerly, null)
 
+    /**
+     * The newest row the SHEET has to explain. Wider than [banner] by exactly one status: a REFUSAL. The idle
+     * banner is about faults the user can retry, but the sheet is where the person is standing when a create
+     * comes back 409 `tag_taken`, and it showed them nothing at all (review of #113).
+     */
+    private val sheetRow: StateFlow<TapeRow?> =
+        tapeStore.rows
+            .map { rows -> rows.firstOrNull { it.status is RowStatus.Failed || it.status is RowStatus.Refused } }
+            .stateIn(scope, SharingStarted.Eagerly, null)
+
     val sheet: StateFlow<SheetModel?> =
-        combine(pipeline.state, active.current, banner) { state, inventory, failed ->
-            model(state, inventory, (failed?.status as? RowStatus.Failed)?.error)
+        combine(pipeline.state, active.current, sheetRow) { state, inventory, row ->
+            model(state, inventory, sheetBannerError(row?.status) { id -> holderName(id) })
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
     private val _renameError = MutableStateFlow<TaldroError?>(null)
@@ -158,6 +178,13 @@ class ScanViewModel(
         if (!dirty) pipeline.input(ScanInput.FieldSettled)
     }
 
+    /**
+     * The sheet [state] would render, as [sheet] composes it. `internal` for the same reason `sheetBack` is:
+     * the place block and the place strip are the decisions worth pinning, and the `combine` above them is
+     * plumbing a test would only be re-implementing.
+     */
+    internal fun sheetFor(state: ScanState): SheetModel? = model(state, active.current.value, error = null)
+
     private fun model(
         state: ScanState,
         inventory: InventorySummary?,
@@ -170,13 +197,30 @@ class ScanViewModel(
                 if (state.silent) {
                     null
                 } else {
-                    SheetModel(state, parentPath(state.guess.parentId), writesEnabled = false, viewer, null)
+                    SheetModel(
+                        state = state,
+                        place = localPath(state.guess.itemId, server = null),
+                        strip =
+                            stripAround(
+                                self = state.guess.tile(scanned = true),
+                                parentId = state.guess.parentId,
+                                childCount = state.guess.childCount,
+                            ),
+                        writesEnabled = false,
+                        viewer = viewer,
+                        error = null,
+                    )
                 }
             is ScanState.Resolving ->
-                if (state.skeleton) SheetModel(state, null, writesEnabled = false, viewer, null) else null
-            // `path` is null until `FetchPath` has answered; the sheet renders it once the reducer holds it.
-            is ScanState.Resolved -> SheetModel(state, state.path, !viewer, viewer, error)
-            is ScanState.Failed -> SheetModel(state, null, writesEnabled = false, viewer, state.error)
+                if (state.skeleton) {
+                    SheetModel(state, SheetPath.Building, null, writesEnabled = false, viewer, null)
+                } else {
+                    null
+                }
+            is ScanState.Resolved ->
+                SheetModel(state, place(state), strip(state), !viewer, viewer, error)
+            is ScanState.Failed ->
+                SheetModel(state, SheetPath.NotRecorded, null, writesEnabled = false, viewer, state.error)
             // A queued scan keeps the sheet it interrupted, whichever variant that is (5.9, N7).
             is ScanState.Queued ->
                 (state.resume as? ScanState.Resolved)
@@ -185,13 +229,89 @@ class ScanViewModel(
         }
     }
 
+    /**
+     * Redesign 4.1 and 4.3. A live hit shows the chain — the server's once it has landed, the index's until
+     * then, a skeleton while neither has it. A trashed hit and a tag held elsewhere have no chain in this
+     * inventory and say so in words rather than with a blank line.
+     */
+    private fun place(state: ScanState.Resolved): SheetPath =
+        when (val r = state.resolution) {
+            is Resolution.Here -> localPath(r.item.id, state.path, state.pathUnavailable)
+            else -> SheetPath.NotRecorded
+        }
+
+    private fun strip(state: ScanState.Resolved): SheetStrip? =
+        (state.resolution as? Resolution.Here)
+            ?.item
+            ?.let { item ->
+                val self = StripTile(item.id, item.name, item.image?.thumbUrl, scanned = true)
+                stripAround(self, item.parentId, item.childCount.toInt())
+            }
+
+    /**
+     * The `path` the server sent wins outright — it is the truth and it carries ids. Until it lands the index
+     * answers from its own snapshot, and the three outcomes are kept apart: an item the index holds with no
+     * parent IS at the top level, an item whose chain the index cannot complete is still LOADING as far as the
+     * reader is concerned (the single-item GET behind the sheet will say), and neither is a blank line.
+     */
+    private fun localPath(
+        itemId: String,
+        server: List<PathEntry>?,
+        unavailable: Boolean = false,
+    ): SheetPath {
+        if (server != null) return SheetPath.Known(server)
+        // `Building` is a promise that something is still coming. Once the GET behind the sheet has failed
+        // nothing is, so the honest answer is the one 4.3 already has words for.
+        val pending = if (unavailable) SheetPath.NotRecorded else SheetPath.Building
+        val entry = tagIndex.byId(itemId) ?: return pending
+        if (entry.parentId == null) return SheetPath.Known(emptyList())
+        val chain = tagIndex.path(itemId)
+        return if (chain.isEmpty()) pending else SheetPath.Known(chain)
+    }
+
+    /**
+     * Redesign 4.1, item 5. A box shows what is inside it; anything else shows what shares its box, with the
+     * scanned thing first so the reader finds it without reading. Null rather than an empty strip when the
+     * index cannot answer — a heading over nothing is worse than no heading.
+     *
+     * [self] comes from the scan — the lookup's item or the index's guess — and never from a second index
+     * read: a thing created on another device a minute ago is not in this phone's index yet, and its box's
+     * other contents still are.
+     */
+    private fun stripAround(
+        self: StripTile,
+        parentId: String?,
+        childCount: Int,
+    ): SheetStrip? {
+        val itemId = self.itemId
+        if (childCount > 0) {
+            val tiles = tagIndex.childrenOf(itemId).take(SheetStrip.MAX_TILES).map { it.tile(scanned = false) }
+            return if (tiles.isEmpty()) null else SheetStrip("Inside this — $childCount", tiles)
+        }
+        val siblings =
+            tagIndex
+                .childrenOf(parentId)
+                .filter { it.itemId != itemId }
+                .take(SheetStrip.MAX_TILES - 1)
+                .map { it.tile(scanned = false) }
+        if (siblings.isEmpty()) return null
+        val parentName = parentId?.let { tagIndex.byId(it)?.name }
+        val heading =
+            when {
+                parentId == null -> "Also at the top level"
+                parentName != null -> "Also in $parentName"
+                // The siblings are real — they name this parent — but the index has not got the box itself.
+                else -> "Also in the same box"
+            }
+        return SheetStrip(heading, listOf(self) + siblings)
+    }
+
+    private fun IndexEntry.tile(scanned: Boolean) =
+        StripTile(itemId = itemId, name = name, thumbUrl = thumbUrl, scanned = scanned)
+
     /** `Stowing`, or a scan waiting behind the Stow panel's rename field (5.9) — the two states it composes. */
     private fun ScanState.inStow(): Boolean =
         this is ScanState.Stowing || (this as? ScanState.Queued)?.resume is ScanState.Stowing
-
-    /** The parent from the index, rendered until the single-item GET brings the full path (4.4). */
-    private fun parentPath(parentId: String?): List<PathEntry>? =
-        parentId?.let { id -> tagIndex.byId(id)?.let { listOf(PathEntry(id = it.itemId, name = it.name)) } }
 
     /** Kept so task 8's sheet can read an item the machine has not folded in yet. */
     internal fun repository(): ItemRepository = items

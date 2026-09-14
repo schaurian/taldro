@@ -16,7 +16,7 @@ env:
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
-      text: "Unknown"
+      text: "This tag is not used yet"
     timeout: 10000
 
 # Create the item from the sheet; the create response turns the same sheet into the Here variant.
@@ -31,7 +31,7 @@ env:
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
-      text: "Here"
+      text: "In this inventory"
     timeout: 15000
 - assertVisible:
     id: "resolve.name"
@@ -53,7 +53,7 @@ env:
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
-      text: "Here"
+      text: "In this inventory"
     timeout: 15000
 - assertVisible:
     id: "resolve.name"
@@ -66,7 +66,7 @@ env:
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
-      text: "Unknown"
+      text: "This tag is not used yet"
     timeout: 10000
 - inputText: "e2e queued ${output.tagQueued}"
 - openLink: "taldro-debug://scan?tag=${output.tagWaiting}"
@@ -91,7 +91,7 @@ env:
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
-      text: "Unknown"
+      text: "This tag is not used yet"
     timeout: 15000
 - tapOn:
     id: "resolve.dismiss"
@@ -101,7 +101,7 @@ env:
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
-      text: "Here"
+      text: "In this inventory"
     timeout: 15000
 
 # 3.3: a drag on the handle expands the sheet; it stays up and keeps its actions. 4.3: Back dismisses it and
@@ -113,7 +113,7 @@ env:
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
-      text: "Unknown"
+      text: "This tag is not used yet"
     timeout: 10000
 - inputText: "e2e drag ${output.tagDrag}"
 # The keyboard goes first, for two reasons: the sheet is at full height while it is up, so a drag would have
