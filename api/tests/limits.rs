@@ -112,6 +112,54 @@ async fn the_item_text_and_number_limits_are_the_ones_the_api_enforces(pool: PgP
                 .await
                 .expect_invalid("quantity");
         }
+
+        // A custom item number is short text. Numbers are unique per inventory, so only one probe
+        // here is expected to succeed; a repeat on the same item is a no-op.
+        let number_min = limit(&doc, &format!("{p}/number/minLength"));
+        let number_max = limit(&doc, &format!("{p}/number/maxLength"));
+        assert!(number_min >= 1, "{schema}: a stored number cannot be empty");
+        send(json!({ "name": "n", "number": "9".repeat(number_max as usize) }))
+            .await
+            .expect(ok);
+        for bad in [
+            "8".repeat(number_max as usize + 1),
+            "8".repeat(number_min as usize - 1),
+        ] {
+            send(json!({ "name": "n", "number": bad }))
+                .await
+                .expect_invalid("number");
+        }
+    }
+}
+
+/// `next_number`'s bounds, on both operations that write an `InventoryWrite`.
+#[sqlx::test]
+async fn the_inventory_counter_limits_are_the_ones_the_api_enforces(pool: PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let doc = document(&app).await;
+    let pointer = "/components/schemas/InventoryWrite/properties/next_number";
+    let min = limit(&doc, &format!("{pointer}/minimum"));
+    let max = limit(&doc, &format!("{pointer}/maximum"));
+    let patch = format!("/inventories/{}", s.inventory_id);
+
+    for good in [min, max] {
+        let body = json!({ "name": "Home", "next_number": good });
+        app.post("/inventories", &s.token, body.clone())
+            .await
+            .expect(StatusCode::CREATED);
+        app.patch(&patch, &s.token, body)
+            .await
+            .expect(StatusCode::OK);
+    }
+    for bad in [min - 1, max + 1] {
+        let body = json!({ "name": "Home", "next_number": bad });
+        app.post("/inventories", &s.token, body.clone())
+            .await
+            .expect_invalid("next_number");
+        app.patch(&patch, &s.token, body)
+            .await
+            .expect_invalid("next_number");
     }
 }
 

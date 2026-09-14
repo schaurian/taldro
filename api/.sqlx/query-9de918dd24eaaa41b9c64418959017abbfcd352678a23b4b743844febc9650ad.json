@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update item_tags t set item_id = null\n           from inventories inv\n           where inv.id = t.inventory_id and not inv.reuse_numbers\n             and t.kind = 'number' and t.item_id = any($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9de918dd24eaaa41b9c64418959017abbfcd352678a23b4b743844febc9650ad"
+}

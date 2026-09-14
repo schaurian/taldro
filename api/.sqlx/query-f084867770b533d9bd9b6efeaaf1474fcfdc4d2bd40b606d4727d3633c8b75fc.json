@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update inventories set next_number = greatest(next_number, $2) where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f084867770b533d9bd9b6efeaaf1474fcfdc4d2bd40b606d4727d3633c8b75fc"
+}

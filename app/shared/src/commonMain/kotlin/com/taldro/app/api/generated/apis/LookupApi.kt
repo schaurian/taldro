@@ -45,7 +45,7 @@ open class LookupApi : ApiClient {
     ): super(baseUrl = baseUrl, httpClient = httpClient)
 
     /**
-     * Every item holding &#x60;tag&#x60; across the caller&#39;s inventories. An empty list is a 200.
+     * Every item holding &#x60;tag&#x60;, as a tag or as its number, across the caller&#39;s inventories. An empty list is a 200; a retired number matches nothing.
      * 
      * @param tag 
      * @return LookupResponse
@@ -78,7 +78,7 @@ open class LookupApi : ApiClient {
 
 
     /**
-     * Item holding &#x60;tag&#x60; in this inventory, trashed or not. Clients percent-encode the tag.
+     * Item holding &#x60;tag&#x60; in this inventory, as a tag or as its number, trashed or not. Clients percent-encode the tag.
      * 
      * @param inv 
      * @param tag 

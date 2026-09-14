@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select t.inventory_id, t.item_id from item_tags t\n           join memberships m on m.inventory_id = t.inventory_id and m.user_id = $1\n           where t.tag = $2 order by t.inventory_id",
+  "query": "select t.inventory_id, t.item_id as \"item_id!\" from item_tags t\n           join memberships m on m.inventory_id = t.inventory_id and m.user_id = $1\n           where t.tag = $2 and t.item_id is not null order by t.inventory_id",
   "describe": {
     "columns": [
       {
@@ -10,7 +10,7 @@
       },
       {
         "ordinal": 1,
-        "name": "item_id",
+        "name": "item_id!",
         "type_info": "Uuid"
       }
     ],
@@ -22,8 +22,8 @@
     },
     "nullable": [
       false,
-      false
+      true
     ]
   },
-  "hash": "965acb79255b2e99263a546787fd2b013511b93cb0d4241a48ec61766fdb57ba"
+  "hash": "3e392c64e3b35c79c6ecf8ed6e3394f6865528acb7627197b17df5602c426322"
 }

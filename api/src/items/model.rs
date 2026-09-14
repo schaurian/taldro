@@ -26,6 +26,7 @@ pub struct ItemRow {
     pub image_width: Option<i32>,
     pub image_height: Option<i32>,
     pub image_updated_at: Option<OffsetDateTime>,
+    pub number: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -48,6 +49,10 @@ pub struct ItemDto {
     pub name: String,
     pub description: String,
     pub quantity: i32,
+    /// The item's number: `000-042` from the inventory's counter, a custom one someone set, or
+    /// `null`. Unique in the inventory together with the tags, and never one of `tags`.
+    pub number: Option<String>,
+    /// The item's tags. The number is not among them.
     pub tags: Vec<String>,
     pub properties: BTreeMap<String, String>,
     pub image: Option<ImageInfo>,
@@ -97,6 +102,7 @@ impl From<ItemRow> for ItemDto {
             name: r.name,
             description: r.description,
             quantity: r.quantity,
+            number: r.number,
             tags: r.tags,
             properties: r.properties.0,
             image,
@@ -149,8 +155,8 @@ pub struct ImageWrite {
 /// indistinguishable from `"name": null`; a field carrying a `deserialize_with` is never
 /// implicitly defaulted, so a missing `name` stays a deserialisation failure, hence a 400.
 ///
-/// `parent_id` and `image` are outside the rule: `null` is a value for both, meaning the root and
-/// no image, so a plain `Option` says everything they need.
+/// `parent_id`, `image` and `number` are outside the rule: `null` is a value for all three,
+/// meaning the root, no image and no custom number, so a plain `Option` says everything they need.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CreateItem {
     /// Required. Trimmed, 1 to 200 characters, no control characters. `null` is a 422 on `name`,
@@ -179,6 +185,14 @@ pub struct CreateItem {
     pub properties: Patch<BTreeMap<String, String>>,
     /// Absent or `null` both mean no image.
     pub image: Option<ImageWrite>,
+    /// A custom number. Absent or `null`: the inventory's counter gives the item the next number
+    /// (`000-000` to `999-999`) when the inventory's `numbering` is `auto`, and nothing does when
+    /// it is `off`. Trimmed, 1 to 64 characters, no control characters. It shares the tags'
+    /// namespace and their rules: another live item's number or tag is a 409 `tag_taken`, a
+    /// trashed item's moves to this item, and the number of a purged item is a 409
+    /// `number_retired` unless the inventory reuses numbers.
+    #[schema(min_length = 1, max_length = 64)]
+    pub number: Option<String>,
 }
 
 /// Spec section 9's tag rule and spec section 10's tag count, as one array schema.
@@ -198,9 +212,11 @@ fn tags_schema() -> utoipa::openapi::schema::Array {
         .max_items(Some(tags::MAX_TAGS))
         .description(Some(concat!(
             "Trimmed and stored as sent, 1 to 128 characters each, no control characters, ",
-            "at most 100 per item. Unique per inventory: a tag another live item holds is a ",
-            "409 `tag_taken`; a tag a trashed item holds moves to this item, and the trashed ",
-            "item keeps its place in the trash without it."
+            "at most 100 per item. Unique per inventory, together with item numbers: a tag ",
+            "another live item holds as a tag or a number is a 409 `tag_taken`; one a trashed ",
+            "item holds moves to this item, and the trashed item keeps its place in the trash ",
+            "without it; the number of a purged item is a 409 `number_retired` unless the ",
+            "inventory reuses numbers. The item's own number is not a tag."
         )))
         .build()
 }
@@ -302,11 +318,12 @@ impl<T> Patch<T> {
 
 /// Every field is optional: absent leaves the column alone. `null` is a 422 on the five
 /// required fields -- `name`, `description`, `quantity`, `tags` and `properties` -- the same rule
-/// `CreateItem` follows. `parent_id` and `image` are the two that take `null` as a value, moving
-/// the item to the root and removing the image; section 9 names both, and `CreateItem` says the
-/// same of the same pair. The schema therefore documents the five as optional but not nullable
-/// and those two as optional and nullable, so a generated client cannot send a `null` the API
-/// refuses, nor be told a `null` the API accepts is forbidden.
+/// `CreateItem` follows. `parent_id`, `image` and `number` are the three that take `null` as a
+/// value, moving the item to the root, removing the image and removing the number; section 9
+/// names all three, and `CreateItem` says the same of the same three. The schema therefore
+/// documents the five as optional but not nullable and those three as optional and nullable, so a
+/// generated client cannot send a `null` the API refuses, nor be told a `null` the API accepts is
+/// forbidden.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct UpdateItem {
     /// Trimmed, 1 to 200 characters, no control characters.
@@ -324,7 +341,7 @@ pub struct UpdateItem {
     #[serde(default)]
     #[schema(value_type = Option<Uuid>, nullable, required = false)]
     pub parent_id: Patch<Uuid>,
-    /// Replaces the previous set wholesale.
+    /// Replaces the previous set wholesale. The item's number is not a tag and stays as it is.
     #[serde(default)]
     #[schema(schema_with = tags_schema, required = false)]
     pub tags: Patch<Vec<String>>,
@@ -336,6 +353,11 @@ pub struct UpdateItem {
     #[serde(default)]
     #[schema(value_type = Option<ImageWrite>, nullable, required = false)]
     pub image: Patch<ImageWrite>,
+    /// A value replaces the item's number with this custom one, under the rules `CreateItem`
+    /// gives; the previous number is free again. `null` removes the number. Absent leaves it.
+    #[serde(default)]
+    #[schema(value_type = Option<String>, nullable, required = false, min_length = 1, max_length = 64)]
+    pub number: Patch<String>,
 }
 
 #[cfg(test)]
@@ -357,6 +379,18 @@ mod tests {
         );
         let u: UpdateItem = serde_json::from_str(r#"{"image": {"base64": "AA=="}}"#).unwrap();
         assert!(matches!(&u.image, Patch::Value(w) if w.base64 == "AA==" && w.mime.is_none()));
+        assert!(
+            matches!(u.number, Patch::Absent),
+            "absent leaves the number"
+        );
+
+        let u: UpdateItem = serde_json::from_str(r#"{"number": null}"#).unwrap();
+        assert!(
+            matches!(u.number, Patch::Null),
+            "an explicit null clears it"
+        );
+        let u: UpdateItem = serde_json::from_str(r#"{"number": "A-1"}"#).unwrap();
+        assert!(matches!(&u.number, Patch::Value(n) if n == "A-1"));
     }
 
     #[test]

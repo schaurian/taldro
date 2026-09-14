@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from item_tags where item_id = $1 and kind = 'tag'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0929c95944b4269240c8062e732840e193de7a80ae749af2cd41f1802ff93bfe"
+}

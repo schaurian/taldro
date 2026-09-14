@@ -39,6 +39,34 @@ impl Role {
     }
 }
 
+/// Whether an inventory numbers the items it creates: `auto` gives every item created without a
+/// number the next one from the counter, `off` numbers nothing unless a number is given.
+// Stored as text with a check constraint, the same way `Role` is. No doc comments on the
+// variants: utoipa would turn a plain string enum into a `oneOf` of one-value schemas.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, utoipa::ToSchema,
+)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(type_name = "text", rename_all = "lowercase")]
+pub enum Numbering {
+    Auto,
+    Off,
+}
+
+impl Numbering {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Numbering::Auto => "auto",
+            Numbering::Off => "off",
+        }
+    }
+}
+
+// The three numbering fields are on every response, and still declared optional in the document:
+// the committed app and web clients build `InventorySummary` values of their own in tests and
+// fixtures, and a required field would stop those compiling until they are rewritten. Once they
+// carry the fields, `required = false` can go. A plain comment, not a doc comment, because utoipa
+// would publish a doc comment as the schema's description.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct InventorySummary {
     pub id: Uuid,
@@ -49,6 +77,17 @@ pub struct InventorySummary {
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
+    /// `auto` numbers every item created without a number; `off` numbers nothing.
+    #[schema(required = false)]
+    pub numbering: Numbering,
+    /// The number the counter tries next: 0 is `000-000`, and 1 000 000 means every number is
+    /// used. The counter skips any number the inventory already holds.
+    #[schema(required = false, minimum = 0, maximum = 1000000)]
+    pub next_number: i32,
+    /// `false`: a purged item's number is retired and stays taken for good. `true`: purging frees
+    /// it for a person to set again. The counter never goes back either way.
+    #[schema(required = false)]
+    pub reuse_numbers: bool,
 }
 
 /// The inventories one member can see, name-ordered; `only` narrows the result to a single one.
@@ -65,7 +104,8 @@ pub async fn summaries(
         InventorySummary,
         r#"
         select i.id, i.name, m.role as "role: Role", i.created_at, i.updated_at,
-               (select count(*) from items x where x.inventory_id = i.id and x.deleted_at is null) as "item_count!"
+               (select count(*) from items x where x.inventory_id = i.id and x.deleted_at is null) as "item_count!",
+               i.numbering as "numbering: Numbering", i.next_number, i.reuse_numbers
         from inventories i
         join memberships m on m.inventory_id = i.id and m.user_id = $1
         where $2::uuid is null or i.id = $2

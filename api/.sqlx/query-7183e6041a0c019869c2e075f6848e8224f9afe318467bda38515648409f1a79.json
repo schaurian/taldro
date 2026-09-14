@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select numbering as \"numbering: Numbering\", next_number from inventories where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "numbering: Numbering",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "next_number",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "7183e6041a0c019869c2e075f6848e8224f9afe318467bda38515648409f1a79"
+}

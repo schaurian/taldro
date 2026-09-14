@@ -8,10 +8,21 @@ use crate::db::begin_snapshot_read;
 use crate::error::{AppError, AppJson, AppPath, AppQuery, AppResult, ErrorBody};
 use crate::inventories::extract::{Editor, Member, Viewer};
 use crate::items::model::*;
+use crate::items::numbers::{self, NUMBER_MAX, NUMBER_MIN};
 use crate::items::{queries, tags, tree};
 use crate::validate::Validator;
 use sqlx::types::Json as SqlJson;
 use std::collections::BTreeMap;
+
+/// A custom number, validated as the short text it is (spec section 10), and refused when the
+/// same request also gives it as one of the item's tags: one string cannot be both.
+fn validate_number(v: &mut Validator, raw: &str, tags: Option<&[String]>) -> String {
+    let number = v.text("number", raw, NUMBER_MIN, NUMBER_MAX);
+    if tags.is_some_and(|t| t.contains(&number)) {
+        v.fail("number", "must not also be one of the item's tags");
+    }
+    number
+}
 
 /// Create an item.
 #[utoipa::path(post, path = "/inventories/{inv}/items", tag = "items", security(("bearer" = [])),
@@ -21,7 +32,7 @@ use std::collections::BTreeMap;
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
-              (status = 409, description = "tag_taken: another LIVE item holds the tag, and details names it; a trashed holder yields the tag to the created item instead", body = ErrorBody),
+              (status = 409, description = "tag_taken: another LIVE item holds the tag or the number, and details names it; a trashed holder yields it to the created item instead. number_retired: the tag or number belonged to a purged item and the inventory does not reuse numbers. numbers_exhausted: the inventory numbers automatically and has no number left up to 999-999", body = ErrorBody),
               (status = 413, description = "payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height)", body = ErrorBody),
               (status = 415, description = "unsupported_media_type: the image is not a PNG or JPEG", body = ErrorBody),
               (status = 422, description = "validation_failed", body = ErrorBody),
@@ -57,6 +68,10 @@ pub async fn create_item(
         .required(&mut v, "properties")
         .unwrap_or_default();
     let properties = queries::validate_properties(&mut v, properties);
+    let number = req
+        .number
+        .as_deref()
+        .map(|n| validate_number(&mut v, n, Some(tag_list.as_slice())));
     v.finish()?;
 
     // Decoding and thumbnailing before `begin()`: it is the expensive part of the request and
@@ -88,6 +103,12 @@ pub async fn create_item(
     .execute(&mut *tx)
     .await?;
     tags::replace_tags(&mut tx, m.inventory_id, id, &tag_list).await?;
+    // After the tags, so the counter sees them: a tag that reads like the next number is taken,
+    // and the counter moves past it rather than colliding with the item's own tag.
+    match &number {
+        Some(n) => numbers::set_number(&mut tx, m.inventory_id, id, n).await?,
+        None => numbers::assign_next(&mut tx, m.inventory_id, id).await?,
+    }
     if let Some(img) = &image {
         crate::images::store(&mut tx, id, img).await?;
     }
@@ -172,7 +193,7 @@ pub async fn list_items(
                   quantity as "quantity!", properties as "properties!: SqlJson<BTreeMap<String, String>>",
                   deleted_at, deletion_id, created_at as "created_at!", updated_at as "updated_at!",
                   tags as "tags!", child_count as "child_count!",
-                  image_mime, image_size, image_width, image_height, image_updated_at
+                  image_mime, image_size, image_width, image_height, image_updated_at, number
            from items_view
            where inventory_id = $1 and deleted_at is null
              and (not $2 or parent_id is null)
@@ -209,7 +230,7 @@ pub async fn list_items(
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory or item", body = ErrorBody),
-              (status = 409, description = "tag_taken: another LIVE item holds the tag, and details names it (a trashed holder yields the tag to this item instead); or cycle when the new parent is the item's own descendant", body = ErrorBody),
+              (status = 409, description = "tag_taken: another LIVE item holds the tag or the number, and details names it (a trashed holder yields it to this item instead); number_retired when the tag or number belonged to a purged item and the inventory does not reuse numbers; or cycle when the new parent is the item's own descendant", body = ErrorBody),
               (status = 413, description = "payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height)", body = ErrorBody),
               (status = 415, description = "unsupported_media_type: the image is not a PNG or JPEG", body = ErrorBody),
               (status = 422, description = "validation_failed", body = ErrorBody),
@@ -246,6 +267,12 @@ pub async fn update_item(
         Patch::Absent => None,
         Patch::Null => Some(None),
         Patch::Value(id) => Some(Some(id)),
+    };
+    // Absent leaves the number alone, `null` removes it, a value replaces it.
+    let number: Option<Option<String>> = match req.number {
+        Patch::Absent => None,
+        Patch::Null => Some(None),
+        Patch::Value(n) => Some(Some(validate_number(&mut v, &n, tag_list.as_deref()))),
     };
     v.finish()?;
 
@@ -289,6 +316,18 @@ pub async fn update_item(
     )
     .execute(&mut *tx)
     .await?;
+    // The number and the tags share one namespace, so the order of the writes must not decide
+    // whether a request is accepted: the item's old tags go first when the tags are replaced, the
+    // number is written against what is left, and the new tags are claimed last. Moving a string
+    // from the item's tags to its number, or back, in one request therefore works either way.
+    if tag_list.is_some() {
+        tags::clear_tags(&mut tx, p.id).await?;
+    }
+    match &number {
+        None => {}
+        Some(None) => numbers::clear_number(&mut tx, p.id).await?,
+        Some(Some(n)) => numbers::set_number(&mut tx, m.inventory_id, p.id, n).await?,
+    }
     if let Some(t) = tag_list {
         tags::replace_tags(&mut tx, m.inventory_id, p.id, &t).await?;
     }

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into item_tags (inventory_id, tag, item_id, kind) select $1, unnest($2::text[]), $3, $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dfb4f068eb923d5052d814afd4a9a47d0f09ddfd9c992dc778b696b18240ce39"
+}

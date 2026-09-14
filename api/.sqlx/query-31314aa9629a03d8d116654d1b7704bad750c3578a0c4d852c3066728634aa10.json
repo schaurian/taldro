@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "delete from item_tags where item_id = $1",
+  "query": "delete from item_tags where item_id = $1 and kind = 'number'",
   "describe": {
     "columns": [],
     "parameters": {
@@ -10,5 +10,5 @@
     },
     "nullable": []
   },
-  "hash": "959b95e10097864b4aba3cf8c37234606f6bbacf9390dc7bfb8f0c192a30168c"
+  "hash": "31314aa9629a03d8d116654d1b7704bad750c3578a0c4d852c3066728634aa10"
 }

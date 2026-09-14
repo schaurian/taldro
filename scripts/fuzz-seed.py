@@ -130,8 +130,16 @@ def main() -> None:
     def inventory(name: str) -> str:
         return api.call("POST", "/inventories", {"name": name}, expect=201)["id"]
 
+    def created(inv: str, name: str, **extra: object) -> dict:
+        body = api.call("POST", f"/inventories/{inv}/items", {"name": name, **extra}, expect=201)
+        # Every seeding inventory numbers automatically (spec section 9, "Numbers"), so an item
+        # without one means numbering broke -- and the lookup pool below would quietly shrink.
+        if not body.get("number"):
+            raise SystemExit(f"seed: item {name!r} was created without a number: {body!r}")
+        return body
+
     def item(inv: str, name: str, **extra: object) -> str:
-        return api.call("POST", f"/inventories/{inv}/items", {"name": name, **extra}, expect=201)["id"]
+        return created(inv, name, **extra)["id"]
 
     def trash(inv: str, item_id: str) -> str:
         api.call("DELETE", f"/inventories/{inv}/items/{item_id}", expect=204)
@@ -145,18 +153,29 @@ def main() -> None:
     write_pool(out_dir, "inventories", [main_inv])
 
     # Read-only items: an image apiece so the image endpoint is not a 404, and one tag apiece so
-    # both lookups resolve to something. Nothing is bound to write to these.
+    # both lookups resolve to something. Nothing is bound to write to these. Every item also has a
+    # number -- the counter's on the first half, a custom one on the rest -- and the numbers join
+    # the lookup pool, because a lookup resolves a number exactly as it resolves a tag.
     image = {"base64": png(), "mime": "image/png"}
     tags = []
+    numbers = []
     read_items = []
     for i in range(READ_ITEMS):
         tag = f"FUZZSEEDTAG{i:04X}"
-        read_items.append(
-            item(main_inv, f"fuzz-read-{i}", tags=[tag], image=image, properties={"seeded": "true"})
+        custom = {"number": f"FUZZSEEDNO-{i}"} if i >= READ_ITEMS // 2 else {}
+        body = created(
+            main_inv,
+            f"fuzz-read-{i}",
+            tags=[tag],
+            image=image,
+            properties={"seeded": "true"},
+            **custom,
         )
+        read_items.append(body["id"])
         tags.append(tag)
+        numbers.append(body["number"])
     write_pool(out_dir, "items", read_items)
-    write_pool(out_dir, "tags", tags)
+    write_pool(out_dir, "tags", tags + numbers)
 
     # `PATCH .../items/{id}` rewrites tags and can drop the image, so it gets its own items. An
     # update is repeatable, so this pool is not consumed -- it is separated to protect the readers.

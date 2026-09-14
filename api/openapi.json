@@ -494,7 +494,7 @@
         "tags": [
           "inventories"
         ],
-        "summary": "Rename an inventory.",
+        "summary": "Rename an inventory, or change how it numbers its items.",
         "operationId": "update_inventory",
         "parameters": [
           {
@@ -1055,7 +1055,7 @@
             }
           },
           "409": {
-            "description": "tag_taken: another LIVE item holds the tag, and details names it; a trashed holder yields the tag to the created item instead",
+            "description": "tag_taken: another LIVE item holds the tag or the number, and details names it; a trashed holder yields it to the created item instead. number_retired: the tag or number belonged to a purged item and the inventory does not reuse numbers. numbers_exhausted: the inventory numbers automatically and has no number left up to 999-999",
             "content": {
               "application/json": {
                 "schema": {
@@ -1362,7 +1362,7 @@
             }
           },
           "409": {
-            "description": "tag_taken: another LIVE item holds the tag, and details names it (a trashed holder yields the tag to this item instead); or cycle when the new parent is the item's own descendant",
+            "description": "tag_taken: another LIVE item holds the tag or the number, and details names it (a trashed holder yields it to this item instead); number_retired when the tag or number belonged to a purged item and the inventory does not reuse numbers; or cycle when the new parent is the item's own descendant",
             "content": {
               "application/json": {
                 "schema": {
@@ -1623,7 +1623,7 @@
         "tags": [
           "lookup"
         ],
-        "summary": "Item holding `tag` in this inventory, trashed or not. Clients percent-encode the tag.",
+        "summary": "Item holding `tag` in this inventory, as a tag or as its number, trashed or not. Clients\npercent-encode the tag.",
         "operationId": "lookup_in_inventory",
         "parameters": [
           {
@@ -1646,7 +1646,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The item holding the tag",
+            "description": "The item holding the tag or number",
             "content": {
               "application/json": {
                 "schema": {
@@ -1676,7 +1676,7 @@
             }
           },
           "404": {
-            "description": "not_found: no such inventory, or no item holds the tag",
+            "description": "not_found: no such inventory, or no item holds the tag; details carries reason \"retired\" when it is the number of a purged item",
             "content": {
               "application/json": {
                 "schema": {
@@ -2365,7 +2365,7 @@
         "tags": [
           "lookup"
         ],
-        "summary": "Every item holding `tag` across the caller's inventories. An empty list is a 200.",
+        "summary": "Every item holding `tag`, as a tag or as its number, across the caller's inventories. An empty\nlist is a 200; a retired number matches nothing.",
         "operationId": "lookup_everywhere",
         "parameters": [
           {
@@ -2849,7 +2849,7 @@
       },
       "CreateItem": {
         "type": "object",
-        "description": "Spec section 9: \"Sending `null` for `name`, `description`, `quantity`, `tags` or `properties`\nis a 422.\" An `Option<T>` cannot tell an absent field from an explicit `null`, so those five\nuse the same `Patch<T>` as `UpdateItem` and the same `Patch::required` to answer the rule —\none encoding for both DTOs. What differs is the meaning of `Absent`: here it takes the\ndocumented default, in `UpdateItem` it leaves the column alone.\n\n`name` is the exception that needs a `deserialize_with`. Serde offers a missing field to\n`Patch`'s `Option`-based impl, which answers `visit_none` and would make an absent `name`\nindistinguishable from `\"name\": null`; a field carrying a `deserialize_with` is never\nimplicitly defaulted, so a missing `name` stays a deserialisation failure, hence a 400.\n\n`parent_id` and `image` are outside the rule: `null` is a value for both, meaning the root and\nno image, so a plain `Option` says everything they need.",
+        "description": "Spec section 9: \"Sending `null` for `name`, `description`, `quantity`, `tags` or `properties`\nis a 422.\" An `Option<T>` cannot tell an absent field from an explicit `null`, so those five\nuse the same `Patch<T>` as `UpdateItem` and the same `Patch::required` to answer the rule —\none encoding for both DTOs. What differs is the meaning of `Absent`: here it takes the\ndocumented default, in `UpdateItem` it leaves the column alone.\n\n`name` is the exception that needs a `deserialize_with`. Serde offers a missing field to\n`Patch`'s `Option`-based impl, which answers `visit_none` and would make an absent `name`\nindistinguishable from `\"name\": null`; a field carrying a `deserialize_with` is never\nimplicitly defaulted, so a missing `name` stays a deserialisation failure, hence a 400.\n\n`parent_id`, `image` and `number` are outside the rule: `null` is a value for all three,\nmeaning the root, no image and no custom number, so a plain `Option` says everything they need.",
         "required": [
           "name"
         ],
@@ -2874,6 +2874,15 @@
             "type": "string",
             "description": "Required. Trimmed, 1 to 200 characters, no control characters. `null` is a 422 on `name`,\nan absent field a 400.",
             "maxLength": 200,
+            "minLength": 1
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A custom number. Absent or `null`: the inventory's counter gives the item the next number\n(`000-000` to `999-999`) when the inventory's `numbering` is `auto`, and nothing does when\nit is `off`. Trimmed, 1 to 64 characters, no control characters. It shares the tags'\nnamespace and their rules: another live item's number or tag is a 409 `tag_taken`, a\ntrashed item's moves to this item, and the number of a purged item is a 409\n`number_retired` unless the inventory reuses numbers.",
+            "maxLength": 64,
             "minLength": 1
           },
           "parent_id": {
@@ -2912,7 +2921,7 @@
               "maxLength": 128,
               "minLength": 1
             },
-            "description": "Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another live item holds is a 409 `tag_taken`; a tag a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it.",
+            "description": "Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory, together with item numbers: a tag another live item holds as a tag or a number is a 409 `tag_taken`; one a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it; the number of a purged item is a 409 `number_retired` unless the inventory reuses numbers. The item's own number is not a tag.",
             "maxItems": 100
           }
         }
@@ -2952,11 +2961,11 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "The machine-readable failure, the value a client branches on. One of `bad_request`,\n`unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,\n`tag_taken`, `cycle`, `last_owner`, `not_trashed`, `invite_expired`, `payload_too_large`,\n`unsupported_media_type`, `validation_failed`, `timeout`, `unavailable`, `internal`. Each\noperation names the ones it can produce in its response descriptions; `internal`,\n`timeout` and `unavailable` are possible on any of them.",
+            "description": "The machine-readable failure, the value a client branches on. One of `bad_request`,\n`unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,\n`tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,\n`invite_expired`, `payload_too_large`, `unsupported_media_type`, `validation_failed`,\n`timeout`, `unavailable`, `internal`. Each\noperation names the ones it can produce in its response descriptions; `internal`,\n`timeout` and `unavailable` are possible on any of them.",
             "example": "not_found"
           },
           "details": {
-            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken` and `last_owner`, an array of `FieldError` for `validation_failed`. Free-form\non purpose -- a schema that pinned it to an object would make the 422 body invalid."
+            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. Free-form\non purpose -- a schema that pinned it to an object would make the 422 body invalid."
           },
           "message": {
             "type": "string"
@@ -3067,6 +3076,21 @@
           "name": {
             "type": "string"
           },
+          "next_number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The number the counter tries next: 0 is `000-000`, and 1 000 000 means every number is\nused. The counter skips any number the inventory already holds.",
+            "maximum": 1000000,
+            "minimum": 0
+          },
+          "numbering": {
+            "$ref": "#/components/schemas/Numbering",
+            "description": "`auto` numbers every item created without a number; `off` numbers nothing."
+          },
+          "reuse_numbers": {
+            "type": "boolean",
+            "description": "`false`: a purged item's number is retired and stays taken for good. `true`: purging frees\nit for a person to set again. The counter never goes back either way."
+          },
           "role": {
             "$ref": "#/components/schemas/Role"
           },
@@ -3078,6 +3102,7 @@
       },
       "InventoryWrite": {
         "type": "object",
+        "description": "The body of both `POST /inventories` and `PATCH /inventories/{inv}`. `name` is required on\nboth. The numbering settings are optional on both: absent takes the default on create and\nleaves the setting as it is on update; `null` is a 422 naming the field.",
         "required": [
           "name"
         ],
@@ -3087,6 +3112,21 @@
             "description": "Trimmed; no control characters.",
             "maxLength": 100,
             "minLength": 1
+          },
+          "next_number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Where the counter goes on from: 0 (the default) is `000-000`, 1 000 000 means no number is\nleft. Any value is allowed; the counter skips every number the inventory already holds.",
+            "maximum": 1000000,
+            "minimum": 0
+          },
+          "numbering": {
+            "$ref": "#/components/schemas/Numbering",
+            "description": "`auto` (the default) numbers every item created without a number; `off` numbers nothing."
+          },
+          "reuse_numbers": {
+            "type": "boolean",
+            "description": "`false` (the default) retires a purged item's number for good; `true` frees it for a\nperson to set again. The counter never goes back either way."
           }
         }
       },
@@ -3256,6 +3296,13 @@
           "name": {
             "type": "string"
           },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The item's number: `000-042` from the inventory's counter, a custom one someone set, or\n`null`. Unique in the inventory together with the tags, and never one of `tags`."
+          },
           "parent_id": {
             "type": [
               "string",
@@ -3280,7 +3327,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "The item's tags. The number is not among them."
           },
           "updated_at": {
             "type": "string",
@@ -3389,6 +3437,14 @@
             "format": "uuid"
           }
         }
+      },
+      "Numbering": {
+        "type": "string",
+        "description": "Whether an inventory numbers the items it creates: `auto` gives every item created without a\nnumber the next one from the counter, `off` numbers nothing unless a number is given.",
+        "enum": [
+          "auto",
+          "off"
+        ]
       },
       "PathEntry": {
         "type": "object",
@@ -3539,7 +3595,7 @@
       },
       "UpdateItem": {
         "type": "object",
-        "description": "Every field is optional: absent leaves the column alone. `null` is a 422 on the five\nrequired fields -- `name`, `description`, `quantity`, `tags` and `properties` -- the same rule\n`CreateItem` follows. `parent_id` and `image` are the two that take `null` as a value, moving\nthe item to the root and removing the image; section 9 names both, and `CreateItem` says the\nsame of the same pair. The schema therefore documents the five as optional but not nullable\nand those two as optional and nullable, so a generated client cannot send a `null` the API\nrefuses, nor be told a `null` the API accepts is forbidden.",
+        "description": "Every field is optional: absent leaves the column alone. `null` is a 422 on the five\nrequired fields -- `name`, `description`, `quantity`, `tags` and `properties` -- the same rule\n`CreateItem` follows. `parent_id`, `image` and `number` are the three that take `null` as a\nvalue, moving the item to the root, removing the image and removing the number; section 9\nnames all three, and `CreateItem` says the same of the same three. The schema therefore\ndocuments the five as optional but not nullable and those three as optional and nullable, so a\ngenerated client cannot send a `null` the API refuses, nor be told a `null` the API accepts is\nforbidden.",
         "properties": {
           "description": {
             "type": "string",
@@ -3561,6 +3617,15 @@
             "type": "string",
             "description": "Trimmed, 1 to 200 characters, no control characters.",
             "maxLength": 200,
+            "minLength": 1
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A value replaces the item's number with this custom one, under the rules `CreateItem`\ngives; the previous number is free again. `null` removes the number. Absent leaves it.",
+            "maxLength": 64,
             "minLength": 1
           },
           "parent_id": {
@@ -3598,7 +3663,7 @@
               "maxLength": 128,
               "minLength": 1
             },
-            "description": "Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another live item holds is a 409 `tag_taken`; a tag a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it.",
+            "description": "Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory, together with item numbers: a tag another live item holds as a tag or a number is a 409 `tag_taken`; one a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it; the number of a purged item is a 409 `number_retired` unless the inventory reuses numbers. The item's own number is not a tag.",
             "maxItems": 100
           }
         }

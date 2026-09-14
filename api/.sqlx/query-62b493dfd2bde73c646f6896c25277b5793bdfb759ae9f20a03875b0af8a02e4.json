@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id as \"id!\", inventory_id as \"inventory_id!\", parent_id, name as \"name!\", description as \"description!\",\n                  quantity as \"quantity!\", properties as \"properties!: SqlJson<BTreeMap<String, String>>\",\n                  deleted_at, deletion_id, created_at as \"created_at!\", updated_at as \"updated_at!\",\n                  tags as \"tags!\", child_count as \"child_count!\",\n                  image_mime, image_size, image_width, image_height, image_updated_at\n           from items_view\n           where inventory_id = $1 and deleted_at is null\n             and (not $2 or parent_id is null)\n             and ($3::uuid is null or parent_id = $3)\n             and ($4::text is null or name ilike $4 escape '\\' or description ilike $4 escape '\\')\n             and ($5::uuid is null or id > $5)\n           order by id\n           limit $6",
+  "query": "select v.id as \"id!\", v.inventory_id as \"inventory_id!\", v.parent_id, v.name as \"name!\", v.description as \"description!\",\n                  v.quantity as \"quantity!\", v.properties as \"properties!: SqlJson<BTreeMap<String, String>>\",\n                  v.deleted_at, v.deletion_id, v.created_at as \"created_at!\", v.updated_at as \"updated_at!\",\n                  v.tags as \"tags!\", v.child_count as \"child_count!\",\n                  v.image_mime, v.image_size, v.image_width, v.image_height, v.image_updated_at, v.number\n           from items_view v\n           where v.inventory_id = $1 and v.deleted_at is not null\n             and (v.parent_id is null or exists (\n                   select 1 from items p where p.id = v.parent_id\n                     and (p.deleted_at is null or p.deletion_id is distinct from v.deletion_id)))\n           order by v.deleted_at desc, v.id\n           limit 1000",
   "describe": {
     "columns": [
       {
@@ -92,16 +92,16 @@
         "ordinal": 17,
         "name": "image_updated_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 18,
+        "name": "number",
+        "type_info": "Text"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Bool",
-        "Uuid",
-        "Text",
-        "Uuid",
-        "Int8"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -122,8 +122,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "05ceccee0676082154a26a4966475e2d88a5dc900d2a94f12f9f2a390249b1ee"
+  "hash": "62b493dfd2bde73c646f6896c25277b5793bdfb759ae9f20a03875b0af8a02e4"
 }

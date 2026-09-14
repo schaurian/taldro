@@ -138,7 +138,7 @@ pub async fn list_trash(
                   v.quantity as "quantity!", v.properties as "properties!: SqlJson<BTreeMap<String, String>>",
                   v.deleted_at, v.deletion_id, v.created_at as "created_at!", v.updated_at as "updated_at!",
                   v.tags as "tags!", v.child_count as "child_count!",
-                  v.image_mime, v.image_size, v.image_width, v.image_height, v.image_updated_at
+                  v.image_mime, v.image_size, v.image_width, v.image_height, v.image_updated_at, v.number
            from items_view v
            where v.inventory_id = $1 and v.deleted_at is not null
              and (v.parent_id is null or exists (
@@ -216,6 +216,37 @@ pub async fn purge_item(
     if deleted_at.is_none() {
         return Err(AppError::NotTrashed);
     }
+    // LOCK ORDER -- `items` first, then `item_tags`. Shared with `purge_all` and
+    // `purge_older_than`; see the note on the latter for why all three must agree.
+    sqlx::query!(
+        r#"with recursive sub as (
+               select id from items where id = $2 and inventory_id = $1
+               union all
+               select c.id from items c join sub on c.parent_id = sub.id
+           )
+           select id from items where id in (select id from sub) order by id for update"#,
+        m.inventory_id,
+        p.id
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    // The cascade below takes the whole subtree, so the whole subtree's numbers are retired
+    // first. A trashed item has no live descendant (spec section 3, invariant 3), so every row the
+    // walk reaches is one the cascade deletes.
+    sqlx::query!(
+        r#"with recursive sub as (
+               select id from items where id = $2 and inventory_id = $1
+               union all
+               select c.id from items c join sub on c.parent_id = sub.id
+           )
+           update item_tags set item_id = null
+           where inventory_id = $1 and kind = 'number' and item_id in (select id from sub)
+             and not (select reuse_numbers from inventories where id = $1)"#,
+        m.inventory_id,
+        p.id
+    )
+    .execute(&mut *tx)
+    .await?;
     sqlx::query!(
         "delete from items where inventory_id = $1 and id = $2",
         m.inventory_id,
@@ -238,6 +269,24 @@ pub async fn purge_item(
 pub async fn purge_all(State(state): State<AppState>, m: Member<Editor>) -> AppResult<StatusCode> {
     let mut tx = state.pool.begin().await?;
     queries::lock_inventory(&mut tx, m.inventory_id, state.config.lock_timeout).await?;
+    // LOCK ORDER -- `items` first, then `item_tags`. Shared with `purge_item` and
+    // `purge_older_than`; see the note on the latter for why all three must agree.
+    sqlx::query!(
+        "select id from items where inventory_id = $1 and deleted_at is not null order by id for update",
+        m.inventory_id
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    sqlx::query!(
+        r#"update item_tags t set item_id = null
+           from items i
+           where i.id = t.item_id and i.inventory_id = t.inventory_id
+             and t.inventory_id = $1 and t.kind = 'number' and i.deleted_at is not null
+             and not (select reuse_numbers from inventories where id = $1)"#,
+        m.inventory_id
+    )
+    .execute(&mut *tx)
+    .await?;
     sqlx::query!(
         "delete from items where inventory_id = $1 and deleted_at is not null",
         m.inventory_id
@@ -249,18 +298,55 @@ pub async fn purge_all(State(state): State<AppState>, m: Member<Editor>) -> AppR
 }
 
 /// Hard-deletes trashed items whose `deleted_at` is older than `days`, and returns how many rows
-/// the statement itself deleted. Every row of one delete operation carries that operation's
-/// `deleted_at`, and no descendant is trashed later than its ancestor, so an expiring subtree is
-/// matched row by row: the count is the whole subtree, not just its root, and the
-/// self-referencing cascade finds nothing left to remove. Cross-inventory, so — unlike every
-/// handler in this module — it cannot hold one inventory's advisory lock and may commit between
-/// two statements of a handler that does.
+/// it deleted. Every row of one delete operation carries that operation's `deleted_at`, and no
+/// descendant is trashed later than its ancestor, so an expiring subtree is matched row by row:
+/// the count is the whole subtree, not just its root, and the self-referencing cascade finds
+/// nothing left to remove. Cross-inventory, so — unlike every handler in this module — it cannot
+/// hold one inventory's advisory lock and may commit between two statements of a handler that
+/// does.
+///
+/// Three statements, because a purge retires numbers before it deletes (spec section 9,
+/// "Numbers"). The expired rows are locked first, and the lock re-checks each one: an item
+/// restored while the sweep was choosing is no longer trashed and drops out, so its number is
+/// never retired out from under a live item, and a restore arriving afterwards waits for the
+/// delete.
+///
+/// LOCK ORDER, and the reason all three purges state it: `items` first, then `item_tags`, rows
+/// taken in `id` order. This function is the only writer of those two tables that does not hold
+/// the inventory's advisory lock -- it is cross-inventory, so it cannot -- which makes it the one
+/// that can be inside a `purge_item` or `purge_all` of the same subtree. While the handlers
+/// retired numbers before locking the items they were about to delete, the two orders closed a
+/// cycle: a manual purge of an item already past its retention, concurrent with this sweep,
+/// deadlocked. `40P01` is mapped to 503 `unavailable` (see `error.rs`), which is the right answer
+/// for a lock wait the database broke but the wrong one here: nothing is out of capacity, the
+/// purge simply asked in the wrong order, and the sweep's own call fails with it and loses that
+/// hour's pass. One order everywhere is the fix.
 pub async fn purge_older_than(pool: &PgPool, days: u32) -> AppResult<u64> {
-    let done = sqlx::query!(
-        "delete from items where deleted_at is not null and deleted_at < now() - make_interval(days => $1)",
+    let mut tx = pool.begin().await?;
+    let expired = sqlx::query_scalar!(
+        r#"select id from items
+           where deleted_at is not null and deleted_at < now() - make_interval(days => $1)
+           order by id for update"#,
         days as i32
     )
-    .execute(pool)
+    .fetch_all(&mut *tx)
     .await?;
+    if expired.is_empty() {
+        tx.commit().await?;
+        return Ok(0);
+    }
+    sqlx::query!(
+        r#"update item_tags t set item_id = null
+           from inventories inv
+           where inv.id = t.inventory_id and not inv.reuse_numbers
+             and t.kind = 'number' and t.item_id = any($1)"#,
+        &expired
+    )
+    .execute(&mut *tx)
+    .await?;
+    let done = sqlx::query!("delete from items where id = any($1)", &expired)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
     Ok(done.rows_affected())
 }

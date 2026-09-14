@@ -88,7 +88,7 @@ export interface paths {
         delete: operations["delete_inventory"];
         options?: never;
         head?: never;
-        /** Rename an inventory. */
+        /** Rename an inventory, or change how it numbers its items. */
         patch: operations["update_inventory"];
         trace?: never;
     };
@@ -205,7 +205,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Item holding `tag` in this inventory, trashed or not. Clients percent-encode the tag. */
+        /** Item holding `tag` in this inventory, as a tag or as its number, trashed or not. Clients
+         *     percent-encode the tag. */
         get: operations["lookup_in_inventory"];
         put?: never;
         post?: never;
@@ -326,7 +327,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every item holding `tag` across the caller's inventories. An empty list is a 200. */
+        /** Every item holding `tag`, as a tag or as its number, across the caller's inventories. An empty
+         *     list is a 200; a retired number matches nothing. */
         get: operations["lookup_everywhere"];
         put?: never;
         post?: never;
@@ -431,8 +433,8 @@ export interface components {
          *     indistinguishable from `"name": null`; a field carrying a `deserialize_with` is never
          *     implicitly defaulted, so a missing `name` stays a deserialisation failure, hence a 400.
          *
-         *     `parent_id` and `image` are outside the rule: `null` is a value for both, meaning the root and
-         *     no image, so a plain `Option` says everything they need. */
+         *     `parent_id`, `image` and `number` are outside the rule: `null` is a value for all three,
+         *     meaning the root, no image and no custom number, so a plain `Option` says everything they need. */
         CreateItem: {
             /** @description Defaults to `""` when absent; `null` is a 422. Up to 10 000 characters, control
              *     characters kept. */
@@ -441,6 +443,13 @@ export interface components {
             /** @description Required. Trimmed, 1 to 200 characters, no control characters. `null` is a 422 on `name`,
              *     an absent field a 400. */
             name: string;
+            /** @description A custom number. Absent or `null`: the inventory's counter gives the item the next number
+             *     (`000-000` to `999-999`) when the inventory's `numbering` is `auto`, and nothing does when
+             *     it is `off`. Trimmed, 1 to 64 characters, no control characters. It shares the tags'
+             *     namespace and their rules: another live item's number or tag is a 409 `tag_taken`, a
+             *     trashed item's moves to this item, and the number of a purged item is a 409
+             *     `number_retired` unless the inventory reuses numbers. */
+            number?: string | null;
             /**
              * Format: uuid
              * @description Absent or `null` both mean the root.
@@ -455,7 +464,7 @@ export interface components {
              * @description Defaults to 1 when absent; `null` is a 422.
              */
             quantity?: number;
-            /** @description Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another live item holds is a 409 `tag_taken`; a tag a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it. */
+            /** @description Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory, together with item numbers: a tag another live item holds as a tag or a number is a 409 `tag_taken`; one a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it; the number of a purged item is a 409 `number_retired` unless the inventory reuses numbers. The item's own number is not a tag. */
             tags?: string[];
         };
         DeleteMeRequest: {
@@ -471,15 +480,17 @@ export interface components {
             /**
              * @description The machine-readable failure, the value a client branches on. One of `bad_request`,
              *     `unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,
-             *     `tag_taken`, `cycle`, `last_owner`, `not_trashed`, `invite_expired`, `payload_too_large`,
-             *     `unsupported_media_type`, `validation_failed`, `timeout`, `unavailable`, `internal`. Each
+             *     `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,
+             *     `invite_expired`, `payload_too_large`, `unsupported_media_type`, `validation_failed`,
+             *     `timeout`, `unavailable`, `internal`. Each
              *     operation names the ones it can produce in its response descriptions; `internal`,
              *     `timeout` and `unavailable` are possible on any of them.
              * @example not_found
              */
             code: string;
             /** @description Whatever the code carries, `null` when it carries nothing: an object for `not_found`,
-             *     `tag_taken` and `last_owner`, an array of `FieldError` for `validation_failed`. Free-form
+             *     `tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for
+             *     `validation_failed`. Free-form
              *     on purpose -- a schema that pinned it to an object would make the 422 body invalid. */
             details: unknown;
             message: string;
@@ -519,13 +530,38 @@ export interface components {
             /** Format: int64 */
             item_count: number;
             name: string;
+            /**
+             * Format: int32
+             * @description The number the counter tries next: 0 is `000-000`, and 1 000 000 means every number is
+             *     used. The counter skips any number the inventory already holds.
+             */
+            next_number?: number;
+            /** @description `auto` numbers every item created without a number; `off` numbers nothing. */
+            numbering?: components["schemas"]["Numbering"];
+            /** @description `false`: a purged item's number is retired and stays taken for good. `true`: purging frees
+             *     it for a person to set again. The counter never goes back either way. */
+            reuse_numbers?: boolean;
             role: components["schemas"]["Role"];
             /** Format: date-time */
             updated_at: string;
         };
+        /** @description The body of both `POST /inventories` and `PATCH /inventories/{inv}`. `name` is required on
+         *     both. The numbering settings are optional on both: absent takes the default on create and
+         *     leaves the setting as it is on update; `null` is a 422 naming the field. */
         InventoryWrite: {
             /** @description Trimmed; no control characters. */
             name: string;
+            /**
+             * Format: int32
+             * @description Where the counter goes on from: 0 (the default) is `000-000`, 1 000 000 means no number is
+             *     left. Any value is allowed; the counter skips every number the inventory already holds.
+             */
+            next_number?: number;
+            /** @description `auto` (the default) numbers every item created without a number; `off` numbers nothing. */
+            numbering?: components["schemas"]["Numbering"];
+            /** @description `false` (the default) retires a purged item's number for good; `true` frees it for a
+             *     person to set again. The counter never goes back either way. */
+            reuse_numbers?: boolean;
         };
         InviteDto: {
             code: string;
@@ -576,6 +612,9 @@ export interface components {
             /** Format: uuid */
             inventory_id: string;
             name: string;
+            /** @description The item's number: `000-042` from the inventory's counter, a custom one someone set, or
+             *     `null`. Unique in the inventory together with the tags, and never one of `tags`. */
+            number?: string | null;
             /** Format: uuid */
             parent_id?: string | null;
             properties: {
@@ -583,6 +622,7 @@ export interface components {
             };
             /** Format: int32 */
             quantity: number;
+            /** @description The item's tags. The number is not among them. */
             tags: string[];
             /** Format: date-time */
             updated_at: string;
@@ -623,6 +663,12 @@ export interface components {
             /** Format: uuid */
             user_id: string;
         };
+        /**
+         * @description Whether an inventory numbers the items it creates: `auto` gives every item created without a
+         *     number the next one from the counter, `off` numbers nothing unless a number is given.
+         * @enum {string}
+         */
+        Numbering: "auto" | "off";
         PathEntry: {
             /** Format: uuid */
             id: string;
@@ -674,17 +720,21 @@ export interface components {
         };
         /** @description Every field is optional: absent leaves the column alone. `null` is a 422 on the five
          *     required fields -- `name`, `description`, `quantity`, `tags` and `properties` -- the same rule
-         *     `CreateItem` follows. `parent_id` and `image` are the two that take `null` as a value, moving
-         *     the item to the root and removing the image; section 9 names both, and `CreateItem` says the
-         *     same of the same pair. The schema therefore documents the five as optional but not nullable
-         *     and those two as optional and nullable, so a generated client cannot send a `null` the API
-         *     refuses, nor be told a `null` the API accepts is forbidden. */
+         *     `CreateItem` follows. `parent_id`, `image` and `number` are the three that take `null` as a
+         *     value, moving the item to the root, removing the image and removing the number; section 9
+         *     names all three, and `CreateItem` says the same of the same three. The schema therefore
+         *     documents the five as optional but not nullable and those three as optional and nullable, so a
+         *     generated client cannot send a `null` the API refuses, nor be told a `null` the API accepts is
+         *     forbidden. */
         UpdateItem: {
             /** @description Up to 10 000 characters, control characters kept. */
             description?: string;
             image?: null | components["schemas"]["ImageWrite"];
             /** @description Trimmed, 1 to 200 characters, no control characters. */
             name?: string;
+            /** @description A value replaces the item's number with this custom one, under the rules `CreateItem`
+             *     gives; the previous number is free again. `null` removes the number. Absent leaves it. */
+            number?: string | null;
             /**
              * Format: uuid
              * @description `null` moves the item to the root.
@@ -696,7 +746,7 @@ export interface components {
             };
             /** Format: int32 */
             quantity?: number;
-            /** @description Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another live item holds is a 409 `tag_taken`; a tag a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it. */
+            /** @description Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory, together with item numbers: a tag another live item holds as a tag or a number is a 409 `tag_taken`; one a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it; the number of a purged item is a 409 `number_retired` unless the inventory reuses numbers. The item's own number is not a tag. */
             tags?: string[];
         };
         UpdateMeRequest: {
@@ -739,6 +789,7 @@ export type SchemaLoginRequest = components['schemas']['LoginRequest'];
 export type SchemaLookupMatch = components['schemas']['LookupMatch'];
 export type SchemaLookupResponse = components['schemas']['LookupResponse'];
 export type SchemaMemberDto = components['schemas']['MemberDto'];
+export type SchemaNumbering = components['schemas']['Numbering'];
 export type SchemaPathEntry = components['schemas']['PathEntry'];
 export type SchemaRegisterRequest = components['schemas']['RegisterRequest'];
 export type SchemaRegisterResponse = components['schemas']['RegisterResponse'];
@@ -1534,7 +1585,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description tag_taken: another LIVE item holds the tag, and details names it; a trashed holder yields the tag to the created item instead */
+            /** @description tag_taken: another LIVE item holds the tag or the number, and details names it; a trashed holder yields it to the created item instead. number_retired: the tag or number belonged to a purged item and the inventory does not reuse numbers. numbers_exhausted: the inventory numbers automatically and has no number left up to 999-999 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1751,7 +1802,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description tag_taken: another LIVE item holds the tag, and details names it (a trashed holder yields the tag to this item instead); or cycle when the new parent is the item's own descendant */
+            /** @description tag_taken: another LIVE item holds the tag or the number, and details names it (a trashed holder yields it to this item instead); number_retired when the tag or number belonged to a purged item and the inventory does not reuse numbers; or cycle when the new parent is the item's own descendant */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1942,7 +1993,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The item holding the tag */
+            /** @description The item holding the tag or number */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1969,7 +2020,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not_found: no such inventory, or no item holds the tag */
+            /** @description not_found: no such inventory, or no item holds the tag; details carries reason "retired" when it is the number of a purged item */
             404: {
                 headers: {
                     [name: string]: unknown;

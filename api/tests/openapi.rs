@@ -61,7 +61,7 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
 
 /// Spec section 11's code table, each code with the status it is sent with: the set a generated
 /// client branches on, so every one of them has to be readable from the document alone.
-const ERROR_CODES: [(&str, &str); 17] = [
+const ERROR_CODES: [(&str, &str); 19] = [
     ("bad_request", "400"),
     ("unauthorized", "401"),
     ("invalid_credentials", "401"),
@@ -70,6 +70,8 @@ const ERROR_CODES: [(&str, &str); 17] = [
     ("timeout", "408"),
     ("email_taken", "409"),
     ("tag_taken", "409"),
+    ("number_retired", "409"),
+    ("numbers_exhausted", "409"),
     ("cycle", "409"),
     ("last_owner", "409"),
     ("not_trashed", "409"),
@@ -120,9 +122,9 @@ const RETURNS: [&str; 34] = [
     "GET    /invites/{code}                       bad_request not_found invite_expired validation_failed",
     "POST   /invites/{code}/accept                bad_request unauthorized not_found invite_expired validation_failed",
     "GET    /inventories/{inv}/items              bad_request unauthorized not_found validation_failed",
-    "POST   /inventories/{inv}/items              bad_request unauthorized forbidden not_found tag_taken payload_too_large unsupported_media_type validation_failed",
+    "POST   /inventories/{inv}/items              bad_request unauthorized forbidden not_found tag_taken number_retired numbers_exhausted payload_too_large unsupported_media_type validation_failed",
     "GET    /inventories/{inv}/items/{id}         bad_request unauthorized not_found",
-    "PATCH  /inventories/{inv}/items/{id}         bad_request unauthorized forbidden not_found tag_taken cycle payload_too_large unsupported_media_type validation_failed",
+    "PATCH  /inventories/{inv}/items/{id}         bad_request unauthorized forbidden not_found tag_taken number_retired cycle payload_too_large unsupported_media_type validation_failed",
     "DELETE /inventories/{inv}/items/{id}         bad_request unauthorized forbidden not_found",
     "POST   /inventories/{inv}/items/{id}/restore bad_request unauthorized forbidden not_found not_trashed",
     "GET    /inventories/{inv}/items/{id}/image   bad_request unauthorized not_found",
@@ -341,8 +343,9 @@ fn accepts_null(schema: &serde_json::Value) -> bool {
     type_says || branch_says
 }
 
-/// Spec section 9: `null` is a value for `parent_id` and `image` -- the root, and no image -- and
-/// a 422 on the other five fields, on `POST` and `PATCH` alike. Three statements have to agree
+/// Spec section 9: `null` is a value for `parent_id`, `image` and `number` -- the root, no image,
+/// and no custom number (the counter's, on create; none at all, on update) -- and a 422 on the
+/// other five fields, on `POST` and `PATCH` alike. Three statements have to agree
 /// about that: the API's answer, the property's nullability in the document, and the prose on the
 /// schema that carries the properties. They did not. `UpdateItem`'s description said "only
 /// `parent_id` takes it as a value" while the `image` property beside it said "`null` removes the
@@ -350,7 +353,7 @@ fn accepts_null(schema: &serde_json::Value) -> bool {
 /// property could.
 #[sqlx::test]
 async fn the_item_schemas_mark_exactly_the_fields_that_take_an_explicit_null(pool: PgPool) {
-    const TAKES_NULL: [&str; 2] = ["parent_id", "image"];
+    const TAKES_NULL: [&str; 3] = ["parent_id", "image", "number"];
     const REFUSES_NULL: [&str; 5] = ["name", "description", "quantity", "tags", "properties"];
 
     let app = App::new(pool);
@@ -429,6 +432,55 @@ async fn the_item_schemas_mark_exactly_the_fields_that_take_an_explicit_null(poo
             );
         }
     }
+}
+
+/// Spec section 9, "Numbers", as a generated client reads it: the item's number on every item and
+/// on both item writes, the numbering settings on the inventory and on its write, and `numbering`
+/// as the two values the API accepts. The committed Kotlin and TypeScript clients are generated
+/// from exactly these properties, so a field missing here is a field no client can send or see.
+#[sqlx::test]
+async fn the_numbering_fields_are_in_the_document(pool: PgPool) {
+    let app = App::new(pool);
+    let doc = app
+        .req("GET", "/openapi.json", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let schemas = &doc["components"]["schemas"];
+    for (schema, field) in [
+        ("ItemDto", "number"),
+        ("CreateItem", "number"),
+        ("UpdateItem", "number"),
+        ("InventorySummary", "numbering"),
+        ("InventorySummary", "next_number"),
+        ("InventorySummary", "reuse_numbers"),
+        ("InventoryWrite", "numbering"),
+        ("InventoryWrite", "next_number"),
+        ("InventoryWrite", "reuse_numbers"),
+    ] {
+        assert!(
+            schemas[schema]["properties"][field].is_object(),
+            "{schema} has no {field}"
+        );
+    }
+    for write in ["CreateItem", "UpdateItem"] {
+        assert_eq!(schemas[write]["properties"]["number"]["maxLength"], 64);
+    }
+    for schema in ["InventorySummary", "InventoryWrite"] {
+        let next = &schemas[schema]["properties"]["next_number"];
+        assert_eq!(next["minimum"], 0, "{schema}");
+        assert_eq!(next["maximum"], 1_000_000, "{schema}");
+    }
+    assert_eq!(
+        schemas["Numbering"]["enum"],
+        serde_json::json!(["auto", "off"])
+    );
+    let required = schemas["InventoryWrite"]["required"].as_array().unwrap();
+    assert_eq!(
+        required,
+        &[serde_json::json!("name")],
+        "only the name is required"
+    );
 }
 
 /// axum's `Path` extractor percent-decodes a `String` segment and rejects the request before the

@@ -46,69 +46,154 @@ pub fn validate_tags(v: &mut Validator, tags: &[String]) -> Vec<String> {
     out
 }
 
-/// The item holding any of `tags` in this inventory other than `item_id`, and whether it is in
-/// the trash. A live holder sorts first, so when both kinds hold one of the tags the live one is
-/// the one reported: it is the only one that stops the write.
+/// Which of the two things an `item_tags` row is. The column is text with a check constraint, the
+/// same way `Role` is stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Tag,
+    Number,
+}
+
+impl Kind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Tag => "tag",
+            Kind::Number => "number",
+        }
+    }
+}
+
+/// Whoever holds one of the strings being claimed: an item of this inventory, trashed or not, or
+/// nobody -- a retired number, `item_id` null, whose item was purged.
 struct Holder {
     tag: String,
-    item_id: Uuid,
+    item_id: Option<Uuid>,
+    kind: String,
     trashed: bool,
 }
 
-async fn holder(
+async fn holders(
     exec: impl PgExecutor<'_>,
     inventory_id: Uuid,
-    item_id: Uuid,
     tags: &[String],
-) -> AppResult<Option<Holder>> {
+) -> AppResult<Vec<Holder>> {
     Ok(sqlx::query_as!(
         Holder,
-        r#"select t.tag, t.item_id, (i.deleted_at is not null) as "trashed!"
-           from item_tags t join items i on i.id = t.item_id and i.inventory_id = t.inventory_id
-           where t.inventory_id = $1 and t.tag = any($2) and t.item_id <> $3
-           order by (i.deleted_at is not null), t.tag limit 1"#,
+        r#"select t.tag, t.item_id, t.kind, coalesce(i.deleted_at is not null, false) as "trashed!"
+           from item_tags t left join items i on i.id = t.item_id and i.inventory_id = t.inventory_id
+           where t.inventory_id = $1 and t.tag = any($2)
+           order by t.tag"#,
         inventory_id,
-        tags,
-        item_id
+        tags
     )
-    .fetch_optional(exec)
+    .fetch_all(exec)
     .await?)
 }
 
-/// Replaces the item's tag set.
+/// What stops `item_id` from holding every one of `holders`' strings as `kind`, or `None` when
+/// nothing does and the claim may proceed.
 ///
-/// Invariant: at most one holder per `(inventory_id, tag)` at every instant. The primary key of
-/// `item_tags` states it in the schema; this function decides *which* item that holder is.
-///
-/// A tag held by a LIVE item of the inventory is `TagTaken`, naming that item. A tag held by a
-/// TRASHED item is yielded: the trashed holder's row goes in the same transaction, the tag is
-/// bound to `item_id`, and the trashed item stays in the trash, restorable, without it. That is
-/// the owner's rule -- "when I delete something it should be gone" -- so a scan or a lookup of a
-/// re-used tag reaches the item that has it now, never the one in the trash.
-///
-/// Callers hold `lock_inventory`, so the check before the insert is normally enough; the unique
-/// index on `(inventory_id, tag)` is the fallback spec section 9 asks for, mapped to the same 409
-/// rather than a 500. The insert runs inside a savepoint because a failed statement poisons the
-/// whole transaction, and the holder has to be read back afterwards.
+/// In order, because the first one found is the one reported: another LIVE item's hold is
+/// `tag_taken` naming it -- it is the one a person has to go and deal with; a retired number is
+/// `number_retired` unless the inventory reuses numbers; and the item's own hold on the string as
+/// the other kind is a 422 on the field being written. A trashed holder stops nothing.
+fn blocker(holders: &[Holder], item_id: Uuid, kind: Kind, reuse_numbers: bool) -> Option<AppError> {
+    if let Some((tag, holder)) = holders
+        .iter()
+        .filter(|h| !h.trashed)
+        .find_map(|h| h.item_id.filter(|id| *id != item_id).map(|id| (&h.tag, id)))
+    {
+        return Some(AppError::TagTaken {
+            tag: tag.clone(),
+            item_id: holder,
+        });
+    }
+    if !reuse_numbers && let Some(retired) = holders.iter().find(|h| h.item_id.is_none()) {
+        return Some(AppError::NumberRetired {
+            tag: retired.tag.clone(),
+        });
+    }
+    if let Some(own) = holders
+        .iter()
+        .find(|h| h.item_id == Some(item_id) && h.kind != kind.as_str())
+    {
+        return Some(match kind {
+            Kind::Tag => AppError::field(
+                "tags",
+                &format!("must not contain this item's own number {}", own.tag),
+            ),
+            Kind::Number => AppError::field("number", "is already one of this item's tags"),
+        });
+    }
+    None
+}
+
+/// Replaces the item's tag set. The item's number is not a tag and is left exactly as it was: a
+/// `PATCH` of `tags` can never take an item's number away.
 pub async fn replace_tags(
     tx: &mut PgTransaction<'_>,
     inventory_id: Uuid,
     item_id: Uuid,
     tags: &[String],
 ) -> AppResult<()> {
-    if let Some(conflict) = holder(&mut **tx, inventory_id, item_id, tags).await?
-        && !conflict.trashed
-    {
-        return Err(AppError::TagTaken {
-            tag: conflict.tag,
-            item_id: conflict.item_id,
-        });
+    clear_tags(tx, item_id).await?;
+    claim(tx, inventory_id, item_id, tags, Kind::Tag).await
+}
+
+/// Removes every tag of the item, and never its number.
+pub async fn clear_tags(tx: &mut PgTransaction<'_>, item_id: Uuid) -> AppResult<()> {
+    sqlx::query!(
+        "delete from item_tags where item_id = $1 and kind = 'tag'",
+        item_id
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Binds every one of `tags` to `item_id` as `kind`. The one rule for a person claiming a string,
+/// a tag and a custom number alike; the counter in `numbers::assign_next` never claims, it only
+/// takes what nobody holds.
+///
+/// Invariant: at most one holder per `(inventory_id, tag)` at every instant. The primary key of
+/// `item_tags` states it in the schema; this function decides *which* holder that is.
+///
+/// A string held by a LIVE item of the inventory is `TagTaken`, naming that item. A string held
+/// by a TRASHED item is yielded: the trashed holder's row goes in the same transaction, the string
+/// is bound to `item_id`, and the trashed item stays in the trash, restorable, without it. That is
+/// the owner's rule -- "when I delete something it should be gone" -- so a scan or a lookup of a
+/// re-used tag or number reaches the item that has it now, never the one in the trash. A RETIRED
+/// number, the row a purge left behind, is `NumberRetired`: "every id is only used once", so it
+/// stays taken -- unless the inventory's `reuse_numbers` is on, when the retired row is replaced.
+///
+/// Callers hold `lock_inventory`, so the check before the insert is normally enough; the unique
+/// index on `(inventory_id, tag)` is the fallback spec section 9 asks for, mapped to the same 409
+/// rather than a 500. The insert runs inside a savepoint because a failed statement poisons the
+/// whole transaction, and the holder has to be read back afterwards.
+pub async fn claim(
+    tx: &mut PgTransaction<'_>,
+    inventory_id: Uuid,
+    item_id: Uuid,
+    tags: &[String],
+    kind: Kind,
+) -> AppResult<()> {
+    if tags.is_empty() {
+        return Ok(());
     }
-    // Every other holder of one of `tags` is trashed by now (a live one returned above), so this
-    // is the move: their rows go, and the insert below binds the tags to `item_id`. Under
-    // `lock_inventory` nothing can trash or restore an item of this inventory in between, and the
-    // `deleted_at` filter makes the statement itself unable to take a live item's tag, whatever
-    // happened to the check.
+    let found = holders(&mut **tx, inventory_id, tags).await?;
+    // Read only when it can matter: a retired row is the one holder the setting decides about.
+    let reuse_numbers = match found.iter().any(|h| h.item_id.is_none()) {
+        true => reuses_numbers(&mut **tx, inventory_id).await?,
+        false => false,
+    };
+    if let Some(stop) = blocker(&found, item_id, kind, reuse_numbers) {
+        return Err(stop);
+    }
+    // Every other holder of one of `tags` is trashed or retired by now (anything else returned
+    // above), so this is the move: their rows go, and the insert below binds the strings to
+    // `item_id`. Under `lock_inventory` nothing can trash or restore an item of this inventory in
+    // between, and the `deleted_at` filter makes the statement itself unable to take a live
+    // item's string, whatever happened to the check.
     sqlx::query!(
         r#"delete from item_tags t using items i
            where i.id = t.item_id and i.inventory_id = t.inventory_id
@@ -120,15 +205,22 @@ pub async fn replace_tags(
     )
     .execute(&mut **tx)
     .await?;
-    sqlx::query!("delete from item_tags where item_id = $1", item_id)
+    if reuse_numbers {
+        sqlx::query!(
+            "delete from item_tags where inventory_id = $1 and tag = any($2) and item_id is null",
+            inventory_id,
+            tags
+        )
         .execute(&mut **tx)
         .await?;
+    }
     let mut sp = tx.begin().await?;
     let inserted = sqlx::query!(
-        "insert into item_tags (inventory_id, tag, item_id) select $1, unnest($2::text[]), $3",
+        "insert into item_tags (inventory_id, tag, item_id, kind) select $1, unnest($2::text[]), $3, $4",
         inventory_id,
         tags,
-        item_id
+        item_id,
+        kind.as_str()
     )
     .execute(&mut *sp)
     .await;
@@ -142,14 +234,18 @@ pub async fn replace_tags(
             if !is_tag_unique_violation(&e) {
                 return Err(e.into());
             }
-            // The writer that beat us to the tag has committed by now, so it can be named --
+            // The writer that beat us to the string has committed by now, so it can be named --
             // trashed or not: a create or update always leaves a live holder, and one trashed
-            // since is still the row that refused the insert.
-            match holder(&mut **tx, inventory_id, item_id, tags).await? {
-                Some(conflict) => Err(AppError::TagTaken {
-                    tag: conflict.tag,
-                    item_id: conflict.item_id,
-                }),
+            // since is still the row that refused the insert. A purge that retired the string in
+            // between is the other committed answer, reported as retired whatever the setting:
+            // this write read the rows it was allowed to replace before the insert.
+            let mut found = holders(&mut **tx, inventory_id, tags).await?;
+            found.retain(|h| h.item_id != Some(item_id));
+            for h in &mut found {
+                h.trashed = false;
+            }
+            match blocker(&found, item_id, kind, false) {
+                Some(conflict) => Err(conflict),
                 // Unreachable through the API: `validate_tags` drops duplicates, so the only
                 // other way to violate the key is a caller passing the same tag twice.
                 None => Err(AppError::Internal(anyhow::anyhow!(
@@ -158,6 +254,16 @@ pub async fn replace_tags(
             }
         }
     }
+}
+
+async fn reuses_numbers(exec: impl PgExecutor<'_>, inventory_id: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar!(
+        "select reuse_numbers from inventories where id = $1",
+        inventory_id
+    )
+    .fetch_optional(exec)
+    .await?
+    .unwrap_or(false))
 }
 
 /// A Postgres unique violation (SQLSTATE 23505) on the `item_tags` primary key.

@@ -184,7 +184,7 @@ open class InventoriesApi : ApiClient {
     }
 
     /**
-     * Rename an inventory.
+     * Rename an inventory, or change how it numbers its items.
      * 
      * @param inv 
      * @param inventoryWrite 

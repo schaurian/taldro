@@ -32,10 +32,11 @@ import kotlinx.serialization.encoding.*
  * @param name 
  * @param properties 
  * @param quantity 
- * @param tags 
+ * @param tags The item's tags. The number is not among them.
  * @param updatedAt 
  * @param deletedAt 
  * @param image 
+ * @param number The item's number: `000-042` from the inventory's counter, a custom one someone set, or `null`. Unique in the inventory together with the tags, and never one of `tags`.
  * @param parentId 
  */
 @Serializable
@@ -58,6 +59,7 @@ data class ItemDto (
 
     @SerialName(value = "quantity") @Required val quantity: kotlin.Int,
 
+    /* The item's tags. The number is not among them. */
     @SerialName(value = "tags") @Required val tags: kotlin.collections.List<kotlin.String>,
 
     @SerialName(value = "updated_at") @Required val updatedAt: kotlinx.datetime.Instant,
@@ -65,6 +67,9 @@ data class ItemDto (
     @SerialName(value = "deleted_at") val deletedAt: kotlinx.datetime.Instant? = null,
 
     @SerialName(value = "image") val image: ImageInfo? = null,
+
+    /* The item's number: `000-042` from the inventory's counter, a custom one someone set, or `null`. Unique in the inventory together with the tags, and never one of `tags`. */
+    @SerialName(value = "number") val number: kotlin.String? = null,
 
     @SerialName(value = "parent_id") val parentId: kotlin.String? = null
 

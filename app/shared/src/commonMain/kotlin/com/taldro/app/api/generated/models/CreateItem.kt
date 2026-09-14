@@ -22,15 +22,16 @@ import kotlinx.serialization.descriptors.*
 import kotlinx.serialization.encoding.*
 
 /**
- * Spec section 9: \"Sending `null` for `name`, `description`, `quantity`, `tags` or `properties` is a 422.\" An `Option<T>` cannot tell an absent field from an explicit `null`, so those five use the same `Patch<T>` as `UpdateItem` and the same `Patch::required` to answer the rule — one encoding for both DTOs. What differs is the meaning of `Absent`: here it takes the documented default, in `UpdateItem` it leaves the column alone.  `name` is the exception that needs a `deserialize_with`. Serde offers a missing field to `Patch`'s `Option`-based impl, which answers `visit_none` and would make an absent `name` indistinguishable from `\"name\": null`; a field carrying a `deserialize_with` is never implicitly defaulted, so a missing `name` stays a deserialisation failure, hence a 400.  `parent_id` and `image` are outside the rule: `null` is a value for both, meaning the root and no image, so a plain `Option` says everything they need.
+ * Spec section 9: \"Sending `null` for `name`, `description`, `quantity`, `tags` or `properties` is a 422.\" An `Option<T>` cannot tell an absent field from an explicit `null`, so those five use the same `Patch<T>` as `UpdateItem` and the same `Patch::required` to answer the rule — one encoding for both DTOs. What differs is the meaning of `Absent`: here it takes the documented default, in `UpdateItem` it leaves the column alone.  `name` is the exception that needs a `deserialize_with`. Serde offers a missing field to `Patch`'s `Option`-based impl, which answers `visit_none` and would make an absent `name` indistinguishable from `\"name\": null`; a field carrying a `deserialize_with` is never implicitly defaulted, so a missing `name` stays a deserialisation failure, hence a 400.  `parent_id`, `image` and `number` are outside the rule: `null` is a value for all three, meaning the root, no image and no custom number, so a plain `Option` says everything they need.
  *
  * @param name Required. Trimmed, 1 to 200 characters, no control characters. `null` is a 422 on `name`, an absent field a 400.
  * @param description Defaults to `\"\"` when absent; `null` is a 422. Up to 10 000 characters, control characters kept.
  * @param image Absent or `null` both mean no image.
+ * @param number A custom number. Absent or `null`: the inventory's counter gives the item the next number (`000-000` to `999-999`) when the inventory's `numbering` is `auto`, and nothing does when it is `off`. Trimmed, 1 to 64 characters, no control characters. It shares the tags' namespace and their rules: another live item's number or tag is a 409 `tag_taken`, a trashed item's moves to this item, and the number of a purged item is a 409 `number_retired` unless the inventory reuses numbers.
  * @param parentId Absent or `null` both mean the root.
  * @param properties A flat object of string keys to string values. Keys are trimmed, 1 to 64 characters, and reject control characters; values are up to 4096 characters, may be empty, and keep the control characters they are sent. At most 100 keys.
  * @param quantity Defaults to 1 when absent; `null` is a 422.
- * @param tags Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another live item holds is a 409 `tag_taken`; a tag a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it.
+ * @param tags Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory, together with item numbers: a tag another live item holds as a tag or a number is a 409 `tag_taken`; one a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it; the number of a purged item is a 409 `number_retired` unless the inventory reuses numbers. The item's own number is not a tag.
  */
 @Serializable
 
@@ -45,6 +46,9 @@ data class CreateItem (
     /* Absent or `null` both mean no image. */
     @SerialName(value = "image") val image: ImageWrite? = null,
 
+    /* A custom number. Absent or `null`: the inventory's counter gives the item the next number (`000-000` to `999-999`) when the inventory's `numbering` is `auto`, and nothing does when it is `off`. Trimmed, 1 to 64 characters, no control characters. It shares the tags' namespace and their rules: another live item's number or tag is a 409 `tag_taken`, a trashed item's moves to this item, and the number of a purged item is a 409 `number_retired` unless the inventory reuses numbers. */
+    @SerialName(value = "number") val number: kotlin.String? = null,
+
     /* Absent or `null` both mean the root. */
     @SerialName(value = "parent_id") val parentId: kotlin.String? = null,
 
@@ -54,7 +58,7 @@ data class CreateItem (
     /* Defaults to 1 when absent; `null` is a 422. */
     @SerialName(value = "quantity") val quantity: kotlin.Int? = null,
 
-    /* Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another live item holds is a 409 `tag_taken`; a tag a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it. */
+    /* Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory, together with item numbers: a tag another live item holds as a tag or a number is a 409 `tag_taken`; one a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it; the number of a purged item is a 409 `number_retired` unless the inventory reuses numbers. The item's own number is not a tag. */
     @SerialName(value = "tags") val tags: kotlin.collections.List<kotlin.String>? = null
 
 ) {

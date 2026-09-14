@@ -15,22 +15,35 @@
 
 package com.taldro.app.api.generated.models
 
+import com.taldro.app.api.generated.models.Numbering
 
 import kotlinx.serialization.*
 import kotlinx.serialization.descriptors.*
 import kotlinx.serialization.encoding.*
 
 /**
- * 
+ * The body of both `POST /inventories` and `PATCH /inventories/{inv}`. `name` is required on both. The numbering settings are optional on both: absent takes the default on create and leaves the setting as it is on update; `null` is a 422 naming the field.
  *
  * @param name Trimmed; no control characters.
+ * @param nextNumber Where the counter goes on from: 0 (the default) is `000-000`, 1 000 000 means no number is left. Any value is allowed; the counter skips every number the inventory already holds.
+ * @param numbering `auto` (the default) numbers every item created without a number; `off` numbers nothing.
+ * @param reuseNumbers `false` (the default) retires a purged item's number for good; `true` frees it for a person to set again. The counter never goes back either way.
  */
 @Serializable
 
 data class InventoryWrite (
 
     /* Trimmed; no control characters. */
-    @SerialName(value = "name") @Required val name: kotlin.String
+    @SerialName(value = "name") @Required val name: kotlin.String,
+
+    /* Where the counter goes on from: 0 (the default) is `000-000`, 1 000 000 means no number is left. Any value is allowed; the counter skips every number the inventory already holds. */
+    @SerialName(value = "next_number") val nextNumber: kotlin.Int? = null,
+
+    /* `auto` (the default) numbers every item created without a number; `off` numbers nothing. */
+    @SerialName(value = "numbering") val numbering: Numbering? = null,
+
+    /* `false` (the default) retires a purged item's number for good; `true` frees it for a person to set again. The counter never goes back either way. */
+    @SerialName(value = "reuse_numbers") val reuseNumbers: kotlin.Boolean? = null
 
 ) {
 

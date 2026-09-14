@@ -1,6 +1,7 @@
 pub mod handlers;
 pub mod lookup;
 pub mod model;
+pub mod numbers;
 pub mod queries;
 pub mod tags;
 pub mod trash;

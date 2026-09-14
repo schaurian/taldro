@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select id from items\n           where deleted_at is not null and deleted_at < now() - make_interval(days => $1)\n           order by id for update",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "060d24d48cce82dc9207e2c71c8f063ebf2e54d28a1aad1377c3397b123555eb"
+}

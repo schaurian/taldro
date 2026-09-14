@@ -262,11 +262,15 @@ async fn purge_one_and_purge_all(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(n, 2, "box subtree hard-deleted, loose and live remain");
-    let tags: i64 = sqlx::query_scalar("select count(*) from item_tags where inventory_id = $1")
-        .bind(inv)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    // Tags only: the subtree's numbers outlive it as retired numbers, and the live items keep
+    // theirs. `tests/numbers.rs` is about those rows.
+    let tags: i64 = sqlx::query_scalar(
+        "select count(*) from item_tags where inventory_id = $1 and kind = 'tag'",
+    )
+    .bind(inv)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(tags, 0);
 
     app.delete(&format!("/inventories/{inv}/trash"), &s.token)

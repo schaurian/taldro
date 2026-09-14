@@ -22,15 +22,16 @@ import kotlinx.serialization.descriptors.*
 import kotlinx.serialization.encoding.*
 
 /**
- * Every field is optional: absent leaves the column alone. `null` is a 422 on the five required fields -- `name`, `description`, `quantity`, `tags` and `properties` -- the same rule `CreateItem` follows. `parent_id` and `image` are the two that take `null` as a value, moving the item to the root and removing the image; section 9 names both, and `CreateItem` says the same of the same pair. The schema therefore documents the five as optional but not nullable and those two as optional and nullable, so a generated client cannot send a `null` the API refuses, nor be told a `null` the API accepts is forbidden.
+ * Every field is optional: absent leaves the column alone. `null` is a 422 on the five required fields -- `name`, `description`, `quantity`, `tags` and `properties` -- the same rule `CreateItem` follows. `parent_id`, `image` and `number` are the three that take `null` as a value, moving the item to the root, removing the image and removing the number; section 9 names all three, and `CreateItem` says the same of the same three. The schema therefore documents the five as optional but not nullable and those three as optional and nullable, so a generated client cannot send a `null` the API refuses, nor be told a `null` the API accepts is forbidden.
  *
  * @param description Up to 10 000 characters, control characters kept.
  * @param image `null` removes the image.
  * @param name Trimmed, 1 to 200 characters, no control characters.
+ * @param number A value replaces the item's number with this custom one, under the rules `CreateItem` gives; the previous number is free again. `null` removes the number. Absent leaves it.
  * @param parentId `null` moves the item to the root.
  * @param properties A flat object of string keys to string values. Keys are trimmed, 1 to 64 characters, and reject control characters; values are up to 4096 characters, may be empty, and keep the control characters they are sent. At most 100 keys.
  * @param quantity 
- * @param tags Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another live item holds is a 409 `tag_taken`; a tag a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it.
+ * @param tags Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory, together with item numbers: a tag another live item holds as a tag or a number is a 409 `tag_taken`; one a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it; the number of a purged item is a 409 `number_retired` unless the inventory reuses numbers. The item's own number is not a tag.
  */
 @Serializable
 
@@ -45,6 +46,9 @@ data class UpdateItem (
     /* Trimmed, 1 to 200 characters, no control characters. */
     @SerialName(value = "name") val name: kotlin.String? = null,
 
+    /* A value replaces the item's number with this custom one, under the rules `CreateItem` gives; the previous number is free again. `null` removes the number. Absent leaves it. */
+    @SerialName(value = "number") val number: kotlin.String? = null,
+
     /* `null` moves the item to the root. */
     @SerialName(value = "parent_id") val parentId: kotlin.String? = null,
 
@@ -53,7 +57,7 @@ data class UpdateItem (
 
     @SerialName(value = "quantity") val quantity: kotlin.Int? = null,
 
-    /* Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory: a tag another live item holds is a 409 `tag_taken`; a tag a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it. */
+    /* Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory, together with item numbers: a tag another live item holds as a tag or a number is a 409 `tag_taken`; one a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it; the number of a purged item is a 409 `number_retired` unless the inventory reuses numbers. The item's own number is not a tag. */
     @SerialName(value = "tags") val tags: kotlin.collections.List<kotlin.String>? = null
 
 ) {

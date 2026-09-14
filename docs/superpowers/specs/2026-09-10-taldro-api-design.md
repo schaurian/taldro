@@ -8,7 +8,8 @@ Component: `api/`
 
 taldro is a home inventory. The API is a JSON HTTP service that stores
 **items** which can nest inside other items, carry scannable **tags** (NFC
-UIDs, QR payloads), hold free **properties**, and have one **image**.
+UIDs, QR payloads) and a **number** (`000-042` by default), hold free
+**properties**, and have one **image**.
 Several **users** share several **inventories**; each membership has a
 **role**. Registration is **invite-only**.
 
@@ -57,22 +58,26 @@ whole point of the OpenAPI document is generating the app's client.
 |---|---|
 | User | A person with an email and password. Belongs to any number of inventories. |
 | ApiToken | A long-lived bearer token for one device. Belongs to a user. Never expires; revocable. |
-| Inventory | A container of items. Has members. |
+| Inventory | A container of items. Has members, and a counter that numbers its items. |
 | Membership | (inventory, user, role). Roles: `owner` > `editor` > `viewer`. |
 | Invite | A code that grants membership in one inventory with one role. Optional expiry and use cap. |
 | Item | The thing being tracked. Optional parent item in the same inventory. |
-| ItemTag | A scannable identifier bound to one item, unique within the inventory. |
+| ItemTag | A scannable identifier or the item's number, bound to one item, unique within the inventory. A number whose item was purged stays behind, bound to none: a retired number. |
 | ItemImage | The bytes of an item's single image plus its thumbnail. |
 
 Invariants the database or the service enforce:
 
 1. An item's parent is in the same inventory (composite foreign key).
-2. A tag string occurs at most once per inventory, counting trashed items. A
-   live item claiming a tag a trashed item holds takes it from the trashed one.
+2. A tag or number string occurs at most once per inventory, counting trashed
+   items and retired numbers. A live item claiming a string a trashed item
+   holds takes it from the trashed one; a retired number stays taken unless
+   the inventory reuses numbers.
 3. A trashed item never has a live descendant; a live item never has a
    trashed ancestor.
 4. Every inventory has at least one owner.
 5. Emails are unique case-insensitively.
+6. An item holds at most one number (partial unique index), and the counter
+   never issues a string the inventory holds.
 
 ## 4. Schema
 
@@ -101,10 +106,13 @@ create table api_tokens (
 create index api_tokens_user_idx on api_tokens (user_id);
 
 create table inventories (
-  id         uuid primary key,
-  name       text not null,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  id            uuid primary key,
+  name          text not null,
+  numbering     text not null default 'auto' check (numbering in ('auto', 'off')),
+  next_number   integer not null default 0 check (next_number >= 0 and next_number <= 1000000),
+  reuse_numbers boolean not null default false,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
 );
 
 create table memberships (
@@ -150,14 +158,17 @@ create index items_inventory_deleted_idx on items (inventory_id, deleted_at) whe
 create index items_properties_idx on items using gin (properties);
 
 create table item_tags (
-  inventory_id uuid not null,
+  inventory_id uuid not null references inventories (id) on delete cascade,
   tag          text not null,
-  item_id      uuid not null,
+  item_id      uuid,                         -- null only for a retired number
+  kind         text not null default 'tag' check (kind in ('tag', 'number')),
   created_at   timestamptz not null default now(),
   primary key (inventory_id, tag),
-  foreign key (item_id, inventory_id) references items (id, inventory_id) on delete cascade
+  foreign key (item_id, inventory_id) references items (id, inventory_id) on delete cascade,
+  check (kind = 'number' or item_id is not null)
 );
 create index item_tags_item_idx on item_tags (item_id);
+create unique index item_tags_one_number_idx on item_tags (item_id) where kind = 'number';
 
 create table item_images (
   item_id    uuid primary key references items (id) on delete cascade,
@@ -177,6 +188,12 @@ Notes:
   cross-inventory parent impossible rather than merely checked.
 - `on delete cascade` on the parent link means a hard delete of a trashed root
   removes its whole subtree in one statement, which is what purge needs.
+- Tags and numbers are one table because they are one namespace: a string is
+  held once per inventory whichever kind holds it, and both lookups read it
+  the same way. A retired number keeps its row with `item_id` null, which the
+  item foreign key's MATCH SIMPLE check skips; the foreign key on
+  `inventory_id` is what still deletes it with its inventory. Both, and the
+  `kind` column, arrived in migration `0002_item_numbers.sql`.
 - The GIN index on `properties` is there so a property filter can be added
   later without a migration. No endpoint uses it in v1.
 - Roles are text with a check constraint, not a Postgres enum, so a future
@@ -244,7 +261,7 @@ Roles are strictly ordered: `owner` > `editor` > `viewer`.
 |---|---|
 | viewer | Read the inventory, its members, items, images, trash, lookups |
 | editor | Everything a viewer may, plus create, update, move, trash, restore and purge items, set tags, set images |
-| owner | Everything an editor may, plus rename and delete the inventory, change member roles, remove members, create and revoke invites |
+| owner | Everything an editor may, plus rename and delete the inventory, change how it numbers items, change member roles, remove members, create and revoke invites |
 | any signed-in user | Create an inventory (becoming owner), accept an invite, leave an inventory, use the cross-inventory lookup |
 
 Enforcement is an axum extractor per minimum role. A handler whose signature
@@ -278,7 +295,7 @@ except image bytes. Authentication is required unless marked `none`.
 | `DELETE /me` | token | Delete account |
 | `GET /me/tokens` | token | List tokens |
 | `DELETE /me/tokens/{id}` | token | Revoke a token |
-| `GET /lookup/{tag}` | token | Find items with this tag across all my inventories |
+| `GET /lookup/{tag}` | token | Find items with this tag or number across all my inventories |
 
 ### Inventories, members, invites
 
@@ -287,7 +304,7 @@ except image bytes. Authentication is required unless marked `none`.
 | `GET /inventories` | token | My inventories with my role and live item count |
 | `POST /inventories` | token | Create; caller becomes owner |
 | `GET /inventories/{inv}` | viewer | One inventory with my role |
-| `PATCH /inventories/{inv}` | owner | Rename |
+| `PATCH /inventories/{inv}` | owner | Rename; change the numbering settings |
 | `DELETE /inventories/{inv}` | owner | Hard delete everything in it |
 | `GET /inventories/{inv}/members` | viewer | Members with role |
 | `PATCH /inventories/{inv}/members/{user}` | owner | Change role |
@@ -312,7 +329,7 @@ except image bytes. Authentication is required unless marked `none`.
 | `GET /inventories/{inv}/trash` | viewer | Roots of trashed subtrees |
 | `DELETE /inventories/{inv}/trash/{id}` | editor | Purge one trashed subtree |
 | `DELETE /inventories/{inv}/trash` | editor | Purge everything in trash |
-| `GET /inventories/{inv}/lookup/{tag}` | viewer | Item holding this tag, trashed included |
+| `GET /inventories/{inv}/lookup/{tag}` | viewer | Item holding this tag or number, trashed included |
 
 ### Operational
 
@@ -343,7 +360,13 @@ Absent optional values are `null`, never omitted.
 { "token": "tal_...", "user": User, "inventory": InventorySummary }
 
 // InventorySummary (list entry and inventory in register response)
-{ "id", "name", "role", "item_count", "created_at", "updated_at" }
+{
+  "id", "name", "role", "item_count", "created_at", "updated_at",
+  "numbering": "auto" | "off", "next_number": 42, "reuse_numbers": false
+}
+
+// Inventory write (POST and PATCH body; name required on both, the rest optional)
+{ "name", "numbering", "next_number", "reuse_numbers" }
 
 // Member
 { "user_id", "email", "display_name", "role", "joined_at" }
@@ -358,6 +381,7 @@ Absent optional values are `null`, never omitted.
 {
   "id", "inventory_id", "parent_id",
   "name", "description", "quantity",
+  "number": null | "000-042",
   "tags": ["04a1b2c3d4e5f6"],
   "properties": { "color": "red" },
   "image": null | { "url", "thumb_url", "mime", "size", "width", "height", "updated_at" },
@@ -372,6 +396,7 @@ Absent optional values are `null`, never omitted.
 {
   "name", "description", "quantity",
   "parent_id": null | "uuid",
+  "number": null | "...",
   "tags": [ "..." ],
   "properties": { "k": "v" },
   "image": null | { "base64": "...", "mime": "image/jpeg" }
@@ -389,6 +414,11 @@ Absent optional values are `null`, never omitted.
 // Error
 { "error": { "code": "tag_taken", "message": "...", "details": { ... } | null, "request_id": "..." } }
 ```
+
+The three numbering fields are on every `InventorySummary`. The OpenAPI
+document declares them optional rather than required, and only so that the
+app's and the web UI's committed fixtures, which build summaries of their own,
+keep compiling; a client may rely on them being present.
 
 Image URLs are absolute paths with a version query so clients can cache them
 as immutable: `/api/v1/inventories/{inv}/items/{id}/image?v=<unix nanoseconds>`
@@ -416,12 +446,15 @@ The page carries `next_cursor` when more items exist. Clients sort locally.
 
 ### Create and update
 
-`POST` creates an item, its tags and its image in one transaction. `PATCH` is
-partial: a field that is absent is left alone; `parent_id: null` moves the
-item to the root; `image: null` removes the image; `tags` and `properties`
-replace the previous set wholesale. Sending `null` for `name`, `description`,
-`quantity`, `tags` or `properties` is a 422 naming the field, on `POST` and
-`PATCH` alike; only `parent_id` and `image` accept `null` as a value.
+`POST` creates an item, its tags, its number and its image in one
+transaction. `PATCH` is partial: a field that is absent is left alone;
+`parent_id: null` moves the item to the root; `image: null` removes the image;
+`number: null` removes the number; `tags` and `properties` replace the
+previous set wholesale, and replacing `tags` never touches the number.
+Sending `null` for `name`, `description`, `quantity`, `tags` or `properties`
+is a 422 naming the field, on `POST` and `PATCH` alike; only `parent_id`,
+`image` and `number` accept `null` as a value (on `POST`, `number: null` is
+the same as leaving it out).
 
 ### Moves
 
@@ -447,9 +480,11 @@ Restoring an item:
    live ancestor, or to the root when there is none.
 
 Together these keep invariant 3 from section 3. Restore cannot cause a tag
-conflict: a trashed item keeps its tags until a live item claims one, and a
-claimed tag is gone from the trashed item for good, so a restored item comes
-back with whatever tags nobody took, never with one a live item holds.
+conflict: a trashed item keeps its tags and its number until a live item
+claims one, and a claimed string is gone from the trashed item for good, so a
+restored item comes back with whatever tags and number nobody took, never with
+one a live item holds. Restoring an item that lost its number does not number
+it again.
 
 The trash listing returns only the root of each trashed subtree: trashed items
 whose parent is null, live, or trashed with a different `deletion_id`. Each
@@ -464,7 +499,11 @@ Purging one entry hard-deletes the item; the cascade on `parent_id` removes
 the subtree. Purging the trash hard-deletes every trashed root in the
 inventory. A background task runs hourly and hard-deletes trashed items whose
 `deleted_at` is older than the retention setting; the default is 30 days and 0
-disables the task.
+disables the task. All three first retire the numbers of every row they are
+about to delete, as Numbers below describes. The background task holds no
+inventory lock, so it locks the expired rows before it retires anything: an
+item restored while the task was choosing drops out, and never loses its
+number to a purge that then skips it.
 
 ### Tags
 
@@ -487,6 +526,105 @@ match list is a 200, not a 404.
 
 The Android app lowercases NFC UIDs before sending them; QR payloads are sent
 verbatim. The API does not normalise.
+
+Tags share their namespace with item numbers, below: a string an item holds
+as its number is taken for every other item's tags, and the rules above apply
+to both.
+
+### Numbers
+
+Two requests from the owner, in their words: "every item added gets a number
+uniq id starting from 000-000 to 999-999. That is the default. It can be
+changed to something else though via the api or in the app. Its per
+Inventory." And after it: "every id is only used once. So if something gets
+deleted, the number is still taken. That can be changed though also in the
+settings."
+
+An item holds at most one **number**. A number is a row of `item_tags` with
+`kind = 'number'`, so it lives in the tags' namespace: a string is held once
+per inventory whichever kind holds it. That is the point of storing it there.
+A lookup finds an item by its number exactly as it finds one by a tag, a
+printed number label scanned as a QR payload leads to its item with no second
+code path, and a tag can never collide with a number. `Item.number` is the
+number or `null`; `Item.tags` lists tags only.
+
+**The counter.** Every inventory has `numbering`, `auto` or `off` (default
+`auto`), and `next_number`, 0 to 1 000 000 (default 0). When an item is
+created without a `number` in an inventory whose numbering is `auto`, the
+create walks forward from `next_number`, renders each candidate `n` as
+`{:03}-{:03}` of `n / 1000` and `n % 1000` — `000-000` to `999-999` — and
+skips every candidate the inventory already holds in any form: a tag, a live
+item's number, a trashed item's number, a retired number. The first free one
+becomes the item's number and `next_number` moves one past it. The walk runs
+inside the inventory lock every item write takes, after the item's tags are
+written, so two creates in one inventory never get the same number and an
+item created with a tag that reads like the next number is numbered past it.
+When nothing is free up to `999-999` the create fails as a whole with 409
+`numbers_exhausted`: "this inventory has used every number up to 999-999;
+switch numbering off or set a custom number". With `off`, an item gets a
+number only when the request carries one.
+
+The counter only ever moves forward on its own and never goes back to fill a
+gap, so the numbers an inventory hands out are predictable. The owner may set
+`next_number` anywhere from 0 to 1 000 000; because the walk skips whatever is
+held, winding it back cannot re-issue a number that is in use or retired.
+`PATCH /inventories/{inv}` takes the same inventory lock, so a new setting and
+a create never interleave.
+
+**Custom numbers.** A `number` on create, or on `PATCH` — a value replaces the
+item's number, `null` removes it, absent leaves it — is any short text:
+trimmed, 1 to 64 characters, no control characters, the label someone already
+printed. It follows the tag rules of the section above: held by another live
+item, as its number or as a tag, is 409 `tag_taken` naming that item; held by
+a trashed item, it moves to this item and the trashed item keeps its place in
+the trash without it; held by this item as one of its tags, or given as both
+the number and a tag in one request, is a 422 on `number` (and a tag list
+carrying the item's own number is a 422 on `tags`). A `PATCH` that replaces
+the tags and sets the number is applied as one change, so a string can move
+between the two in either direction. A replaced or removed number is free
+again, because its item still exists. A custom number may look like a counter
+number, `000-042`; it is then simply taken, the counter skips it, and setting
+it does not move `next_number`.
+
+**A deleted item's number stays taken.** Trashing keeps the number on the
+item, restorable with it. Purging retires it: one entry, the whole trash and
+the retention task all turn the number rows of every item they delete, the
+whole subtree included, into rows with `item_id` null before the delete, so
+the string stays held in the inventory with nothing holding it. A lookup of a
+retired number is 404 `not_found` with `details: { "resource": "tag",
+"reason": "retired" }`, so a client can say the number belonged to an item
+that was deleted; the cross-inventory lookup does not list it. A person
+claiming a retired number, as a number or as a tag, gets 409
+`number_retired` with `details: { "tag" }`: "000-042 belonged to an item that
+was deleted; numbers of deleted items stay taken in this inventory". Deleting
+the inventory deletes its retired numbers with everything else.
+
+`reuse_numbers`, default `false`, is the setting the owner asked for. With it
+on, a purge deletes the number rows instead of retiring them, and a person may
+set a retired number — one retired before the setting changed — which
+replaces the retired row. The counter still never re-issues a number: it does
+not move back, so an inventory that reuses numbers still hands out `000-043`
+after `000-042` whatever was purged in between. Reusing a number is always a
+person's choice, never the counter's.
+
+The one deliberate exception to "used once" is the trashed holder: the number
+of an item in the trash moves to an item a person explicitly creates or
+updates with it. That is the owner's "find the old one or create a new one"
+from the tag rules, chosen by a person; the counter never takes a number from
+anyone.
+
+The three settings are owner work, on `POST /inventories` and
+`PATCH /inventories/{inv}` beside `name`, which both still require: absent
+takes the default on create and leaves the setting alone on update, and
+`null` is a 422 naming the field.
+
+**Existing items.** Migration `0002_item_numbers.sql` numbers every live item
+that has no number, per inventory, in `created_at, id` order, from `000-000`,
+skipping every string the inventory already holds, and leaves each counter one
+past the last number it handed out. Trashed items are not numbered, and
+restoring one later does not number it. The backfill is one statement, and
+`tests/numbers.rs` runs that statement, read out of the migration, against
+numberless rows.
 
 ### Properties
 
@@ -555,6 +693,8 @@ An `If-None-Match` hit returns 304.
 | quantity | 0 to 1 000 000 |
 | tag | see section 9 |
 | tag count | at most 100 per item |
+| item number | trimmed, 1 to 64, no control characters |
+| inventory `next_number` | 0 to 1 000 000 |
 | property key / value / count | key trimmed, 1 to 64, no control characters / value 0 to 4096, control characters kept / at most 100 |
 | image | at most `TALDRO_MAX_IMAGE_BYTES` decoded, JPEG or PNG, at most 8 000 000 pixels (width times height, read from the header); 413 `payload_too_large` beyond either |
 | invite `expires_in_hours` | 1 to 8760 when given |
@@ -570,7 +710,7 @@ the first.
 Client text is split in two, and the split is a decision, not an accident.
 
 **Short text is strict.** `display_name`, token names, inventory and item
-names, property keys, tags and email addresses reject every Unicode control
+names, property keys, tags, item numbers and email addresses reject every Unicode control
 character (`Cc`) with 422 naming the field. These are labels, printed on a screen, a shelf card
 or a log line, and a label carrying a control character renders wrong wherever
 it is shown. Tags have always had this rule, see section 9; the other short
@@ -629,10 +769,12 @@ One shape everywhere, see section 8. The `request_id` matches the
 | 401 | `unauthorized` | Missing or unknown bearer token |
 | 401 | `invalid_credentials` | Login failed |
 | 403 | `forbidden` | Member, but role too low |
-| 404 | `not_found` | Unknown or invisible inventory, item, member, invite, token, tag; `details.resource` names the kind |
+| 404 | `not_found` | Unknown or invisible inventory, item, member, invite, token, tag; `details.resource` names the kind, and `details.reason` is `retired` when the tag is a retired number |
 | 408 | `timeout` | The request exceeded the 30 s handler timeout |
 | 409 | `email_taken` | Register with an existing email |
-| 409 | `tag_taken` | Tag already bound in this inventory |
+| 409 | `tag_taken` | Tag or number already bound to a live item in this inventory |
+| 409 | `number_retired` | Tag or number is the retired number of a purged item, and the inventory does not reuse numbers |
+| 409 | `numbers_exhausted` | Item create in an inventory numbering automatically, with no number left up to `999-999` |
 | 409 | `cycle` | Move would create a cycle |
 | 409 | `last_owner` | Would leave an inventory without an owner |
 | 409 | `not_trashed` | Restore or purge on a live item |
@@ -787,8 +929,9 @@ a connection. Every pooled connection starts with `statement_timeout = 10s`,
 lock waits included, well under the 30 s request timeout: the timeout drops
 the handler but not its query, and Postgres goes on waiting on a lock for a
 client that has left while the connection is unusable. Every transaction that
-takes an inventory lock (the advisory lock of item writes, the row lock of
-the last-owner rule and of account deletion) sets `lock_timeout = 5s` first.
+takes an inventory lock (the advisory lock of item writes and of the inventory
+`PATCH`, the row lock of the last-owner rule and of account deletion) sets
+`lock_timeout = 5s` first.
 Running out of any of these is capacity, not a bug, and answers 503
 `unavailable` with `Retry-After` rather than 500 `internal`: a pool that timed
 out, `55P03 lock_not_available` and `57014 query_canceled`. Migrations run on
@@ -818,7 +961,12 @@ shape declared once and referenced. The operational routes (`/healthz`,
   account deletion; move validation and cycle detection; the four trash cases
   (restore a root, restore a nested item, restore when the parent is still
   trashed, earlier deletion stays trashed) plus purge and auto-purge; tag
-  uniqueness across live and trashed items, both lookups; image sniffing for
+  uniqueness across live and trashed items, both lookups; numbers: the
+  counter from `000-000`, skipping held strings and trashed and retired
+  numbers, `off`, the owner's `next_number`, exhaustion, two concurrent
+  creates, custom numbers set, replaced, cleared, taken and yielded, every
+  purge retiring, `reuse_numbers`, tag edits leaving the number, lookup by
+  number, and the migration's backfill; image sniffing for
   the three accepted formats and two rejected ones, thumbnail orientation,
   ETag and 304; pagination and cursor; search escaping; the pixel budget one
   pixel over and exactly at it, on create and update; the memory budget
@@ -845,14 +993,14 @@ api/
     error.rs
     auth/                 password.rs token.rs extract.rs handlers.rs
     inventories/          model.rs handlers.rs members.rs invites.rs extract.rs
-    items/                model.rs handlers.rs tree.rs trash.rs tags.rs lookup.rs
+    items/                model.rs handlers.rs tree.rs trash.rs tags.rs numbers.rs lookup.rs
     images/               decode.rs handlers.rs
     openapi.rs
     metrics.rs
     tasks.rs              purge loop
   tests/
     common/mod.rs
-    auth.rs inventories.rs members.rs invites.rs items.rs tree.rs trash.rs tags.rs images.rs lookup.rs
+    auth.rs inventories.rs members.rs invites.rs items.rs tree.rs trash.rs tags.rs numbers.rs images.rs lookup.rs
 ```
 
 Modules are grouped by domain. Handlers are thin: parse, authorise via
@@ -875,6 +1023,10 @@ No service-layer indirection beyond that.
 | Delete | Trash with cascade and per-operation restore | Children move up; refuse if non-empty; hard cascade |
 | Core fields | name, description, quantity | archived flag, purchase info, notes as columns |
 | Tag lookup | Per inventory and across all memberships | Per inventory only |
+| Item numbers | A tag row of kind `number`: one namespace with tags, found by both lookups | A column on `items` (a second uniqueness rule, a second lookup path, and a number that could equal a tag) |
+| Number counter | Per inventory, forward only, skipping every held string; never re-issues, never yields | Reusing the lowest free number (unpredictable after a purge); a Postgres sequence (cannot skip strings a person already set) |
+| Deleted numbers | Retired on purge and refused as `number_retired`; `reuse_numbers` frees them for a person, not for the counter | Freed by the purge cascade (a purged item's printed label would lead to a stranger) |
+| Numbering settings | Optional fields of `InventoryWrite`, the body `PATCH /inventories/{inv}` already had, `name` still required | A new `UpdateInventory` body (renames the schema the app's generated client calls, so the committed app stops compiling); a separate settings endpoint |
 | Framework | axum + sqlx + utoipa | actix-web + diesel; Loco; Poem |
 | Control characters | Rejected in short text, kept in descriptions and property values | Rejected everywhere but newline; accepted everywhere except tags |
 | Capacity | One weighted memory budget (128 MiB) for argon2 and decoding, 503 with `Retry-After` past a 2 s wait; an 8 MP pixel budget from the header | Per-request limits only; a concurrency limit per kind of work; queueing without bound; rate limiting |

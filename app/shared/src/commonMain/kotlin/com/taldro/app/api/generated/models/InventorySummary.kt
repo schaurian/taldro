@@ -15,6 +15,7 @@
 
 package com.taldro.app.api.generated.models
 
+import com.taldro.app.api.generated.models.Numbering
 import com.taldro.app.api.generated.models.Role
 
 import kotlinx.serialization.*
@@ -30,6 +31,9 @@ import kotlinx.serialization.encoding.*
  * @param name 
  * @param role 
  * @param updatedAt 
+ * @param nextNumber The number the counter tries next: 0 is `000-000`, and 1 000 000 means every number is used. The counter skips any number the inventory already holds.
+ * @param numbering `auto` numbers every item created without a number; `off` numbers nothing.
+ * @param reuseNumbers `false`: a purged item's number is retired and stays taken for good. `true`: purging frees it for a person to set again. The counter never goes back either way.
  */
 @Serializable
 
@@ -45,7 +49,16 @@ data class InventorySummary (
 
     @SerialName(value = "role") @Required val role: Role,
 
-    @SerialName(value = "updated_at") @Required val updatedAt: kotlinx.datetime.Instant
+    @SerialName(value = "updated_at") @Required val updatedAt: kotlinx.datetime.Instant,
+
+    /* The number the counter tries next: 0 is `000-000`, and 1 000 000 means every number is used. The counter skips any number the inventory already holds. */
+    @SerialName(value = "next_number") val nextNumber: kotlin.Int? = null,
+
+    /* `auto` numbers every item created without a number; `off` numbers nothing. */
+    @SerialName(value = "numbering") val numbering: Numbering? = null,
+
+    /* `false`: a purged item's number is retired and stays taken for good. `true`: purging frees it for a person to set again. The counter never goes back either way. */
+    @SerialName(value = "reuse_numbers") val reuseNumbers: kotlin.Boolean? = null
 
 ) {
 

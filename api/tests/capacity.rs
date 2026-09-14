@@ -501,8 +501,9 @@ async fn a_writer_waiting_past_the_lock_timeout_answers_503(pool: PgPool) {
 const STRICT_STATEMENT_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// Every connection the production pool opens carries `statement_timeout`, and a statement that
-/// runs into it -- here an inventory rename waiting on a row lock, which no `lock_timeout`
-/// covers -- answers 503, not 500. Migrations run without it and do not leave it lifted.
+/// runs into it -- here an inventory rename waiting on a row lock, whose `lock_timeout` is the test
+/// configuration's ten minutes, so only the statement timeout can end the wait -- answers 503, not
+/// 500. Migrations run without it and do not leave it lifted.
 ///
 /// Two pools, because a statement timeout is a deadline on *every* statement its connection runs,
 /// and this test needs one statement cancelled and a dozen others left alone. It used to put

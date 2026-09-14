@@ -163,6 +163,40 @@ uvx --from schemathesis==4.26.1 schemathesis --config-file scripts/schemathesis.
 status=$?
 set -e
 
+# The numbering invariants of spec section 9, over whatever the run wrote: at most one number per
+# item, one holder per string per inventory, no tag without an item (only a number may be
+# retired), every counter in range, and the view agreeing with the rows under it. The schema
+# enforces the first three -- the primary key, the one-number index, the check constraints -- so
+# those are a tripwire for a migration that drops one while the API goes on writing, not a second
+# copy of the rules; Schemathesis only ever sees responses and could not notice. A failed query
+# counts as a violation.
+#
+# The last two compare `items_view` against `item_tags` rather than against itself. The check that
+# stood here, `number = any(tags)`, could not fail: both columns come from the same view, each
+# already filtered by `kind`, so the view's own definition made it true whatever the rows said. A
+# view whose `number` stopped filtering on `kind`, or an `item_tags` row of the wrong kind, is
+# exactly what this section is a tripwire for, and only a query that reads the table can see it.
+violations=$(docker compose exec -T postgres psql -U taldro -d taldro -v ON_ERROR_STOP=1 -tAc "
+  select
+      (select count(*) from (select 1 from item_tags where kind = 'number' and item_id is not null
+                             group by item_id having count(*) > 1) as twice_numbered)
+    + (select count(*) from (select 1 from item_tags
+                             group by inventory_id, tag having count(*) > 1) as doubly_held)
+    + (select count(*) from item_tags where kind <> 'number' and item_id is null)
+    + (select count(*) from inventories where next_number < 0 or next_number > 1000000)
+    + (select count(*) from items_view v
+       where v.number is not null
+         and not exists (select 1 from item_tags t
+                         where t.item_id = v.id and t.kind = 'number' and t.tag = v.number))
+    + (select count(*) from items_view v
+       where exists (select 1 from item_tags t
+                     where t.item_id = v.id and t.kind = 'tag' and t.tag = v.number))
+") || violations="the invariant query failed"
+echo "numbering invariants: $violations violations"
+if [ "$violations" != 0 ] && [ "$status" -eq 0 ]; then
+  status=1
+fi
+
 if [ "$status" -ne 0 ]; then
   echo "--- api container logs ---" >&2
   docker compose logs --no-color --timestamps api >&2 || true

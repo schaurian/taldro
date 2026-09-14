@@ -29,10 +29,22 @@ pub enum AppError {
     Forbidden,
     #[error("{0} not found")]
     NotFound(&'static str),
+    /// A lookup of a retired number: the string is held, by nobody. Still a 404 `not_found` on
+    /// `tag` like any unknown string, with `reason: "retired"` beside it so a client can say why.
+    #[error("tag not found: it is the number of an item that was deleted")]
+    RetiredNumber,
     #[error("email already registered")]
     EmailTaken,
     #[error("tag already assigned to another item")]
     TagTaken { tag: String, item_id: Uuid },
+    #[error(
+        "{tag} belonged to an item that was deleted; numbers of deleted items stay taken in this inventory"
+    )]
+    NumberRetired { tag: String },
+    #[error(
+        "this inventory has used every number up to 999-999; switch numbering off or set a custom number"
+    )]
+    NumbersExhausted,
     #[error("move would create a cycle")]
     Cycle,
     #[error("would leave an inventory without an owner")]
@@ -68,15 +80,17 @@ pub struct ErrorBody {
 pub struct ErrorDetail {
     /// The machine-readable failure, the value a client branches on. One of `bad_request`,
     /// `unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,
-    /// `tag_taken`, `cycle`, `last_owner`, `not_trashed`, `invite_expired`, `payload_too_large`,
-    /// `unsupported_media_type`, `validation_failed`, `timeout`, `unavailable`, `internal`. Each
+    /// `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,
+    /// `invite_expired`, `payload_too_large`, `unsupported_media_type`, `validation_failed`,
+    /// `timeout`, `unavailable`, `internal`. Each
     /// operation names the ones it can produce in its response descriptions; `internal`,
     /// `timeout` and `unavailable` are possible on any of them.
     #[schema(example = "not_found")]
     pub code: String,
     pub message: String,
     /// Whatever the code carries, `null` when it carries nothing: an object for `not_found`,
-    /// `tag_taken` and `last_owner`, an array of `FieldError` for `validation_failed`. Free-form
+    /// `tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for
+    /// `validation_failed`. Free-form
     /// on purpose -- a schema that pinned it to an object would make the 422 body invalid.
     pub details: Value,
     /// Matches the `x-request-id` response header and the log line.
@@ -98,10 +112,14 @@ impl AppError {
             BadRequest(_) => StatusCode::BAD_REQUEST,
             Unauthorized | InvalidCredentials => StatusCode::UNAUTHORIZED,
             Forbidden => StatusCode::FORBIDDEN,
-            NotFound(_) => StatusCode::NOT_FOUND,
-            EmailTaken | TagTaken { .. } | Cycle | LastOwner { .. } | NotTrashed => {
-                StatusCode::CONFLICT
-            }
+            NotFound(_) | RetiredNumber => StatusCode::NOT_FOUND,
+            EmailTaken
+            | TagTaken { .. }
+            | NumberRetired { .. }
+            | NumbersExhausted
+            | Cycle
+            | LastOwner { .. }
+            | NotTrashed => StatusCode::CONFLICT,
             InviteExpired => StatusCode::GONE,
             PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
@@ -119,9 +137,11 @@ impl AppError {
             Unauthorized => "unauthorized",
             InvalidCredentials => "invalid_credentials",
             Forbidden => "forbidden",
-            NotFound(_) => "not_found",
+            NotFound(_) | RetiredNumber => "not_found",
             EmailTaken => "email_taken",
             TagTaken { .. } => "tag_taken",
+            NumberRetired { .. } => "number_retired",
+            NumbersExhausted => "numbers_exhausted",
             Cycle => "cycle",
             LastOwner { .. } => "last_owner",
             NotTrashed => "not_trashed",
@@ -138,7 +158,9 @@ impl AppError {
     fn details(&self) -> Value {
         match self {
             AppError::NotFound(resource) => json!({ "resource": resource }),
+            AppError::RetiredNumber => json!({ "resource": "tag", "reason": "retired" }),
             AppError::TagTaken { tag, item_id } => json!({ "tag": tag, "item_id": item_id }),
+            AppError::NumberRetired { tag } => json!({ "tag": tag }),
             AppError::LastOwner { inventory_ids } => json!({ "inventory_ids": inventory_ids }),
             AppError::Validation(errors) => json!(errors),
             _ => Value::Null,
@@ -377,6 +399,17 @@ mod tests {
                 StatusCode::CONFLICT,
                 "tag_taken",
             ),
+            (
+                AppError::NumberRetired { tag: "t".into() },
+                StatusCode::CONFLICT,
+                "number_retired",
+            ),
+            (
+                AppError::NumbersExhausted,
+                StatusCode::CONFLICT,
+                "numbers_exhausted",
+            ),
+            (AppError::RetiredNumber, StatusCode::NOT_FOUND, "not_found"),
             (AppError::Cycle, StatusCode::CONFLICT, "cycle"),
             (
                 AppError::LastOwner {
@@ -451,6 +484,10 @@ mod tests {
         assert_eq!(
             AppError::NotFound("item").details(),
             json!({ "resource": "item" })
+        );
+        assert_eq!(
+            AppError::RetiredNumber.details(),
+            json!({ "resource": "tag", "reason": "retired" })
         );
     }
 }

@@ -8,14 +8,53 @@ use crate::AppState;
 use crate::auth::extract::CurrentUser;
 use crate::error::{AppJson, AppResult, ErrorBody};
 use crate::inventories::extract::{Member, Owner, Viewer};
-use crate::inventories::model::{InventorySummary, Role, summaries, summary};
+use crate::inventories::model::{InventorySummary, Numbering, Role, summaries, summary};
+use crate::items::model::Patch;
+use crate::items::numbers::NUMBER_SPACE;
+use crate::items::queries::lock_inventory;
 use crate::validate::Validator;
 
+/// The body of both `POST /inventories` and `PATCH /inventories/{inv}`. `name` is required on
+/// both. The numbering settings are optional on both: absent takes the default on create and
+/// leaves the setting as it is on update; `null` is a 422 naming the field.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct InventoryWrite {
     /// Trimmed; no control characters.
     #[schema(min_length = 1, max_length = 100)]
     pub name: String,
+    /// `auto` (the default) numbers every item created without a number; `off` numbers nothing.
+    #[serde(default)]
+    #[schema(value_type = Numbering, required = false)]
+    pub numbering: Patch<Numbering>,
+    /// Where the counter goes on from: 0 (the default) is `000-000`, 1 000 000 means no number is
+    /// left. Any value is allowed; the counter skips every number the inventory already holds.
+    #[serde(default)]
+    #[schema(value_type = i32, required = false, minimum = 0, maximum = 1000000)]
+    pub next_number: Patch<i32>,
+    /// `false` (the default) retires a purged item's number for good; `true` frees it for a
+    /// person to set again. The counter never goes back either way.
+    #[serde(default)]
+    #[schema(value_type = bool, required = false)]
+    pub reuse_numbers: Patch<bool>,
+}
+
+/// The numbering settings of an `InventoryWrite`, validated: `None` where the body left one out.
+struct NumberingWrite {
+    numbering: Option<Numbering>,
+    next_number: Option<i32>,
+    reuse_numbers: Option<bool>,
+}
+
+fn validate_numbering(v: &mut Validator, req: InventoryWrite) -> NumberingWrite {
+    let next_number = req.next_number.required(v, "next_number");
+    if let Some(n) = next_number {
+        v.range_i32("next_number", n, 0, NUMBER_SPACE as i32);
+    }
+    NumberingWrite {
+        numbering: req.numbering.required(v, "numbering"),
+        next_number,
+        reuse_numbers: req.reuse_numbers.required(v, "reuse_numbers"),
+    }
 }
 
 /// The caller's inventories, each with their role and live item count.
@@ -43,13 +82,17 @@ pub async fn create_inventory(
 ) -> AppResult<(StatusCode, Json<InventorySummary>)> {
     let mut v = Validator::new();
     let name = v.text("name", &req.name, 1, 100);
+    let settings = validate_numbering(&mut v, req);
     v.finish()?;
     let id = Uuid::now_v7();
     let mut tx = state.pool.begin().await?;
     sqlx::query!(
-        "insert into inventories (id, name) values ($1, $2)",
+        "insert into inventories (id, name, numbering, next_number, reuse_numbers) values ($1, $2, $3, $4, $5)",
         id,
-        name
+        name,
+        settings.numbering.unwrap_or(Numbering::Auto).as_str(),
+        settings.next_number.unwrap_or(0),
+        settings.reuse_numbers.unwrap_or(false)
     )
     .execute(&mut *tx)
     .await?;
@@ -80,7 +123,7 @@ pub async fn get_inventory(
     Ok(Json(summary(&state.pool, m.inventory_id, m.user.id).await?))
 }
 
-/// Rename an inventory.
+/// Rename an inventory, or change how it numbers its items.
 #[utoipa::path(patch, path = "/inventories/{inv}", tag = "inventories", security(("bearer" = [])),
     params(("inv" = Uuid, Path)), request_body = InventoryWrite,
     responses((status = 200, description = "The updated inventory", body = InventorySummary),
@@ -97,15 +140,30 @@ pub async fn update_inventory(
 ) -> AppResult<Json<InventorySummary>> {
     let mut v = Validator::new();
     let name = v.text("name", &req.name, 1, 100);
+    let settings = validate_numbering(&mut v, req);
     v.finish()?;
     // One transaction: the update takes the row lock, the read that builds the reply sees its own
     // write, and a competing writer or a concurrent delete waits for the commit instead of
     // slipping between the two statements.
+    //
+    // It also takes the inventory's item lock first. Every item create reads `next_number` and
+    // moves it under that lock, so an owner's new value cannot be overwritten by a create that
+    // read the old one, and a create never numbers an item by a setting that is being changed.
     let mut tx = state.pool.begin().await?;
+    lock_inventory(&mut tx, m.inventory_id, state.config.lock_timeout).await?;
     sqlx::query!(
-        "update inventories set name = $2, updated_at = now() where id = $1",
+        r#"update inventories
+           set name = $2,
+               numbering = coalesce($3, numbering),
+               next_number = coalesce($4, next_number),
+               reuse_numbers = coalesce($5, reuse_numbers),
+               updated_at = now()
+           where id = $1"#,
         m.inventory_id,
-        name
+        name,
+        settings.numbering.map(Numbering::as_str),
+        settings.next_number,
+        settings.reuse_numbers
     )
     .execute(&mut *tx)
     .await?;
