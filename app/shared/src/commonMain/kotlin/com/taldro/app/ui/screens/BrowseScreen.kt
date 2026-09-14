@@ -117,6 +117,7 @@ private fun NavigateOnEvent(
                 is BrowseEvent.EnterLevel -> navigator.openBrowse(event.route)
                 is BrowseEvent.PopToLevel -> navigator.popBrowseTo(event.route)
                 BrowseEvent.PopBack -> navigator.back()
+                BrowseEvent.PopToHome -> navigator.popToScan()
                 BrowseEvent.PopPickers -> navigator.popPickers()
             }
         }

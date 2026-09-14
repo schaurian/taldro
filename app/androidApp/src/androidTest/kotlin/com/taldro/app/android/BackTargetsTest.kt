@@ -61,12 +61,19 @@ class BackTargetsTest {
         signIn()
         await(Tags.SCAN_ROOT)
 
-        compose.onNodeWithTag(Tags.SCAN_SETTINGS).performClick()
+        // Redesign step 4: Settings is reached from Home through the Hub (`scan.settings` retired).
+        compose.onNodeWithTag(Tags.HOME_HUB).performClick()
+        await(Tags.HUB_ROOT)
+        compose.onNodeWithTag(Tags.HUB_SETTINGS).performClick()
         await(Tags.SETTINGS_ROOT)
         compose.onNodeWithTag(Tags.SETTINGS_BACK).assertIsDisplayed().performClick()
+        await(Tags.HUB_ROOT)
+        compose.onNodeWithTag(Tags.HUB_BACK).assertIsDisplayed().performClick()
         await(Tags.SCAN_ROOT)
 
-        compose.onNodeWithTag(Tags.SCAN_SETTINGS).performClick()
+        compose.onNodeWithTag(Tags.HOME_HUB).performClick()
+        await(Tags.HUB_ROOT)
+        compose.onNodeWithTag(Tags.HUB_SETTINGS).performClick()
         await(Tags.SETTINGS_ROOT)
         compose.onNodeWithTag(Tags.SETTINGS_MEMBERS).performClick()
         await(Tags.MEMBERS_ROOT)

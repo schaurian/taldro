@@ -29,7 +29,11 @@ env:
 - assertVisible:
     id: "scan.root"
 - tapOn:
-    id: "scan.browse"
+    id: "browse.enter.${E2E_BOX_A_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "browse.root"
+    timeout: 10000
 - tapOn:
     id: "browse.tabTrash"
 - assertVisible:

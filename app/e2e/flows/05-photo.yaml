@@ -10,12 +10,8 @@ env:
 # which is how the first run of this flow failed, on Scan with the item created and the sheet already gone.
 # `browse.createConfirm` pushes `Item` itself, so there is no sheet and no timer to beat.
 - runFlow: subflows/sign-in.yaml
-- tapOn:
-    id: "scan.browse"
-- extendedWaitUntil:
-    visible:
-      id: "browse.root"
-    timeout: 10000
+# Redesign step 4: **New item** is Home's one 56 dp primary (`browse.create`, tag reused), so the Browse
+# hop this flow used to make is gone — the item is created from the screen the app launches on.
 - tapOn:
     id: "browse.create"
 - extendedWaitUntil:

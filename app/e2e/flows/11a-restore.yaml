@@ -5,8 +5,10 @@ env:
 - runFlow: subflows/sign-in.yaml
 
 # The trash tab lists the seeded trashed item and restores it from its own row
+# Redesign step 4: `scan.browse` is gone; Home reaches a level through a row's own **Open** target. The
+# trash tab is inventory-wide, so any level does.
 - tapOn:
-    id: "scan.browse"
+    id: "browse.enter.${E2E_BOX_A_ID}"
 - extendedWaitUntil:
     visible:
       id: "browse.root"

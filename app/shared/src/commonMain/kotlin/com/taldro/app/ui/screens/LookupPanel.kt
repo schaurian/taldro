@@ -1,0 +1,203 @@
+package com.taldro.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.PRIMARY_TARGET_DP
+import com.taldro.app.ui.components.SECONDARY_TARGET_DP
+import com.taldro.app.ui.theme.body
+
+/**
+ * Manual entry (redesign spec 3.2). An in-composition overlay of Home, not a route: it is a panel over a scrim,
+ * held in the screen's own `rememberSaveable` state, and Back or **Close** takes it away.
+ *
+ * What it replaces is the whole point. Typing a code in was a LONG-PRESS on an unlabelled status line whose
+ * `onClick` was an empty lambda — undiscoverable by construction. The strip above now carries a worded 34 dp
+ * **Look up** button, and this is what it opens.
+ *
+ * The field reports `ScanContext.dirty` while it holds text and settles it on submit, on close and on disposal,
+ * exactly as the sheet's Unknown field does (ResolveSheet `UnknownBody`): dirty from `onValueChange`, clean
+ * before the input goes out, and clean from a `DisposableEffect` whichever way the panel leaves. A field that
+ * forgets the last of those strands a scan queued behind it. [onDirtyChanged] is `ScanViewModel::setDirty`,
+ * whose `false` also releases a queued scan.
+ *
+ * Submission is unchanged: `vm.submitManual` sends a `ScannedTag` with `ScanSource.MANUAL` through the same
+ * pipeline as an NFC read, so a typed code and a waved tag are the same event from here on.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+@Suppress("LongParameterList", "LongMethod")
+fun LookupPanel(
+    onSubmit: (String) -> Unit,
+    onCamera: () -> Unit,
+    onClose: () -> Unit,
+    onDirtyChanged: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    initial: String = "",
+) {
+    var typed by rememberSaveable(initial) { mutableStateOf(initial) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+
+    // Whichever way this panel goes away — Close, Back, a submit, the camera — the context settles, and a scan
+    // that queued behind the field is released rather than stranded. Keyed on nothing, so typing never runs it.
+    DisposableEffect(Unit) { onDispose { onDirtyChanged(false) } }
+    // Back closes the panel and nothing else. Without this, Back on the never-popped base of the stack is the
+    // system's — it would leave the app with the keyboard still up — which is not what "Back takes it away" means.
+    // `BackHandler` is Compose Multiplatform's, which 1.9 marks experimental, as `CameraPanel` already opts in.
+    BackHandler(true) {
+        onDirtyChanged(false)
+        onClose()
+    }
+
+    val submit = {
+        val value = typed.trim()
+        if (value.isNotEmpty()) {
+            onDirtyChanged(false)
+            onSubmit(value)
+            onClose()
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        // Tap outside closes, exactly as the sheet's scrim dismisses (TaldroApp `ResolveSheetHost`): a real control,
+        // so it carries its own tag. And it has to be one — a scrim that only paints lets a tap outside the panel
+        // fall through to the Home row underneath it.
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .testTag(Tags.SCAN_LOOKUP_SCRIM)
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = SCRIM_ALPHA))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        onDirtyChanged(false)
+                        onClose()
+                    },
+        )
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding(),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "Hold a tag to the back of the phone, or —",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = typed,
+                        onValueChange = {
+                            typed = it
+                            onDirtyChanged(it.isNotBlank())
+                        },
+                        singleLine = true,
+                        label = { Text("Tag or code") },
+                        textStyle = MaterialTheme.typography.body,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { submit() }),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = SECONDARY_TARGET_DP.dp)
+                                .focusRequester(focus)
+                                .testTag(Tags.SCAN_MANUAL_ENTRY),
+                    )
+                    Button(
+                        onClick = submit,
+                        enabled = typed.isNotBlank(),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = PRIMARY_TARGET_DP.dp)
+                                .testTag(Tags.SCAN_MANUAL_SUBMIT),
+                    ) {
+                        Text("Look up")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onDirtyChanged(false)
+                            onCamera()
+                        },
+                        shape = MaterialTheme.shapes.medium,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = SECONDARY_TARGET_DP.dp)
+                                .testTag(Tags.SCAN_CAMERA),
+                    ) {
+                        Text("Scan a QR code")
+                    }
+                    TextButton(
+                        onClick = {
+                            onDirtyChanged(false)
+                            onClose()
+                        },
+                        shape = MaterialTheme.shapes.medium,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = SECONDARY_TARGET_DP.dp)
+                                .testTag(Tags.SCAN_LOOKUP_CLOSE),
+                    ) {
+                        Text("Close")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The sheet's own scrim weight, so the two overlays that dim Home dim it the same. */
+private const val SCRIM_ALPHA = 0.32f

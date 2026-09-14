@@ -12,6 +12,14 @@ env:
 # pose follows the device's virtual sensors with no headless way to aim it. What the camera sees is the
 # room's TV, not the poster. See the PR for what that leaves unverified.
 - runFlow: subflows/sign-in.yaml
+# Redesign step 4: the bare **Camera** primary at the bottom of the screen is gone. The camera is reached
+# from the look-up panel's **Scan a QR code**, beside typing a code — the two manual paths in one place (3.2).
+- tapOn:
+    id: "scan.lookup"
+- extendedWaitUntil:
+    visible:
+      id: "scan.camera"
+    timeout: 10000
 - tapOn:
     id: "scan.camera"
 # The one system control the flows touch (spec 9.4): the camera permission dialog's allow button. The panel

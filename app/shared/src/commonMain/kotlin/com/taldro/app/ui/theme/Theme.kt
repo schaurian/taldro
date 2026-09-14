@@ -23,8 +23,8 @@ import androidx.compose.ui.unit.dp
  * "Haptics", "Theme" and "Leave inventory" came to be black on charcoal once Settings grew a dark-mode toggle.
  *
  * Painting `background` here also sets the content colour to `onBackground` for the whole tree in one place,
- * which is why the fix lives in the theme rather than in nine screens. Anything that paints over it — the scan
- * screen's `StateBackdrop`, the resolve sheet's own `Surface` — keeps working, and its text inherits an ink that
+ * which is why the fix lives in the theme rather than in nine screens. Anything that paints over it — Home's
+ * scan strip, the resolve sheet's own `Surface` — keeps working, and its text inherits an ink that
  * is legible on both schemes instead of always-black.
  */
 @Composable

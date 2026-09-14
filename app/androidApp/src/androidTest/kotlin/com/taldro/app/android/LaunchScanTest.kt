@@ -95,12 +95,19 @@ class LaunchScanTest {
         compose.onNodeWithText(UID_B_HEX).assertIsDisplayed()
     }
 
-    /** Over an inert screen the router pops to Scan first, and the answer opens there (7.1). */
+    /**
+     * Over an inert screen the router pops to Scan first, and the answer opens there (7.1). Since redesign step 4
+     * Settings is two pushes deep — Home › Hub › Settings — so the pop has two inert entries to clear, not one.
+     */
     @Test
     fun a_tag_waved_over_settings_opens_the_answer_on_scan() {
         awaitSignIn()
         signIn()
-        compose.onNodeWithTag(Tags.SCAN_SETTINGS).performClick()
+        compose.onNodeWithTag(Tags.HOME_HUB).performClick()
+        compose.waitUntil(TIMEOUT_MS) {
+            compose.onAllNodesWithTag(Tags.HUB_SETTINGS).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag(Tags.HUB_SETTINGS).performClick()
         compose.waitUntil(TIMEOUT_MS) {
             compose.onAllNodesWithTag(Tags.SETTINGS_ROOT).fetchSemanticsNodes().isNotEmpty()
         }

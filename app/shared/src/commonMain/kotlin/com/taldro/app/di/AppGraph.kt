@@ -18,6 +18,7 @@ import com.taldro.app.net.BaseUrl
 import com.taldro.app.net.TaldroClient
 import com.taldro.app.platform.AppClock
 import com.taldro.app.platform.Haptics
+import com.taldro.app.platform.HomePreference
 import com.taldro.app.platform.LastBaseUrl
 import com.taldro.app.platform.ScannerPreferences
 import com.taldro.app.platform.ThemePreference
@@ -41,6 +42,7 @@ import com.taldro.app.tape.TapeUndo
 import com.taldro.app.ui.nav.BrowseRoute
 import com.taldro.app.ui.nav.Navigator
 import com.taldro.app.vm.BrowseViewModel
+import com.taldro.app.vm.HomeViewModel
 import com.taldro.app.vm.InventoriesViewModel
 import com.taldro.app.vm.ItemViewModel
 import com.taldro.app.vm.MembersViewModel
@@ -84,6 +86,7 @@ class AppGraph(
     private val lastBaseUrl: LastBaseUrl = LastBaseUrl.InMemory(),
     /** System / Light / Dark, remembered across restarts; `TaldroApp` resolves it (spec 4.8). */
     themePreference: ThemePreference = ThemePreference.InMemory(),
+    homePreference: HomePreference = HomePreference.InMemory(),
 ) {
     /** Built first: the send side goes to ScanPipeline (task 7), the receive side into Session. */
     val sessionCommands: Channel<SessionCommand> = Channel(Channel.UNLIMITED)
@@ -104,7 +107,7 @@ class AppGraph(
     val itemCache: ItemCache = ItemCache(stateDispatcher)
 
     /** Scanner and appearance preferences (task 13); built over the haptics seam and the theme store. */
-    val preferences: ScannerPreferences = ScannerPreferences(haptics, themePreference)
+    val preferences: ScannerPreferences = ScannerPreferences(haptics, themePreference, homePreference)
 
     val listCache: ListCache = ListCache(stateDispatcher, clock = clock)
 
@@ -219,6 +222,14 @@ class AppGraph(
     val navigatorFactory: (NavHostController) -> Navigator = { nav -> Navigator(nav) }
 
     fun inventoriesViewModel(): InventoriesViewModel = InventoriesViewModel(session, inventories, activeInventory)
+
+    /**
+     * Home, the body of `ScanRoute` (redesign 3.1). One per `ScanRoute` entry — which is the never-popped base,
+     * so in practice one for the life of the Main graph, and its loaded pages and its scroll survive every push
+     * over it. It reads `preferences` for the persisted scope, sort and rows/cards choice.
+     */
+    fun homeViewModel(): HomeViewModel =
+        HomeViewModel(items = items, index = index, active = activeInventory, preferences = preferences)
 
     /** One per `BrowseRoute` entry; the route is the picker's whole input (4.7). */
     fun browseViewModel(route: BrowseRoute): BrowseViewModel =

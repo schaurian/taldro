@@ -141,6 +141,14 @@ sealed interface BrowseEvent {
     data object PopBack : BrowseEvent
 
     /**
+     * The root crumb of an ordinary Browse level: Home IS the top level now that `scan.browse` has retired, so
+     * "the root" is `ScanRoute` and not a `BrowseRoute(parentId = null)` entry. Nothing pushes the latter any
+     * more — Home and Item both push `BrowseRoute(parentId = <box>)` — and type-safe Navigation matches a route
+     * by ALL of its arguments, so popping to it found nothing and the tap did nothing at all.
+     */
+    data object PopToHome : BrowseEvent
+
+    /**
      * The pick is over: leave **every** picker level it pushed, not just this one. `enter()` keeps the picker
      * below alive, so one `PopBack` after a **Move here** two levels down left a live second picker holding a
      * pre-move `movedItem` — see `Navigator.popPickers`.
@@ -452,9 +460,18 @@ class BrowseViewModel(
     /**
      * A crumb pops to the level that shows it, in this entry's pick mode; the crumb of the open level is a no-op.
      * `null` is the root.
+     *
+     * The root crumb of an ORDINARY level leaves Browse altogether (see [BrowseEvent.PopToHome]): Home is the top
+     * level, and `BrowseRoute(parentId = null)` is no longer an entry anybody pushes. A PICKER keeps popping to
+     * its own root, because `BrowseRoute(null, pickMoveOf = …)` is exactly what 4.7 pushes when a pick starts at
+     * the top level, and that entry IS on the stack.
      */
     fun crumb(id: String?) {
         if (id == route.parentId) return
+        if (id == null && pickMode == null) {
+            _events.tryEmit(BrowseEvent.PopToHome)
+            return
+        }
         _events.tryEmit(
             BrowseEvent.PopToLevel(
                 BrowseRoute(parentId = id, pickMoveOf = route.pickMoveOf, pickAttachTag = route.pickAttachTag),

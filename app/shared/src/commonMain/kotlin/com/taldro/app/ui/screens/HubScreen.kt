@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.taldro.app.ui.Tags
@@ -32,6 +33,7 @@ fun HubScreen(
     inventoryName: String,
     onBack: () -> Unit,
     onTrash: () -> Unit,
+    onSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -45,8 +47,20 @@ fun HubScreen(
         HubTile(
             title = "Trash",
             sentence = "Things you removed. Restore them or clear them out.",
+            icon = TaldroIcons.Trash,
             onClick = onTrash,
             modifier = Modifier.testTag(Tags.HUB_TRASH),
+        )
+        // Step 4's one addition to this screen, and it is not decoration: Home retires `scan.settings`
+        // (redesign 7), and the redesign's answer to "where did Settings go" is "one tap further away, through
+        // the Hub". Without this tile that PR would ship an app whose Settings — sign out, theme, devices,
+        // danger zone — is reachable from nowhere at all. Step 7 rebuilds the rest of this screen around it.
+        HubTile(
+            title = "Settings",
+            sentence = "Your account, this inventory, devices and appearance.",
+            icon = TaldroIcons.Person,
+            onClick = onSettings,
+            modifier = Modifier.testTag(Tags.HUB_SETTINGS),
         )
     }
 }
@@ -56,6 +70,7 @@ fun HubScreen(
 private fun HubTile(
     title: String,
     sentence: String,
+    icon: ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -69,7 +84,7 @@ private fun HubTile(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Icon(TaldroIcons.Trash, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Column {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(

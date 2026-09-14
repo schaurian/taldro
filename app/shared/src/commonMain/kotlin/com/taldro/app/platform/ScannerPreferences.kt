@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 class ScannerPreferences(
     private val haptics: Haptics,
     private val themeStore: ThemePreference = ThemePreference.InMemory(),
+    private val homeStore: HomePreference = HomePreference.InMemory(),
 ) {
     private val hapticsState = MutableStateFlow(haptics.enabled)
     val hapticsEnabled: StateFlow<Boolean> = hapticsState.asStateFlow()
@@ -39,5 +40,22 @@ class ScannerPreferences(
     fun setTheme(choice: ThemeChoice) {
         themeStore.write(choice)
         themeState.value = choice
+    }
+
+    /** Read once, at construction, like [theme]: Home composes from it on its first frame. */
+    private val homeState = MutableStateFlow(homeStore.read())
+
+    /** Home's scope, sort and rows/cards choice (redesign 3.1), persisted per device. */
+    val homeView: StateFlow<HomeView> = homeState.asStateFlow()
+
+    fun setHomeScope(scope: HomeScope) = writeHome(homeState.value.copy(scope = scope))
+
+    fun setHomeSort(sort: HomeSort) = writeHome(homeState.value.copy(sort = sort))
+
+    fun setHomeLayout(layout: HomeLayout) = writeHome(homeState.value.copy(layout = layout))
+
+    private fun writeHome(view: HomeView) {
+        homeStore.write(view)
+        homeState.value = view
     }
 }

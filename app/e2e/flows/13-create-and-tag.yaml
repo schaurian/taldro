@@ -10,12 +10,8 @@ env:
 - evalScript: ${output.typedTag = 'e2e-typed-' + Date.now()}
 
 # 4.7: create an item with no tag, from Browse
-- tapOn:
-    id: "scan.browse"
-- extendedWaitUntil:
-    visible:
-      id: "browse.root"
-    timeout: 10000
+# Redesign step 4: **New item** is Home's one 56 dp primary (`browse.create`, tag reused), so the Browse
+# hop this flow used to make is gone — the item is created from the screen the app launches on.
 - tapOn:
     id: "browse.create"
 - extendedWaitUntil:
@@ -51,8 +47,9 @@ env:
     timeout: 15000
 - takeScreenshot: item-typed-tag
 
-# A typed tag is a real tag: scan it back through the resolver
-- back
+# A typed tag is a real tag: scan it back through the resolver. ONE Back since redesign step 4: New item is on
+# Home and pushes Item straight over it, so there is no Browse level in between — a second Back would leave the
+# app from its start destination.
 - back
 - extendedWaitUntil:
     visible:

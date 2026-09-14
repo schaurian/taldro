@@ -11,6 +11,7 @@ import com.taldro.app.images.imageLoader
 import com.taldro.app.platform.PlatformContext
 import com.taldro.app.platform.SystemClock
 import com.taldro.app.platform.haptics
+import com.taldro.app.platform.homePreference
 import com.taldro.app.platform.lastBaseUrl
 import com.taldro.app.platform.themePreference
 import com.taldro.app.scan.MlKitCodeScanner
@@ -98,6 +99,7 @@ class TaldroApplication : Application() {
                 launchBaseUrl = extras.baseUrl,
                 lastBaseUrl = lastBaseUrl(),
                 themePreference = themePreference(),
+                homePreference = homePreference(),
             ).also { graph ->
                 built = graph
                 builtFrom = extras

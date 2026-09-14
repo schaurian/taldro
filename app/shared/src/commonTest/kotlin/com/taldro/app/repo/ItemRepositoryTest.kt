@@ -185,6 +185,45 @@ class ItemRepositoryTest {
             )
         }
 
+    /**
+     * Home's default scope (redesign 5): `parent` OMITTED, which the OpenAPI document describes as "omitted for
+     * every live item". It is flat — every level of the tree in one listing — it pages on the cursor, and it is
+     * never stored as a level, because a flat listing is not one and would shadow the top level's page.
+     */
+    @Test
+    fun everything_omits_parent_pages_on_the_cursor_and_is_never_stored_as_a_level() =
+        runTest {
+            val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
+            val live =
+                listOf(
+                    f.seeded.boxA.id,
+                    f.seeded.boxB.id,
+                    f.seeded.itemInB.id,
+                    f.seeded.itemA.id,
+                    f.seeded.itemC.id,
+                    f.seeded.itemD.id,
+                )
+
+            val first = (f.items.everything(limit = 4) as ApiResult.Ok).value
+            assertEquals(live.take(4), first.items.map { it.id }, "every level of the tree, flat")
+            val cursor = assertNotNull(first.nextCursor)
+            val second = (f.items.everything(limit = 4, cursor = cursor) as ApiResult.Ok).value
+            assertEquals(live.drop(4), second.items.map { it.id })
+            assertNull(second.nextCursor, "and the trashed item is not in it")
+            assertEquals(
+                listOf(null to null, null to null),
+                f.server.requests.map { it.query["parent"] to it.query["q"] },
+                "no parent and no q: this is the listing the app only ever used to build its own index",
+            )
+            advanceUntilIdle()
+            assertTrue(
+                f.graph.lists
+                    .keys()
+                    .none { it.startsWith(ListKeys.CHILDREN) },
+                "a flat listing is not a level and is never stored as one",
+            )
+        }
+
     @Test
     fun patch_refuses_a_body_carrying_tags_or_properties() =
         runTest {

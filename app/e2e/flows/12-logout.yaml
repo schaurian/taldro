@@ -3,10 +3,20 @@ env:
   FORCE_NO_INDEX: "false"
 ---
 - runFlow: subflows/sign-in.yaml
+# Redesign step 4: `scan.settings` retires with the old idle screen. Settings is one tap further away now,
+# through the Hub (`home.hub` -> `hub.settings`), which is the door redesign 7 puts in its place.
 - tapOn:
-    id: "scan.settings"
-- assertVisible:
-    id: "settings.root"
+    id: "home.hub"
+- extendedWaitUntil:
+    visible:
+      id: "hub.root"
+    timeout: 10000
+- tapOn:
+    id: "hub.settings"
+- extendedWaitUntil:
+    visible:
+      id: "settings.root"
+    timeout: 10000
 - assertVisible:
     id: "settings.inventoryName"
 - tapOn:

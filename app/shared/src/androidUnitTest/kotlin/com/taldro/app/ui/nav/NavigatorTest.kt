@@ -183,6 +183,42 @@ class NavigatorTest {
         assertEquals(listOf("Scan"), stack())
     }
 
+    /**
+     * Redesign step 4, the root crumb. Home IS the top level now that `scan.browse` has retired, so every
+     * ordinary Browse entry on the stack is a `BrowseRoute(parentId = <box>)` pushed from Home or from Item.
+     *
+     * Type-safe Navigation matches a destination by ALL of its arguments, so `popBackStack(BrowseRoute(null))`
+     * — what the root crumb used to ask for — matches nothing on that stack and silently does nothing. Both
+     * halves are asserted here: that the old call is the no-op the review found, and that `popToScan`, which
+     * the crumb now makes, lands where the crumb's label promises.
+     */
+    @Test
+    fun the_root_crumb_leaves_browse_because_a_root_browse_entry_no_longer_exists() {
+        navigator.openBrowse(BrowseRoute(parentId = garage))
+        navigator.openBrowse(BrowseRoute(parentId = shelf))
+        assertEquals(listOf("Scan", "Browse", "Browse"), stack())
+
+        // The dead call: nothing on this stack is BrowseRoute(parentId = null).
+        navigator.popBrowseTo(BrowseRoute())
+        assertEquals(listOf("Scan", "Browse", "Browse"), stack())
+
+        navigator.popToScan()
+        assertEquals(listOf("Scan"), stack())
+    }
+
+    /** A picker that started at the top level DOES have a root entry, so its root crumb still pops to it. */
+    @Test
+    fun a_pickers_root_crumb_still_pops_to_its_own_root_level() {
+        navigator.pushItem(garage)
+        navigator.openBrowse(BrowseRoute(pickMoveOf = bin))
+        navigator.openBrowse(BrowseRoute(parentId = shelf, pickMoveOf = bin))
+        assertEquals(listOf("Scan", "Item($garage)", "Pick(root)", "Pick($shelf)"), stack())
+
+        navigator.popBrowseTo(BrowseRoute(pickMoveOf = bin))
+
+        assertEquals(listOf("Scan", "Item($garage)", "Pick(root)"), stack())
+    }
+
     /** It stops at the pick: an ordinary `Browse` level underneath is somebody else's entry. */
     @Test
     fun popping_the_pickers_stops_at_an_ordinary_browse_level() {

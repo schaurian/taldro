@@ -117,9 +117,31 @@ would tell the machine a Stow panel is visible when none is. The scanner does
 not need a screen of its own: NFC is armed app-wide, the resolve sheet floats
 above the `NavHost`, and the camera is an in-composition overlay. The
 foundation of that change (insets, shapes, icons, dates, the empty state, the
-thumb bar's height) lands first; the inventory body of `Scan` follows it.
-Until it does, the surface shows the scanner's state, the inventory chip, the
-Tape and the thumb bar, as before.
+thumb bar's height) landed first; the inventory body of `Scan` — `HomeScreen` —
+followed it in redesign step 4 and is what the route composes now.
+
+`HomeScreen`, top to bottom: a 60 dp place bar (the inventory name, its role as
+a word and its item count, keeping `scan.inventoryChip` and its destination,
+with a 48 dp `home.hub` target at its end); the 28 dp scan strip (`scan.status`,
+a polite live region, on the state's `ExtendedColors` container colour, with a
+34 dp **Look up** button that opens the manual-entry panel — replacing a
+long-press on an unlabelled line whose `onClick` was an empty lambda); the
+session notice; the search field (`browse.search`, 250 ms debounce) ABOVE the
+list it filters; a scope / sort / rows-cards row; the cap caveat, composed only
+when a client-side sort is looking at a partial page; the list, cursor-paged,
+each row carrying a reserved photo box, the name and a locate line ellipsised
+from the LEFT; the tape strip, expanding OVER the list; and a thumb bar holding
+one 56 dp **New item**. `scan.browse` and `scan.settings` retire with the old
+idle screen: drilling is a row's own **Open** target, and Settings is one tap
+further away through the Hub.
+
+**The colour of the whole screen still carries the scan state.** The owner reads
+it from across a room, so every state change floods the screen with that state's
+container colour and settles it back into the 28 dp strip over ~800 ms
+(`ScanStateBloom`, `BLOOM_MS`). It paints and takes no pointer input, so nothing
+under it is blocked while it runs. This replaces `StateBackdrop`, whose
+full-bleed wash — and whose 30-second idle dim — the inventory body would
+otherwise have cost outright.
 
 Every scan produces a `Resolution` (section 5.3) and the `ResolveSheet` opens
 on it. The sheet is hosted above the navigation host (section 4), so it opens
@@ -167,8 +189,9 @@ bug signal (section 6.7).
 
 - A `ThumbBar` composable is the bottom band of every screen. Every screen's
   **primary action** and every **destructive action** live in it: the sheet's
-  primary and secondary actions, **Camera** / **Browse** / **Settings** on
-  `Scan`, **Done** in Stow, **Move…** / **Put things in this** / **Trash** on
+  primary and secondary actions, **New item** on Home (redesign step 4 replaced
+  `Scan`'s **Camera** / **Browse** / **Settings** row with it), **Done** in
+  Stow, **Move…** / **Put things in this** / **Trash** on
   `Item`, **Save** / **Cancel** while a field is being edited, **Move here** /
   **Cancel** in a picker, **Empty trash**, **Sign out**, **Leave inventory**,
   **Create invite**.
@@ -187,9 +210,10 @@ bug signal (section 6.7).
   half is a rule: **the primary action is the last child of the bar, or at
   most one 48 dp row above it** (12 + 48 + 12 + 28 = 100 dp). A Save / Cancel
   or Move… / Trash pair is one `Row`, so the pair is the last child. At this
-  commit `Item`, Stow and Members put the primary last; `Scan` puts **Camera**
-  above the Browse / Settings row and `Browse` puts **New item** above the
-  search field, both inside the 120 dp. `Settings` does not: its **Save name** / **Change
+  commit `Item`, Stow, Members and Home put the primary last — Home's bar holds
+  one 56 dp **New item** and nothing else, so its centre is 40 dp above the
+  navigation bar — and `Browse` puts **New item** above the search field,
+  inside the 120 dp. `Settings` does not: its **Save name** / **Change
   password** / **Save inventory name** sit above **Leave inventory**, **Delete
   this inventory** and **Sign out** (`SettingsThumbBar`), so an active Save's
   centre is up to 228 dp above the navigation bar for an owner; the Settings

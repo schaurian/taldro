@@ -300,7 +300,10 @@ class BrowseViewModelTest {
             assertEquals(
                 listOf(
                     BrowseEvent.PopToLevel(BrowseRoute(parentId = sh.s.boxA.id)),
-                    BrowseEvent.PopToLevel(BrowseRoute()),
+                    // Redesign step 4: the ROOT crumb leaves Browse. Home is the top level, and
+                    // `BrowseRoute(parentId = null)` is not an entry anybody pushes any more, so popping to it
+                    // matched nothing and the tap was a guaranteed no-op.
+                    BrowseEvent.PopToHome,
                     BrowseEvent.PopBack,
                 ),
                 events,

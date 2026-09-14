@@ -87,17 +87,20 @@ fun MainNavHost(
 
     CompositionLocalProvider(LocalNavigator provides navigator) {
         NavHost(navController = nav, startDestination = ScanRoute) {
+            // The name says Scan and the screen says Home, and that mismatch is deliberate: the route's
+            // identity is load-bearing in `ScanMachine` (`host == ScanHost.Scan` means "the Stow panel is on
+            // screen"), in `Navigator.popToScan`, in `scanContextOf` and across `NavigatorTest`, while what it
+            // RENDERS is the inventory (redesign spec 2.1). `ScanRoute` in code, `HomeScreen` in composition,
+            // "Home" to the user. Do not rename the route to match the screen.
             composable<ScanRoute> {
                 ScanScreen(
                     vm = graph.scanViewModel,
+                    home = viewModel { graph.homeViewModel() },
                     navigator = navigator,
                     debug = graph.debug,
                     notice = notice,
                     onDismissNotice = graph.session::clearNotice,
-                    onBrowse = { navigator.openBrowse(BrowseRoute()) },
                     onOpenItem = navigator::openItemFromScan,
-                    // Task 7 left `onSettings` at its `{}` default, so `scan.settings` rendered and did nothing.
-                    onSettings = { navigator.openSettings() },
                     keepAwake = keepAwake,
                 )
             }
@@ -162,6 +165,7 @@ fun MainNavHost(
                     inventoryName = active?.name.orEmpty(),
                     onBack = { navigator.back() },
                     onTrash = { navigator.openTrash() },
+                    onSettings = { navigator.openSettings() },
                 )
             }
             composable<TrashRoute> {

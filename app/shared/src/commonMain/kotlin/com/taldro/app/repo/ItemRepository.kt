@@ -57,6 +57,17 @@ class ItemRepository(
             if (cursor == null) lists.put(ListKeys.children(parentId), page)
         }
 
+    /**
+     * One page of EVERY live item in the inventory: `parent` OMITTED, which the OpenAPI document describes as
+     * "omitted for every live item" and which [TagIndex] has always paged to build itself. It is Home's default
+     * scope (redesign 5) and the one listing the app never showed a user. Never stored: the flat listing is not
+     * a level, so it has no `children:` key, and caching it under one would shadow the top level's page.
+     */
+    suspend fun everything(
+        limit: Int = CHILDREN_LIMIT,
+        cursor: String? = null,
+    ): ApiResult<ItemsPage> = listing(parent = null, q = null, limit = limit, cursor = cursor)
+
     /** One page of `q` over the whole inventory; [cursor] pages on exactly as [children] does. Never stored. */
     suspend fun search(
         q: String,

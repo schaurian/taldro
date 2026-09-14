@@ -1,0 +1,250 @@
+package com.taldro.app.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.taldro.app.api.generated.models.ItemDto
+import com.taldro.app.api.generated.models.PathEntry
+import com.taldro.app.images.thumbRef
+import com.taldro.app.index.IndexState
+import com.taldro.app.ui.icons.TaldroIcons
+import com.taldro.app.ui.theme.body
+
+/**
+ * What the locate line under a name can honestly say (redesign spec 3.1 and 4.3). The states are drawn
+ * explicitly and never collapsed into a blank Text: a design that makes ancestry the headline has to be honest
+ * about the times the headline is not available.
+ */
+sealed interface LocateLine {
+    /** The index is still paging. A `surfaceVariant` skeleton, so the row does not jump when the chain lands. */
+    data object Building : LocateLine
+
+    /** The index holds this item and it has no parent. */
+    data object TopLevel : LocateLine
+
+    /** Ancestors, root first, joined; the row ellipsises this from the LEFT so the nearest box survives. */
+    data class Chain(
+        val text: String,
+    ) : LocateLine
+
+    /** The index cannot answer for this item — a miss, or `force_no_index`. Say nothing rather than guess. */
+    data object Unknown : LocateLine
+}
+
+/** The separator between ancestors, the same glyph the breadcrumb and the web use. */
+const val PATH_SEPARATOR: String = " › "
+
+/**
+ * The one decision of which of [LocateLine]'s four states a row is in, kept out of composition so it can be
+ * tested directly.
+ *
+ * [indexed] is whether `TagIndex.byId` knows the item at all, which is what separates "at the top level"
+ * (an empty [path] for an item the index HAS) from "no answer" (an empty [path] for one it has not). Under
+ * `force_no_index` the index answers nothing for anybody, so every row is [LocateLine.Unknown] rather than a
+ * screen full of skeletons that will never fill in.
+ */
+fun locateLineOf(
+    state: IndexState,
+    indexed: Boolean,
+    path: List<PathEntry>,
+): LocateLine =
+    when {
+        state is IndexState.Disabled -> LocateLine.Unknown
+        state is IndexState.Empty || state is IndexState.Loading -> LocateLine.Building
+        !indexed -> LocateLine.Unknown
+        path.isEmpty() -> LocateLine.TopLevel
+        else -> LocateLine.Chain(path.joinToString(PATH_SEPARATOR) { it.name })
+    }
+
+/**
+ * One item in a MIXED-location list (redesign spec 1(c), 3.1): Home, search results, scan results. 88 dp, a
+ * reserved 72 dp square photo, the name, the locate line, and a meta line. It is the component `ItemRow` is
+ * not: a row whose location is the point, because a list whose rows could have come from anywhere has to say
+ * where each one is. Single-location lists get [ItemCard] instead.
+ *
+ * The photo box is painted on `surfaceVariant` WHETHER OR NOT there is an image, so nothing jumps when the
+ * bytes land and a photoless item is a deliberate empty box rather than a hole.
+ *
+ * The enter target is composed only when the item has children, and it carries the WORD "Open" beside the
+ * chevron: a bare glyph is not an affordance (3.1, "every affordance carries a word").
+ */
+@Composable
+@Suppress("LongParameterList")
+fun LocateRow(
+    item: ItemDto,
+    locate: LocateLine,
+    rowTag: String,
+    enterTag: String,
+    onOpen: () -> Unit,
+    onEnter: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    Surface(color = MaterialTheme.colorScheme.surface, modifier = modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                onClick = onOpen,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.weight(1f).heightIn(min = ROW_DP.dp).testTag(rowTag),
+            ) {
+                ReservedPhoto(item)
+                Column(
+                    modifier = Modifier.weight(1f).padding(start = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    // `onSurface` explicitly: the body is a TextButton, whose content colour is `primary`, and a
+                    // screen of teal names reads as a screen of links rather than a list of things you own.
+                    Text(
+                        text = item.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    LocateText(locate)
+                    Text(
+                        text = metaLine(item),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (onEnter != null) {
+                TextButton(
+                    onClick = onEnter,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(enterTag),
+                ) {
+                    Icon(TaldroIcons.Chevron, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(text = "Open", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
+/** The reserved square of the shared rules: `surfaceVariant` at `md` radius, painted image or no image. */
+@Composable
+fun ReservedPhoto(
+    item: ItemDto,
+    modifier: Modifier = Modifier,
+    size: Int = PHOTO_DP,
+) {
+    Box(
+        modifier =
+            modifier
+                .size(size.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        val ref = item.thumbRef()
+        if (ref != null) {
+            AsyncImage(
+                model = ref,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(size.dp),
+            )
+        }
+    }
+}
+
+/**
+ * The locate line itself. `TextOverflow.StartEllipsis` is the whole point of this component: the chain is
+ * truncated from the LEFT, so "… › Shelf B › Bin 4" keeps the box you would actually walk to. `softWrap =
+ * false` with `maxLines = 1` is what makes the overflow reachable at all.
+ */
+@Composable
+private fun LocateText(locate: LocateLine) {
+    val dim = MaterialTheme.colorScheme.onSurfaceVariant
+    when (locate) {
+        // A miss composes nothing at all: the row stays legible and says nothing it cannot back up (4.3).
+        LocateLine.Unknown -> Unit
+        LocateLine.Building ->
+            Box(
+                modifier =
+                    Modifier
+                        .padding(vertical = 4.dp)
+                        .height(SKELETON_DP.dp)
+                        .width(SKELETON_WIDTH_DP.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .semantics { contentDescription = "Finding where this is" },
+            )
+        LocateLine.TopLevel -> LocateGlyphLine(text = "Top level", color = dim, ellipsiseFromStart = false)
+        is LocateLine.Chain -> LocateGlyphLine(text = locate.text, color = dim, ellipsiseFromStart = true)
+    }
+}
+
+@Composable
+private fun LocateGlyphLine(
+    text: String,
+    color: Color,
+    ellipsiseFromStart: Boolean,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(
+            TaldroIcons.Place,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(14.dp),
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            overflow = if (ellipsiseFromStart) TextOverflow.StartEllipsis else TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * "7 inside · 3× · #wrench +2" — the numbers a bare integer used to stand for, each with the word that says
+ * what it counts. Empty when the item has none of the three, and the row then composes a blank line rather
+ * than resizing, because the meta slot is part of the 88 dp budget.
+ */
+fun metaLine(item: ItemDto): String =
+    buildList {
+        if (item.childCount > 0) add("${item.childCount} inside")
+        if (item.quantity != 1) add("${item.quantity}×")
+        if (item.tags.isNotEmpty()) {
+            val shown = item.tags.take(DEFAULT_MAX).joinToString(" ") { "#$it" }
+            val rest = item.tags.size - DEFAULT_MAX
+            add(if (rest > 0) "$shown +$rest" else shown)
+        }
+    }.joinToString(" · ")
+
+/** The 88 dp of redesign 3.1: a 72 dp photo with 8 dp of air above and below it. */
+const val ROW_DP: Int = 88
+
+private const val PHOTO_DP = 72
+private const val SKELETON_DP = 12
+private const val SKELETON_WIDTH_DP = 120

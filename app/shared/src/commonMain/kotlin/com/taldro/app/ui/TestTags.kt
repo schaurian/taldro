@@ -43,8 +43,6 @@ object Tags {
 
     const val SCAN_STATUS = "scan.status"
     const val SCAN_CAMERA = "scan.camera"
-    const val SCAN_BROWSE = "scan.browse"
-    const val SCAN_SETTINGS = "scan.settings"
     const val SCAN_MANUAL_ENTRY = "scan.manualEntry"
     const val SCAN_MANUAL_SUBMIT = "scan.manualSubmit"
     const val SCAN_BANNER = "scan.banner"
@@ -324,8 +322,59 @@ object Tags {
 
     /** The "Trash" tile → `TrashRoute`. */
     const val HUB_TRASH = "hub.trash"
+
+    /**
+     * The "Settings" tile → `SettingsRoute`. Home retires `scan.settings` (redesign 7), and the Hub is the door
+     * the redesign puts in its place ("Settings is one tap further away, through the Hub"). Step 7 rebuilds the
+     * rest of this screen around it.
+     */
+    const val HUB_SETTINGS = "hub.settings"
     const val TRASH_ROOT = "trash.root"
     const val TRASH_BACK = "trash.back"
+
+    // --- Home (redesign spec 3.1, step 4). The route is still `ScanRoute`, so the scan band keeps its
+    // `scan.*` names and only the controls that are new to the inventory body are `home.*`.
+
+    /** The 48 dp icon target at the end of the place bar → `HubRoute`. */
+    const val HOME_HUB = "home.hub"
+
+    /** The segmented scope track: the web's own labels, "Everything" and "This level". */
+    const val HOME_SCOPE_ALL = "home.scopeAll"
+    const val HOME_SCOPE_LEVEL = "home.scopeLevel"
+
+    /** Cycles As added / Name A–Z / Recently changed. */
+    const val HOME_SORT = "home.sort"
+
+    /** Rows ↔ cards; the choice persists per device. */
+    const val HOME_LAYOUT = "home.layout"
+
+    /** "Sorting applies to the N items loaded." — composed only when a partial page is actually in play. */
+    const val HOME_CAP_NOTE = "home.capNote"
+
+    /** The keyboard path to the next page: a sentinel that only fires on scroll is unreachable without one. */
+    const val HOME_LOAD_MORE = "home.loadMore"
+
+    /** "247 items. That's all of them." */
+    const val HOME_TERMINATOR = "home.terminator"
+    const val HOME_EMPTY = "home.empty"
+
+    /** The first page in flight with nothing on screen yet: a blank Home is not an empty one. */
+    const val HOME_PROGRESS = "home.progress"
+
+    /** The listing's own failure, distinct from `scan.banner`, which belongs to the Tape (5.6). */
+    const val HOME_ERROR = "home.error"
+    const val HOME_ERROR_CODE = "home.errorCode"
+    const val HOME_ERROR_RETRY = "home.errorRetry"
+
+    /** The empty state's one action: offer a tag-shaped search term to the look-up path (5). */
+    const val HOME_EMPTY_LOOKUP = "home.emptyLookup"
+
+    /** Opens the look-up panel (3.2), replacing the undiscoverable long-press on the status line. */
+    const val SCAN_LOOKUP = "scan.lookup"
+    const val SCAN_LOOKUP_CLOSE = "scan.lookupClose"
+
+    /** The dim behind the look-up panel: a tap on it closes the panel, so it is an interactive node (9.3). */
+    const val SCAN_LOOKUP_SCRIM = "scan.lookupScrim"
 
     /** Every constant above, for `TagsTest`. Builders for qualified tags are not listed. */
     val all: List<String> =
@@ -350,8 +399,6 @@ object Tags {
             SCAN_NOTICE_DISMISS,
             SCAN_STATUS,
             SCAN_CAMERA,
-            SCAN_BROWSE,
-            SCAN_SETTINGS,
             SCAN_MANUAL_ENTRY,
             SCAN_MANUAL_SUBMIT,
             SCAN_BANNER,
@@ -516,7 +563,25 @@ object Tags {
             HUB_ROOT,
             HUB_BACK,
             HUB_TRASH,
+            HUB_SETTINGS,
             TRASH_ROOT,
             TRASH_BACK,
+            HOME_HUB,
+            HOME_SCOPE_ALL,
+            HOME_SCOPE_LEVEL,
+            HOME_SORT,
+            HOME_LAYOUT,
+            HOME_CAP_NOTE,
+            HOME_LOAD_MORE,
+            HOME_TERMINATOR,
+            HOME_EMPTY,
+            HOME_PROGRESS,
+            HOME_EMPTY_LOOKUP,
+            HOME_ERROR,
+            HOME_ERROR_CODE,
+            HOME_ERROR_RETRY,
+            SCAN_LOOKUP,
+            SCAN_LOOKUP_CLOSE,
+            SCAN_LOOKUP_SCRIM,
         )
 }

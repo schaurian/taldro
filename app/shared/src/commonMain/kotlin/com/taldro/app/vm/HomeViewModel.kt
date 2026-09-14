@@ -1,0 +1,408 @@
+package com.taldro.app.vm
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.taldro.app.api.generated.models.CreateItem
+import com.taldro.app.api.generated.models.InventorySummary
+import com.taldro.app.api.generated.models.ItemDto
+import com.taldro.app.api.generated.models.ItemsPage
+import com.taldro.app.auth.ActiveInventory
+import com.taldro.app.auth.role
+import com.taldro.app.index.TagIndex
+import com.taldro.app.net.ApiResult
+import com.taldro.app.net.TaldroError
+import com.taldro.app.platform.HomeLayout
+import com.taldro.app.platform.HomeScope
+import com.taldro.app.platform.HomeSort
+import com.taldro.app.platform.ScannerPreferences
+import com.taldro.app.repo.ItemRepository
+import com.taldro.app.ui.components.LocateLine
+import com.taldro.app.ui.components.locateLineOf
+import com.taldro.app.ui.nav.BrowseRoute
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** One row of Home: the item, plus the honest answer to "where is this" (redesign 3.1, 4.3). */
+data class HomeRow(
+    val item: ItemDto,
+    val locate: LocateLine,
+)
+
+data class HomeUiState(
+    val inventoryName: String = "",
+    /** False while no inventory is active: there is nothing to list, and nothing has gone wrong. */
+    val hasInventory: Boolean = false,
+    /** "Owner · 247 items" — the role as a WORD, not the raw enum the chip printed before. */
+    val inventoryLine: String = "",
+    val query: String = "",
+    val scope: HomeScope = HomeScope.EVERYTHING,
+    val sort: HomeSort = HomeSort.ADDED,
+    val layout: HomeLayout = HomeLayout.ROWS,
+    val rows: List<HomeRow> = emptyList(),
+    /** A first page is in flight and nothing is on screen yet. */
+    val loading: Boolean = false,
+    /** A later page is in flight under the rows that are already there. */
+    val loadingMore: Boolean = false,
+    /** The server answered a cursor: there are more items than the ones loaded. */
+    val hasMore: Boolean = false,
+    val error: TaldroError? = null,
+    val canEdit: Boolean = false,
+    val creating: Boolean = false,
+    val createName: String = "",
+    val busy: Boolean = false,
+) {
+    val searching: Boolean get() = query.isNotBlank()
+
+    val loaded: Int get() = rows.size
+
+    /**
+     * The cap caveat is composed ONLY when it is true (3.1): a client-side sort over a partial set. Under
+     * [HomeSort.ADDED] the server's own `order by id` IS the order on screen, so there is nothing to apologise
+     * for and the line is not a permanent apology.
+     */
+    val sortCaveat: String?
+        get() = if (sort != HomeSort.ADDED && hasMore) "Sorting applies to the $loaded items loaded." else null
+
+    /** The honest terminator (3.1, 5): a count, not a dead-end "first 50 matches". */
+    val terminator: String?
+        get() =
+            when {
+                hasMore || loading -> null
+                rows.isEmpty() -> null
+                else -> "$loaded ${if (loaded == 1) "item" else "items"}. That's all of them."
+            }
+
+    val canCreate: Boolean get() = creating && canEdit && !busy && createName.isNotBlank()
+
+    /** The create control is hidden for a viewer, as every write affordance is (app spec 3.2). */
+    val canShowCreate: Boolean get() = canEdit
+}
+
+/** What the screen turns into `Navigator` calls. The view model never holds a `Navigator`. */
+sealed interface HomeEvent {
+    data class OpenItem(
+        val id: String,
+    ) : HomeEvent
+
+    data class EnterLevel(
+        val route: BrowseRoute,
+    ) : HomeEvent
+}
+
+/**
+ * Home (redesign spec 3.1, 5): the whole inventory, searchable, scoped, sorted and CURSOR-PAGED, with a locate
+ * line on every row.
+ *
+ * Four listings, one loader. `Everything` sends no `parent` at all — the listing the OpenAPI document describes
+ * as "omitted for every live item", which `TagIndex` has always paged and which no user has ever seen; `This
+ * level` sends `parent=root`. A query adds `q` to either, so searching inside the top level sends `parent` AND
+ * `q` together, which the server has always accepted and the client never sent.
+ *
+ * Sorting is client-side over the loaded pages, because `list_items` is `order by id` over UUIDv7 and the API
+ * offers no sort key. That is why the default is "As added" — the server's own order, and the only one that
+ * does not rewrite itself as pages land — and why the caveat line appears exactly when a non-default sort is
+ * looking at a partial set ([HomeUiState.sortCaveat]).
+ */
+@Suppress("LongParameterList", "TooManyFunctions")
+@OptIn(FlowPreview::class)
+class HomeViewModel(
+    private val items: ItemRepository,
+    private val index: TagIndex,
+    private val active: ActiveInventory,
+    private val preferences: ScannerPreferences,
+) : ViewModel() {
+    private val _state =
+        MutableStateFlow(
+            preferences.homeView.value.let { view ->
+                HomeUiState(scope = view.scope, sort = view.sort, layout = view.layout)
+                    .withInventory(active.current.value)
+            },
+        )
+    val state: StateFlow<HomeUiState> = _state.asStateFlow()
+
+    private val _events = MutableSharedFlow<HomeEvent>(extraBufferCapacity = 16)
+    val events: SharedFlow<HomeEvent> = _events.asSharedFlow()
+
+    private val query = MutableStateFlow("")
+
+    /** Everything loaded so far for the current (scope, query), in the server's order. */
+    private var loaded: List<ItemDto> = emptyList()
+
+    /** The next page's cursor; null means the listing is exhausted. */
+    private var cursor: String? = null
+
+    /** Bumped by every change of scope or query: a page that belongs to an older listing never lands. */
+    private var generation = 0
+
+    /** The first `ON_RESUME` is the arrival itself, which the `active.current` collector has already loaded. */
+    private var resumed = false
+
+    init {
+        // ONE listing at start, not three. `active.current` is a StateFlow and emits the inventory it holds the
+        // moment it is collected, so that emission IS the initial load; an explicit `load()` here as well, and
+        // the debounce's own first emission of the empty query, each started a second and a third request that
+        // the generation guard then threw away.
+        viewModelScope.launch {
+            active.current.collect { inv ->
+                _state.update { it.withInventory(inv) }
+                // A switched inventory is a different list AND a different index; nothing loaded survives it.
+                load(reset = true)
+            }
+        }
+        viewModelScope.launch {
+            // `drop(1)`: the query's initial "" is not a search. No `distinctUntilChanged` after the debounce,
+            // for the reason BrowseViewModel writes out: `query` is a StateFlow and already conflates, and
+            // downstream it would swallow a term retyped inside one window after a create reset the field.
+            query.drop(1).debounce(SEARCH_DEBOUNCE_MS).collectLatest { load(reset = true) }
+        }
+        // The locate lines are snapshot reads, so they are stale until the index publishes. Re-render on every
+        // index transition: Empty -> Loading -> Ready is exactly the skeleton -> chain sequence of 4.3.
+        viewModelScope.launch { index.state.collect { render() } }
+    }
+
+    // --- steering ---
+
+    fun setQuery(q: String) {
+        _state.update { it.copy(query = q) }
+        query.value = q
+    }
+
+    fun setScope(scope: HomeScope) {
+        if (_state.value.scope == scope) return
+        preferences.setHomeScope(scope)
+        _state.update { it.copy(scope = scope) }
+        load(reset = true)
+    }
+
+    /** The Sort button cycles rather than opening a menu: three values do not need one (3.1). */
+    fun cycleSort() {
+        val next = _state.value.sort.next()
+        preferences.setHomeSort(next)
+        _state.update { it.copy(sort = next) }
+        render()
+    }
+
+    fun toggleLayout() {
+        val next = _state.value.layout.toggled()
+        preferences.setHomeLayout(next)
+        _state.update { it.copy(layout = next) }
+    }
+
+    /**
+     * 4.5's rule, applied to Home: the list re-reads every time this entry comes back to the top, so an edit made
+     * on Item shows up here. Two things it must not do. It must not blank the screen while it reads — the rows
+     * stay up and are replaced when the answer lands — and it must not throw away the pages the user scrolled
+     * through, so it asks for as many items as are loaded, in one request, up to the server's per-page ceiling.
+     */
+    fun onResume() {
+        if (!resumed) {
+            resumed = true
+            return
+        }
+        if (_state.value.busy) return
+        load(reset = true, keepRows = true, limit = loaded.size.coerceIn(PAGE_SIZE, MAX_PAGE))
+    }
+
+    fun retry() {
+        _state.update { it.copy(error = null) }
+        load(reset = true)
+    }
+
+    // --- paging ---
+
+    /** The keyboard-reachable **Load more** and the scroll sentinel call the same thing (3.1). */
+    fun loadMore() {
+        val st = _state.value
+        if (!st.hasMore || st.loadingMore || st.loading) return
+        load(reset = false)
+    }
+
+    /**
+     * [reset] starts the listing over; otherwise the next page is appended. [keepRows] leaves the rows that are
+     * on screen up until the answer replaces them — a refresh of the same listing — where a change of scope or
+     * query clears them at once, because they belong to a listing the user has just left.
+     */
+    private fun load(
+        reset: Boolean,
+        keepRows: Boolean = false,
+        limit: Int = PAGE_SIZE,
+    ) {
+        if (active.id == null) {
+            // No inventory is active — a restore that could not reach the server, or the moment between a
+            // sign-in and a pick. There is nothing to list, so nothing is asked for: the repository would only
+            // answer its local `bad_request`, and Home would print "No inventory is selected" as an error
+            // banner under an empty state inviting the user to add their first thing to an inventory that
+            // does not exist. The place bar already says "Pick an inventory"; the list says the same.
+            generation += 1
+            cursor = null
+            loaded = emptyList()
+            _state.update { it.copy(loading = false, loadingMore = false, error = null) }
+            render()
+            return
+        }
+        if (reset) {
+            generation += 1
+            cursor = null
+            if (!keepRows) {
+                loaded = emptyList()
+                render()
+            }
+        }
+        val builtFor = generation
+        val next = cursor
+        _state.update { it.copy(loading = reset, loadingMore = !reset) }
+        viewModelScope.launch {
+            when (val r = fetch(next, limit)) {
+                is ApiResult.Ok -> {
+                    // A page from a listing that has been replaced is dropped whole: it would otherwise append
+                    // yesterday's scope under today's cursor and the two would page against each other.
+                    if (builtFor == generation) {
+                        loaded = if (reset) r.value.items else loaded + r.value.items
+                        cursor = r.value.nextCursor
+                        _state.update { it.copy(error = null) }
+                    }
+                }
+                is ApiResult.Err -> if (builtFor == generation) _state.update { it.copy(error = r.error) }
+            }
+            if (builtFor == generation) {
+                _state.update { it.copy(loading = false, loadingMore = false) }
+                render()
+            }
+        }
+    }
+
+    private suspend fun fetch(
+        cursor: String?,
+        limit: Int,
+    ): ApiResult<ItemsPage> {
+        val st = _state.value
+        val q = st.query.trim()
+        return when {
+            q.isEmpty() && st.scope == HomeScope.EVERYTHING -> items.everything(limit, cursor)
+            q.isEmpty() -> items.children(parentId = null, limit = limit, cursor = cursor)
+            st.scope == HomeScope.EVERYTHING -> items.search(q, limit, cursor)
+            else -> items.searchIn(parentId = null, q = q, limit = limit, cursor = cursor)
+        }
+    }
+
+    private fun render() {
+        _state.update { st ->
+            st.copy(
+                rows = sorted(loaded, st.sort).map { HomeRow(item = it, locate = locate(it)) },
+                hasMore = cursor != null,
+            )
+        }
+    }
+
+    /** The index is an accelerator and never truth (5.5), so this asks it and accepts every answer it gives. */
+    private fun locate(item: ItemDto): LocateLine =
+        locateLineOf(
+            state = index.state.value,
+            indexed = index.byId(item.id) != null,
+            path = index.path(item.id),
+        )
+
+    // --- rows ---
+
+    fun open(id: String) {
+        _events.tryEmit(HomeEvent.OpenItem(id))
+    }
+
+    /** **Open**: one level down into the box, which is where drilling still lives (2.5, 5). */
+    fun enter(id: String) {
+        _events.tryEmit(HomeEvent.EnterLevel(BrowseRoute(parentId = id)))
+    }
+
+    // --- new item ---
+
+    fun toggleCreate() {
+        _state.update { it.copy(creating = !it.creating, createName = "", error = null) }
+    }
+
+    fun setCreateName(name: String) = _state.update { it.copy(createName = name) }
+
+    /**
+     * **New item** from Home creates at the TOP LEVEL — Home has no level of its own, and an item created from
+     * the flat listing has nowhere else to go. Creating inside a box is Place's **New item here**.
+     */
+    fun create() {
+        val st = _state.value
+        // canEdit is recomputed continuously from active.current, so a role downgrade with the panel open must
+        // not be able to POST; and the busy flag is raised before the launch so two taps in one frame cannot
+        // both write.
+        if (st.busy || !st.canEdit || !st.canCreate) return
+        _state.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            when (val r = items.create(CreateItem(name = st.createName.trim(), parentId = null))) {
+                is ApiResult.Ok -> {
+                    _state.update { it.copy(creating = false, createName = "", busy = false) }
+                    setQuery("")
+                    // Push before the reload, so the screen changes at once; this entry stays on the stack and
+                    // the refetch below completes behind it.
+                    _events.tryEmit(HomeEvent.OpenItem(r.value.id))
+                    load(reset = true)
+                }
+                is ApiResult.Err -> _state.update { it.copy(busy = false, error = r.error) }
+            }
+        }
+    }
+
+    companion object {
+        const val SEARCH_DEBOUNCE_MS = 250L
+
+        /**
+         * One page. Fifty, not the level listing's thousand: Home is the first screen after launch and a first
+         * paint that waits on a thousand rows is the void this redesign is removing. Paging is real now, so the
+         * page size is a latency choice rather than a ceiling.
+         */
+        const val PAGE_SIZE = 50
+
+        /** The server's own per-request ceiling (`limit` must be 1..1000); a refresh never asks for more. */
+        const val MAX_PAGE = 1000
+    }
+}
+
+/** "Owner · 247 items", from `InventorySummary.role` and `.item_count` — both fetched today, neither shown. */
+private fun HomeUiState.withInventory(inv: InventorySummary?): HomeUiState =
+    copy(
+        inventoryName = inv?.name.orEmpty().ifEmpty { "No inventory" },
+        hasInventory = inv != null,
+        inventoryLine = inventoryLine(inv),
+        canEdit = inv?.role()?.canEdit == true,
+    )
+
+internal fun inventoryLine(inv: InventorySummary?): String {
+    if (inv == null) return "Pick an inventory"
+    // The role as a word. `InventorySummary.role` is the generated enum, and the chip printed it verbatim —
+    // "OWNER" — which is a machine's spelling of a person's standing.
+    val role = inv.role().wire.replaceFirstChar { it.uppercase() }
+    val count = inv.itemCount
+    return "$role · $count ${if (count == 1L) "item" else "items"}"
+}
+
+/**
+ * Client-side, over the loaded pages only, and stable: `sortedBy` / `sortedByDescending` keep the server's own
+ * order among equal keys, so two items with the same name stay in the order the server sent them rather than
+ * swapping every time a page lands.
+ */
+internal fun sorted(
+    items: List<ItemDto>,
+    sort: HomeSort,
+): List<ItemDto> =
+    when (sort) {
+        // The server's own `order by id` over UUIDv7. Re-sorting it here would be a no-op at best and a
+        // reordering at worst; it is passed through untouched on purpose.
+        HomeSort.ADDED -> items
+        HomeSort.NAME -> items.sortedBy { it.name.lowercase() }
+        HomeSort.CHANGED -> items.sortedByDescending { it.updatedAt }
+    }
