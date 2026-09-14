@@ -24,7 +24,19 @@ const EMPTY: ItemForm = {
   image: undefined,
 }
 
-export function NewPage({ parent }: { parent?: string }) {
+export function NewPage({
+  parent,
+  tags,
+}: {
+  parent?: string
+  /**
+   * The tags the new item should start with, from `?tag=` -- what the lookup screen sends: the
+   * scanned label when nothing here carries it, or every tag a trashed item holds. Pre-filled
+   * rather than submitted silently: each lands in the tag editor as a removable badge, so they
+   * are visible before Create, and a label that is not being reused can be taken off.
+   */
+  tags?: readonly string[]
+}) {
   const { inventory } = useInventory()
   const inv = inventory.id
   const create = useCreateItem(inv)
@@ -33,6 +45,7 @@ export function NewPage({ parent }: { parent?: string }) {
   const [form, setForm] = useState<ItemForm>({
     ...EMPTY,
     parentId: parent === undefined || parent === 'root' ? null : parent,
+    tags: tags === undefined ? [] : [...tags],
   })
   const errors = useFieldErrors(create.error)
 

@@ -1,3 +1,4 @@
+import { defaultParseSearch } from '@tanstack/react-router'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
@@ -21,19 +22,40 @@ import { videoFrames } from '../../../test/videoFrames'
 function Lookup({
   inv,
   tag = '',
-  canRestore = true,
+  canWrite = true,
 }: {
   inv: string | null
   tag?: string
-  canRestore?: boolean
+  canWrite?: boolean
 }) {
   const [current, setCurrent] = useState(tag)
-  return <LookupView inv={inv} tag={current} onTagChange={setCurrent} canRestore={canRestore} />
+  return <LookupView inv={inv} tag={current} onTagChange={setCurrent} canWrite={canWrite} />
 }
 
 /** The `?tag=` a link carries, read out of its href rather than out of an exact string. */
 function tagOf(link: HTMLElement): string | null {
   return new URL(link.getAttribute('href') ?? '', 'http://localhost').searchParams.get('tag')
+}
+
+/**
+ * A link's whole search, parsed the way the router parses it -- so a list-valued `?tag=` comes
+ * back as the array the destination route's validator will receive, not as its JSON text.
+ */
+function searchOf(link: HTMLElement): Record<string, unknown> {
+  return defaultParseSearch(new URL(link.getAttribute('href') ?? '', 'http://localhost').search)
+}
+
+/**
+ * The row a hit's photo and text share: the name link's grandparent, which is the `Group` holding
+ * the 64px photo box and the text column beside it.
+ *
+ * Used to assert what is NOT in it. jsdom lays nothing out and measures nothing, so the only part
+ * of a clipping fix a unit test can hold onto is the structure that fixed it.
+ */
+function photoRow(name: HTMLElement): HTMLElement {
+  const row = name.parentElement?.parentElement
+  if (row === null || row === undefined) throw new Error('the hit row is not where it was')
+  return row
 }
 
 describe('LookupView', () => {
@@ -197,7 +219,7 @@ describe('LookupView', () => {
         HttpResponse.json(item(1, { tags: [LOOKUP_TAG], deleted_at: '2026-02-01T10:00:00Z' })),
       ),
     )
-    await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} canRestore={false} />)
+    await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} canWrite={false} />)
 
     // Still told where it went -- a viewer may read the trash, and "it is gone" with no
     // explanation is the state that screen exists to prevent.
@@ -205,6 +227,76 @@ describe('LookupView', () => {
     // But the control is hidden rather than disabled, which is what makes the 403 unreachable
     // by design rather than merely unlikely.
     expect(screen.queryByRole('button', { name: 'Restore it' })).not.toBeInTheDocument()
+    // Same gate on the other write the trashed hit offers: creating a live item on this tag is
+    // a POST /items, which is `caps.write` exactly as a restore is.
+    expect(screen.queryByRole('link', { name: 'New item on this tag' })).not.toBeInTheDocument()
+  })
+
+  /**
+   * The owner's rule, on the screen: "I want the option to find the old one or create a new one.
+   * If I create a new one the old should not be found anymore with the NFC or QR code or
+   * number." So a trashed hit offers both, and the create carries EVERY tag the old item holds:
+   * an item can wear an NFC id, a QR payload and a printed number at once, and a create that took
+   * only the scanned one would leave the old item findable by the other two.
+   */
+  it('offers a new item on a trashed hit, carrying every tag it holds, scanned first', async () => {
+    server.use(
+      http.get(`${base}/inventories/:inv/lookup/:tag`, () =>
+        HttpResponse.json(
+          item(1, {
+            tags: ['nfc-04a1b2', LOOKUP_TAG, '0042'],
+            deleted_at: '2026-02-01T10:00:00Z',
+          }),
+        ),
+      ),
+    )
+    await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
+
+    // Beside Restore, never instead of it: both halves of the choice are on offer.
+    expect(await screen.findByRole('button', { name: 'Restore it' })).toBeInTheDocument()
+    const create = await screen.findByRole('link', { name: 'New item on this tag' })
+    expect(new URL(create.getAttribute('href') ?? '', 'http://localhost').pathname).toBe(
+      `/inv/${inventory.id}/items/new`,
+    )
+    // Read back through the router's own parser, which is what the create route will see.
+    expect(searchOf(create)).toEqual({ tag: [LOOKUP_TAG, 'nfc-04a1b2', '0042'] })
+
+    // Both actions belong to the CARD, not to the text column beside the 64px photo. That column
+    // is what is left of a phone screen, and this button in it ran past the card: measured in
+    // headless Chromium on the `lookup-hit` screenshot screen, a right edge of 364px against a
+    // card edge of 304 at a 320px viewport and 344 at 360px. jsdom measures nothing, so this
+    // holds the structure instead -- out of the row, where they get the card's full width.
+    const row = photoRow(screen.getByRole('link', { name: 'Item 1' }))
+    expect(row).toContainElement(screen.getByText('This item is in the trash.'))
+    expect(row).not.toContainElement(screen.getByRole('button', { name: 'Restore it' }))
+    expect(row).not.toContainElement(create)
+  })
+
+  it('offers a new item on a tag nothing in this inventory carries', async () => {
+    await renderWithRouter(<Lookup inv={inventory.id} tag="nothing-holds-this" />)
+
+    const create = await screen.findByRole('link', { name: 'New item on this tag' })
+    expect(new URL(create.getAttribute('href') ?? '', 'http://localhost').pathname).toBe(
+      `/inv/${inventory.id}/items/new`,
+    )
+    // One tag, as a plain string: there is no old item whose other tags could come along.
+    expect(searchOf(create)).toEqual({ tag: 'nothing-holds-this' })
+    // And the older way on is still there: a blank label and a label whose item lives in
+    // another inventory look identical from here, so neither answer may swallow the other.
+    expect(tagOf(screen.getByRole('link', { name: 'search everywhere' }))).toBe(
+      'nothing-holds-this',
+    )
+  })
+
+  it('offers a viewer no way to create on a miss, only the search', async () => {
+    await renderWithRouter(<Lookup inv={inventory.id} tag="nothing-holds-this" canWrite={false} />)
+
+    expect(
+      await screen.findByRole('heading', { name: 'No item in this inventory carries that tag' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'New item on this tag' })).not.toBeInTheDocument()
+    // Hidden, not disabled -- and the read-only way on is untouched by the gate.
+    expect(screen.getByRole('link', { name: 'search everywhere' })).toBeInTheDocument()
   })
 
   it('renders an empty cross-inventory matches array as "No match"', async () => {

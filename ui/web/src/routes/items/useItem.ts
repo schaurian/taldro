@@ -3,7 +3,7 @@ import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query'
 
 import { api, unwrap, unwrapVoid } from '@/api/client'
 import type { ApiError } from '@/api/errors'
-import { invalidateInventory, qk } from '@/api/queryKeys'
+import { invalidateInventory, lookupKeys, qk } from '@/api/queryKeys'
 import type { CreateItem, ItemDetail, ItemDto, UpdateItem } from '@/api/types'
 
 export function useItemQuery(inv: string, id: string): UseQueryResult<ItemDetail, ApiError> {
@@ -25,7 +25,16 @@ export function useCreateItem(inv: string): UseMutationResult<ItemDto, ApiError,
   return useMutation<ItemDto, ApiError, CreateItem>({
     mutationFn: (body) =>
       unwrap(api.POST('/api/v1/inventories/{inv}/items', { params: { path: { inv } }, body })),
-    onSuccess: async () => invalidateInventory(qc, inv),
+    onSuccess: async () => {
+      // REMOVED, not just invalidated. A create can take a tag from a trashed item (the API's
+      // yield, `api/src/items/tags.rs::replace_tags`), and the screen it most likely came from is
+      // the lookup of that tag. Invalidating marks the cached answer stale but keeps its body, so
+      // Back from the new item painted "This item is in the trash." -- with live Restore and
+      // create buttons -- until the refetch landed: the one answer the owner's rule says the tag
+      // must not give any more. With no body left, the lookup shows nothing until the true one.
+      for (const queryKey of lookupKeys(inv)) qc.removeQueries({ queryKey })
+      await invalidateInventory(qc, inv)
+    },
   })
 }
 

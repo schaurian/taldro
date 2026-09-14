@@ -94,9 +94,9 @@ const screens: Record<string, ReactNode> = {
   items: scoped(<ItemsView search={{ parent: 'root' }} onSearchChange={() => undefined} />),
   detail: scoped(<DetailPage id={detail.id} />),
   form: scoped(<NewPage parent="root" />),
-  lookup: scoped(<LookupView inv={INV} tag="" onTagChange={() => undefined} canRestore />),
+  lookup: scoped(<LookupView inv={INV} tag="" onTagChange={() => undefined} canWrite />),
   'lookup-hit': scoped(
-    <LookupView inv={INV} tag={LOOKUP_TAG} onTagChange={() => undefined} canRestore />,
+    <LookupView inv={INV} tag={LOOKUP_TAG} onTagChange={() => undefined} canWrite />,
   ),
   members: scoped(<MembersPage onLeft={() => undefined} />),
   settings: scoped(<SettingsPage onDeleted={() => undefined} />),

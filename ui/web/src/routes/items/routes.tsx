@@ -32,9 +32,36 @@ export function validateItemsSearch(search: Record<string, unknown>): ItemsSearc
  * `/items/new` carries the level the create screen was opened at, so an item made from inside
  * something lands there rather than at the top. `root` and an absent key both mean the top
  * level, which is what the POST body's absent `parent_id` means (`api/patch.ts`).
+ *
+ * `?tag=` is the other way in: the lookup screen sends a reader here holding the tag that was
+ * just scanned, so the label in their hand is on the new item without being typed again. The
+ * API binds a tag even when a TRASHED item still holds it -- the trashed one silently yields it
+ * and stays in the trash without it (`api/src/items/tags.rs::replace_tags`), which is what makes
+ * "create a new one and the old is not found any more" a single POST rather than a purge.
+ *
+ * One tag or a list. A single string is a label somebody scanned or typed; a list is every tag a
+ * trashed item holds -- its NFC id, its QR payload, its printed number -- because the owner's
+ * rule is that the old item is not found "with the NFC or QR code or number", and moving only
+ * the one that was scanned would leave it findable by the other two. Blanks, non-strings and
+ * repeats are dropped (a repeated tag in one POST is a 422), and a list that ends up empty is no
+ * key at all.
  */
-export function validateNewItemSearch(search: Record<string, unknown>): { parent?: string } {
-  return typeof search.parent === 'string' && search.parent !== '' ? { parent: search.parent } : {}
+export function validateNewItemSearch(search: Record<string, unknown>): {
+  parent?: string
+  tag?: string | string[]
+} {
+  return {
+    ...(typeof search.parent === 'string' && search.parent !== '' ? { parent: search.parent } : {}),
+    ...tagSearch(search.tag),
+  }
+}
+
+function tagSearch(raw: unknown): { tag?: string | string[] } {
+  if (typeof raw === 'string') return raw.trim() === '' ? {} : { tag: raw.trim() }
+  if (!Array.isArray(raw)) return {}
+  const trimmed = raw.filter((t): t is string => typeof t === 'string').map((t) => t.trim())
+  const tags = [...new Set(trimmed)].filter((t) => t !== '')
+  return tags.length === 0 ? {} : { tag: tags }
 }
 
 /**
@@ -70,8 +97,13 @@ export function itemRoutes<TParent extends AnyRoute>(parent: TParent) {
       // Re-validated at the point of use, for the reason `validateItemsSearch` is: a match's
       // search is its parent's raw search merged with what the validator returned, so a
       // validator can rewrite a key but never remove one.
-      const { parent: from } = validateNewItemSearch(itemNewRoute.useSearch())
-      return <NewPage {...(from === undefined ? {} : { parent: from })} />
+      const { parent: from, tag } = validateNewItemSearch(itemNewRoute.useSearch())
+      return (
+        <NewPage
+          {...(from === undefined ? {} : { parent: from })}
+          {...(tag === undefined ? {} : { tags: typeof tag === 'string' ? [tag] : tag })}
+        />
+      )
     },
   })
 

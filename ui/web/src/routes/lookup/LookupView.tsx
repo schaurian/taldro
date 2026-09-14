@@ -6,7 +6,7 @@ import { toApiError } from '@/api/errors'
 import type { ItemDto } from '@/api/types'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
-import { AnchorLink } from '@/components/links'
+import { AnchorLink, ButtonLink } from '@/components/links'
 import { Photo } from '@/components/Photo'
 import { QrScanner } from '@/components/QrScanner'
 import { useToast } from '@/components/Toasts'
@@ -25,18 +25,19 @@ export function LookupView({
   inv,
   tag,
   onTagChange,
-  canRestore = false,
+  canWrite = false,
 }: {
   inv: string | null
   tag: string
   onTagChange: (t: string) => void
   /**
-   * May the reader restore a hit that is in the trash? `caps.write`, handed down rather than
-   * read here, because this component also renders `/scan`, which is outside every inventory
-   * and where `useInventory()` would throw. Default false: the cross-inventory screen has no
-   * inventory to have caps in, and a control that is not offered is a 403 that cannot happen.
+   * May the reader change this inventory -- restore a hit that is in the trash, or start a new
+   * item on the tag? `caps.write`, handed down rather than read here, because this component
+   * also renders `/scan`, which is outside every inventory and where `useInventory()` would
+   * throw. Default false: the cross-inventory screen has no inventory to have caps in, and a
+   * control that is not offered is a 403 that cannot happen.
    */
-  canRestore?: boolean
+  canWrite?: boolean
 }) {
   const [typed, setTyped] = useState(tag)
   const [scanning, setScanning] = useState(false)
@@ -128,14 +129,25 @@ export function LookupView({
               .
             </>
           }
+          // Or the label is simply blank: a fresh tag in the reader's hand, and this is the one
+          // screen that already knows which. `caps.write`, hidden rather than disabled, for the
+          // reason Restore is.
+          action={
+            canWrite ? (
+              <ButtonLink to="/inv/$inv/items/new" params={{ inv }} search={{ tag }}>
+                New item on this tag
+              </ButtonLink>
+            ) : null
+          }
         />
       ) : null}
 
       {inv !== null && scoped.isSuccess ? (
         <Hit
           inv={inv}
+          tag={tag}
           item={scoped.data}
-          canRestore={canRestore}
+          canWrite={canWrite}
           onRestore={() =>
             restore.mutate(scoped.data.id, {
               onSuccess: (back) => toast(`${back.name} is back.`),
@@ -211,45 +223,72 @@ function Box64({ children }: { children: ReactNode }) {
  */
 function Hit({
   inv,
+  tag,
   item,
-  canRestore,
+  canWrite,
   onRestore,
 }: {
   inv: string
+  /** The tag that was looked up: first among the tags a new item would start with. */
+  tag: string
   item: ItemDto
-  canRestore: boolean
+  canWrite: boolean
   onRestore: () => void
 }) {
+  const trashed = item.deleted_at != null
   return (
     <Card withBorder radius="md" padding="sm" bg="var(--taldro-surface)">
-      <Group gap="md" wrap="nowrap" align="center">
-        <Box64>
-          <Photo image={item.image ?? null} alt={item.name} size="thumb" />
-        </Box64>
-        <Stack gap={4} align="flex-start" style={{ flex: '1 1 12rem', minWidth: 0 }}>
-          <AnchorLink to="/inv/$inv/items/$id" params={{ inv, id: item.id }} fw={600}>
-            {item.name}
-          </AnchorLink>
-          {/* Lookups return trashed items too, with deleted_at set, precisely so a restore can
-              be offered right here (API spec section 9). */}
-          {item.deleted_at == null ? null : (
-            <>
-              {/* Said to every role: a viewer who cannot restore it still has to be told where
-                  it went, which is the same reason the trash screen is readable by all. The
-                  button is what `caps.write` gates -- hidden rather than disabled, which is what
-                  makes the 403 unreachable rather than merely unlikely. */}
+      <Stack gap="sm">
+        <Group gap="md" wrap="nowrap" align="center">
+          <Box64>
+            <Photo image={item.image ?? null} alt={item.name} size="thumb" />
+          </Box64>
+          <Stack gap={4} align="flex-start" style={{ flex: '1 1 12rem', minWidth: 0 }}>
+            <AnchorLink to="/inv/$inv/items/$id" params={{ inv, id: item.id }} fw={600}>
+              {item.name}
+            </AnchorLink>
+            {/* Lookups return trashed items too, with deleted_at set, precisely so a restore can
+                be offered right here (API spec section 9). Said to every role: a viewer who
+                cannot restore it still has to be told where it went, which is the same reason
+                the trash screen is readable by all. */}
+            {trashed ? (
               <Text size="sm" c="dimmed">
                 This item is in the trash.
               </Text>
-              {canRestore ? (
-                <Button type="button" variant="default" size="compact-md" onClick={onRestore}>
-                  Restore it
-                </Button>
-              ) : null}
-            </>
-          )}
-        </Stack>
-      </Group>
+            ) : null}
+          </Stack>
+        </Group>
+
+        {/* The actions are `caps.write` -- hidden rather than disabled, which is what makes the
+            403 unreachable rather than merely unlikely. Their own row, under the photo and the
+            text rather than in the text column beside a 64px photo: that column is what is left
+            of a phone screen, and a button in it ran past the card's edge and lost the end of
+            its label. Here they get the card's full width and wrap onto a second line when even
+            that is not enough. */}
+        {trashed && canWrite ? (
+          <Group gap="xs" wrap="wrap">
+            <Button type="button" variant="default" size="compact-md" onClick={onRestore}>
+              Restore it
+            </Button>
+            {/* The other half of the owner's rule: the old one may stay gone. The new item
+                starts with EVERY tag the trashed one holds, the scanned one first -- "not found
+                any more with the NFC or QR code or number" is all of them, not just the one in
+                the reader's hand -- and the create screen lets any label that is not being
+                reused be taken off before saving. Binding them is a plain POST: the API lets the
+                trashed holder yield each tag and keeps that item in the trash without them
+                (`api/src/items/tags.rs::replace_tags`). */}
+            <ButtonLink
+              to="/inv/$inv/items/new"
+              params={{ inv }}
+              search={{ tag: [tag, ...item.tags.filter((t) => t !== tag)] }}
+              variant="default"
+              size="compact-md"
+            >
+              New item on this tag
+            </ButtonLink>
+          </Group>
+        ) : null}
+      </Stack>
     </Card>
   )
 }

@@ -17,7 +17,5 @@ export function ScopedLookupPage({
   onTagChange: (t: string) => void
 }) {
   const { inventory, caps } = useInventory()
-  return (
-    <LookupView inv={inventory.id} tag={tag} onTagChange={onTagChange} canRestore={caps.write} />
-  )
+  return <LookupView inv={inventory.id} tag={tag} onTagChange={onTagChange} canWrite={caps.write} />
 }

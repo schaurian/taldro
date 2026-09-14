@@ -8,7 +8,7 @@ import { InventoryContext, caps } from '@/api/roles'
 import type { ImageWrite } from '@/api/types'
 import * as imageWrite from '@/lib/imageWrite'
 import { NewPage } from '@/routes/items/NewPage'
-import { envelope, inventory, item } from '../../../test/fixtures'
+import { envelope, inventory, item, LOOKUP_TAG } from '../../../test/fixtures'
 import { base } from '../../../test/handlers'
 import { renderWithRouter } from '../../../test/renderWithRouter'
 import { server } from '../../../test/server'
@@ -73,6 +73,46 @@ describe('NewPage', () => {
     await vi.waitFor(() => expect(bodies).toHaveLength(1))
     expect(bodies[0]).toEqual({ name: 'Drill' })
     expect(JSON.stringify(bodies[0])).not.toContain('parent_id')
+  })
+
+  /**
+   * What the lookup screen sends (`?tag=`): the scanned label when nothing here carries it, or
+   * every tag a trashed item holds -- its NFC id, QR payload and printed number. Pre-filled
+   * rather than sent invisibly: each lands in the tag editor as a removable badge, so the reader
+   * sees which labels they are about to bind.
+   */
+  const OLD_TAGS = [LOOKUP_TAG, 'nfc-04a1b2', '0042']
+
+  it('starts with every tag the lookup screen sent, and creates the item holding them', async () => {
+    const bodies: unknown[] = []
+    server.use(postRecorder(bodies))
+    await mount(<NewPage tags={OLD_TAGS} />)
+
+    for (const t of OLD_TAGS) {
+      expect(screen.getByRole('button', { name: `Remove tag ${t}` })).toBeInTheDocument()
+    }
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'Drill')
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    // The whole point: the POST carries all of them. A trashed holder yields each server-side,
+    // so this one request is what makes every label of the old item reach the new one.
+    expect(bodies[0]).toEqual({ name: 'Drill', tags: OLD_TAGS })
+  })
+
+  it('posts only the carried tags left after one is taken off', async () => {
+    // The printed number was on the old box, not on the new one: a label that is not being
+    // reused comes off before Create, and the old item keeps it in the trash.
+    const bodies: unknown[] = []
+    server.use(postRecorder(bodies))
+    await mount(<NewPage tags={OLD_TAGS} />)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove tag 0042' }))
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'Drill')
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ name: 'Drill', tags: [LOOKUP_TAG, 'nfc-04a1b2'] })
   })
 
   it('sends what was typed, and nothing that was not', async () => {

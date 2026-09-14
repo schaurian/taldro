@@ -2,9 +2,9 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
-import { validateItemsSearch } from '@/routes/items/routes'
+import { validateItemsSearch, validateNewItemSearch } from '@/routes/items/routes'
 
-import { inventory } from '../../../test/fixtures'
+import { inventory, LOOKUP_TAG } from '../../../test/fixtures'
 import { manyItems } from '../../../test/handlers'
 import { mountAt } from '../../../test/mountAt'
 
@@ -34,6 +34,46 @@ describe('validateItemsSearch', () => {
     {},
   ])('drops %o', (search) => {
     expect(validateItemsSearch(search)).toEqual({})
+  })
+})
+
+/**
+ * `/items/new` carries two hand-editable keys: the level it was opened at, and the tags the
+ * lookup screen sends when a scanned label needs a new item -- one string, or the list of every
+ * tag a trashed item holds. Same JSON parsing applies, so `?tag=123` arrives as the NUMBER 123
+ * and is not a tag.
+ */
+describe('validateNewItemSearch', () => {
+  it('keeps a parent and a tag, together or alone', () => {
+    expect(validateNewItemSearch({ parent: 'root', tag: 'shelf-b-3' })).toEqual({
+      parent: 'root',
+      tag: 'shelf-b-3',
+    })
+    expect(validateNewItemSearch({ tag: 'shelf-b-3' })).toEqual({ tag: 'shelf-b-3' })
+  })
+
+  it('keeps a list of tags, without blanks, non-strings or repeats', () => {
+    expect(validateNewItemSearch({ tag: ['shelf-b-3', 'nfc-04a1b2', '0042'] })).toEqual({
+      tag: ['shelf-b-3', 'nfc-04a1b2', '0042'],
+    })
+    // A repeat would be a 422 on the POST (a tag is unique within one item), so it goes here.
+    expect(validateNewItemSearch({ tag: ['a', ' a ', '', 7, null, 'b'] })).toEqual({
+      tag: ['a', 'b'],
+    })
+  })
+
+  it.each([
+    { tag: '' },
+    { tag: '   ' },
+    { tag: 123 },
+    { tag: true },
+    { tag: null },
+    { tag: [] },
+    { tag: ['', 4] },
+    { parent: '' },
+    {},
+  ])('drops %o', (search) => {
+    expect(validateNewItemSearch(search)).toEqual({})
   })
 })
 
@@ -89,6 +129,27 @@ describe('the items route', () => {
   it('renders the create screen at /items/new rather than matching it as an id', async () => {
     await mountAt(`/inv/${inventory.id}/items/new`)
     expect(await screen.findByRole('heading', { level: 1, name: /new item/i })).toBeInTheDocument()
+  })
+
+  it('pre-fills the tag from ?tag= on the create screen', async () => {
+    // The route's half of the lookup screen's "create a new item on this tag": the tag travels
+    // as a search parameter, so the link is a URL somebody can send and a reload keeps it.
+    await mountAt(`/inv/${inventory.id}/items/new?tag=${LOOKUP_TAG}`)
+
+    expect(await screen.findByRole('heading', { level: 1, name: /new item/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: `Remove tag ${LOOKUP_TAG}` })).toBeInTheDocument()
+  })
+
+  it('pre-fills every tag of a list-valued ?tag= on the create screen', async () => {
+    // What a trashed hit's link writes: the router JSON-encodes an array value, and this is the
+    // href it produces for three tags.
+    const tags = [LOOKUP_TAG, 'nfc-04a1b2', '0042']
+    await mountAt(`/inv/${inventory.id}/items/new?tag=${encodeURIComponent(JSON.stringify(tags))}`)
+
+    expect(await screen.findByRole('heading', { level: 1, name: /new item/i })).toBeInTheDocument()
+    for (const t of tags) {
+      expect(screen.getByRole('button', { name: `Remove tag ${t}` })).toBeInTheDocument()
+    }
   })
 
   it('renders the detail screen at /items/$id', async () => {

@@ -23,9 +23,9 @@ export function validateTagSearch(search: Record<string, unknown>): { tag?: stri
  * `routes/registry.ts` for why the parent arrives as an argument rather than as an import.
  *
  * No role guard, for the reason `trashRoutes` has none: every member may read a lookup, and the
- * one write the screen offers -- Restore, on a hit that is in the trash -- is simply not
- * rendered below editor (`ScopedLookupPage` hands `caps.write` down). A redirect would make a
- * bookmarked link bounce with no explanation.
+ * writes the screen offers -- Restore on a hit that is in the trash, and the two ways into the
+ * create screen on the tag -- are simply not rendered below editor (`ScopedLookupPage` hands
+ * `caps.write` down). A redirect would make a bookmarked link bounce with no explanation.
  */
 export function lookupRoutes<TParent extends AnyRoute>(parent: TParent) {
   const lookupRoute = createRoute({

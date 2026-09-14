@@ -1,11 +1,15 @@
-import { screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { HttpResponse, http } from 'msw'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
+import type { ItemDto } from '@/api/types'
 import { validateTagSearch } from '@/routes/lookup/routes'
 
-import { inventory, LOOKUP_TAG } from '../../../test/fixtures'
+import { envelope, inventory, item, LOOKUP_TAG } from '../../../test/fixtures'
+import { base } from '../../../test/handlers'
 import { mountAt } from '../../../test/mountAt'
+import { server } from '../../../test/server'
 
 /**
  * `?tag=` is the whole state of both lookup screens, and anyone can hand-edit it. The router
@@ -49,6 +53,120 @@ describe('the lookup routes', () => {
 
     await vi.waitFor(() => expect(router.state.location.search).toEqual({ tag: LOOKUP_TAG }))
     expect(await screen.findByRole('link', { name: 'Item 1' })).toBeInTheDocument()
+  })
+
+  /**
+   * The owner's rule, end to end: "When I delete something it should be gone. I want the option
+   * to find the old one or create a new one. If I create a new one the old should not be found
+   * any more with the NFC or QR code or number."
+   *
+   * So this walks the whole way through the REAL route tree -- trashed hit, the create link, the
+   * pre-filled tags, the POST, and Back to the lookup -- because every hop is somewhere a tag can
+   * be dropped or a stale answer shown, and each one alone looks fine. The API's half is merged
+   * (#106, `api/src/items/tags.rs::replace_tags`): the POST succeeds and the trashed holder
+   * silently yields each tag the body names, which is what the handlers below imitate.
+   */
+  it('re-tags: after a new item takes the tags, the lookup never shows the old one', async () => {
+    // An NFC id, a QR payload and a printed number, all on the item in the trash.
+    const OLD_TAGS = ['nfc-04a1b2', LOOKUP_TAG, '0042']
+    const trashed = item(1, {
+      name: 'Old box',
+      tags: OLD_TAGS,
+      deleted_at: '2026-02-01T10:00:00Z',
+    })
+    const made = item(42, { name: 'New drill' })
+    // Who holds each tag right now. A POST moves exactly the tags its body names, as the API does.
+    const holders = new Map<string, ItemDto>(OLD_TAGS.map((t) => [t, trashed] as const))
+    // Once the create has happened, every lookup answer is held until `release()`. That is the
+    // window the reader actually sees on Back -- after the screen is up, before the refetch
+    // lands -- and the one in which a cached body from before the create would be on screen.
+    let created = false
+    let release: () => void = () => undefined
+    const answered = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    onTestFinished(() => release())
+    const bodies: unknown[] = []
+    server.use(
+      http.get(`${base}/inventories/:inv/lookup/:tag`, async ({ params }) => {
+        if (created) await answered
+        const held = holders.get(params.tag as string)
+        return held === undefined
+          ? HttpResponse.json(envelope('not_found', 'no item holds that tag'), { status: 404 })
+          : HttpResponse.json(held)
+      }),
+      http.post(`${base}/inventories/:inv/items`, async ({ request }) => {
+        const body = (await request.json()) as { tags?: string[] }
+        bodies.push(body)
+        const now = { ...made, tags: body.tags ?? [] }
+        for (const t of now.tags) holders.set(t, now)
+        created = true
+        return HttpResponse.json(now, { status: 201 })
+      }),
+      http.get(`${base}/inventories/:inv/items/:id`, () =>
+        HttpResponse.json({ ...made, path: [] }),
+      ),
+    )
+    const { router } = await mountAt(`/inv/${inventory.id}/lookup?tag=${LOOKUP_TAG}`)
+
+    expect(await screen.findByText('This item is in the trash.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('link', { name: 'New item on this tag' }))
+
+    // The create screen opens holding every label the old item wore, the scanned one first.
+    expect(await screen.findByRole('heading', { level: 1, name: /new item/i })).toBeInTheDocument()
+    expect(router.state.location.search).toEqual({ tag: [LOOKUP_TAG, 'nfc-04a1b2', '0042'] })
+    for (const t of OLD_TAGS) {
+      expect(screen.getByRole('button', { name: `Remove tag ${t}` })).toBeInTheDocument()
+    }
+
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'New drill')
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ name: 'New drill', tags: [LOOKUP_TAG, 'nfc-04a1b2', '0042'] })
+    await vi.waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/inv/${inventory.id}/items/${made.id}`),
+    )
+
+    // Back, to the lookup the reader came from, with its answer still on the way. Nothing may say
+    // the tag is on the item in the trash: the body cached before the create is exactly that
+    // answer, and the owner's rule is that the tag does not give it any more.
+    // The microtask flush is `mountAt`'s, for the same reason: the router starts the transition a
+    // history change triggers one tick later, and that update belongs inside this act window.
+    await act(async () => {
+      router.history.back()
+      await Promise.resolve()
+    })
+    expect(await screen.findByRole('heading', { level: 1, name: 'Find a tag' })).toBeInTheDocument()
+    expect(router.state.location.search).toEqual({ tag: LOOKUP_TAG })
+    expect(screen.queryByText('This item is in the trash.')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Restore it' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'New item on this tag' })).not.toBeInTheDocument()
+
+    // And when the answer lands, the tag reaches the NEW item.
+    release()
+    expect(await screen.findByRole('link', { name: 'New drill' })).toBeInTheDocument()
+    expect(screen.queryByText('This item is in the trash.')).not.toBeInTheDocument()
+  })
+
+  it('shows a viewer a trashed hit, and neither of the writes beside it', async () => {
+    // Where the gate is set, not where it is read: `ScopedLookupPage` hands `caps.write` down
+    // from the inventory the route resolved. `LookupView`'s own tests pass that boolean in by
+    // hand, so a page handing down the wrong cap -- `caps.read`, which every member has --
+    // passed every one of them.
+    const viewer = { ...inventory, role: 'viewer' as const }
+    server.use(
+      http.get(`${base}/inventories`, () => HttpResponse.json([viewer])),
+      http.get(`${base}/inventories/:inv`, () => HttpResponse.json(viewer)),
+      http.get(`${base}/inventories/:inv/lookup/:tag`, () =>
+        HttpResponse.json(item(1, { tags: [LOOKUP_TAG], deleted_at: '2026-02-01T10:00:00Z' })),
+      ),
+    )
+    await mountAt(`/inv/${inventory.id}/lookup?tag=${LOOKUP_TAG}`)
+
+    expect(await screen.findByText('This item is in the trash.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Restore it' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'New item on this tag' })).not.toBeInTheDocument()
   })
 
   it('renders the cross-inventory search at /scan, outside any inventory', async () => {
