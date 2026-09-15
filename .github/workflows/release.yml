@@ -7,6 +7,14 @@ name: Release
 on:
   push:
     branches: [main]
+  # Re-publish an EXISTING tag by hand (images, smoke tests, chart) when the publish job of the
+  # push that tagged it died -- v0.8.0's did, on a runner that lost contact after the api image.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to publish again, e.g. v0.8.0"
+        required: true
+        type: string
 
 permissions: {}
 
@@ -29,6 +37,7 @@ env:
 
 jobs:
   release-please:
+    if: github.event_name == 'push'
     runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
     timeout-minutes: 10
     permissions:
@@ -47,11 +56,40 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-  # Runs only on the push that merged a release PR, which is the push release-please answers with
-  # release_created; every other commit on main only refreshes the release PR.
-  publish:
+
+  # One place that says what to publish: release-please's answer on a push, the given tag on a
+  # dispatch. Inputs reach the shell through env, never inline, so a tag cannot inject a command.
+  meta:
     needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
+    if: ${{ !cancelled() }}
+    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.m.outputs.publish }}
+      tag: ${{ steps.m.outputs.tag }}
+      version: ${{ steps.m.outputs.version }}
+    steps:
+      - id: m
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            [[ "$INPUT_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tag must look like v1.2.3, got '$INPUT_TAG'" >&2; exit 1; }
+            tag="$INPUT_TAG"; publish=true
+          else
+            tag="$RP_TAG"; publish="${RP_CREATED:-false}"
+          fi
+          { echo "tag=$tag"; echo "version=${tag#v}"; echo "publish=$publish"; } >> "$GITHUB_OUTPUT"
+          echo "publish=$publish tag=$tag"
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          RP_TAG: ${{ needs.release-please.outputs.tag_name }}
+          RP_CREATED: ${{ needs.release-please.outputs.release_created }}
+
+  # Runs on the push that merged a release PR (release-please answers with release_created) and
+  # on a manual re-publish; every other commit on main only refreshes the release PR.
+  publish:
+    needs: meta
+    if: needs.meta.outputs.publish == 'true'
     runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
     # ~6 minutes with a warm buildx cache; the headroom is for a cold one.
     timeout-minutes: 30
@@ -62,7 +100,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           # The tag, not the branch: main can have moved on between the merge and this job.
-          ref: ${{ needs.release-please.outputs.tag_name }}
+          ref: ${{ needs.meta.outputs.tag }}
           persist-credentials: false
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
@@ -78,8 +116,8 @@ jobs:
           file: deploy/Dockerfile
           push: true
           platforms: linux/amd64
-          tags: ${{ env.IMAGE }}:${{ needs.release-please.outputs.tag_name }}
-          build-args: TALDRO_VERSION=${{ needs.release-please.outputs.tag_name }}
+          tags: ${{ env.IMAGE }}:${{ needs.meta.outputs.tag }}
+          build-args: TALDRO_VERSION=${{ needs.meta.outputs.tag }}
           cache-from: type=gha,scope=taldro-api
           cache-to: type=gha,scope=taldro-api,mode=max
           provenance: false
@@ -102,7 +140,7 @@ jobs:
           test "$got" = "${TAG}" || { echo "openapi info.version is $got, expected ${TAG}" >&2; exit 1; }
           echo "published document reports ${TAG}"
         env:
-          TAG: ${{ needs.release-please.outputs.tag_name }}
+          TAG: ${{ needs.meta.outputs.tag }}
       # The web UI image, at the SAME tag. The chart's appVersion is the image tag for BOTH
       # deployments, so a release that publishes only the api image leaves a production `ui:`
       # block pointing at a tag that does not exist -- which is exactly what v0.6.0 did: the
@@ -119,8 +157,8 @@ jobs:
           file: deploy/Dockerfile.ui
           push: true
           platforms: linux/amd64
-          tags: ${{ env.UI_IMAGE }}:${{ needs.release-please.outputs.tag_name }}
-          build-args: TALDRO_VERSION=${{ needs.release-please.outputs.tag_name }}
+          tags: ${{ env.UI_IMAGE }}:${{ needs.meta.outputs.tag }}
+          build-args: TALDRO_VERSION=${{ needs.meta.outputs.tag }}
           cache-from: type=gha,scope=taldro-ui
           cache-to: type=gha,scope=taldro-ui,mode=max
           provenance: false
@@ -133,7 +171,7 @@ jobs:
           docker run --rm "${UI_IMAGE}:${TAG}" --version | tee /dev/stderr | grep -Fq "${TAG}"
           echo "published ui image reports ${TAG}"
         env:
-          TAG: ${{ needs.release-please.outputs.tag_name }}
+          TAG: ${{ needs.meta.outputs.tag }}
       - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
       # The chart version is the bare X.Y.Z release-please wrote into Chart.yaml; appVersion is the
       # `v`-prefixed tag, because the chart uses it as the image tag when values set none. Both are
@@ -147,8 +185,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_ACTOR: ${{ github.actor }}
-          VERSION: ${{ needs.release-please.outputs.version }}
-          TAG: ${{ needs.release-please.outputs.tag_name }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          TAG: ${{ needs.meta.outputs.tag }}
       # Best-effort, exactly as in build.yml: the runner namespace reaches ArgoCD only through the
       # public endpoint, and ArgoCD's own Helm poll picks the new chart up within ~3 minutes anyway.
       - name: Refresh ArgoCD prod (best-effort)
@@ -162,13 +200,13 @@ jobs:
 
   # The APK lives in its own workflow so it can also be run by hand for an existing tag.
   apk:
-    needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
+    needs: meta
+    if: needs.meta.outputs.publish == 'true'
     permissions:
       contents: write
     uses: ./.github/workflows/apk.yml
     with:
-      tag: ${{ needs.release-please.outputs.tag_name }}
+      tag: ${{ needs.meta.outputs.tag }}
     secrets:
       ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
       ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
