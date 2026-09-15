@@ -7,6 +7,8 @@ use http::{HeaderMap, Method, Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use sqlx::PgPool;
+use sqlx::Postgres;
+use sqlx::pool::PoolConnection;
 use std::sync::LazyLock;
 use taldro::config::Config;
 use taldro::{AppState, router};
@@ -264,6 +266,14 @@ static PASSWORD_HASH: LazyLock<String> =
 pub async fn direct_member(pool: &PgPool, inventory_id: Uuid, email: &str, role: &str) -> Session {
     let user_id = Uuid::now_v7();
     let hash = PASSWORD_HASH.clone();
+    // One connection, taken through `acquire`, for all three inserts. Two things about
+    // `#[sqlx::test]`'s pool made this the place a loaded machine broke: its `acquire_timeout` is
+    // sqlx's thirty seconds, and its reaper closes a connection a second after it goes idle -- so
+    // on `.execute(pool)` each insert could have to open its own connection and die on that
+    // deadline, and the first of them is the `.unwrap()` that CI reported as `PoolTimedOut` at
+    // `tests/common/mod.rs:276`. Holding one connection also means the two inserts after it
+    // cannot pay for a reconnect at all. See [`ACQUIRE_WAIT`].
+    let mut conn = acquire(pool).await;
     sqlx::query(
         "insert into users (id, email, password_hash, display_name) values ($1, $2, $3, $4)",
     )
@@ -271,14 +281,14 @@ pub async fn direct_member(pool: &PgPool, inventory_id: Uuid, email: &str, role:
     .bind(email)
     .bind(hash)
     .bind(email)
-    .execute(pool)
+    .execute(&mut *conn)
     .await
     .unwrap();
     sqlx::query("insert into memberships (inventory_id, user_id, role) values ($1, $2, $3)")
         .bind(inventory_id)
         .bind(user_id)
         .bind(role)
-        .execute(pool)
+        .execute(&mut *conn)
         .await
         .unwrap();
     let t = taldro::auth::token::generate();
@@ -288,7 +298,7 @@ pub async fn direct_member(pool: &PgPool, inventory_id: Uuid, email: &str, role:
     .bind(Uuid::now_v7())
     .bind(user_id)
     .bind(t.hash)
-    .execute(pool)
+    .execute(&mut *conn)
     .await
     .unwrap();
     Session {
@@ -400,7 +410,54 @@ pub fn jpeg_orientation6_base64() -> String {
 /// How long a race test waits for the request under test to reach the lock it has to queue behind.
 /// Generous on purpose: it is the deadline for a hang, not a calibration against a machine --
 /// [`wait_until_lock_blocked`] returns as soon as the wait appears in `pg_stat_activity`.
-pub const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+///
+/// Thirty seconds until 2026-09-15, which stopped being generous when every CI job moved onto the
+/// four runner containers of one 16-core box: at load 30-40 an individual test takes 50-76 s there,
+/// so a value below a minute is a calibration against an idle machine after all. It is also the
+/// budget the capacity tests hand [`wait_until_connected`], where it bounds *opening* a connection
+/// -- a fork on the server, which is exactly what a starved box is slow at. Raised to match
+/// [`ACQUIRE_WAIT`]; nothing that passes today fails because it is larger, and a real hang still
+/// fails, two minutes later.
+pub const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// How long [`acquire`] waits for a connection from `#[sqlx::test]`'s pool.
+///
+/// `#[sqlx::test]` builds that pool with sqlx's own defaults -- five connections, `idle_timeout` of
+/// one second, and `acquire_timeout` left at sqlx's thirty (sqlx-postgres 0.8.6,
+/// `src/testing/mod.rs:175-181`). Both halves bite on a loaded machine, and they compound: the
+/// reaper closes a helper's connection a second after it goes idle, so the *next* helper call does
+/// not wait for a free connection, it opens one -- and thirty seconds is not a generous budget for
+/// a fork on a box running four CI jobs. What comes out is a `PoolTimedOut` from the setup of a
+/// test that is not about timeouts at all, which is what `.unwrap()` on the first insert of
+/// [`direct_member`] answered with (this file, line 276) on the runs that made every PR on main red.
+///
+/// Two minutes, not "no deadline": a test that genuinely cannot reach the database must still fail
+/// rather than hang until the job's own timeout, and the production defaults this does not touch
+/// are five seconds (`taldro::db::ACQUIRE_TIMEOUT`).
+pub const ACQUIRE_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Takes a connection from `pool`, retrying past the pool's own `acquire_timeout` until
+/// [`ACQUIRE_WAIT`].
+///
+/// Every harness helper that writes through `#[sqlx::test]`'s pool goes through here, so the
+/// setup of a test is bounded by a deadline chosen for the machine CI actually runs on rather than
+/// by sqlx's default. Tests that are *about* a pool deadline build their own pool and call
+/// `pool.acquire()` directly -- see `tests/capacity.rs`.
+pub async fn acquire(pool: &PgPool) -> PoolConnection<Postgres> {
+    let deadline = std::time::Instant::now() + ACQUIRE_WAIT;
+    loop {
+        match pool.acquire().await {
+            Ok(conn) => return conn,
+            Err(e) => {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "no connection from the test pool within {ACQUIRE_WAIT:?}: {e}"
+                );
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+        }
+    }
+}
 
 /// Opens the pool's first connection and hands it straight back, retrying until `timeout` rather
 /// than giving up at the pool's own `acquire_timeout`.
@@ -467,6 +524,12 @@ pub async fn wait_until_idle(pool: &PgPool, n: usize, timeout: std::time::Durati
 /// idle, and this poll excludes its own connection.
 pub async fn wait_until_lock_blocked(pool: &PgPool, timeout: std::time::Duration) {
     let deadline = std::time::Instant::now() + timeout;
+    // One connection for the whole poll, through [`acquire`]: on `.fetch_one(pool)` every
+    // iteration was its own pool acquire, so a loaded box could fail this wait with the pool's
+    // `PoolTimedOut` rather than with the timeout the caller passed -- the same `#[sqlx::test]`
+    // pool deadline that surfaced in [`direct_member`]. The poll still excludes its own backend
+    // (`pid <> pg_backend_pid()`), so holding the connection cannot make it see itself.
+    let mut conn = acquire(pool).await;
     loop {
         let blocked: bool = sqlx::query_scalar(
             "select exists (select 1 from pg_stat_activity
@@ -474,7 +537,7 @@ pub async fn wait_until_lock_blocked(pool: &PgPool, timeout: std::time::Duration
                  and wait_event_type = 'Lock'
                  and pid <> pg_backend_pid())",
         )
-        .fetch_one(pool)
+        .fetch_one(&mut *conn)
         .await
         .unwrap();
         if blocked {

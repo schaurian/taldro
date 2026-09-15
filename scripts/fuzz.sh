@@ -38,7 +38,47 @@ trap cleanup EXIT
 trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
-docker compose up -d --build
+# Build, then start -- two steps rather than `up -d --build`, and the build gets a second attempt.
+#
+# The build is the one step here that fails for the build host's state rather than for anything in
+# this repository. docker/setup-buildx-action (ci.yml, the api-fuzz job) installs a
+# `docker-container` builder and makes it the default, so the image buildkit produces has to be
+# handed back to the docker engine's image store, and buildkit does that by exporting an OCI image
+# over the build session. On a starved daemon that session's deadline is reached mid-export and the
+# build dies having already done every byte of the work (CI run 34888499476, job 104125140101):
+#
+#   #20 [stage-3 2/2] COPY --from=builder /app/target/release/taldro /usr/local/bin/taldro
+#   #20 DONE 13.2s
+#   #21 exporting to oci image format
+#   #21 exporting layers 3.0s done
+#   #21 exporting manifest sha256:c9c26ea9... 0.7s done
+#   #21 exporting config sha256:1611ef5c... 0.3s done
+#   #21 ERROR: no active session for ofewnynxfpgaia9lv89ji6do5: context deadline exceeded
+#   failed to solve: DeadlineExceeded: no active session for ...: context deadline exceeded
+#
+# The same run had already seen the daemon miss a deadline before any build started -- `docker buildx
+# inspect --bootstrap` answered `context deadline exceeded` on /var/run/docker.sock, and creating the
+# buildkit container took 45.6 s -- so this is the host, not the export. That is what makes a retry
+# the right shape and a cheap one: every layer is in the local buildkit cache, so the second attempt
+# redoes the export and little else.
+#
+# NOT switched to the plain `docker` builder, which would remove the OCI export entirely:
+# compose.ci.yml caches to `type=gha`, which only the docker-container driver supports, and the
+# comment on the api-fuzz job records that cache as most of this job (a 406 MB dependency layer).
+# Trading it away would make every run slower to avoid a failure two attempts already cover.
+#
+# `build` separately from `up` so the retry rebuilds only the image: `up -d --build` would tear down
+# and re-create the postgres container the first attempt started. Nothing is created by `build`, so
+# the EXIT trap armed above still covers both.
+build_status=0
+docker compose build || build_status=$?
+if [ "$build_status" -ne 0 ]; then
+  echo "image build failed with $build_status; retrying once in ${TALDRO_BUILD_RETRY_DELAY:-20}s" >&2
+  sleep "${TALDRO_BUILD_RETRY_DELAY:-20}"
+  docker compose build
+fi
+
+docker compose up -d
 
 for _ in $(seq 1 90); do
   curl -sf "$BASE/readyz" >/dev/null && break

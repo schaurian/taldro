@@ -170,8 +170,15 @@ jobs:
     # cancelled at 15 and 30 minutes both spent all of it in the toolchain install, against apt
     # sources that answered this cluster at 8 kB/s; the arc-runners ConfigMap now owns
     # /etc/apt/sources.list.d/ubuntu.sources on every runner, so this job no longer touches them.
-    # 30 is headroom for a cold cache, not a target.
-    timeout-minutes: 30
+    # 60 is headroom for a cold cache on a loaded box, not a target. 30 was reached on 2026-09-14
+    # and 45 on 2026-09-15, the latter by a run in which *everything passed* -- `Summary [289.013s]
+    # 221 tests run: 221 passed` -- and the job was killed anyway. What it spent the time on is not
+    # the tests: 12 minutes between the runner picking the job up and the first step running, 8 in
+    # clippy, 14 in the instrumented `cargo llvm-cov` build, and 3 more in the artifact upload
+    # retrying against an account-wide quota that was already exhausted. A job timeout is there to
+    # catch a hang, and on this host 45 minutes had stopped being long enough to tell a hang from a
+    # saturated box.
+    timeout-minutes: 60
     permissions:
       contents: read
     services:
@@ -273,9 +280,12 @@ jobs:
     # 406 MB layer has come down in about a minute and, on 2026-09-12, at 0.4 MB/s for 17
     # minutes while other layers in the same build arrived at 7 MB/s -- cancelling a run on a
     # docs-only PR 26 seconds into fuzzing. Compiling taldro itself takes about a minute and the
-    # fuzz under one. 40 minutes absorbs a slow cache day; a registry cache nearer the runners
-    # would remove the variance instead.
-    timeout-minutes: 40
+    # fuzz under one. 40 minutes absorbed a slow cache day but not a saturated host: on 2026-09-15
+    # this job was killed at 40 with the build still in its last step, having taken 455 s on a
+    # `WORKDIR`, 343 on `cargo chef cook`, 220 on `cargo build` and 370 pulling the distroless
+    # base -- roughly 22 minutes of build behind 3 of setup, none of it the fuzzing. 60 absorbs
+    # that; a registry cache nearer the runners would remove the variance instead.
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
@@ -379,8 +389,11 @@ jobs:
     needs: changes
     if: needs.changes.outputs.app == 'true'
     runs-on: [self-hosted, w0] # Gradle + the Android SDK live on w0; a k8s-infra runner pod has neither the SDK nor the memory
-    # ~10 minutes with warm Gradle and Kotlin/Native caches; the headroom is for cold ones.
-    timeout-minutes: 40
+    # ~10 minutes with warm Gradle and Kotlin/Native caches; the headroom is for cold ones, and now
+    # also for a saturated host -- this job was killed at 40 on 2026-09-15, in the same run as the
+    # `api` and `api-fuzz` jobs above and for the same reason: four runner containers competing for
+    # one 16-core box, not anything it was building.
+    timeout-minutes: 60
     permissions:
       contents: read
     env:

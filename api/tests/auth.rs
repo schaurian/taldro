@@ -468,6 +468,12 @@ async fn tokens_sharing_a_created_at_list_in_a_stable_order(pool: PgPool) {
     let mut ids: Vec<Uuid> = (0..4).map(|_| Uuid::now_v7()).collect();
     ids.sort();
     // Inserted largest id first so an unordered scan returns them backwards.
+    //
+    // One connection for the whole loop. On `.execute(&pool)` each iteration was its own acquire
+    // against `#[sqlx::test]`'s pool, whose reaper closes a connection a second after it goes idle
+    // -- so on a loaded box every insert could have to open one, and this loop is where a 12-thread
+    // run failed at 71.5 s with `PoolTimedOut`. Fixture rows are setup, not the thing under test.
+    let mut conn = acquire(&pool).await;
     for id in ids.iter().rev() {
         sqlx::query(
             "insert into api_tokens (id, user_id, token_hash, name, created_at)
@@ -476,10 +482,11 @@ async fn tokens_sharing_a_created_at_list_in_a_stable_order(pool: PgPool) {
         .bind(id)
         .bind(s.user_id)
         .bind(taldro::auth::token::generate().hash)
-        .execute(&pool)
+        .execute(&mut *conn)
         .await
         .unwrap();
     }
+    drop(conn);
 
     let list = app
         .get("/me/tokens", &s.token)

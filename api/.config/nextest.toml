@@ -1,7 +1,31 @@
-# Eight tests at a time, not one per core. Every `#[sqlx::test]` creates its own database and
-# opens its own pool (5 connections in tests, config.rs), and the CI Postgres service keeps the
-# default max_connections = 100: on the 16-core w0 runners 16 concurrent tests exhaust it and the
-# 54th test fails with "failed to connect to setup test database: PoolTimedOut". The 2-CPU
-# k8s-infra pods never ran enough in parallel to hit it, which is why it looked like a w0 flake.
+# Six tests at a time, not one per core, and the number comes from Postgres's connection limit
+# rather than from the box's core count.
+#
+# Count what one test can hold. `#[sqlx::test]` opens a pool for the test itself -- sqlx-postgres
+# 0.8.6 gives it `max_connections(5)` -- and since `App::with_config` gave the app a pool of its
+# own, the app adds another five (`db_max_connections` in `Config::for_tests`, config.rs). So a
+# test's ceiling is ten, not five. On top of that sqlx keeps one shared master pool for creating
+# and dropping the per-test databases, `max_connections(20)`. The CI Postgres service runs at the
+# default `max_connections = 100`, three of which are reserved for superusers.
+#
+#   16 threads: 20 + 16 x 10 = 180   -- far over; the 54th test failed with PoolTimedOut
+#    8 threads: 20 +  8 x 10 = 100   -- exactly the cap, nothing spare
+#    6 threads: 20 +  6 x 10 =  80   -- fits under the 97 a normal user can have
+#
+# Eight looked right on 2026-09-14 because the arithmetic then counted one pool per test. It is
+# not: on 2026-09-15 `taldro::auth expired_or_exhausted_invites_are_gone` failed at 8 threads with
+# `PoolTimedOut` (tests/auth.rs:92) while seven other tests were still running -- the worst case
+# above, reached. Twelve was tried in between and failed the same way, sooner
+# (tests/auth.rs:481).
+#
+# The cost is wall-clock, and `timeout-minutes` in ci.yml is where that is absorbed. Raising this
+# number again means either raising the service's `max_connections` or lowering
+# `db_max_connections` for tests -- not just trying a bigger number.
+#
+# No `slow-timeout` here on purpose. nextest's default only *warns* on a slow test (`SLOW [> 60s]`)
+# and kills nothing without `terminate-after`, so nothing nextest does was ever what failed these
+# runs -- the deadlines that did are the job's own `timeout-minutes` and the test pool's acquire
+# timeout (`ACQUIRE_WAIT` in tests/common/mod.rs). A period tuned against a quiet box would kill
+# healthy tests: the same test has been measured at 26 s and at 211 s.
 [profile.default]
-test-threads = 8
+test-threads = 6
