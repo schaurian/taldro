@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/schaurian/taldro/compare/v0.9.0...v0.9.1) (2026-09-15)
+
+
+### Bug Fixes
+
+* **app:** the redesign reviews' leftovers ([#135](https://github.com/schaurian/taldro/issues/135)) ([7368244](https://github.com/schaurian/taldro/commit/7368244adbce3461bfdd6ffea025b3594fe0ddb7))
+
 ## [0.9.0](https://github.com/schaurian/taldro/compare/v0.8.0...v0.9.0) (2026-09-15)
 
 
