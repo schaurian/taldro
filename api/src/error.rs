@@ -1,9 +1,10 @@
-use axum::body::HttpBody;
+use axum::body::{Bytes, HttpBody};
 use axum::extract::rejection::{
-    BytesRejection, FailedToBufferBody, JsonRejection, PathRejection, QueryRejection,
+    BytesRejection, FailedToBufferBody, JsonRejection, MissingJsonContentType, PathRejection,
+    QueryRejection,
 };
 use axum::extract::{FromRequest, FromRequestParts, Request};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
@@ -349,10 +350,107 @@ fn bare_failure_payload(status: StatusCode) -> ErrorPayload {
     }
 }
 
-/// `axum::Json` whose rejection is an `AppError`, so malformed bodies use the shared error shape.
-#[derive(FromRequest)]
-#[from_request(via(Json), rejection(AppError))]
+/// The message for a body whose top level is not a JSON object. Stated here because the extractor
+/// sends it and the tests assert it -- it is the one thing that tells this 400 apart from the
+/// syntax error beside it.
+pub const MUST_BE_AN_OBJECT: &str = "must be a JSON object";
+
+/// `axum::Json` whose rejection is an `AppError`, so malformed bodies use the shared error shape,
+/// and whose body must be a JSON **object**.
+///
+/// That second half is not what `axum::Json` does. serde's derived `Deserialize` for a struct
+/// accepts a JSON array as well as an object -- it implements `visit_seq` beside `visit_map` and
+/// fills the fields positionally -- so every request DTO here was also reachable as an array:
+///
+///   * `[]` against a DTO whose fields all default (`UpdateItem`, every field a `Patch<T>` with
+///     `#[serde(default)]`) deserialised to a struct of `Patch::Absent` and `PATCH` answered 200
+///     to a body the schema calls illegal. The CI fuzz job found this one: "API accepted
+///     schema-violating request -- violates `type` (was object, became array)".
+///   * `["Foo"]` fed the *first* field positionally, so an array could rename an inventory
+///     (`InventoryWrite::name`) or set a display name, and `["a", "b", "c"]` was a `LoginRequest`.
+///
+/// Refused here rather than per DTO because it is a property of every JSON body this API takes,
+/// and because no serde attribute expresses it: `deny_unknown_fields` is about members of a map
+/// and says nothing about a sequence. One guard at the extractor covers all eleven bodies and
+/// covers the twelfth nobody has written yet.
+///
+/// The answer is 400 `bad_request`, the same code and shape as the syntax error beside it, because
+/// that is what this repository already calls a body serde cannot build the DTO from -- a missing
+/// `name` on `POST /items` is a 400 and not a validation failure (`tests/items.rs`), and an array
+/// where an object belongs is further from the schema than that, not closer. 422
+/// `validation_failed` is for a body that parsed and then broke a rule of spec section 10, and it
+/// would also have put a 422 on the two operations whose own rules can never produce one.
 pub struct AppJson<T>(pub T);
+
+impl<T, S> FromRequest<S> for AppJson<T>
+where
+    T: serde::de::DeserializeOwned,
+    S: Send + Sync,
+{
+    type Rejection = AppError;
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
+        // The content type before the body, in `axum::Json`'s own order and for its reason: a
+        // request refused on its header alone is refused without reading a byte, which is what
+        // leaves the body unread for `close_on_unread_body` to announce. Buffering here to look at
+        // the shape first would quietly drain every body this API had already decided not to parse.
+        if !json_content_type(req.headers()) {
+            // `default()`, not a literal: the rejection is `#[non_exhaustive]`, so only its own
+            // crate may name it as a value. The point is to answer a wrong content type with
+            // axum's own message rather than a second wording of it.
+            return Err(JsonRejection::from(MissingJsonContentType::default()).into());
+        }
+        // The body limit lives in the request extensions and this is what applies it, so the 413
+        // of spec section 11 still comes from here and not from a second read below.
+        let bytes = Bytes::from_request(req, state)
+            .await
+            .map_err(JsonRejection::from)?;
+        if is_json_but_not_an_object(&bytes) {
+            return Err(AppError::BadRequest(MUST_BE_AN_OBJECT.to_owned()));
+        }
+        // `from_bytes` is the same parse `Json`'s own `FromRequest` performs on the same bytes,
+        // `serde_path_to_error` included, so a body that is an object is answered exactly as
+        // before this guard existed -- the path in a data error's message included.
+        let Json(value) = Json::<T>::from_bytes(&bytes)?;
+        Ok(AppJson(value))
+    }
+}
+
+/// True when `bytes` is valid JSON whose top level is not an object.
+///
+/// Only *valid* JSON. A body serde_json cannot parse at all stays the 400 `bad_request` syntax
+/// error it has always been, which names the line and column the parse failed at and is the more
+/// useful answer; this guard is for the body that would otherwise have been *accepted*.
+///
+/// The byte peek comes first so the ordinary request pays nothing: a body starting with `{` is
+/// never parsed twice, and `IgnoredAny` -- which walks the JSON without building a `Value` -- is
+/// reached only by a body already known not to be an object.
+fn is_json_but_not_an_object(bytes: &[u8]) -> bool {
+    match bytes.iter().copied().find(|b| !b.is_ascii_whitespace()) {
+        // Empty (axum's "EOF while parsing a value" says it better) or an object (nothing to say).
+        None | Some(b'{') => false,
+        // An array, a string, a number, a boolean or `null` -- if it parses to the end. Trailing
+        // characters after a valid value are a syntax error, and `from_slice` reports them.
+        Some(_) => serde_json::from_slice::<serde::de::IgnoredAny>(bytes).is_ok(),
+    }
+}
+
+/// `axum::json::json_content_type`, which is private. Copied rather than approximated so that the
+/// header this extractor accepts is exactly the header `axum::Json` accepts: `application/json`,
+/// any `application/*+json`, with or without parameters, and nothing else.
+fn json_content_type(headers: &HeaderMap) -> bool {
+    let Some(content_type) = headers.get(header::CONTENT_TYPE) else {
+        return false;
+    };
+    let Ok(content_type) = content_type.to_str() else {
+        return false;
+    };
+    let Ok(mime) = content_type.parse::<mime::Mime>() else {
+        return false;
+    };
+    mime.type_() == "application"
+        && (mime.subtype() == "json" || mime.suffix().is_some_and(|name| name == "json"))
+}
 
 #[derive(FromRequestParts)]
 #[from_request(via(axum::extract::Path), rejection(AppError))]
@@ -489,5 +587,56 @@ mod tests {
             AppError::RetiredNumber.details(),
             json!({ "resource": "tag", "reason": "retired" })
         );
+    }
+
+    /// The guard fires on every JSON value that is not an object, and on nothing else. The "not
+    /// valid JSON" rows are the ones that matter: both answers are a 400, so nothing but this
+    /// boundary keeps `must be a JSON object` off a body whose real fault is that nobody can parse
+    /// it, and only the message would have shown it.
+    #[test]
+    fn only_a_valid_non_object_body_is_refused_for_its_shape() {
+        for body in [
+            "[]", "[1]", "  [ ]  ", "\"x\"", "123", "null", "true", "[{}]", "\n[]\n",
+        ] {
+            assert!(
+                is_json_but_not_an_object(body.as_bytes()),
+                "{body} is valid JSON and not an object"
+            );
+        }
+        for body in [
+            "{}",
+            "  { }  ",
+            r#"{"name":"x"}"#,
+            // Not valid JSON: axum says where it broke, and that answer is better than this one.
+            "{not json",
+            "[1,",
+            "[] []",
+            "'x'",
+            // Empty: "EOF while parsing a value", again axum's to answer.
+            "",
+            "   ",
+        ] {
+            assert!(
+                !is_json_but_not_an_object(body.as_bytes()),
+                "{body} is an object or is not valid JSON"
+            );
+        }
+    }
+
+    /// The copy of axum's private check, held to the cases axum's own test holds it to.
+    #[test]
+    fn json_content_types_match_axums() {
+        let with = |value: &str| {
+            let mut headers = HeaderMap::new();
+            headers.insert(header::CONTENT_TYPE, value.parse().unwrap());
+            json_content_type(&headers)
+        };
+        assert!(with("application/json"));
+        assert!(with("application/json; charset=utf-8"));
+        assert!(with("application/json;charset=utf-8"));
+        assert!(with("application/cloudevents+json"));
+        assert!(!with("text/json"));
+        assert!(!with("text/plain"));
+        assert!(!json_content_type(&HeaderMap::new()));
     }
 }

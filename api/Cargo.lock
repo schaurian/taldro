@@ -2364,6 +2364,7 @@ dependencies = [
  "libc",
  "metrics",
  "metrics-exporter-prometheus",
+ "mime",
  "rand 0.8.8",
  "serde",
  "serde_json",
