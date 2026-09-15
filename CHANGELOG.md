@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.9.0](https://github.com/schaurian/taldro/compare/v0.8.0...v0.9.0) (2026-09-15)
+
+
+### Features
+
+* **app:** show, edit and settle every item's number ([#128](https://github.com/schaurian/taldro/issues/128)) ([b62d1fc](https://github.com/schaurian/taldro/commit/b62d1fcabfc17430a65f7e62e666e4ebe9802e53))
+
+
+### Bug Fixes
+
+* **api:** refuse a request body that is not a JSON object ([#133](https://github.com/schaurian/taldro/issues/133)) ([a26fcdc](https://github.com/schaurian/taldro/commit/a26fcdc994e3963eaffd4f86019fa7ffd394bae1))
+
 ## [0.8.0](https://github.com/schaurian/taldro/compare/v0.7.0...v0.8.0) (2026-09-14)
 
 
