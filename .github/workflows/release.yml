@@ -89,7 +89,9 @@ jobs:
   # on a manual re-publish; every other commit on main only refreshes the release PR.
   publish:
     needs: meta
-    if: needs.meta.outputs.publish == 'true'
+    # `!cancelled()` on purpose: on a dispatch the release-please job is skipped, and a plain
+    # condition implies success() over the whole needs chain, which skipped publish and apk.
+    if: ${{ !cancelled() && needs.meta.outputs.publish == 'true' }}
     runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
     # ~6 minutes with a warm buildx cache; the headroom is for a cold one.
     timeout-minutes: 30
@@ -201,7 +203,9 @@ jobs:
   # The APK lives in its own workflow so it can also be run by hand for an existing tag.
   apk:
     needs: meta
-    if: needs.meta.outputs.publish == 'true'
+    # `!cancelled()` on purpose: on a dispatch the release-please job is skipped, and a plain
+    # condition implies success() over the whole needs chain, which skipped publish and apk.
+    if: ${{ !cancelled() && needs.meta.outputs.publish == 'true' }}
     permissions:
       contents: write
     uses: ./.github/workflows/apk.yml
