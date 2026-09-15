@@ -231,6 +231,59 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends build-essential pkg-config
       - name: Install sqlx-cli
         run: cargo sqlx --version 2>/dev/null | grep -q '0.8.6' || cargo install sqlx-cli@0.8.6 --no-default-features --features postgres,rustls --locked
+      # Every byte this database holds is created and dropped by the test that made it, so there is
+      # nothing here to make durable -- and paying for durability is what made the `api` job slow.
+      # Measured in the service container's own log: on the #130 PR run one checkpoint spent
+      # `sync=81.670 s`, and on main's post-merge run for e1852c0 the checkpointer spent
+      # `sync=168.020 s` in a single checkpoint and 398.9 s in fsync across the job, while
+      # `drop database` queued behind it 33 times with `still waiting for backend with PID 90 to
+      # accept ProcSignalBarrier`. That is the w0 disk, not the harness: with `fsync` on, every
+      # `create database` and every migration in all 168 integration tests is behind the same
+      # stalled checkpointer, which is why a test whose whole body is one `GET /healthz` measured
+      # 115.9 s. A lost CI database is a rerun, so `fsync=off` is free here and is the one setting
+      # the production deployment must never take.
+      #
+      # This is the same trade `compose.test.yml` already makes for the fuzz stack, for the same
+      # reason and with the same warning on it: safe for a database that is created and destroyed
+      # in one script, and correct nowhere that keeps data. `max_wal_size` is bounded with it
+      # because this runner has had a pod evicted for node disk before (see
+      # CARGO_PROFILE_DEV_DEBUG above), and 168 test databases produce a lot of WAL.
+      #
+      # `max_connections` is the other half and needs a restart, which is why this runs as one
+      # step: it is a postmaster setting, so `pg_reload_conf` cannot apply it. See
+      # `api/.config/nextest.toml` for the arithmetic it feeds, and `api/tests/ci_database.rs`,
+      # which fails if these two files stop agreeing.
+      #
+      # `docker exec` into the service container rather than installing postgresql-client: the
+      # image already carries psql, and this job has been broken before by apt.
+      - name: The CI database is throwaway, so configure it for throughput
+        # Through the environment rather than `${{ }}` inside the script: the value is the runner's
+        # own container id and not attacker-controlled, but interpolating into a shell body is the
+        # pattern zizmor rejects and there is no reason to spend an exception on it.
+        env:
+          PG: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          pg="$PG"
+          docker exec "$pg" psql -U taldro -d taldro -v ON_ERROR_STOP=1 \
+            -c "alter system set fsync = off" \
+            -c "alter system set full_page_writes = off" \
+            -c "alter system set synchronous_commit = off" \
+            -c "alter system set max_wal_size = '256MB'" \
+            -c "alter system set max_connections = 300"
+          docker restart "$pg"
+          for _ in $(seq 1 60); do
+            if docker exec "$pg" pg_isready -U taldro -d taldro >/dev/null 2>&1; then
+              docker exec "$pg" psql -U taldro -d taldro -At \
+                -c "select name || '=' || setting from pg_settings
+                    where name in ('fsync','full_page_writes','synchronous_commit','max_connections')"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "postgres did not come back after the restart" >&2
+          docker logs --tail 50 "$pg" >&2
+          exit 1
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo deny --config ../deny.toml check

@@ -1,25 +1,49 @@
-# Six tests at a time, not one per core, and the number comes from Postgres's connection limit
-# rather than from the box's core count.
+# Eight tests at a time, and the number comes from Postgres's connection limit rather than from
+# the box's core count.
 #
-# Count what one test can hold. `#[sqlx::test]` opens a pool for the test itself -- sqlx-postgres
-# 0.8.6 gives it `max_connections(5)` -- and since `App::with_config` gave the app a pool of its
-# own, the app adds another five (`db_max_connections` in `Config::for_tests`, config.rs). So a
-# test's ceiling is ten, not five. On top of that sqlx keeps one shared master pool for creating
-# and dropping the per-test databases, `max_connections(20)`. The CI Postgres service runs at the
-# default `max_connections = 100`, three of which are reserved for superusers.
+# Count what one test can hold. nextest runs every test in its own process, so each concurrent test
+# gets its own copy of everything below -- sqlx's master pool is a `static OnceCell`
+# (sqlx-postgres 0.8.6, `src/testing/mod.rs:21`), which is per process, not per run.
 #
-#   16 threads: 20 + 16 x 10 = 180   -- far over; the 54th test failed with PoolTimedOut
-#    8 threads: 20 +  8 x 10 = 100   -- exactly the cap, nothing spare
-#    6 threads: 20 +  6 x 10 =  80   -- fits under the 97 a normal user can have
+#   * sqlx's master pool, for `create database` and `drop database`: `max_connections(20)` (:104).
+#   * `#[sqlx::test]`'s own pool: `max_connections(5)` (:179) -- but built `.parent(master_pool)`
+#     (:182), and a parented pool gets a semaphore capacity of zero because "the child pool must
+#     steal permits from the parent" (sqlx-core 0.8.6, `src/pool/inner.rs:46-52`). Those five are
+#     five of the twenty, not five on top of them.
+#   * the app's own pool, which `App::with_config` builds separately at `db_max_connections` = 5
+#     (`Config::for_tests`, config.rs).
 #
-# Eight looked right on 2026-09-14 because the arithmetic then counted one pool per test. It is
-# not: on 2026-09-15 `taldro::auth expired_or_exhausted_invites_are_gone` failed at 8 threads with
-# `PoolTimedOut` (tests/auth.rs:92) while seven other tests were still running -- the worst case
-# above, reached. Twelve was tried in between and failed the same way, sooner
-# (tests/auth.rs:481).
+# So one test is 20 + 5 = 25, and N tests are N x 25. The comment here used to say `20 + N x 10`,
+# which was wrong twice: it counted `#[sqlx::test]`'s pool on top of the master pool it is stolen
+# from, and it counted one master pool for the whole run rather than one per test.
 #
-# The cost is wall-clock, and `timeout-minutes` in ci.yml is where that is absorbed. Raising this
-# number again means either raising the service's `max_connections` or lowering
+# Against the default `max_connections = 100` the honest worst case never fit:
+#
+#    6 threads: 6 x 25 = 150   -- over the 97 a non-superuser gets, and it passed all day
+#    8 threads: 8 x 25 = 200   -- over, and it passed all day too
+#
+# That is the tell: the worst case needs every test to hold all 25 at the same instant, which needs
+# every test to be firing 20 concurrent statements at the same instant. Nothing here does. The app
+# pool is built `min_connections(1)` and grows on demand, so its steady state is one connection;
+# the master pool's steady state is one or two.
+#
+# The `PoolTimedOut` failures on 2026-09-15 were read as "the cap, reached" and took this number
+# from 8 to 6, at a cost of 25% of the job's wall clock. They were not that. What the service
+# container's log shows in that window is the checkpointer inside an 81.7 s fsync -- and a connect
+# that outlasts a pool's `acquire_timeout` answers `PoolTimedOut` whether the cap was reached or
+# not. ci.yml now takes fsync off that throwaway database, which is the actual fix.
+#
+# ci.yml also raises the service to `max_connections = 300` in the same step (it is a postmaster
+# setting, so that step restarts postgres), which leaves the honest worst case fitting for once:
+#
+#    8 threads: 8 x 25 = 200   -- against 297, with 97 to spare
+#
+# Six was measured at `Summary [414.388s]`; eight is what ran `Summary [202s]`.
+# `api/tests/ci_database.rs` asserts this arithmetic against both files, so raising this number
+# without raising the service's limit fails a test instead of failing the 54th test of a run.
+#
+# The cost of raising this is wall-clock, and `timeout-minutes` in ci.yml is where that is
+# absorbed. Raising it again means raising the service's `max_connections` with it, or lowering
 # `db_max_connections` for tests -- not just trying a bigger number.
 #
 # No `slow-timeout` here on purpose. nextest's default only *warns* on a slow test (`SLOW [> 60s]`)
@@ -28,4 +52,4 @@
 # timeout (`ACQUIRE_WAIT` in tests/common/mod.rs). A period tuned against a quiet box would kill
 # healthy tests: the same test has been measured at 26 s and at 211 s.
 [profile.default]
-test-threads = 6
+test-threads = 8
