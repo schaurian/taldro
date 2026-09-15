@@ -45,6 +45,14 @@ sealed interface TaldroError {
         override val status: Int?,
         override val message: String,
         override val requestId: String?,
+        /**
+         * `details.reason`, which one 404 in the API carries: a scoped lookup of a RETIRED number answers
+         * `{ "resource": "tag", "reason": "retired" }` (API section 9). It is the only way a client can tell
+         * "nothing here has ever held this" from "an item held it as its number and was deleted", and the
+         * second is a fact about the inventory's own history that the reader who cannot find the box needs.
+         * Last, with a default, so every existing positional construction still reads.
+         */
+        val reason: String? = null,
     ) : TaldroError {
         override val code: String get() = "not_found"
     }
@@ -73,6 +81,29 @@ sealed interface TaldroError {
         override val requestId: String?,
     ) : TaldroError {
         override val code: String get() = "tag_taken"
+    }
+
+    /**
+     * 409 `number_retired`: the string belonged to an item that was purged, and this inventory retires the
+     * numbers of deleted items. [tag] is `details.tag` — the string itself, which the message quotes back.
+     * Distinct from [TagTaken] because there is no holder to name and no item to open: nothing holds it.
+     */
+    data class NumberRetired(
+        val tag: String,
+        override val status: Int?,
+        override val message: String,
+        override val requestId: String?,
+    ) : TaldroError {
+        override val code: String get() = "number_retired"
+    }
+
+    /** 409 `numbers_exhausted`: the inventory numbers automatically and has nothing left up to `999-999`. */
+    data class NumbersExhausted(
+        override val status: Int?,
+        override val message: String,
+        override val requestId: String?,
+    ) : TaldroError {
+        override val code: String get() = "numbers_exhausted"
     }
 
     data class Cycle(

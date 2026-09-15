@@ -4,6 +4,8 @@ import com.taldro.app.api.generated.models.PathEntry
 import com.taldro.app.job.RefusalReason
 import com.taldro.app.net.TaldroError
 import com.taldro.app.tape.RowStatus
+import com.taldro.app.ui.text.NUMBERS_EXHAUSTED_MESSAGE
+import com.taldro.app.ui.text.numberRetiredMessage
 
 /**
  * Where the scanned thing is, as the sheet draws it — redesign 4.3's three states, and the reason they are a
@@ -106,6 +108,9 @@ private fun RefusalReason.asError(holderName: (String) -> String?): TaldroError 
         RefusalReason.Viewer -> conflict("You can only look in this inventory")
         RefusalReason.Self -> conflict("A thing cannot go inside itself")
         RefusalReason.AlreadyThere -> conflict("It is already there")
+        RefusalReason.AlreadyItsNumber -> conflict("This item already carries that as its number")
+        is RefusalReason.NumberRetired -> conflict(numberRetiredMessage(tag))
+        RefusalReason.NumbersExhausted -> conflict(NUMBERS_EXHAUSTED_MESSAGE)
         RefusalReason.Cycle -> conflict("That box is inside the thing you are moving")
     }
 

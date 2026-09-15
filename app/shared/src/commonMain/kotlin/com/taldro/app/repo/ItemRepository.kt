@@ -144,6 +144,22 @@ class ItemRepository(
         return result
     }
 
+    /**
+     * The item's number (API section 9). A value replaces it; [number] null REMOVES it, and that null has to
+     * travel as [NullableField.NUMBER]: the client's `Json` has `explicitNulls = false`, so
+     * `UpdateItem(number = null)` encodes to `{}` — "leave it alone" — and a clear would be a silent no-op.
+     * The same tri-state `parent_id` and `image` already take.
+     */
+    suspend fun setNumber(
+        id: String,
+        number: String?,
+    ): ApiResult<ItemDto> =
+        if (number == null) {
+            patch(id, UpdateItem(), nulls = setOf(NullableField.NUMBER))
+        } else {
+            patch(id, UpdateItem(number = number))
+        }
+
     suspend fun setQuantity(
         id: String,
         quantity: Int,
@@ -289,7 +305,12 @@ class ItemRepository(
         val stale =
             when (error) {
                 is TaldroError.TagTaken -> error.itemId
-                is TaldroError.NotFound, is TaldroError.Cycle, is TaldroError.NotTrashed -> itemId
+                // Both number conflicts are 409s on a write, so 6.4 applies to them exactly as it does to the
+                // other four: the local index decided nothing, but it has just been contradicted about which
+                // strings this inventory holds, and a stale entry is what sends the next scan the wrong way.
+                is TaldroError.NotFound, is TaldroError.Cycle, is TaldroError.NotTrashed,
+                is TaldroError.NumberRetired, is TaldroError.NumbersExhausted,
+                -> itemId
                 else -> return
             }
         if (stale != null) cache.invalidate(stale)
@@ -309,7 +330,7 @@ class ItemRepository(
 }
 
 /**
- * `GET …/items/{id}` answers `ItemDetail`: `ItemDto`'s thirteen fields, flattened into an independent class, plus
+ * `GET …/items/{id}` answers `ItemDetail`: `ItemDto`'s fourteen fields, flattened into an independent class, plus
  * `path`. A field-by-field copy keeps the cache and the index storing plain `ItemDto`s and needs no `Json`, so any
  * caller can use it; read `path` off the `ItemDetail` before converting. A required field the generator adds to
  * `ItemDto` stops this compiling, which is the signal wanted.
@@ -328,5 +349,6 @@ fun ItemDetail.toItem(): ItemDto =
         updatedAt = updatedAt,
         deletedAt = deletedAt,
         image = image,
+        number = number,
         parentId = parentId,
     )

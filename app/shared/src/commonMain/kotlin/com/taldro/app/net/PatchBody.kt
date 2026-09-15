@@ -13,6 +13,13 @@ enum class NullableField(
 ) {
     PARENT_ID("parent_id"),
     IMAGE("image"),
+
+    /**
+     * API section 9: "`number: null` removes the number… only `parent_id`, `image` and `number` accept `null`
+     * as a value". The client's `Json` has `explicitNulls = false`, so `UpdateItem(number = null)` encodes to
+     * an EMPTY object — "leave it alone" — and clearing a number has to come through here.
+     */
+    NUMBER("number"),
 }
 
 /**

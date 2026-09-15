@@ -142,6 +142,15 @@ object Tags {
     const val RESOLVE_SWITCH = "resolve.switch"
     const val RESOLVE_ELSEWHERE_CHIP = "resolve.elsewhereChip"
     const val RESOLVE_CREATE_NAME = "resolve.createName"
+
+    /** The sheet's OPTIONAL number box beside the name; empty means "let the inventory decide" (API 9). */
+    const val RESOLVE_CREATE_NUMBER = "resolve.createNumber"
+
+    /** The scanned thing's number on the sheet, and the retired string on the retired body. One at a time. */
+    const val RESOLVE_NUMBER = "resolve.number"
+
+    /** The retired-number body: "numbers of deleted items stay taken in this inventory…". */
+    const val RESOLVE_RETIRED = "resolve.retired"
     const val RESOLVE_CREATE = "resolve.create"
     const val RESOLVE_ATTACH = "resolve.attach"
     const val RESOLVE_RETRY = "resolve.retry"
@@ -176,6 +185,9 @@ object Tags {
     const val BROWSE_SEARCH = "browse.search"
     const val BROWSE_CREATE = "browse.create"
     const val BROWSE_CREATE_NAME = "browse.createName"
+
+    /** Home's create panel: the optional number, with the per-inventory helper line under it (API 9). */
+    const val BROWSE_CREATE_NUMBER = "browse.createNumber"
     const val BROWSE_CREATE_CONFIRM = "browse.createConfirm"
     const val BROWSE_CRUMB_ROOT = "browse.crumbRoot"
     const val BROWSE_EMPTY = "browse.empty"
@@ -253,6 +265,13 @@ object Tags {
     const val ITEM_DESCRIPTION = "item.description"
     const val ITEM_DESCRIPTION_FIELD = "item.descriptionField"
     const val ITEM_QUANTITY = "item.quantity"
+
+    /**
+     * The item's number beside its name: the badge when it has one, **Add a number** when an editor is looking
+     * at one that has not. Exactly one of the two is ever composed, so the tag is on one node (9.3).
+     */
+    const val ITEM_NUMBER = "item.number"
+    const val ITEM_NUMBER_FIELD = "item.numberField"
     const val ITEM_QTY_MINUS = "item.qtyMinus"
     const val ITEM_QTY_PLUS = "item.qtyPlus"
     const val ITEM_SAVE = "item.save"
@@ -361,6 +380,12 @@ object Tags {
     const val SETTINGS_INVENTORY_NAME_FIELD = "settings.inventoryNameField"
     const val SETTINGS_INVENTORY_NAME_SAVE = "settings.inventoryNameSave"
     const val SETTINGS_INVENTORY_ROLE = "settings.inventoryRole"
+
+    // The inventory's numbering (API section 9), owner only — composed for nobody else at all.
+    const val SETTINGS_NUMBERING_AUTO = "settings.numberingAuto"
+    const val SETTINGS_NEXT_NUMBER = "settings.nextNumber"
+    const val SETTINGS_REUSE_NUMBERS = "settings.reuseNumbers"
+    const val SETTINGS_NUMBERING_SAVE = "settings.numberingSave"
     const val SETTINGS_MEMBERS = "settings.members"
     const val SETTINGS_LEAVE = "settings.leave"
     const val SETTINGS_DELETE_INVENTORY = "settings.deleteInventory"
@@ -585,6 +610,9 @@ object Tags {
             RESOLVE_SWITCH,
             RESOLVE_ELSEWHERE_CHIP,
             RESOLVE_CREATE_NAME,
+            RESOLVE_CREATE_NUMBER,
+            RESOLVE_NUMBER,
+            RESOLVE_RETIRED,
             RESOLVE_CREATE,
             RESOLVE_ATTACH,
             RESOLVE_RETRY,
@@ -605,6 +633,7 @@ object Tags {
             BROWSE_SEARCH,
             BROWSE_CREATE,
             BROWSE_CREATE_NAME,
+            BROWSE_CREATE_NUMBER,
             BROWSE_CREATE_CONFIRM,
             BROWSE_CRUMB_ROOT,
             BROWSE_EMPTY,
@@ -633,6 +662,8 @@ object Tags {
             ITEM_DESCRIPTION,
             ITEM_DESCRIPTION_FIELD,
             ITEM_QUANTITY,
+            ITEM_NUMBER,
+            ITEM_NUMBER_FIELD,
             ITEM_QTY_MINUS,
             ITEM_QTY_PLUS,
             ITEM_SAVE,
@@ -670,6 +701,10 @@ object Tags {
             SETTINGS_INVENTORY_NAME_FIELD,
             SETTINGS_INVENTORY_NAME_SAVE,
             SETTINGS_INVENTORY_ROLE,
+            SETTINGS_NUMBERING_AUTO,
+            SETTINGS_NEXT_NUMBER,
+            SETTINGS_REUSE_NUMBERS,
+            SETTINGS_NUMBERING_SAVE,
             SETTINGS_MEMBERS,
             SETTINGS_LEAVE,
             SETTINGS_DELETE_INVENTORY,

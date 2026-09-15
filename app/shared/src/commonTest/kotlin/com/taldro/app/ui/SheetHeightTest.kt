@@ -12,19 +12,52 @@ import kotlin.test.assertTrue
  * fixed at 411 dp, one screen size down, so the fix here is the arithmetic rather than another nudge.
  */
 class SheetHeightTest {
+    /**
+     * 45 % is the DESIGN's share and it governs once the window is big enough for the sheet's content to fit
+     * inside it — about 960 dp of offered height, which is a tablet or a phone in a large window. No phone is.
+     */
     @Test
-    fun aTallPhoneStillGetsTheDesignsFortyFivePerCent() {
-        assertEquals(0.45f, collapsedSheetFraction(900f), 0.001f)
-        assertEquals(0.45f, collapsedSheetFraction(800f), 0.001f)
+    fun aTallWindowStillGetsTheDesignsFortyFivePerCent() {
+        assertEquals(0.45f, collapsedSheetFraction(1000f), 0.001f)
+        assertEquals(0.45f, collapsedSheetFraction(1200f), 0.001f)
     }
 
+    /**
+     * On every PHONE the floor wins, and the floor is content, not a nicety: the band at its tallest, the
+     * handle, the state row, the place block, and a thing row that is a two-line name with the item's number
+     * on a line of its own. The heights here are what the sheet slot is actually OFFERED — the window less its
+     * status bar — on the e2e AVD (914 − 49) and on the shortest phone the design is drawn for (640 − 49).
+     *
+     * Mutation: put [SHEET_MIN_DP] back to 380f and the 865 dp case reads 389, which is the sheet flow 15
+     * failed on: the name's second line cut through the middle and the number below the fold.
+     */
     @Test
-    fun aShortPhoneGetsTheRoomTheBandNeedsInstead() {
-        val fraction = collapsedSheetFraction(640f)
-        assertTrue(fraction > 0.45f, "45 % of 640 dp is 288 dp, which the band alone very nearly fills")
-        assertEquals(SHEET_MIN_DP, 640f * fraction, 0.5f, "the floor is in dp, because the band is")
+    fun everyPhoneGetsTheRoomItsContentNeedsInstead() {
+        listOf(865f, 800f, 700f, 616f, 591f).forEach { height ->
+            val fraction = collapsedSheetFraction(height)
+            assertTrue(fraction > 0.45f, "45 % of ${height}dp is under the floor, so the floor has to win")
+            assertEquals(SHEET_MIN_DP, height * fraction, 0.5f, "the floor is in dp, because the content is")
+        }
     }
 
+    /**
+     * And the cap may not quietly overrule the floor on the screens the app actually runs on. Mutation: put
+     * [SHEET_MAX_COLLAPSED_FRACTION] back to 0.70f — the 591 dp case (a 640 dp phone) clamps to 414 dp, 18 dp
+     * short of its own content, and clips the number again with nothing anywhere reporting that it did.
+     */
+    @Test
+    fun theCapDoesNotClampAPhoneBelowItsContent() {
+        listOf(865f, 616f, 591f).forEach { height ->
+            assertEquals(
+                SHEET_MIN_DP,
+                height * collapsedSheetFraction(height),
+                0.5f,
+                "at ${height}dp the cap took the sheet below what it has to show",
+            )
+        }
+    }
+
+    /** Below about 576 dp of offered height the cap is the guard it was written as, and it still bites. */
     @Test
     fun theCollapsedSheetIsNeverTheWholeScreen() {
         listOf(100f, 320f, 400f, 480f).forEach { height ->

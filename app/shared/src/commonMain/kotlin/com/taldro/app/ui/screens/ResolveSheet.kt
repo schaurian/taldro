@@ -51,6 +51,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.LookupMatch
+import com.taldro.app.api.generated.models.Numbering
 import com.taldro.app.images.ImageRef
 import com.taldro.app.images.thumbRef
 import com.taldro.app.scan.Resolution
@@ -59,6 +60,7 @@ import com.taldro.app.scan.ScanState
 import com.taldro.app.scan.offersCreate
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.ErrorBanner
+import com.taldro.app.ui.components.ItemNumberLine
 import com.taldro.app.ui.components.ProgressHairline
 import com.taldro.app.ui.components.QuantityStepper
 import com.taldro.app.ui.components.QueuedChip
@@ -67,6 +69,7 @@ import com.taldro.app.ui.icons.TaldroIcons
 import com.taldro.app.ui.text.formatDate
 import com.taldro.app.ui.theme.body
 import com.taldro.app.ui.theme.extended
+import com.taldro.app.ui.theme.numberMono
 import com.taldro.app.ui.theme.tagMono
 import com.taldro.app.vm.SheetModel
 import com.taldro.app.vm.SheetPath
@@ -97,6 +100,19 @@ fun ResolveSheet(
     // band, and they are one control. Re-keyed on the tag, so the next scan opens an empty field.
     val createKey = resolution?.takeIf { it.offersCreate }?.tag
     var typed by remember(createKey) { mutableStateOf("") }
+
+    /**
+     * What the number box starts holding. Empty for a fresh tag; for a TRASHED hit it is the trashed item's
+     * OWN number, because the thing in the person's hand is wearing that label and the new item is meant to
+     * inherit it — the owner's "if I create a new the old should not be found anymore" applies to the number
+     * exactly as it does to the tags. `CreateController` then keeps that string out of `tags`, so the two
+     * never collide.
+     */
+    val seededNumber = (resolution as? Resolution.TrashedHere)?.item?.number.orEmpty()
+    // The OPTIONAL number the new item starts with (API section 9). Hoisted and re-keyed with the name for the
+    // same reason. Empty is not "no number": it is an ABSENT field, which lets an `auto` inventory hand out
+    // the next one — the owner's "every item added gets a number".
+    var typedNumber by remember(createKey) { mutableStateOf(seededNumber) }
     // The sheet stays on its variant for the whole POST — `Create` leaves the state alone (5.9) — so without
     // this latch the button is still live, still full, and a second tap opens a second row whose POST the first
     // one has already beaten to the tag: a refused `tag_taken` row for a create that in fact succeeded. It is
@@ -107,7 +123,7 @@ fun ResolveSheet(
             sent = false
             // The name is unsaved input again: the write that was carrying it came back refused or failed, so a
             // scan arriving now must wait behind the sheet exactly as it would have before the tap.
-            onDirtyChanged(sheetFieldDirty(typed, sent = false))
+            onDirtyChanged(sheetFieldDirty(typed, typedNumber, seededNumber, sent = false))
         }
     }
     // Hoisted with the text: on a trashed sheet the field sits below the fold at 45 %, and **Create a new item on
@@ -156,14 +172,24 @@ fun ResolveSheet(
                 images = images,
                 writes = writes,
                 typed = typed,
+                typedNumber = typedNumber,
                 sent = sent,
                 nameFocus = nameFocus,
                 onInput = onInput,
-                onDirtyChanged = onDirtyChanged,
+                // Both fields report `ScanContext.dirty` from HERE, where both values are in scope, and
+                // synchronously on the keystroke: `ScanViewModel.setDirty` writes the context itself for
+                // exactly this reason — a scan broadcast in the same breath as the typing must find the flag
+                // already set, or it replaces the sheet instead of waiting behind it (5.9).
                 onTyped = {
                     typed = it
                     // Editing after a refused or failed create is the other way back to a live button.
                     sent = false
+                    onDirtyChanged(sheetFieldDirty(it, typedNumber, seededNumber, sent = false))
+                },
+                onTypedNumber = {
+                    typedNumber = it
+                    sent = false
+                    onDirtyChanged(sheetFieldDirty(typed, it, seededNumber, sent = false))
                 },
             )
         }
@@ -175,7 +201,7 @@ fun ResolveSheet(
         // synchronous — `ScanViewModel.setDirty` writes the context itself — while `Create` and the
         // `FieldSettled` this sends travel the same channel in the order they were posted, so `FieldSettled`
         // lands after the create, against a state that is no longer `Queued`, and does nothing.
-        SheetActions(model, writes, typed, sent, nameFocus, onInput) {
+        SheetActions(model, writes, typed, typedNumber, sent, nameFocus, onInput) {
             sent = true
             onDirtyChanged(false)
         }
@@ -189,23 +215,46 @@ private fun SheetContent(
     images: ImageLoader?,
     writes: Boolean,
     typed: String,
+    typedNumber: String,
     sent: Boolean,
     nameFocus: FocusRequester,
     onInput: (ScanInput) -> Unit,
-    onDirtyChanged: (Boolean) -> Unit,
     onTyped: (String) -> Unit,
+    onTypedNumber: (String) -> Unit,
 ) {
     when (val state = model.state) {
         is ScanState.Resolving ->
             ProgressHairline(visible = true, modifier = Modifier.testTag(Tags.RESOLVE_PROGRESS))
         is ScanState.Provisional -> {
             PlaceBlock(model, onInput)
-            ThingRow(state.guess.name, state.guess.thumbUrl?.let { ImageRef(it) }, images)
+            // The guess carries the number too, since the index keys on it (API section 9). Without it the
+            // provisional sheet — which wears the SAME "In this inventory" label as the confirmed one, and is
+            // what a fast local hit shows first — dropped the number for the 150 ms before the server answered,
+            // so the one line a person holding a printed label is looking for flickered in rather than being
+            // there from the first frame.
+            ThingRow(
+                state.guess.name,
+                state.guess.thumbUrl?.let { ImageRef(it) },
+                images,
+                number = state.guess.number,
+            )
             ProgressHairline(visible = true, modifier = Modifier.testTag(Tags.RESOLVE_PROGRESS))
             PlaceStrip(model.strip, images, enabled = !model.queued, onInput = onInput)
         }
         is ScanState.Resolved ->
-            ResolvedContent(state, model, images, writes, typed, sent, nameFocus, onInput, onDirtyChanged, onTyped)
+            ResolvedContent(
+                state = state,
+                model = model,
+                images = images,
+                writes = writes,
+                typed = typed,
+                typedNumber = typedNumber,
+                sent = sent,
+                nameFocus = nameFocus,
+                onInput = onInput,
+                onTyped = onTyped,
+                onTypedNumber = onTypedNumber,
+            )
         is ScanState.Failed -> FailedContent(state)
         else -> Unit
     }
@@ -219,16 +268,17 @@ private fun ResolvedContent(
     images: ImageLoader?,
     writes: Boolean,
     typed: String,
+    typedNumber: String,
     sent: Boolean,
     nameFocus: FocusRequester,
     onInput: (ScanInput) -> Unit,
-    onDirtyChanged: (Boolean) -> Unit,
     onTyped: (String) -> Unit,
+    onTypedNumber: (String) -> Unit,
 ) {
     when (val r = state.resolution) {
         is Resolution.Here -> {
             PlaceBlock(model, onInput)
-            ThingRow(r.item.name, r.item.thumbRef(), images) {
+            ThingRow(r.item.name, r.item.thumbRef(), images, number = r.item.number) {
                 QuantityStepper(
                     value = state.pendingQuantity ?: r.item.quantity,
                     onDelta = { onInput(ScanInput.Quantity(it)) },
@@ -244,12 +294,13 @@ private fun ResolvedContent(
         }
         is Resolution.TrashedHere -> {
             PlaceBlock(model, onInput)
-            ThingRow(r.item.name, r.item.thumbRef(), images)
+            ThingRow(r.item.name, r.item.thumbRef(), images, number = r.item.number)
             TagBadges(r.item.tags)
             TrashedLine(r.item)
             // No strip: a trashed box's contents went into the trash with it, and the index holds neither.
             if (writes) {
-                CreateNameField(typed, sent, nameFocus, autofocus = false, onTyped, onDirtyChanged)
+                CreateNameField(typed, sent, nameFocus, autofocus = false, onTyped)
+                CreateNumberField(typedNumber, model.numbering, model.nextNumber, onTypedNumber)
                 // A new item takes EVERY tag the trashed one holds, not only the one scanned, so the old one is
                 // found by none of them (redesign 10.5). The sheet has no editor to drop one, so it says so.
                 if (r.item.tags.size > 1) {
@@ -267,15 +318,21 @@ private fun ResolvedContent(
         is Resolution.Elsewhere -> ForeignMatches(listOf(r.match), images, onPick = null)
         is Resolution.Several ->
             ForeignMatches(r.matches, images, onPick = { n -> onInput(ScanInput.Pick(n)) })
-        is Resolution.Unknown -> {
-            Text(
-                text = "New tag",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.testTag(Tags.RESOLVE_NAME),
-            )
-            Text(text = r.tag, style = MaterialTheme.typography.tagMono)
-            if (writes) CreateNameField(typed, sent, nameFocus, autofocus = true, onTyped, onDirtyChanged)
-        }
+        is Resolution.Unknown ->
+            if (r.retired) {
+                RetiredBody(r.tag)
+            } else {
+                Text(
+                    text = "New tag",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.testTag(Tags.RESOLVE_NAME),
+                )
+                Text(text = r.tag, style = MaterialTheme.typography.tagMono)
+                if (writes) {
+                    CreateNameField(typed, sent, nameFocus, autofocus = true, onTyped)
+                    CreateNumberField(typedNumber, model.numbering, model.nextNumber, onTypedNumber)
+                }
+            }
         is Resolution.Failed -> FailedContent(ScanState.Failed(state.tag, r.error, r.guess))
     }
 }
@@ -502,19 +559,81 @@ private fun ThingRow(
     name: String,
     thumb: Any?,
     images: ImageLoader?,
+    number: String? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ReservedPhoto(thumb, images, THUMB_DP, Modifier.testTag(Tags.RESOLVE_THUMB))
-        Text(
-            text = name,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).testTag(Tags.RESOLVE_NAME),
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ReservedPhoto(thumb, images, THUMB_DP, Modifier.testTag(Tags.RESOLVE_THUMB))
+            Text(
+                text = name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = NAME_LINES,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).testTag(Tags.RESOLVE_NAME),
+            )
+            trailing?.invoke()
+        }
+        // Its own FULL-WIDTH line, under the whole row and not inside the name's column: this sheet is what a
+        // person holding a printed label reads, so the number is the one thing on it that must not be cut. The
+        // name keeps both of its lines; the number gets the sheet's whole width, which fits a 64-character
+        // custom one at the default scale. Past that it middle-ellipsises, keeping the tail that tells two
+        // near-identical numbers apart. `SHEET_MIN_DP` pays for this line, so it is inside the collapsed
+        // viewport rather than scrollable-to.
+        ItemNumberLine(
+            number = number,
+            modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_NUMBER),
+            overflow = TextOverflow.MiddleEllipsis,
         )
-        trailing?.invoke()
     }
+}
+
+/**
+ * The one miss that is a fact rather than an absence (API section 9): the string was an item's NUMBER, that
+ * item was purged, and this inventory keeps deleted items' numbers taken. There is no create to offer —
+ * claiming it is a 409 `number_retired` every time — so the sheet ends the search in words and says where the
+ * rule lives. Mirrors the web's `LookupView` empty state.
+ */
+@Composable
+private fun RetiredBody(tag: String) {
+    Text(
+        text = "This number belonged to an item that was deleted",
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.testTag(Tags.RESOLVE_NAME),
+    )
+    ItemNumberLine(tag, Modifier.testTag(Tags.RESOLVE_NUMBER))
+    Text(
+        text =
+            "Numbers of deleted items stay taken in this inventory, so nothing carries it now. " +
+                "An owner can change that in the inventory's settings.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag(Tags.RESOLVE_RETIRED),
+    )
+}
+
+/**
+ * The OPTIONAL number the new item starts with. Empty is the common case and the right one: it leaves
+ * `number` absent, so an `auto` inventory hands out the next counter value, and the helper line says which of
+ * the two this inventory does. Nothing is said once something has been typed — neither line is true of a box
+ * with a number already in it.
+ */
+@Composable
+private fun CreateNumberField(
+    typedNumber: String,
+    numbering: Numbering,
+    nextNumber: Int,
+    onTypedNumber: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = typedNumber,
+        onValueChange = onTypedNumber,
+        singleLine = true,
+        label = { Text("Number") },
+        textStyle = MaterialTheme.typography.numberMono,
+        supportingText = numberHint(typedNumber, numbering, nextNumber)?.let { hint -> { Text(hint) } },
+        modifier = Modifier.fillMaxWidth().testTag(Tags.RESOLVE_CREATE_NUMBER),
+    )
 }
 
 /**
@@ -717,7 +836,6 @@ private fun CreateNameField(
     focus: FocusRequester,
     autofocus: Boolean,
     onTyped: (String) -> Unit,
-    onDirtyChanged: (Boolean) -> Unit,
 ) {
     if (autofocus) {
         // Inside the branch: a viewer's sheet has no field, and requesting focus with nothing attached throws.
@@ -725,13 +843,8 @@ private fun CreateNameField(
     }
     OutlinedTextField(
         value = typed,
-        onValueChange = {
-            onTyped(it)
-            // Synchronously, on the keystroke. `ScanViewModel.setDirty` writes `ScanContext` itself for exactly
-            // this reason: a scan broadcast in the same breath as the typing must find the flag already set, or
-            // it replaces the sheet instead of waiting behind it (5.9). `onTyped` has just cleared `sent`.
-            onDirtyChanged(sheetFieldDirty(it, sent = false))
-        },
+        // `onTyped` clears `sent` and reports `ScanContext.dirty` for both fields at once; see its definition.
+        onValueChange = onTyped,
         singleLine = true,
         label = { Text("Name") },
         modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag(Tags.RESOLVE_CREATE_NAME),
@@ -760,6 +873,7 @@ private fun SheetActions(
     model: SheetModel,
     writes: Boolean,
     typed: String,
+    typedNumber: String,
     sent: Boolean,
     nameFocus: FocusRequester,
     onInput: (ScanInput) -> Unit,
@@ -774,7 +888,8 @@ private fun SheetActions(
                 PrimarySlot { SheetButton("Open", Tags.RESOLVE_OPEN, true) { onInput(ScanInput.Open) } }
             is ScanState.Failed ->
                 PrimarySlot { SheetButton("Retry", Tags.RESOLVE_RETRY, enabled) { onInput(ScanInput.Retry) } }
-            is ScanState.Resolved -> ResolvedActions(state, writes, enabled, typed, sent, nameFocus, onInput, onSent)
+            is ScanState.Resolved ->
+                ResolvedActions(state, writes, enabled, typed, typedNumber, sent, nameFocus, onInput, onSent)
             else -> Unit
         }
     }
@@ -788,6 +903,7 @@ private fun ResolvedActions(
     writes: Boolean,
     enabled: Boolean,
     typed: String,
+    typedNumber: String,
     sent: Boolean,
     nameFocus: FocusRequester,
     onInput: (ScanInput) -> Unit,
@@ -827,7 +943,7 @@ private fun ResolvedActions(
                     if (typed.isBlank()) {
                         nameFocus.requestFocus()
                     } else {
-                        onInput(ScanInput.Create(typed))
+                        onInput(ScanInput.Create(typed, typedNumber))
                         onSent()
                     }
                 }
@@ -843,11 +959,13 @@ private fun ResolvedActions(
             }
         // `Several` has no one primary: each match row above IS its own control (`resolve.match.<n>`).
         is Resolution.Several -> Unit
+        // A RETIRED number offers nothing at all: `offersCreate` is false for it, so the reducer would drop the
+        // input, and a button that is refused by construction is worse than no button. The body says why.
         is Resolution.Unknown ->
-            if (writes) {
+            if (writes && !r.retired) {
                 PrimarySlot {
                     SheetButton("Create item", Tags.RESOLVE_CREATE, typed.isNotBlank() && !sent) {
-                        onInput(ScanInput.Create(typed))
+                        onInput(ScanInput.Create(typed, typedNumber))
                         onSent()
                     }
                 }
@@ -910,3 +1028,6 @@ private const val PRIMARY_DP = 56
 private const val SECONDARY_DP = 48
 private const val SKELETON_WIDTH_DP = 160
 private const val SKELETON_HEIGHT_DP = 24
+
+/** The thing row's text budget: two lines, and a numbered item spends one of them on its number. */
+private const val NAME_LINES = 2

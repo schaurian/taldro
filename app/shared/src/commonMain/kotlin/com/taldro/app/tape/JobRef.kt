@@ -38,6 +38,8 @@ sealed interface JobRef {
     data class Create(
         val name: String,
         val parentId: String?,
+        /** The number the sheet's optional field carried, or null for "let the inventory decide" (API 9). */
+        val number: String? = null,
     ) : JobRef {
         override val kind: JobKind get() = JobKind.Create
     }

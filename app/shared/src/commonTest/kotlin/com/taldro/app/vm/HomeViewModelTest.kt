@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -525,6 +526,59 @@ class HomeViewModelTest {
             assertIs<HomeEvent.OpenItem>(opened)
             val reloaded = settle(vm) { it.rows.size == 7 }
             assertEquals(7, reloaded.rows.size, "and the list reloaded behind the push")
+        }
+
+    /**
+     * Item 1's rule at Home's create panel, and the helper line the panel needs to be honest about it.
+     *
+     * Mutation: send `number = st.createNumber.trim()` without the `.ifBlank { null }` — an empty box becomes
+     * `"number": ""` on the wire, the counter is overridden with nothing, and the owner's "every item added
+     * gets a number" stops being true for every item created from Home.
+     *
+     * The helper NAMES the number rather than promising one ("Next: 000-042", not "Gets the next number
+     * automatically"): one short line, because three of them under the narrow box pushed **Add** off the
+     * `ThumbBar` at 200 % text, and a number the reader can compare against the labels already on the shelf.
+     * Mutation: go back to the promise and this assertion reads it back.
+     */
+    @Test
+    fun the_create_panel_sends_a_typed_number_and_leaves_an_empty_one_absent() =
+        runTest(dispatcher) {
+            val shelf = shelf { setNumbering(it, numbering = "auto", nextNumber = 42, reuseNumbers = false) }
+            val vm = shelf.home()
+            settle(vm) { it.rows.isNotEmpty() }
+            shelf.g.server.clearRequests()
+
+            vm.toggleCreate()
+            assertEquals(
+                "Next: 000-042",
+                vm.state.value.createNumberHint,
+                "the counter's own next value, rendered as the number the owner will read off the label",
+            )
+            vm.setCreateName("unnumbered")
+            vm.create()
+            settle(vm) { !it.creating }
+
+            val absent =
+                shelf.g.server.requests
+                    .single { it.method == "POST" && it.path.endsWith("/items") }
+                    .body!!
+                    .jsonObject
+            assertTrue("number" !in absent.keys, "an empty box leaves the field absent, so the counter decides")
+
+            shelf.g.server.clearRequests()
+            vm.toggleCreate()
+            vm.setCreateName("labelled")
+            vm.setCreateNumber("  SN-1178  ")
+            assertNull(vm.state.value.createNumberHint, "nothing is promised about a box with a number in it")
+            vm.create()
+            settle(vm) { !it.creating }
+
+            val typed =
+                shelf.g.server.requests
+                    .single { it.method == "POST" && it.path.endsWith("/items") }
+                    .body!!
+                    .jsonObject
+            assertEquals("SN-1178", typed["number"]!!.jsonPrimitive.content, "trimmed, and sent")
         }
 
     /** Every write affordance is hidden for a viewer, and the guard is in the view model as well as the UI. */

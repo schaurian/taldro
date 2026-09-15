@@ -25,7 +25,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
- * `tag -> IndexEntry` for the active inventory, plus `itemId -> IndexEntry` (spec 5.5). An
+ * `tag -> IndexEntry` for the active inventory — every tag AND every item NUMBER, which share one namespace
+ * (API section 9) — plus `itemId -> IndexEntry` (spec 5.5). An
  * accelerator, never a truth: every provisional sheet is confirmed against the server before any
  * write, so a stale entry costs a `CORRECTED` sheet and never a wrong write.
  *
@@ -314,11 +315,15 @@ class TagIndex(
                 childCount = item.childCount.toInt(),
                 tags = item.tags,
                 updatedAt = item.updatedAt,
+                number = item.number,
             )
-        current?.tags?.forEach { old ->
-            if (old !in entry.tags && byTag[old]?.itemId == item.id) byTag.remove(old)
+        // `lookupKeys`, not `tags`: an item's NUMBER resolves to it exactly as a tag does (API section 9), so
+        // it is a key of this map too. Keying on tags alone left a scanned or typed `000-042` with no local
+        // guess at all, and a number the item lost still pointing at it.
+        current?.lookupKeys?.forEach { old ->
+            if (old !in entry.lookupKeys && byTag[old]?.itemId == item.id) byTag.remove(old)
         }
-        entry.tags.forEach { tag -> byTag[tag] = entry }
+        entry.lookupKeys.forEach { key -> byTag[key] = entry }
         byId[item.id] = entry
     }
 
@@ -328,7 +333,7 @@ class TagIndex(
         itemId: String,
     ) {
         val current = byId.remove(itemId) ?: return
-        current.tags.forEach { tag -> if (byTag[tag]?.itemId == itemId) byTag.remove(tag) }
+        current.lookupKeys.forEach { key -> if (byTag[key]?.itemId == itemId) byTag.remove(key) }
     }
 
     private fun Snapshot.applying(item: ItemDto): Snapshot {

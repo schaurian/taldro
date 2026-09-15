@@ -28,6 +28,18 @@ class PatchBodyTest {
         assertEquals("""{"image":null}""", patchBody(json, UpdateItem(), setOf(NullableField.IMAGE)).toString())
     }
 
+    /**
+     * The tri-state of API section 9's `number`: a value sets it, an explicit `null` REMOVES it, and an absent
+     * field leaves it. `explicitNulls = false` is what makes the middle case need `NullableField.NUMBER` —
+     * without it `UpdateItem(number = null)` encodes to `{}`, which the server reads as "leave it alone".
+     */
+    @Test
+    fun number_is_a_value_an_explicit_null_or_nothing_at_all() {
+        assertEquals("""{"number":"000-042"}""", patchBody(json, UpdateItem(number = "000-042")).toString())
+        assertEquals("""{"number":null}""", patchBody(json, UpdateItem(), setOf(NullableField.NUMBER)).toString())
+        assertEquals("{}", patchBody(json, UpdateItem(number = null)).toString())
+    }
+
     @Test
     fun a_set_field_and_a_meaningful_null_travel_together() {
         val body = patchBody(json, UpdateItem(name = "Bin 4"), setOf(NullableField.PARENT_ID))

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.taldro.app.api.generated.models.CreateItem
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.ItemsPage
+import com.taldro.app.api.generated.models.Numbering
 import com.taldro.app.api.generated.models.PathEntry
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.role
@@ -29,6 +30,9 @@ import com.taldro.app.tape.RowStatus
 import com.taldro.app.tape.Tape
 import com.taldro.app.tape.TapeRow
 import com.taldro.app.ui.nav.BrowseRoute
+import com.taldro.app.ui.screens.numberHint
+import com.taldro.app.ui.text.NUMBERS_EXHAUSTED_MESSAGE
+import com.taldro.app.ui.text.numberRetiredMessage
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -139,6 +143,15 @@ data class BrowseUiState(
     /** 4.7: the **New item** panel is open, holding [createName] instead of the search field. */
     val creating: Boolean = false,
     val createName: String = "",
+    /**
+     * The optional number **New item here** starts with (API section 9). Empty leaves `number` ABSENT, so an
+     * `auto` inventory's counter decides — the owner's "every item added gets a number". This panel creates
+     * INSIDE a box, which is where most things are added, so leaving it out would have made the number a
+     * Home-only affordance.
+     */
+    val createNumber: String = "",
+    val numbering: Numbering = Numbering.AUTO,
+    val nextNumber: Int = 0,
     val error: TaldroError? = null,
     val canEdit: Boolean = false,
 ) {
@@ -148,6 +161,9 @@ data class BrowseUiState(
     val canShowCreate: Boolean get() = canEdit && pickMode == null
 
     val canCreate: Boolean get() = creating && canEdit && !busy && createName.isNotBlank()
+
+    /** What an empty **Number** box will do here, or null once something has been typed. */
+    val createNumberHint: String? get() = numberHint(createNumber, numbering, nextNumber)
 
     /** The name at h2 in the identity row: the place, the crumb that named it, or the inventory at the root. */
     val levelName: String get() = levelItem?.name ?: crumbs.lastOrNull()?.name ?: inventoryName
@@ -308,6 +324,8 @@ class BrowseViewModel(
                     active.current.value
                         ?.role()
                         ?.canEdit == true,
+                numbering = active.current.value?.numbering ?: Numbering.AUTO,
+                nextNumber = active.current.value?.nextNumber ?: 0,
                 // A picker is a list you choose from, not a gallery: rows are denser and carry the selection
                 // highlight the pick mode draws. Cards are the default only outside a pick.
                 view = if (pickMode == null) BrowseView.Cards else BrowseView.Rows,
@@ -377,7 +395,12 @@ class BrowseViewModel(
         viewModelScope.launch {
             active.current.collect { inv ->
                 _state.update {
-                    it.copy(inventoryName = inv?.name.orEmpty(), canEdit = inv?.role()?.canEdit == true)
+                    it.copy(
+                        inventoryName = inv?.name.orEmpty(),
+                        canEdit = inv?.role()?.canEdit == true,
+                        numbering = inv?.numbering ?: Numbering.AUTO,
+                        nextNumber = inv?.nextNumber ?: 0,
+                    )
                 }
             }
         }
@@ -890,6 +913,17 @@ class BrowseViewModel(
                 TaldroError.Cycle(409, "That item contains this box", requestId = null)
             RefusalReason.AlreadyThere ->
                 TaldroError.Cycle(409, "It is already there", requestId = null)
+            RefusalReason.AlreadyItsNumber ->
+                TaldroError.Cycle(409, "This item already carries that as its number", requestId = null)
+            is RefusalReason.NumberRetired ->
+                TaldroError.NumberRetired(
+                    tag = reason.tag,
+                    status = 409,
+                    message = numberRetiredMessage(reason.tag),
+                    requestId = null,
+                )
+            RefusalReason.NumbersExhausted ->
+                TaldroError.NumbersExhausted(409, NUMBERS_EXHAUSTED_MESSAGE, requestId = null)
             is RefusalReason.TagTaken ->
                 TaldroError.TagTaken(
                     tag = (mode as? PickMode.AttachTarget)?.tag.orEmpty(),
@@ -913,13 +947,15 @@ class BrowseViewModel(
     // no Tape row — a Place composes no Tape strip.
 
     fun toggleCreate() {
-        _state.update { it.copy(creating = !it.creating, createName = "", error = null) }
+        _state.update { it.copy(creating = !it.creating, createName = "", createNumber = "", error = null) }
         // Opening the panel takes the search field away, so clear the search too: the list behind the panel is
         // then the level the item will land in, and there is no second destination to name (4.7).
         if (_state.value.creating) setQuery("")
     }
 
     fun setCreateName(name: String) = _state.update { it.copy(createName = name) }
+
+    fun setCreateNumber(number: String) = _state.update { it.copy(createNumber = number) }
 
     fun create() {
         val st = _state.value
@@ -929,9 +965,17 @@ class BrowseViewModel(
         // Before the launch: two taps in one frame must not both write.
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
-            when (val r = items.create(CreateItem(name = st.createName.trim(), parentId = route.parentId))) {
+            // A blank number is an ABSENT field, never an explicit null: absent lets the inventory's counter
+            // number the item, which is the default the owner asked for (API section 9).
+            val body =
+                CreateItem(
+                    name = st.createName.trim(),
+                    number = st.createNumber.trim().ifBlank { null },
+                    parentId = route.parentId,
+                )
+            when (val r = items.create(body)) {
                 is ApiResult.Ok -> {
-                    _state.update { it.copy(creating = false, createName = "") }
+                    _state.update { it.copy(creating = false, createName = "", createNumber = "") }
                     // Not copy(query = ""): the private `query` flow and `results` must be reset too, and
                     // setQuery is the only thing that does all three.
                     setQuery("")

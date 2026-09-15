@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -126,13 +127,34 @@ fun LocateRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                     LocateText(locate)
-                    Text(
-                        text = metaLine(item),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    // The number rides the meta line rather than taking a fourth one: the row's height is
+                    // fixed at ROW_DP by the 72 dp photo, and a line more would either break that budget or
+                    // push the tags off. Dimmed and monospace, never the Item screen's bordered badge — a
+                    // list of numbered things with a chip on every row reads as a wall of chips.
+                    // Both halves are BOUNDED, and that is the whole point of the weights here. A `Row`
+                    // measures its unweighted children against the full width first, so a 64-character custom
+                    // number — "the label someone already printed", which the feature exists for — took the
+                    // entire line and left `weight(1f)` nothing: "7 inside · 3× · #wrench" vanished from every
+                    // row of a numbered inventory. The same hazard `ItemScreen`'s name row documents. The
+                    // number gets at most [NUMBER_MAX_DP] and ellipsises inside it; the meta line takes what
+                    // is left, which at 360 dp is still enough for a count and a tag.
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ItemNumberLine(
+                            number = item.number,
+                            modifier = Modifier.widthIn(max = NUMBER_MAX_DP.dp),
+                        )
+                        Text(
+                            text = metaLine(item),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
             if (onEnter != null) {
@@ -244,6 +266,15 @@ fun metaLine(item: ItemDto): String =
 
 /** The 88 dp of redesign 3.1: a 72 dp photo with 8 dp of air above and below it. */
 const val ROW_DP: Int = 88
+
+/**
+ * The most of a row's meta line the number may take. `000-000` in the monospace token is about 68 dp with the
+ * numeral sign; 120 leaves room for a slightly longer custom one while still bounding the 64-character case.
+ *
+ * Public because it is the only OBSERVABLE half of that bound: `LocateRowTest` reads the number node's width
+ * back and compares it against this, which is the one thing a 64-character number changes.
+ */
+const val NUMBER_MAX_DP: Int = 120
 
 private const val PHOTO_DP = 72
 private const val SKELETON_DP = 12

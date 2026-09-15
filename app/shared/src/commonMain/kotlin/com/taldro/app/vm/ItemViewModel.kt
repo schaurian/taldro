@@ -29,6 +29,10 @@ import com.taldro.app.scan.TagHygiene
 import com.taldro.app.tape.JobRef
 import com.taldro.app.tape.RowStatus
 import com.taldro.app.tape.Tape
+import com.taldro.app.ui.text.NUMBERS_EXHAUSTED_MESSAGE
+import com.taldro.app.ui.text.NUMBER_MAX_LENGTH
+import com.taldro.app.ui.text.numberRetiredMessage
+import com.taldro.app.ui.text.numberTakenMessage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,13 +45,21 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The three tap-to-edit fields of 4.5; each save is one `PATCH` carrying only that field. */
+/** The tap-to-edit fields of 4.5; each save is one `PATCH` carrying only that field. */
 enum class ItemField(
     val wire: String,
 ) {
     Name("name"),
     Description("description"),
     Quantity("quantity"),
+
+    /**
+     * The item's number (API section 9). It joins the same single-field machine the other three use rather
+     * than getting an editor of its own: one field open at a time is what `ScanContext.dirty` is built on.
+     * `wire` is `number`, which is also the 422 field name, so a server refusal lands on this field's node
+     * with no extra mapping.
+     */
+    Number("number"),
 }
 
 /**
@@ -271,6 +283,9 @@ class ItemViewModel(
                 ItemField.Name -> item.name
                 ItemField.Description -> item.description
                 ItemField.Quantity -> item.quantity.toString()
+                // Empty for an unnumbered item, which is also what CLEARS one: the editor and the eraser are
+                // the same control, as they are for the description.
+                ItemField.Number -> item.number.orEmpty()
             }
         _state.update {
             it.copy(editing = field, draft = draft, property = null, tagDraft = "", fieldErrors = emptyMap())
@@ -323,6 +338,11 @@ class ItemViewModel(
         // `saveTag` checks hygiene: no `busy`, no `setDirty(false)`, and the editor stays open on its draft.
         val quantity = draft.trim().toIntOrNull()
         if (field == ItemField.Quantity && quantity == null) return rejectField(field, QUANTITY_NEEDS_A_NUMBER)
+        // The API's own bound (`maxLength: 64` on `number`). Checked here so an over-long paste is answered on
+        // the field instead of costing a request that comes back 422 saying the same thing.
+        if (field == ItemField.Number && draft.trim().length > NUMBER_MAX_LENGTH) {
+            return rejectField(field, NUMBER_TOO_LONG)
+        }
         _state.update { it.copy(busy = true, error = null, fieldErrors = emptyMap()) }
         setDirty(false)
         viewModelScope.launch {
@@ -333,6 +353,9 @@ class ItemViewModel(
                     // tri-state patch rests on (`PatchBody`), and its own leading spaces are the user's.
                     ItemField.Description -> items.patch(itemId, UpdateItem(description = draft))
                     ItemField.Quantity -> items.setQuantity(itemId, checkNotNull(quantity))
+                    // A cleared field REMOVES the number, which travels as an explicit JSON null
+                    // (`NullableField.NUMBER`) and not as an omitted field; `setNumber` owns that split.
+                    ItemField.Number -> items.setNumber(itemId, draft.trim().ifBlank { null })
                 }
             finishWrite(result, closeEditor = true)
         }
@@ -582,10 +605,33 @@ class ItemViewModel(
             error is TaldroError.NotFound && error.resource != ErrorParser.RESOURCE_INVENTORY ->
                 _state.update { it.copy(gone = true, error = null, loading = false) }
             // 4.5: a tag the server says is on another item is the Tag field's answer, not the banner's.
+            //
+            // Tags and numbers share one namespace and therefore ONE error code (API section 9), so the code
+            // alone cannot say which control was refused. `editing` can: the Number editor is still open when
+            // this lands, because `saveField` leaves it open for a refusal (6.7).
             error is TaldroError.TagTaken ->
                 _state.update {
+                    val field = if (it.editing == ItemField.Number) NUMBER_FIELD else TAGS_FIELD
+                    val message =
+                        if (field == NUMBER_FIELD) numberTakenMessage(error.tag) else TAG_ON_ANOTHER_ITEM
+                    it.copy(fieldErrors = mapOf(field to message), error = null, loading = false)
+                }
+            // Nothing holds a retired string, so there is no holder to name — and the inventory's own setting
+            // is what decides it, which is why the message points at the setting rather than at an item.
+            error is TaldroError.NumberRetired ->
+                _state.update {
                     it.copy(
-                        fieldErrors = mapOf(TAGS_FIELD to TAG_ON_ANOTHER_ITEM),
+                        fieldErrors = mapOf(NUMBER_FIELD to numberRetiredMessage(error.tag)),
+                        error = null,
+                        loading = false,
+                    )
+                }
+            // The counter has walked the whole range. It answers the Number field because that field is the
+            // way out of it: a custom number is accepted whatever the counter has left (API section 9).
+            error is TaldroError.NumbersExhausted ->
+                _state.update {
+                    it.copy(
+                        fieldErrors = mapOf(NUMBER_FIELD to NUMBERS_EXHAUSTED_MESSAGE),
                         error = null,
                         loading = false,
                     )
@@ -638,6 +684,10 @@ class ItemViewModel(
         const val TAGS_FIELD = "tags"
         const val ALREADY_ON_THIS_ITEM = "This item already has that tag"
         const val TAG_ON_ANOTHER_ITEM = "That tag is on another item"
+
+        /** The number editor's node, and the API's own 422 field name, so a server refusal needs no mapping. */
+        const val NUMBER_FIELD = "number"
+        const val NUMBER_TOO_LONG = "A number is at most $NUMBER_MAX_LENGTH characters"
 
         /**
          * The property editor's own error node. A *server* refusal names `properties.<key>`, which varies with

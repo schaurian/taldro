@@ -1,7 +1,9 @@
 package com.taldro.app.ui.screens
 
+import com.taldro.app.api.generated.models.Numbering
 import com.taldro.app.scan.Resolution
 import com.taldro.app.scan.ScanState
+import com.taldro.app.ui.text.counterNumber
 
 // The sheet's words and its colour role, as pure functions — no Compose, so a unit test pins the copy the owner
 // reads instead of a screenshot doing it.
@@ -36,10 +38,13 @@ fun sheetStateRole(state: ScanState): SheetRole =
         is ScanState.Provisional -> SheetRole.LIVE
         is ScanState.Failed -> SheetRole.REFUSED
         is ScanState.Resolved ->
-            when (state.resolution) {
+            when (val r = state.resolution) {
                 is Resolution.Here -> SheetRole.LIVE
                 is Resolution.TrashedHere -> SheetRole.TRASHED
                 is Resolution.Failed -> SheetRole.REFUSED
+                // A retired number is the trace of a DELETED item, so it wears the trashed role rather than
+                // the unknown one: "never seen" and "was deleted" must not look the same on the sheet.
+                is Resolution.Unknown -> if (r.retired) SheetRole.TRASHED else SheetRole.UNKNOWN
                 else -> SheetRole.UNKNOWN
             }
         else -> SheetRole.UNKNOWN
@@ -51,7 +56,7 @@ private fun resolutionLabel(r: Resolution): String =
         is Resolution.TrashedHere -> TRASHED_LABEL
         is Resolution.Elsewhere -> "In another inventory"
         is Resolution.Several -> "Found in ${r.matches.size} inventories"
-        is Resolution.Unknown -> "This tag is not used yet"
+        is Resolution.Unknown -> if (r.retired) RETIRED_LABEL else "This tag is not used yet"
         is Resolution.Failed -> FAILED_LABEL
     }
 
@@ -68,8 +73,13 @@ fun notRecordedCopy(state: ScanState): String =
     }
 
 /**
- * Whether the sheet's name field still holds UNSAVED input — the one thing a scan arriving behind the sheet
+ * Whether the sheet's create fields still hold UNSAVED input — the one thing a scan arriving behind the sheet
  * must not destroy (5.9), and therefore the one thing that keeps that scan waiting.
+ *
+ * The NUMBER box counts as well as the name: a number somebody typed is input exactly as a name is, and a
+ * scan that replaced the sheet under it threw it away in silence. It counts only when it DIFFERS from
+ * [seededNumber] though — a trashed hit pre-fills the box with the trashed item's own number, and treating
+ * that as unsaved input would queue every scan behind a sheet nobody has typed into.
  *
  * A name that has been **sent** is no longer unsaved: the create is carrying it, the field is about to be torn
  * down with the sheet, and 5.9 says the create and the release happen in the same transition. Reporting it
@@ -80,8 +90,36 @@ fun notRecordedCopy(state: ScanState): String =
  */
 fun sheetFieldDirty(
     typed: String,
+    number: String,
+    seededNumber: String,
     sent: Boolean,
-): Boolean = typed.isNotBlank() && !sent
+): Boolean = (typed.isNotBlank() || number != seededNumber) && !sent
+
+/**
+ * The helper line under the sheet's and Home's optional **Number** box, and the whole question the box raises:
+ * what does an EMPTY one do? It is answered per inventory, so the box cannot answer it by itself.
+ *
+ * Nothing is said once something has been typed: neither line is true of a box with a number in it, and "gets
+ * the next number automatically" under a number somebody just wrote would be a straightforward lie. The web
+ * half's `NewPage` says the same two sentences for the same reason.
+ */
+fun numberHint(
+    typed: String,
+    numbering: Numbering,
+    nextNumber: Int,
+): String? =
+    when {
+        typed.isNotBlank() -> null
+        numbering == Numbering.OFF -> "No number unless you give one"
+        // The number itself, not a promise about one. It is ONE short line on purpose: under a narrow box in a
+        // `ThumbBar` that caps at 45 %, "Gets the next number automatically" wrapped to three lines and at
+        // 200 % text pushed **Add** past the bar's edge. It is also simply more useful — the reader can
+        // compare it against the labels already on the shelf.
+        else -> counterNumber(nextNumber)?.let { "Next: $it" } ?: "Every number is used"
+    }
+
+/** The sheet's own words for a retired number; the body below it says what an owner can do about it. */
+const val RETIRED_LABEL: String = "That number is retired"
 
 private const val LIVE_LABEL = "In this inventory"
 private const val TRASHED_LABEL = "In the trash"

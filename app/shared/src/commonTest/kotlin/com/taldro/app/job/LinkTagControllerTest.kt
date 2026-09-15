@@ -46,6 +46,46 @@ class LinkTagControllerTest {
         return Ctx(g, s, owner)
     }
 
+    /**
+     * A lookup finds an item by its NUMBER as well as by a tag (API section 9), so scanning the printed number
+     * of the very item being edited resolves to that item. It is not "already has that tag": the string is the
+     * item's number, the API refuses it as a tag with a 422, and the person holding the label has to be told
+     * which of the two it is.
+     *
+     * Mutation: return `RefusalReason.AlreadyThere` unconditionally when `r.item.id == itemId` — the sheet
+     * says "It is already there", which is the Move vocabulary and tells the reader nothing about why the
+     * number they scanned cannot become a tag.
+     */
+    @Test
+    fun scanningTheItemsOwnNumberSaysItAlreadyCarriesItAsItsNumber() =
+        runTest {
+            val c = ctx()
+            val numbered = c.g.server.addItem(c.s.inventory.id, "numbered", number = "000-042")
+            c.g.server.clearRequests()
+
+            val out =
+                c
+                    .controller(numbered.id)
+                    .onResolution(Resolution.Here("000-042", numbered, c.inventory, elsewhere = emptyList()))
+
+            assertEquals(RowStatus.Refused(RefusalReason.AlreadyItsNumber), out.status)
+            assertTrue(
+                c.g.server.requests
+                    .isEmpty(),
+                "refused locally: the server would only say the same",
+            )
+        }
+
+    /** A tag the item already holds is still the other sentence, on the same branch. */
+    @Test
+    fun scanningATagTheItemAlreadyHoldsStillSaysItIsAlreadyThere() =
+        runTest {
+            val c = ctx()
+            val out = c.controller(c.s.itemD.id).onResolution(c.here(c.s.itemD))
+
+            assertEquals(RowStatus.Refused(RefusalReason.AlreadyThere), out.status)
+        }
+
     @Test
     fun linkingReadsTheItemImmediatelyBeforeItWritesTheTags() =
         runTest {

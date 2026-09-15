@@ -592,6 +592,11 @@ tag. Maestro flows select by `id:` only.
   `resolve.primary`, `resolve.open`, `resolve.checkOut`, `resolve.putInBox`,
   `resolve.stowInto`, `resolve.restore`, `resolve.switch`,
   `resolve.match.<n>`, `resolve.elsewhereChip`, `resolve.createName`,
+  `resolve.createNumber`, `resolve.number` (the scanned thing's number, under
+  the name and inside the thing row's TWO-line budget — the sheet opens at 45 %
+  and that row is its last visible one, so a third line falls below the fold:
+  a numbered item spends one line on its number and one on its name),
+  `resolve.retired`,
   `resolve.create`, `resolve.attach`, `resolve.retry`, `resolve.dismiss`,
   `resolve.viewerNote`, `resolve.progress`, `resolve.error`,
   `resolve.errorCode`.
@@ -628,9 +633,9 @@ tag. Maestro flows select by `id:` only.
 - Purpose: everything about one item; the only screen with free text beyond a
   name.
 - Elements: image header (tap → `Photo` view; empty → **Add photo** →
-  `Photo` capture); tap-to-edit name, description, quantity (each edit is its
-  own **Save**/**Cancel** pair in the `ThumbBar`, one `PATCH` with only the
-  changed field, section 6.1); ancestor breadcrumb built from the `path` of
+  `Photo` capture); tap-to-edit name, description, quantity and **number**
+  (each edit is its own **Save**/**Cancel** pair in the `ThumbBar`, one
+  `PATCH` with only the changed field, section 6.1); ancestor breadcrumb built from the `path` of
   the single-item `GET` (each crumb → `Navigator.openAncestor(id)`, which
   never pushes, section 4); properties list with add and remove rows and
   inline key/value editing (each save goes through
@@ -650,7 +655,24 @@ tag. Maestro flows select by `id:` only.
   reaches no part of the scan pipeline, stays one tap away at every point in
   the typing. Opening another editor (name, description, quantity, a property)
   discards a tag being typed, exactly as switching between those editors
-  already discards each other's draft. A tag being typed is unsaved input and
+  already discards each other's draft.
+
+  **The number** (API section 9) sits on its own row directly under the name
+  as an outlined monospace badge, `№ 000-042`, on `item.number` — under and
+  not beside, because a `Row` measures its unweighted children first and a
+  badge holding a 64-character custom number starved the `weight(1f)` name; an editable item that has
+  none carries **Add a number** on that same tag instead, and a viewer looking
+  at an unnumbered item gets no node at all — the same trade the quantity row
+  makes at one. Tapping either opens `item.numberField`, the fourth field of
+  the single-field edit machine: any text up to 64 characters is a number
+  ("the label someone already printed"), and an EMPTY box removes it, which
+  travels as `NullableField.NUMBER` because `explicitNulls = false` would
+  otherwise erase the null and leave the number alone. Both 409s that answer
+  this field land on `item.fieldError.number`: `tag_taken` — which tags and
+  numbers share, because they share one namespace — is routed by whichever
+  editor is open, and `number_retired` says the string belonged to a deleted
+  item and points at the inventory's own setting. A `tags` list carrying the
+  item's own number is a 422 on `tags` and lands on the Tag field's node. A tag being typed is unsaved input and
   counts towards `ScanContext.dirty`; a scan arriving meanwhile shows
   `scan.queuedChip` in the `ThumbBar` and lands on the next save or cancel
   (section 4); children list from
@@ -802,6 +824,9 @@ tag. Maestro flows select by `id:` only.
 pops without a call.
 - testTags: `browse.root`, `browse.search`, `browse.tabItems`,
   `browse.tabTrash`, `browse.create`, `browse.createName`,
+  `browse.createNumber` (beside the name on ONE row, not under it: the
+  `ThumbBar` caps at 45 % and a second full-width field pushed **Add** off the
+  bottom edge),
   `browse.createConfirm`, `browse.up`, `browse.crumbRoot`,
   `browse.crumb.<itemId>`,
   `browse.row.<itemId>`, `browse.enter.<itemId>`, `browse.restore.<itemId>`,
@@ -823,7 +848,14 @@ pops without a call.
   invites** → `Members`; **Leave inventory**, `HoldToConfirm`, then the
   inventory-gone rule of section 6.8; **Delete inventory** for an owner,
   `HoldToConfirm` → `DELETE /inventories/{inv}`, which deletes everything in
-  it and goes through the same inventory-gone rule; **Switch** →
+  it and goes through the same inventory-gone rule; a **Numbering** block for
+  an owner — **Number new items automatically** (`numbering` `auto` / `off`),
+  **Next number** over the counter's integer 0…1 000 000 with `000-042`
+  previewed under it, and **Numbers of deleted items stay taken**, which is
+  `!reuse_numbers` because that is the owner's own sentence — saved as ONE
+  `PATCH /inventories/{inv}` carrying all three beside the `name` the API
+  requires on every one of them, then a refetch, because the counter may
+  already be past what was set (API section 9); **Switch** →
   `Inventories`); account (display name
   inline edit → `PATCH /me`; **Change password** with current and new fields →
   `POST /me/password`, after which the token list is refetched because the
@@ -842,14 +874,17 @@ pops without a call.
   `DELETE /me/tokens/{id}`; `DELETE /me`; `PATCH /inventories/{inv}`;
   `DELETE /inventories/{inv}`; `DELETE /inventories/{inv}/members/{user}` with
   the caller's own id for leave; `POST /auth/logout`. The two inventory writes
-  are owner-only: hidden, not disabled, for anyone whose
+  are owner-only — the three numbering settings with them —: hidden, not
+  disabled, for anyone whose
   `InventorySummary.role` is not `owner`, like every other role-gated control
   (3.2), and refused by the view model anyway. Deleting the account is not
   role-gated — a `last_owner` 409 is the server's answer for the one case it
   cannot allow.
 - testTags: `settings.root`, `settings.inventoryName`,
   `settings.inventoryNameField`, `settings.inventoryNameSave`,
-  `settings.inventoryRole`, `settings.members`, `settings.leave`,
+  `settings.inventoryRole`, `settings.numberingAuto`, `settings.nextNumber`,
+  `settings.reuseNumbers`, `settings.numberingSave`,
+  `settings.members`, `settings.leave`,
   `settings.deleteInventory`,
   `settings.switch`, `settings.displayName`, `settings.displayNameField`,
   `settings.displayNameSave`, `settings.passwordCurrent`,
@@ -970,6 +1005,11 @@ package com.taldro.app.scan
 
 sealed interface Resolution {
     val tag: String
+    /**
+     * `Unknown(tag, retired)`: `retired` is the miss that is a FACT rather than an absence — the string was an
+     * item's NUMBER, that item was purged, and this inventory keeps deleted items' numbers taken. Set only
+     * when the inventory does NOT reuse numbers, so `offersCreate` stays a pure function of the resolution.
+     */
     /** One live match in the active inventory. `elsewhere` lists matches in other inventories. */
     data class Here(override val tag: String, val item: Item, val inventory: InventorySummary,
                     val elsewhere: List<LookupMatch>) : Resolution
@@ -1058,8 +1098,11 @@ segment.
 data class IndexEntry(
     val itemId: String, val name: String, val parentId: String?,
     val thumbUrl: String?, val childCount: Int, val tags: List<String>,
-    val updatedAt: Instant,
-)
+    val updatedAt: Instant, val number: String?,
+) {
+    /** Every string that resolves to this item: its tags AND its number (API section 9). */
+    val lookupKeys: List<String> get() = if (number == null) tags else tags + number
+}
 
 sealed interface IndexState {
     data object Empty : IndexState
@@ -2567,6 +2610,7 @@ failure. The runner exports the variables in 9.5.
 | `11a-restore.yaml` | Scan → Browse trash → sheet | sign-in; `scan.browse`, `browse.tabTrash`, `browse.restore.${E2E_TRASHED_BROWSE_ID}`; back; then `openLink …tag=${E2E_TAG_TRASHED}`, `resolve.variant` = `In the trash`, `resolve.restore`; then `openLink …tag=${E2E_TAG_TRASHED_NEW}`, `resolve.createName`, `resolve.create`, and the same tag again | `browse.restore.${E2E_TRASHED_BROWSE_ID}` gone; `resolve.variant` = `In this inventory`; after the create and after the re-scan, `resolve.name` = the new item's name (redesign spec 10.5); needs Browse and the sheet only (task 10's gate) |
 | `11b-trash-item.yaml` | Scan → sheet → Item → Browse trash | sign-in; `openLink …tag=${E2E_TAG_ITEM_C}`; `resolve.open`; `item.trash`; `item.restore`; back; `scan.browse`, `browse.tabTrash` | `item.trashedBanner` visible after trash and gone after restore; no `browse.restore.${E2E_ITEM_C_ID}` in the trash tab (task 11's gate) |
 | `12-logout.yaml` | Scan → Settings → SignIn | sign-in; `scan.settings`, `settings.signOut` | `signin.root` |
+| `15-item-number.yaml` | Home → Item → sheet | sign-in; `browse.create`, `browse.createName`, an EMPTY `browse.createNumber`, `browse.createConfirm`; then on the pushed `Item`: `item.number`, `item.numberField` = a custom number, `item.save`; back; `openLink taldro-debug://scan?tag=<that number>` | `item.number` after the create (the inventory's counter numbered it and `toItem()` kept it); `item.save` gone after the edit; `resolve.variant` = `In this inventory`, `resolve.name` and `resolve.number` for the custom number — a number resolves exactly as a tag does (API section 9) |
 | `13-create-and-tag.yaml` | Scan → Browse → Item → sheet | sign-in; `scan.browse`; `browse.create`, `browse.createName` = `e2e untagged ${RUN_ID}`, `browse.createConfirm`; then on the pushed `Item`: `item.tagField` = `e2e-typed-${RUN_ID}`, `item.save`; back; `openLink taldro-debug://scan?tag=e2e-typed-${RUN_ID}` | `item.root` and `item.name` after the create (the app pushes it, so the flow never needs the server-assigned id); `item.tag.0` after the save; `resolve.variant` = `In this inventory` and `resolve.name` for the typed tag (task 11's gate) |
 
 The delivery design's eleven flows are thirteen files: login / register and

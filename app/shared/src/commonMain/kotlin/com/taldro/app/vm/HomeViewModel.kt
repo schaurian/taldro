@@ -6,6 +6,7 @@ import com.taldro.app.api.generated.models.CreateItem
 import com.taldro.app.api.generated.models.InventorySummary
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.ItemsPage
+import com.taldro.app.api.generated.models.Numbering
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.role
 import com.taldro.app.index.TagIndex
@@ -19,6 +20,7 @@ import com.taldro.app.repo.ItemRepository
 import com.taldro.app.ui.components.LocateLine
 import com.taldro.app.ui.components.locateLineOf
 import com.taldro.app.ui.nav.BrowseRoute
+import com.taldro.app.ui.screens.numberHint
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,6 +61,16 @@ data class HomeUiState(
     val canEdit: Boolean = false,
     val creating: Boolean = false,
     val createName: String = "",
+    /**
+     * The optional number the new item starts with (API section 9). Empty is not "no number": it leaves
+     * `number` ABSENT, so an `auto` inventory hands out the next counter value — the owner's "every item added
+     * gets a number". Only a typed value overrides it.
+     */
+    val createNumber: String = "",
+    /** The active inventory's `numbering`; `auto` when the summary does not carry one (the API's own default). */
+    val numbering: Numbering = Numbering.AUTO,
+    /** Its counter's next value, so the helper line can name the number this create will get. */
+    val nextNumber: Int = 0,
     val busy: Boolean = false,
 ) {
     val searching: Boolean get() = query.isNotBlank()
@@ -83,6 +95,9 @@ data class HomeUiState(
             }
 
     val canCreate: Boolean get() = creating && canEdit && !busy && createName.isNotBlank()
+
+    /** What an empty **Number** box will do here, or null once something has been typed. */
+    val createNumberHint: String? get() = numberHint(createNumber, numbering, nextNumber)
 
     /** The create control is hidden for a viewer, as every write affordance is (app spec 3.2). */
     val canShowCreate: Boolean get() = canEdit
@@ -326,10 +341,12 @@ class HomeViewModel(
     // --- new item ---
 
     fun toggleCreate() {
-        _state.update { it.copy(creating = !it.creating, createName = "", error = null) }
+        _state.update { it.copy(creating = !it.creating, createName = "", createNumber = "", error = null) }
     }
 
     fun setCreateName(name: String) = _state.update { it.copy(createName = name) }
+
+    fun setCreateNumber(number: String) = _state.update { it.copy(createNumber = number) }
 
     /**
      * **New item** from Home creates at the TOP LEVEL — Home has no level of its own, and an item created from
@@ -343,9 +360,17 @@ class HomeViewModel(
         if (st.busy || !st.canEdit || !st.canCreate) return
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
-            when (val r = items.create(CreateItem(name = st.createName.trim(), parentId = null))) {
+            // A blank number is an ABSENT field, never an explicit null: absent lets the inventory's counter
+            // number the item, which is the default the owner asked for (API section 9).
+            val body =
+                CreateItem(
+                    name = st.createName.trim(),
+                    number = st.createNumber.trim().ifBlank { null },
+                    parentId = null,
+                )
+            when (val r = items.create(body)) {
                 is ApiResult.Ok -> {
-                    _state.update { it.copy(creating = false, createName = "", busy = false) }
+                    _state.update { it.copy(creating = false, createName = "", createNumber = "", busy = false) }
                     setQuery("")
                     // Push before the reload, so the screen changes at once; this entry stays on the stack and
                     // the refetch below completes behind it.
@@ -379,6 +404,10 @@ private fun HomeUiState.withInventory(inv: InventorySummary?): HomeUiState =
         hasInventory = inv != null,
         inventoryLine = inventoryLine(inv),
         canEdit = inv?.role()?.canEdit == true,
+        // `numbering` is `required: false` in the document for fixture reasons and the API always sends it, so
+        // a missing one is a gap rather than a state; the fallback is the API's own default.
+        numbering = inv?.numbering ?: Numbering.AUTO,
+        nextNumber = inv?.nextNumber ?: 0,
     )
 
 internal fun inventoryLine(inv: InventorySummary?): String {

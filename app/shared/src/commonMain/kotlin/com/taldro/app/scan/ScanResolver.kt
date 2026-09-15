@@ -11,6 +11,7 @@ import com.taldro.app.net.TaldroClient
 import com.taldro.app.net.TaldroError
 import com.taldro.app.repo.ItemRepository
 import com.taldro.app.repo.LookupRepository
+import com.taldro.app.ui.text.numberShaped
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
@@ -67,8 +68,17 @@ class ScanResolver(
                     if (error is TaldroError.NotFound && !namesInventory) {
                         // `details.resource` named the tag or the item: the entry is stale, so drop it and ask
                         // every inventory instead (5.4). The inventory case is 6.8's and keeps the guess.
+                        //
+                        // This 404 IS the scoped lookup, so its `details.reason` is the retired answer already:
+                        // pass it down rather than let the miss path ask the same question a second time.
                         index.remove(guess.itemId)
-                        classifyEverywhere(tag, inventory, guess = null, corrected = true)
+                        classifyEverywhere(
+                            tag,
+                            inventory,
+                            guess = null,
+                            corrected = true,
+                            scopedRetired = error.reason == RETIRED_REASON,
+                        )
                     } else {
                         emit(ResolveStep.Confirmed(Resolution.Failed(tag, error, guess), corrected = false))
                     }
@@ -76,11 +86,17 @@ class ScanResolver(
             }
         }
 
+    /**
+     * [scopedRetired] is what the SCOPED lookup already said about this string, when one has run: true if its
+     * 404 carried `details.reason = "retired"`. Null means nothing has asked yet, and [unknownOrRetired]
+     * decides whether it is worth one request to find out.
+     */
     private suspend fun FlowCollector<ResolveStep>.classifyEverywhere(
         tag: String,
         inventory: InventorySummary,
         guess: IndexEntry?,
         corrected: Boolean,
+        scopedRetired: Boolean? = null,
     ) {
         when (val answer = lookup.everywhere(tag)) {
             is ApiResult.Err ->
@@ -96,12 +112,49 @@ class ScanResolver(
                             Resolution.Here(tag, here.item, inventory, elsewhere)
 
                         here != null -> Resolution.TrashedHere(tag, here.item, inventory)
-                        matches.isEmpty() -> Resolution.Unknown(tag)
+                        matches.isEmpty() -> unknownOrRetired(tag, inventory, scopedRetired)
                         matches.size == 1 -> Resolution.Elsewhere(tag, matches.first())
                         else -> Resolution.Several(tag, matches)
                     }
                 emit(ResolveStep.Confirmed(resolution, corrected))
             }
         }
+    }
+
+    /**
+     * A miss that may be a RETIRED number. The cross-inventory lookup "does not list a retired number" (API
+     * section 9), so the only thing that can tell the two apart is the SCOPED lookup's 404 and its
+     * `details.reason`; this is the one call that asks.
+     *
+     * Asked only when the string is shaped exactly like a counter number and only when the inventory does not
+     * reuse numbers, which is a deliberate trade and not a shortcut:
+     *
+     *  - it costs ONE extra request on the miss path, and the miss path is the rapid-add path — every unknown
+     *    tag in a Stow session goes through here, and paying a second round trip on all of them to catch a
+     *    string nobody has printed as a number would double the latency of the app's hottest loop;
+     *  - a CUSTOM retired number ("SN-1178") therefore still reaches the ordinary `Unknown` sheet, and the
+     *    server's 409 `number_retired` on the create is what reports it. That is the same authority rule the
+     *    rest of the app follows — the client never decides a write, it reads the answer;
+     *  - with `reuse_numbers` on, a retired string may be claimed again, so there is nothing to warn about and
+     *    nothing to ask.
+     */
+    private suspend fun unknownOrRetired(
+        tag: String,
+        inventory: InventorySummary,
+        scopedRetired: Boolean?,
+    ): Resolution {
+        if (inventory.reuseNumbers == true) return Resolution.Unknown(tag)
+        if (scopedRetired != null) return Resolution.Unknown(tag, retired = scopedRetired)
+        if (!numberShaped(tag)) return Resolution.Unknown(tag)
+        val scoped = lookup.inInventory(tag)
+        val retired =
+            scoped is ApiResult.Err &&
+                (scoped.error as? TaldroError.NotFound)?.reason == RETIRED_REASON
+        return Resolution.Unknown(tag, retired = retired)
+    }
+
+    companion object {
+        /** `details.reason` on the scoped lookup's 404 (API section 9). */
+        const val RETIRED_REASON: String = "retired"
     }
 }

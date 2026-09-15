@@ -61,6 +61,7 @@ import com.taldro.app.ui.components.DashedPanel
 import com.taldro.app.ui.components.ErrorBanner
 import com.taldro.app.ui.components.HoldToConfirm
 import com.taldro.app.ui.components.ItemCard
+import com.taldro.app.ui.components.ItemNumberBadge
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.ProgressHairline
 import com.taldro.app.ui.components.QuantityStepper
@@ -76,6 +77,7 @@ import com.taldro.app.ui.text.formatRelative
 import com.taldro.app.ui.theme.body
 import com.taldro.app.ui.theme.extended
 import com.taldro.app.ui.theme.itemName
+import com.taldro.app.ui.theme.numberMono
 import com.taldro.app.vm.ItemField
 import com.taldro.app.vm.ItemUiState
 import com.taldro.app.vm.ItemViewModel
@@ -361,7 +363,11 @@ private fun NameBlock(
         FieldError(state, "name")
         return
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Text(
             text = state.item?.name.orEmpty(),
             style = MaterialTheme.typography.headlineLarge,
@@ -380,8 +386,76 @@ private fun NameBlock(
             }
         }
     }
+    // Its OWN row, under the name, not beside it. A `Row` measures its unweighted children against the full
+    // width first, so a badge holding a 64-character custom number — "the label someone already printed", which
+    // is the case the feature exists for — starved the `weight(1f)` name and wrapped it to four lines. On its
+    // own row the number is readable whole and the name keeps the headline.
+    // Composed only while the editor is closed, so `item.number` is one node at any moment (9.3).
+    if (state.editing != ItemField.Number) NumberSlot(state, vm)
+    NumberField(state, vm)
     QuantityBlock(state, vm)
     FieldError(state, "name")
+}
+
+/**
+ * The item's NUMBER beside its name (API section 9): `№ 000-042`, outlined and monospace so it does not read
+ * as one more tag, and tappable straight into the single-field editor.
+ *
+ * An editable item with NO number gets the affordance as a word instead — the same trade `QuantityBlock` makes
+ * at quantity one. Without it, an item in an inventory whose numbering is `off`, or one whose number somebody
+ * cleared, would have no way back into the field at all. A viewer sees nothing either way, because there is
+ * nothing to read and nothing to do.
+ */
+@Composable
+private fun NumberSlot(
+    state: ItemUiState,
+    vm: ItemViewModel,
+) {
+    val number = state.item?.number
+    if (!number.isNullOrBlank()) {
+        ItemNumberBadge(
+            number = number,
+            modifier =
+                Modifier
+                    .clickable(enabled = state.editable) { vm.startEdit(ItemField.Number) }
+                    .testTag(Tags.ITEM_NUMBER),
+        )
+        return
+    }
+    if (!state.editable) return
+    TextButton(
+        onClick = { vm.startEdit(ItemField.Number) },
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.heightIn(min = COMPACT_DP).testTag(Tags.ITEM_NUMBER),
+    ) { Text("Add a number", style = MaterialTheme.typography.bodyMedium) }
+}
+
+/**
+ * The number editor. One plain text box and not a masked `000-000` control on purpose: any text up to 64
+ * characters is a valid number — "the label someone already printed", in the API spec's words — so a control
+ * that only took six digits would refuse the case the feature exists for. Emptying it CLEARS the number.
+ *
+ * The field error node is composed unconditionally, because a refusal leaves the editor open (6.7) and both
+ * 409s that answer this field — `tag_taken` and `number_retired` — land on it.
+ */
+@Composable
+private fun NumberField(
+    state: ItemUiState,
+    vm: ItemViewModel,
+) {
+    if (state.editing == ItemField.Number) {
+        OutlinedTextField(
+            value = state.draft,
+            onValueChange = vm::setDraft,
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            textStyle = MaterialTheme.typography.numberMono,
+            label = { Text("Number") },
+            supportingText = { Text("Leave it empty to take the number off this item") },
+            modifier = Modifier.fillMaxWidth().testTag(Tags.ITEM_NUMBER_FIELD),
+        )
+    }
+    FieldError(state, ItemViewModel.NUMBER_FIELD)
 }
 
 /**

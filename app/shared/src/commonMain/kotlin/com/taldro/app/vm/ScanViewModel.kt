@@ -2,6 +2,7 @@ package com.taldro.app.vm
 
 import androidx.lifecycle.ViewModel
 import com.taldro.app.api.generated.models.InventorySummary
+import com.taldro.app.api.generated.models.Numbering
 import com.taldro.app.api.generated.models.PathEntry
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.Role
@@ -57,6 +58,15 @@ data class SheetModel(
     val error: TaldroError?,
     /** A scan is waiting behind this sheet (5.9); the body shows the queued chip and disables what it must. */
     val queued: Boolean = false,
+    /**
+     * The active inventory's `numbering` (API section 9). It decides ONE line: what the create field's empty
+     * **Number** box will do. `required: false` in the document for fixture reasons while the API always sends
+     * it, so a missing one is a gap rather than a state — and the fallback is the API's own default, `auto`.
+     * Reading an absent value as `off` would promise no number on an inventory that numbers every item.
+     */
+    val numbering: Numbering = Numbering.AUTO,
+    /** The counter's next value, so the create field's helper line can NAME the number rather than promise one. */
+    val nextNumber: Int = 0,
 )
 
 /**
@@ -191,6 +201,8 @@ class ScanViewModel(
         error: TaldroError?,
     ): SheetModel? {
         val viewer = inventory?.role()?.canEdit == false
+        val numbering = inventory?.numbering ?: Numbering.AUTO
+        val nextNumber = inventory?.nextNumber ?: 0
         return when (state) {
             // Nothing opens for a re-scan of the item on top (5.9); a provisional sheet cannot write (5.4).
             is ScanState.Provisional ->
@@ -218,7 +230,16 @@ class ScanViewModel(
                     null
                 }
             is ScanState.Resolved ->
-                SheetModel(state, place(state), strip(state), !viewer, viewer, error)
+                SheetModel(
+                    state,
+                    place(state),
+                    strip(state),
+                    !viewer,
+                    viewer,
+                    error,
+                    numbering = numbering,
+                    nextNumber = nextNumber,
+                )
             is ScanState.Failed ->
                 SheetModel(state, SheetPath.NotRecorded, null, writesEnabled = false, viewer, state.error)
             // A queued scan keeps the sheet it interrupted, whichever variant that is (5.9, N7).

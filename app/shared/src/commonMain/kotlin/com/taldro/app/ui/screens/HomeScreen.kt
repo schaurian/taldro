@@ -74,6 +74,7 @@ import com.taldro.app.tape.RowStatus
 import com.taldro.app.tape.TapeRow
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.COMPACT_TARGET_DP
+import com.taldro.app.ui.components.CreateNumberField
 import com.taldro.app.ui.components.EmptyState
 import com.taldro.app.ui.components.EmptyStateAction
 import com.taldro.app.ui.components.ErrorBanner
@@ -89,6 +90,7 @@ import com.taldro.app.ui.components.ThumbBar
 import com.taldro.app.ui.icons.TaldroIcons
 import com.taldro.app.ui.nav.BrowseRoute
 import com.taldro.app.ui.nav.Navigator
+import com.taldro.app.ui.text.numberShaped
 import com.taldro.app.ui.theme.ExtendedColors
 import com.taldro.app.ui.theme.body
 import com.taldro.app.ui.theme.extended
@@ -657,10 +659,8 @@ fun HomeEmptyState(
                 title = "Nothing matches “$query”",
                 body = "Search looks at names and descriptions — not tags, and not property values.",
                 action =
-                    if (tagShaped(query)) {
-                        EmptyStateAction("Look up “$query” as a code", Tags.HOME_EMPTY_LOOKUP, onLookup)
-                    } else {
-                        null
+                    lookupOfferFor(query)?.let { label ->
+                        EmptyStateAction(label, Tags.HOME_EMPTY_LOOKUP, onLookup)
                     },
                 modifier = Modifier.testTag(Tags.HOME_EMPTY),
             )
@@ -685,6 +685,22 @@ fun HomeEmptyState(
  */
 fun tagShaped(query: String): Boolean =
     query.isNotEmpty() && query.none { it.isWhitespace() } && query.length >= MIN_TAG_LENGTH
+
+/**
+ * The words on the empty state's one action, or null when there is nothing to offer. Pure, so the copy is
+ * pinned by a unit test rather than by a screenshot.
+ *
+ * A counter-shaped query gets its OWN sentence. `q` matches name and description only — the handler runs
+ * `name ilike $4 or description ilike $4` — so a number typed into the search box will never be answered
+ * here however long the reader waits, and calling it "a code" when the app itself renders it as `№ 000-042`
+ * everywhere else makes the reader guess which of the two they have.
+ */
+fun lookupOfferFor(query: String): String? =
+    when {
+        numberShaped(query) -> "Look the number up"
+        tagShaped(query) -> "Look up “$query” as a code"
+        else -> null
+    }
 
 /**
  * The thumb bar (3.1): ONE 56 dp filled primary, **New item**, with the queued chip and the banners above it.
@@ -738,19 +754,36 @@ private fun HomeBar(
                             .heightIn(min = SECONDARY_TARGET_DP.dp)
                             .testTag(Tags.BROWSE_CREATE),
                 ) { Text("Cancel") }
-                OutlinedTextField(
-                    value = state.createName,
-                    onValueChange = vm::setCreateName,
-                    singleLine = true,
-                    label = { Text("Name") },
-                    textStyle = MaterialTheme.typography.body,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = SECONDARY_TARGET_DP.dp)
-                            .testTag(Tags.BROWSE_CREATE_NAME),
-                )
+                // ONE row, not two. The `ThumbBar` caps at 45 % of the screen and this panel already stacks
+                // Cancel, a field and the 56 dp primary; a second full-width field pushed **Add** off the
+                // bottom edge — the bar's end-anchored scroll is remembered from before the panel opened, so
+                // it does not scroll back to it. A number is short and a name is not, so they share a line.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    OutlinedTextField(
+                        value = state.createName,
+                        onValueChange = vm::setCreateName,
+                        singleLine = true,
+                        label = { Text("Name") },
+                        textStyle = MaterialTheme.typography.body,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .heightIn(min = SECONDARY_TARGET_DP.dp)
+                                .testTag(Tags.BROWSE_CREATE_NAME),
+                    )
+                    // Optional, and the helper line is the point: an empty box does something different per
+                    // inventory, and only the inventory's `numbering` says which (API section 9). The shared
+                    // control, so Browse's panel cannot drift away from this one again.
+                    CreateNumberField(
+                        value = state.createNumber,
+                        hint = state.createNumberHint,
+                        onValueChange = vm::setCreateNumber,
+                    )
+                }
                 Button(
                     onClick = vm::create,
                     enabled = state.canCreate,
@@ -834,7 +867,12 @@ private fun resolvedLine(resolution: Resolution): String =
         is Resolution.TrashedHere -> "Found it, in the trash"
         is Resolution.Elsewhere -> "In another inventory"
         is Resolution.Several -> "In several inventories"
-        is Resolution.Unknown -> "That tag is not on anything yet"
+        is Resolution.Unknown ->
+            if (resolution.retired) {
+                "That number belonged to an item that was deleted"
+            } else {
+                "That tag is not on anything yet"
+            }
         is Resolution.Failed -> LOOKUP_FAILED_LINE
     }
 

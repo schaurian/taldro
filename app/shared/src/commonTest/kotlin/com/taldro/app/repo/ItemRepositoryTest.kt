@@ -428,6 +428,60 @@ class ItemRepositoryTest {
             rebuild.release.complete(Unit)
         }
 
+    /**
+     * The NUMBER's two 409s are 409s on a write, so 6.4 covers them exactly as it covers `tag_taken`, `cycle`
+     * and `not_trashed`. The local index decided nothing here, but it has just been contradicted about which
+     * strings this inventory holds — a `number_retired` says one is spoken for by an item nobody can see, and
+     * an exhausted counter says the whole range is — and a stale entry is what sends the NEXT scan somewhere
+     * wrong.
+     *
+     * Mutation: take `NumberRetired` and `NumbersExhausted` back out of `invalidateOnWriteFailure`'s arm —
+     * both fall to the `else`, nothing is invalidated, and the item stays in the cache with the number the
+     * server has just refused.
+     */
+    @Test
+    fun the_numbers_own_conflicts_invalidate_what_every_other_409_does() =
+        runTest {
+            listOf("number_retired", "numbers_exhausted").forEach { code ->
+                val f = fixtureOf(TestGraph(scheduler = testScheduler, forceNoIndex = false))
+                f.items.children(f.seeded.boxA.id)
+                f.items.get(f.seeded.itemA.id)
+                advanceUntilIdle()
+                assertEquals(
+                    "e2e item A",
+                    f.graph.cache
+                        .get(f.seeded.itemA.id)
+                        ?.name,
+                    "$code: the premise is a cached item",
+                )
+                // `exact = true`: the index rebuild is the only listing this must hold, and a prefix gate
+                // would also catch `GET …/items/{id}`.
+                val rebuild = f.server.gate("GET", "/inventories/${f.inv}/items", exact = true)
+                f.server.fail(
+                    method = "PATCH",
+                    pathPrefix = "/inventories/${f.inv}/items/",
+                    status = 409,
+                    code = code,
+                    details = buildJsonObject { put("tag", "000-042") },
+                )
+
+                val result = f.items.setNumber(f.seeded.itemA.id, "000-042")
+                advanceUntilIdle()
+
+                assertTrue(result is ApiResult.Err, "$code: the write was refused")
+                assertNull(f.graph.cache.get(f.seeded.itemA.id), "$code: the contradicted entry is dropped")
+                assertTrue(
+                    f.graph.lists
+                        .keys()
+                        .none { it.startsWith(ListKeys.CHILDREN) },
+                    "$code: every level is refetched (6.4)",
+                )
+                rebuild.arrived.await()
+                rebuild.release.complete(Unit)
+                f.graph.close()
+            }
+        }
+
     @Test
     fun a_tag_taken_conflict_invalidates_the_holder_named_in_the_details() =
         runTest {

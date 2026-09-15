@@ -21,6 +21,7 @@ fun item(
     tags: List<String> = emptyList(),
     id: String = "00000000-0000-7000-8000-00000000000a",
     description: String = "",
+    number: String? = null,
 ): ItemDto =
     ItemDto(
         childCount = childCount,
@@ -35,6 +36,7 @@ fun item(
         updatedAt = Instant.parse("2026-09-11T12:00:00Z"),
         deletedAt = null,
         image = null,
+        number = number,
         parentId = null,
     )
 

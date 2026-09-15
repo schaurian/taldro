@@ -86,6 +86,9 @@ fun ItemCard(
                 overflow = TextOverflow.Ellipsis,
                 color = if (enabled) LocalContentColor.current else LocalContentColor.current.copy(alpha = DIM),
             )
+            // Dimmed, directly under the name and above the count control: on a tile the NAME is what is
+            // being scanned for, and the number is the thing you check once you have found it.
+            ItemNumberLine(item.number)
             MetaRow(item = item, enterTag = enterTag, onEnter = onEnter, enabled = enabled)
             TagBadges(tags = item.tags, max = DEFAULT_MAX)
         }

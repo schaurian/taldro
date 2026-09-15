@@ -246,7 +246,7 @@ class ScanMachine(
                     ?.matches
                     ?.getOrNull(input.n)
                     ?.let { switchTo(state, it.inventory.id) } ?: Transition(state)
-            is ScanInput.Create -> create(state, resolution, input.name)
+            is ScanInput.Create -> create(state, resolution, input.name, input.number)
             ScanInput.Attach ->
                 (resolution as? Resolution.Unknown)?.let {
                     Transition(
@@ -296,11 +296,14 @@ class ScanMachine(
         state: ScanState.Resolved,
         resolution: Resolution,
         typed: String,
+        number: String?,
     ): Transition {
         if (!resolution.offersCreate) return Transition(state)
         val name = typed.trim()
         if (name.isEmpty()) return Transition(state)
-        return perform(state, JobRef.Create(name, null), resolution)
+        // A blank number is no number: it becomes an ABSENT field, so an `auto` inventory numbers the item
+        // from its counter. Only a typed value is carried (API section 9).
+        return perform(state, JobRef.Create(name, null, number?.trim()?.ifBlank { null }), resolution)
     }
 
     /**
@@ -525,7 +528,7 @@ class ScanMachine(
             ScanInput.FieldSettled -> release(state)
             // 5.9: the sheet's Create while a scan waits performs the write and releases the scan together,
             // so the release never depends on which side of the tap `FieldSettled` lands (N7, N12).
-            is ScanInput.Create -> queuedCreate(state, input.name)
+            is ScanInput.Create -> queuedCreate(state, input.name, input.number)
             // The user leaving Stow with a scan still waiting (4.3). The Tape row's **Open** settles the field
             // and then sends `Done`; `FieldSettled` travels the event channel while `Done` is reduced straight
             // away, so `Done` normally reaches this state first and has to answer it. It releases the scan and
@@ -558,10 +561,11 @@ class ScanMachine(
     private fun queuedCreate(
         state: ScanState.Queued,
         typed: String,
+        number: String?,
     ): Transition {
         val resume = state.resume
         if (resume !is ScanState.Resolved) return Transition(state)
-        val created = create(resume, resume.resolution, typed)
+        val created = create(resume, resume.resolution, typed, number)
         // A blank name sends nothing (9b), and then the scan just keeps waiting.
         if (created.effects.isEmpty()) return Transition(state)
         return Transition(created.state, created.effects + release(state).effects)

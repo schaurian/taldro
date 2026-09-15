@@ -40,9 +40,21 @@ sealed interface Resolution {
         val matches: List<LookupMatch>,
     ) : Resolution
 
-    /** No match anywhere the user is a member. */
+    /**
+     * No match anywhere the user is a member.
+     *
+     * [retired] is the one kind of miss that is a FACT about this inventory rather than an absence: the string
+     * was an item's number, that item was purged, and the number stays taken (API section 9, a scoped lookup
+     * answering 404 with `details.reason = "retired"`). The reader who cannot find the box is not in the wrong
+     * inventory — the box is gone, and no new item may take the number back.
+     *
+     * `ScanResolver` sets it only when the inventory does NOT reuse numbers. Where `reuse_numbers` is on, a
+     * retired string may be claimed again, which is an ordinary [Unknown] and offers the create that would
+     * succeed. That keeps [offersCreate] a pure function of the resolution rather than of a setting.
+     */
     data class Unknown(
         override val tag: String,
+        val retired: Boolean = false,
     ) : Resolution
 
     /** The lookup itself failed; [guess] is the index entry when there was one. */
@@ -64,4 +76,12 @@ val Resolution.variantName: String get() = this::class.simpleName!!
  * the server's answer, as `ItemViewModel` has always put it — "the 409 is the authority".
  */
 val Resolution.offersCreate: Boolean
-    get() = this is Resolution.Unknown || this is Resolution.TrashedHere
+    get() =
+        when (this) {
+            // A RETIRED number is the exception: creating on it is a 409 `number_retired` every time, so the
+            // sheet offers a form that fills itself in and is then refused. Nothing to offer, and the sheet
+            // says why instead.
+            is Resolution.Unknown -> !retired
+            is Resolution.TrashedHere -> true
+            else -> false
+        }

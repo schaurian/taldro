@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,9 +53,13 @@ import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.components.ThumbBar
 import com.taldro.app.ui.nav.Sections
+import com.taldro.app.ui.text.COUNTER_EXHAUSTED
 import com.taldro.app.ui.text.formatDate
 import com.taldro.app.ui.text.formatRelative
 import com.taldro.app.ui.theme.body
+import com.taldro.app.vm.NEXT_NUMBER_FIELD
+import com.taldro.app.vm.NUMBERING_FIELD
+import com.taldro.app.vm.REUSE_NUMBERS_FIELD
 import com.taldro.app.vm.SettingsEvent
 import com.taldro.app.vm.SettingsUiState
 import com.taldro.app.vm.SettingsViewModel
@@ -212,6 +218,8 @@ private fun InventoryBlock(
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_INVENTORY_NAME_SAVE),
         ) { Text("Save name") }
+        BlockDivider()
+        NumberingBlock(state, vm)
     }
     BlockDivider()
     // Three worded links wrap rather than overflow: a `Row` would push the third one off a 400 dp screen.
@@ -233,6 +241,83 @@ private fun InventoryBlock(
         ) { Text("Switch inventory") }
     }
 }
+
+/**
+ * The inventory's NUMBERING (API section 9), the owner's two sentences turned into three controls:
+ * "every item added gets a number uniq id starting from 000-000", and "every id is only used once. So if
+ * something gets deleted, the number is still taken. That can be changed though also in the settings."
+ *
+ * Owner-only and HIDDEN — not disabled — for anyone else, which is 3.2's rule and the same one the rename
+ * above follows: `PATCH /inventories/{inv}` is owner work, and a control that is not offered is a 403 that
+ * cannot happen. The view model refuses anyway, because the role is recomputed from `active.current` and can
+ * change with this block open.
+ */
+@Composable
+private fun NumberingBlock(
+    state: SettingsUiState,
+    vm: SettingsViewModel,
+) {
+    Text(
+        "Numbering",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    SwitchRow(
+        label = "Number new items automatically",
+        checked = state.numberingAuto,
+        tag = Tags.SETTINGS_NUMBERING_AUTO,
+        onChange = vm::setNumberingAuto,
+    )
+    Text(
+        "Every item added gets the next free number, 000-000 upwards.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    FieldError(state, NUMBERING_FIELD)
+    // A plain box over the counter's integer, with the number it renders shown under it: the setting is
+    // `next_number`, and `000-042` is what the owner will actually read off the next label.
+    OutlinedTextField(
+        value = state.nextNumberDraft,
+        onValueChange = vm::setNextNumber,
+        label = { Text("Next number") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        shape = MaterialTheme.shapes.medium,
+        supportingText = { Text(nextNumberSupport(state)) },
+        isError = state.nextNumber == null,
+        modifier = Modifier.fillMaxWidth().testTag(Tags.SETTINGS_NEXT_NUMBER),
+    )
+    FieldError(state, NEXT_NUMBER_FIELD)
+    SwitchRow(
+        label = "Numbers of deleted items stay taken",
+        checked = state.numbersStayTaken,
+        tag = Tags.SETTINGS_REUSE_NUMBERS,
+        onChange = vm::setNumbersStayTaken,
+    )
+    Text(
+        "Off, a number goes back into use when the item holding it is purged.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    FieldError(state, REUSE_NUMBERS_FIELD)
+    Button(
+        onClick = vm::saveNumbering,
+        enabled = state.canSaveNumbering,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_NUMBERING_SAVE),
+    ) { Text(if (state.numberingBusy) "Saving…" else "Save numbering") }
+}
+
+/**
+ * The line under the counter box: the number it renders, the end of the counter in words, or what the box will
+ * take. Never a blank line — an integer with nothing under it is the setting nobody could read back.
+ */
+private fun nextNumberSupport(state: SettingsUiState): String =
+    when {
+        state.nextNumberPreview != null -> "Next: ${state.nextNumberPreview}"
+        state.nextNumber != null -> "Every number up to 999-999 is used."
+        else -> "A whole number from 0 to $COUNTER_EXHAUSTED."
+    }
 
 /** The same vocabulary the hub's summary and the member rows use, so one set of words covers all three (3.7). */
 private fun roleSentence(role: Role?): String =

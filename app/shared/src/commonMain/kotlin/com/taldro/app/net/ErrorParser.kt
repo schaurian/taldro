@@ -49,7 +49,14 @@ object ErrorParser {
             "unauthorized" -> TaldroError.Unauthorized(status, message, id)
             "invalid_credentials" -> TaldroError.InvalidCredentials(status, message, id)
             "forbidden" -> TaldroError.Forbidden(status, message, id)
-            "not_found" -> TaldroError.NotFound(details.string("resource"), status, message, id)
+            "not_found" ->
+                TaldroError.NotFound(
+                    resource = details.string("resource"),
+                    status = status,
+                    message = message,
+                    requestId = id,
+                    reason = details.string("reason"),
+                )
             "timeout" -> TaldroError.Timeout(status, message, id)
             "email_taken" -> TaldroError.EmailTaken(status, message, id)
             "tag_taken" ->
@@ -60,6 +67,11 @@ object ErrorParser {
                     message = message,
                     requestId = id,
                 )
+            // The number half of the tags' namespace (API section 9). `number_retired` carries `details.tag`
+            // and no holder — nothing holds a retired string — so it cannot be folded into `tag_taken`, whose
+            // whole value is naming the item that has it.
+            "number_retired" -> TaldroError.NumberRetired(details.string("tag").orEmpty(), status, message, id)
+            "numbers_exhausted" -> TaldroError.NumbersExhausted(status, message, id)
             "cycle" -> TaldroError.Cycle(status, message, id)
             "last_owner" -> TaldroError.LastOwner(details.strings("inventory_ids"), status, message, id)
             "not_trashed" -> TaldroError.NotTrashed(status, message, id)

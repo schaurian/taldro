@@ -28,7 +28,7 @@ open class ControllerFactory(
             is JobRef.Move -> MoveController(ref.itemId, ref.targetParentId, items, index, active)
             is JobRef.Restore -> RestoreController(ref.itemId, items, index, active)
             is JobRef.Link -> LinkTagController(ref.itemId, items, index, active)
-            is JobRef.Create -> CreateController(ref.name, ref.parentId, items, index, active)
+            is JobRef.Create -> CreateController(ref.name, ref.parentId, items, index, active, number = ref.number)
             is JobRef.Quantity -> QuantityController(ref.itemId, ref.from, ref.to, items, index, active)
             is JobRef.Stow -> StowController(ref.box, items, index, active)
         }

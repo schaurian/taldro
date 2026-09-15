@@ -143,4 +143,38 @@ class ErrorParserTest {
         assertEquals("network", offline.code)
         assertNull(offline.status)
     }
+
+    @Test
+    fun a_not_found_carries_the_reason_a_retired_number_s_lookup_gives() {
+        val body =
+            """
+            {"error":{"code":"not_found","message":"Nothing here carries that",
+             "details":{"resource":"tag","reason":"retired"},"request_id":"req-9"}}
+            """.trimIndent()
+        val error = ErrorParser.parse(404, body, null)
+        val notFound = error as TaldroError.NotFound
+        assertEquals("tag", notFound.resource)
+        assertEquals("retired", notFound.reason, "without it, a retired number and an unused tag read the same")
+    }
+
+    @Test
+    fun the_two_number_conflicts_are_their_own_errors() {
+        val retired =
+            ErrorParser.parse(
+                409,
+                envelope("number_retired", "gone", details = """{"tag":"000-042"}"""),
+                null,
+            )
+        assertEquals(TaldroError.NumberRetired("000-042", 409, "gone", "req-1"), retired)
+        assertEquals("number_retired", retired.code)
+
+        val exhausted =
+            ErrorParser.parse(
+                409,
+                envelope("numbers_exhausted", "all used"),
+                null,
+            )
+        assertEquals("numbers_exhausted", exhausted.code)
+        assertEquals(TaldroError.NumbersExhausted(409, "all used", "req-1"), exhausted)
+    }
 }

@@ -85,6 +85,8 @@ sealed interface ScanInput {
 
     data class Create(
         val name: String,
+        /** The sheet's optional **Number** field; null or blank leaves `number` absent on the create (API 9). */
+        val number: String? = null,
     ) : ScanInput
 
     data object Attach : ScanInput

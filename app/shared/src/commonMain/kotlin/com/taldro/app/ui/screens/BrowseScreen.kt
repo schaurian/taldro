@@ -50,6 +50,7 @@ import com.taldro.app.images.thumbRef
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.BackTarget
 import com.taldro.app.ui.components.Breadcrumb
+import com.taldro.app.ui.components.CreateNumberField
 import com.taldro.app.ui.components.EmptyState
 import com.taldro.app.ui.components.EmptyStateAction
 import com.taldro.app.ui.components.ErrorBanner
@@ -634,14 +635,26 @@ private fun CreatePanel(
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth().heightIn(min = SECONDARY_DP).testTag(Tags.BROWSE_CREATE),
     ) { Text("Cancel") }
-    OutlinedTextField(
-        value = state.createName,
-        onValueChange = { vm.setCreateName(it) },
-        singleLine = true,
-        shape = MaterialTheme.shapes.medium,
-        label = { Text("Name") },
-        modifier = Modifier.fillMaxWidth().heightIn(min = SECONDARY_DP).testTag(Tags.BROWSE_CREATE_NAME),
-    )
+    // ONE row, as on Home and for the same reason: this panel lives in a `ThumbBar` that caps at 45 % of the
+    // screen, and a second full-width field pushes **Add** off the bottom edge.
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            value = state.createName,
+            onValueChange = { vm.setCreateName(it) },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            label = { Text("Name") },
+            modifier = Modifier.weight(1f).heightIn(min = SECONDARY_DP).testTag(Tags.BROWSE_CREATE_NAME),
+        )
+        // Optional, and the SAME control Home composes, down to the helper line (API section 9): this panel
+        // creates INSIDE a box, which is where most things are added, so a number-only-on-Home affordance
+        // would miss the case the feature exists for.
+        CreateNumberField(
+            value = state.createNumber,
+            hint = state.createNumberHint,
+            onValueChange = { vm.setCreateNumber(it) },
+        )
+    }
     Button(
         onClick = { vm.create() },
         enabled = state.canCreate,

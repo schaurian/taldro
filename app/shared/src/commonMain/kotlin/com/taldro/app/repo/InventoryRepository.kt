@@ -6,6 +6,7 @@ import com.taldro.app.api.generated.models.InviteDto
 import com.taldro.app.api.generated.models.InvitePreview
 import com.taldro.app.api.generated.models.InviteWrite
 import com.taldro.app.api.generated.models.MemberDto
+import com.taldro.app.api.generated.models.Numbering
 import com.taldro.app.api.generated.models.RoleWrite
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.Role
@@ -114,6 +115,38 @@ class InventoryRepository(
         return client
             .call { inventories.updateInventory(inv, InventoryWrite(name = name.trim())) }
             .reportGone(inv)
+    }
+
+    /**
+     * The three numbering settings (API section 9) — owner only, on the same `PATCH /inventories/{inv}`.
+     *
+     * [name] is REQUIRED on every PATCH, numbering-only ones included, so the caller passes the name the
+     * inventory already has: an omitted one is a 400, and sending anything else would rename the inventory
+     * from the numbering panel.
+     *
+     * Each of the three is sent only when the owner CHANGED it. Null here means "leave it alone", which is
+     * what an ABSENT field means on this endpoint, and `explicitNulls = false` is what turns the one into the
+     * other; a `null` that reached the wire would be a 422 naming the field, which is why none ever does.
+     *
+     * That is not tidiness. The block seeds from `ActiveInventory`, whose summary can be older than the
+     * counter — every create moves `next_number` — so a save that always sent all three would REWIND the
+     * counter to whatever the screen happened to be holding while the owner was only flipping a switch.
+     */
+    suspend fun setNumbering(
+        name: String,
+        numbering: Numbering? = null,
+        nextNumber: Int? = null,
+        reuseNumbers: Boolean? = null,
+    ): ApiResult<InventorySummary> {
+        val inv = active.id ?: return ApiResult.Err(noActiveInventory())
+        val body =
+            InventoryWrite(
+                name = name.trim(),
+                numbering = numbering,
+                nextNumber = nextNumber,
+                reuseNumbers = reuseNumbers,
+            )
+        return client.call { inventories.updateInventory(inv, body) }.reportGone(inv)
     }
 
     /** `DELETE /inventories/{inv}` (4.8) — owner only; 204, and everything in it goes with it. */

@@ -69,3 +69,11 @@ val Typography.scanStatus: TextStyle get() = displaySmall
 
 /** Tags and request ids (spec section 10). */
 val Typography.tagMono: TextStyle get() = bodySmall.copy(fontFamily = FontFamily.Monospace)
+
+/**
+ * Item numbers. [tagMono] plus `tnum`: a number is read against the numbers above and below it — "is this
+ * 000-042 or 000-024" — and proportional figures make a column of them ragged. `fontFeatureSettings` is the
+ * Compose spelling of the web half's `font-variant-numeric: tabular-nums`, which `ItemNumber.tsx` sets for
+ * exactly this reason. Tags get no `tnum`: a tag is a word as often as it is digits.
+ */
+val Typography.numberMono: TextStyle get() = tagMono.copy(fontFeatureSettings = "tnum")

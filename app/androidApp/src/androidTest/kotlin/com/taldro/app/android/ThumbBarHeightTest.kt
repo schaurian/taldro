@@ -1,22 +1,39 @@
 package com.taldro.app.android
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.taldro.app.api.generated.models.Numbering
+import com.taldro.app.ui.components.CreateNumberField
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.THUMB_MAX_FRACTION
 import com.taldro.app.ui.components.THUMB_MIN_DP
 import com.taldro.app.ui.components.ThumbBar
+import com.taldro.app.ui.screens.numberHint
+import com.taldro.app.ui.theme.TaldroTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -138,5 +155,100 @@ class ThumbBarHeightTest {
         const val SPACING_DP = 12
         const val PADDING_DP = 12
         const val ROUNDING_PX = 4f
+
+        /**
+         * The phone the design is drawn for and the e2e AVD runs at, where 45 % is a 411 dp bar. NOT 360x640:
+         * measured there, the create panel at 200 % text needs the whole 288 dp cap with the short helper as
+         * well as the long one, so that size cannot tell the two apart — the bar scrolls and, being
+         * end-anchored, keeps the primary at the bottom either way.
+         */
+        const val PHONE_WIDTH_DP = 411
+        const val PHONE_HEIGHT_DP = 914
+
+        /** Any counter value with two digits: what is being measured is the line's LENGTH, not its value. */
+        const val HINT_NEXT_NUMBER = 42
     }
+
+    /**
+     * THE CREATE PANEL — Home's and Browse's, which are the same three controls — on a 411x914 phone at 200 %
+     * text. It is the tallest thing any bar holds: Cancel, a name field, the narrow **Number** field beside it
+     * with its helper line, and the 56 dp **Add**.
+     *
+     * What is asserted is that the panel FITS: the bar wraps its content instead of reaching
+     * [THUMB_MAX_FRACTION] and becoming a scroller. **Add** being reachable is not the question — the bar's
+     * scroll is end-anchored, so the primary is at the bottom whether the content fits or not, which the three
+     * `theLastChildSits…` cases above already pin. What overflow actually costs is everything ABOVE the
+     * primary: at the cap, Cancel and the name field are scrolled off a control the reader is typing into.
+     *
+     * The real controls, [CreateNumberField] included, and the real helper string, because what is being
+     * measured is how tall `numberHint` makes that 132 dp box.
+     *
+     * MUTATION: return "Gets the next number automatically" from `numberHint` again — 34 characters in a
+     * 132 dp box at double text size wraps to five lines where "Next: 000-042" takes two, and the bar hits its
+     * cap:
+     *     the create panel needed the whole cap (288dp of 288dp), so it scrolls
+     */
+    @Test
+    fun theCreatePanelFitsTheThumbBarAtDoubleTextSize() {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides doubled(LocalDensity.current)) {
+                TaldroTheme(darkTheme = false) {
+                    Box(
+                        Modifier
+                            .requiredSize(width = PHONE_WIDTH_DP.dp, height = PHONE_HEIGHT_DP.dp)
+                            .testTag(host),
+                    ) {
+                        ThumbBar(modifier = Modifier.align(Alignment.BottomCenter).testTag(bar)) {
+                            CreatePanelContent()
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val cap = (hostHeightPx() * THUMB_MAX_FRACTION)
+        assertTrue(
+            "the create panel needed the whole cap (${barHeightPx()}px of ${cap}px), so it scrolls",
+            barHeightPx() < cap - ROUNDING_PX,
+        )
+        assertTrue(
+            "Add (${bottomOf(last)}) is past the bar's bottom edge (${bottomOf(bar)})",
+            bottomOf(last) <= bottomOf(bar) + ROUNDING_PX,
+        )
+    }
+
+    /** Cancel, the ONE name-and-number row both panels compose, and the primary — the real controls. */
+    @Composable
+    private fun ColumnScope.CreatePanelContent() {
+        TextButton(
+            onClick = {},
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().heightIn(min = SECONDARY_TARGET_DP.dp),
+        ) { Text("Cancel") }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(SPACING_DP.dp)) {
+            OutlinedTextField(
+                value = "",
+                onValueChange = {},
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                label = { Text("Name") },
+                modifier = Modifier.weight(1f).heightIn(min = SECONDARY_TARGET_DP.dp),
+            )
+            // The real control both panels compose, with the real helper line: a stand-in would measure
+            // nothing, and what is being measured is how tall `numberHint` makes that box.
+            CreateNumberField(
+                value = "",
+                hint = numberHint("", Numbering.AUTO, HINT_NEXT_NUMBER),
+                onValueChange = {},
+            )
+        }
+        Button(
+            onClick = {},
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_TARGET_DP.dp).testTag(last),
+        ) { Text("Add") }
+    }
+
+    /** The system's 200 % text setting, as a density: the font scale doubles and the dp scale does not. */
+    private fun doubled(from: Density): Density = Density(density = from.density, fontScale = from.fontScale * 2f)
 }

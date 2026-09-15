@@ -25,6 +25,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -148,17 +149,24 @@ class FakeTaldroServer(
         var tags: MutableList<String>,
         var properties: MutableMap<String, String>,
         var image: Boolean,
+        /** API section 9: at most one per item, in the tags' namespace, and never one of [tags]. */
+        var number: String?,
         var deletedAt: Instant?,
         var deletionId: String?,
         val createdAt: Instant,
         var updatedAt: Instant,
     )
 
+    @Suppress("LongParameterList")
     private class Inv(
         val id: String,
         var name: String,
         val createdAt: Instant,
         var updatedAt: Instant,
+        /** API section 9's three settings, at their documented defaults. */
+        var numbering: String = "auto",
+        var nextNumber: Int = 0,
+        var reuseNumbers: Boolean = false,
     )
 
     private class Membership(
@@ -190,6 +198,9 @@ class FakeTaldroServer(
     private val delays = mutableListOf<Delayed>()
     private val gates = mutableListOf<Gate>()
     private val recorded = mutableListOf<Recorded>()
+
+    /** `(inventoryId, string)` pairs a purge retired: held by the inventory, held by no item (API section 9). */
+    private val retiredNumbers = mutableSetOf<Pair<String, String>>()
 
     /** Counts requests and nothing else: the ids are `fake-req-1`, `fake-req-2`, … whatever a test seeded. */
     private var sequence = 0
@@ -292,6 +303,7 @@ class FakeTaldroServer(
         quantity: Int = 1,
         properties: Map<String, String> = emptyMap(),
         withImage: Boolean = false,
+        number: String? = null,
     ): ItemDto {
         val row =
             Row(
@@ -304,6 +316,7 @@ class FakeTaldroServer(
                 tags = tags.toMutableList(),
                 properties = properties.toMutableMap(),
                 image = withImage,
+                number = number,
                 deletedAt = null,
                 deletionId = null,
                 createdAt = clock.now(),
@@ -312,6 +325,33 @@ class FakeTaldroServer(
         itemsModel += row
         clock.advance(1.milliseconds)
         return decode(ItemDto.serializer(), itemJson(row))
+    }
+
+    /**
+     * Retires a string in an inventory, as a purge does (API section 9): the number row stays, with nothing
+     * holding it. Tests call this directly because nothing in these fixtures purges.
+     */
+    fun retireNumber(
+        inventoryId: String,
+        number: String,
+    ) {
+        retiredNumbers += inventoryId to number
+    }
+
+    /** The inventory's counter, so a test can prove a save did not wind it back. */
+    fun inventoryNextNumber(inventoryId: String): Int = inventoriesModel.first { it.id == inventoryId }.nextNumber
+
+    /** The inventory's three numbering settings, for a fixture that wants a non-default one. */
+    fun setNumbering(
+        inventoryId: String,
+        numbering: String = "auto",
+        nextNumber: Int = 0,
+        reuseNumbers: Boolean = false,
+    ) {
+        val inv = inventoriesModel.first { it.id == inventoryId }
+        inv.numbering = numbering
+        inv.nextNumber = nextNumber
+        inv.reuseNumbers = reuseNumbers
     }
 
     /** Stamps `deleted_at` and one fresh `deletion_id` on the item and every live descendant. */
@@ -495,6 +535,9 @@ class FakeTaldroServer(
             put("name", inv.name)
             put("role", roleOf(inv.id, userId) ?: "viewer")
             put("item_count", itemsModel.count { it.inventoryId == inv.id && it.deletedAt == null })
+            put("numbering", inv.numbering)
+            put("next_number", inv.nextNumber)
+            put("reuse_numbers", inv.reuseNumbers)
             put("created_at", inv.createdAt.toString())
             put("updated_at", inv.updatedAt.toString())
         }
@@ -542,6 +585,7 @@ class FakeTaldroServer(
             put("tags", JsonArray(row.tags.map { JsonPrimitive(it) }))
             putJsonObject("properties") { row.properties.forEach { (k, v) -> put(k, v) } }
             put("image", if (row.image) imageJson(row) else JsonNull)
+            put("number", row.number)
             put("child_count", childCount(row))
             put("deleted_at", row.deletedAt?.toString())
             put("created_at", row.createdAt.toString())
@@ -695,6 +739,7 @@ class FakeTaldroServer(
             return error(403, "forbidden", "You can only view this inventory", req.requestId)
         }
         return when {
+            rest.isEmpty() && req.method == "PATCH" -> updateInventory(req, inv, role)
             rest == listOf("members") && req.method == "GET" -> members(req, inv)
             rest.size == 2 && rest[0] == "members" && req.method == "DELETE" -> removeMember(req, inv, rest[1])
             rest == listOf("items") && req.method == "GET" -> listItems(req, inv)
@@ -932,10 +977,29 @@ class FakeTaldroServer(
             return validation(listOf("parent_id" to "must reference a live item"), req.requestId)
         }
         val tags = obj["tags"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
-        liveHolderOf(inv, tags, exceptId = null)?.let { (tag, holder) ->
-            return tagTaken(tag, holder.id, req.requestId)
+        val asked =
+            obj["number"]
+                ?.takeIf { it !is JsonNull }
+                ?.jsonPrimitive
+                ?.content
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+        refuseStrings(req, inv, tags, asked)?.let { return it }
+        yieldTags(inv, tags + listOfNotNull(asked), toId = null)
+        // API section 9: `number` absent walks the counter when the inventory numbers automatically, and does
+        // nothing when it does not. A given one is simply taken and the counter is left alone. When the walk
+        // finds nothing free up to 999-999 the create fails AS A WHOLE with 409 `numbers_exhausted` — only on
+        // an inventory that numbers automatically, since one that does not was never asking for a number. A
+        // non-null `asked` is its own number, so a null here already means the counter was the one that walked.
+        val number = asked ?: nextFreeNumber(inv)
+        if (number == null && numbersAutomatic(inv)) {
+            return error(
+                409,
+                "numbers_exhausted",
+                "this inventory has used every number up to 999-999",
+                req.requestId,
+            )
         }
-        yieldTags(inv, tags, toId = null)
         val created =
             addItem(
                 inventoryId = inv,
@@ -945,10 +1009,36 @@ class FakeTaldroServer(
                 quantity = obj["quantity"]?.jsonPrimitive?.int ?: 1,
                 properties = obj["properties"]?.jsonObject?.mapValues { it.value.jsonPrimitive.content }.orEmpty(),
                 withImage = obj["image"]?.takeIf { it !is JsonNull } != null,
+                number = number,
             )
         val row = itemsModel.first { it.id == created.id }
         row.description = obj["description"]?.jsonPrimitive?.contentOrNull.orEmpty()
         return json(HttpStatusCode.Created, itemJson(row), req.requestId)
+    }
+
+    /**
+     * Everything the API refuses about the STRINGS a create carries, before anything is written: a live holder
+     * of any of them is a 409 `tag_taken`, a retired number among them a 409 `number_retired`, and one string
+     * sent as both the number and a tag a 422 naming `number` (API section 9). Null when the create may go on.
+     *
+     * Its own function because `createItem` was one branch off detekt's complexity ceiling, and because these
+     * three are one question — "may these strings be claimed here" — asked of one list.
+     */
+    private fun MockRequestHandleScope.refuseStrings(
+        req: Req,
+        inv: String,
+        tags: List<String>,
+        asked: String?,
+    ): HttpResponseData? {
+        val claimed = tags + listOfNotNull(asked)
+        liveHolderOf(inv, claimed, exceptId = null)?.let { (tag, holder) ->
+            return tagTaken(tag, holder.id, req.requestId)
+        }
+        retiredAmong(inv, claimed)?.let { return numberRetired(it, req.requestId) }
+        if (asked != null && asked in tags) {
+            return validation(listOf("number" to "must not also be a tag"), req.requestId)
+        }
+        return null
     }
 
     /**
@@ -965,11 +1055,120 @@ class FakeTaldroServer(
         tags.sorted().forEach { tag ->
             val holder =
                 itemsModel.firstOrNull {
-                    it.inventoryId == inventoryId && it.id != exceptId && it.deletedAt == null && tag in it.tags
+                    it.inventoryId == inventoryId && it.id != exceptId && it.deletedAt == null &&
+                        (tag in it.tags || tag == it.number)
                 }
             if (holder != null) return tag to holder
         }
         return null
+    }
+
+    private fun numbersAutomatic(inventoryId: String): Boolean =
+        inventoriesModel.firstOrNull { it.id == inventoryId }?.numbering == "auto"
+
+    /** The first of [strings] this inventory has RETIRED, unless it reuses numbers (API section 9). */
+    private fun retiredAmong(
+        inventoryId: String,
+        strings: List<String>,
+    ): String? {
+        val inv = inventoriesModel.firstOrNull { it.id == inventoryId } ?: return null
+        if (inv.reuseNumbers) return null
+        return strings.firstOrNull { (inventoryId to it) in retiredNumbers }
+    }
+
+    /**
+     * The counter walk of API section 9: from `next_number`, rendered `{:03}-{:03}`, skipping every string the
+     * inventory already holds in any form, and `next_number` moves one past what it handed out. Null when the
+     * inventory does not number automatically.
+     */
+    private fun nextFreeNumber(inventoryId: String): String? {
+        val inv = inventoriesModel.firstOrNull { it.id == inventoryId } ?: return null
+        if (inv.numbering != "auto") return null
+        var n = inv.nextNumber
+        while (n < COUNTER_EXHAUSTED) {
+            val candidate = "${(n / 1000).toString().padStart(3, '0')}-${(n % 1000).toString().padStart(3, '0')}"
+            val held =
+                (inventoryId to candidate) in retiredNumbers ||
+                    itemsModel.any {
+                        it.inventoryId == inventoryId && (candidate in it.tags || candidate == it.number)
+                    }
+            if (!held) {
+                inv.nextNumber = n + 1
+                return candidate
+            }
+            n += 1
+        }
+        return null
+    }
+
+    /**
+     * The `number` half of a `PATCH` (API section 9): a value replaces it, an explicit `null` removes it, and
+     * an absent field leaves it. Returns the refusal to answer with, or null when the row was updated.
+     */
+    private fun MockRequestHandleScope.applyNumber(
+        req: Req,
+        inv: String,
+        id: String,
+        row: Row,
+        obj: JsonObject,
+    ): HttpResponseData? {
+        if (!obj.containsKey("number")) return null
+        val wanted =
+            obj["number"]
+                ?.takeIf { it !is JsonNull }
+                ?.jsonPrimitive
+                ?.content
+                ?.trim()
+        if (wanted.isNullOrEmpty()) {
+            // `null` REMOVES it; the string is free again, because the item that held it still exists.
+            row.number = null
+            return null
+        }
+        liveHolderOf(inv, listOf(wanted), exceptId = id)?.let { (tag, holder) ->
+            return tagTaken(tag, holder.id, req.requestId)
+        }
+        retiredAmong(inv, listOf(wanted))?.let { return numberRetired(it, req.requestId) }
+        if (wanted in row.tags) return validation(listOf("number" to "must not also be a tag"), req.requestId)
+        yieldTags(inv, listOf(wanted), toId = id)
+        row.number = wanted
+        return null
+    }
+
+    private fun MockRequestHandleScope.numberRetired(
+        tag: String,
+        requestId: String,
+    ): HttpResponseData =
+        error(
+            409,
+            "number_retired",
+            "$tag belonged to an item that was deleted",
+            requestId,
+            buildJsonObject { put("tag", tag) },
+        )
+
+    /**
+     * `PATCH /inventories/{inv}` — owner only, `name` required, the three numbering settings optional and
+     * `null` for any of them a 422 naming the field (API section 9).
+     */
+    private fun MockRequestHandleScope.updateInventory(
+        req: Req,
+        inv: String,
+        role: String,
+    ): HttpResponseData {
+        if (role != "owner") return error(403, "forbidden", "Only an owner may change this", req.requestId)
+        val obj = req.body as? JsonObject ?: return error(400, "bad_request", "Malformed JSON", req.requestId)
+        val nulled = NUMBERING_FIELDS.filter { obj[it] is JsonNull }
+        if (nulled.isNotEmpty()) return validation(nulled.map { it to "must not be null" }, req.requestId)
+        val name = obj["name"]?.jsonPrimitive?.contentOrNull?.trim()
+        if (name.isNullOrEmpty()) return validation(listOf("name" to "must not be empty"), req.requestId)
+        val row = inventoriesModel.firstOrNull { it.id == inv } ?: return notFound("inventory", req.requestId)
+        row.name = name
+        obj["numbering"]?.jsonPrimitive?.contentOrNull?.let { row.numbering = it }
+        obj["next_number"]?.jsonPrimitive?.int?.let { row.nextNumber = it }
+        obj["reuse_numbers"]?.jsonPrimitive?.booleanOrNull?.let { row.reuseNumbers = it }
+        row.updatedAt = clock.now()
+        clock.advance(1.milliseconds)
+        return json(HttpStatusCode.OK, inventoryJson(row, req.caller!!.id), req.requestId)
     }
 
     /**
@@ -985,7 +1184,10 @@ class FakeTaldroServer(
         if (tags.isEmpty()) return
         itemsModel
             .filter { it.inventoryId == inventoryId && it.id != toId && it.deletedAt != null }
-            .forEach { holder -> holder.tags.removeAll { it in tags } }
+            .forEach { holder ->
+                holder.tags.removeAll { it in tags }
+                if (holder.number in tags) holder.number = null
+            }
     }
 
     @Suppress("CyclomaticComplexMethod")
@@ -1012,6 +1214,11 @@ class FakeTaldroServer(
             row.parentId = parentId
         }
         obj["tags"]?.jsonArray?.map { it.jsonPrimitive.content }?.let { tags ->
+            // "a tag list carrying the item's own number is a 422 on `tags`" (API section 9).
+            val own = row.number
+            if (own != null && own in tags && !obj.containsKey("number")) {
+                return validation(listOf("tags" to "must not carry this item's own number"), req.requestId)
+            }
             liveHolderOf(inv, tags, exceptId = id)?.let { (tag, holder) ->
                 return tagTaken(tag, holder.id, req.requestId)
             }
@@ -1021,6 +1228,7 @@ class FakeTaldroServer(
         obj["properties"]?.jsonObject?.let { props ->
             row.properties = props.mapValues { it.value.jsonPrimitive.content }.toMutableMap()
         }
+        applyNumber(req, inv, id, row, obj)?.let { return it }
         obj["name"]?.jsonPrimitive?.contentOrNull?.let { row.name = it }
         obj["description"]?.jsonPrimitive?.contentOrNull?.let { row.description = it }
         obj["quantity"]?.jsonPrimitive?.int?.let { row.quantity = it }
@@ -1102,10 +1310,24 @@ class FakeTaldroServer(
         inv: String,
         tag: String,
     ): HttpResponseData {
-        val row =
-            itemsModel.firstOrNull { it.inventoryId == inv && tag.trim() in it.tags }
-                ?: return notFound("tag", req.requestId)
-        return json(HttpStatusCode.OK, itemJson(row), req.requestId)
+        val wanted = tag.trim()
+        val row = itemsModel.firstOrNull { it.inventoryId == inv && (wanted in it.tags || wanted == it.number) }
+        if (row != null) return json(HttpStatusCode.OK, itemJson(row), req.requestId)
+        // API section 9: a retired number is a 404 that says WHY, so the client can tell "never seen" from
+        // "an item held it as its number and was deleted".
+        if ((inv to wanted) in retiredNumbers) {
+            return error(
+                404,
+                "not_found",
+                "Nothing here carries that",
+                req.requestId,
+                buildJsonObject {
+                    put("resource", "tag")
+                    put("reason", "retired")
+                },
+            )
+        }
+        return notFound("tag", req.requestId)
     }
 
     private fun MockRequestHandleScope.lookupEverywhere(
@@ -1113,7 +1335,11 @@ class FakeTaldroServer(
         tag: String,
     ): HttpResponseData {
         val mine = inventoriesModel.filter { roleOf(it.id, req.caller!!.id) != null }.map { it.id }.toSet()
-        val matches = itemsModel.filter { it.inventoryId in mine && tag.trim() in it.tags }.sortedBy { it.inventoryId }
+        val wanted = tag.trim()
+        val matches =
+            itemsModel
+                .filter { it.inventoryId in mine && (wanted in it.tags || wanted == it.number) }
+                .sortedBy { it.inventoryId }
         return json(
             HttpStatusCode.OK,
             buildJsonObject {
@@ -1246,5 +1472,11 @@ class FakeTaldroServer(
         const val NANOS_PER_SECOND = 1_000_000_000L
         val IMAGE_BYTES = ByteArray(64) { it.toByte() }
         val PROTECTED_FIELDS = listOf("name", "description", "quantity", "tags", "properties")
+
+        /** `null` for any of these on `PATCH /inventories/{inv}` is a 422 naming the field (API section 9). */
+        val NUMBERING_FIELDS = listOf("name", "numbering", "next_number", "reuse_numbers")
+
+        /** One past the last number the counter can hand out. */
+        const val COUNTER_EXHAUSTED = 1_000_000
     }
 }

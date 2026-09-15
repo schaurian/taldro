@@ -116,9 +116,31 @@ class SheetCopyTest {
      */
     @Test
     fun aNameThatHasBeenSentIsNoLongerUnsavedInput() {
-        assertTrue(sheetFieldDirty("drill", sent = false), "typed and not yet sent is the whole point of waiting")
-        assertFalse(sheetFieldDirty("drill", sent = true), "sent: the create carries it, so let the scan through")
-        assertFalse(sheetFieldDirty("", sent = false), "an empty field was never dirty")
-        assertFalse(sheetFieldDirty("   ", sent = false), "and neither is whitespace the API would refuse")
+        fun dirty(
+            name: String,
+            number: String = "",
+            seeded: String = "",
+            sent: Boolean = false,
+        ) = sheetFieldDirty(name, number, seeded, sent)
+
+        assertTrue(dirty("drill"), "typed and not yet sent is the whole point of waiting")
+        assertFalse(dirty("drill", sent = true), "sent: the create carries it, so let the scan through")
+        assertFalse(dirty(""), "an empty field was never dirty")
+        assertFalse(dirty("   "), "and neither is whitespace the API would refuse")
+
+        // The NUMBER box is input too. Mutation: drop `number != seededNumber` from `sheetFieldDirty` and a
+        // scan landing while a number is half typed replaces the sheet and throws it away in silence.
+        assertTrue(dirty(name = "", number = "000-042"), "a typed number is unsaved input as much as a name is")
+        assertFalse(dirty(name = "", number = "000-042", sent = true), "the create is carrying it")
+        // A TRASHED hit pre-fills the box with the trashed item's own number. Mutation: compare against "" and
+        // every scan queues behind a sheet nobody has typed into.
+        assertFalse(
+            dirty(name = "", number = "000-042", seeded = "000-042"),
+            "the pre-filled number is not something the reader typed",
+        )
+        assertTrue(
+            dirty(name = "", number = "000-043", seeded = "000-042"),
+            "but changing it is",
+        )
     }
 }

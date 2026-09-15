@@ -29,7 +29,13 @@ class LinkTagController(
         when (r) {
             is Resolution.Here ->
                 return if (r.item.id == itemId) {
-                    refusedOutcome(RefusalReason.AlreadyThere, r.item.name, itemId)
+                    // A lookup finds an item by its NUMBER as well as by a tag (API section 9), so a scan of
+                    // the printed number of the very item being edited lands here. It is not "already has
+                    // that tag": the string is the item's number, the API refuses it as a tag with a 422, and
+                    // the person holding the label needs to be told which of the two it is.
+                    val reason =
+                        if (r.item.number == r.tag) RefusalReason.AlreadyItsNumber else RefusalReason.AlreadyThere
+                    refusedOutcome(reason, r.item.name, itemId)
                 } else {
                     refusedOutcome(RefusalReason.TagTaken(r.item.id), r.item.name, r.item.id)
                 }
@@ -47,6 +53,7 @@ class LinkTagController(
                 when (val e = res.error) {
                     is TaldroError.TagTaken ->
                         refusedOutcome(RefusalReason.TagTaken(e.itemId), index.labelFor(e.itemId, label), e.itemId)
+                    is TaldroError.NumberRetired -> refusedOutcome(RefusalReason.NumberRetired(e.tag), label, itemId)
                     is TaldroError.Validation -> failedOutcome(e, label, itemId, retryable = false)
                     is TaldroError.NotFound -> failedOutcome(e, label, itemId, retryable = false)
                     else -> failedOutcome(e, label, itemId)

@@ -1,0 +1,104 @@
+appId: com.taldro.app.debug
+env:
+  FORCE_NO_INDEX: "false"
+---
+# API section 9, the owner's words: "every item added gets a number uniq id starting from 000-000 to 999-999.
+# That is the default. It can be changed to something else though via the api or in the app."
+#
+# Four things, in the order a person meets them: an item created with no number gets one from the inventory's
+# counter and it shows on Home AND on Item; a custom number replaces it; and the number resolves through the
+# same lookup a tag does, so a printed label leads back to its item.
+- runFlow: subflows/sign-in.yaml
+
+# `InjectedTagScanner` lower-cases every NFC payload (9.2), so the custom number this flow sets and then looks
+# up has to be lower-case to begin with. `Date.now()` is digits, which is what flows 06, 08 and 13 already use
+# to make a string of their own re-runnable across runs against the same staging inventory.
+- evalScript: ${output.number = 'e2e-num-' + Date.now()}
+
+# --- create, with no number typed: the inventory's counter numbers it -------------------------------------
+- tapOn:
+    id: "browse.create"
+- extendedWaitUntil:
+    visible:
+      id: "browse.createConfirm"
+    timeout: 10000
+- tapOn:
+    id: "browse.createName"
+- inputText: "e2e numbered ${RUN_ID}"
+- hideKeyboard
+# The number box is left EMPTY on purpose: that is the default path, and the helper line beside it is what
+# promises the counter will fill it in.
+- assertVisible:
+    id: "browse.createNumber"
+- tapOn:
+    id: "browse.createConfirm"
+
+- extendedWaitUntil:
+    visible:
+      id: "item.root"
+    timeout: 15000
+- assertVisible:
+    id: "item.name"
+    text: "e2e numbered ${RUN_ID}"
+# The badge beside the name. `item.number` is the badge when the item HAS one and **Add a number** when it has
+# not, so asserting the node here is asserting that the server numbered the item and `toItem()` kept it.
+- assertVisible:
+    id: "item.number"
+- takeScreenshot: item-number-badge
+
+# --- set a custom number through the single-field editor ---------------------------------------------------
+- tapOn:
+    id: "item.number"
+- extendedWaitUntil:
+    visible:
+      id: "item.numberField"
+    timeout: 10000
+- tapOn:
+    id: "item.numberField"
+# The field opens on the counter's number, so clear it before typing the custom one.
+- eraseText
+- inputText: ${output.number}
+- hideKeyboard
+- tapOn:
+    id: "item.save"
+# The editor closing is the proof the PATCH landed: the Save / Cancel pair is composed while a field is open
+# and nowhere else, exactly as flow 04 reads a saved property.
+- extendedWaitUntil:
+    notVisible:
+      id: "item.save"
+    timeout: 15000
+- assertVisible:
+    id: "item.number"
+- takeScreenshot: item-number-custom
+
+# --- look the number up: a number resolves exactly as a tag does -------------------------------------------
+- back
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 10000
+- openLink: "taldro-debug://scan?tag=${output.number}"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "In this inventory"
+    timeout: 15000
+# Shot FIRST, so a failing assertion below leaves a picture of the sheet that failed rather than only a line
+# saying an id was not visible.
+- takeScreenshot: resolve-number
+- assertVisible:
+    id: "resolve.name"
+    text: "e2e numbered ${RUN_ID}"
+# The sheet says which number the thing in your hand carries, which is the whole point of scanning a printed
+# label rather than an NFC tag. It holds for the PROVISIONAL sheet too — which wears the same
+# "In this inventory" label and is what a local index hit shows first — because the index keys on the number
+# and therefore holds it.
+- assertVisible:
+    id: "resolve.number"
+- tapOn:
+    id: "resolve.dismiss"
+- extendedWaitUntil:
+    visible:
+      id: "scan.state"
+      text: "Idle"
+    timeout: 10000

@@ -213,13 +213,32 @@ private const val EXPANDED_FRACTION = 1f
  * 288 dp, and a `Here` band — Open at 56 dp over a `FlowRow` of three 48 dp secondaries that wraps to two rows
  * at that width — takes about 168 of them. The content column's `weight(1f)` then resolved to ZERO and the
  * place headline and the item row rendered at zero height: the same failure 2595073 fixed at 411 dp, one
- * screen size down. 360 dp is the band at its tallest plus the handle, the state row, the place block and the
+ * screen size down. 360 dp was the band at its tallest plus the handle, the state row, the place block and the
  * item row.
+ *
+ * 432 since the item row grew a NUMBER line (API section 9), and that number is MEASURED rather than reasoned
+ * about. 380 was the arithmetic — one `numberMono` line at 12/16.2 plus its 4 dp gap, on top of the old 360 —
+ * and on the e2e AVD it shipped a sheet with the name's second line cut through the middle and the number
+ * entirely below the fold, which is flow 15's `resolve.number` failing. The pixels say why: that phone is
+ * 914 dp tall with a 49 dp status bar, so the slot is offered 865 dp, 45 % of it is 389 dp, and the floor at
+ * 380 never engaged at all. The missing content measured ~25 dp (the number's line and gap, plus the few dp of
+ * name the viewport cut), so 389 + 25 + a line of slack is 432.
+ *
+ * It is a floor and not a nicety: the number is what a person holding a printed label is matching, and a line
+ * that is merely scrollable-to is invisible to them.
  */
-internal const val SHEET_MIN_DP = 360f
+internal const val SHEET_MIN_DP = 432f
 
-/** …but "collapsed" has to keep meaning collapsed: past this the sheet is the full-height one with extra steps. */
-internal const val SHEET_MAX_COLLAPSED_FRACTION = 0.70f
+/**
+ * …but "collapsed" has to keep meaning collapsed: past this the sheet is the full-height one with extra steps.
+ *
+ * 0.75 rather than 0.70 because [SHEET_MIN_DP] is now content and the cap must not quietly overrule it. The
+ * shortest phone the design is drawn for offers the slot about 591 dp (640 less a status bar), where 432 dp is
+ * 73 %: at 0.70 the cap would have clamped the sheet 18 dp SHORT of its own content and clipped the number
+ * again — silently, since nothing downstream reports a cap that bit. Above 576 dp of offered height the floor
+ * is inside the cap anyway, and the cap is back to being the guard it was written as.
+ */
+internal const val SHEET_MAX_COLLAPSED_FRACTION = 0.75f
 
 /**
  * The share of [windowHeightDp] the collapsed sheet takes: 45 %, but never less than [SHEET_MIN_DP] and never

@@ -2,6 +2,7 @@ package com.taldro.app.vm
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.taldro.app.api.generated.models.Numbering
 import com.taldro.app.api.generated.models.TokenDto
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.Role
@@ -15,6 +16,8 @@ import com.taldro.app.platform.ScannerPreferences
 import com.taldro.app.platform.ThemeChoice
 import com.taldro.app.repo.AccountRepository
 import com.taldro.app.repo.InventoryRepository
+import com.taldro.app.ui.text.COUNTER_EXHAUSTED
+import com.taldro.app.ui.text.counterNumber
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +28,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/** The three `InventoryWrite` fields the numbering block owns, as the API spells them (section 9). */
+const val NUMBERING_FIELD: String = "numbering"
+const val NEXT_NUMBER_FIELD: String = "next_number"
+const val REUSE_NUMBERS_FIELD: String = "reuse_numbers"
 
 data class SettingsUiState(
     val inventoryName: String? = null,
@@ -50,6 +58,29 @@ data class SettingsUiState(
     /** 4.8: the inventory name is an inline edit for an owner, with its own Save in the ThumbBar. */
     val inventoryNameDraft: String = "",
     val inventoryNameBusy: Boolean = false,
+    /**
+     * The three numbering settings (API section 9), owner-only and seeded from the active summary the way the
+     * name is. `numbering` and `reuse_numbers` are `required: false` in the document for fixture reasons while
+     * the API always sends them, so an absent one is a gap rather than a state and takes the API's own default
+     * — `auto`, 0, and "deleted items' numbers stay taken".
+     */
+    val numberingAuto: Boolean = true,
+    val nextNumberDraft: String = "0",
+    /**
+     * The owner's own words: "every id is only used once. So if something gets deleted, the number is still
+     * taken." The switch is therefore phrased as that promise — it is `!reuse_numbers`, and ON is the default.
+     */
+    val numbersStayTaken: Boolean = true,
+    /**
+     * What the server last said, kept beside the drafts so the block can tell CHANGED from merely present.
+     * Without them the Save button was always live and always sent all three fields, and `next_number` was
+     * whatever this screen was seeded with — older than the counter after any create, so saving a switch
+     * rewound it.
+     */
+    val seededNumberingAuto: Boolean = true,
+    val seededNextNumber: Int = 0,
+    val seededNumbersStayTaken: Boolean = true,
+    val numberingBusy: Boolean = false,
     val deleteInventoryBusy: Boolean = false,
     /** 4.8: `DELETE /me` carries the current password, so the account section holds one of its own. */
     val deleteAccountPassword: String = "",
@@ -72,10 +103,35 @@ data class SettingsUiState(
     val inventoryNameDirty: Boolean
         get() = isOwner && inventoryNameDraft.isNotBlank() && inventoryNameDraft.trim() != inventoryName
 
+    /** The counter's integer, or null while the box does not hold one the API would take (0…1 000 000). */
+    val nextNumber: Int?
+        get() = nextNumberDraft.trim().toIntOrNull()?.takeIf { it in 0..COUNTER_EXHAUSTED }
+
+    /**
+     * `000-042` under the box, so the owner sets a counter position and reads back the number it will produce.
+     * Null at [COUNTER_EXHAUSTED] and above, which is the counter's END and not a number — the screen says so
+     * in words there instead.
+     */
+    val nextNumberPreview: String? get() = nextNumber?.let { counterNumber(it) }
+
+    /** The fields the owner actually changed; empty means there is nothing to save. */
+    val numberingChanges: Set<String>
+        get() =
+            buildSet {
+                if (numberingAuto != seededNumberingAuto) add(NUMBERING_FIELD)
+                if (nextNumber != null && nextNumber != seededNextNumber) add(NEXT_NUMBER_FIELD)
+                if (numbersStayTaken != seededNumbersStayTaken) add(REUSE_NUMBERS_FIELD)
+            }
+
+    val numberingDirty: Boolean get() = numberingChanges.isNotEmpty()
+
+    val canSaveNumbering: Boolean get() = isOwner && !numberingBusy && nextNumber != null && numberingDirty
+
     val busy: Boolean
         get() =
             displayNameBusy || passwordBusy || tokensLoading || leaveBusy || signOutBusy ||
-                inventoryNameBusy || deleteInventoryBusy || deleteAccountBusy || busyTokenId != null
+                inventoryNameBusy || deleteInventoryBusy || deleteAccountBusy || numberingBusy ||
+                busyTokenId != null
 }
 
 sealed interface SettingsEvent {
@@ -97,6 +153,7 @@ class SettingsViewModel(
 ) : ViewModel() {
     private val work: CoroutineScope = scope ?: viewModelScope
     private var displayNameTouched = false
+    private var numberingTouched = false
 
     private val mutable =
         MutableStateFlow(
@@ -116,6 +173,9 @@ class SettingsViewModel(
     private data class Ambient(
         val name: String?,
         val role: Role?,
+        val numbering: Numbering,
+        val nextNumber: Int,
+        val reuseNumbers: Boolean,
         val email: String,
         val displayName: String,
         val haptics: Boolean,
@@ -135,6 +195,9 @@ class SettingsViewModel(
                 Ambient(
                     name = inventory?.name,
                     role = inventory?.role(),
+                    numbering = inventory?.numbering ?: Numbering.AUTO,
+                    nextNumber = inventory?.nextNumber ?: 0,
+                    reuseNumbers = inventory?.reuseNumbers ?: false,
                     email = user?.email.orEmpty(),
                     displayName = user?.displayName.orEmpty(),
                     haptics = haptics,
@@ -152,11 +215,28 @@ class SettingsViewModel(
                         hapticsEnabled = ambient.haptics,
                         keepAwake = ambient.keepAwake,
                         theme = ambient.theme,
+                        // Seeded from the server until the owner touches the block, exactly as the display
+                        // name is: a refetch after a save has to be able to correct what is on screen, and a
+                        // switched inventory brings its OWN settings with it.
+                        numberingAuto = if (numberingTouched) it.numberingAuto else ambient.numbering == Numbering.AUTO,
+                        nextNumberDraft = if (numberingTouched) it.nextNumberDraft else ambient.nextNumber.toString(),
+                        numbersStayTaken = if (numberingTouched) it.numbersStayTaken else !ambient.reuseNumbers,
+                        // The seeds always follow the server, touched or not: they are what "changed" is
+                        // measured against, and a refresh that corrected the counter while the owner had the
+                        // block open must correct what Save compares to as well.
+                        seededNumberingAuto = ambient.numbering == Numbering.AUTO,
+                        seededNextNumber = ambient.nextNumber,
+                        seededNumbersStayTaken = !ambient.reuseNumbers,
                     )
                 }
             }
         }
         refreshTokens()
+        // The numbering block reads `next_number`, which every create moves, and `ActiveInventory`'s summary is
+        // only ever rewritten by `Session.refreshInventories()` — which nothing on the way to this screen calls.
+        // The block therefore opened on the counter as it stood when the inventory was SELECTED, and saving it
+        // wound the real counter back to that. `HubViewModel.refresh` refreshes for the same reason.
+        work.launch { session.refreshInventories() }
     }
 
     fun refreshTokens() {
@@ -343,6 +423,64 @@ class SettingsViewModel(
         }
     }
 
+    // --- API section 9: the inventory's numbering, owner only ---
+
+    fun setNumberingAuto(on: Boolean) {
+        numberingTouched = true
+        mutable.update { it.copy(numberingAuto = on, fieldErrors = it.fieldErrors - "numbering") }
+    }
+
+    fun setNextNumber(value: String) {
+        numberingTouched = true
+        mutable.update { it.copy(nextNumberDraft = value, fieldErrors = it.fieldErrors - "next_number") }
+    }
+
+    fun setNumbersStayTaken(on: Boolean) {
+        numberingTouched = true
+        mutable.update { it.copy(numbersStayTaken = on, fieldErrors = it.fieldErrors - "reuse_numbers") }
+    }
+
+    /**
+     * One `PATCH /inventories/{inv}` carrying all three, then a refetch: the server's answer is what the block
+     * shows next, because the counter may already be past the value that was set (it skips whatever is held).
+     *
+     * The role is recomputed continuously from `active.current`, so the guard here is the other half of the
+     * screen's hiding rule: a downgrade with the block open must not be able to write.
+     */
+    fun saveNumbering() {
+        val state = mutable.value
+        val name = state.inventoryName ?: return
+        if (!state.canSaveNumbering) return
+        val changed = state.numberingChanges
+        work.launch {
+            mutable.update { it.copy(numberingBusy = true, error = null, errorMessage = null) }
+            // Only what changed. An unchanged field is ABSENT, which this endpoint reads as "leave it alone":
+            // sending all three would carry a `next_number` this screen may have been holding since before the
+            // last create, and the counter would go backwards for a switch nobody touched.
+            val result =
+                inventories.setNumbering(
+                    name = name,
+                    numbering =
+                        if (NUMBERING_FIELD in changed) {
+                            if (state.numberingAuto) Numbering.AUTO else Numbering.OFF
+                        } else {
+                            null
+                        },
+                    nextNumber = if (NEXT_NUMBER_FIELD in changed) state.nextNumber else null,
+                    reuseNumbers = if (REUSE_NUMBERS_FIELD in changed) !state.numbersStayTaken else null,
+                )
+            when (result) {
+                is ApiResult.Ok -> {
+                    numberingTouched = false
+                    session.refreshInventories()
+                    mutable.update { it.copy(numberingBusy = false) }
+                }
+
+                is ApiResult.Err -> mutable.update { it.copy(numberingBusy = false).withError(result.error) }
+            }
+        }
+    }
+
     /** `DELETE /inventories/{inv}` — everything in it goes too, so the control is a `HoldToConfirm` (4.8). */
     fun deleteInventory() {
         val inventoryId = active.id ?: return
@@ -469,6 +607,16 @@ class SettingsViewModel(
 
     private companion object {
         /** The `details[].field` values Settings renders on a `settings.fieldError.<field>` node. */
-        val MAPPED_FIELDS = setOf("display_name", "current_password", "new_password", "name", "password")
+        val MAPPED_FIELDS =
+            setOf(
+                "display_name",
+                "current_password",
+                "new_password",
+                "name",
+                "password",
+                NUMBERING_FIELD,
+                NEXT_NUMBER_FIELD,
+                REUSE_NUMBERS_FIELD,
+            )
     }
 }
