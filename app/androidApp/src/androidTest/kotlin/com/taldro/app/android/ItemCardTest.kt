@@ -1,11 +1,23 @@
 package com.taldro.app.android
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -21,8 +33,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * THE CARD of redesign spec 3.3 — the cell of a Place's 2-up grid. Three claims, one case each, and each case
- * is what fails if the claim is dropped.
+ * THE CARD of redesign spec 3.3 — the cell of a Place's 2-up grid. One claim per case, and each case is what
+ * fails if the claim is dropped. The last two put the card in the `LazyVerticalGrid` it is the cell of, which
+ * is CARDS MODE itself and had no test at all until the step 6 review asked for one.
  */
 @RunWith(AndroidJUnit4::class)
 class ItemCardTest {
@@ -72,6 +85,42 @@ class ItemCardTest {
         compose.waitForIdle()
         assertEquals(1, opens)
         assertEquals(1, enters)
+    }
+
+    /**
+     * And it announces itself as a BUTTON. The control used to be a `TextButton`, which carried the role for
+     * free; it is a `Text` with a `Modifier.clickable` now, so the card's three content rows could share one
+     * left edge (`theCountLabelSharesTheCardsLeftEdgeWithTheName`), and `clickable` supplies onClick semantics
+     * and NOTHING else — TalkBack then reads "4 inside" as clickable text rather than as a button, and this is
+     * the card's only in-content target.
+     *
+     * The other two assertions are what the role must not cost: the words stay the node's TEXT, and no
+     * `contentDescription` is added beside them, which would have a screen reader say the label twice.
+     *
+     * MUTATION: drop `role = Role.Button` from the `clickable` in `ItemCard`'s `MetaRow` and the first
+     * assertion fails — the node carries no Role at all.
+     */
+    @Test
+    fun theCountControlAnnouncesItselfAsAButton() {
+        compose.setContent {
+            TaldroTheme(darkTheme = false) {
+                Box(Modifier.width(CARD_W.dp)) {
+                    ItemCard(
+                        item = item(name = "Storage bin", childCount = 4),
+                        rowTag = rowTag,
+                        enterTag = enterTag,
+                        onOpen = { },
+                        onEnter = { },
+                    )
+                }
+            }
+        }
+
+        compose
+            .onNodeWithTag(enterTag)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        compose.onNodeWithTag(enterTag).assertTextEquals("4 inside")
+        compose.onNodeWithTag(enterTag).assertContentDescriptionEquals()
     }
 
     /**
@@ -170,8 +219,122 @@ class ItemCardTest {
         assertTrue("quantity one measured $one px against quantity three's $three px", one < three)
     }
 
+    /**
+     * CARDS MODE, which had no test of its own at all: the card inside the 2-up `LazyVerticalGrid` it is the
+     * cell of, with TWO cards alive at once — a box and a leaf on one line. That is the arrangement the whole
+     * "a box and a thing tell apart at a glance" rule is about, and it is the one `aLeafComposesNoCountControl`
+     * cannot make, because it has only ever had one card on screen.
+     *
+     * MUTATION: make the count control a plain `Text` that consumes nothing, and the tap on the box's control
+     * falls through to the card body — `entered` stays null and `opened` becomes the box, failing the last two
+     * assertions. It is the same mutation `theCountControlDescendsAndDoesNotOpenTheItem` names, and that is the
+     * honest account: what this case adds is that it holds with TWO cards alive, where a press could cross to
+     * the neighbour, not a separate defect of its own.
+     *
+     * Two other candidate mutations were tried on the AVD and BOTH passed, so neither claim is pinned here and
+     * neither is asserted as if it were: dropping `fillMaxWidth()` from the card changes nothing, because
+     * `LazyVerticalGrid` hands each cell a FIXED width (min == max); and composing the count control
+     * unconditionally changes nothing either, because `MetaRow` returns before it for a leaf at quantity one —
+     * that guard is `aLeafAtQuantityOneReservesNoEmptyMetaRow`'s to defend, and it already does.
+     */
+    @Test
+    fun theTwoCardsOfAGridLineTellABoxFromALeafAndDescendIndependently() {
+        var entered: String? = null
+        var opened: String? = null
+        val box = item(name = "Storage bin", childCount = 4, id = BOX_ID)
+        val leaf = item(name = "Hammer", childCount = 0, id = LEAF_ID)
+        compose.setContent {
+            TaldroTheme(darkTheme = false) {
+                Box(Modifier.width(GRID_W.dp)) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        contentPadding = PaddingValues(GUTTER.dp),
+                        horizontalArrangement = Arrangement.spacedBy(GUTTER.dp),
+                        verticalArrangement = Arrangement.spacedBy(GUTTER.dp),
+                    ) {
+                        items(listOf(box, leaf)) { child ->
+                            ItemCard(
+                                item = child,
+                                rowTag = "grid.${child.id}",
+                                enterTag = "grid.${child.id}.enter",
+                                onOpen = { opened = child.id },
+                                onEnter = if (child.childCount > 0) ({ entered = child.id }) else null,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val first = compose.onNodeWithTag("grid.$BOX_ID").getUnclippedBoundsInRoot()
+        val second = compose.onNodeWithTag("grid.$LEAF_ID").getUnclippedBoundsInRoot()
+        assertEquals("the two cards sit on one line", first.top.value, second.top.value, HALF_DP)
+        assertTrue("the second is to the right of the first", second.left.value > first.right.value)
+
+        compose.onNodeWithText("4 inside").assertIsDisplayed()
+        assertEquals("the leaf beside it composes no count control", 0, compose.nodesWithTag("grid.$LEAF_ID.enter"))
+
+        compose.onNodeWithTag("grid.$BOX_ID.enter").performClick()
+        compose.waitForIdle()
+        assertEquals("the count control descended into its own item", BOX_ID, entered)
+        assertEquals("and opened nothing", null, opened)
+    }
+
+    /**
+     * A card's three content rows — the name, the meta line and the tag badges — share ONE left edge. The count
+     * control used to be a `TextButton`, which put its label about 18 dp in: 8 dp of content padding, then
+     * Material's 58 dp minimum button width centring a 38 dp label for the other ~10. The step 6 review read
+     * that as literal spaces in the string; the string has one space, and the button is where the gap came
+     * from.
+     *
+     * MUTATION: put the `TextButton` back — `contentPadding = PaddingValues(horizontal = 8.dp)`, the control as
+     * it stood at `origin/main` — and the label moves right of the name, past the bound below. (Removing only
+     * the 8 dp and keeping the button does NOT move it far enough to fail: the button's minimum width is most
+     * of the inset, which is why the control is a plain label now and not a button with its padding tuned.)
+     */
+    @Test
+    fun theCountLabelSharesTheCardsLeftEdgeWithTheName() {
+        compose.setContent {
+            TaldroTheme(darkTheme = false) {
+                Box(Modifier.width(CARD_W.dp)) {
+                    ItemCard(
+                        item = item(name = "Storage bin", childCount = 4),
+                        rowTag = rowTag,
+                        enterTag = enterTag,
+                        onOpen = { },
+                        onEnter = { },
+                    )
+                }
+            }
+        }
+
+        // `useUnmergedTree`: the card body carries a `clickable`, which merges its descendants, so the MERGED
+        // tree answers "Storage bin" with the whole card — left edge 0, and a comparison that measured the
+        // padding of the card instead of the inset of the label. The raw `Text` nodes are what this is about.
+        val name = compose.onNodeWithText("Storage bin", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val count = compose.onNodeWithText("4 inside", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals(
+            "the count label starts at the name's left edge (name=$name count=$count)",
+            name.left.value,
+            count.left.value,
+            EDGE_SLOP,
+        )
+    }
+
     private companion object {
         const val CARD_W = 182
         const val PAD_BOTH = 20
+        const val GRID_W = 380
+        const val GUTTER = 16
+        const val BOX_ID = "00000000-0000-7000-8000-00000000000b"
+        const val LEAF_ID = "00000000-0000-7000-8000-00000000000c"
+        const val HALF_DP = 0.5f
+
+        /**
+         * `TextButton` still carries Material's 58 dp minimum width, so a label narrower than that is centred
+         * inside it by a pixel or two. 4 dp is under the 8 dp the padding used to add and comfortably over the
+         * centring wobble, so the bound separates the two without being tuned to either.
+         */
+        const val EDGE_SLOP = 4f
     }
 }

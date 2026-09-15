@@ -71,7 +71,8 @@ usage: app/e2e/run.sh [--flows LIST] [--skip-build]
 Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN (from .env.e2e; required from task 3),
              RUN_ID (default: UTC timestamp). Output: app/e2e/out/<RUN_ID>/
              TALDRO_E2E_LOCK (default /tmp/taldro-e2e.lock), TALDRO_E2E_LOCK_WAIT_S (default 3600),
-             TALDRO_E2E_LOCKED=1 if the caller already holds the lock.
+             TALDRO_E2E_LOCKED=1 if the caller already holds the lock,
+             TALDRO_E2E_QEMU_EXIT_TIMEOUT_S (default 120) to wait for a dying emulator to free the AVD.
 This script takes the emulator lock itself. Do NOT run it under `flock` -- that deadlocks, silently,
 for the whole timeout. One run at a time on the device is what the lock is for; just invoke it.
 EOF
@@ -150,7 +151,9 @@ log "selected ${#PASS1_FLOWS[@]} flow file(s): $(basename -a "${PASS1_FLOWS[@]}"
 
 STATUS=0
 
-# 1. Emulator
+# 1. Emulator. `ensure_emulator` waits for any qemu still holding the AVD to EXIT before it boots one, and
+# boots with -no-snapshot: the lock above serialises the lanes, but it cannot serialise the device, because a
+# previous lane's emulator outlives the lane that held it. See `qemu_alive` in lib.sh.
 ensure_sdk
 ensure_avd
 ensure_emulator
@@ -179,7 +182,13 @@ if [ "$STATUS" -eq 0 ]; then
 fi
 
 # 5. Seed pass 2 and run the index-sensitive flows again with FORCE_NO_INDEX=true
-if [ "$STATUS" -eq 0 ] && printf '%s\n' "${PASS1_FLOWS[@]}" | grep -qE '/(07|08)-'; then
+#
+# The two reasons to skip this are NOT the same reason, and the run said "no index-sensitive flow in this
+# selection" for both: a run whose step 2, 3 or 4 had already failed reported a skip that reads like a fact
+# about --flows, and the actual failure was thirty lines up. Each branch says its own reason now.
+if [ "$STATUS" -ne 0 ]; then
+  log "step 5 skipped: an earlier step failed (exit $STATUS), so there is nothing to re-run without the index"
+elif printf '%s\n' "${PASS1_FLOWS[@]}" | grep -qE '/(07|08)-'; then
   log "step 5: seed.sh pass2 and the force_no_index pass"
   if "$E2E_DIR/seed.sh" pass2; then
     mapfile -t PASS2_FLOWS < <(printf '%s\n' "${PASS1_FLOWS[@]}" | grep -E '/(07|08)-')

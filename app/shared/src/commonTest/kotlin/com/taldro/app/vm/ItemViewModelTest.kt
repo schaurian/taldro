@@ -755,6 +755,55 @@ class ItemViewModelTest {
             assertIs<ScanState.Resolved>(sh.g.pipeline.state.value)
         }
 
+    /**
+     * `scan.queuedChip` is ONE node. The sheet is hosted above the `NavHost`, so a queued sheet floats over
+     * whatever screen is underneath, and it draws the chip itself — `ResolveSheet` does it from `SheetModel`.
+     * `Item` drew a second one, because it read `queued` off the state class alone and never asked what the
+     * queue was resuming INTO. `HomeScreen` has taken the `resume !is Resolved` guard since step 4 and
+     * `ScanScreen` takes it structurally (its chip lives inside the Stow branch); this screen was the gap.
+     *
+     * A scan queued behind a dirty field with NO sheet up still belongs to this screen and still shows — the
+     * case above pins that, and it is what stops this fix from being "never draw the chip".
+     */
+    @Test
+    fun a_scan_queued_behind_an_open_sheet_leaves_the_chip_to_the_sheet() =
+        runTest {
+            val sh = shelf()
+            val vm = sh.item(sh.s.itemC.id)
+            advanceUntilIdle()
+            sh.onItem(sh.s.itemC.id)
+            advanceUntilIdle()
+
+            // A clean scan first: it resolves and the sheet opens over Item. Not `advanceUntilIdle()` — task
+            // 7's AUTO_DISMISS_MS would fire and put the machine back on `Idle`.
+            sh.scan(
+                sh.s.itemD.tags
+                    .first(),
+            )
+            advanceTimeBy(1_000)
+            runCurrent()
+            assertIs<ScanState.Resolved>(sh.g.pipeline.state.value)
+
+            // Now a field on the screen underneath goes dirty and a SECOND tag arrives: 5.9 queues it behind
+            // the sheet it interrupted, and the sheet is what explains the wait.
+            vm.setTagDraft("half")
+            advanceTimeBy(1_000)
+            runCurrent()
+            sh.scan(
+                sh.s.itemA.tags
+                    .first(),
+            )
+            advanceTimeBy(1_000)
+            runCurrent()
+
+            val queued = assertIs<ScanState.Queued>(sh.g.pipeline.state.value)
+            assertIs<ScanState.Resolved>(queued.resume, "the queue resumes into the sheet, not into this screen")
+            assertFalse(
+                vm.state.value.queued,
+                "the sheet over this screen draws scan.queuedChip; a second node on that tag is the defect",
+            )
+        }
+
     @Test
     fun tapping_nfc_with_a_tag_typed_settles_the_draft_so_the_read_is_not_queued() =
         runTest {

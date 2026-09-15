@@ -5,24 +5,24 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
@@ -156,15 +156,34 @@ private fun MetaRow(
             )
         }
         if (onEnter != null) {
-            TextButton(
-                onClick = onEnter,
-                enabled = enabled,
-                shape = MaterialTheme.shapes.medium,
-                contentPadding = PaddingValues(horizontal = 8.dp),
-                modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).testTag(enterTag),
-            ) {
-                Text(text = "${item.childCount} inside", style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-            }
+            // A clickable LABEL, not a `TextButton`. A card's three content rows — the name, this line and the
+            // tag badges — share ONE left edge, and the button put this one alone about 18 dp in: 8 dp of
+            // content padding, then Material's 58 dp minimum button width centring a 38 dp label inside it for
+            // the other ~10. Dropping the padding left the ~10 — measured on the AVD at 9.9 dp, which is what
+            // sent this back for a second pass. The control is the words themselves now, at the 34 dp compact
+            // target, so its left edge IS the card's.
+            //
+            // The nested `clickable` is what the card body depends on and it is kept: a nested clickable
+            // consumes the press, so one tap never both descends and opens
+            // (`ItemCardTest.theCountControlDescendsAndDoesNotOpenTheItem`).
+            Text(
+                text = "${item.childCount} inside",
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (enabled) MaterialTheme.colorScheme.primary else dimmed.copy(alpha = DIM),
+                maxLines = 1,
+                modifier =
+                    Modifier
+                        .clip(MaterialTheme.shapes.medium)
+                        // `role`, because `clickable` supplies onClick semantics and nothing else: without it
+                        // TalkBack announces "N inside" as clickable TEXT, and the one in-content target on
+                        // the card is the only control in the app a screen reader could not name as a button.
+                        .clickable(enabled = enabled, role = Role.Button, onClick = onEnter)
+                        // Outside the clickable, so the 34 dp target is the target rather than the text's own
+                        // 18 dp; the text is then centred in the band that opened up.
+                        .heightIn(min = COMPACT_TARGET_DP.dp)
+                        .wrapContentHeight(Alignment.CenterVertically)
+                        .testTag(enterTag),
+            )
         }
     }
 }

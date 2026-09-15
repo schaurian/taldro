@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -22,6 +23,16 @@ import com.taldro.app.ui.theme.body
  * crumb — Browse passes the inventory name and `Tags.BROWSE_CRUMB_ROOT`, `Item` passes null — and [tagFor]
  * builds each crumb's testTag from its item id. Every crumb is tappable, including the last one: the caller
  * decides that the crumb of the level it is already showing is a no-op.
+ *
+ * It opens scrolled to the END, not to the root. The trail is written root-first because that is how a path
+ * reads, but the crumb that matters is the CURRENT one, and on any level deep enough to overflow the row a
+ * trail anchored at the root showed the inventory name and half of an ancestor while the level the screen is
+ * actually on was cut mid-word off the right edge. The ancestors are one drag back; the current level is not
+ * something you should have to drag for. `ScrollState` clamps its initial value to the max on the first
+ * measure, so `Int.MAX_VALUE` is "the end" — the same idiom `ThumbBar` uses. The effect re-anchors on a NEW
+ * trail (a deeper level, or a rotation that changes the width); it is keyed on `maxValue` as well as on the
+ * crumbs so it runs once the row has been measured and not against a stale extent, and neither key changes
+ * when the reader drags back, so a trail they scrolled by hand stays where they put it.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -35,8 +46,10 @@ fun Breadcrumb(
     modifier: Modifier = Modifier,
 ) {
     if (root == null && crumbs.isEmpty()) return
+    val scroll = rememberScrollState(initial = Int.MAX_VALUE)
+    LaunchedEffect(crumbs, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
     Row(
-        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        modifier = modifier.fillMaxWidth().horizontalScroll(scroll),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (root != null) {

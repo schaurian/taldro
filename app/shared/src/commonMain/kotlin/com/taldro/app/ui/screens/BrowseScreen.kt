@@ -33,6 +33,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
@@ -133,7 +134,7 @@ fun BrowseScreen(
             IdentityRow(state, images)
             if (state.pickMode == null) {
                 SearchRow(state, vm)
-                ScopeSortRow(state, vm)
+                BrowseScopeSortRow(state, vm::setScope, vm::cycleSort, vm::toggleView)
                 (state.scopeCaveat ?: state.sortCaveat)?.let { Caveat(it) }
             }
             Contents(state, vm, images, Modifier.weight(1f).fillMaxWidth())
@@ -330,11 +331,23 @@ private fun SearchRow(
  * what the screen is about — and the scope steers the SEARCH: with a blank query a Place always shows its own
  * level, because a flat listing of everything is Home's screen. The caveat line says so rather than leaving
  * **Everything** selected over a list that is plainly one level.
+ *
+ * TWO controls, not four. The scope is a two-way choice, one half of it filled; sort and view are single chips
+ * that SHOW the current value and cycle it. Until step 6's review they were all four bare [TextButton]s in one
+ * row, so "Everything | This level | As added | Cards" read as one four-way group with three of its options
+ * apparently unselected — the screenshots make the mistake obvious. A [ValueChip] is a different KIND of thing:
+ * a bordered chip with a chevron, the ordinary dropdown affordance, so its label reads as a current value
+ * rather than as an option not taken.
+ *
+ * Public (like `SearchField` on Home) so an instrumented test can lay the row out; it takes the state and three
+ * lambdas rather than a view model for the same reason.
  */
 @Composable
-private fun ScopeSortRow(
+fun BrowseScopeSortRow(
     state: BrowseUiState,
-    vm: BrowseViewModel,
+    onScope: (BrowseScope) -> Unit,
+    onSort: () -> Unit,
+    onView: () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp, vertical = 4.dp),
@@ -342,30 +355,61 @@ private fun ScopeSortRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ScopeButton("Everything", state.scope == BrowseScope.Everywhere, Tags.BROWSE_SCOPE_ALL) {
-            vm.setScope(BrowseScope.Everywhere)
+            onScope(BrowseScope.Everywhere)
         }
         ScopeButton("This level", state.scope == BrowseScope.ThisLevel, Tags.BROWSE_SCOPE_LEVEL) {
-            vm.setScope(BrowseScope.ThisLevel)
+            onScope(BrowseScope.ThisLevel)
         }
         Box(Modifier.weight(1f))
-        TextButton(
-            onClick = { vm.cycleSort() },
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.heightIn(min = COMPACT_DP).testTag(Tags.BROWSE_SORT),
-        ) {
-            Text(state.sort.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-        }
-        TextButton(
-            onClick = { vm.toggleView() },
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.heightIn(min = COMPACT_DP).testTag(Tags.BROWSE_VIEW),
-        ) {
-            Text(
-                text = if (state.view == BrowseView.Cards) "Cards" else "Rows",
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-            )
-        }
+        ValueChip(
+            value = state.sort.label,
+            affordance = SORT_AFFORDANCE,
+            tag = Tags.BROWSE_SORT,
+            onClick = onSort,
+        )
+        ValueChip(
+            value = if (state.view == BrowseView.Cards) "Cards" else "Rows",
+            affordance = VIEW_AFFORDANCE,
+            tag = Tags.BROWSE_VIEW,
+            onClick = onView,
+        )
+    }
+}
+
+/**
+ * A current value plus the chevron that says it can be changed — the dropdown idiom, spent on a control that
+ * cycles rather than opens a menu, because the choice is two or three deep and a menu for that is a second tap
+ * for nothing. The BORDER is the load-bearing part: it is what keeps the chip from reading as one more
+ * unselected [ScopeButton] beside it.
+ *
+ * The chevron carries the only content description in the row. That is deliberate and it is what a test reads:
+ * a scope button is an option (`selected` semantics, no description), a chip is a value you can change.
+ */
+@Composable
+private fun ValueChip(
+    value: String,
+    affordance: String,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        // Tight, because the row this sits in already fills a 411 dp phone edge to edge with four controls on
+        // it: the chevron has to be paid for out of padding, or the view chip falls off the right of the screen
+        // — where Maestro cannot tap it either. `BrowseControlsTest` measures the row against that width.
+        contentPadding = PaddingValues(start = 8.dp, end = 2.dp),
+        modifier = Modifier.heightIn(min = COMPACT_DP).testTag(tag),
+    ) {
+        Text(value, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+        Icon(
+            imageVector = TaldroIcons.Chevron,
+            contentDescription = affordance,
+            // The set has one chevron and it points the way a row descends. A quarter turn is the whole
+            // difference between "there is more this way" and "this opens downwards"; a second glyph for that
+            // would be a second thing to keep in step.
+            modifier = Modifier.size(CHEVRON_DP.dp).rotate(QUARTER_TURN),
+        )
     }
 }
 
@@ -373,6 +417,11 @@ private fun ScopeSortRow(
  * Both halves stay **enabled**: disabling the one you are standing on renders the open choice greyed out and
  * the other one live, which is the affordance exactly inverted. The current one is marked instead — a filled
  * [Button] against the other half's [TextButton], plus the `selected` semantics flag a screen reader reads.
+ *
+ * Both halves also take the SAME content padding. Material gives a filled button 24 dp a side and a text
+ * button 12, so the selected half of a two-way choice was 24 dp wider than the unselected one for no reason
+ * anyone could read — and those 24 dp are what [ValueChip]'s chevrons are paid for out of, on a row that
+ * already fills a 411 dp phone.
  */
 @Composable
 private fun ScopeButton(
@@ -386,12 +435,23 @@ private fun ScopeButton(
             .heightIn(min = COMPACT_DP)
             .semantics { this.selected = selected }
             .testTag(tag)
+    val padding = PaddingValues(horizontal = 12.dp)
     if (selected) {
-        Button(onClick = onClick, shape = MaterialTheme.shapes.medium, modifier = modifier) {
+        Button(
+            onClick = onClick,
+            shape = MaterialTheme.shapes.medium,
+            contentPadding = padding,
+            modifier = modifier,
+        ) {
             Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
         }
     } else {
-        TextButton(onClick = onClick, shape = MaterialTheme.shapes.medium, modifier = modifier) {
+        TextButton(
+            onClick = onClick,
+            shape = MaterialTheme.shapes.medium,
+            contentPadding = padding,
+            modifier = modifier,
+        ) {
             Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
         }
     }
@@ -598,7 +658,7 @@ private fun BrowseBar(
         }
         when {
             // The pick arm keeps precedence, so a pick never shows the create control.
-            state.pickMode != null -> PickBar(state, vm)
+            state.pickMode != null -> BrowsePickBar(state, vm::pickHere, vm::cancelPick)
             state.creating -> CreatePanel(state, vm)
             state.canShowCreate -> {
                 // The strongest workflow in the app, and before this it was reachable only from a text button
@@ -663,29 +723,43 @@ private fun CreatePanel(
     ) { Text("Add") }
 }
 
-/** Unchanged: the pick bar is the one part of this screen the redesign does not touch. */
+/**
+ * **Cancel** first, **Move here** LAST. [BrowseBar]'s rule — and [ThumbBar]'s guarantee — is that the primary
+ * action is the bar's last child, because the bar bottom-aligns its children and that is what keeps the primary
+ * under the thumb. This bar had the two the other way round, so the one control a pick exists to reach sat a
+ * whole 48 dp row further from the bottom of the screen than the one that throws the pick away, on every pick
+ * in the app. It is the one part of the screen the redesign did not touch, which is exactly how it was missed.
+ *
+ * Public, and taking lambdas rather than a view model, so the order is pinned by an instrumented test.
+ */
 @Composable
-private fun PickBar(
+fun BrowsePickBar(
     state: BrowseUiState,
-    vm: BrowseViewModel,
+    onPickHere: () -> Unit,
+    onCancel: () -> Unit,
 ) {
     val label = if (state.pickMode is PickMode.MoveTarget) "Move here" else "Attach here"
+    TextButton(
+        onClick = onCancel,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().heightIn(min = SECONDARY_DP).testTag(Tags.BROWSE_PICK_CANCEL),
+    ) {
+        Text("Cancel")
+    }
     Button(
-        onClick = { vm.pickHere() },
+        onClick = onPickHere,
         enabled = state.canPickHere,
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_DP).testTag(Tags.BROWSE_PICK_HERE),
     ) {
         Text(text = state.targetName?.let { "$label — $it" } ?: label)
     }
-    TextButton(
-        onClick = { vm.cancelPick() },
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth().heightIn(min = SECONDARY_DP).testTag(Tags.BROWSE_PICK_CANCEL),
-    ) {
-        Text("Cancel")
-    }
 }
+
+private const val CHEVRON_DP = 16
+private const val QUARTER_TURN = 90f
+private const val SORT_AFFORDANCE = "Change the order"
+private const val VIEW_AFFORDANCE = "Change the view"
 
 private const val IDENTITY_DP = 72
 private const val IDENTITY_PHOTO_DP = 56

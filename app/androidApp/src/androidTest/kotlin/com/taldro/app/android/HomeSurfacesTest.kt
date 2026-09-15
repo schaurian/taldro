@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
@@ -190,8 +192,16 @@ class HomeSurfacesTest {
         compose.onNodeWithTag(Tags.BROWSE_SEARCH).assertIsFocused()
 
         compose.onNodeWithTag(Tags.BROWSE_SEARCH).performImeAction()
-        compose.waitForIdle()
 
+        // NOT `waitForIdle()`. Clearing the focus travels the focus owner and the platform's input connection,
+        // neither of which is a composition or an animation, so "idle" can be true with the field still
+        // focused — and this case failed intermittently for exactly that. Wait on the thing being asserted.
+        compose.waitUntil(FOCUS_TIMEOUT_MS) {
+            compose
+                .onAllNodes(hasTestTag(Tags.BROWSE_SEARCH))
+                .fetchSemanticsNodes()
+                .any { it.config.getOrNull(SemanticsProperties.Focused) == false }
+        }
         compose.onNodeWithTag(Tags.BROWSE_SEARCH).assertIsNotFocused()
     }
 
@@ -344,6 +354,9 @@ class HomeSurfacesTest {
 
         const val AA_CONTRAST = 4.5
         const val CHANNEL_EPS = 0.02f
+
+        /** Long enough for a focus clear that has to cross the platform input connection; it takes ms. */
+        const val FOCUS_TIMEOUT_MS = 3_000L
         const val SRGB_KNEE = 0.03928
         const val SRGB_SLOPE = 12.92
         const val SRGB_OFFSET = 0.055

@@ -28,12 +28,24 @@ allprojects {
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
     apply(plugin = "io.gitlab.arturbosch.detekt")
 
+    // Captured here rather than read inside the `exclude` lambdas, which run at execution time: the lambdas
+    // then hold a `File` and not a `Project`.
+    val projectRoot = projectDir
+
     configure<KtlintExtension> {
         version.set(ktlintVersion)
         ignoreFailures.set(false)
         filter {
-            exclude { it.file.path.contains("/build/") }
-            exclude { it.file.path.contains("/api/generated/") }
+            // Both excludes match the path RELATIVE to the project, and that is the whole point of this shape.
+            // They read `it.file.path.contains("/build/")` — the ABSOLUTE path — until the build host started
+            // keeping its worktrees under `/mnt/build/taldro-wt/<sha>/`. Every source file there contains
+            // "/build/", so ktlint excluded the ENTIRE tree and every `ktlintCheck` source-set task ran as
+            // SKIPPED. It failed silently and it failed in the one place it mattered: `mise run app:check` is
+            // gated on w0, so nothing but CI — which checks out under /home/runner/work/ — linted anything.
+            exclude {
+                val path = it.file.relativeTo(projectRoot).invariantSeparatorsPath
+                path.startsWith("build/") || path.contains("api/generated/")
+            }
         }
     }
 

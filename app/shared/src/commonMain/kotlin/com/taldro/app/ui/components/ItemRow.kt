@@ -18,10 +18,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,13 +98,43 @@ fun ItemRow(
     }
 }
 
+/**
+ * The WHOLE body dims, not the name alone. A pick that cannot take this row — the item being moved, or one of
+ * its own descendants — used to grey the name and leave the 56 dp photograph, the "7 inside" meta line and the
+ * tag badges at full strength beside it, which read as a live row with an oddly faint title rather than as an
+ * unavailable one (step 6 review, and the `step6-*-pick-mode` shots). One `alpha` on the content is the whole
+ * fix: every explicitly coloured child — the thumbnail's `surfaceVariant` fill and the badges included — goes
+ * with it, which per-`Text` colours could not do.
+ *
+ * The ink is restored to full strength under that alpha ON PURPOSE. The enclosing `TextButton` already fades
+ * its own content when it is disabled, so the name would otherwise be faded twice: 0.38 of 0.38 is 0.14, which
+ * is not "unavailable", it is illegible. Restoring it means the ONE layer does all the dimming, and the row's
+ * own [dimmed] flag — not the button's `enabled` — is what decides how faint the row gets.
+ */
 @Composable
 private fun RowBody(
     item: ItemDto,
     subtitle: String?,
     dimmed: Boolean,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+    val ink = LocalContentColor.current
+    CompositionLocalProvider(LocalContentColor provides if (dimmed) ink.copy(alpha = 1f) else ink) {
+        RowBodyContent(item = item, subtitle = subtitle, dimmed = dimmed)
+    }
+}
+
+@Composable
+private fun RowBodyContent(
+    item: ItemDto,
+    subtitle: String?,
+    dimmed: Boolean,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        // `.then(...)` and not `alpha(1f)`: a live row is the common case and it should not pay for a graphics
+        // layer per row in a list of forty.
+        modifier = Modifier.fillMaxWidth().then(if (dimmed) Modifier.alpha(DIM) else Modifier),
+    ) {
         Box(
             modifier =
                 Modifier
@@ -127,7 +158,6 @@ private fun RowBody(
                 style = MaterialTheme.typography.itemName,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = if (dimmed) LocalContentColor.current.copy(alpha = DIM) else Color.Unspecified,
             )
             if (subtitle != null) {
                 Text(

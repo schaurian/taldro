@@ -3,7 +3,9 @@ package com.taldro.app.android
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import com.taldro.app.api.generated.models.InventorySummary
 import com.taldro.app.api.generated.models.ItemDto
+import com.taldro.app.api.generated.models.Role
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
@@ -38,6 +40,24 @@ fun item(
         image = null,
         number = number,
         parentId = null,
+    )
+
+/**
+ * One `InventorySummary`, for the sheet variants that name an inventory — `Elsewhere`, `Several` — and for the
+ * `Here` that carries the active one. Explicit for the same reason [item] is.
+ */
+@OptIn(ExperimentalTime::class)
+fun inventory(
+    name: String,
+    id: String = "00000000-0000-7000-8000-0000000000ff",
+): InventorySummary =
+    InventorySummary(
+        createdAt = Instant.parse("2026-03-04T12:00:00Z"),
+        id = id,
+        itemCount = 12,
+        name = name,
+        role = Role.OWNER,
+        updatedAt = Instant.parse("2026-09-11T12:00:00Z"),
     )
 
 /** How many nodes carry [tag] — zero included, which `onNodeWithTag` cannot express without throwing. */

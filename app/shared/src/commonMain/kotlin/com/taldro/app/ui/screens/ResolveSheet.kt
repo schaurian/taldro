@@ -315,9 +315,16 @@ private fun ResolvedContent(
         // 4.4: `Elsewhere` and `Several` render the same photo, name and location every other variant does.
         // Until step 5 they called no header at all, so the two variants where "where is it" matters most
         // showed a bare name, no thumbnail and no location.
-        is Resolution.Elsewhere -> ForeignMatches(listOf(r.match), images, onPick = null)
+        is Resolution.Elsewhere -> ForeignMatches(listOf(r.match), images, enabled = true, onPick = null)
         is Resolution.Several ->
-            ForeignMatches(r.matches, images, onPick = { n -> onInput(ScanInput.Pick(n)) })
+            // N6, as everywhere else on this sheet: `queued()` has no `Pick` arm (`ScanMachine`), so while a
+            // scan waits behind the sheet these rows are DISABLED rather than live and inert.
+            ForeignMatches(
+                r.matches,
+                images,
+                enabled = !model.queued,
+                onPick = { n -> onInput(ScanInput.Pick(n)) },
+            )
         is Resolution.Unknown ->
             if (r.retired) {
                 RetiredBody(r.tag)
@@ -450,6 +457,13 @@ private fun PlaceBlock(
         when (val place = model.place) {
             is SheetPath.Known -> KnownPlace(place, enabled, onInput)
             SheetPath.Building -> PathSkeleton()
+            // BOTH of 4.3's not-recorded sentences are reachable from here, and a review has read this block as
+            // having one dead arm once already. `TrashedHere` gets the trashed sentence. A LIVE hit gets the
+            // generic one whenever the chain is genuinely unknown: `ScanPipeline` answers a failed `FetchPath`
+            // GET with `PathUnavailable`, `ScanMachine` sets `pathUnavailable` on this sheet's own state, and
+            // `ScanViewModel.localPath` then returns `NotRecorded` rather than a skeleton nothing will fill —
+            // the index cannot complete the chain either, or it would have. Only `Provisional` never reaches
+            // it, because a guess is never asked for a path.
             SheetPath.NotRecorded ->
                 Text(
                     text = notRecordedCopy(model.state),
@@ -747,11 +761,17 @@ private fun StripTileCell(
  * photo, the name, and a location line: the inventory the tag was found in. On `Several` the row IS the
  * control, as it has always been (`resolve.match.<n>` → `Pick`); on `Elsewhere` the single row is the record
  * and **Switch** in the band is the decision, so switching stays a decision rather than a leap.
+ *
+ * [enabled] is N6's rule reaching the one sheet control that was left out of it: `Several`'s rows were the only
+ * action still live while a scan waited behind the sheet, and `queued()` drops `Pick`, so the tap did nothing
+ * at all. A disabled `clickable` carries the `Disabled` semantics flag, which is what the reader — and the
+ * test — sees. A row with no [onPick] is a record and not a control, so it takes no clickable either way.
  */
 @Composable
 private fun ForeignMatches(
     matches: List<LookupMatch>,
     images: ImageLoader?,
+    enabled: Boolean,
     onPick: ((Int) -> Unit)?,
 ) {
     matches.forEachIndexed { n, match ->
@@ -762,7 +782,7 @@ private fun ForeignMatches(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 64.dp)
-                    .let { if (onPick != null) it.clickable { onPick(n) } else it }
+                    .let { if (onPick != null) it.clickable(enabled = enabled) { onPick(n) } else it }
                     .testTag(Tags.resolveMatch(n)),
         ) {
             ReservedPhoto(
@@ -817,7 +837,7 @@ private fun ElsewhereExpander(
             }
         Text(if (open) "$label — hide" else "$label — show")
     }
-    if (open) ForeignMatches(elsewhere, images, onPick = null)
+    if (open) ForeignMatches(elsewhere, images, enabled = true, onPick = null)
 }
 
 /**

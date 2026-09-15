@@ -170,7 +170,11 @@ class ItemViewModel(
                     it.copy(
                         linking = scan is ScanState.Linking && scan.itemId == itemId,
                         resolving = scan is ScanState.Resolving || scan is ScanState.Provisional,
-                        queued = scan is ScanState.Queued,
+                        // A `Resolved` resume draws its own `scan.queuedChip` on the sheet, and the sheet is
+                        // hosted ABOVE the NavHost — so a queued sheet floating over this screen put two nodes
+                        // on the one tag. `HomeScreen` has always taken the same `resume !is Resolved` guard,
+                        // and `ScanScreen` takes it structurally (its chip is inside the Stow branch).
+                        queued = scan is ScanState.Queued && scan.resume !is ScanState.Resolved,
                     )
                 }
             }
