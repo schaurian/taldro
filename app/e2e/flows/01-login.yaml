@@ -22,10 +22,12 @@ env:
 - hideKeyboard
 - tapOn:
     id: "signin.submit"
+# Two round trips, not one, and the same budget the subflow uses: `Session.signIn` composes Main on Home
+# and only then calls `refreshInventories()`, which is what raises `mustPickInventory` (Session.kt:235-237).
 - extendedWaitUntil:
     visible:
       id: "inventories.root"
-    timeout: 15000
+    timeout: 40000
 - assertVisible:
     id: "inventories.row.${E2E_INVENTORY_ID}"
 - tapOn:

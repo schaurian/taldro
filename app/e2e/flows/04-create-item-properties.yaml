@@ -9,21 +9,33 @@ env:
       id: "resolve.variant"
       text: "This tag is not used yet"
     timeout: 10000
-- tapOn:
-    id: "resolve.createName"
+# TYPE STRAIGHT IN, and do not tap the field first. The Unknown sheet composes its name field with
+# `LaunchedEffect(Unit) { focus.requestFocus() }` (ResolveSheet.kt:724), so the caret is already there;
+# `tapOn: resolve.createName` buys nothing and costs a whole hierarchy dump, which on this emulator
+# measured 20 s. That is spent BEFORE the create, and the create is what arms the `Here` sheet's 8 s
+# auto-dismiss (4.4) — so the wait below got its first dump after the sheet had already gone, and failed
+# over a Home reading "1 changes this session", the create having plainly succeeded. Step 5 rewrote flow
+# 06 onto this sequence (06-link-unknown-tag.yaml:11-23) and changed only the variant strings here.
 - inputText: "e2e created ${RUN_ID}"
-- hideKeyboard
+# The guard that makes the create's failure legible: if the keystrokes went anywhere but the sheet's own
+# field, this fails here rather than ten commands later on a screen that has no sheet on it.
+- assertVisible:
+    id: "resolve.createName"
+    text: "e2e created ${RUN_ID}"
 - tapOn:
     id: "resolve.create"
+# 15 s, as 06 uses: the sheet has 8 s of life after the create and a dump under load costs several of them.
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
       text: "In this inventory"
-    timeout: 10000
+    timeout: 15000
 - tapOn:
     id: "resolve.open"
-- assertVisible:
-    id: "item.root"
+- extendedWaitUntil:
+    visible:
+      id: "item.root"
+    timeout: 15000
 - assertVisible:
     id: "item.name"
     text: "e2e created ${RUN_ID}"

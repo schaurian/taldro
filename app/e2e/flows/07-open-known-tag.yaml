@@ -3,12 +3,18 @@ env:
   FORCE_NO_INDEX: "false"
 ---
 - runFlow: subflows/sign-in.yaml
-- openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_C}"
+# `delay_ms`, like the three scans below it — this was the one scan in the flow without it, and it is the
+# one that failed. The reason is the same one written out at :44-48: with no delay the injector fires while
+# `DebugScanLinkActivity` is still on top, the scan is reduced against an Inert context and dropped. The
+# failing run took 13.7 s inside this single `openLink` and left Home on screen at `Idle` with no sheet and
+# nothing in the tape — a scan that never became one. The delay moves the injection to after the activity
+# is gone, so the sheet's 8 s life (4.4) starts when the wait below is ready to look at it.
+- openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_C}&delay_ms=2000"
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
       text: "In this inventory"
-    timeout: 10000
+    timeout: 20000
 - tapOn:
     id: "resolve.open"
 - assertVisible:

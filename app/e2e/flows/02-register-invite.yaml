@@ -24,14 +24,38 @@ name: 02 register with an invite
 - tapOn:
     id: "signin.password"
 - inputText: ${E2E_PASSWORD}
+# THE KEYBOARD HAS TO GO DOWN BEFORE THE NAME FIELD IS TOUCHED, and the field has to be scrolled to.
+# #102 put `imePadding()` on this screen's scrolling Column (SignInScreen.kt:53) so the keyboard cannot
+# cover the field it opened for — it shrinks the viewport instead. In REGISTER mode the form is longer
+# than that shrunk viewport, so `signin.displayName` sits outside it while the password keyboard is up.
+# The node is still in the semantics tree (a `verticalScroll` composes its clipped children), so
+# `tapOn` FOUND it and reported success while the tap itself landed nowhere and focus stayed on the
+# password field — "e2e user b" was appended to the password, the name went up empty, and the register
+# came back `validation_failed` / "must be at least 1 characters". The flow then blamed `scan.root`.
+# This flow predates #102 (it has not been touched since #46); 11a hit the same "the node is real but
+# off screen" shape and 04/13 already use `scrollUntilVisible` for it.
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "signin.displayName"
+    direction: DOWN
+    timeout: 15000
 - tapOn:
     id: "signin.displayName"
 - inputText: "e2e user b"
 - hideKeyboard
+# The proof the keystrokes reached the field this time. `id` + `text` is sound on a text field (the tag is
+# on the field node, which carries its own text semantics), the way 06 and 11a assert `resolve.createName`.
+- assertVisible:
+    id: "signin.displayName"
+    text: "e2e user b"
 - tapOn:
     id: "signin.register"
-- assertVisible:
-    id: "scan.root"
+# Register is a round trip to staging, so this waits rather than asserting into the flight.
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 20000
 - assertVisible:
     id: "scan.state"
     text: "Idle"
@@ -44,5 +68,9 @@ name: 02 register with an invite
     arguments:
       base_url: ${BASE_URL}/
       force_no_index: ${FORCE_NO_INDEX}
-- assertVisible:
-    id: "scan.root"
+# A cold process has to boot, read the store and decrypt the token before it can route anywhere, so this
+# waits. A failed restore lands on SignIn, which this still fails on — it just no longer fails on a slow one.
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 20000

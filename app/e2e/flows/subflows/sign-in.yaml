@@ -20,10 +20,17 @@ appId: com.taldro.app.debug
 - hideKeyboard
 - tapOn:
     id: "signin.submit"
+# A LOGIN REACHES THE PICKER ONLY AFTER A SECOND ROUND TRIP, so this waits for two of them and not one.
+# `Session.signIn` publishes the session — which swaps SignIn out and composes Main on Home — and only
+# THEN calls `refreshInventories()`; `mustPickInventory` is raised at Session.kt:235-237, when that call
+# comes back. Its own KDoc says it: "Main composes before its pick lands". So between the tap and the
+# picker there is a Home reading "No inventory selected", by design, for as long as `GET /inventories`
+# takes. 15 s could not cover that plus one Maestro hierarchy dump — dumps on this AVD measured 12-20 s
+# under load — and flow 10 failed here with the app signed in and waiting on exactly that call.
 - extendedWaitUntil:
     visible:
       id: "inventories.root"
-    timeout: 15000
+    timeout: 40000
 - tapOn:
     id: "inventories.row.${E2E_INVENTORY_ID}"
 - extendedWaitUntil:
