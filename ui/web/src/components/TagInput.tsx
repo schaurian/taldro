@@ -66,7 +66,7 @@ export function TagInput({
       <Group align="flex-end" gap="sm" wrap="wrap">
         <TextInput
           id={`${uid}-draft`}
-          label="Add a tag"
+          label="Tag"
           type="text"
           maxLength={128}
           value={draft}
@@ -86,7 +86,9 @@ export function TagInput({
         </Button>
         {onScan === undefined ? null : (
           <Button type="button" variant="default" onClick={onScan}>
-            Scan a code
+            {/* `ItemScreen.kt:917`. The app's tag block offers NFC beside it; a browser has no
+                NFC, so naming the one format the camera can read is the honest label. */}
+            Scan QR code
           </Button>
         )}
       </Group>

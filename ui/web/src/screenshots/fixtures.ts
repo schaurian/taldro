@@ -103,6 +103,10 @@ export const detail: ItemDetail = {
   tags: ['tool-014', 'loaned-to-sam'],
   properties: { Brand: 'Makita', Voltage: '18V', 'Serial number': 'XPH12Z-0099' },
   child_count: 0,
+  // `parent_id` and `path` are two views of ONE fact and have to agree: the locate row reads the
+  // first and the trail reads the second, so a fixture where they disagree paints an item that
+  // is at the top level under a trail saying it is on Shelf B.
+  parent_id: 'p1',
   path: [{ id: 'p1', name: 'Shelf B' }],
 }
 
@@ -147,6 +151,26 @@ export const trashedHit: ItemDto = {
 
 /** The number the retired-lookup screen searches for: held once, by an item that was purged. */
 export const RETIRED_NUMBER = '000-018'
+
+/**
+ * A LIVE hit, with a place. The trashed one above is the state the restore control exists for;
+ * this one is the state the sheet's trail and its place strip exist for (parity rows R1, R3, R7),
+ * and neither picture shows the other.
+ */
+export const LIVE_TAG = 'nfc-04a1b2'
+export const SHELF = { id: 'p1', name: 'Shelf B' }
+// NOT `items[0]`, which is what `detail` is built from: the two would share `qk.item(INV, id)`
+// and whichever seed ran last would decide what the item screen paints.
+export const liveHit: ItemDto = { ...(items[2] as ItemDto), parent_id: SHELF.id, tags: [LIVE_TAG] }
+export const liveHitDetail: ItemDetail = { ...liveHit, path: [SHELF] }
+/** What else is on the shelf: the strip is what turns the answer into a picture of a place. */
+export const shelfContents: ItemDto[] = [
+  liveHit,
+  ...items.slice(3, 7).map((i) => ({ ...i, parent_id: SHELF.id })),
+]
+
+/** A tag nothing here carries, for the attach picture (row R13). */
+export const FRESH_TAG = 'nfc-9f00c1'
 
 /** A term nothing in the loft matches, so the empty panel and its offer have a picture. */
 export const EMPTY_SEARCH = 'abc123'

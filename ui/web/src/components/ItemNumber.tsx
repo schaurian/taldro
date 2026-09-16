@@ -14,6 +14,13 @@ import { fieldError } from './FieldErrors'
  * which is why the two refuse each other with the same 409.
  */
 
+/**
+ * What an EMPTY box does, in the app's words (`ItemScreen.kt:454`, web parity row I4). Exported
+ * rather than defaulted, because the CREATE screen's box says something else entirely -- what
+ * number an empty one will be given -- and a default here would put both sentences on it.
+ */
+export const NUMBER_CLEAR_HELP = 'Leave it empty to take the number off this item'
+
 /** Tabular figures, so a column of numbers lines up digit under digit. */
 export const tabularNums = { fontVariantNumeric: 'tabular-nums' } as const
 
@@ -61,6 +68,14 @@ export function ItemNumberLine({ number }: { number: string | null | undefined }
  * a valid number — "the label someone already printed", in the spec's words — so a control that
  * only accepted six digits would refuse the case the feature exists for.
  */
+/**
+ * The tail of `numberRetiredMessage`, as a plain string rather than as JSX text: the sentence
+ * carries an apostrophe, and the app's is the typewriter one, which JSX text would have to
+ * escape and which the two halves then spell differently.
+ */
+const RETIRED_TAIL =
+  "belonged to an item that was deleted; an owner can change that in the inventory's settings"
+
 export function ItemNumberField({
   id = 'number',
   value,
@@ -108,6 +123,8 @@ export function ItemNumberField({
         {...fieldError(errors, 'number')}
       />
 
+      {/* `ui/text/ItemNumber.kt::numberTakenMessage`, word for word -- with the holder as a link,
+          which is the one thing the web adds and the checklist records as intentional (row I5). */}
       {conflict == null ? null : (
         <Text size="sm" c="danger" role="alert" mt="xs">
           <Text span ff="monospace" fz="sm" style={tabularNums}>
@@ -121,17 +138,17 @@ export function ItemNumberField({
           >
             another item
           </AnchorLink>
-          . A number, like a tag, is on one item per inventory.
         </Text>
       )}
 
+      {/* `ui/text/ItemNumber.kt::numberRetiredMessage`. No link: the item that held the number
+          is gone, and the only thing to do about it is a setting on another screen. */}
       {retired == null ? null : (
         <Text size="sm" c="danger" role="alert" mt="xs">
           <Text span ff="monospace" fz="sm" style={tabularNums}>
             {retired}
           </Text>{' '}
-          belonged to an item that was deleted; numbers of deleted items stay taken here. An owner
-          can change that in the inventory&rsquo;s settings.
+          {RETIRED_TAIL}
         </Text>
       )}
     </div>

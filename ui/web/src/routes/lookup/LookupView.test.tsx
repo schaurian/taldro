@@ -7,7 +7,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { LookupView } from '@/routes/lookup/LookupView'
 
-import { envelope, inventory, item, LOOKUP_TAG, lookupResponse } from '../../../test/fixtures'
+import type { ItemDto } from '@/api/types'
+
+import { envelope, inventory, item, LOOKUP_TAG, lookupResponse, page } from '../../../test/fixtures'
 import { base } from '../../../test/handlers'
 import { renderWithRouter } from '../../../test/renderWithRouter'
 import { server } from '../../../test/server'
@@ -34,6 +36,7 @@ function Lookup({
   return (
     <LookupView
       inv={inv}
+      {...(inv === null ? {} : { inventoryName: inventory.name })}
       tag={current}
       onTagChange={setCurrent}
       canWrite={canWrite}
@@ -99,7 +102,7 @@ describe('LookupView', () => {
     // The field first and focused first, always: the camera is an accelerator and this is the
     // interface. An empty tag is not a lookup, and `GET .../lookup/` is a route that does not
     // exist -- so the query is disabled rather than fired and 404ed.
-    expect(screen.getByLabelText('Tag')).toHaveFocus()
+    expect(screen.getByLabelText('Tag or code')).toHaveFocus()
     expect(screen.getByRole('button', { name: 'Look up' })).toBeDisabled()
     expect(requests).toBe(0)
   })
@@ -117,9 +120,7 @@ describe('LookupView', () => {
   it('renders a scoped 404 as "no item carries that tag", not as an error banner', async () => {
     await renderWithRouter(<Lookup inv={inventory.id} tag="nothing-holds-this" />)
 
-    expect(
-      await screen.findByRole('heading', { name: 'No item in this inventory carries that tag' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'New tag' })).toBeInTheDocument()
     // A 404 here is the API answering the question, not failing to. A banner would read as
     // "something went wrong" over a request that went exactly right.
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -140,9 +141,7 @@ describe('LookupView', () => {
     await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('that is not a tag')
-    expect(
-      screen.queryByRole('heading', { name: 'No item in this inventory carries that tag' }),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'New tag' })).not.toBeInTheDocument()
   })
 
   it('offers Restore on a scoped hit whose deleted_at is set', async () => {
@@ -167,8 +166,8 @@ describe('LookupView', () => {
 
     // A lookup finds a trashed item too, with `deleted_at` set, precisely so the restore can be
     // offered from here rather than sending the reader to the trash screen to find it again.
-    expect(await screen.findByText('This item is in the trash.')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Restore it' }))
+    expect(await screen.findByText(/^In the trash since /)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Restore' }))
 
     await vi.waitFor(() => expect(restored).toBe(1))
     // A second POST arriving a tick later would restore a subtree twice; `waitFor` passes the
@@ -178,7 +177,7 @@ describe('LookupView', () => {
     // And the hit itself stops saying it is in the trash: a restore invalidates the lookup key
     // along with the rest of the inventory's contents.
     await vi.waitFor(() =>
-      expect(screen.queryByText('This item is in the trash.')).not.toBeInTheDocument(),
+      expect(screen.queryByText(/^In the trash since /)).not.toBeInTheDocument(),
     )
   })
 
@@ -196,11 +195,11 @@ describe('LookupView', () => {
     )
     await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Restore it' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('the database is on fire')
     // And the hit is still there to try again from, rather than replaced by the failure.
-    expect(screen.getByRole('button', { name: 'Restore it' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeInTheDocument()
   })
 
   it('treats a 409 not_trashed on a restore as a stale hit, not as an error banner', async () => {
@@ -223,7 +222,7 @@ describe('LookupView', () => {
     )
     await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Restore it' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore' }))
 
     expect(
       await screen.findByText(/already been restored or removed somewhere else/i),
@@ -232,7 +231,7 @@ describe('LookupView', () => {
     // The lookup is invalidated with the trash, so the hit stops insisting the item is trashed
     // and the button that would 409 for ever goes with it.
     await vi.waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Restore it' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('button', { name: 'Restore' })).not.toBeInTheDocument(),
     )
   })
 
@@ -246,13 +245,15 @@ describe('LookupView', () => {
 
     // Still told where it went -- a viewer may read the trash, and "it is gone" with no
     // explanation is the state that screen exists to prevent.
-    expect(await screen.findByText('This item is in the trash.')).toBeInTheDocument()
+    expect(await screen.findByText(/^In the trash since /)).toBeInTheDocument()
     // But the control is hidden rather than disabled, which is what makes the 403 unreachable
     // by design rather than merely unlikely.
-    expect(screen.queryByRole('button', { name: 'Restore it' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Restore' })).not.toBeInTheDocument()
     // Same gate on the other write the trashed hit offers: creating a live item on this tag is
     // a POST /items, which is `caps.write` exactly as a restore is.
-    expect(screen.queryByRole('link', { name: 'New item on this tag' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: 'Create a new item on this tag' }),
+    ).not.toBeInTheDocument()
   })
 
   /**
@@ -276,8 +277,8 @@ describe('LookupView', () => {
     await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
 
     // Beside Restore, never instead of it: both halves of the choice are on offer.
-    expect(await screen.findByRole('button', { name: 'Restore it' })).toBeInTheDocument()
-    const create = await screen.findByRole('link', { name: 'New item on this tag' })
+    expect(await screen.findByRole('button', { name: 'Restore' })).toBeInTheDocument()
+    const create = await screen.findByRole('link', { name: 'Create a new item on this tag' })
     expect(new URL(create.getAttribute('href') ?? '', 'http://localhost').pathname).toBe(
       `/inv/${inventory.id}/items/new`,
     )
@@ -290,8 +291,8 @@ describe('LookupView', () => {
     // card edge of 304 at a 320px viewport and 344 at 360px. jsdom measures nothing, so this
     // holds the structure instead -- out of the row, where they get the card's full width.
     const row = photoRow(screen.getByRole('link', { name: 'Item 1' }))
-    expect(row).toContainElement(screen.getByText('This item is in the trash.'))
-    expect(row).not.toContainElement(screen.getByRole('button', { name: 'Restore it' }))
+    expect(row).toContainElement(screen.getByText(/^In the trash since /))
+    expect(row).not.toContainElement(screen.getByRole('button', { name: 'Restore' }))
     expect(row).not.toContainElement(create)
   })
 
@@ -314,9 +315,7 @@ describe('LookupView', () => {
   it('offers a viewer no way to create on a miss, only the search', async () => {
     await renderWithRouter(<Lookup inv={inventory.id} tag="nothing-holds-this" canWrite={false} />)
 
-    expect(
-      await screen.findByRole('heading', { name: 'No item in this inventory carries that tag' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'New tag' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'New item on this tag' })).not.toBeInTheDocument()
     // Hidden, not disabled -- and the read-only way on is untouched by the gate.
     expect(screen.getByRole('link', { name: 'search everywhere' })).toBeInTheDocument()
@@ -355,7 +354,7 @@ describe('LookupView', () => {
     )
     await renderWithRouter(<Lookup inv={inventory.id} />)
 
-    await userEvent.type(screen.getByLabelText('Tag'), 'a/b#c%d')
+    await userEvent.type(screen.getByLabelText('Tag or code'), 'a/b#c%d')
     await userEvent.click(screen.getByRole('button', { name: 'Look up' }))
 
     await vi.waitFor(() => expect(urls).toHaveLength(1))
@@ -412,12 +411,12 @@ describe('LookupView', () => {
     cameraReading('shelf-b-3\n')
     await renderWithRouter(<Lookup inv={inventory.id} />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Scan a code' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Scan a QR code' }))
 
     await vi.waitFor(() => expect(urls).toHaveLength(1))
     expect(urls[0]).toBe(`/api/v1/inventories/${inventory.id}/lookup/shelf-b-3`)
     // And the field shows what will be searched for, not what came off the label.
-    expect(screen.getByLabelText('Tag')).toHaveValue('shelf-b-3')
+    expect(screen.getByLabelText('Tag or code')).toHaveValue('shelf-b-3')
   })
 
   it('takes a reader from an unavailable camera back to the field and a lookup', async () => {
@@ -443,7 +442,7 @@ describe('LookupView', () => {
     )
     await renderWithRouter(<Lookup inv={inventory.id} />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Scan a code' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Scan a QR code' }))
     // jsdom has no `navigator.mediaDevices` at all, which is exactly what an insecure context
     // and a desktop with no webcam look like from inside the component.
     expect(await screen.findByRole('alert')).toHaveTextContent(/camera is not available/i)
@@ -453,7 +452,7 @@ describe('LookupView', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
     // And the screen behind it still does the job the camera was only ever a shortcut for.
-    await userEvent.type(screen.getByLabelText('Tag'), LOOKUP_TAG)
+    await userEvent.type(screen.getByLabelText('Tag or code'), LOOKUP_TAG)
     await userEvent.click(screen.getByRole('button', { name: 'Look up' }))
     await vi.waitFor(() => expect(looked).toBe(LOOKUP_TAG))
   })
@@ -470,9 +469,7 @@ describe('LookupView', () => {
     ).toBeInTheDocument()
     // The other miss sends the reader to the other inventories, which is wrong here: the
     // cross-inventory lookup does not list a retired number either, so that link is a dead end.
-    expect(
-      screen.queryByText(/No item in this inventory carries that tag/i),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText(/This tag is not used yet/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /search everywhere/i })).not.toBeInTheDocument()
     // Still a 404 the API meant, not a failure: no banner.
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -518,5 +515,220 @@ describe('LookupView', () => {
     )
     await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
     expect(await screen.findByText('\u2116 000-042')).toBeInTheDocument()
+  })
+})
+
+/**
+ * Rows R1, R3, R7, R9-R16 and R18 of `docs/superpowers/specs/web-parity-checklist.md`: the
+ * resolve sheet's states, its place block, its strip and its words, on the web's one page.
+ */
+describe('parity with the ResolveSheet (rows R1-R18)', () => {
+  const PARENT = { id: 'p1', name: 'Garage' }
+
+  /** The scoped lookup answers this item; `GET /items/{id}` answers it with a path. */
+  function scopedHit(over: Partial<ItemDto> = {}, path: { id: string; name: string }[] = []) {
+    const hit = item(1, { tags: [LOOKUP_TAG], ...over })
+    server.use(
+      http.get(`${base}/inventories/:inv/lookup/:tag`, () => HttpResponse.json(hit)),
+      http.get(`${base}/inventories/:inv/items/:id`, () => HttpResponse.json({ ...hit, path })),
+    )
+    return hit
+  }
+
+  it('says the state of a live hit in English (R1)', async () => {
+    scopedHit({ deleted_at: null })
+    await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
+    expect(await screen.findByText('In this inventory')).toBeInTheDocument()
+  })
+
+  it('draws the trail a live hit sits in (R3)', async () => {
+    scopedHit({ deleted_at: null, parent_id: PARENT.id }, [PARENT])
+    await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
+    const nav = await screen.findByRole('navigation', { name: 'Breadcrumb' })
+    expect(within(nav).getByRole('link', { name: 'Garage' })).toBeInTheDocument()
+    // And its root crumb names the inventory, exactly as the list screen's does (row B1).
+    expect(within(nav).getByRole('link', { name: inventory.name })).toBeInTheDocument()
+  })
+
+  it('says a trashed hit’s place is gone (R3)', async () => {
+    scopedHit({ deleted_at: '2026-03-01T09:00:00Z' })
+    await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
+    expect(await screen.findByText('Where it was is no longer recorded.')).toBeInTheDocument()
+    // And no trail at all: `get_item` runs with include_trashed = false, so there is nothing
+    // truthful to draw, and the withdrawal of a trashed item's former place is deliberate.
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument()
+  })
+
+  it('shows what shares the box, the hit ringed (R7)', async () => {
+    scopedHit({ deleted_at: null, parent_id: PARENT.id }, [PARENT])
+    server.use(
+      http.get(`${base}/inventories/:inv/items`, ({ request }) => {
+        const url = new URL(request.url)
+        const siblings =
+          url.searchParams.get('parent') === PARENT.id ? [item(1), item(2), item(3)] : []
+        return HttpResponse.json(page(siblings, null, 100))
+      }),
+    )
+    await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
+    expect(await screen.findByText('Also in Garage')).toBeInTheDocument()
+    expect(screen.getByText('this one')).toBeInTheDocument()
+  })
+
+  it('shows what is inside a box that was looked up (R7)', async () => {
+    scopedHit({ deleted_at: null, child_count: 2 })
+    server.use(
+      http.get(`${base}/inventories/:inv/items`, ({ request }) => {
+        const url = new URL(request.url)
+        const kids = url.searchParams.get('parent') === item(1).id ? [item(4), item(5)] : []
+        return HttpResponse.json(page(kids, null, 100))
+      }),
+    )
+    await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
+    expect(await screen.findByText('Inside this — 2')).toBeInTheDocument()
+  })
+
+  it('dates a trashed hit and counts what went with it (R10)', async () => {
+    scopedHit({ deleted_at: '2026-03-01T09:00:00Z', child_count: 3 })
+    await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
+    expect(await screen.findByText('In the trash')).toBeInTheDocument()
+    expect(
+      screen.getByText('In the trash since 1 Mar — 3 things inside it went with it'),
+    ).toBeInTheDocument()
+  })
+
+  it('claims nothing went with an item that had nothing inside (R10)', async () => {
+    scopedHit({ deleted_at: '2026-03-01T09:00:00Z', child_count: 0 })
+    await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
+    expect(await screen.findByText('In the trash since 1 Mar')).toBeInTheDocument()
+  })
+
+  it('names the two trashed actions the way the sheet does (R10)', async () => {
+    scopedHit({ deleted_at: '2026-03-01T09:00:00Z' })
+    await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
+    expect(await screen.findByRole('button', { name: 'Restore' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Create a new item on this tag' })).toBeInTheDocument()
+  })
+
+  it('says how many tags the new item would take (R10)', async () => {
+    scopedHit({ deleted_at: '2026-03-01T09:00:00Z', tags: [LOOKUP_TAG, 'nfc-1', '0042'] })
+    await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
+    expect(await screen.findByText('The new item takes all 3 of its tags.')).toBeInTheDocument()
+  })
+
+  it('counts the inventories a tag was found in (R12)', async () => {
+    server.use(
+      http.get(`${base}/lookup/:tag`, () =>
+        HttpResponse.json(
+          lookupResponse([
+            { inventory, item: item(1) },
+            { inventory: { ...inventory, id: 'i2', name: 'Garage' }, item: item(2) },
+            { inventory: { ...inventory, id: 'i3', name: 'Shed' }, item: item(3) },
+          ]),
+        ),
+      ),
+    )
+    await renderWithRouter(<Lookup inv={null} tag={LOOKUP_TAG} />)
+    expect(await screen.findByText('Found in 3 inventories')).toBeInTheDocument()
+  })
+
+  it('says a single foreign match plainly (R11)', async () => {
+    server.use(
+      http.get(`${base}/lookup/:tag`, () =>
+        HttpResponse.json(
+          lookupResponse([
+            { inventory: { ...inventory, id: 'i2', name: 'Garage' }, item: item(2) },
+          ]),
+        ),
+      ),
+    )
+    await renderWithRouter(<Lookup inv={null} tag={LOOKUP_TAG} />)
+    expect(await screen.findByText('In another inventory')).toBeInTheDocument()
+  })
+
+  it('calls a fresh tag what the sheet calls it (R13)', async () => {
+    await renderWithRouter(<Lookup inv={inventory.id} tag="nothing-holds-this" />)
+    expect(await screen.findByText('This tag is not used yet')).toBeInTheDocument()
+  })
+
+  it('offers the attach path a fresh tag has on the sheet (R13)', async () => {
+    await renderWithRouter(<Lookup inv={inventory.id} tag="nothing-holds-this" />)
+    expect(
+      await screen.findByRole('button', { name: 'Attach to an existing item…' }),
+    ).toBeInTheDocument()
+  })
+
+  it('offers a viewer no attach, only the search (R13)', async () => {
+    await renderWithRouter(<Lookup inv={inventory.id} tag="nothing-holds-this" canWrite={false} />)
+    await screen.findByText('This tag is not used yet')
+    expect(
+      screen.queryByRole('button', { name: 'Attach to an existing item…' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('attaches the tag to the item that is picked, keeping the ones it already has (R13)', async () => {
+    const patched: string[][] = []
+    server.use(
+      http.get(`${base}/inventories/:inv/items`, () =>
+        HttpResponse.json(page([item(1, { tags: ['old'] })], null, 100)),
+      ),
+      http.patch(`${base}/inventories/:inv/items/:id`, async ({ request }) => {
+        patched.push(((await request.json()) as { tags: string[] }).tags)
+        return HttpResponse.json(item(1, { tags: ['old', 'nothing-holds-this'] }))
+      }),
+    )
+    await renderWithRouter(<Lookup inv={inventory.id} tag="nothing-holds-this" />)
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Attach to an existing item…' }),
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'Item 1' }))
+    // The whole array, never only the new one: PATCH replaces `tags` outright, so sending one
+    // would take every label already on the item off it.
+    await waitFor(() => expect(patched).toEqual([['old', 'nothing-holds-this']]))
+  })
+
+  it('names the retired state above its explanation (R14)', async () => {
+    server.use(retired())
+    await renderWithRouter(<Lookup inv={inventory.id} tag="000-042" />)
+    expect(await screen.findByText('That number is retired')).toBeInTheDocument()
+    expect(screen.getByText('This number belonged to an item that was deleted')).toBeInTheDocument()
+  })
+
+  it('offers a retry on a failed look-up (R15)', async () => {
+    server.use(
+      http.get(`${base}/inventories/:inv/lookup/:tag`, () =>
+        HttpResponse.json(envelope('internal', 'boom'), { status: 500 }),
+      ),
+    )
+    await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
+    expect(
+      await screen.findByRole('button', { name: 'Retry' }, { timeout: 10_000 }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Could not read that tag')).toBeInTheDocument()
+  }, 15_000)
+
+  it('tells a viewer what they are (R16)', async () => {
+    scopedHit({ deleted_at: null })
+    await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} canWrite={false} />)
+    expect(await screen.findByText('Viewer in this inventory')).toBeInTheDocument()
+  })
+
+  it('tells an editor nothing of the kind (R16)', async () => {
+    scopedHit({ deleted_at: null })
+    await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} canWrite />)
+    await screen.findByText('In this inventory')
+    expect(screen.queryByText('Viewer in this inventory')).not.toBeInTheDocument()
+  })
+
+  it('sends a live hit on to the other inventories too (R9)', async () => {
+    scopedHit({ deleted_at: null })
+    await renderWithRouter(<Lookup inv={inventory.id} tag={LOOKUP_TAG} />)
+    await screen.findByText('In this inventory')
+    expect(tagOf(screen.getByRole('link', { name: 'search everywhere' }))).toBe(LOOKUP_TAG)
+  })
+
+  it('names the field and the camera button the way the panel does (R18)', async () => {
+    await renderWithRouter(<Lookup inv={inventory.id} />)
+    expect(screen.getByLabelText('Tag or code')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Scan a QR code' })).toBeInTheDocument()
   })
 })

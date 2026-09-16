@@ -48,7 +48,7 @@ describe('the lookup routes', () => {
   it('writes the tag into the URL when one is looked up', async () => {
     const { router } = await mountAt(`/inv/${inventory.id}/lookup`)
 
-    await userEvent.type(screen.getByLabelText('Tag'), LOOKUP_TAG)
+    await userEvent.type(screen.getByLabelText('Tag or code'), LOOKUP_TAG)
     await userEvent.click(screen.getByRole('button', { name: 'Look up' }))
 
     await vi.waitFor(() => expect(router.state.location.search).toEqual({ tag: LOOKUP_TAG }))
@@ -109,8 +109,8 @@ describe('the lookup routes', () => {
     )
     const { router } = await mountAt(`/inv/${inventory.id}/lookup?tag=${LOOKUP_TAG}`)
 
-    expect(await screen.findByText('This item is in the trash.')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('link', { name: 'New item on this tag' }))
+    expect(await screen.findByText(/^In the trash since /)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('link', { name: 'Create a new item on this tag' }))
 
     // The create screen opens holding every label the old item wore, the scanned one first.
     expect(await screen.findByRole('heading', { level: 1, name: /new item/i })).toBeInTheDocument()
@@ -139,14 +139,16 @@ describe('the lookup routes', () => {
     })
     expect(await screen.findByRole('heading', { level: 1, name: 'Find a tag' })).toBeInTheDocument()
     expect(router.state.location.search).toEqual({ tag: LOOKUP_TAG })
-    expect(screen.queryByText('This item is in the trash.')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Restore it' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'New item on this tag' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/^In the trash since /)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Restore' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: 'Create a new item on this tag' }),
+    ).not.toBeInTheDocument()
 
     // And when the answer lands, the tag reaches the NEW item.
     release()
     expect(await screen.findByRole('link', { name: 'New drill' })).toBeInTheDocument()
-    expect(screen.queryByText('This item is in the trash.')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^In the trash since /)).not.toBeInTheDocument()
   })
 
   it('shows a viewer a trashed hit, and neither of the writes beside it', async () => {
@@ -164,9 +166,11 @@ describe('the lookup routes', () => {
     )
     await mountAt(`/inv/${inventory.id}/lookup?tag=${LOOKUP_TAG}`)
 
-    expect(await screen.findByText('This item is in the trash.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Restore it' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'New item on this tag' })).not.toBeInTheDocument()
+    expect(await screen.findByText(/^In the trash since /)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Restore' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: 'Create a new item on this tag' }),
+    ).not.toBeInTheDocument()
   })
 
   it('renders the cross-inventory search at /scan, outside any inventory', async () => {

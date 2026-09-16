@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { act, screen } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import type { ReactNode } from 'react'
@@ -104,7 +104,7 @@ describe('DetailPage', () => {
     // Stick a QR label on a box and scan it straight into the item: the one-handed flow the
     // tags exist for, and the reason the scanner is beside the tag editor rather than on a
     // screen of its own.
-    await userEvent.click(await screen.findByRole('button', { name: 'Scan a code' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Scan QR code' }))
     expect(await screen.findByRole('button', { name: 'Remove tag scanned-1' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
 
@@ -137,7 +137,7 @@ describe('DetailPage', () => {
     )
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Scan a code' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Scan QR code' }))
     expect(await screen.findByRole('button', { name: 'Remove tag shelf-b-3' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
 
@@ -171,7 +171,7 @@ describe('DetailPage', () => {
     )
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
 
-    await userEvent.type(await screen.findByLabelText(/add a tag/i), 'abc')
+    await userEvent.type(await screen.findByLabelText(/^tag$/i), 'abc')
     await userEvent.click(screen.getByRole('button', { name: /^add$/i }))
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
 
@@ -192,9 +192,7 @@ describe('DetailPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Move…' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Item 1' }))
 
-    expect(
-      await screen.findByText(/inside itself or inside one of its own contents/i),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('That item contains this box')).toBeInTheDocument()
     // The generic banner would repeat the API's own sentence; only one of the two is actionable.
     expect(screen.queryByText('that move makes a cycle')).not.toBeInTheDocument()
   })
@@ -274,7 +272,7 @@ describe('DetailPage', () => {
     await wrapAs('viewer', <DetailPage id={ITEM.id} />)
     expect(await screen.findByText('t1')).toBeInTheDocument()
     expect(screen.getByText('colour')).toBeInTheDocument()
-    expect(screen.queryByLabelText(/add a tag/i)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/^tag$/i)).not.toBeInTheDocument()
   })
 
   it('keeps Save disabled, and sends nothing, while the form matches the server', async () => {
@@ -308,7 +306,7 @@ describe('DetailPage', () => {
     server.use(patchRecorder(bodies))
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
 
-    await userEvent.click(await screen.findByRole('button', { name: /move to the top level/i }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Take out of box' }))
     await vi.waitFor(() => expect(bodies).toHaveLength(1))
     expect(bodies[0]).toEqual({ parent_id: null })
   })
@@ -316,8 +314,8 @@ describe('DetailPage', () => {
   it('offers no move-to-the-top-level for an item already at the top level', async () => {
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
     await screen.findByRole('heading', { level: 1, name: ITEM.name })
-    expect(screen.queryByRole('button', { name: /move to the top level/i })).not.toBeInTheDocument()
-    expect(screen.getByText(/at the top level/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Take out of box' })).not.toBeInTheDocument()
+    expect(screen.getByText('Top level')).toBeInTheDocument()
   })
 
   it('trashes only after the exact name is typed, then leaves the screen', async () => {
@@ -330,7 +328,7 @@ describe('DetailPage', () => {
     )
     const { router } = await wrapAs('owner', <DetailPage id={ITEM.id} />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Move to trash…' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Trash…' }))
     const confirm = screen.getByRole('button', { name: 'Move to trash' })
     expect(confirm).toBeDisabled()
 
@@ -382,7 +380,7 @@ describe('DetailPage', () => {
       getReturns(detail(0, { child_count: childCount }))
       await wrapAs('owner', <DetailPage id={ITEM.id} />)
 
-      await userEvent.click(await screen.findByRole('button', { name: 'Move to trash…' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Trash…' }))
       expect(screen.getByText(sentence)).toBeInTheDocument()
     })
   }
@@ -468,7 +466,7 @@ describe('DetailPage', () => {
     })
 
     // The re-seed happened...
-    expect(await screen.findByRole('heading', { name: /contents \(3\)/i })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Inside — 3 things' })).toBeVisible()
     // ...so the picker holds nothing either: no preview, nothing to remove, and the label back
     // at "Add a photo" because the item still has no stored photo.
     expect(container.querySelector('img.hero')).toBeNull()
@@ -508,7 +506,7 @@ describe('DetailPage', () => {
       await qc.invalidateQueries({ queryKey: qk.item(inventory.id, ITEM.id) })
     })
 
-    expect(await screen.findByRole('heading', { name: /contents \(3\)/i })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Inside — 3 things' })).toBeVisible()
     expect(container.querySelector('img.hero')).toHaveAttribute('src', imageInfo().url)
 
     await userEvent.click(screen.getByRole('button', { name: /remove the photo/i }))
@@ -529,7 +527,7 @@ describe('DetailPage', () => {
     )
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
     expect(await screen.findByRole('link', { name: 'Item 7' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: /contents \(2\)/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Inside — 2 things' })).toBeInTheDocument()
   })
 
   // --- the item's number: the fourth field that is tri-state on the wire ---
@@ -599,8 +597,10 @@ describe('DetailPage', () => {
 
     const message = await screen.findByText(/belonged to an item that was deleted/i)
     expect(message).toHaveTextContent('000-042')
-    expect(message).toHaveTextContent(/numbers of deleted items stay taken here/i)
-    expect(message).toHaveTextContent(/owner can change that in the inventory’s settings/i)
+    // `ui/text/ItemNumber.kt::numberRetiredMessage`, word for word (row I5).
+    expect(message).toHaveTextContent(
+      "000-042 belonged to an item that was deleted; an owner can change that in the inventory's settings",
+    )
     // And not ALSO as a banner repeating the API's own sentence over the top of it.
     expect(screen.queryByText('that number is retired')).not.toBeInTheDocument()
   })
@@ -626,10 +626,12 @@ describe('DetailPage', () => {
     const links = await screen.findAllByRole('link', { name: /another item/i })
     expect(links).toHaveLength(1)
     expect(links[0]?.getAttribute('href')).toContain('other-id')
-    expect(screen.getByText(/already belongs to/i)).toHaveTextContent('000-042')
-    // The number's wording, not the tag editor's: a reader who sees "a tag can only be on one
-    // item" over a number box is being told about the wrong field.
-    expect(screen.getByText(/a number, like a tag, is on one item/i)).toBeInTheDocument()
+    // `ui/text/ItemNumber.kt::numberTakenMessage`, word for word, with the holder as a link:
+    // a reader who sees "a tag can only be on one item" over a NUMBER box is being told about
+    // the wrong field.
+    expect(screen.getByText(/already belongs to/i)).toHaveTextContent(
+      '000-042 already belongs to another item',
+    )
   })
 
   it('refuses to scan the item’s own number into its tags', async () => {
@@ -654,9 +656,141 @@ describe('DetailPage', () => {
     )
     await wrapAs('owner', <DetailPage id={ITEM.id} />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Scan a code' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Scan QR code' }))
     expect(await screen.findByText(/is this item's number/i)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Remove tag 000-042' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^save$/i })).toBeDisabled()
+  })
+})
+
+/**
+ * Rows I1, I4, I5, I9-I14, I16, I17, I20 and I21 of
+ * `docs/superpowers/specs/web-parity-checklist.md`. One `it` per rule, on the exact string.
+ */
+describe('parity with the Android Item screen', () => {
+  const PARENT = { id: 'p1', name: 'Garage' }
+
+  /** The detail body this screen is being asked about, plus whatever the row needs on it. */
+  async function detailed(over: Partial<ItemDetail>, role: Role = 'owner') {
+    getReturns(detail(0, over))
+    return wrapAs(role, <DetailPage id={ITEM.id} />)
+  }
+
+  it('links the parent as the place it is in (row I1)', async () => {
+    await detailed({ parent_id: PARENT.id, path: [PARENT] })
+    // Scoped to the locate row: the trail above it names the same level, and the row under
+    // the trail is the one `ItemScreen.kt:280-343` puts the chip in.
+    const inRow = (await screen.findByText('IN')).parentElement
+    expect(inRow).not.toBeNull()
+    const chip = within(inRow as HTMLElement).getByRole('link', { name: 'Garage' })
+    expect(chip.getAttribute('href')).toContain(`parent=${PARENT.id}`)
+  })
+
+  it('reads Top level at the root (row I1)', async () => {
+    await detailed({ parent_id: null, path: [] })
+    expect(await screen.findByText('Top level')).toBeInTheDocument()
+    expect(screen.getByText('IN')).toBeInTheDocument()
+  })
+
+  it('says what emptying the number box does, in the app’s words (row I4)', async () => {
+    await detailed({})
+    expect(
+      await screen.findByText('Leave it empty to take the number off this item'),
+    ).toBeInTheDocument()
+  })
+
+  it('heads the contents the way the app does (row I9)', async () => {
+    await detailed({ child_count: 7 })
+    expect(await screen.findByRole('heading', { name: 'Inside — 7 things' })).toBeInTheDocument()
+  })
+
+  it('heads a single child in the singular (row I9)', async () => {
+    await detailed({ child_count: 1 })
+    expect(await screen.findByRole('heading', { name: 'Inside — 1 thing' })).toBeInTheDocument()
+  })
+
+  it('offers one door into an empty box (row I10)', async () => {
+    await detailed({ child_count: 0 })
+    expect(await screen.findByRole('heading', { name: 'Inside — nothing yet' })).toBeInTheDocument()
+    expect(screen.getByText('Nothing is in this yet')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open inside' })).toBeInTheDocument()
+  })
+
+  it('offers See all only when the grid is holding something back (row I11)', async () => {
+    await detailed({ child_count: 7 })
+    expect(await screen.findByRole('link', { name: 'See all 7' })).toBeInTheDocument()
+  })
+
+  it('offers nothing extra at six children or fewer (row I11)', async () => {
+    await detailed({ child_count: 3 })
+    await screen.findByRole('heading', { name: 'Inside — 3 things' })
+    expect(screen.queryByRole('link', { name: /See all/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Browse what is inside' })).not.toBeInTheDocument()
+  })
+
+  it('shows at most six of the children it has loaded (row I11)', async () => {
+    getReturns(detail(0, { child_count: 9 }))
+    server.use(
+      http.get(`${base}/inventories/:inv/items`, ({ request }) => {
+        const url = new URL(request.url)
+        const kids =
+          url.searchParams.get('parent') === ITEM.id
+            ? Array.from({ length: 9 }, (_, i) => item(20 + i))
+            : []
+        return HttpResponse.json(page(kids, null, 100))
+      }),
+    )
+    await wrapAs('owner', <DetailPage id={ITEM.id} />)
+    await screen.findByRole('link', { name: 'Item 20' })
+    expect(screen.getByRole('link', { name: 'Item 25' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Item 26' })).not.toBeInTheDocument()
+  })
+
+  it('dates the item (row I14)', async () => {
+    await detailed({ created_at: '2026-03-01T09:00:00Z', updated_at: '2026-03-04T11:00:00Z' })
+    expect(await screen.findByText(/^Added 1 Mar · changed /)).toBeInTheDocument()
+  })
+
+  it('calls taking an item out of a box what the app calls it (row I17)', async () => {
+    await detailed({ parent_id: PARENT.id, path: [PARENT] })
+    expect(await screen.findByRole('button', { name: 'Take out of box' })).toBeInTheDocument()
+  })
+
+  it('names the trash control with the app’s noun (row I16)', async () => {
+    await detailed({})
+    expect(await screen.findByRole('button', { name: 'Trash…' })).toBeInTheDocument()
+  })
+
+  it('names the tag field and the camera button the way the app does (row I13)', async () => {
+    await detailed({})
+    expect(await screen.findByLabelText('Tag')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Scan QR code' })).toBeInTheDocument()
+  })
+
+  it('calls a property row what the app calls it (row I12)', async () => {
+    await detailed({})
+    expect(await screen.findByRole('button', { name: 'Add detail' })).toBeInTheDocument()
+  })
+
+  it('says which item contains which on a refused move (row I21)', async () => {
+    server.use(
+      http.patch(`${base}/inventories/:inv/items/:id`, () =>
+        HttpResponse.json(envelope('cycle', 'that move makes a cycle'), { status: 409 }),
+      ),
+    )
+    await detailed({ parent_id: PARENT.id, path: [PARENT] })
+    await userEvent.click(await screen.findByRole('button', { name: 'Take out of box' }))
+    expect(await screen.findByText('That item contains this box')).toBeInTheDocument()
+  })
+
+  it('tells a viewer what they are (row I20)', async () => {
+    await detailed({}, 'viewer')
+    expect(await screen.findByText('Viewer in Kitchen')).toBeInTheDocument()
+  })
+
+  it('tells an editor nothing of the kind (row I20)', async () => {
+    await detailed({}, 'owner')
+    await screen.findByRole('heading', { level: 1, name: ITEM.name })
+    expect(screen.queryByText(/^Viewer in /)).not.toBeInTheDocument()
   })
 })

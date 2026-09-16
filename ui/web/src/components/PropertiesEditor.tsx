@@ -122,7 +122,9 @@ export function PropertiesEditor({
             setNewValue('')
           }}
         >
-          Add property
+          {/* `ItemScreen.kt:814` -- what the reader is adding is a detail about the thing, not
+              a "property" of a record. Parity row I12. */}
+          Add detail
         </Button>
       </Group>
       <FieldError errors={errors} field="properties" />

@@ -1,4 +1,14 @@
-import { Button, Group, Paper, Stack, Text, Textarea, TextInput, Title } from '@mantine/core'
+import {
+  Button,
+  Group,
+  Paper,
+  SimpleGrid,
+  Stack,
+  Text,
+  Textarea,
+  TextInput,
+  Title,
+} from '@mantine/core'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 
@@ -14,7 +24,8 @@ import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { ImagePicker } from '@/components/ImagePicker'
-import { ItemNumberBadge, ItemNumberField } from '@/components/ItemNumber'
+import { ItemCard } from '@/components/ItemCard'
+import { ItemNumberBadge, ItemNumberField, NUMBER_CLEAR_HELP } from '@/components/ItemNumber'
 import { ItemPicker } from '@/components/ItemPicker'
 import { Photo } from '@/components/Photo'
 import { PropertiesEditor } from '@/components/PropertiesEditor'
@@ -22,6 +33,7 @@ import { QrScanner } from '@/components/QrScanner'
 import { TagInput } from '@/components/TagInput'
 import { useToast } from '@/components/Toasts'
 import { AnchorLink } from '@/components/links'
+import { formatDate, formatRelative } from '@/lib/format'
 import { useInfiniteItems } from '@/lib/useInfiniteItems'
 
 import { useItemQuery, useTrashItem, useUpdateItem } from './useItem'
@@ -39,6 +51,20 @@ function trashBody(childCount: number): string {
   }
   return `${childCount} items filed inside go with it. You can restore them from the trash.`
 }
+
+/**
+ * `ItemScreen.kt:669-671` — the heading over what is filed inside, which is hoisted above the
+ * description precisely so the reader sees it. Three sentences rather than "Contents (7)":
+ * a parenthesised count is a label, and this is a fact about the thing on the screen.
+ */
+export function insideHeading(childCount: number): string {
+  if (childCount === 0) return 'Inside — nothing yet'
+  if (childCount === 1) return 'Inside — 1 thing'
+  return `Inside — ${childCount} things`
+}
+
+/** Above this many children the grid is holding something back and says so (`showsSeeAll`). */
+const CHILD_CARDS = 6
 
 export function DetailPage({ id }: { id: string }) {
   const { inventory, caps } = useInventory()
@@ -171,7 +197,54 @@ export function DetailPage({ id }: { id: string }) {
 
   return (
     <Stack gap="md" maw={720} mx="auto" w="100%">
-      <Breadcrumbs inv={inv} path={item.path} currentName={item.name} />
+      <Breadcrumbs inv={inv} path={item.path} currentName={item.name} rootName={inventory.name} />
+
+      {/* The locate block FIRST, under the trail: `ItemScreen.kt:280-343` puts "IN", the
+          ancestors and then the immediate parent as the one control that opens that level,
+          because "where is this" is the question the screen exists to answer. At the root it
+          reads "Top level" in words -- a blank line where the location goes is the defect this
+          replaces. `Move…` and `Take out of box` belong with it rather than three screens down
+          in a card of their own: they are what you do to the answer. */}
+      <Group gap="xs" align="center" wrap="wrap">
+        <Text size="sm" c="dimmed">
+          IN
+        </Text>
+        {item.parent_id == null ? (
+          <Text fw={600}>Top level</Text>
+        ) : (
+          <AnchorLink
+            to="/inv/$inv/items"
+            params={{ inv }}
+            search={{ parent: item.parent_id }}
+            fw={600}
+          >
+            {item.path.at(-1)?.name ?? 'another item'}
+          </AnchorLink>
+        )}
+        {caps.write ? (
+          <>
+            <Button type="button" variant="default" onClick={() => setPicking(true)}>
+              Move…
+            </Button>
+            {item.parent_id == null ? null : (
+              <Button
+                type="button"
+                variant="default"
+                onClick={() =>
+                  // The one control in the whole UI that sends parent_id: null.
+                  update.mutate(
+                    { parent_id: null },
+                    { onSuccess: () => toast('Moved to the top level.') },
+                  )
+                }
+              >
+                Take out of box
+              </Button>
+            )}
+          </>
+        ) : null}
+      </Group>
+
       {/* The number sits with the name because it IS the name, for anyone reading a label off a
           box rather than looking at the thing. */}
       <Group gap="sm" align="center" wrap="wrap">
@@ -183,7 +256,7 @@ export function DetailPage({ id }: { id: string }) {
       <ErrorBanner error={banner} />
       {cycle ? (
         <Text size="sm" c="danger" role="alert">
-          That move would put the item inside itself or inside one of its own contents.
+          That item contains this box
         </Text>
       ) : null}
 
@@ -254,9 +327,7 @@ export function DetailPage({ id }: { id: string }) {
                 readOnly={!caps.write}
                 conflict={numberTaken}
                 retired={numberRetired}
-                {...(caps.write
-                  ? { description: 'Any short text. Clear the box to take the number off.' }
-                  : {})}
+                {...(caps.write ? { description: NUMBER_CLEAR_HELP } : {})}
               />
             </Stack>
           </Paper>
@@ -297,6 +368,9 @@ export function DetailPage({ id }: { id: string }) {
             <>
               <Photo image={item.image ?? null} alt={item.name} size="full" />
               <ReadOnlyFacts tags={item.tags} properties={item.properties} />
+              {/* `ItemScreen.kt:1037`: a reader who cannot change anything is told why, rather
+                  than left to infer it from controls that are not there. */}
+              <Text c="dimmed">Viewer in {inventory.name}</Text>
             </>
           )}
         </Stack>
@@ -305,61 +379,48 @@ export function DetailPage({ id }: { id: string }) {
       <Paper component="section" withBorder radius="lg" p="md" bg="var(--taldro-surface)">
         <Stack gap="sm" align="flex-start">
           <Title order={2} fz="lg">
-            Where it lives
+            {insideHeading(item.child_count)}
           </Title>
-          <Text>
-            {item.parent_id == null
-              ? 'At the top level.'
-              : `Inside ${item.path.at(-1)?.name ?? 'another item'}.`}
-          </Text>
-          {caps.write ? (
-            <Group gap="sm">
-              <Button type="button" variant="default" onClick={() => setPicking(true)}>
-                Move…
-              </Button>
-              {item.parent_id == null ? null : (
-                <Button
-                  type="button"
-                  variant="default"
-                  onClick={() =>
-                    // The one control in the whole UI that sends parent_id: null.
-                    update.mutate(
-                      { parent_id: null },
-                      { onSuccess: () => toast('Moved to the top level.') },
-                    )
-                  }
-                >
-                  Move to the top level
-                </Button>
-              )}
-            </Group>
-          ) : null}
+          {item.child_count === 0 ? (
+            <>
+              <Text c="dimmed">Nothing is in this yet</Text>
+              <AnchorLink to="/inv/$inv/items" params={{ inv }} search={{ parent: id }}>
+                Open inside
+              </AnchorLink>
+            </>
+          ) : (
+            <>
+              {/* Six cards, and a way through only when there is a seventh. The old list was
+                  every loaded child as a bare link plus an unconditional "Browse what is
+                  inside", so an item with two children offered a door to a room the reader
+                  could already see all of (`ItemScreen.kt:95`). */}
+              <SimpleGrid
+                component="ul"
+                cols={{ base: 2, sm: 3 }}
+                spacing="sm"
+                p={0}
+                w="100%"
+                style={{ listStyle: 'none' }}
+              >
+                {children.items.slice(0, CHILD_CARDS).map((c) => (
+                  <ItemCard key={c.id} inv={inv} item={c} />
+                ))}
+              </SimpleGrid>
+              {item.child_count > CHILD_CARDS ? (
+                <AnchorLink to="/inv/$inv/items" params={{ inv }} search={{ parent: id }}>
+                  See all {item.child_count}
+                </AnchorLink>
+              ) : null}
+            </>
+          )}
         </Stack>
       </Paper>
 
-      <Paper component="section" withBorder radius="lg" p="md" bg="var(--taldro-surface)">
-        <Stack gap="sm" align="flex-start">
-          <Title order={2} fz="lg">
-            Contents ({item.child_count})
-          </Title>
-          {children.items.length === 0 ? (
-            <Text c="dimmed">Nothing is filed inside this.</Text>
-          ) : (
-            <Stack component="ul" gap={4} p={0} style={{ listStyle: 'none' }}>
-              {children.items.map((c) => (
-                <li key={c.id}>
-                  <AnchorLink to="/inv/$inv/items/$id" params={{ inv, id: c.id }}>
-                    {c.name}
-                  </AnchorLink>
-                </li>
-              ))}
-            </Stack>
-          )}
-          <AnchorLink to="/inv/$inv/items" params={{ inv }} search={{ parent: id }}>
-            Browse what is inside
-          </AnchorLink>
-        </Stack>
-      </Paper>
+      {/* `ItemScreen.kt:947`. `created_at` and `updated_at` are on every `ItemDto` and were
+          rendered nowhere, so the screen could not answer "is this the one I put in last week". */}
+      <Text size="sm" c="dimmed">
+        Added {formatDate(item.created_at)} · changed {formatRelative(item.updated_at)}
+      </Text>
 
       {caps.write ? (
         <DangerZone title="Trash">
@@ -369,7 +430,7 @@ export function DetailPage({ id }: { id: string }) {
           {/* The ellipsis is the screen's word for "this opens a dialog", as on Move… above --
               and it keeps this control's name distinct from the dialog's own confirm button. */}
           <Button type="button" color="danger" onClick={() => setConfirming(true)}>
-            Move to trash…
+            Trash…
           </Button>
         </DangerZone>
       ) : null}

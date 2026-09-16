@@ -17,6 +17,11 @@ export function useItemQuery(inv: string, id: string): UseQueryResult<ItemDetail
     // "nothing changed" save silently reverts somebody else's edit. Its `retry` is
     // `isRetryable(toApiError(error))`, which excludes every 4xx, `not_found` among them; a
     // local `e.code !== 'not_found'` would be weaker, retrying a 403 three times.
+    //
+    // An empty id is "no item to ask about", not an item: `GET .../items/` is a route that does
+    // not exist, and the lookup screen calls this with one whenever the hit is trashed (there is
+    // nothing to fetch -- `get_item` runs with `include_trashed = false`).
+    enabled: id !== '',
   })
 }
 
@@ -55,6 +60,38 @@ export function useUpdateItem(
     // invalidate rather than seeding the cache with a body that is missing a field the screen
     // reads. A move also changes two parents' child counts, which invalidateInventory covers.
     onSuccess: async () => invalidateInventory(qc, inv),
+  })
+}
+
+/**
+ * Put one more tag on an item that already exists — the web's `ScanInput.Attach`
+ * (`ResolveSheet.kt:993`, web parity row R13).
+ *
+ * The id is a mutation VARIABLE rather than a hook argument, because the item is chosen after
+ * the hook has been called: the reader picks it out of a list. The tags come with it, because
+ * `PATCH` replaces the whole array and the picker's rows are full `ItemDto`s that already carry
+ * the ones the item holds.
+ *
+ * The lookup answers are REMOVED rather than invalidated, for the reason `useCreateItem` removes
+ * them: the cached answer for this tag is "nothing here carries it", and an invalidated one
+ * keeps that body — with its create and attach controls — on screen until the refetch lands.
+ */
+export function useAttachTag(
+  inv: string,
+): UseMutationResult<ItemDto, ApiError, { id: string; tags: string[] }> {
+  const qc = useQueryClient()
+  return useMutation<ItemDto, ApiError, { id: string; tags: string[] }>({
+    mutationFn: ({ id, tags }) =>
+      unwrap(
+        api.PATCH('/api/v1/inventories/{inv}/items/{id}', {
+          params: { path: { inv, id } },
+          body: { tags },
+        }),
+      ),
+    onSuccess: async () => {
+      for (const queryKey of lookupKeys(inv)) qc.removeQueries({ queryKey })
+      await invalidateInventory(qc, inv)
+    },
   })
 }
 

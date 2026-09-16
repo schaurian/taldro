@@ -20,6 +20,9 @@ export function ScopedLookupPage({
   return (
     <LookupView
       inv={inventory.id}
+      // For the trail a live hit sits in: its root crumb names the inventory, exactly as the
+      // list screen's does (parity row B1). The cross-inventory screen has none to name.
+      inventoryName={inventory.name}
       tag={tag}
       onTagChange={onTagChange}
       canWrite={caps.write}

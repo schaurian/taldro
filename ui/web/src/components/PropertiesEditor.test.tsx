@@ -108,7 +108,7 @@ describe('PropertiesEditor', () => {
     const onChange = vi.fn()
     render(<Host initial={{ alpha: '1' }} onChange={onChange} />)
 
-    const add = screen.getByRole('button', { name: /add property/i })
+    const add = screen.getByRole('button', { name: 'Add detail' })
     expect(add).toBeDisabled()
 
     await userEvent.type(screen.getByLabelText(/new property name/i), 'alpha')

@@ -4,15 +4,22 @@ import { useState } from 'react'
 
 import { toApiError } from '@/api/errors'
 import type { ItemDto } from '@/api/types'
+import { Breadcrumbs } from '@/components/Breadcrumbs'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { ItemNumberLine } from '@/components/ItemNumber'
+import { ItemPicker } from '@/components/ItemPicker'
 import { AnchorLink, ButtonLink } from '@/components/links'
 import { Photo } from '@/components/Photo'
 import { QrScanner } from '@/components/QrScanner'
 import { useToast } from '@/components/Toasts'
+import { formatDate } from '@/lib/format'
+import { useInfiniteItems } from '@/lib/useInfiniteItems'
+import { useAttachTag, useItemQuery } from '@/routes/items/useItem'
 import { STALE_ROW, isStaleRow, useRestoreItem } from '@/routes/trash/useTrash'
 
+import { lookupStateLabel, notRecordedCopy, stripHeading } from './state'
+import type { LookupState } from './state'
 import { useGlobalLookup, useScopedLookup } from './useLookup'
 
 /**
@@ -21,15 +28,21 @@ import { useGlobalLookup, useScopedLookup } from './useLookup'
  * The manual field comes first and is focused first, always. The camera is an accelerator, not
  * the interface: it is unavailable on a desktop without a webcam, refused in an insecure
  * context, and useless for an NFC tag whose id somebody read off a label.
+ *
+ * It composes in the order `ResolveSheet.kt:135-208` composes: the state line, then where the
+ * thing is, then the thing, then what is around it, then the actions.
  */
 export function LookupView({
   inv,
+  inventoryName,
   tag,
   onTagChange,
   canWrite = false,
   reuseNumbers = false,
 }: {
   inv: string | null
+  /** The inventory's name, for the root crumb of a hit's trail (row B1). */
+  inventoryName?: string
   tag: string
   onTagChange: (t: string) => void
   /**
@@ -75,6 +88,30 @@ export function LookupView({
    */
   const restoreFailed = isStaleRow(restore.error) ? null : restore.error
 
+  /**
+   * The state line (`resolve.variant`, parity row R1). One of the seven sentences the app says,
+   * or null before there is a state to describe. The app renders it above every answer, which is
+   * what turns a card into an answer to the question that was asked.
+   */
+  const state: LookupState | null =
+    inv !== null && scoped.isSuccess
+      ? scoped.data.deleted_at == null
+        ? 'here'
+        : 'trashed'
+      : inv !== null && retiredMiss
+        ? 'retired'
+        : inv !== null && scopedMiss
+          ? 'unknown'
+          : inv !== null && scopedError !== null
+            ? 'failed'
+            : inv === null && global.isSuccess && global.data.matches.length === 1
+              ? 'elsewhere'
+              : inv === null && global.isSuccess && global.data.matches.length > 1
+                ? { several: global.data.matches.length }
+                : inv === null && global.isError
+                  ? 'failed'
+                  : null
+
   return (
     <Stack gap="md" maw={720} mx="auto" w="100%">
       <Title order={1} tabIndex={-1}>
@@ -92,7 +129,9 @@ export function LookupView({
             <Group align="flex-end" gap="sm" wrap="wrap">
               <TextInput
                 id="tag"
-                label="Tag"
+                // `LookupPanel.kt:144`: the box takes a tag OR a number, and a label naming only
+                // one of the two is why somebody with a printed number in their hand walks away.
+                label="Tag or code"
                 type="text"
                 autoFocus
                 autoComplete="off"
@@ -106,7 +145,7 @@ export function LookupView({
                 Look up
               </Button>
               <Button type="button" variant="default" onClick={() => setScanning(true)}>
-                Scan a code
+                Scan a QR code
               </Button>
             </Group>
             <Text size="sm" c="dimmed">
@@ -132,9 +171,29 @@ export function LookupView({
         }}
       />
 
-      {/* A scoped miss is a 404 and is not an error to bannerise. */}
-      <ErrorBanner error={scopedMiss ? null : (scoped.error ?? global.error)} />
+      {/* A scoped miss is a 404 and is not an error to bannerise. `onRetry` on both, because
+          `Resolution.Failed`'s one action on the sheet is **Retry** (row R15) and a banner with
+          no way forward is the state this screen was leaving the reader in. */}
+      <ErrorBanner
+        error={scopedMiss ? null : (scoped.error ?? global.error)}
+        onRetry={() => {
+          if (inv === null) void global.refetch()
+          else void scoped.refetch()
+        }}
+      />
       <ErrorBanner error={restoreFailed} />
+
+      {state === null ? null : (
+        <Text fw={600} data-testid="lookup-state">
+          {lookupStateLabel(state)}
+        </Text>
+      )}
+
+      {/* `ResolveSheet.kt:151-157`: a reader who can change nothing is told so, rather than left
+          to work it out from the controls that are not there (row R16). */}
+      {inv !== null && !canWrite && (scoped.isSuccess || scopedMiss) ? (
+        <Text c="dimmed">Viewer in this inventory</Text>
+      ) : null}
 
       {/* Two misses, and they are not the same answer. "Nobody here has this" sends the reader
           to the other inventories and offers a fresh start on the label; "this number belonged
@@ -163,33 +222,13 @@ export function LookupView({
           }
         />
       ) : inv !== null && scopedMiss ? (
-        <EmptyState
-          title="No item in this inventory carries that tag"
-          body={
-            <>
-              It may be in another inventory —{' '}
-              <AnchorLink to="/scan" search={{ tag }}>
-                search everywhere
-              </AnchorLink>
-              .
-            </>
-          }
-          // Or the label is simply blank: a fresh tag in the reader's hand, and this is the one
-          // screen that already knows which. `caps.write`, hidden rather than disabled, for the
-          // reason Restore is.
-          action={
-            canWrite ? (
-              <ButtonLink to="/inv/$inv/items/new" params={{ inv }} search={{ tag }}>
-                New item on this tag
-              </ButtonLink>
-            ) : null
-          }
-        />
+        <FreshTag inv={inv} tag={tag} canWrite={canWrite} />
       ) : null}
 
       {inv !== null && scoped.isSuccess ? (
         <Hit
           inv={inv}
+          {...(inventoryName === undefined ? {} : { inventoryName })}
           tag={tag}
           item={scoped.data}
           canWrite={canWrite}
@@ -261,6 +300,71 @@ function Box64({ children }: { children: ReactNode }) {
 }
 
 /**
+ * A tag nothing in this inventory carries (`Resolution.Unknown`, row R13).
+ *
+ * Two ways forward, as the sheet has two: start a new item on the label, or put the label on an
+ * item that already exists. The second is the one this screen was missing — sticking a fresh
+ * NFC sticker on the box you already have in the app is the flow the tags exist for, and without
+ * it the reader had to find the item by name and type the tag in by hand.
+ */
+function FreshTag({ inv, tag, canWrite }: { inv: string; tag: string; canWrite: boolean }) {
+  const [picking, setPicking] = useState(false)
+  const attach = useAttachTag(inv)
+  const toast = useToast()
+
+  return (
+    <>
+      <EmptyState
+        // `ResolveSheet.kt:333`. The STATE line above already says "This tag is not used yet";
+        // the panel's own heading is the app's two-word one, so the sentence is not said twice.
+        title="New tag"
+        body={
+          <>
+            It may be in another inventory —{' '}
+            <AnchorLink to="/scan" search={{ tag }}>
+              search everywhere
+            </AnchorLink>
+            .
+          </>
+        }
+        // Or the label is simply blank: a fresh tag in the reader's hand, and this is the one
+        // screen that already knows which. `caps.write`, hidden rather than disabled, for the
+        // reason Restore is.
+        action={
+          canWrite ? (
+            <Group gap="sm" justify="center" wrap="wrap">
+              <ButtonLink to="/inv/$inv/items/new" params={{ inv }} search={{ tag }}>
+                New item on this tag
+              </ButtonLink>
+              <Button type="button" variant="default" onClick={() => setPicking(true)}>
+                Attach to an existing item…
+              </Button>
+            </Group>
+          ) : null
+        }
+      />
+      <ErrorBanner error={attach.error} />
+      <ItemPicker
+        open={picking}
+        inv={inv}
+        title={`Put ${tag} on…`}
+        onCancel={() => setPicking(false)}
+        onPick={(id, row) => {
+          setPicking(false)
+          // The root row is "no parent", which is a place rather than a thing a tag can go on.
+          if (id === null || row === undefined) return
+          // A PATCH replaces the whole array, so the tags the item already holds go back with
+          // the new one. A tag it already carries is not sent twice: two equal tags in one body
+          // is a 422 (API spec section 9).
+          const tags = row.tags.includes(tag) ? row.tags : [...row.tags, tag]
+          attach.mutate({ id, tags }, { onSuccess: (on) => toast(`${tag} is on ${on.name}.`) })
+        }}
+      />
+    </>
+  )
+}
+
+/**
  * The scoped answer is one item, never a list, so this is a single row rather than a list of
  * one -- a `ul` with one `li` announces "list, 1 item" to say nothing a reader needed.
  *
@@ -269,12 +373,14 @@ function Box64({ children }: { children: ReactNode }) {
  */
 function Hit({
   inv,
+  inventoryName,
   tag,
   item,
   canWrite,
   onRestore,
 }: {
   inv: string
+  inventoryName?: string
   /** The tag that was looked up: first among the tags a new item would start with. */
   tag: string
   item: ItemDto
@@ -282,62 +388,178 @@ function Hit({
   onRestore: () => void
 }) {
   const trashed = item.deleted_at != null
+  /**
+   * The place block (row R3). `GET /lookup/{tag}` answers an `ItemDto`, which carries no
+   * ancestor path, so the trail costs one more request — the same one the item screen makes,
+   * against the same key, so opening the item afterwards is free.
+   *
+   * Not asked for a trashed hit at all: `get_item` runs with `include_trashed = false`, so it
+   * would 404, and a trashed item's former location is withdrawn on purpose anyway.
+   */
+  const detail = useItemQuery(inv, trashed ? '' : item.id)
+  const parentName = detail.isSuccess ? (detail.data.path.at(-1)?.name ?? null) : null
   return (
-    <Card withBorder radius="md" padding="sm" bg="var(--taldro-surface)">
-      <Stack gap="sm">
-        <Group gap="md" wrap="nowrap" align="center">
-          <Box64>
-            <Photo image={item.image ?? null} alt={item.name} size="thumb" />
-          </Box64>
-          <Stack gap={4} align="flex-start" style={{ flex: '1 1 12rem', minWidth: 0 }}>
-            <AnchorLink to="/inv/$inv/items/$id" params={{ inv, id: item.id }} fw={600}>
-              {item.name}
-            </AnchorLink>
-            {/* The string that was typed may have been the number, and an answer carrying the
-                number is a match the reader can check against the label in their hand. */}
-            <ItemNumberLine number={item.number} />
-            {/* Lookups return trashed items too, with deleted_at set, precisely so a restore can
-                be offered right here (API spec section 9). Said to every role: a viewer who
-                cannot restore it still has to be told where it went, which is the same reason
-                the trash screen is readable by all. */}
-            {trashed ? (
-              <Text size="sm" c="dimmed">
-                This item is in the trash.
-              </Text>
-            ) : null}
-          </Stack>
-        </Group>
+    <Stack gap="sm">
+      {trashed ? (
+        <Text c="dimmed">{notRecordedCopy(true)}</Text>
+      ) : detail.isSuccess ? (
+        // Nothing at all while it is in flight: a trail that paints "Top level" and then
+        // corrects itself is worse than a trail that arrives a moment late.
+        <Breadcrumbs
+          inv={inv}
+          path={detail.data.path}
+          currentName={detail.data.name}
+          {...(inventoryName === undefined ? {} : { rootName: inventoryName })}
+        />
+      ) : null}
 
-        {/* The actions are `caps.write` -- hidden rather than disabled, which is what makes the
-            403 unreachable rather than merely unlikely. Their own row, under the photo and the
-            text rather than in the text column beside a 64px photo: that column is what is left
-            of a phone screen, and a button in it ran past the card's edge and lost the end of
-            its label. Here they get the card's full width and wrap onto a second line when even
-            that is not enough. */}
-        {trashed && canWrite ? (
-          <Group gap="xs" wrap="wrap">
-            <Button type="button" variant="default" size="compact-md" onClick={onRestore}>
-              Restore it
-            </Button>
-            {/* The other half of the owner's rule: the old one may stay gone. The new item
-                starts with EVERY tag the trashed one holds, the scanned one first -- "not found
-                any more with the NFC or QR code or number" is all of them, not just the one in
-                the reader's hand -- and the create screen lets any label that is not being
-                reused be taken off before saving. Binding them is a plain POST: the API lets the
-                trashed holder yield each tag and keeps that item in the trash without them
-                (`api/src/items/tags.rs::replace_tags`). */}
-            <ButtonLink
-              to="/inv/$inv/items/new"
-              params={{ inv }}
-              search={{ tag: [tag, ...item.tags.filter((t) => t !== tag)] }}
-              variant="default"
-              size="compact-md"
-            >
-              New item on this tag
-            </ButtonLink>
+      <Card withBorder radius="md" padding="sm" bg="var(--taldro-surface)">
+        <Stack gap="sm">
+          <Group gap="md" wrap="nowrap" align="center">
+            <Box64>
+              <Photo image={item.image ?? null} alt={item.name} size="thumb" />
+            </Box64>
+            <Stack gap={4} align="flex-start" style={{ flex: '1 1 12rem', minWidth: 0 }}>
+              <AnchorLink to="/inv/$inv/items/$id" params={{ inv, id: item.id }} fw={600}>
+                {item.name}
+              </AnchorLink>
+              {/* The string that was typed may have been the number, and an answer carrying the
+                  number is a match the reader can check against the label in their hand. */}
+              <ItemNumberLine number={item.number} />
+              {/* Lookups return trashed items too, with deleted_at set, precisely so a restore can
+                  be offered right here (API spec section 9). Said to every role: a viewer who
+                  cannot restore it still has to be told where it went, which is the same reason
+                  the trash screen is readable by all. `ResolveSheet.kt::TrashedLine` -- the date
+                  and what went with it, because "This item is in the trash." answers neither
+                  "since when" nor "what else did I lose". */}
+              {trashed ? (
+                <Text size="sm" c="dimmed">
+                  In the trash since {formatDate(item.deleted_at)}
+                  {item.child_count > 0
+                    ? ` — ${item.child_count} things inside it went with it`
+                    : ''}
+                </Text>
+              ) : null}
+            </Stack>
           </Group>
-        ) : null}
-      </Stack>
-    </Card>
+
+          {/* The actions are `caps.write` -- hidden rather than disabled, which is what makes the
+              403 unreachable rather than merely unlikely. Their own row, under the photo and the
+              text rather than in the text column beside a 64px photo: that column is what is left
+              of a phone screen, and a button in it ran past the card's edge and lost the end of
+              its label. Here they get the card's full width and wrap onto a second line when even
+              that is not enough. */}
+          {trashed && canWrite ? (
+            <Stack gap="xs">
+              <Group gap="xs" wrap="wrap">
+                <Button type="button" variant="default" size="compact-md" onClick={onRestore}>
+                  Restore
+                </Button>
+                {/* The other half of the owner's rule: the old one may stay gone. The new item
+                    starts with EVERY tag the trashed one holds, the scanned one first -- "not
+                    found any more with the NFC or QR code or number" is all of them, not just the
+                    one in the reader's hand -- and the create screen lets any label that is not
+                    being reused be taken off before saving. Binding them is a plain POST: the API
+                    lets the trashed holder yield each tag and keeps that item in the trash
+                    without them (`api/src/items/tags.rs::replace_tags`). */}
+                <ButtonLink
+                  to="/inv/$inv/items/new"
+                  params={{ inv }}
+                  search={{ tag: [tag, ...item.tags.filter((t) => t !== tag)] }}
+                  variant="default"
+                  size="compact-md"
+                >
+                  Create a new item on this tag
+                </ButtonLink>
+              </Group>
+              {item.tags.length > 1 ? (
+                <Text size="sm" c="dimmed">
+                  The new item takes all {item.tags.length} of its tags.
+                </Text>
+              ) : null}
+            </Stack>
+          ) : null}
+
+          {/* `ResolveSheet.kt:822-841`: a hit HERE can also be elsewhere, and the scoped lookup
+              never said so. The same link the miss carries, for the same reason (row R9). */}
+          {trashed ? null : (
+            <Text size="sm" c="dimmed">
+              It may also be in another inventory —{' '}
+              <AnchorLink to="/scan" search={{ tag }} size="sm">
+                search everywhere
+              </AnchorLink>
+              .
+            </Text>
+          )}
+        </Stack>
+      </Card>
+
+      {trashed ? null : <PlaceStrip inv={inv} item={item} parentName={parentName} />}
+    </Stack>
+  )
+}
+
+/** How many tiles the strip carries. `SheetStrip.MAX_TILES` on the app side. */
+const STRIP_TILES = 8
+
+/**
+ * 4.1, item 5 — THE PLACE STRIP. A scanned box shows what is inside it; anything else shows what
+ * shares its box, with the thing that was looked up FIRST, ringed and captioned "this one".
+ *
+ * This is what turns the answer from a record of an item into a picture of a place: the reader
+ * recognises the shelf faster than they parse "Kitchen › Garage › Shelf B › Bin 4".
+ */
+function PlaceStrip({
+  inv,
+  item,
+  parentName,
+}: {
+  inv: string
+  item: ItemDto
+  /** Read off the hit's own `path`, one component up, rather than fetched a second time here. */
+  parentName: string | null
+}) {
+  const box = item.child_count > 0
+  const around = useInfiniteItems(inv, box ? item.id : (item.parent_id ?? 'root'), '')
+
+  const others = around.items.filter((i) => i.id !== item.id)
+  // A heading over nothing is worse than no heading at all, so an empty strip is no strip.
+  if (others.length === 0) return null
+  const tiles = box ? others.slice(0, STRIP_TILES) : [item, ...others.slice(0, STRIP_TILES - 1)]
+
+  return (
+    <Stack gap="xs">
+      <Text size="sm" fw={600} c="dimmed">
+        {stripHeading(item.child_count, parentName)}
+      </Text>
+      <Group component="ul" gap="xs" p={0} style={{ listStyle: 'none' }} aria-label="Around it">
+        {tiles.map((t) => {
+          const isSelf = t.id === item.id
+          return (
+            <Stack
+              component="li"
+              key={t.id}
+              gap={2}
+              w={72}
+              style={
+                isSelf
+                  ? { outline: '2px solid var(--mantine-primary-color-filled)', borderRadius: 8 }
+                  : undefined
+              }
+            >
+              <Photo image={t.image ?? null} alt={t.name} size="thumb" />
+              <Text size="xs" lineClamp={2}>
+                {t.name}
+              </Text>
+              {isSelf ? (
+                <Text size="xs" c="dimmed">
+                  this one
+                </Text>
+              ) : null}
+            </Stack>
+          )
+        })}
+      </Group>
+    </Stack>
   )
 }

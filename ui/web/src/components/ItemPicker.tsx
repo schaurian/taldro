@@ -1,6 +1,8 @@
 import { Button, Group, Modal, NavLink, ScrollArea, Stack, TextInput } from '@mantine/core'
 import { useId, useState } from 'react'
 
+import type { ItemDto } from '@/api/types'
+
 import { useDebounced } from '@/lib/useDebounced'
 import { useInfiniteItems } from '@/lib/useInfiniteItems'
 
@@ -24,7 +26,13 @@ export function ItemPicker({
   inv: string
   excludeId?: string
   title: string
-  onPick: (id: string | null) => void
+  /**
+   * The chosen destination. The ROW comes with the id because the caller may need what is on it
+   * and the picker already has it: attaching a tag replaces the whole `tags` array, so the
+   * item's existing tags have to travel with the choice or be fetched a second time. `null` for
+   * the root row, which is a place rather than an item.
+   */
+  onPick: (id: string | null, item?: ItemDto) => void
   onCancel: () => void
 }) {
   return (
@@ -73,7 +81,7 @@ function ItemPickerBody({
 }: {
   inv: string
   excludeId?: string
-  onPick: (id: string | null) => void
+  onPick: (id: string | null, item?: ItemDto) => void
 }) {
   const uid = useId()
   const [typed, setTyped] = useState('')
@@ -109,7 +117,7 @@ function ItemPickerBody({
                 component="button"
                 type="button"
                 label={i.name}
-                onClick={() => onPick(i.id)}
+                onClick={() => onPick(i.id, i)}
               />
             </li>
           ))}

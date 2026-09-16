@@ -30,15 +30,21 @@ import { cssVariablesResolver, theme } from '@/theme'
 import { ApiError } from '@/api/errors'
 
 import {
+  EMPTY_SEARCH,
+  FRESH_TAG,
   INV,
+  LIVE_TAG,
   LOOKUP_TAG,
   RETIRED_NUMBER,
-  EMPTY_SEARCH,
+  SHELF,
   detail,
   inventories,
   inventory,
   items,
   members,
+  liveHit,
+  liveHitDetail,
+  shelfContents,
   trashedHit,
   user,
 } from './fixtures'
@@ -100,6 +106,14 @@ qc.setQueryData(qk.members(INV), members)
 // The lookup answer for `LOOKUP_TAG`: an item that is in the trash, which is the state the
 // restore control -- and the banner the H1 fix gave it somewhere to render -- exist for.
 qc.setQueryData(qk.lookup(INV, LOOKUP_TAG), trashedHit)
+// The live hit, and everything the sheet draws around it: the trail off `GET /items/{id}` and
+// the shelf it shares, whose first page is the strip.
+qc.setQueryData(qk.lookup(INV, LIVE_TAG), liveHit)
+qc.setQueryData(qk.item(INV, liveHit.id), liveHitDetail)
+qc.setQueryData(qk.items(INV, SHELF.id, ''), {
+  pages: [{ items: shelfContents, next_cursor: null }],
+  pageParams: [null],
+})
 
 /**
  * The retired-number lookup, which is an ERROR state and so cannot be seeded with
@@ -119,6 +133,25 @@ qc.getQueryCache()
       code: 'not_found',
       message: 'no item in this inventory holds that tag',
       detail: { resource: 'tag', reason: 'retired' },
+    }),
+  })
+
+/**
+ * A tag nothing here carries. An ERROR state, so it is built in the cache rather than seeded --
+ * the same shape as the retired lookup below, and without `details.reason` so it lands on the
+ * fresh-tag panel with its two ways forward (row R13).
+ */
+qc.getQueryCache()
+  .build(qc, { queryKey: qk.lookup(INV, FRESH_TAG) })
+  .setState({
+    status: 'error',
+    fetchStatus: 'idle',
+    errorUpdatedAt: Date.now(),
+    error: new ApiError({
+      status: 404,
+      code: 'not_found',
+      message: 'no item in this inventory holds that tag',
+      detail: { resource: 'item' },
     }),
   })
 
@@ -146,13 +179,38 @@ const screens: Record<string, ReactNode> = {
   form: scoped(<NewPage parent="root" />),
   lookup: scoped(<LookupView inv={INV} tag="" onTagChange={() => undefined} canWrite />),
   'lookup-hit': scoped(
-    <LookupView inv={INV} tag={LOOKUP_TAG} onTagChange={() => undefined} canWrite />,
+    <LookupView
+      inv={INV}
+      inventoryName={inventory.name}
+      tag={LOOKUP_TAG}
+      onTagChange={() => undefined}
+      canWrite
+    />,
+  ),
+  'lookup-live': scoped(
+    <LookupView
+      inv={INV}
+      inventoryName={inventory.name}
+      tag={LIVE_TAG}
+      onTagChange={() => undefined}
+      canWrite
+    />,
+  ),
+  'lookup-fresh': scoped(
+    <LookupView
+      inv={INV}
+      inventoryName={inventory.name}
+      tag={FRESH_TAG}
+      onTagChange={() => undefined}
+      canWrite
+    />,
   ),
   // `reuseNumbers` on, so one picture carries both halves of this state: what a retired number
   // means, and the offer that appears only where claiming it would not be a 409.
   'lookup-retired': scoped(
     <LookupView
       inv={INV}
+      inventoryName={inventory.name}
       tag={RETIRED_NUMBER}
       onTagChange={() => undefined}
       canWrite

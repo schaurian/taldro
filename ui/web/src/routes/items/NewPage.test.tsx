@@ -121,11 +121,11 @@ describe('NewPage', () => {
     await mount(<NewPage />)
 
     await userEvent.type(screen.getByLabelText(/^name$/i), 'Drill')
-    await userEvent.type(screen.getByLabelText(/add a tag/i), 'shed-1')
+    await userEvent.type(screen.getByLabelText(/^tag$/i), 'shed-1')
     await userEvent.click(screen.getByRole('button', { name: /^add$/i }))
     await userEvent.type(screen.getByLabelText(/new property name/i), 'colour')
     await userEvent.type(screen.getByLabelText(/new property value/i), 'blue')
-    await userEvent.click(screen.getByRole('button', { name: /add property/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Add detail' }))
     await userEvent.click(screen.getByRole('button', { name: /create item/i }))
 
     await vi.waitFor(() => expect(bodies).toHaveLength(1))
