@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.10.0](https://github.com/schaurian/taldro/compare/v0.9.1...v0.10.0) (2026-09-16)
+
+
+### Features
+
+* **api:** export an inventory as a zip file ([#155](https://github.com/schaurian/taldro/issues/155)) ([2e7f111](https://github.com/schaurian/taldro/commit/2e7f1116d847f5482037a8132aba5429bcc8d306))
+* **api:** generate printable tags ([#157](https://github.com/schaurian/taldro/issues/157)) ([3cd3c6a](https://github.com/schaurian/taldro/commit/3cd3c6abf06820149a4dc4b1e7a2ec9605bf2933))
+* **app:** read every code format and normalise payloads ([#152](https://github.com/schaurian/taldro/issues/152)) ([cd2755d](https://github.com/schaurian/taldro/commit/cd2755d13fd6f01ed6db8c77dfafb98a1d007dbf))
+* **app:** the iOS build host and an iOS framework on the Darwin engine ([#156](https://github.com/schaurian/taldro/issues/156)) ([920ce6f](https://github.com/schaurian/taldro/commit/920ce6fa74add994404ed399473ce124b3912c15))
+* **app:** the iOS Keychain session and the UIKit platform seams ([#162](https://github.com/schaurian/taldro/issues/162)) ([6102134](https://github.com/schaurian/taldro/commit/6102134f24ddafa75e3ce04affb3d6b8fdd9b45a))
+* **chart:** describe both environments as CloudNativePG in the examples and goldens ([#153](https://github.com/schaurian/taldro/issues/153)) ([9617987](https://github.com/schaurian/taldro/commit/96179873cf80b754c868af1e66fb78a004fa5493))
+* **chart:** let the API's egress policy name an external database ([#151](https://github.com/schaurian/taldro/issues/151)) ([cec5625](https://github.com/schaurian/taldro/commit/cec56257e014720b90c74d612fd49bc1dcdab2d2))
+* **chart:** read DATABASE_URL from an external database Secret ([#149](https://github.com/schaurian/taldro/issues/149)) ([84d977b](https://github.com/schaurian/taldro/commit/84d977b049d18110108cc4bf7ff6a31206eecb36))
+* **web:** export an inventory from Settings ([#158](https://github.com/schaurian/taldro/issues/158)) ([b5d2ed8](https://github.com/schaurian/taldro/commit/b5d2ed8bc9aec02fe1a08b3d7ebd1990d49f4445))
+
+
+### Bug Fixes
+
+* **api:** keep the item restore out of the fuzzer's stateful phase ([#138](https://github.com/schaurian/taldro/issues/138)) ([e00a3bb](https://github.com/schaurian/taldro/commit/e00a3bbdabb064da30107dd802eb15f4bf3c8fdb))
+* **web:** create, move and trash parity ([#143](https://github.com/schaurian/taldro/issues/143), rows C1-C7, M1-M4, T1-T8) ([#161](https://github.com/schaurian/taldro/issues/161)) ([cbfa486](https://github.com/schaurian/taldro/commit/cbfa48672a042e6c5eff6c76fccc0a773eb5fd1c))
+* **web:** home and browse parity ([#143](https://github.com/schaurian/taldro/issues/143), rows H1-H21, B1-B13) ([#154](https://github.com/schaurian/taldro/issues/154)) ([4f0d74f](https://github.com/schaurian/taldro/commit/4f0d74fa203e1f5dcd81c82d3db1fd24abe3cb84))
+* **web:** item and resolve parity ([#143](https://github.com/schaurian/taldro/issues/143), rows I1-I21, R1-R18) ([#159](https://github.com/schaurian/taldro/issues/159)) ([49a0003](https://github.com/schaurian/taldro/commit/49a0003d812374a43f65a1ff818ed9eb84743550))
+* **web:** settings, people and account parity ([#143](https://github.com/schaurian/taldro/issues/143), rows S1-S16, P1-P5, V1-V6, A1-A8) ([#163](https://github.com/schaurian/taldro/issues/163)) ([e3ae5c5](https://github.com/schaurian/taldro/commit/e3ae5c5afbdaf44104de0c3396d5b3055a1f2c73))
+
 ## [0.9.1](https://github.com/schaurian/taldro/compare/v0.9.0...v0.9.1) (2026-09-15)
 
 
