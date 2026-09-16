@@ -26,9 +26,17 @@ kotlin {
             jvmTarget.set(JvmTarget.JVM_17)
         }
     }
-    // Declared from task 1 (spec 7.5): commonMain compiles for iOS although iosMain stays empty in v1.
-    iosArm64()
-    iosSimulatorArm64()
+    // Declared from task 1 (spec 7.5): commonMain compiles for iOS. From the iOS port these targets also
+    // LINK, which is the one thing that needs a Mac; the klibs still build on any host.
+    listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
+        target.binaries.framework {
+            // `shared`: the Swift shell names exactly one symbol out of it, MainViewControllerKt.MainViewController().
+            baseName = "shared"
+            // Static, as the Compose Multiplatform template ships: the skiko and cinterop archives are merged
+            // into the framework, so the Xcode target needs no extra linker flags and no embed-and-sign phase.
+            isStatic = true
+        }
+    }
 
     sourceSets {
         commonMain.dependencies {
@@ -70,6 +78,11 @@ kotlin {
             implementation(libs.bundles.camerax)
             implementation(libs.mlkit.barcode.scanning)
             implementation(libs.androidx.exifinterface)
+        }
+        iosMain.dependencies {
+            // The engine `httpEngine()` answers with. NSURLSession under the hood, so it honours the
+            // system proxy and App Transport Security the way the OkHttp actual honours Android's.
+            implementation(libs.ktor.client.darwin)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

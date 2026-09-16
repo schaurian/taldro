@@ -83,6 +83,16 @@ description = "App unit tests: commonTest and Robolectric run as Android local u
 dir = "app"
 run = "./gradlew --no-daemon :shared:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:testReleaseUnitTest"
 
+[tasks."app:ios:test"]
+description = "Shared unit tests on the iOS simulator (macOS only)"
+dir = "app"
+run = "./gradlew --no-daemon :shared:iosSimulatorArm64Test"
+
+[tasks."app:ios:framework"]
+description = "Link shared.framework for the simulator and for a device (macOS only)"
+dir = "app"
+run = "./gradlew --no-daemon :shared:linkDebugFrameworkIosSimulatorArm64 :shared:linkReleaseFrameworkIosArm64"
+
 [tasks."app:lint"]
 description = "ktlint, detekt, the release manifest guard and the iOS compile of commonMain"
 dir = "app"
