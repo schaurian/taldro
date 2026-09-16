@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>method</key>
+  <string>app-store-connect</string>
+  <!-- The team is substituted by ipa.yml from IOS_TEAM_ID before export; it is not a secret, but it
+       is not this repository's to know either, and a wrong one fails with a signing error rather
+       than shipping someone else's build. -->
+  <key>teamID</key>
+  <string>__TEAM_ID__</string>
+  <key>signingStyle</key>
+  <string>manual</string>
+  <key>uploadSymbols</key>
+  <true/>
+  <!-- No bitcode (removed by Apple), no symbol upload to a third party, no thinning: one universal
+       .ipa, which is what TestFlight wants and what keeps this reproducible. -->
+  <key>destination</key>
+  <string>export</string>
+</dict>
+</plist>
