@@ -184,6 +184,19 @@ grep -qE '^ {18}name: taldro-staging-postgresql-app$' <<<"$block" \
   && grep -qE '^ {18}key: uri$' <<<"$block" \
   || { echo "chart-lint: with externalDatabase set, the API does not read DATABASE_URL from key uri of taldro-staging-postgresql-app" >&2; exit 1; }
 
+# The egress peer for an external database. Anchored to the -api policy's own render and to the
+# port, because a peer at the right indent under the wrong policy is invisible in a flat grep.
+helm template taldro "$CHART" --namespace taldro \
+  --set existingSecret=taldro-staging --set postgresql.enabled=false \
+  --set externalDatabase.secretName=taldro-staging-postgresql-app \
+  --set networkPolicy.databasePodSelector."cnpg\.io/cluster"=taldro-staging-postgresql \
+  --show-only templates/networkpolicy.yaml > "$tmp/external.networkpolicy.yaml"
+np_egress=$(sed -n '/^  name: taldro-api$/,$p' "$tmp/external.networkpolicy.yaml" | sed -n '/^  egress:$/,$p')
+grep -qE '^ {14}cnpg\.io/cluster: taldro-staging-postgresql$' <<<"$np_egress" \
+  || { echo "chart-lint: the -api NetworkPolicy has no egress peer selecting the CNPG cluster" >&2; exit 1; }
+grep -A4 -E '^ {14}cnpg\.io/cluster: taldro-staging-postgresql$' <<<"$np_egress" | grep -qE '^ {10}port: 5432$' \
+  || { echo "chart-lint: the -api CNPG egress peer does not open TCP 5432" >&2; exit 1; }
+
 cp -r "$CHART" "$tmp/renamed"
 sed -i 's/^name: taldro$/name: taldro-staging/' "$tmp/renamed/Chart.yaml"
 # Three lines carry the chart name and are expected to move with it: the helm.sh/chart label

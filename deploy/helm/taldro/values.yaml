@@ -151,6 +151,12 @@ networkPolicy:
   k8up: true
   # Extra ingress peers for the Postgres pod, e.g. an sql-exporter pod selector.
   postgresExtraFrom: []
+  # Egress peer for the API when the database is external: the labels of the database pods in this
+  # namespace. CloudNativePG labels every instance pod `cnpg.io/cluster: <cluster-name>`. Empty
+  # means no rule, which is only correct for the bundled database, whose peer the chart derives
+  # from its own labels. Set it together with externalDatabase.secretName or the API's egress is
+  # DNS and nothing else.
+  databasePodSelector: {}
 
 metrics:
   # Off by default: main-ha scrapes through VictoriaMetrics static config (Task 6), not the operator.
