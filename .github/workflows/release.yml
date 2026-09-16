@@ -113,6 +113,10 @@ jobs:
       # TALDRO_VERSION is what `taldro::version()` and the OpenAPI document report; the image is
       # tagged with the same string, so a running container names the image it came from.
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        id: api
+        # Attempt 1 of 3; the step below is attempts 2 and 3. See its comment for why the retry is a
+        # shell loop rather than two more copies of this step.
+        continue-on-error: true
         with:
           context: .
           file: deploy/Dockerfile
@@ -123,6 +127,51 @@ jobs:
           cache-from: type=gha,scope=taldro-api
           cache-to: type=gha,scope=taldro-api,mode=max
           provenance: false
+      # Attempts 2 and 3. Every publish failure this exists for -- three on the 0.9.1 release and two
+      # on the post-merge Build -- happened at the SAME point: the image had finished building and the
+      # push died with
+      #   ERROR: failed to push ghcr.io/schaurian/taldro-api:...: no active session for <id>: context
+      #   deadline exceeded
+      # The buildkit container's session to the client times out when the runner's Docker-in-Docker
+      # daemon is I/O-starved: `docker inspect` of the builder container itself took over 30 s and the
+      # buildkit image pull 171 s. Every one of those failures happened while a second image build was
+      # running on the same host, and the runs went green as soon as the host was quiet -- so it is a
+      # wait-and-try-again problem, not a broken build.
+      #
+      # A shell loop and not two more `uses:` copies of the step above: an action cannot sleep between
+      # attempts, `continue-on-error` chaining needs one `if: steps.*.outcome` guard per copy, and the
+      # loop says "failed three times" in one place. By the time it runs the build result is in the
+      # buildx container's local cache, so this re-resolves it from there and re-runs the push in
+      # seconds; a genuinely broken build simply fails again, three times, rather than being retried
+      # into a green run.
+      #
+      # `type=gha` is deliberately NOT repeated here. buildx fills that cache backend's token, url_v2
+      # and API version from ACTIONS_RUNTIME_TOKEN, ACTIONS_RESULTS_URL and ACTIONS_CACHE_SERVICE_V2,
+      # which the action injects into its own child process and a plain `run:` step does not have; with
+      # them missing buildx drops the cache entries SILENTLY, no error and no import (the fuzz job in
+      # ci.yml pays for the same fact with crazy-max/ghaction-github-runtime). Repeating the flag would
+      # buy nothing and hide that. The builder's local cache is what makes this fast.
+      - name: Push the api image again
+        if: steps.api.outcome == 'failure'
+        run: |
+          for attempt in 2 3; do
+            echo "::warning::push of ${IMAGE}:${TAG} failed; attempt ${attempt} of 3 in 20s"
+            sleep 20
+            if docker buildx build . \
+              --file deploy/Dockerfile \
+              --platform linux/amd64 \
+              --build-arg "TALDRO_VERSION=${TAG}" \
+              --provenance=false \
+              --tag "${IMAGE}:${TAG}" \
+              --push; then
+              echo "pushed ${IMAGE}:${TAG} on attempt ${attempt} of 3"
+              exit 0
+            fi
+          done
+          echo "pushing ${IMAGE}:${TAG} failed on all 3 attempts" >&2
+          exit 1
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
       # Pulls back the image that was just pushed and asks it what it is. Everything before this
       # runs against source: the unit test in api/src/openapi.rs compares two expressions that
       # agree trivially unless TALDRO_VERSION is baked in, and the released image is the first
@@ -154,6 +203,9 @@ jobs:
       # it names must exist by the time it is pushed. Same scope as build.yml's ui-image job so
       # the release build is a cache hit against the merge that produced it.
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        id: ui
+        # Attempt 1 of 3, as for the api image above.
+        continue-on-error: true
         with:
           context: .
           file: deploy/Dockerfile.ui
@@ -164,6 +216,28 @@ jobs:
           cache-from: type=gha,scope=taldro-ui
           cache-to: type=gha,scope=taldro-ui,mode=max
           provenance: false
+      # Attempts 2 and 3; the reasoning is on the api retry above and applies unchanged.
+      - name: Push the ui image again
+        if: steps.ui.outcome == 'failure'
+        run: |
+          for attempt in 2 3; do
+            echo "::warning::push of ${UI_IMAGE}:${TAG} failed; attempt ${attempt} of 3 in 20s"
+            sleep 20
+            if docker buildx build . \
+              --file deploy/Dockerfile.ui \
+              --platform linux/amd64 \
+              --build-arg "TALDRO_VERSION=${TAG}" \
+              --provenance=false \
+              --tag "${UI_IMAGE}:${TAG}" \
+              --push; then
+              echo "pushed ${UI_IMAGE}:${TAG} on attempt ${attempt} of 3"
+              exit 0
+            fi
+          done
+          echo "pushing ${UI_IMAGE}:${TAG} failed on all 3 attempts" >&2
+          exit 1
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
       # Same idea as the api smoke test: pull back what was pushed and make it say what it is.
       # `version()` reads TALDRO_VERSION at compile time and falls back to 0.0.0, so a build arg
       # that stops reaching the binary fails here rather than shipping an image that cannot name

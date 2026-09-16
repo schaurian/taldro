@@ -68,6 +68,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        id: build
+        # Attempt 1 of 3. Why the retry below is a shell loop, and why it repeats neither
+        # cache-from nor cache-to: the api retry in release.yml's publish job spells it out.
+        continue-on-error: true
         with:
           context: .
           file: deploy/Dockerfile
@@ -78,10 +82,40 @@ jobs:
           cache-from: type=gha,scope=taldro-api
           cache-to: type=gha,scope=taldro-api,mode=max
           provenance: false
+      # Attempts 2 and 3: the build is in the builder's local cache, so this re-runs only the push.
+      - name: Push the api image again
+        if: steps.build.outcome == 'failure'
+        run: |
+          for attempt in 2 3; do
+            echo "::warning::push of ${IMAGE}:${TAG} failed; attempt ${attempt} of 3 in 20s"
+            sleep 20
+            if docker buildx build . \
+              --file deploy/Dockerfile \
+              --platform linux/amd64 \
+              --build-arg "TALDRO_VERSION=${TAG}" \
+              --provenance=false \
+              --tag "${IMAGE}:${TAG}" \
+              --push; then
+              echo "pushed ${IMAGE}:${TAG} on attempt ${attempt} of 3"
+              exit 0
+            fi
+          done
+          echo "pushing ${IMAGE}:${TAG} failed on all 3 attempts" >&2
+          exit 1
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
 
   ui-image:
-    # The identical three-part trust gate as `image`, repeated rather than inherited: `needs:`
-    # alone would let this run on a fork's `main`-named branch.
+    # Serialised BEHIND `image` rather than run beside it. Both are image builds on the same
+    # self-hosted host, and every `no active session ... context deadline exceeded` push failure so
+    # far -- see the api retry in release.yml -- happened while two of them overlapped; none happened
+    # while the host was quiet. A `concurrency:` group would be the wrong instrument: GitHub keeps
+    # only one PENDING job per group and cancels the older one, and a group wide enough to cover
+    # these two would be wide enough to cancel a release publish.
+    needs: image
+    # The identical three-part trust gate as `image`, repeated rather than inherited: the `needs:`
+    # above is an ordering edge and nothing more, and on its own would let this run on a fork's
+    # `main`-named branch.
     if: >-
       github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.head_repository.full_name == github.repository
@@ -110,6 +144,9 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        id: build
+        # Attempt 1 of 3, as in the `image` job.
+        continue-on-error: true
         with:
           context: .
           file: deploy/Dockerfile.ui
@@ -122,6 +159,28 @@ jobs:
           cache-from: type=gha,scope=taldro-ui
           cache-to: type=gha,scope=taldro-ui,mode=max
           provenance: false
+      # Attempts 2 and 3: the build is in the builder's local cache, so this re-runs only the push.
+      - name: Push the ui image again
+        if: steps.build.outcome == 'failure'
+        run: |
+          for attempt in 2 3; do
+            echo "::warning::push of ${UI_IMAGE}:${TAG} failed; attempt ${attempt} of 3 in 20s"
+            sleep 20
+            if docker buildx build . \
+              --file deploy/Dockerfile.ui \
+              --platform linux/amd64 \
+              --build-arg "TALDRO_VERSION=${TAG}" \
+              --provenance=false \
+              --tag "${UI_IMAGE}:${TAG}" \
+              --push; then
+              echo "pushed ${UI_IMAGE}:${TAG} on attempt ${attempt} of 3"
+              exit 0
+            fi
+          done
+          echo "pushing ${UI_IMAGE}:${TAG} failed on all 3 attempts" >&2
+          exit 1
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
 
   # `chart` reads `needs.image.outputs.tag`, which still resolves -- the tag is unchanged;
   # `ui-image` is only a gate, so a chart is never published naming a tag one of the two images

@@ -84,11 +84,44 @@ booted() {
   [ "$("$ADB" -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]
 }
 
+# wait_for_boot_or_exit [seconds]: a qemu is holding the AVD and there are exactly two things that can mean.
+# Waits for whichever it is instead of assuming, and says which:
+#   0  adb reports the device booted -- it was an emulator still coming up, so reuse it
+#   1  the qemu is gone -- it was a shutdown in progress, so the AVD is free for a cold boot
+#   2  neither happened within the bound -- the caller decides, and [ensure_emulator] dies
+# Never kills anything; like [wait_for_qemu_exit] it only reports. The bound is the BOOT timeout because
+# that is the slower of the two outcomes; a shutdown returns as soon as the process is gone, so nothing
+# waits five minutes to find out it could have cold-booted.
+wait_for_boot_or_exit() {
+  local limit="${1:-$BOOT_TIMEOUT_S}" waited=0
+  "$ADB" start-server >/dev/null 2>&1 || true
+  while qemu_alive; do
+    if booted; then
+      log "${ANDROID_SERIAL} answered adb after ${waited}s"
+      return 0
+    fi
+    if [ "$waited" -ge "$limit" ]; then
+      return 2
+    fi
+    sleep 5
+    waited=$((waited + 5))
+    if [ $((waited % 30)) -eq 0 ]; then
+      log "the qemu on ${AVD_NAME} has neither booted nor exited after ${waited}s"
+    fi
+  done
+  log "the qemu holding ${AVD_NAME} exited after ${waited}s"
+  return 1
+}
+
 # Boots the AVD headless with the arguments the delivery design fixes (section 7) and the poster, when one is set.
 boot_emulator() {
-  # `-no-snapshot` is neither load nor save, and the SAVE half is the point: this run's own shutdown then
-  # writes no quickboot snapshot, so the lane after it has nothing to trip over rather than merely a shorter
-  # window to trip in. The cost is a cold boot, about a minute, paid once per lane instead of a lost run.
+  # `-no-snapshot` turns OFF BOTH halves of quickboot: nothing is loaded at start and nothing is written at
+  # shutdown. The save half is the one this is here for. Writing the quickboot snapshot is the work that kept
+  # qemu alive and holding the AVD long after adb had gone quiet, and that is what tripped the next lane (see
+  # [qemu_alive]); with saving off, this run's shutdown leaves the lane after it nothing to trip over rather
+  # than merely a shorter window to trip in. The load half is along for the ride and costs nothing either way:
+  # with saving off there is never a fresh snapshot to load, so every run cold-boots regardless. That cold
+  # boot, about a minute per lane, is the whole price -- paid instead of a lost run.
   local args=(-avd "$AVD_NAME" -port "$EMULATOR_PORT" -no-window -no-audio -no-boot-anim
               -gpu swiftshader_indirect -camera-back virtualscene -no-snapshot)
   if [ -n "${TALDRO_SCENE_IMAGE:-}" ]; then
@@ -117,17 +150,43 @@ ensure_emulator() {
     log "emulator ${ANDROID_SERIAL} already running"
     return 0
   fi
-  # run.sh holds the emulator lock by the time this is called, so a qemu on this AVD is the PREVIOUS lane's,
-  # on its way out -- it is never a second live run. Waiting for it to let go is the whole fix; starting a
-  # second emulator beside it is the collision itself, which is why this dies rather than booting anyway.
-  wait_for_qemu_exit "$QEMU_EXIT_TIMEOUT_S" "booting" ||
-    die "a qemu on ${AVD_NAME} is still alive after ${QEMU_EXIT_TIMEOUT_S}s; not starting a second one"
+  # run.sh holds the emulator lock by the time this is called, so a qemu on this AVD is never a SECOND live
+  # run -- but it is still one of two things, and they want opposite handling. It is either an emulator that
+  # is simply not up yet (this run's, or one a previous lane left booting), which should be ridden out and
+  # reused as this function did before the exit-wait was added; or it is the previous lane's on its way out,
+  # still holding the AVD's snapshot guard, which must be let go of before anything new is booted. Treating
+  # every live qemu as the second kind is what made a perfectly good in-progress boot die after 120s.
+  #
+  # Both answers are polled in one loop rather than guessed at, which is what keeps each case fast: a
+  # shutdown is recognised the moment qemu exits and is never charged the boot timeout first.
+  if qemu_alive; then
+    log "a qemu already holds ${AVD_NAME}; waiting up to ${BOOT_TIMEOUT_S}s to see which kind it is"
+    local verdict=0
+    wait_for_boot_or_exit "$BOOT_TIMEOUT_S" || verdict=$?
+    case "$verdict" in
+      0)
+        # An emulator that was still coming up. wait_for_boot returns at once and sends the unlock keyevent.
+        log "the qemu holding ${AVD_NAME} was an emulator still booting; reusing it"
+        wait_for_boot
+        return 0
+        ;;
+      2)
+        die "a qemu on ${AVD_NAME} neither reached adb nor exited within ${BOOT_TIMEOUT_S}s; not starting a second one"
+        ;;
+    esac
+    # verdict 1: it let go of the AVD. Fall through to a cold boot.
+  fi
   boot_emulator
   wait_for_boot
 }
 
 kill_emulator() {
-  "$ADB" -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1 || true
+  # Bounded, because `adb emu kill` writes to the emulator's console socket and then waits for a reply: against
+  # a qemu that is wedged rather than merely slow the reply never comes, this line never returns, and the whole
+  # SIGTERM/SIGKILL ladder below it is unreachable. Measured at over ten minutes with no further output before
+  # the run was killed by hand. 30s is far past a healthy emulator's answer, and losing the console just means
+  # the ladder does the work instead.
+  timeout 30s "$ADB" -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1 || true
   local waited=0
   while emulator_running; do
     sleep 2
@@ -141,8 +200,17 @@ kill_emulator() {
   # This is the line the whole of [qemu_alive] is about: adb going quiet is not the emulator being gone, and
   # this function used to return on exactly that. Its one in-run caller, [set_scene_image], reboots two lines
   # later, and its across-run caller is whatever ran last.
-  wait_for_qemu_exit "$QEMU_EXIT_TIMEOUT_S" "returning" ||
-    log "a qemu on ${AVD_NAME} is STILL alive after ${QEMU_EXIT_TIMEOUT_S}s; the next boot may lose the race"
+  if ! wait_for_qemu_exit "$QEMU_EXIT_TIMEOUT_S" "returning"; then
+    # Logging and returning 0 here -- which is what this did -- hands [set_scene_image] an AVD that is still
+    # held and lets it boot straight into the collision the wait exists to prevent, two lines later. `emu
+    # kill` and the plain `pkill` above have both already been tried and the process is still there, so
+    # escalate the way [ensure_emulator] does about the same situation: SIGKILL, look again, and die rather
+    # than report success over an AVD that is not free.
+    log "a qemu on ${AVD_NAME} is STILL alive after ${QEMU_EXIT_TIMEOUT_S}s; sending SIGKILL"
+    pkill -9 -f "qemu-system.*-avd ${AVD_NAME}" || true
+    wait_for_qemu_exit 30 "returning" ||
+      die "a qemu on ${AVD_NAME} survived SIGKILL; the AVD is still held and the next boot would lose the race"
+  fi
 }
 
 # set_scene_image <png>: the QR poster the virtual scene shows (delivery design section 7; flow 09, task 12).

@@ -151,9 +151,11 @@ log "selected ${#PASS1_FLOWS[@]} flow file(s): $(basename -a "${PASS1_FLOWS[@]}"
 
 STATUS=0
 
-# 1. Emulator. `ensure_emulator` waits for any qemu still holding the AVD to EXIT before it boots one, and
-# boots with -no-snapshot: the lock above serialises the lanes, but it cannot serialise the device, because a
-# previous lane's emulator outlives the lane that held it. See `qemu_alive` in lib.sh.
+# 1. Emulator. The lock above serialises the lanes, but it cannot serialise the DEVICE: a previous lane's
+# emulator outlives the lane that held it. So `ensure_emulator` asks what a qemu still on the AVD actually is
+# -- one still coming up, which it waits out and reuses, or one shutting down, which it waits to let go of the
+# AVD before cold-booting -- and boots with -no-snapshot so this run leaves no snapshot write behind for the
+# next lane to trip over. See `qemu_alive` and `wait_for_boot_or_exit` in lib.sh.
 ensure_sdk
 ensure_avd
 ensure_emulator

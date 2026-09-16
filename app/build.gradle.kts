@@ -42,9 +42,20 @@ allprojects {
             // "/build/", so ktlint excluded the ENTIRE tree and every `ktlintCheck` source-set task ran as
             // SKIPPED. It failed silently and it failed in the one place it mattered: `mise run app:check` is
             // gated on w0, so nothing but CI — which checks out under /home/runner/work/ — linted anything.
+            //
+            // The generated exclude is anchored to a path SEGMENT. `contains("api/generated/")` -- what this
+            // said when the excludes were first made relative -- is not the same test: it also matches a
+            // directory named, say, `openapi/generated/`, whose files are hand-written and do want linting.
+            // The absolute-path version this replaced had a leading slash that made it a segment test; both
+            // halves below restore it, one for a path that starts with the directory and one for a path that
+            // contains it (the real one is shared/src/commonMain/kotlin/com/taldro/app/api/generated/).
+            // `build/` needs no such care and is left exactly as it was: relative to a project, that first
+            // segment is only ever the project's own build directory.
             exclude {
                 val path = it.file.relativeTo(projectRoot).invariantSeparatorsPath
-                path.startsWith("build/") || path.contains("api/generated/")
+                path.startsWith("build/") ||
+                    path.startsWith("api/generated/") ||
+                    path.contains("/api/generated/")
             }
         }
     }
