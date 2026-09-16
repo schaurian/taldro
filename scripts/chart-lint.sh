@@ -161,6 +161,29 @@ helm template taldro "$CHART" --set postgresql.auth.password=devpw --show-only t
 grep -qE '^  DATABASE_URL: "postgres://taldro:devpw@taldro-postgresql:5432/taldro"$' "$tmp/dev-secret.yaml" \
   || { echo "chart-lint: the development Secret does not point DATABASE_URL at the Postgres Service" >&2; exit 1; }
 
+# externalDatabase and the bundled Postgres are mutually exclusive. Without an explicit refusal the
+# chart renders BOTH a Postgres Deployment and an API pointing at a CNPG Secret, which looks healthy
+# right up to the moment somebody writes to the wrong one.
+if err=$(helm template taldro "$CHART" --set postgresql.auth.password=devpw \
+  --set externalDatabase.secretName=taldro-staging-postgresql-app 2>&1); then
+  echo "chart-lint: rendering with externalDatabase.secretName and postgresql.enabled=true must fail" >&2
+  exit 1
+fi
+grep -q 'externalDatabase.secretName is set, so postgresql.enabled must be false' <<<"$err" \
+  || { echo "chart-lint: the externalDatabase/postgresql conflict failed for the wrong reason: $err" >&2; exit 1; }
+
+# The external path: the API must read DATABASE_URL from the named Secret and the named KEY. The key
+# is the whole point -- CNPG's <cluster>-app Secret has eleven of them and only `uri` is a
+# connection string.
+helm template taldro "$CHART" --namespace taldro \
+  --set existingSecret=taldro-staging --set postgresql.enabled=false \
+  --set externalDatabase.secretName=taldro-staging-postgresql-app \
+  --show-only templates/deployment.yaml > "$tmp/external.deployment.yaml"
+block=$(grep -E -A4 '^ {12}- name: DATABASE_URL$' "$tmp/external.deployment.yaml") || true
+grep -qE '^ {18}name: taldro-staging-postgresql-app$' <<<"$block" \
+  && grep -qE '^ {18}key: uri$' <<<"$block" \
+  || { echo "chart-lint: with externalDatabase set, the API does not read DATABASE_URL from key uri of taldro-staging-postgresql-app" >&2; exit 1; }
+
 cp -r "$CHART" "$tmp/renamed"
 sed -i 's/^name: taldro$/name: taldro-staging/' "$tmp/renamed/Chart.yaml"
 # Three lines carry the chart name and are expected to move with it: the helm.sh/chart label

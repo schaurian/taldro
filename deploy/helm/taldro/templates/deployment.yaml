@@ -1,3 +1,4 @@
+{{- include "taldro.validateDatabase" . -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -50,8 +51,8 @@ spec:
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "taldro.secretName" . }}
-                  key: DATABASE_URL
+                  name: {{ include "taldro.databaseSecretName" . }}
+                  key: {{ include "taldro.databaseSecretKey" . }}
           volumeMounts:
             - name: tmp
               mountPath: /tmp

@@ -50,6 +50,29 @@ app.kubernetes.io/component: database
 {{- .Values.existingSecret | default (include "taldro.fullname" .) }}
 {{- end }}
 
+{{- /* The Secret the API reads DATABASE_URL from, and the key inside it. externalDatabase wins;
+the bundled and development paths keep reading DATABASE_URL from taldro.secretName. */ -}}
+{{- define "taldro.databaseSecretName" -}}
+{{- .Values.externalDatabase.secretName | default (include "taldro.secretName" .) }}
+{{- end }}
+
+{{- define "taldro.databaseSecretKey" -}}
+{{- if .Values.externalDatabase.secretName }}
+{{- required "externalDatabase.secretKey must not be empty when externalDatabase.secretName is set" .Values.externalDatabase.secretKey }}
+{{- else }}
+{{- "DATABASE_URL" }}
+{{- end }}
+{{- end }}
+
+{{- /* Two databases in one release is not a configuration, it is an accident. Rendering both a
+bundled Postgres and an external one produces an API bound to exactly one of them and a second,
+fully working database that silently diverges. Refuse the render instead. */ -}}
+{{- define "taldro.validateDatabase" -}}
+{{- if and .Values.externalDatabase.secretName .Values.postgresql.enabled -}}
+{{- fail "externalDatabase.secretName is set, so postgresql.enabled must be false" -}}
+{{- end -}}
+{{- end }}
+
 {{- define "taldro.serviceAccountName" -}}
 {{- if .Values.serviceAccount.create }}
 {{- default (include "taldro.fullname" .) .Values.serviceAccount.name }}

@@ -16,6 +16,16 @@ fullnameOverride: ""
 # renders its own Secret from postgresql.auth.password (development only).
 existingSecret: ""
 
+# An externally managed database -- a CloudNativePG Cluster in both cluster environments. When
+# secretName is set the API reads DATABASE_URL from `secretKey` of that Secret and the chart
+# renders no Postgres of its own; postgresql.enabled MUST then be false, and the render fails
+# outright if it is not. Empty keeps the bundled database, which compose and local installs use.
+externalDatabase:
+  secretName: ""
+  # CloudNativePG's generated <cluster>-app Secret carries eleven keys; `uri` is the ready-made
+  # connection string (postgresql://<owner>:<pw>@<cluster>-rw.<namespace>:5432/<db>).
+  secretKey: uri
+
 config:
   bind: "0.0.0.0:8080"
   dbMaxConnections: 10
