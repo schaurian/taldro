@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { RANK, atLeast, caps } from './roles'
+import { inventory } from '../../test/fixtures'
+import { RANK, atLeast, caps, inventoryLine, roleWord } from './roles'
 import type { Role } from './types'
 
 const ROLES: Role[] = ['viewer', 'editor', 'owner']
@@ -41,5 +42,23 @@ describe('caps', () => {
     expect(caps('viewer').admin).toBe(false)
     expect(caps('editor').admin).toBe(false)
     expect(caps('owner').admin).toBe(true)
+  })
+})
+
+describe('the role vocabulary (rows H1, S14)', () => {
+  it('never lets the wire enum reach a screen', () => {
+    expect(ROLES.map(roleWord)).toEqual(['Can view', 'Can edit', 'Owner'])
+  })
+})
+
+describe('inventoryLine (rows H1, S14)', () => {
+  it('names the role in words and counts the items', () => {
+    expect(inventoryLine(inventory)).toBe('Owner · 3 items')
+  })
+
+  it('counts one item in the singular', () => {
+    // `{i.role} · {i.item_count} items` read "1 items" on the inventory card, which is the
+    // defect `InventoriesScreen.kt::inventoryLine` records having fixed on the Android side.
+    expect(inventoryLine({ ...inventory, role: 'editor', item_count: 1 })).toBe('Can edit · 1 item')
   })
 })

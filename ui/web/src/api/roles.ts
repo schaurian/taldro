@@ -30,6 +30,39 @@ export function caps(role: Role): Caps {
   }
 }
 
+/**
+ * A role as three words, never the value on the wire.
+ *
+ * The mirror of `app/shared/src/commonMain/kotlin/com/taldro/app/ui/screens/MembersScreen.kt::roleWord`
+ * (web parity checklist rows H1, S14, P3). `role` is a lowercase enum on the wire — `owner`,
+ * `editor`, `viewer` — and three web screens printed it verbatim, so the same person read
+ * "owner" on the inventory card and "You are the owner" one click away. One vocabulary, one
+ * function, and the enum stops at this file.
+ */
+export function roleWord(role: Role): string {
+  switch (role) {
+    case 'owner':
+      return 'Owner'
+    case 'editor':
+      return 'Can edit'
+    case 'viewer':
+      return 'Can view'
+  }
+}
+
+/**
+ * An inventory's one-line summary: "Owner · 247 items", "Can edit · 1 item".
+ *
+ * The mirror of `InventoriesScreen.kt::inventoryLine`, and the reason it lives here rather than
+ * on either screen: Home renders it under the inventory's name (row H1) and the inventory list
+ * renders it on every card (row S14), and the two used to disagree — one said `owner` and neither
+ * got the singular right, so an inventory holding one thing read "1 items".
+ */
+export function inventoryLine(inventory: InventorySummary): string {
+  const things = inventory.item_count === 1 ? '1 item' : `${inventory.item_count} items`
+  return `${roleWord(inventory.role)} · ${things}`
+}
+
 export const InventoryContext = createContext<{
   inventory: InventorySummary
   caps: Caps

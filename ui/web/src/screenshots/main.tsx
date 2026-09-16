@@ -33,6 +33,7 @@ import {
   INV,
   LOOKUP_TAG,
   RETIRED_NUMBER,
+  EMPTY_SEARCH,
   detail,
   inventories,
   inventory,
@@ -76,6 +77,18 @@ qc.setQueryData(qk.inventories(), inventories)
 qc.setQueryData(qk.inventory(INV), inventory)
 qc.setQueryData(qk.items(INV, 'root', ''), {
   pages: [{ items, next_cursor: null }],
+  pageParams: [null],
+})
+// The FLAT listing -- `?parent=` absent, which `useInfiniteItems` keys as the empty string. It is
+// Home on the phone, and it is the screen the role-and-count line belongs to (parity row H1),
+// where `parent=root` is a Place and carries the contents line instead (row B2).
+qc.setQueryData(qk.items(INV, '', ''), {
+  pages: [{ items, next_cursor: null }],
+  pageParams: [null],
+})
+// A search that matches nothing, for the empty panel and its look-up offer (rows H15, H16).
+qc.setQueryData(qk.items(INV, '', EMPTY_SEARCH), {
+  pages: [{ items: [], next_cursor: null }],
   pageParams: [null],
 })
 qc.setQueryData(qk.children(INV, detail.id), {
@@ -124,7 +137,11 @@ function scoped(node: ReactNode) {
 
 const screens: Record<string, ReactNode> = {
   signin: <SignInPage onSignedIn={() => undefined} />,
-  items: scoped(<ItemsView search={{ parent: 'root' }} onSearchChange={() => undefined} />),
+  items: scoped(<ItemsView search={{}} onSearchChange={() => undefined} />),
+  'items-level': scoped(<ItemsView search={{ parent: 'root' }} onSearchChange={() => undefined} />),
+  'items-empty': scoped(
+    <ItemsView search={{ q: EMPTY_SEARCH }} onSearchChange={() => undefined} />,
+  ),
   detail: scoped(<DetailPage id={detail.id} />),
   form: scoped(<NewPage parent="root" />),
   lookup: scoped(<LookupView inv={INV} tag="" onTagChange={() => undefined} canWrite />),

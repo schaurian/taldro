@@ -14,7 +14,7 @@ import { server } from '../../../test/server'
 
 /**
  * `ItemsView` takes its state as props, so every state on this screen is reachable without a
- * router -- but it always composes `Breadcrumbs`, which renders a `Link`, and a `Link` reads the
+ * router -- but it composes `Breadcrumbs` and `ButtonLink`, which render a `Link`, and a `Link` reads the
  * router out of React context. `renderWithRouter` is the project's helper for exactly that; the
  * inventory scope goes inside the node it mounts, because context flows down.
  */
@@ -91,14 +91,6 @@ describe('ItemsView', () => {
     // update it is waiting for lands outside one and React says so on stderr.
     await waitFor(() => expect(onSearchChange).toHaveBeenCalled())
     expect(onSearchChange).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'Item 4' }))
-  })
-
-  it('says that sorting covers the loaded pages only', async () => {
-    // The keyset orders by id and the API offers no sort key, so sorting more than what has
-    // been fetched would be a lie. Say so rather than implying a full sort.
-    await view({})
-    await screen.findByText('Item 0')
-    expect(screen.getByText(/loaded pages/i)).toBeInTheDocument()
   })
 
   it('sorts the loaded pages by name when asked', async () => {
@@ -199,10 +191,14 @@ describe('ItemsView', () => {
   it('shows the breadcrumb trail from the level item path', async () => {
     await view({ parent: '33333333-3333-7333-8333-000000000005' })
     // The trail is a second request — only `GET /items/{id}` carries the ancestor path — so the
-    // nav renders with "Top level" alone first and the level's name arrives after it.
-    expect(await screen.findByText('Item 5')).toBeInTheDocument()
+    // nav renders with the inventory's crumb alone first and the level's name arrives after it.
+    // Scoped to the nav: the level's name is the screen's `<h1>` too now (row B2), so a bare
+    // `findByText('Item 5')` matches two nodes.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Item 5' })).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: /breadcrumb/i })
-    expect(within(nav).getByRole('link', { name: /top level/i })).toBeInTheDocument()
+    // The root crumb is the INVENTORY, not the concept "Top level": `BrowseScreen.kt::BackBar`
+    // names the place the trail starts in, which is what a reader recognises (row B1).
+    expect(within(nav).getByRole('link', { name: inventory.name })).toBeInTheDocument()
     expect(within(nav).getByText('Item 5')).toBeInTheDocument()
   })
 
@@ -293,7 +289,7 @@ describe('ItemsView', () => {
     )
     await view({ parent: 'root' })
     expect(screen.getByText(/loading items/i)).toBeInTheDocument()
-    expect(screen.queryByText(/that is all of them/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/all of them/i)).not.toBeInTheDocument()
 
     release()
     expect(await screen.findByText('Item 0')).toBeInTheDocument()
@@ -314,7 +310,7 @@ describe('ItemsView', () => {
     // shape as `useSession.test.tsx`.
     const banner = await screen.findByRole('alert', undefined, { timeout: 10_000 })
     expect(banner).toHaveTextContent(/boom/i)
-    expect(screen.queryByText(/that is all of them/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/all of them/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/loading items/i)).not.toBeInTheDocument()
   }, 15_000)
 
@@ -342,5 +338,236 @@ describe('ItemsView', () => {
     await userEvent.type(box, 'x')
     await waitFor(() => expect(changes).toHaveLength(2), { timeout: 5_000 })
     expect(changes[1]).toEqual({ parent: 'root', q: 'x' })
+  })
+})
+
+/**
+ * Rows H1, H6-H8, H10, H13-H18 and B1, B2, B8-B11 of
+ * `docs/superpowers/specs/web-parity-checklist.md`: one `it` per wording, state or order rule,
+ * asserting the EXACT string, so deleting the rule fails the named test rather than degrading
+ * quietly into a sentence nobody compared against the app.
+ *
+ * `answers(items, more)` replaces the default handler with one page of exactly these rows --
+ * the shared one serves 250 and is what every test above needs; these ones are about what the
+ * screen says about a list it has finished loading.
+ */
+function answers(rows: ReturnType<typeof item>[], more = false) {
+  server.use(
+    http.get(`${base}/inventories/:inv/items`, () =>
+      HttpResponse.json({ items: rows, next_cursor: more ? (rows.at(-1)?.id ?? null) : null }),
+    ),
+  )
+}
+
+describe('parity with the Android Home and Place screens', () => {
+  it('names the role and the item count under the inventory name (row H1)', async () => {
+    await view({})
+    expect(await screen.findByText('Owner · 3 items')).toBeInTheDocument()
+  })
+
+  it('offers Everything before This level (row H7)', async () => {
+    await view({})
+    const radios = screen.getAllByRole<HTMLInputElement>('radio')
+    expect(radios.map((r) => r.labels?.[0]?.textContent ?? '')).toEqual([
+      'Everything',
+      'This level',
+    ])
+  })
+
+  it('labels the sort options in the app’s words (row H8)', async () => {
+    await view({})
+    const sort = screen.getByLabelText('Sort')
+    expect([...sort.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+      'As added',
+      'Name A–Z',
+      'Recently changed',
+      'Number',
+      'Quantity',
+    ])
+  })
+
+  it('says how many loaded items a client-side sort covers, and only then (row H10)', async () => {
+    await view({ sort: 'name' })
+    expect(await screen.findByText('Sorting applies to the 100 items loaded.')).toBeInTheDocument()
+  })
+
+  it('says nothing about sorting under the server order (row H10)', async () => {
+    await view({})
+    await screen.findByText('Item 0')
+    expect(screen.queryByText(/Sorting applies/)).not.toBeInTheDocument()
+  })
+
+  it('says nothing about sorting once the whole list is loaded (row H10)', async () => {
+    // The caveat is about a PARTIAL set. With every page in, a client-side sort covers the
+    // whole listing and there is nothing left to apologise for.
+    answers([item(0), item(1)])
+    await view({ sort: 'name' })
+    await screen.findByText('Item 0')
+    expect(screen.queryByText(/Sorting applies/)).not.toBeInTheDocument()
+  })
+
+  it('ends a finished flat listing the way the app does (row H13)', async () => {
+    answers([item(0)])
+    await view({})
+    expect(await screen.findByText("1 item. That's all of them.")).toBeInTheDocument()
+  })
+
+  it('counts things, not items, inside a level (row B10)', async () => {
+    answers([item(0), item(1)])
+    await view({ parent: 'root' })
+    expect(await screen.findByText("2 things. That's all of them.")).toBeInTheDocument()
+  })
+
+  it('counts matches while searching (row B10)', async () => {
+    answers([item(0)])
+    await view({ parent: 'root', q: 'bolt' })
+    expect(await screen.findByText("1 match. That's all of them.")).toBeInTheDocument()
+  })
+
+  it('says the listing failed rather than inviting a first item (row H14)', async () => {
+    server.use(
+      http.get(`${base}/inventories/:inv/items`, () =>
+        HttpResponse.json(envelope('internal', 'boom'), { status: 500 }),
+      ),
+    )
+    await view({})
+    // `internal` is retryable, so the client tries three times with its own backoff before the
+    // query settles into the error state this arm renders. A ceiling, never a lower bound.
+    expect(
+      await screen.findByText("Couldn't load your things", undefined, { timeout: 10_000 }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('The listing above says why. Try again when you have a connection.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Nothing here yet')).not.toBeInTheDocument()
+  }, 15_000)
+
+  it('quotes the term and names what search reads (row H15)', async () => {
+    answers([])
+    await view({ q: 'bolt' })
+    expect(await screen.findByText('Nothing matches “bolt”')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Search looks at names and descriptions — not tags, and not property values.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('names what a level-scoped search reads (row B9)', async () => {
+    answers([])
+    await view({ parent: 'root', q: 'bolt' })
+    expect(
+      await screen.findByText(
+        'Search looks at names and descriptions — not tags, and not the details in a property.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('offers the look-up as the empty panel’s action for a number (row H16)', async () => {
+    answers([])
+    await view({ q: '000-042' })
+    expect(await screen.findByRole('link', { name: 'Look the number up' })).toBeInTheDocument()
+  })
+
+  it('offers the look-up for a tag-shaped term (row H16)', async () => {
+    answers([])
+    await view({ q: 'abc123' })
+    expect(
+      await screen.findByRole('link', { name: 'Look up “abc123” as a code' }),
+    ).toBeInTheDocument()
+  })
+
+  it('offers nothing for a term that is plainly a name (row H16)', async () => {
+    answers([])
+    await view({ q: 'red bolt' })
+    await screen.findByText('Nothing matches “red bolt”')
+    expect(screen.queryByRole('link', { name: /Look/ })).not.toBeInTheDocument()
+  })
+
+  it('has its own words for an empty top level (row H17)', async () => {
+    answers([])
+    await view({ parent: 'root' })
+    expect(await screen.findByText('Nothing at the top level')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Everything you own is inside something. Switch to Everything to see all of it.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('invites the first thing at the flat scope, in the web’s own words (row H18)', async () => {
+    answers([])
+    await view({})
+    expect(await screen.findByText('Nothing here yet')).toBeInTheDocument()
+    expect(
+      screen.getByText('Add the first thing with New item, or look a tag up.'),
+    ).toBeInTheDocument()
+  })
+
+  it('offers a door into an empty level (row B8)', async () => {
+    answers([])
+    await view({ parent: '33333333-3333-7333-8333-000000000005' })
+    expect(await screen.findByText('Nothing is in here yet')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Put something in' })).toBeInTheDocument()
+  })
+
+  it('names what the search box reads (row H6)', async () => {
+    await view({})
+    expect(screen.getByLabelText('Search')).toHaveAttribute(
+      'placeholder',
+      'Search names and descriptions',
+    )
+  })
+
+  it('scopes the search box to the level it is standing in (row B3)', async () => {
+    await view({ parent: '33333333-3333-7333-8333-000000000005' })
+    await waitFor(() =>
+      expect(screen.getByLabelText('Search')).toHaveAttribute(
+        'placeholder',
+        'Search inside Item 5',
+      ),
+    )
+  })
+
+  it('names the level rather than the inventory at its head (row B2)', async () => {
+    await view({ parent: '33333333-3333-7333-8333-000000000005' })
+    expect(await screen.findByRole('heading', { level: 1, name: 'Item 5' })).toBeInTheDocument()
+  })
+
+  it('counts a level and its boxes above the grid (row B2)', async () => {
+    answers([item(0, { child_count: 2 }), item(1)])
+    await view({ parent: 'root' })
+    expect(await screen.findByText('2 things · 1 of them is a box')).toBeInTheDocument()
+  })
+
+  it('says so far while a page is still out (row B2)', async () => {
+    answers([item(0), item(1)], true)
+    await view({ parent: 'root' })
+    expect(await screen.findByText('2 things so far · none of them are boxes')).toBeInTheDocument()
+  })
+
+  it('says nothing about contents while searching (row B2)', async () => {
+    // A query does not move you, so "1 thing" over a place holding four of them is a lie.
+    answers([item(0)])
+    await view({ parent: 'root', q: 'bolt' })
+    await screen.findByText('Item 0')
+    expect(screen.queryByText(/thing ·|things ·/)).not.toBeInTheDocument()
+  })
+
+  it('roots the trail in the inventory rather than in a concept (row B1)', async () => {
+    await view({ parent: 'root' })
+    const nav = await screen.findByRole('navigation', { name: /breadcrumb/i })
+    expect(within(nav).getByRole('link', { name: 'Kitchen' })).toBeInTheDocument()
+    expect(within(nav).queryByRole('link', { name: 'Top level' })).not.toBeInTheDocument()
+  })
+
+  it('offers New item here inside a level (row B11)', async () => {
+    await view({ parent: 'root' })
+    expect(await screen.findByRole('link', { name: 'New item here' })).toBeInTheDocument()
+  })
+
+  it('offers plain New item over the flat listing (row B11)', async () => {
+    await view({})
+    expect(await screen.findByRole('link', { name: 'New item' })).toBeInTheDocument()
   })
 })

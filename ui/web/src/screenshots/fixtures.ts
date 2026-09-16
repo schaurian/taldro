@@ -147,3 +147,6 @@ export const trashedHit: ItemDto = {
 
 /** The number the retired-lookup screen searches for: held once, by an item that was purged. */
 export const RETIRED_NUMBER = '000-018'
+
+/** A term nothing in the loft matches, so the empty panel and its offer have a picture. */
+export const EMPTY_SEARCH = 'abc123'

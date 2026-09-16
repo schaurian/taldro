@@ -17,10 +17,20 @@ export function Breadcrumbs({
   inv,
   path,
   currentName,
+  rootName = 'Top level',
 }: {
   inv: string
   path: PathEntry[]
   currentName?: string
+  /**
+   * The first crumb's words. `BrowseScreen.kt::BackBar` names the INVENTORY at the root of the
+   * trail, not the level below it (web parity checklist row B1) — "Kitchen / Garage / Shelf B"
+   * says where you are; "Top level / Garage / Shelf B" names a concept nobody filed anything in.
+   *
+   * The default keeps the old words, so a caller that has no inventory name to hand — and a
+   * trail rendered outside an `/inv/$inv` route — still reads as something.
+   */
+  rootName?: string
 }) {
   const sep = (
     <Text span c="dimmed" aria-hidden mx={6}>
@@ -32,7 +42,7 @@ export function Breadcrumbs({
       <Group component="ol" gap={0} my="xs" p={0} style={{ listStyle: 'none' }}>
         <Text component="li" size="sm">
           <AnchorLink to="/inv/$inv/items" params={{ inv }} search={{ parent: 'root' }}>
-            Top level
+            {rootName}
           </AnchorLink>
         </Text>
         {path.map((p) => (

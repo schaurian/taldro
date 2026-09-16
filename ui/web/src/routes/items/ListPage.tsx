@@ -14,13 +14,12 @@ import { useEffect, useRef, useState } from 'react'
 
 import { api, unwrap } from '@/api/client'
 import { qk } from '@/api/queryKeys'
-import { useInventory } from '@/api/roles'
+import { inventoryLine, useInventory } from '@/api/roles'
 import type { ItemDetail, ItemDto } from '@/api/types'
 import { Breadcrumbs } from '@/components/Breadcrumbs'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { ItemCard } from '@/components/ItemCard'
-import { tabularNums } from '@/components/ItemNumber'
 import { SearchBox } from '@/components/SearchBox'
 import { AnchorLink, ButtonLink } from '@/components/links'
 import { useDebounced } from '@/lib/useDebounced'
@@ -81,6 +80,88 @@ function sorted(items: ItemDto[], key: SortKey): ItemDto[] {
     default:
       return items
   }
+}
+
+/**
+ * The sort cycle's words, from `app/shared/src/commonMain/kotlin/com/taldro/app/platform/HomePreference.kt`
+ * (`HomeSort`). Number and Quantity have no counterpart in that cycle yet and are kept, recorded
+ * in `docs/superpowers/specs/web-parity-checklist.md` row H8a as an Android issue rather than as
+ * a web exception: deleting two working sorts to make the platforms equal makes the product worse
+ * in the interval.
+ */
+const SORT_LABEL: Record<SortKey, string> = {
+  server: 'As added',
+  name: 'Name A–Z',
+  updated: 'Recently changed',
+  number: 'Number',
+  quantity: 'Quantity',
+}
+
+/**
+ * The order the options are offered in, which is the cycle's order with the two web-only sorts
+ * after it. Exported because `routes/items/routes.tsx` validates `?sort=` against the same list,
+ * and a select offering a value the validator throws away is a control that does nothing.
+ */
+export const SORTS: SortKey[] = ['server', 'name', 'updated', 'number', 'quantity']
+
+/**
+ * `BrowseUiState.contentsLine`, ported: a count of what is LOADED, never a total the screen
+ * cannot know — "so far" while a page is still out — and "it" rather than "them" at one thing,
+ * which is the bug `BrowseViewModel.kt:190` records ("1 thing · 1 of them is a box").
+ */
+export function contentsLine(loaded: number, boxes: number, more: boolean): string {
+  const things = loaded === 1 ? '1 thing' : `${loaded} things`
+  const head = more ? `${things} so far` : things
+  const rest =
+    loaded === 1
+      ? boxes === 1
+        ? 'it is a box'
+        : 'it is not a box'
+      : boxes === 0
+        ? 'none of them are boxes'
+        : boxes === 1
+          ? '1 of them is a box'
+          : `${boxes} of them are boxes`
+  return `${head} · ${rest}`
+}
+
+/**
+ * `HomeUiState.terminator` inside the flat listing, `BrowseUiState.terminator` inside a level:
+ * the app counts items on Home, things in a Place and matches in a search, and the web's one
+ * screen is all three. An honest count, never a dead-end "first 50 matches".
+ */
+export function terminatorLine(count: number, searching: boolean, level: boolean): string {
+  const noun = searching
+    ? count === 1
+      ? 'match'
+      : 'matches'
+    : level
+      ? count === 1
+        ? 'thing'
+        : 'things'
+      : count === 1
+        ? 'item'
+        : 'items'
+  return `${count} ${noun}. That's all of them.`
+}
+
+/** How long a term has to be before it is worth offering as a code. `HomeScreen.kt:933`. */
+const MIN_TAG_LENGTH = 3
+
+/**
+ * `HomeScreen.kt::lookupOfferFor` — the empty panel's one action, or nothing to offer.
+ *
+ * `GET /items?q=` reads the name and the description and NOTHING else, so a number or a tag
+ * typed off a label into the search box will never be answered there however long the reader
+ * waits. The lookup screen finds an item by its number exactly as it finds one by a tag, and
+ * that is where the offer goes. A counter-shaped term gets its own sentence, because calling
+ * `000-042` "a code" when every other screen renders it as `№ 000-042` makes the reader guess
+ * which of the two they are holding.
+ */
+export function lookupOfferFor(query: string): string | null {
+  if (/^\d{3}-\d{3}$/.test(query)) return 'Look the number up'
+  const tagShaped = query !== '' && !/\s/.test(query) && query.length >= MIN_TAG_LENGTH
+  return tagShaped ? `Look up “${query}” as a code` : null
 }
 
 /**
@@ -166,46 +247,72 @@ export function ItemsView({
   const term = search.q ?? ''
   const searching = term !== ''
   /**
-   * `GET /items?q=` reads the name and the description and NOTHING else — not the tags, and not
-   * the number. So the one search a numbered inventory invites, typing `000-042` off a label
-   * into the box on the item screen, matches nothing and says "no item's name or description
-   * contains 000-042", which is true and useless.
-   *
-   * The screen that answers that question is the lookup, which finds an item by its number
-   * exactly as it finds one by a tag. So a number-shaped term is offered the lookup rather than
-   * left at a dead end. Offered, not followed: the term settles on a debounce, and a box that
-   * navigated away the moment three digits, a dash and three digits had been typed would take
-   * the screen out from under somebody halfway through typing something else.
-   *
-   * Client-side matching on `number` was the alternative and cannot work here: the server has
+   * The offer under an empty search, or nothing. Offered, not followed: the term settles on a
+   * debounce, and a box that navigated away the moment three digits, a dash and three digits had
+   * been typed would take the screen out from under somebody halfway through typing something
+   * else. Client-side matching on `number` was the alternative and cannot work — the server has
    * already filtered the page down to name and description matches, so there are no loaded rows
    * left for a number to match against.
    */
-  const numberShaped = /^\d{3}-\d{3}$/.test(term)
+  const offer = lookupOfferFor(term)
+  /**
+   * `?parent=` absent is the API's flat listing, which is Home on the phone; anything else is a
+   * Place, which is `BrowseScreen`. The two screens count in different nouns and say different
+   * things when they are empty, and this is the one bit that tells them apart.
+   */
+  const inLevel = parent !== undefined
+  /** The level's own item, once it has landed. `root` and the flat listing have none. */
+  const levelItem = levelId !== null && level.isSuccess ? level.data : null
+  const boxes = items.filter((i) => i.child_count > 0).length
+  /**
+   * `HomeUiState.inventoryLine` above the flat listing; `BrowseUiState.contentsLine` inside a
+   * level. Null while searching or while the level is empty: a query does not move you, so "1
+   * thing" over a place holding four of them would be a lie, and "0 things · none of them are
+   * boxes" above a panel that already says the level is empty is that fact said worse.
+   */
+  const identity = !inLevel
+    ? inventoryLine(inventory)
+    : searching || items.length === 0
+      ? null
+      : contentsLine(items.length, boxes, list.hasNextPage)
 
   return (
     <Stack gap="md">
       <Title order={1} tabIndex={-1}>
-        {inventory.name}
+        {levelItem?.name ?? inventory.name}
       </Title>
+      {identity === null ? null : <Text c="dimmed">{identity}</Text>}
 
-      {levelId !== null && level.isSuccess ? (
-        <Breadcrumbs inv={inv} path={level.data.path} currentName={level.data.name} />
-      ) : (
-        <Breadcrumbs inv={inv} path={[]} />
-      )}
+      {/* No trail over the flat listing: that screen is Home, which has a place bar and no
+          back bar at all. Inside a level the trail's root crumb is the inventory's own name
+          (row B1) rather than the concept "Top level", which nothing was ever filed in. */}
+      {inLevel ? (
+        levelItem === null ? (
+          <Breadcrumbs inv={inv} path={[]} rootName={inventory.name} />
+        ) : (
+          <Breadcrumbs
+            inv={inv}
+            path={levelItem.path}
+            currentName={levelItem.name}
+            rootName={inventory.name}
+          />
+        )
+      ) : null}
 
       <Group align="flex-end" gap="md" wrap="wrap">
-        <SearchBox value={typed} onChange={setTyped} />
+        <SearchBox
+          value={typed}
+          onChange={setTyped}
+          placeholder={
+            levelItem === null ? 'Search names and descriptions' : `Search inside ${levelItem.name}`
+          }
+        />
 
         <Fieldset legend="Show" radius="md" p="xs" pt={4}>
           <Group gap="md" wrap="nowrap">
-            <Radio
-              name="scope"
-              label="This level"
-              checked={parent !== undefined}
-              onChange={() => onSearchChange({ ...search, parent: 'root' })}
-            />
+            {/* Everything first, then This level: `HomeScreen.kt::ScopeSortRow`. The wider of
+                the two views is the one the app could not express at any tap count before, and
+                it is the default -- so it is also the option that is offered first. */}
             <Radio
               name="scope"
               label="Everything"
@@ -213,6 +320,12 @@ export function ItemsView({
               onChange={() => {
                 onSearchChange(without(search, 'parent'))
               }}
+            />
+            <Radio
+              name="scope"
+              label="This level"
+              checked={parent !== undefined}
+              onChange={() => onSearchChange({ ...search, parent: 'root' })}
             />
           </Group>
         </Fieldset>
@@ -222,13 +335,7 @@ export function ItemsView({
           label="Sort"
           value={search.sort ?? 'server'}
           onChange={(e) => onSearchChange({ ...search, sort: e.target.value as SortKey })}
-          data={[
-            { value: 'server', label: 'Oldest first (as stored)' },
-            { value: 'name', label: 'Name' },
-            { value: 'number', label: 'Number' },
-            { value: 'quantity', label: 'Quantity' },
-            { value: 'updated', label: 'Recently changed' },
-          ]}
+          data={SORTS.map((value) => ({ value, label: SORT_LABEL[value] }))}
         />
 
         {caps.write ? (
@@ -239,42 +346,75 @@ export function ItemsView({
             params={{ inv }}
             search={levelId === null ? {} : { parent: levelId }}
           >
-            New item
+            {inLevel ? 'New item here' : 'New item'}
           </ButtonLink>
         ) : null}
       </Group>
 
-      {/* The API's keyset orders by id and offers no sort key (spec section 9), so anything
-          other than 'server' can only reorder what has been fetched. Say so plainly rather
-          than implying a full sort that is not happening. */}
-      <Text size="sm" c="dimmed">
-        Sorting applies to the loaded pages only.
-      </Text>
-
-      {numberShaped ? (
-        <Text size="sm">
-          <Text span ff="monospace" fz="sm" style={tabularNums}>
-            {term}
-          </Text>{' '}
-          looks like an item number, and this box reads names and descriptions only —{' '}
-          <AnchorLink to="/inv/$inv/lookup" params={{ inv }} search={{ tag: term }} size="sm">
-            look the number up
-          </AnchorLink>
-          .
+      {/* `HomeUiState.sortCaveat`, and NOT a permanent apology line: the API's keyset orders by
+          id and offers no sort key (spec section 9), so a client-side sort misrepresents the
+          list only while a PAGE IS STILL OUT. Under the server's own order there is nothing to
+          apologise for, and the count is what makes the sentence checkable. */}
+      {(search.sort ?? 'server') !== 'server' && list.hasNextPage ? (
+        <Text size="sm" c="dimmed">
+          Sorting applies to the {items.length} items loaded.
         </Text>
       ) : null}
 
       <ErrorBanner error={list.error} onRetry={list.refetch} />
 
-      {list.status === 'success' && items.length === 0 ? (
+      {/* Five arms, because a listing that FAILED is not an empty one: without the first, the
+          screen invited the reader to add their first thing directly under a banner saying the
+          listing had not loaded. `HomeScreen.kt::HomeEmpty` + `BrowseScreen.kt::BrowseEmpty`. */}
+      {list.status === 'error' ? (
         <EmptyState
-          title={searching ? 'Nothing matches' : 'Nothing here yet'}
-          body={
-            searching
-              ? `No item's name or description contains “${term}”.`
-              : 'Add an item, or switch to Everything to see items filed elsewhere.'
-          }
+          title="Couldn't load your things"
+          body="The listing above says why. Try again when you have a connection."
         />
+      ) : list.status === 'success' && items.length === 0 ? (
+        searching ? (
+          <EmptyState
+            title={`Nothing matches “${term}”`}
+            body={
+              inLevel
+                ? 'Search looks at names and descriptions — not tags, and not the details in a property.'
+                : 'Search looks at names and descriptions — not tags, and not property values.'
+            }
+            action={
+              offer === null ? null : (
+                <AnchorLink to="/inv/$inv/lookup" params={{ inv }} search={{ tag: term }}>
+                  {offer}
+                </AnchorLink>
+              )
+            }
+          />
+        ) : parent === 'root' ? (
+          <EmptyState
+            title="Nothing at the top level"
+            body="Everything you own is inside something. Switch to Everything to see all of it."
+          />
+        ) : inLevel ? (
+          <EmptyState
+            title="Nothing is in here yet"
+            body="Put something in."
+            action={
+              caps.write ? (
+                <ButtonLink
+                  to="/inv/$inv/items/new"
+                  params={{ inv }}
+                  search={levelId === null ? {} : { parent: levelId }}
+                >
+                  Put something in
+                </ButtonLink>
+              ) : null
+            }
+          />
+        ) : (
+          <EmptyState
+            title="Nothing here yet"
+            body="Add the first thing with New item, or look a tag up."
+          />
+        )
       ) : null}
 
       {/* Denser than the inventory grid: an item tile is a thumbnail, a name and a line of
@@ -313,10 +453,11 @@ export function ItemsView({
             {list.isFetchingNextPage ? 'Loading…' : 'Load more'}
           </Button>
         </Group>
-      ) : list.status === 'success' ? (
-        <Text c="dimmed">
-          {items.length} item{items.length === 1 ? '' : 's'} loaded. That is all of them.
-        </Text>
+      ) : list.status === 'success' && items.length > 0 ? (
+        // `HomeUiState.terminator` returns null over an empty list: the panel above already
+        // says there is nothing here, and "0 items. That's all of them." under it is that
+        // same fact said twice, the second time as a count.
+        <Text c="dimmed">{terminatorLine(items.length, searching, inLevel)}</Text>
       ) : null}
     </Stack>
   )

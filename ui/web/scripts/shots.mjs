@@ -21,6 +21,8 @@ const { chromium } = await import(PW)
 const SHOTS = [
   { name: 'signin', screen: 'signin', w: 1280, h: 900 },
   { name: 'items', screen: 'items', w: 1280, h: 900 },
+  { name: 'items-level', screen: 'items-level', w: 1280, h: 900 },
+  { name: 'items-empty', screen: 'items-empty', w: 1280, h: 700 },
   { name: 'detail', screen: 'detail', w: 1280, h: 1100 },
   { name: 'form', screen: 'form', w: 1280, h: 1100 },
   { name: 'lookup', screen: 'lookup', w: 1280, h: 700 },
@@ -31,6 +33,8 @@ const SHOTS = [
   { name: 'dialog', screen: 'settings', w: 1280, h: 760, click: 'Delete this inventory' },
   { name: 'scanner', screen: 'lookup', w: 1280, h: 900, click: 'Scan a code', settle: 1500 },
   { name: 'items-phone', screen: 'items', w: 412, h: 1000 },
+  { name: 'items-level-phone', screen: 'items-level', w: 412, h: 1000 },
+  { name: 'items-empty-phone', screen: 'items-empty', w: 412, h: 900 },
   { name: 'detail-phone', screen: 'detail', w: 412, h: 1000 },
 ]
 

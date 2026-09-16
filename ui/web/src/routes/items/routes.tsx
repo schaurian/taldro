@@ -2,11 +2,9 @@ import type { AnyRoute } from '@tanstack/react-router'
 import { createRoute, useNavigate, useParams } from '@tanstack/react-router'
 
 import { DetailPage } from '@/routes/items/DetailPage'
-import { ItemsView } from '@/routes/items/ListPage'
+import { ItemsView, SORTS } from '@/routes/items/ListPage'
 import type { ItemsSearch, SortKey } from '@/routes/items/ListPage'
 import { NewPage } from '@/routes/items/NewPage'
-
-const SORTS: SortKey[] = ['server', 'name', 'number', 'quantity', 'updated']
 
 /**
  * Typed and validated, so a hand-edited URL cannot put an arbitrary string into a query the API
