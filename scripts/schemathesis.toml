@@ -117,9 +117,40 @@ parameters = { "path.id" = { dictionary = "items-mutable", probability = 0.9 } }
 include-operation-id = "delete_item"
 parameters = { "path.id" = { dictionary = "items-expendable", probability = 0.9 } }
 
+# Restoring is the one operation that puts a deleted resource back, so it is the one operation the
+# stateful phase must not chain -- and the only phase it is held out of.
+#
+# The header above says the document declares no `links`, and it still declares none. What changed
+# underneath that sentence is that Schemathesis infers them: a run reports "API Links: 37 total (37
+# inferred)", builds a state machine out of the path structure, and the stateful phase chains
+# operations over a resource it created itself. `use_after_free` then reads a 2xx `DELETE` as the
+# end of that resource and fails the scenario when a later request for it is a 2xx.
+#
+# That premise is not this API's. `DELETE /inventories/{inv}/items/{id}` is a soft delete -- 204,
+# the subtree hidden from every read, the row kept under a `deletion_id` -- and `POST .../restore`
+# is the documented way back, answering 200 with `deleted_at` null. A chain that deletes an item,
+# restores it and reads it is the trash working exactly as specified, and the check scores it as a
+# use-after-free. Measured on the build host over `--phases stateful -n 500`: the stateful phase
+# drove 45 to 76 successful restores per run and failed roughly one run in three, which is why the
+# job could go red on a commit that changed nothing (PR #137 saw it twice; `api-fuzz` only runs
+# when `api/`, `scripts/` or a compose file moves, so it had been latent).
+#
+# Read the failure report with that in mind: its "Reproduce with" block is the SHRUNK chain and
+# leaves the restore out, so it reads as a plain create-delete-read returning 200. It is not. For
+# the run captured here the flagged row came back from the database with `deleted_at` and
+# `deletion_id` both null after a 204 delete, and the API log carried the `POST .../restore` that
+# did it. Anyone re-diagnosing this from the reproduce block alone will get the wrong endpoint.
+#
+# Narrow on purpose: `phases.stateful` rather than `--exclude-checks use_after_free` in
+# scripts/fuzz.sh, because the check is right about every other delete here -- purging an item,
+# emptying a trash, deleting an inventory, removing a member, revoking an invite are all terminal,
+# and this keeps it armed for them. It costs nothing elsewhere either: the dictionary below still
+# drives this operation through the other phases, measured at 29 to 34 successful restores per full
+# run with all 30 selected operations still tested.
 [[operations]]
 include-operation-id = "restore_item"
 parameters = { "path.id" = { dictionary = "items-trashed-restore", probability = 0.9 } }
+phases.stateful.enabled = false
 
 [[operations]]
 include-operation-id = "purge_item"

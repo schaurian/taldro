@@ -111,8 +111,14 @@ TOKEN=$(curl -sf -X POST "$BASE/api/v1/auth/register" \
 # real ids into $SEED_DIR and scripts/schemathesis.toml binds each path parameter to the right
 # pool; the header comment in each explains which pool and why it is separate from the others.
 # Not stateful testing, which is the other way to reach these: the document declares no `links`,
-# so a run reports `transitions: 0` and the stateful phase has nothing to chain -- and adding
-# links means changing api/openapi.json, which drags the committed Kotlin client with it.
+# and adding them means changing api/openapi.json, which drags the committed Kotlin client with it.
+#
+# That is still true of DECLARED links, and it is no longer the whole story: Schemathesis infers
+# them from the path structure, so a run reports "API Links: 37 total (37 inferred)" and the
+# stateful phase does have something to chain. This sentence used to end "so a run reports
+# `transitions: 0` and the stateful phase has nothing to chain", which is what made a stateful
+# failure on an unchanged API look impossible. The one operation that inference must not reach is
+# held out in scripts/schemathesis.toml -- see the comment on `restore_item` there.
 rm -rf "$SEED_DIR"
 mkdir -p "$SEED_DIR"
 python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_PASSWORD"
@@ -128,6 +134,19 @@ for op in logout change_password delete_me revoke_token; do
   fi
   EXCLUDE+=(--exclude-operation-id "$op")
 done
+
+# scripts/schemathesis.toml holds `restore_item` out of the stateful phase, and it names it by
+# operationId. A filter that matches nothing is not an error to Schemathesis -- the section is
+# simply inert -- so renaming the handler would silently put the resurrecting operation back into
+# the state machine and return `use_after_free` to failing about one run in three. That is the
+# shape of failure this whole guard exists to prevent: red on a commit that changed nothing, on a
+# job that only runs when `api/`, `scripts/` or a compose file moves. Checked here rather than
+# trusted, for the same reason the exclusions above are.
+if ! python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids={o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}; sys.exit(0 if sys.argv[2] in ids else 1)' "$SCHEMA" restore_item; then
+  echo "operationId 'restore_item' not found in /openapi.json; scripts/schemathesis.toml holds it out of the stateful phase by that name and would now be inert" >&2
+  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sorted({o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}))' "$SCHEMA" >&2
+  exit 1
+fi
 
 # TALDRO_FUZZ_REPORT_DIR is the measuring hook. The comment below asks anyone re-measuring
 # coverage to run each arm more than once and compare ranges; the terminal summary only names the
