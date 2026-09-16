@@ -1,3 +1,4 @@
+pub mod generate;
 pub mod handlers;
 pub mod lookup;
 pub mod model;
@@ -29,6 +30,7 @@ pub fn routes(image_body_limit: usize) -> OpenApiRouter<AppState> {
         ))
         .layer(DefaultBodyLimit::max(image_body_limit));
     with_image
+        .routes(routes!(handlers::generate_tag))
         .routes(routes!(trash::restore_item))
         .routes(routes!(trash::list_trash, trash::purge_all))
         .routes(routes!(trash::purge_item))

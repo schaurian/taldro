@@ -135,6 +135,7 @@ const RETURNS: [&str; 35] = [
     "DELETE /inventories/{inv}/trash              bad_request unauthorized forbidden not_found",
     "DELETE /inventories/{inv}/trash/{id}         bad_request unauthorized forbidden not_found not_trashed",
     "GET    /inventories/{inv}/lookup/{tag}       bad_request unauthorized not_found validation_failed",
+    "POST   /inventories/{inv}/items/{id}/tags/generate bad_request unauthorized forbidden not_found validation_failed",
 ];
 
 /// True when `text` carries `code` as a word of its own, not merely inside a longer one. The codes

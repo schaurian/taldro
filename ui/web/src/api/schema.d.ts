@@ -215,6 +215,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventories/{inv}/items/{id}/tags/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Allocate a taldro tag for a label. Idempotent per item. */
+        post: operations["generate_tag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventories/{inv}/lookup/{tag}": {
         parameters: {
             query?: never;
@@ -518,6 +535,13 @@ export interface components {
             field: string;
             message: string;
         };
+        GeneratedTag: {
+            /** @description `tt-` and 16 lowercase base32 characters. */
+            tag: string;
+            /** @description `<TALDRO_PUBLIC_UI_URL>/t/<tag>`, or null when the server has no public UI URL. A label printed
+             *     without one carries the bare tag: the apps still read it, a phone's camera opens nothing. */
+            url?: string | null;
+        };
         ImageInfo: {
             /** Format: int32 */
             height: number;
@@ -792,6 +816,7 @@ export type SchemaDeleteMeRequest = components['schemas']['DeleteMeRequest'];
 export type SchemaErrorBody = components['schemas']['ErrorBody'];
 export type SchemaErrorDetail = components['schemas']['ErrorDetail'];
 export type SchemaFieldError = components['schemas']['FieldError'];
+export type SchemaGeneratedTag = components['schemas']['GeneratedTag'];
 export type SchemaImageInfo = components['schemas']['ImageInfo'];
 export type SchemaImageWrite = components['schemas']['ImageWrite'];
 export type SchemaInventorySummary = components['schemas']['InventorySummary'];
@@ -2047,6 +2072,74 @@ export interface operations {
             };
             /** @description not_trashed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    generate_tag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item's generated tag, freshly allocated or the one it already had */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneratedTag"];
+                };
+            };
+            /** @description bad_request: a path segment is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: editor or owner required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory or item, or the caller is not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed: the item already holds the maximum number of tags */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

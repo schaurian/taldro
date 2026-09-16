@@ -17,6 +17,7 @@ package com.taldro.app.api.generated.apis
 
 import com.taldro.app.api.generated.models.CreateItem
 import com.taldro.app.api.generated.models.ErrorBody
+import com.taldro.app.api.generated.models.GeneratedTag
 import com.taldro.app.api.generated.models.ItemDetail
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.ItemsPage
@@ -101,6 +102,40 @@ open class ItemsApi : ApiClient {
         val localVariableConfig = RequestConfig<kotlin.Any?>(
             RequestMethod.DELETE,
             "/api/v1/inventories/{inv}/items/{id}".replace("{" + "inv" + "}", "$inv").replace("{" + "id" + "}", "$id"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
+    /**
+     * Allocate a taldro tag for a label. Idempotent per item.
+     * 
+     * @param inv 
+     * @param id 
+     * @return GeneratedTag
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun generateTag(inv: kotlin.String, id: kotlin.String): HttpResponse<GeneratedTag> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.POST,
+            "/api/v1/inventories/{inv}/items/{id}/tags/generate".replace("{" + "inv" + "}", "$inv").replace("{" + "id" + "}", "$id"),
             query = localVariableQuery,
             headers = localVariableHeaders,
             requiresAuthentication = true,

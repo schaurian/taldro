@@ -9,8 +9,9 @@ use crate::error::{AppError, AppJson, AppPath, AppQuery, AppResult, ErrorBody};
 use crate::inventories::extract::{Editor, Member, Viewer};
 use crate::items::model::*;
 use crate::items::numbers::{self, NUMBER_MAX, NUMBER_MIN};
-use crate::items::{queries, tags, tree};
+use crate::items::{generate, queries, tags, tree};
 use crate::validate::Validator;
+use serde::Serialize;
 use sqlx::types::Json as SqlJson;
 use std::collections::BTreeMap;
 
@@ -115,6 +116,88 @@ pub async fn create_item(
     let item = queries::get_item(&mut *tx, m.inventory_id, id, false).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(item)))
+}
+
+/// How many times a mint may lose a race with an existing string before the request gives up. Three is
+/// theatre against an 80-bit space; it exists so a corrupted RNG is a 500 and not an endless loop.
+const GENERATE_ATTEMPTS: usize = 3;
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct GeneratedTag {
+    /// `tt-` and 16 lowercase base32 characters.
+    pub tag: String,
+    /// `<TALDRO_PUBLIC_UI_URL>/t/<tag>`, or null when the server has no public UI URL. A label printed
+    /// without one carries the bare tag: the apps still read it, a phone's camera opens nothing.
+    pub url: Option<String>,
+}
+
+/// Allocate a taldro tag for a label. Idempotent per item.
+#[utoipa::path(post, path = "/inventories/{inv}/items/{id}/tags/generate", tag = "items", security(("bearer" = [])),
+    params(("inv" = Uuid, Path), ("id" = Uuid, Path)),
+    responses((status = 201, description = "The item's generated tag, freshly allocated or the one it already had", body = GeneratedTag),
+              (status = 400, description = "bad_request: a path segment is not a UUID", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory or item, or the caller is not a member", body = ErrorBody),
+              (status = 422, description = "validation_failed: the item already holds the maximum number of tags", body = ErrorBody)))]
+pub async fn generate_tag(
+    State(state): State<AppState>,
+    m: Member<Editor>,
+    AppPath(p): AppPath<ItemPath>,
+) -> AppResult<(StatusCode, Json<GeneratedTag>)> {
+    let mut tx = state.pool.begin().await?;
+    queries::lock_inventory(&mut tx, m.inventory_id, state.config.lock_timeout).await?;
+    queries::ensure_live_item(&mut *tx, m.inventory_id, p.id).await?;
+    let held: Vec<String> = sqlx::query_scalar!(
+        "select tag from item_tags where item_id = $1 and kind = 'tag' order by tag",
+        p.id
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    // Idempotent per item (spec): one label per thing, whatever a double tap or a retried request asks for.
+    if let Some(existing) = held.iter().find(|t| generate::is_generated(t)) {
+        let url = state.config.tag_link(existing);
+        let tag = existing.clone();
+        tx.commit().await?;
+        return Ok((StatusCode::CREATED, Json(GeneratedTag { tag, url })));
+    }
+    if held.len() >= tags::MAX_TAGS {
+        return Err(AppError::field(
+            "tags",
+            &format!("must have at most {} tags", tags::MAX_TAGS),
+        ));
+    }
+    let mut tag = String::new();
+    for attempt in 1..=GENERATE_ATTEMPTS {
+        let candidate = generate::mint(&mut rand::thread_rng());
+        match tags::claim(
+            &mut tx,
+            m.inventory_id,
+            p.id,
+            std::slice::from_ref(&candidate),
+            tags::Kind::Tag,
+        )
+        .await
+        {
+            Ok(()) => {
+                tag = candidate;
+                break;
+            }
+            // Somebody already holds the string. `claim` reports it before writing, or rolls its savepoint
+            // back, so the transaction is still usable and another draw is the whole recovery.
+            Err(AppError::TagTaken { .. }) | Err(AppError::NumberRetired { .. })
+                if attempt < GENERATE_ATTEMPTS => {}
+            Err(e) => return Err(e),
+        }
+    }
+    if tag.is_empty() {
+        return Err(AppError::Internal(anyhow::anyhow!(
+            "{GENERATE_ATTEMPTS} minted tags were all taken"
+        )));
+    }
+    let url = state.config.tag_link(&tag);
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(GeneratedTag { tag, url })))
 }
 
 /// One item with its ancestor path.

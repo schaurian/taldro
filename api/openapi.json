@@ -1691,6 +1691,102 @@
         ]
       }
     },
+    "/api/v1/inventories/{inv}/items/{id}/tags/generate": {
+      "post": {
+        "tags": [
+          "items"
+        ],
+        "summary": "Allocate a taldro tag for a label. Idempotent per item.",
+        "operationId": "generate_tag",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The item's generated tag, freshly allocated or the one it already had",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneratedTag"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: a path segment is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: editor or owner required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory or item, or the caller is not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed: the item already holds the maximum number of tags",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/inventories/{inv}/lookup/{tag}": {
       "get": {
         "tags": [
@@ -3061,6 +3157,25 @@
           },
           "message": {
             "type": "string"
+          }
+        }
+      },
+      "GeneratedTag": {
+        "type": "object",
+        "required": [
+          "tag"
+        ],
+        "properties": {
+          "tag": {
+            "type": "string",
+            "description": "`tt-` and 16 lowercase base32 characters."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`<TALDRO_PUBLIC_UI_URL>/t/<tag>`, or null when the server has no public UI URL. A label printed\nwithout one carries the bare tag: the apps still read it, a phone's camera opens nothing."
           }
         }
       },

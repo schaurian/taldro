@@ -34,6 +34,9 @@ pub struct Config {
     /// Mounts the routes that exist only to drive a layer from a test, such as `/__slow`. Never
     /// true outside the test configuration.
     pub test_routes: bool,
+    /// `TALDRO_PUBLIC_UI_URL` (#140): the origin a printed label's QR points at. Absent means labels carry
+    /// the bare tag, which still scans in the apps and opens nothing in a phone's camera.
+    pub public_ui_url: Option<String>,
 }
 
 /// The backstop against a handler that never returns: the timeout layer answers 408 after it.
@@ -124,6 +127,18 @@ impl Config {
                 format!("must be at most {MAX_TRASH_RETENTION_DAYS}"),
             ));
         }
+        let public_ui_url =
+            match get("TALDRO_PUBLIC_UI_URL").map(|v| v.trim().trim_end_matches('/').to_owned()) {
+                None => None,
+                Some(v) if v.is_empty() => None,
+                Some(v) if v.starts_with("http://") || v.starts_with("https://") => Some(v),
+                Some(v) => {
+                    return Err(ConfigError::Invalid(
+                        "TALDRO_PUBLIC_UI_URL",
+                        format!("expected an http(s) URL, got {v}"),
+                    ));
+                }
+            };
         Ok(Config {
             database_url,
             bind: parse(
@@ -142,6 +157,7 @@ impl Config {
             statement_timeout: STATEMENT_TIMEOUT,
             acquire_timeout: crate::db::ACQUIRE_TIMEOUT,
             test_routes: false,
+            public_ui_url,
         })
     }
 
@@ -194,7 +210,16 @@ impl Config {
             statement_timeout: Duration::from_secs(1200),
             acquire_timeout: Duration::from_secs(600),
             test_routes: true,
+            public_ui_url: None,
         }
+    }
+
+    /// The link a label's QR carries: `<TALDRO_PUBLIC_UI_URL>/t/<tag>`. A generated tag is `[a-z2-7-]`, so
+    /// there is nothing here to percent-encode.
+    pub fn tag_link(&self, tag: &str) -> Option<String> {
+        self.public_ui_url
+            .as_ref()
+            .map(|base| format!("{base}/t/{tag}"))
     }
 
     /// JSON body limit for the two routes that carry an image: the largest image as base64 plus
@@ -225,6 +250,31 @@ mod tests {
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect();
         move |key| map.get(key).cloned()
+    }
+
+    /// Mutation: drop `trim_end_matches('/')` and the link gains a double slash, failing the first
+    /// assertion.
+    #[test]
+    fn the_public_ui_url_loses_its_trailing_slash_and_builds_a_tag_link() {
+        let c = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_PUBLIC_UI_URL", "https://ui.taldro.com/"),
+        ]))
+        .unwrap();
+        assert_eq!(
+            c.tag_link("tt-abcdefghijklmn23").as_deref(),
+            Some("https://ui.taldro.com/t/tt-abcdefghijklmn23")
+        );
+        let bare = Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x")])).unwrap();
+        assert!(bare.tag_link("tt-abcdefghijklmn23").is_none());
+        assert!(
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_PUBLIC_UI_URL", "ui.taldro.com"),
+            ]))
+            .is_err(),
+            "an origin with no scheme is a configuration mistake, not a link"
+        );
     }
 
     #[test]
