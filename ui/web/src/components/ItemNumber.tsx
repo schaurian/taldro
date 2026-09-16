@@ -76,6 +76,14 @@ export function ItemNumberLine({ number }: { number: string | null | undefined }
 const RETIRED_TAIL =
   "belonged to an item that was deleted; an owner can change that in the inventory's settings"
 
+/**
+ * `ui/text/ItemNumber.kt::NUMBERS_EXHAUSTED_MESSAGE`. Both ways out are named because neither is
+ * obvious and one of them is a setting on another screen (web parity row C7).
+ */
+export const NUMBERS_EXHAUSTED_MESSAGE =
+  'Every number up to 999-999 is used — give this item a number, ' +
+  "or an owner can switch numbering off in the inventory's settings"
+
 export function ItemNumberField({
   id = 'number',
   value,
@@ -84,6 +92,7 @@ export function ItemNumberField({
   description,
   conflict,
   retired,
+  exhausted = false,
   readOnly = false,
 }: {
   id?: string
@@ -96,6 +105,8 @@ export function ItemNumberField({
   conflict?: { tag: string; itemId: string; inv: string } | null
   /** A 409 number_retired about this number: `details.tag`, which belonged to a deleted item. */
   retired?: string | null
+  /** A 409 numbers_exhausted: the counter has walked the whole range and has none left. */
+  exhausted?: boolean
   readOnly?: boolean
 }) {
   return (
@@ -143,6 +154,14 @@ export function ItemNumberField({
 
       {/* `ui/text/ItemNumber.kt::numberRetiredMessage`. No link: the item that held the number
           is gone, and the only thing to do about it is a setting on another screen. */}
+      {/* No `details.tag` on this one -- the refusal is about the COUNTER, not about a string
+          somebody typed -- so it has no number to name and says what to do instead. */}
+      {exhausted ? (
+        <Text size="sm" c="danger" role="alert" mt="xs">
+          {NUMBERS_EXHAUSTED_MESSAGE}
+        </Text>
+      ) : null}
+
       {retired == null ? null : (
         <Text size="sm" c="danger" role="alert" mt="xs">
           <Text span ff="monospace" fz="sm" style={tabularNums}>

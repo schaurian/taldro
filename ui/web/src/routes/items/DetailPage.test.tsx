@@ -191,6 +191,7 @@ describe('DetailPage', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Move…' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Item 1' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Move here — Item 1' }))
 
     expect(await screen.findByText('That item contains this box')).toBeInTheDocument()
     // The generic banner would repeat the API's own sentence; only one of the two is actionable.

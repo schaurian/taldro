@@ -348,6 +348,7 @@ function FreshTag({ inv, tag, canWrite }: { inv: string; tag: string; canWrite: 
         open={picking}
         inv={inv}
         title={`Put ${tag} on…`}
+        confirmLabel="Attach here"
         onCancel={() => setPicking(false)}
         onPick={(id, row) => {
           setPicking(false)

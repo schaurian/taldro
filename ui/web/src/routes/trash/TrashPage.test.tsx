@@ -60,7 +60,7 @@ describe('TrashPage', () => {
     expect(await screen.findByText('Shelf B')).toBeInTheDocument()
     // `contains`, never `child_count`: the shelf's live children are 0 because they went to the
     // trash with it, and printing that number would read as "nothing inside".
-    expect(screen.getByText(/4 items? went with it/i)).toBeInTheDocument()
+    expect(screen.getByText(/4 things inside it went with it/)).toBeInTheDocument()
     expect(screen.getByText('Loose screw')).toBeInTheDocument()
     // And the name is not a link: `get_item` is called with `include_trashed = false`, so the
     // detail route 404s for every row here and the link would lead straight back.
@@ -182,7 +182,7 @@ describe('TrashPage', () => {
     )
     await wrapAs('owner', <TrashPage />)
     const row = rowOf(await screen.findByText('Drawer C'))
-    expect(within(row).getByText(/1 item went with it/i)).toBeInTheDocument()
+    expect(within(row).getByText(/1 thing inside it went with it/)).toBeInTheDocument()
 
     await userEvent.click(within(row).getByRole('button', { name: /delete forever/i }))
     expect(
@@ -378,5 +378,74 @@ describe('TrashPage', () => {
     expect(await screen.findByText(/the trash is empty/i)).toBeInTheDocument()
     // And nothing to empty: the control that destroys everything is not offered over nothing.
     expect(screen.queryByRole('button', { name: /empty the trash/i })).not.toBeInTheDocument()
+  })
+})
+
+/** Rows T2, T3 and T5 of `docs/superpowers/specs/web-parity-checklist.md`. */
+describe('parity with the Android Trash screen', () => {
+  it('counts what is in the trash and names the server cap (row T2)', async () => {
+    await wrapAs('owner', <TrashPage />)
+    expect(await screen.findByText('2 things · the server lists at most 1000')).toBeInTheDocument()
+  })
+
+  it('says nothing it does not know yet (row T2)', async () => {
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = () => resolve()
+    })
+    server.use(
+      http.get(`${base}/inventories/:inv/trash`, async () => {
+        await held
+        return HttpResponse.json(trashEntries)
+      }),
+    )
+    await wrapAs('owner', <TrashPage />)
+    // "0 things" before the first answer would be a claim about a listing nobody has seen.
+    expect(screen.getByText('Looking in the trash…')).toBeInTheDocument()
+    expect(screen.queryByText(/the server lists at most/)).not.toBeInTheDocument()
+    release()
+    await screen.findByText('Shelf B')
+  })
+
+  it('says the count and nothing else over an empty trash (row T2)', async () => {
+    server.use(http.get(`${base}/inventories/:inv/trash`, () => HttpResponse.json([])))
+    await wrapAs('owner', <TrashPage />)
+    expect(await screen.findByText('0 things')).toBeInTheDocument()
+    expect(screen.queryByText(/the server lists at most/)).not.toBeInTheDocument()
+  })
+
+  it('dates a row the way the app does (row T3)', async () => {
+    server.use(
+      http.get(`${base}/inventories/:inv/trash`, () =>
+        HttpResponse.json([
+          trashEntry(903, 4, { name: 'Crate', deleted_at: '2026-03-01T09:00:00Z' }),
+        ]),
+      ),
+    )
+    await wrapAs('owner', <TrashPage />)
+    expect(
+      await screen.findByText('4 things inside it went with it · removed 1 Mar'),
+    ).toBeInTheDocument()
+  })
+
+  it('says only when, for a row that took nothing with it (row T3)', async () => {
+    server.use(
+      http.get(`${base}/inventories/:inv/trash`, () =>
+        HttpResponse.json([
+          trashEntry(904, 0, { name: 'Screw', deleted_at: '2026-03-01T09:00:00Z' }),
+        ]),
+      ),
+    )
+    await wrapAs('owner', <TrashPage />)
+    expect(await screen.findByText('removed 1 Mar')).toBeInTheDocument()
+  })
+
+  it('says where a trashed thing lands, in the app’s words (row T5)', async () => {
+    server.use(http.get(`${base}/inventories/:inv/trash`, () => HttpResponse.json([])))
+    await wrapAs('owner', <TrashPage />)
+    expect(await screen.findByText('The trash is empty')).toBeInTheDocument()
+    expect(
+      screen.getByText('Anything you remove lands here first, with everything that was inside it.'),
+    ).toBeInTheDocument()
   })
 })

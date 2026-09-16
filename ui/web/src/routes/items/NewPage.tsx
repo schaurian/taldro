@@ -2,6 +2,7 @@ import { Button, Group, Paper, Stack, Textarea, TextInput, Title } from '@mantin
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 
+import { toApiError } from '@/api/errors'
 import { buildCreateItem } from '@/api/patch'
 import type { ItemForm } from '@/api/patch'
 import { useInventory } from '@/api/roles'
@@ -12,6 +13,7 @@ import { ItemNumberField } from '@/components/ItemNumber'
 import { PropertiesEditor } from '@/components/PropertiesEditor'
 import { TagInput } from '@/components/TagInput'
 import { useToast } from '@/components/Toasts'
+import { counterNumber } from '@/lib/itemNumber'
 
 import { useCreateItem } from './useItem'
 
@@ -74,17 +76,63 @@ export function NewPage({
    * a straightforward lie.
    */
   const numbering = inventory.numbering ?? 'auto'
+  /**
+   * `SheetCopy.kt::numberHint` — the number itself, not a promise about one. It is more useful
+   * said this way (the reader can compare it against the labels already on the shelf) and it is
+   * one short line, which is what the phone's narrow box needed. Null at the counter's end,
+   * where there is no number to name and the box says so in words instead.
+   */
+  const nextRendered = counterNumber(inventory.next_number ?? 0)
   const numberHint =
     form.number.trim() !== ''
       ? undefined
       : numbering === 'off'
         ? 'No number unless you give one'
-        : 'Gets the next number automatically'
+        : nextRendered === null
+          ? 'Every number is used'
+          : `Next: ${nextRendered}`
+
+  /**
+   * The three numbering refusals, each in the app's own words and on the FIELD that caused it
+   * (row C7). Branching on `code`, never on `status`: one 409 covers `tag_taken`, `cycle`,
+   * `last_owner` and the rest, and `numbers_exhausted` is one too.
+   *
+   * `tag_taken` is the one that needs telling apart: numbers and tags share a namespace and
+   * therefore a code, so `details.tag` is all that says which control the API was answering.
+   * A refusal naming exactly what the number box holds is the number's; anything else is the
+   * tag editor's. The same discrimination `DetailPage` makes, for the same reason.
+   */
+  const err = create.error === null ? null : toApiError(create.error)
+  const refused = err === null ? null : err.objectDetail()
+  const refusedTag = typeof refused?.tag === 'string' ? refused.tag : null
+  const holder = typeof refused?.item_id === 'string' ? refused.item_id : null
+  const aboutNumber = refusedTag !== null && refusedTag === form.number.trim()
+  const numberTaken =
+    err?.code === 'tag_taken' && aboutNumber && refusedTag !== null && holder !== null
+      ? { tag: refusedTag, itemId: holder, inv }
+      : null
+  const tagConflict =
+    err?.code === 'tag_taken' && !aboutNumber && refusedTag !== null && holder !== null
+      ? { tag: refusedTag, itemId: holder, inv }
+      : null
+  const numberRetired = err?.code === 'number_retired' ? (refusedTag ?? form.number.trim()) : null
+  const exhausted = err?.code === 'numbers_exhausted'
+  const banner =
+    errors.size === 0 &&
+    numberTaken === null &&
+    tagConflict === null &&
+    numberRetired === null &&
+    !exhausted
+      ? create.error
+      : null
 
   return (
     <Stack gap="md" maw={640} mx="auto" w="100%">
       <Title order={1} tabIndex={-1}>
-        New item
+        {/* `browse.create` names the level it belongs to (`BrowseScreen.kt:681`): the create
+            opened from inside something adds it there, and the title is what says so. `root`
+            IS the top level, so it keeps the plain noun. */}
+        {parent === undefined || parent === 'root' ? 'New item' : 'New item here'}
       </Title>
       <form
         noValidate
@@ -103,7 +151,7 @@ export function NewPage({
         }}
       >
         <Stack gap="md">
-          <ErrorBanner error={errors.size === 0 ? create.error : null} />
+          <ErrorBanner error={banner} />
 
           <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
             <Stack gap="md">
@@ -155,6 +203,9 @@ export function NewPage({
                 value={form.number}
                 onChange={(n) => setForm({ ...form, number: n })}
                 errors={errors}
+                conflict={numberTaken}
+                retired={numberRetired}
+                exhausted={exhausted}
                 {...(numberHint === undefined ? {} : { description: numberHint })}
               />
             </Stack>
@@ -171,6 +222,7 @@ export function NewPage({
             tags={form.tags}
             onChange={(tags) => setForm({ ...form, tags })}
             errors={errors}
+            conflict={tagConflict}
           />
           <PropertiesEditor
             properties={form.properties}

@@ -20,6 +20,7 @@ import { AppShell } from '@/components/AppShell'
 import { ToastProvider } from '@/components/Toasts'
 import { SignInPage } from '@/auth/SignInPage'
 import { SettingsPage } from '@/routes/inventories/SettingsPage'
+import { TrashPage } from '@/routes/trash/TrashPage'
 import { DetailPage } from '@/routes/items/DetailPage'
 import { ItemsView } from '@/routes/items/ListPage'
 import { NewPage } from '@/routes/items/NewPage'
@@ -45,6 +46,7 @@ import {
   liveHit,
   liveHitDetail,
   shelfContents,
+  trashRows,
   trashedHit,
   user,
 } from './fixtures'
@@ -103,6 +105,7 @@ qc.setQueryData(qk.children(INV, detail.id), {
 })
 qc.setQueryData(qk.item(INV, detail.id), detail)
 qc.setQueryData(qk.members(INV), members)
+qc.setQueryData(qk.trash(INV), trashRows)
 // The lookup answer for `LOOKUP_TAG`: an item that is in the trash, which is the state the
 // restore control -- and the banner the H1 fix gave it somewhere to render -- exist for.
 qc.setQueryData(qk.lookup(INV, LOOKUP_TAG), trashedHit)
@@ -177,6 +180,8 @@ const screens: Record<string, ReactNode> = {
   ),
   detail: scoped(<DetailPage id={detail.id} />),
   form: scoped(<NewPage parent="root" />),
+  'form-level': scoped(<NewPage parent={SHELF.id} />),
+  trash: scoped(<TrashPage />),
   lookup: scoped(<LookupView inv={INV} tag="" onTagChange={() => undefined} canWrite />),
   'lookup-hit': scoped(
     <LookupView

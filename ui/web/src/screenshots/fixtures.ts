@@ -1,4 +1,11 @@
-import type { InventorySummary, ItemDetail, ItemDto, MemberDto, UserDto } from '@/api/types'
+import type {
+  InventorySummary,
+  ItemDetail,
+  ItemDto,
+  MemberDto,
+  TrashEntry,
+  UserDto,
+} from '@/api/types'
 
 /**
  * The data the screenshot harness paints. Deliberately separate from `test/fixtures.ts`: those
@@ -171,6 +178,27 @@ export const shelfContents: ItemDto[] = [
 
 /** A tag nothing here carries, for the attach picture (row R13). */
 export const FRESH_TAG = 'nfc-9f00c1'
+
+/**
+ * Two trashed roots, and the pair of numbers the trash screen must not reconcile: the crate went
+ * with its whole subtree, so its live `child_count` is 0 while `contains` is 4. Both are correct
+ * and they mean different things (API spec section 9).
+ */
+export const trashRows: TrashEntry[] = [
+  {
+    item: {
+      ...(items[6] as ItemDto),
+      name: 'Suitcase, large',
+      child_count: 0,
+      deleted_at: '2026-09-02T17:04:00Z',
+    },
+    contains: 3,
+  },
+  {
+    item: { ...(items[9] as ItemDto), deleted_at: '2026-08-20T09:10:00Z' },
+    contains: 0,
+  },
+]
 
 /** A term nothing in the loft matches, so the empty panel and its offer have a picture. */
 export const EMPTY_SEARCH = 'abc123'

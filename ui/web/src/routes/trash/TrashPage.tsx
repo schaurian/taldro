@@ -9,7 +9,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { Photo } from '@/components/Photo'
 import { useToast } from '@/components/Toasts'
-import { formatDateTime } from '@/lib/format'
+import { formatDate } from '@/lib/format'
 
 import {
   STALE_ROW,
@@ -20,15 +20,47 @@ import {
   useTrash,
 } from './useTrash'
 
+/** The most entries `GET /trash` returns for one inventory (API spec section 9). */
+const TRASH_CAP = 1000
+
 /**
- * What went to the trash with this row, in the row's own words.
+ * "12 things · the server lists at most 1000" (`TrashScreen.kt::countLine`).
+ *
+ * The cap is named on the LINE and not in a footer nobody reads, because a trash that is bigger
+ * than the listing is the one case where what is on screen is not what is in the trash.
+ *
+ * Before the first answer there is no count to give, and "0 things" would be a claim about a
+ * listing nobody has seen. And over an empty trash the count is the count and nothing else: the
+ * panel directly beneath already says the trash is empty, and "0 things · the server lists at
+ * most 1000" over it is that fact said worse.
+ */
+export function trashCountLine(loaded: boolean, n: number): string {
+  if (!loaded) return 'Looking in the trash…'
+  const things = n === 1 ? '1 thing' : `${n} things`
+  return n === 0 ? things : `${things} · the server lists at most ${TRASH_CAP}`
+}
+
+/**
+ * What went to the trash with this row, in the row's own words (`TrashScreen.kt::subtitle`).
  *
  * `contains` counts the descendants trashed by the same operation; `child_count` counts the LIVE
  * children, which for a container whose whole subtree went with it is 0. Printing that number
  * here would read as "nothing inside", which is exactly wrong (API spec section 9).
+ *
+ * Null at zero rather than "0 things inside it went with it": a row that took nothing with it
+ * has nothing to say about what it took.
  */
-function wentWithIt(contains: number): string {
-  return contains === 1 ? '1 item went with it' : `${contains} items went with it`
+function wentWithIt(contains: number): string | null {
+  if (contains === 0) return null
+  return contains === 1
+    ? '1 thing inside it went with it'
+    : `${contains} things inside it went with it`
+}
+
+/** "4 things inside it went with it · removed 4 Sep", or just the date when it took nothing. */
+export function trashRowLine(contains: number, deletedAt: string | null | undefined): string {
+  const removed = deletedAt == null ? null : `removed ${formatDate(deletedAt)}`
+  return [wentWithIt(contains), removed].filter((p) => p !== null).join(' · ') || 'removed'
 }
 
 /**
@@ -88,8 +120,11 @@ export function TrashPage() {
       <Title order={1} tabIndex={-1}>
         Trash
       </Title>
-      {/* The retention period is a server setting the API does not expose, so this says that
-          items are removed eventually without naming a number it cannot know. */}
+      {/* The count, directly under the title, the way `TrashScreen.kt` has it. */}
+      <Text c="dimmed">{trashCountLine(trash.isSuccess, entries.length)}</Text>
+      {/* And the one thing the count cannot say: why five trashed things are two rows. The
+          retention period is a server setting the API does not expose, so this says that items
+          are removed eventually without naming a number it cannot know. */}
       <Text size="sm" c="dimmed" maw={640}>
         Trashed items are removed automatically after a while. This list shows only the top of each
         group: when a container went to the trash, everything inside it went too and is listed with
@@ -102,7 +137,7 @@ export function TrashPage() {
       {trash.isSuccess && entries.length === 0 ? (
         <EmptyState
           title="The trash is empty"
-          body="Anything you move to the trash shows up here, with everything that was filed inside it."
+          body="Anything you remove lands here first, with everything that was inside it."
         />
       ) : null}
 
@@ -127,9 +162,10 @@ export function TrashPage() {
                     not here" and straight back is worse than a row that does not link at all;
                     the shell's own comment says as much about the nav. */}
                 <Text fw={600}>{item.name}</Text>
+                {/* What went with it FIRST, then when: the count is what the reader is deciding
+                    about, and `TrashScreen.kt:219` puts it first for that reason. */}
                 <Text size="sm" c="dimmed">
-                  {`Trashed ${formatDateTime(item.deleted_at, 'at some point')}`}
-                  {contains === 0 ? null : ` · ${wentWithIt(contains)}`}
+                  {trashRowLine(contains, item.deleted_at)}
                 </Text>
               </div>
               {caps.write ? (

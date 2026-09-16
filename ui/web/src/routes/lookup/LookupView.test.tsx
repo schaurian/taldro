@@ -681,6 +681,7 @@ describe('parity with the ResolveSheet (rows R1-R18)', () => {
       await screen.findByRole('button', { name: 'Attach to an existing item…' }),
     )
     await userEvent.click(await screen.findByRole('button', { name: 'Item 1' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Attach here — Item 1' }))
     // The whole array, never only the new one: PATCH replaces `tags` outright, so sending one
     // would take every label already on the item off it.
     await waitFor(() => expect(patched).toEqual([['old', 'nothing-holds-this']]))

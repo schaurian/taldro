@@ -225,19 +225,19 @@ describe('NewPage', () => {
 
   it('says an empty box gets the next number where the inventory numbers automatically', async () => {
     await mount(<NewPage />)
-    expect(screen.getByText('Gets the next number automatically')).toBeInTheDocument()
+    expect(screen.getByText('Next: 000-042')).toBeInTheDocument()
     expect(screen.queryByText('No number unless you give one')).not.toBeInTheDocument()
 
     // And says nothing once a number is in the box: neither sentence is true of a filled field,
     // and "gets the next number automatically" under a number somebody just typed is a lie.
     await userEvent.type(screen.getByLabelText(/^number$/i), '000-042')
-    expect(screen.queryByText('Gets the next number automatically')).not.toBeInTheDocument()
+    expect(screen.queryByText('Next: 000-042')).not.toBeInTheDocument()
   })
 
   it('says no number will be given where the inventory numbers nothing', async () => {
     await mount(<NewPage />, { ...inventory, numbering: 'off' })
     expect(screen.getByText('No number unless you give one')).toBeInTheDocument()
-    expect(screen.queryByText('Gets the next number automatically')).not.toBeInTheDocument()
+    expect(screen.queryByText('Next: 000-042')).not.toBeInTheDocument()
   })
 
   it('treats an inventory that has said nothing about numbering as numbering automatically', async () => {
@@ -248,7 +248,7 @@ describe('NewPage', () => {
     const silent: InventorySummary = { ...inventory }
     delete silent.numbering
     await mount(<NewPage />, silent)
-    expect(screen.getByText('Gets the next number automatically')).toBeInTheDocument()
+    expect(screen.getByText('Next: 000-042')).toBeInTheDocument()
   })
 
   it('sends no number key at all when the box is blank', async () => {
@@ -297,5 +297,86 @@ describe('NewPage', () => {
 
     await vi.waitFor(() => expect(bodies).toHaveLength(1))
     expect(bodies[0]).toEqual({ name: 'Drill', number: '000-042' })
+  })
+})
+
+/** Rows C2, C5 and C7 of `docs/superpowers/specs/web-parity-checklist.md`. */
+describe('parity with the Android create panel', () => {
+  it('names the number the next item will get (row C2)', async () => {
+    await mount(<NewPage />)
+    expect(await screen.findByText('Next: 000-042')).toBeInTheDocument()
+  })
+
+  it('says so when the counter is spent (row C2)', async () => {
+    // 1 000 000 is not a number but the counter's end: `counterNumber` answers null rather than
+    // naming `1000-000`, which no inventory can hold.
+    await mount(<NewPage />, { ...inventory, next_number: 1_000_000 })
+    expect(await screen.findByText('Every number is used')).toBeInTheDocument()
+  })
+
+  it('says where the item is being added (row C5)', async () => {
+    await mount(<NewPage parent={PARENT} />)
+    expect(await screen.findByRole('heading', { name: 'New item here' })).toBeInTheDocument()
+  })
+
+  it('keeps the plain noun at the top level (row C5)', async () => {
+    await mount(<NewPage parent="root" />)
+    expect(await screen.findByRole('heading', { name: 'New item' })).toBeInTheDocument()
+  })
+
+  it('puts the app’s sentence on an exhausted counter (row C7)', async () => {
+    server.use(
+      http.post(`${base}/inventories/:inv/items`, () =>
+        HttpResponse.json(envelope('numbers_exhausted', 'exhausted'), { status: 409 }),
+      ),
+    )
+    await mount(<NewPage />)
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'Bolt')
+    await userEvent.click(screen.getByRole('button', { name: 'Create item' }))
+    expect(
+      await screen.findByText(
+        "Every number up to 999-999 is used — give this item a number, or an owner can switch numbering off in the inventory's settings",
+      ),
+    ).toBeInTheDocument()
+    // And not ALSO as a banner repeating the API's own word over the top of it.
+    expect(screen.queryByText('exhausted')).not.toBeInTheDocument()
+  })
+
+  it('puts the app’s sentence on a retired number (row C7)', async () => {
+    server.use(
+      http.post(`${base}/inventories/:inv/items`, () =>
+        HttpResponse.json(envelope('number_retired', 'retired', { tag: '000-007' }), {
+          status: 409,
+        }),
+      ),
+    )
+    await mount(<NewPage />)
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'Bolt')
+    await userEvent.type(screen.getByLabelText(/^number$/i), '000-007')
+    await userEvent.click(screen.getByRole('button', { name: 'Create item' }))
+    // `toHaveTextContent`, not a whole-string match: the number is a `<Text span>` of its own so
+    // that it renders in the monospace stack, which breaks the sentence across two nodes.
+    expect(await screen.findByText(/belonged to an item that was deleted/)).toHaveTextContent(
+      "000-007 belonged to an item that was deleted; an owner can change that in the inventory's settings",
+    )
+  })
+
+  it('puts a refused NUMBER under the number box, not under the tags (row C7)', async () => {
+    // Numbers and tags are one namespace and one code, so `details.tag` is all that says which
+    // control the API was answering.
+    server.use(
+      http.post(`${base}/inventories/:inv/items`, () =>
+        HttpResponse.json(envelope('tag_taken', 'taken', { tag: '000-009', item_id: 'other' }), {
+          status: 409,
+        }),
+      ),
+    )
+    await mount(<NewPage />)
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'Bolt')
+    await userEvent.type(screen.getByLabelText(/^number$/i), '000-009')
+    await userEvent.click(screen.getByRole('button', { name: 'Create item' }))
+    expect(await screen.findByText(/already belongs to/)).toHaveTextContent(
+      '000-009 already belongs to another item',
+    )
   })
 })
