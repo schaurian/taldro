@@ -321,6 +321,9 @@ object Tags {
 
     // Scan camera mode (spec 4.3, task 12)
     const val SCAN_CAMERA_CLOSE = "scan.cameraClose"
+
+    /** The debug overlay's readout of the format the last decode came in as; composed only in debug. */
+    const val SCAN_CAMERA_FORMAT = "scan.cameraFormat"
     const val SCAN_TORCH = "scan.torch"
     const val SCAN_CAMERA_PERMISSION = "scan.cameraPermission"
     const val SCAN_CAMERA_SETTINGS = "scan.cameraSettings"
@@ -741,6 +744,7 @@ object Tags {
             MEMBERS_ERROR,
             MEMBERS_ERROR_CODE,
             SCAN_CAMERA_CLOSE,
+            SCAN_CAMERA_FORMAT,
             SCAN_TORCH,
             SCAN_CAMERA_PERMISSION,
             SCAN_CAMERA_SETTINGS,

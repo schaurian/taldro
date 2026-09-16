@@ -214,6 +214,30 @@ class ScanPipelineTest {
             assertEquals(TagHygiene.TOO_LONG, rig.pipeline.status.value)
         }
 
+    /**
+     * A printed label carries `<public ui url>/t/<tag>`, and a camera hands the pipeline that whole URL. It is
+     * the tag that has to be resolved — `CodePayload.normalise` in `accept` is what makes that true for every
+     * reader at once. Mutation: put `TagHygiene.check` back in `accept` and the resolver is asked for the
+     * percent-encoded URL instead.
+     */
+    @Test
+    fun a_printed_label_scanned_by_the_camera_resolves_as_its_tag() =
+        runTest(dispatcher) {
+            val rig = rig()
+            rig.pipeline.submit(rig.freshTag("https://ui.taldro.com/t/tt-abcdefghijklmn23"))
+            advanceUntilIdle()
+            val looked =
+                rig.g.server.requests
+                    .filter { "/lookup/" in it.path }
+                    .map { it.path.substringAfterLast("/lookup/") }
+            assertTrue(looked.isNotEmpty(), "the label was never looked up at all")
+            assertEquals(
+                setOf("tt-abcdefghijklmn23"),
+                looked.toSet(),
+                "a label's link is resolved as its tag, not as a URL",
+            )
+        }
+
     @Test
     fun the_same_tag_inside_the_dedupe_window_is_neutral_and_creates_nothing() =
         runTest(dispatcher) {

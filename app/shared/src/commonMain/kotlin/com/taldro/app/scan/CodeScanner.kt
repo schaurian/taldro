@@ -14,6 +14,9 @@ interface CodeScanner {
     val state: StateFlow<CodeScannerState>
     val torchAvailable: StateFlow<Boolean>
 
+    /** The format of the last decode, for the debug overlay only (spec "Android"); null until one happens. */
+    val lastFormat: StateFlow<String?>
+
     suspend fun requestPermission(): Boolean
 
     fun setTorch(on: Boolean)

@@ -142,6 +142,7 @@ fun ScanScreen(
                 onCode = vm::submitScanned,
                 onClose = { cameraOpen = false },
                 modifier = Modifier.fillMaxSize(),
+                debug = debug,
             )
         }
     }

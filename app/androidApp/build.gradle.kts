@@ -108,6 +108,11 @@ dependencies {
     androidTestImplementation(libs.lifecycle.viewmodel.compose)
     // SmokeApi's canned engine: no earlier task puts ktor-client-mock on the instrumented configuration.
     androidTestImplementation(libs.ktor.client.mock)
+    // MlKitAllFormatsTest ENCODES with zxing and decodes with ML Kit, so neither side of the test is
+    // checked against its own output. The decoder itself has to be on this configuration too: `:shared`
+    // takes ML Kit as `implementation`, so it is not on a consumer's compile classpath.
+    androidTestImplementation(libs.zxing.core)
+    androidTestImplementation(libs.mlkit.barcode.scanning)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 

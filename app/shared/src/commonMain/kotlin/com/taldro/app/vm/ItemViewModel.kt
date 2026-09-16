@@ -20,12 +20,12 @@ import com.taldro.app.repo.ItemRepository
 import com.taldro.app.repo.TrashRepository
 import com.taldro.app.repo.toItem
 import com.taldro.app.scan.BoxRef
+import com.taldro.app.scan.CodePayload
 import com.taldro.app.scan.ScanContext
 import com.taldro.app.scan.ScanEffect
 import com.taldro.app.scan.ScanInput
 import com.taldro.app.scan.ScanPipeline
 import com.taldro.app.scan.ScanState
-import com.taldro.app.scan.TagHygiene
 import com.taldro.app.tape.JobRef
 import com.taldro.app.tape.RowStatus
 import com.taldro.app.tape.Tape
@@ -467,10 +467,10 @@ class ItemViewModel(
     private fun saveTag() {
         val raw = _state.value.tagDraft
         if (_state.value.busy || !_state.value.editable) return
-        when (val checked = TagHygiene.check(raw)) {
-            is TagHygiene.Result.Rejected ->
+        when (val checked = CodePayload.normalise(raw)) {
+            is CodePayload.Result.Refused ->
                 _state.update { it.copy(fieldErrors = mapOf(TAGS_FIELD to checked.message)) }
-            is TagHygiene.Result.Accepted -> {
+            is CodePayload.Result.Tag -> {
                 // A tag this item already has is refused locally; a tag held by *another* item never is —
                 // TagIndex is a guess and Global Constraints forbid a write decision on one, so the 409 is the
                 // authority (see `applyError`).

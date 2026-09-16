@@ -144,6 +144,7 @@ fun ItemScreen(
     images: ImageLoader?,
     codeScanner: CodeScanner? = null,
     modifier: Modifier = Modifier,
+    debug: Boolean = false,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
 
@@ -205,6 +206,7 @@ fun ItemScreen(
                 },
                 onClose = { tagCameraOpen = false },
                 modifier = Modifier.fillMaxSize(),
+                debug = debug,
             )
         }
     }

@@ -134,6 +134,7 @@ fun MainNavHost(
                     navigator = navigator,
                     images = graph.images,
                     codeScanner = graph.codeScanner,
+                    debug = graph.debug,
                 )
             }
             composable<PhotoRoute> { entry ->

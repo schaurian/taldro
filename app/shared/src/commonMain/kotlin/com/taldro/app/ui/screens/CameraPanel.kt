@@ -41,6 +41,7 @@ import kotlinx.coroutines.launch
 /**
  * Camera mode of `Scan` (spec 4.3): the preview replaces the backdrop, every decoded QR goes into
  * `ScanPipeline.submit` exactly like an NFC tag, and the permission states of 11.5 are panels over it.
+ * `debug` adds the format readout of the labels spec's "Android" section.
  * Back goes through Compose Multiplatform's common `BackHandler`, which 1.9 marks experimental.
  */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -50,6 +51,7 @@ fun CameraPanel(
     onCode: (ScannedTag) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    debug: Boolean = false,
 ) {
     val state by scanner.state.collectAsState()
     val torchAvailable by scanner.torchAvailable.collectAsState()
@@ -70,6 +72,16 @@ fun CameraPanel(
 
     Box(modifier.fillMaxSize().background(Color.Black)) {
         CameraPreview(scanner, Modifier.fillMaxSize())
+        if (debug) {
+            // Which format the decoder actually read, so a code that will not scan can be told from a code
+            // that scans and then fails the tag rules. Debug builds only — it is a developer's readout.
+            val format by scanner.lastFormat.collectAsState()
+            Text(
+                text = format ?: "—",
+                color = Color.White,
+                modifier = Modifier.align(Alignment.TopStart).padding(16.dp).testTag(Tags.SCAN_CAMERA_FORMAT),
+            )
+        }
         if (state != CodeScannerState.Ready && state != CodeScannerState.Active) {
             PermissionPanel(
                 state = state,

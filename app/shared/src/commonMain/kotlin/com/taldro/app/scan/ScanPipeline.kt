@@ -152,18 +152,21 @@ class ScanPipeline(
 
     // --- the accepting side ---
 
-    /** Hygiene, dedupe, then — in `Stowing` and not dirty — `tape.begin`, then `trySend` (5.6). */
+    /**
+     * Normalisation ([CodePayload], which runs hygiene), dedupe, then — in `Stowing` and not dirty —
+     * `tape.begin`, then `trySend` (5.6).
+     */
     override fun submit(tag: ScannedTag) {
         scope.launch(dispatcher + work) { accept(tag) }
     }
 
     private suspend fun accept(tag: ScannedTag) {
-        when (val checked = TagHygiene.check(tag.value)) {
-            is TagHygiene.Result.Rejected -> {
+        when (val checked = CodePayload.normalise(tag.value)) {
+            is CodePayload.Result.Refused -> {
                 haptics.play(Feedback.REFUSED)
                 _status.value = checked.message
             }
-            is TagHygiene.Result.Accepted -> {
+            is CodePayload.Result.Tag -> {
                 val clean = tag.copy(value = checked.value)
                 val last = lastAccepted
                 if (last != null &&

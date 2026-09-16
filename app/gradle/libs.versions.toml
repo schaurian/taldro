@@ -23,6 +23,7 @@ ktlint-gradle = "13.0.0"
 ktlint = "1.7.1"
 detekt = "1.23.8"
 junit = "4.13.2"
+zxing = "3.5.3"
 androidx-test = "1.7.0"
 # compressForUpload reads EXIF orientation from in-memory bytes; the AndroidX one is pure Java, so it also
 # runs under Robolectric, which android.media.ExifInterface (native-backed) does not.
@@ -72,6 +73,7 @@ androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "a
 turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 junit = { module = "junit:junit", version.ref = "junit" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 
 [bundles]
 ktor-client = ["ktor-client-core", "ktor-client-content-negotiation", "ktor-serialization-kotlinx-json", "ktor-client-logging"]

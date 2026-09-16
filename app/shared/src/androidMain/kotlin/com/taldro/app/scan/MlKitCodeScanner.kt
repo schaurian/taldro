@@ -32,9 +32,10 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withContext
 
 /**
- * CameraX preview + analysis bound to ML Kit, QR only (spec 7.2). One instance per process, built by
- * `TaldroApplication`; `CameraPreview` binds the preview use case through it and answers its permission
- * requests, `CameraPanel` collects [codes], and `AndroidImageSource` binds an `ImageCapture` beside it.
+ * CameraX preview + analysis bound to ML Kit, every format it can decode (spec "Scanning"). One instance
+ * per process, built by `TaldroApplication`; `CameraPreview` binds the preview use case through it and
+ * answers its permission requests, `CameraPanel` collects [codes], and `AndroidImageSource` binds an
+ * `ImageCapture` beside it.
  */
 class MlKitCodeScanner(
     private val context: Context,
@@ -46,6 +47,9 @@ class MlKitCodeScanner(
 
     private val torchFlow = MutableStateFlow(false)
     override val torchAvailable: StateFlow<Boolean> = torchFlow.asStateFlow()
+
+    private val formatFlow = MutableStateFlow<String?>(null)
+    override val lastFormat: StateFlow<String?> = formatFlow.asStateFlow()
 
     private val permissionChannel = Channel<Unit>(Channel.BUFFERED)
 
@@ -154,7 +158,7 @@ class MlKitCodeScanner(
                     .build()
             val barcodes =
                 BarcodeScanning.getClient(
-                    BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build(),
+                    BarcodeScannerOptions.Builder().setBarcodeFormats(FORMATS).build(),
                 )
             val lastSeen = HashMap<String, Long>()
             useCase.setAnalyzer(ContextCompat.getMainExecutor(context)) { proxy ->
@@ -208,6 +212,7 @@ class MlKitCodeScanner(
                     val value = code.rawValue
                     if (value != null && now - (lastSeen[value] ?: 0L) >= DEDUPE_MS) {
                         lastSeen[value] = now
+                        formatFlow.value = formatName(code.format)
                         emit(ScannedTag(value, ScanSource.QR, at))
                     }
                 }
@@ -223,5 +228,31 @@ class MlKitCodeScanner(
     companion object {
         /** Spec 7.2: at most one emission per payload per 1500 ms. */
         const val DEDUPE_MS = 1500L
+
+        /**
+         * Every format the spec lists — QR, Data Matrix, Aztec, PDF417, EAN-8/13, UPC-A/E, Code 39/93/128, ITF,
+         * Codabar — which is exactly ML Kit's `FORMAT_ALL_FORMATS`. Naming the list instead would be the same set
+         * written twice and a format silently dropped the day ML Kit adds one.
+         */
+        const val FORMATS: Int = Barcode.FORMAT_ALL_FORMATS
+
+        @Suppress("CyclomaticComplexMethod")
+        fun formatName(format: Int): String =
+            when (format) {
+                Barcode.FORMAT_QR_CODE -> "QR"
+                Barcode.FORMAT_DATA_MATRIX -> "Data Matrix"
+                Barcode.FORMAT_AZTEC -> "Aztec"
+                Barcode.FORMAT_PDF417 -> "PDF417"
+                Barcode.FORMAT_EAN_13 -> "EAN-13"
+                Barcode.FORMAT_EAN_8 -> "EAN-8"
+                Barcode.FORMAT_UPC_A -> "UPC-A"
+                Barcode.FORMAT_UPC_E -> "UPC-E"
+                Barcode.FORMAT_CODE_39 -> "Code 39"
+                Barcode.FORMAT_CODE_93 -> "Code 93"
+                Barcode.FORMAT_CODE_128 -> "Code 128"
+                Barcode.FORMAT_ITF -> "ITF"
+                Barcode.FORMAT_CODABAR -> "Codabar"
+                else -> "unknown"
+            }
     }
 }
