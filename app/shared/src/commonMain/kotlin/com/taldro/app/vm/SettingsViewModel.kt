@@ -12,12 +12,19 @@ import com.taldro.app.auth.role
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.BaseUrl
 import com.taldro.app.net.TaldroError
+import com.taldro.app.platform.AppClock
+import com.taldro.app.platform.FileExporter
 import com.taldro.app.platform.ScannerPreferences
+import com.taldro.app.platform.SystemClock
 import com.taldro.app.platform.ThemeChoice
+import com.taldro.app.platform.ZIP_MIME
 import com.taldro.app.repo.AccountRepository
+import com.taldro.app.repo.ExportRepository
 import com.taldro.app.repo.InventoryRepository
 import com.taldro.app.ui.text.COUNTER_EXHAUSTED
 import com.taldro.app.ui.text.counterNumber
+import com.taldro.app.ui.text.exportFileName
+import com.taldro.app.ui.text.formatBytes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -91,6 +98,14 @@ data class SettingsUiState(
     val theme: ThemeChoice = ThemeChoice.SYSTEM,
     val baseUrl: String = "",
     val version: String = "",
+    /** The export is running: the button says so and cannot be pressed twice. */
+    val exportBusy: Boolean = false,
+    /**
+     * The last thing the export said -- "Saving… 12.4 MB", "Saved kitchen-2026-09-16.zip" -- and
+     * null before the first one. It STAYS on screen rather than fading: a message that disappears
+     * cannot be read by someone who looked away, and cannot be asserted by a Maestro flow either.
+     */
+    val exportStatus: String? = null,
     val fieldErrors: Map<String, String> = emptyMap(),
     val error: TaldroError? = null,
     val errorMessage: String? = null,
@@ -131,7 +146,7 @@ data class SettingsUiState(
         get() =
             displayNameBusy || passwordBusy || tokensLoading || leaveBusy || signOutBusy ||
                 inventoryNameBusy || deleteInventoryBusy || deleteAccountBusy || numberingBusy ||
-                busyTokenId != null
+                exportBusy || busyTokenId != null
 }
 
 sealed interface SettingsEvent {
@@ -145,11 +160,13 @@ class SettingsViewModel(
     private val session: Session,
     private val account: AccountRepository,
     private val inventories: InventoryRepository,
+    private val exports: ExportRepository,
     private val active: ActiveInventory,
     private val preferences: ScannerPreferences,
     baseUrl: BaseUrl,
     version: String,
     scope: CoroutineScope? = null,
+    private val clock: AppClock = SystemClock,
 ) : ViewModel() {
     private val work: CoroutineScope = scope ?: viewModelScope
     private var displayNameTouched = false
@@ -545,6 +562,44 @@ class SettingsViewModel(
 
     fun clearError() {
         mutable.update { it.copy(error = null, errorMessage = null) }
+    }
+
+    /**
+     * Spec "Clients": Settings -> **Export inventory** -> the system file picker with the suggested
+     * name, streamed to whatever the person chose. Any member may; there is no role gate here,
+     * because a viewer already reads everything this file holds.
+     *
+     * The picker is opened first and the request second, in that order and not the other way: the
+     * cooldown is spent by the request, and a person who opens the picker and changes their mind
+     * must not have locked their own inventory out for a minute.
+     */
+    fun exportInventory(exporter: FileExporter) {
+        val name = mutable.value.inventoryName ?: return
+        if (mutable.value.exportBusy) return
+        work.launch {
+            mutable.update {
+                it.copy(exportBusy = true, exportStatus = null, error = null, errorMessage = null)
+            }
+            val fileName = exportFileName(name, clock.now())
+            val sink = exporter.create(fileName, ZIP_MIME)
+            if (sink == null) {
+                // Cancelled. Not an error, and not a message either: the person already knows.
+                mutable.update { it.copy(exportBusy = false) }
+                return@launch
+            }
+            val result =
+                exports.export(sink) { written ->
+                    mutable.update { it.copy(exportStatus = "Saving… ${formatBytes(written)}") }
+                }
+            mutable.update { state ->
+                when (result) {
+                    is ApiResult.Ok ->
+                        state.copy(exportBusy = false, exportStatus = "Saved $fileName")
+                    is ApiResult.Err ->
+                        state.copy(exportBusy = false, exportStatus = null).withError(result.error)
+                }
+            }
+        }
     }
 
     private fun SettingsUiState.withError(error: TaldroError): SettingsUiState =

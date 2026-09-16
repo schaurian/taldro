@@ -172,6 +172,21 @@ sealed interface TaldroError {
         override val code: String get() = "bad_request"
     }
 
+    /**
+     * `429 rate_limited`: one export per inventory per 60 s (export design, "Cooldown"), and
+     * `details.retry_after_seconds` says how long is left. Its own variant rather than a `Server`
+     * 429, because it is not a fault and because the number is the whole content of the message --
+     * a `*.errorCode` node rendering "server" here would tell the reader nothing they can act on.
+     */
+    data class RateLimited(
+        val retryAfterSeconds: Long?,
+        override val status: Int?,
+        override val message: String,
+        override val requestId: String?,
+    ) : TaldroError {
+        override val code: String get() = "rate_limited"
+    }
+
     /** 500 `internal`, 503 `unavailable`, an unknown code and an unparsable body. */
     data class Server(
         override val status: Int,

@@ -183,6 +183,13 @@ if [ "$STATUS" -eq 0 ]; then
   run_maestro pass1 "$OUT_DIR/env.pass1" "${PASS1_FLOWS[@]}" || STATUS=$?
 fi
 
+# 4b. Flow 18 saved a file through the system picker; this opens it. Gated on the selection for the
+# same reason step 5 is -- a run of `--flows 05` must not fail on an export nothing made.
+if [ "$STATUS" -eq 0 ] && printf '%s\n' "${PASS1_FLOWS[@]}" | grep -q '/18-'; then
+  log "step 4b: check-export.sh"
+  "$E2E_DIR/check-export.sh" || STATUS=$?
+fi
+
 # 5. Seed pass 2 and run the index-sensitive flows again with FORCE_NO_INDEX=true
 #
 # The two reasons to skip this are NOT the same reason, and the run said "no index-sensitive flow in this

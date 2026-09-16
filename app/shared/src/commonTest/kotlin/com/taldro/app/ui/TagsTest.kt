@@ -250,6 +250,14 @@ class TagsTest {
         )
     }
 
+    /** The export (export design, "Clients"): one control and one status line, for every member. */
+    @Test
+    fun theExportComposesItsRowAndItsStatus() {
+        assertEquals("settings.export", Tags.SETTINGS_EXPORT)
+        assertEquals("settings.exportStatus", Tags.SETTINGS_EXPORT_STATUS)
+        assertTrue(Tags.all.containsAll(listOf(Tags.SETTINGS_EXPORT, Tags.SETTINGS_EXPORT_STATUS)))
+    }
+
     /**
      * The foreign rows carry their OWN name and thumbnail tags. Row 0 borrowed `resolve.name` and
      * `resolve.thumb`, which is harmless while `Elsewhere` IS the body — but a `Here` sheet composes its

@@ -17,15 +17,19 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logging
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.accept
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.url
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.KSerializer
@@ -157,6 +161,52 @@ class TaldroClient(
         }
     }
 
+    /**
+     * One streamed GET, handed to the caller chunk by chunk. The body is never turned into a
+     * `ByteArray`: an export is unbounded by design, and `bodyAsText()` on one would be the whole
+     * archive in the phone's heap.
+     *
+     * The per-request timeout replaces the client's 30 s `requestTimeoutMillis`, which bounds the
+     * WHOLE exchange, body included -- a perfectly healthy export of a few hundred megabytes over a
+     * phone connection runs past it. `DOWNLOAD_TIMEOUT_MS` is the backstop for a stalled server, not
+     * a budget for a large file.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    suspend fun download(
+        path: String,
+        onChunk: suspend (ByteArray, Int) -> Unit,
+    ): ApiResult<Unit> {
+        if (token() == null) return signedOut()
+        return try {
+            http
+                .prepareGet(path) {
+                    accept(ContentType.Application.OctetStream)
+                    timeout { requestTimeoutMillis = DOWNLOAD_TIMEOUT_MS }
+                }.execute { response ->
+                    val requestId = response.headers[REQUEST_ID]
+                    if (!response.status.isSuccess()) {
+                        return@execute failed(
+                            response.status.value,
+                            response.bodyAsText(),
+                            requestId,
+                        )
+                    }
+                    val channel = response.bodyAsChannel()
+                    val buffer = ByteArray(DOWNLOAD_CHUNK)
+                    while (true) {
+                        val read = channel.readAvailable(buffer, 0, buffer.size)
+                        if (read <= 0) break
+                        onChunk(buffer, read)
+                    }
+                    ApiResult.Ok(Unit, requestId)
+                }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            ApiResult.Err(ErrorParser.fromThrowable(failure))
+        }
+    }
+
     /** `https://host`, read on every request so a change at sign-in takes effect immediately. */
     private fun origin(): String = baseUrl.value.trimEnd('/')
 
@@ -184,6 +234,10 @@ class TaldroClient(
         private const val REQUEST_ID = "x-request-id"
         private const val REQUEST_TIMEOUT_MS = 30_000L
         private const val CONNECT_TIMEOUT_MS = 10_000L
+
+        /** Ten minutes, and it bounds a STALLED server, not a large file: see `download`. */
+        private const val DOWNLOAD_TIMEOUT_MS = 600_000L
+        private const val DOWNLOAD_CHUNK = 64 * 1024
     }
 }
 

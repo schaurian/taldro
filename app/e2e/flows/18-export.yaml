@@ -1,0 +1,65 @@
+appId: com.taldro.app.debug
+env:
+  FORCE_NO_INDEX: "false"
+---
+# Export design, "Clients": Settings -> Export inventory -> the system file picker -> the archive on
+# the device. The flow stops at "the app says it saved it"; `check-export.sh` pulls the file and
+# unzips it, because Maestro cannot open a zip and a green tap is not a green backup.
+- runFlow: subflows/sign-in.yaml
+
+# Settings is behind the Hub since redesign step 4, the same two taps flow 12 makes.
+- tapOn:
+    id: "home.hub"
+- extendedWaitUntil:
+    visible:
+      id: "hub.root"
+    timeout: 10000
+- tapOn:
+    id: "hub.settings"
+- extendedWaitUntil:
+    visible:
+      id: "settings.root"
+    timeout: 10000
+
+# The control is composed for every member, not only for an owner: the seeded user a joined
+# e2e-${RUN_ID} with an EDITOR invite, so an export row behind an owner gate is not on this screen.
+- scrollUntilVisible:
+    element:
+      id: "settings.export"
+    direction: DOWN
+    timeout: 15000
+- assertVisible:
+    id: "settings.export"
+- tapOn:
+    id: "settings.export"
+
+# The one system control this flow touches: DocumentsUI's Save. Two branches for the same reason
+# flow 05 has two for the permission dialog -- the id and the label differ by Android version, and a
+# `when: visible` branch that does not fire costs nothing.
+- extendedWaitUntil:
+    notVisible:
+      id: "settings.export"
+    timeout: 15000
+- runFlow:
+    when:
+      visible:
+        id: "android:id/button1"
+    commands:
+      - tapOn:
+          id: "android:id/button1"
+- runFlow:
+    when:
+      visible: "SAVE"
+    commands:
+      - tapOn: "SAVE"
+
+# Back on Settings, and the status line says which file it wrote. The line stays up (it is not a
+# snackbar), so this assertion is not a race.
+- extendedWaitUntil:
+    visible:
+      id: "settings.exportStatus"
+    timeout: 60000
+- assertVisible:
+    id: "settings.exportStatus"
+    text: "Saved .*\\.zip"
+- takeScreenshot: app/e2e/out/${RUN_ID}/export-saved

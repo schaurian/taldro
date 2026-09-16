@@ -80,6 +80,8 @@ object ErrorParser {
             "unsupported_media_type" -> TaldroError.UnsupportedMedia(status, message, id)
             "validation_failed" -> TaldroError.Validation(details.fieldErrors(), status, message, id)
             "bad_request" -> TaldroError.BadRequest(status, message, id)
+            "rate_limited" ->
+                TaldroError.RateLimited(details.long("retry_after_seconds"), status, message, id)
             else -> TaldroError.Server(status, message, id)
         }
     }
@@ -105,6 +107,9 @@ object ErrorParser {
 
     private fun JsonElement?.string(name: String): String? =
         ((this as? JsonObject)?.get(name) as? JsonPrimitive)?.contentOrNull
+
+    private fun JsonElement?.long(name: String): Long? =
+        ((this as? JsonObject)?.get(name) as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
 
     private fun JsonElement?.strings(name: String): List<String> =
         ((this as? JsonObject)?.get(name) as? JsonArray)

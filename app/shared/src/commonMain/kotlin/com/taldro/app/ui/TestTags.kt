@@ -393,6 +393,11 @@ object Tags {
     const val SETTINGS_LEAVE = "settings.leave"
     const val SETTINGS_DELETE_INVENTORY = "settings.deleteInventory"
     const val SETTINGS_SWITCH = "settings.switch"
+
+    /** The export (export design, "Clients"): one control and one status line, for every member. */
+    const val SETTINGS_EXPORT = "settings.export"
+    const val SETTINGS_EXPORT_STATUS = "settings.exportStatus"
+
     const val SETTINGS_DISPLAY_NAME = "settings.displayName"
     const val SETTINGS_DISPLAY_NAME_FIELD = "settings.displayNameField"
     const val SETTINGS_DISPLAY_NAME_SAVE = "settings.displayNameSave"
@@ -712,6 +717,8 @@ object Tags {
             SETTINGS_LEAVE,
             SETTINGS_DELETE_INVENTORY,
             SETTINGS_SWITCH,
+            SETTINGS_EXPORT,
+            SETTINGS_EXPORT_STATUS,
             SETTINGS_DISPLAY_NAME,
             SETTINGS_DISPLAY_NAME_FIELD,
             SETTINGS_DISPLAY_NAME_SAVE,

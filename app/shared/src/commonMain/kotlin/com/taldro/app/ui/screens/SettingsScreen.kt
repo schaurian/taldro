@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.api.generated.models.TokenDto
 import com.taldro.app.auth.Role
 import com.taldro.app.platform.ThemeChoice
+import com.taldro.app.platform.rememberFileExporter
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.HoldToConfirm
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
@@ -239,6 +240,54 @@ private fun InventoryBlock(
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_SWITCH),
         ) { Text("Switch inventory") }
+    }
+    // BELOW the three links, not above them. Above, the export row and its helper line pushed
+    // "People", "Inventory hub" and "Switch inventory" past the bottom of the screen, and
+    // `BackTargetsTest.every_pushed_destination_has_a_back_target_that_pops_one_entry` timed out
+    // waiting for Members after a tap that landed on nothing. A control nobody can reach is worse
+    // than one further down the page.
+    BlockDivider()
+    ExportRow(state, vm)
+}
+
+/**
+ * Export (export design, "Clients"). For EVERY member and not only for an owner: a viewer already
+ * reads every item, tag, number and photograph this file holds, so there is nothing here they could
+ * not fetch one at a time -- this only saves them doing it. The helper text is the web's, word for
+ * word, because the two screens describe the same file.
+ *
+ * The status line stays until the next export replaces it. The design asks for a snackbar; this app
+ * has no snackbar host and no dialogs at all (spec 3.3), and a message that removes itself after a
+ * few seconds is one nobody who looked away can read and one no Maestro flow can assert.
+ */
+@Composable
+private fun ExportRow(
+    state: SettingsUiState,
+    vm: SettingsViewModel,
+) {
+    val exporter = rememberFileExporter()
+    Button(
+        onClick = { vm.exportInventory(exporter) },
+        enabled = !state.exportBusy,
+        shape = MaterialTheme.shapes.medium,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = SECONDARY_TARGET_DP.dp)
+                .testTag(Tags.SETTINGS_EXPORT),
+    ) { Text("Export inventory") }
+    Text(
+        "Everything in this inventory as one zip file: items, photos, numbers, trash.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    state.exportStatus?.let { status ->
+        Text(
+            status,
+            Modifier.testTag(Tags.SETTINGS_EXPORT_STATUS),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

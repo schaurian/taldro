@@ -25,6 +25,7 @@ import com.taldro.app.platform.ThemePreference
 import com.taldro.app.platform.appVersion
 import com.taldro.app.platform.deviceModel
 import com.taldro.app.repo.AccountRepository
+import com.taldro.app.repo.ExportRepository
 import com.taldro.app.repo.InventoryRepository
 import com.taldro.app.repo.ItemRepository
 import com.taldro.app.repo.LookupRepository
@@ -126,6 +127,9 @@ class AppGraph(
     val account: AccountRepository = AccountRepository(client)
 
     val inventories: InventoryRepository = InventoryRepository(client, listCache, activeInventory)
+
+    /** The export (export design, "Clients"): one streamed GET, no cache and nothing to invalidate. */
+    val exports: ExportRepository = ExportRepository(client, activeInventory)
 
     val items: ItemRepository = ItemRepository(client, itemCache, index, listCache, activeInventory)
 
@@ -268,10 +272,12 @@ class AppGraph(
             session = session,
             account = account,
             inventories = inventories,
+            exports = exports,
             active = activeInventory,
             preferences = preferences,
             baseUrl = baseUrl,
             version = appVersion(),
+            clock = clock,
         )
 
     /** Members (4.9). */

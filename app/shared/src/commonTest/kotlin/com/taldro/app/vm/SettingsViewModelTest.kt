@@ -32,6 +32,7 @@ class SettingsViewModelTest {
             session = g.session,
             account = g.graph.account,
             inventories = g.graph.inventories,
+            exports = g.graph.exports,
             active = g.active,
             preferences = g.graph.preferences,
             baseUrl = g.graph.baseUrl,

@@ -95,6 +95,7 @@ class ErrorParserTest {
                 "payload_too_large" to 413,
                 "unsupported_media_type" to 415,
                 "validation_failed" to 422,
+                "rate_limited" to 429,
                 "internal" to 500,
                 "unavailable" to 503,
             )
@@ -103,6 +104,23 @@ class ErrorParserTest {
         }
         assertEquals("network", TaldroError.Network(IllegalStateException("no route")).code)
         assertEquals("overflow", TaldroError.Overflow.code)
+    }
+
+    /**
+     * The export's cooldown (export design): the wait is in the envelope, and a client that renders
+     * "server" instead has thrown away the only thing the reader can act on.
+     */
+    @Test
+    fun a_rate_limited_429_keeps_the_seconds_it_was_told_to_wait() {
+        val limited =
+            ErrorParser.parse(
+                429,
+                envelope("rate_limited", "try again in 41s", """{"retry_after_seconds":41}"""),
+                null,
+            )
+        assertIs<TaldroError.RateLimited>(limited)
+        assertEquals(41L, limited.retryAfterSeconds)
+        assertEquals("rate_limited", limited.code)
     }
 
     @Test

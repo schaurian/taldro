@@ -16,6 +16,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.decodeURLPart
+import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.json.Json
@@ -194,6 +195,9 @@ class FakeTaldroServer(
     private val itemsModel = mutableListOf<Row>()
     private val revokedTokens = mutableSetOf<String>()
     private val canned = mutableMapOf<String, Pair<Int, JsonElement?>>()
+
+    /** Canned answers that are BYTES rather than a document: see [respondBytes]. */
+    private val cannedBytes = mutableMapOf<String, Triple<Int, ByteArray, String>>()
     private val faults = mutableListOf<Fault>()
     private val delays = mutableListOf<Delayed>()
     private val gates = mutableListOf<Gate>()
@@ -397,6 +401,21 @@ class FakeTaldroServer(
         body: JsonElement?,
     ) {
         canned[key(method, path)] = status to body
+    }
+
+    /**
+     * A canned answer that is a body of bytes, for the one route whose success is not a document:
+     * `GET /inventories/{inv}/export` streams an archive. Registered separately from [respond] so
+     * that neither answer has to pretend to be the other, and checked first for the same reason.
+     */
+    fun respondBytes(
+        method: String,
+        path: String,
+        bytes: ByteArray,
+        contentType: String = "application/zip",
+        status: Int = 200,
+    ) {
+        cannedBytes[key(method, path)] = Triple(status, bytes, contentType)
     }
 
     /** The next `times` matching requests answer with the error envelope and a request id. */
@@ -665,6 +684,17 @@ class FakeTaldroServer(
         }
         if (bearer != null && bearer in revokedTokens) {
             return error(401, "unauthorized", "Your session ended", requestId)
+        }
+        cannedBytes[key(method, path)]?.let { (status, bytes, contentType) ->
+            return respond(
+                content = ByteReadChannel(bytes),
+                status = HttpStatusCode.fromValue(status),
+                headers =
+                    Headers.build {
+                        append(HttpHeaders.ContentType, contentType)
+                        append("x-request-id", requestId)
+                    },
+            )
         }
         canned[key(method, path)]?.let { (status, answer) ->
             return json(HttpStatusCode.fromValue(status), answer, requestId)
