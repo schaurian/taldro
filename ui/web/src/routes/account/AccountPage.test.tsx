@@ -50,7 +50,7 @@ describe('AccountPage', () => {
     const input = await screen.findByDisplayValue(user.display_name)
     await userEvent.clear(input)
     await userEvent.type(input, 'New Name')
-    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save name' }))
 
     await vi.waitFor(() => expect(bodies).toHaveLength(1))
     // Exactly the one field the API declares. An email or an id smuggled in here would be
@@ -73,7 +73,7 @@ describe('AccountPage', () => {
     const input = await screen.findByDisplayValue(user.display_name)
     await userEvent.clear(input)
     await userEvent.type(input, 'New Name')
-    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save name' }))
 
     expect(await within(header).findByText('New Name')).toBeInTheDocument()
   })
@@ -92,7 +92,7 @@ describe('AccountPage', () => {
     await mountAccount()
 
     const input = await screen.findByDisplayValue(user.display_name)
-    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save name' }))
 
     expect(await screen.findByText('must not be blank')).toBeInTheDocument()
     expect(input).toHaveAttribute('aria-invalid', 'true')
@@ -334,5 +334,21 @@ describe('AccountPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /^cancel$/i }))
     await userEvent.click(screen.getByRole('button', { name: /^delete my account$/i }))
     expect(screen.queryByText('nope')).not.toBeInTheDocument()
+  })
+})
+
+/** Rows A2 and A4 of `docs/superpowers/specs/web-parity-checklist.md`. */
+describe('parity with the Android account block', () => {
+  it('names the display name’s button (row A2)', async () => {
+    await mountAccount()
+    expect(await screen.findByRole('button', { name: 'Save name' })).toBeInTheDocument()
+  })
+
+  it('says what a password change did (row A4)', async () => {
+    await mountAccount()
+    await typePassword(NEW)
+    expect(
+      await screen.findByText('Password changed — your other devices were signed out'),
+    ).toBeInTheDocument()
   })
 })

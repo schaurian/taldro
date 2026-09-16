@@ -170,7 +170,7 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
             </div>
             <Group>
               <Button type="submit" disabled={updateMe.isPending} loading={updateMe.isPending}>
-                {updateMe.isPending ? 'Saving…' : 'Save'}
+                {updateMe.isPending ? 'Saving…' : 'Save name'}
               </Button>
             </Group>
             <Text size="sm" c="dimmed">
@@ -200,7 +200,9 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
                   setCurrent('')
                   setNext('')
                   setConfirm('')
-                  toast('Password changed.')
+                  // `SettingsScreen.kt:389`: what the change DID, not that it happened. The
+                  // standing paragraph below says it in advance; this says it afterwards.
+                  toast('Password changed — your other devices were signed out')
                 },
               },
             )

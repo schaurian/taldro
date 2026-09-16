@@ -1,7 +1,7 @@
 import { Anchor, Button, Group, Paper, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
 import { useState } from 'react'
 
-import { useInventory } from '@/api/roles'
+import { roleSentence, useInventory } from '@/api/roles'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { DangerZone } from '@/components/DangerZone'
 import { ErrorBanner } from '@/components/ErrorBanner'
@@ -87,7 +87,9 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
           {inventory.name}
         </Title>
         <Text>Only an owner can change or delete this inventory.</Text>
-        <Text c="dimmed">You are {inventory.role} here.</Text>
+        {/* `SettingsScreen.kt:323-329`. The wire enum reached a screen here: the same person
+            read "You are owner here." beside "You are the owner" one click away. */}
+        <Text c="dimmed">{roleSentence(inventory.role)}</Text>
         <ExportPanel inventoryId={inventory.id} />
       </Stack>
     )
@@ -117,7 +119,7 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
             <div>
               <TextInput
                 id="invName"
-                label="Name"
+                label="Inventory name"
                 type="text"
                 required
                 maxLength={100}
@@ -128,7 +130,7 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
             </div>
             <Group>
               <Button type="submit" disabled={rename.isPending} loading={rename.isPending}>
-                {rename.isPending ? 'Saving…' : 'Save'}
+                {rename.isPending ? 'Saving…' : 'Save name'}
               </Button>
             </Group>
           </Stack>
@@ -189,7 +191,9 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
                       description:
                         nextRendered === null
                           ? 'Every number up to 999-999 is used.'
-                          : `The next item gets ${nextRendered}.`,
+                          : // `SettingsScreen.kt:317` -- the number itself, and the same three
+                            // words the create screen's box uses, so the two agree on sight.
+                            `Next: ${nextRendered}`,
                     }
                   : {})}
                 {...(nextOk
@@ -223,14 +227,15 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
         </form>
       </Paper>
 
-      <DangerZone title="Danger zone">
+      {/* `SettingsScreen.kt:127` -- a heading that says what it costs, not what it is called. */}
+      <DangerZone title="These cannot be undone">
         <Text>
           Deleting removes every item, tag, photo and invite in this inventory, for every member. It
           cannot be undone and the trash does not hold it.
         </Text>
         <Group>
           <Button type="button" color="danger" onClick={() => setConfirming(true)}>
-            Delete this inventory
+            Delete this inventory and everything in it
           </Button>
         </Group>
       </DangerZone>

@@ -1,14 +1,14 @@
 import { Button, Card, Code, Group, NativeSelect, Paper, Stack, Text, Title } from '@mantine/core'
 import { useState } from 'react'
 
-import { useInventory } from '@/api/roles'
+import { inviteRoleWord, roleSentence, roleWord, useInventory } from '@/api/roles'
 import type { InventorySummary, InviteDto, InviteWrite, Role } from '@/api/types'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { QrCode } from '@/components/QrCode'
 import { useToast } from '@/components/Toasts'
-import { formatDateTime } from '@/lib/format'
+import { formatRelative } from '@/lib/format'
 
 import { inviteUrl, useCreateInvite, useInvites, useRevokeInvite } from './useInvites'
 
@@ -43,6 +43,19 @@ function copyToClipboard(text: string): Promise<void> {
   return clipboard.writeText(text)
 }
 
+/**
+ * "can edit · 2 of 5 uses · expires in 6 days" (`MembersScreen.kt::inviteSubtitle`). Three
+ * clauses, and the expiry is a phrase rather than a raw timestamp: what a reader wants off this
+ * line is how long they have, not the minute it lapses.
+ */
+export function inviteSubtitle(invite: InviteDto): string {
+  const uses =
+    invite.max_uses == null ? `${invite.uses} uses` : `${invite.uses} of ${invite.max_uses} uses`
+  const expiry =
+    invite.expires_at == null ? 'never expires' : `expires ${formatRelative(invite.expires_at)}`
+  return `${inviteRoleWord(invite.role)} · ${uses} · ${expiry}`
+}
+
 export function InvitesPage() {
   const { inventory, caps } = useInventory()
   if (!caps.admin) {
@@ -54,7 +67,7 @@ export function InvitesPage() {
           Invites to {inventory.name}
         </Title>
         <Text>Only an owner can create or revoke invites to this inventory.</Text>
-        <Text c="dimmed">You are {inventory.role} here.</Text>
+        <Text c="dimmed">{roleSentence(inventory.role)}</Text>
       </Stack>
     )
   }
@@ -117,9 +130,9 @@ function OwnerInvites({ inventory }: { inventory: InventorySummary }) {
                 value={role}
                 onChange={(e) => setRole(e.target.value as Role)}
                 data={[
-                  { value: 'viewer', label: 'viewer' },
-                  { value: 'editor', label: 'editor' },
-                  { value: 'owner', label: 'owner' },
+                  { value: 'viewer', label: roleWord('viewer') },
+                  { value: 'editor', label: roleWord('editor') },
+                  { value: 'owner', label: roleWord('owner') },
                 ]}
               />
               <NativeSelect
@@ -147,7 +160,7 @@ function OwnerInvites({ inventory }: { inventory: InventorySummary }) {
                 ]}
               />
               <Button type="submit" disabled={create.isPending} loading={create.isPending}>
-                {create.isPending ? 'Creating…' : 'Create invite'}
+                {create.isPending ? 'Creating…' : 'Create the code'}
               </Button>
             </Group>
           </Stack>
@@ -156,8 +169,8 @@ function OwnerInvites({ inventory }: { inventory: InventorySummary }) {
 
       {list.isSuccess && list.data.length === 0 ? (
         <EmptyState
-          title="No invites"
-          body="Create one above and hand over the link, or let somebody scan the code."
+          title="No codes are out"
+          body="A code lets one person — or a few — into this inventory."
         />
       ) : null}
 
@@ -178,12 +191,10 @@ function OwnerInvites({ inventory }: { inventory: InventorySummary }) {
                     returning it, and a row that silently disappears looks like a revocation
                     nobody performed. */}
                 <Text size="sm" c="dimmed" mt={4}>
-                  {i.role} · used {i.uses}
-                  {i.max_uses == null ? ' time(s), unlimited' : ` of ${i.max_uses}`}
-                  {' · '}
-                  {i.expires_at == null
-                    ? 'never expires'
-                    : `expires ${formatDateTime(i.expires_at)}`}
+                  {inviteSubtitle(i)}
+                  {/* A spent code is marked spent, which the app has no counterpart for: the
+                      API keeps returning it, and a row that silently disappears looks like a
+                      revocation nobody performed. Recorded `intentional` in row V3. */}
                   {i.max_uses != null && i.uses >= i.max_uses ? ' · spent' : null}
                 </Text>
               </div>

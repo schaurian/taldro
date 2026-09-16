@@ -54,9 +54,10 @@ describe('MembersPage', () => {
     expect(rows).toHaveLength(3)
     expect(within(rows[1]!).getByText('Person 2')).toBeInTheDocument()
     expect(within(rows[1]!).getByText(/person2@taldro\.test/)).toBeInTheDocument()
-    expect(within(rows[1]!).getByText(/joined .*2026/)).toBeInTheDocument()
-    // A role a viewer cannot change is text, not a disabled control.
-    expect(within(rows[1]!).getByText('editor')).toBeInTheDocument()
+    expect(within(rows[1]!).getByText(/joined 5 Jan$/)).toBeInTheDocument()
+    // A role a viewer cannot change is text, not a disabled control -- and it is the WORD,
+    // never the wire value (row P3).
+    expect(within(rows[1]!).getByText('Can edit')).toBeInTheDocument()
   })
 
   it('shows a role select and Remove only for an owner', async () => {
@@ -239,5 +240,50 @@ describe('MembersPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /^cancel$/i }))
     await userEvent.click(screen.getByRole('button', { name: /^remove Person 3$/i }))
     expect(screen.queryByText('nope')).not.toBeInTheDocument()
+  })
+})
+
+/** Rows P1, P2 and P3 of `docs/superpowers/specs/web-parity-checklist.md`. */
+describe('parity with the Android Members screen', () => {
+  it('says what the screen is (row P1)', async () => {
+    wrapAs('owner')
+    expect(await screen.findByRole('heading', { name: 'Who can get in' })).toBeInTheDocument()
+  })
+
+  it('counts the people and says who you are (row P2)', async () => {
+    wrapAs('owner')
+    expect(await screen.findByText('3 people · you are the owner')).toBeInTheDocument()
+  })
+
+  it('tells a reader who cannot change it so (row P2)', async () => {
+    wrapAs('viewer')
+    expect(await screen.findByText('3 people · only an owner can change this')).toBeInTheDocument()
+  })
+
+  it('dates a membership the way the app does (row P3)', async () => {
+    wrapAs('owner')
+    // `member()` joins on 2026-01-05, and `formatDate` drops the year inside the current one.
+    // Three members, three identical join dates in the fixture, so this is scoped to one row.
+    const rows = await screen.findAllByRole('listitem')
+    expect(within(rows[0]!).getByText(/joined 5 Jan$/)).toBeInTheDocument()
+  })
+
+  it('offers the roles as words (row P3)', async () => {
+    wrapAs('owner')
+    const select = await screen.findByLabelText('Role of Person 1')
+    expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+      'Can view',
+      'Can edit',
+      'Owner',
+    ])
+  })
+
+  it('reads a role a viewer cannot change as a word too (row P3)', async () => {
+    wrapAs('viewer')
+    await screen.findByText('Person 1')
+    // Three rows, three words, and not one `viewer` / `editor` / `owner` among them.
+    expect(screen.getByText('Owner')).toBeInTheDocument()
+    expect(screen.getByText('Can edit')).toBeInTheDocument()
+    expect(screen.getByText('Can view')).toBeInTheDocument()
   })
 })

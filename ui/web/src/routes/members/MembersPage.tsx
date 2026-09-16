@@ -2,13 +2,13 @@ import { Badge, Button, Card, Group, NativeSelect, Stack, Text, Title } from '@m
 import { useState } from 'react'
 
 import type { ApiError } from '@/api/errors'
-import { useInventory } from '@/api/roles'
+import { roleWord, useInventory } from '@/api/roles'
 import type { MemberDto, Role } from '@/api/types'
 import { useSession } from '@/auth/useSession'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { DangerZone } from '@/components/DangerZone'
 import { ErrorBanner } from '@/components/ErrorBanner'
-import { formatDateTime } from '@/lib/format'
+import { formatDate } from '@/lib/format'
 
 import { useLeaveInventory, useMembers, useRemoveMember, useUpdateMember } from './useMembers'
 
@@ -32,11 +32,22 @@ function LastOwnerNote({ inventory }: { inventory: string }) {
   )
 }
 
+/** The three words, never the three wire values (`MembersScreen.kt::roleWord`). */
 const ROLES = [
-  { value: 'viewer', label: 'viewer' },
-  { value: 'editor', label: 'editor' },
-  { value: 'owner', label: 'owner' },
+  { value: 'viewer', label: roleWord('viewer') },
+  { value: 'editor', label: roleWord('editor') },
+  { value: 'owner', label: roleWord('owner') },
 ]
+
+/**
+ * "3 people · you are the owner" (`MembersScreen.kt::countLine`): the count the nav's People
+ * entry promised, spelled out on arrival, and who the reader is in it — because whether the
+ * role control on every row does anything is the first thing they need to know.
+ */
+export function memberCountLine(n: number, admin: boolean): string {
+  const people = n === 1 ? '1 person' : `${n} people`
+  return `${people} · ${admin ? 'you are the owner' : 'only an owner can change this'}`
+}
 
 export function MembersPage({ onLeft }: { onLeft: () => void }) {
   const { inventory, caps } = useInventory()
@@ -69,8 +80,9 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
   return (
     <Stack gap="md">
       <Title order={1} tabIndex={-1}>
-        Members of {inventory.name}
+        Who can get in
       </Title>
+      <Text c="dimmed">{memberCountLine((list.data ?? []).length, caps.admin)}</Text>
       <ErrorBanner error={list.error} onRetry={() => void list.refetch()} />
 
       {/* A role change has no dialog of its own, so its failure belongs here. A removal's does,
@@ -102,7 +114,7 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
                   ) : null}
                 </Group>
                 <Text size="sm" c="dimmed">
-                  {m.email} · joined {formatDateTime(m.joined_at)}
+                  {m.email} · joined {formatDate(m.joined_at)}
                 </Text>
               </div>
               {caps.admin ? (
@@ -134,7 +146,7 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
                   )}
                 </Group>
               ) : (
-                <Text c="dimmed">{m.role}</Text>
+                <Text c="dimmed">{roleWord(m.role)}</Text>
               )}
             </Group>
           </Card>

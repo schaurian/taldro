@@ -107,7 +107,7 @@ describe('SettingsPage', () => {
     const field = screen.getByLabelText(/name/i)
     await userEvent.clear(field)
     await userEvent.type(field, 'Pantry')
-    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save name' }))
 
     await vi.waitFor(() => expect(bodies[0]).toEqual({ name: 'Pantry' }))
   })
@@ -146,7 +146,7 @@ describe('SettingsPage', () => {
       ),
     )
     wrapAs('owner', <SettingsPage onDeleted={() => {}} />)
-    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save name' }))
     expect(await screen.findByText(/1 to 100/)).toBeInTheDocument()
     expect(screen.getByLabelText(/name/i)).toHaveAttribute('aria-invalid', 'true')
   })
@@ -167,7 +167,7 @@ describe('SettingsPage', () => {
     // both, because a plain 42 in a box is not a number anybody can match against a box.
     wrapAs('owner', <SettingsPage onDeleted={() => {}} />)
     expect(screen.getByLabelText('Next number')).toHaveValue(42)
-    expect(screen.getByText('The next item gets 000-042.')).toBeInTheDocument()
+    expect(screen.getByText('Next: 000-042')).toBeInTheDocument()
   })
 
   it('says so rather than rendering a number when the counter has run out', () => {
@@ -261,5 +261,39 @@ describe('SettingsPage', () => {
     // the form's default button is disabled.
     await userEvent.type(next, '{enter}')
     expect(bodies).toEqual([])
+  })
+})
+
+/** Rows S1, S2, S5, S7 and S8 of `docs/superpowers/specs/web-parity-checklist.md`. */
+describe('parity with the Android Settings screen', () => {
+  it('says what you may do here rather than printing the enum (row S1)', async () => {
+    wrapAs('editor', <SettingsPage onDeleted={vi.fn()} />)
+    expect(await screen.findByText('You can edit')).toBeInTheDocument()
+    expect(screen.queryByText(/You are editor here/)).not.toBeInTheDocument()
+  })
+
+  it('says as much to a viewer (row S1)', async () => {
+    wrapAs('viewer', <SettingsPage onDeleted={vi.fn()} />)
+    expect(await screen.findByText('You can view')).toBeInTheDocument()
+  })
+
+  it('labels the rename field and its button the way the app does (row S2)', async () => {
+    wrapAs('owner', <SettingsPage onDeleted={vi.fn()} />)
+    expect(await screen.findByLabelText('Inventory name')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save name' })).toBeInTheDocument()
+  })
+
+  it('names the number the counter will hand out next (row S5)', async () => {
+    wrapAs('owner', <SettingsPage onDeleted={vi.fn()} />)
+    expect(await screen.findByText('Next: 000-042')).toBeInTheDocument()
+  })
+
+  it('heads the destructive block with what it costs (rows S7, S8)', async () => {
+    wrapAs('owner', <SettingsPage onDeleted={vi.fn()} />)
+    expect(await screen.findByText('These cannot be undone')).toBeInTheDocument()
+    expect(screen.queryByText('Danger zone')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Delete this inventory and everything in it' }),
+    ).toBeInTheDocument()
   })
 })

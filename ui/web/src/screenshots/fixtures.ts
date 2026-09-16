@@ -1,8 +1,10 @@
 import type {
   InventorySummary,
+  InviteDto,
   ItemDetail,
   ItemDto,
   MemberDto,
+  TokenDto,
   TrashEntry,
   UserDto,
 } from '@/api/types'
@@ -202,3 +204,57 @@ export const trashRows: TrashEntry[] = [
 
 /** A term nothing in the loft matches, so the empty panel and its offer have a picture. */
 export const EMPTY_SEARCH = 'abc123'
+
+/**
+ * An instant exactly `n` calendar days out, anchored at local midday, so the picture reads
+ * "expires in 6 days" whatever hour it is shot at rather than tipping over into a date.
+ */
+function inCalendarDays(n: number): string {
+  const d = new Date()
+  d.setHours(12, 0, 0, 0)
+  d.setDate(d.getDate() + n)
+  return d.toISOString()
+}
+
+/**
+ * Two codes: one that is half spent and expires within the week, one that is open-ended. The
+ * subtitle says three different things about them (row V3), and one picture has to carry both.
+ */
+export const invites: InviteDto[] = [
+  {
+    id: 'inv-1',
+    code: 'kx7f2p9q',
+    role: 'editor',
+    uses: 2,
+    max_uses: 5,
+    expires_at: inCalendarDays(6),
+    created_at: '2026-09-10T00:00:00Z',
+  },
+  {
+    id: 'inv-2',
+    code: 'b3n8t1wq',
+    role: 'viewer',
+    uses: 3,
+    max_uses: null,
+    expires_at: null,
+    created_at: '2026-09-08T00:00:00Z',
+  },
+]
+
+/** The device list, with the one this browser is holding first (row A6). */
+export const devices: TokenDto[] = [
+  {
+    id: 'tok-1',
+    name: 'Firefox on Linux',
+    created_at: '2026-03-14T08:00:00Z',
+    last_used_at: new Date(Date.now() - 2 * 60_000 - 5_000).toISOString(),
+    current: true,
+  },
+  {
+    id: 'tok-2',
+    name: 'Pixel 8',
+    created_at: '2026-01-20T19:30:00Z',
+    last_used_at: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+    current: false,
+  },
+]

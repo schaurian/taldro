@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { inventory } from '../../test/fixtures'
-import { RANK, atLeast, caps, inventoryLine, roleWord } from './roles'
+import { RANK, atLeast, caps, inventoryLine, inviteRoleWord, roleSentence, roleWord } from './roles'
 import type { Role } from './types'
 
 const ROLES: Role[] = ['viewer', 'editor', 'owner']
@@ -45,9 +45,17 @@ describe('caps', () => {
   })
 })
 
-describe('the role vocabulary (rows H1, S14)', () => {
+describe('the role vocabulary (rows H1, S1, S14, S15, P3, V3, V5)', () => {
   it('never lets the wire enum reach a screen', () => {
     expect(ROLES.map(roleWord)).toEqual(['Can view', 'Can edit', 'Owner'])
+  })
+
+  it('says what you may do here', () => {
+    expect(ROLES.map(roleSentence)).toEqual(['You can view', 'You can edit', 'You are the owner'])
+  })
+
+  it('says what an invite hands out', () => {
+    expect(ROLES.map(inviteRoleWord)).toEqual(['can view', 'can edit', 'owner'])
   })
 })
 

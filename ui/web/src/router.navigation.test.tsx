@@ -194,10 +194,10 @@ describe('the shell inside an inventory', () => {
     )
     await mountAt(`/inv/${inventory.id}/settings`)
 
-    const field = await screen.findByLabelText('Name')
+    const field = await screen.findByLabelText('Inventory name')
     await userEvent.clear(field)
     await userEvent.type(field, 'Pantry')
-    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save name' }))
 
     expect(await screen.findByRole('heading', { name: 'Pantry settings' })).toBeInTheDocument()
     expect(await screen.findByRole('option', { name: 'Pantry' })).toBeInTheDocument()

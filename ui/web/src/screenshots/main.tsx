@@ -19,7 +19,12 @@ import { InventoryContext, caps } from '@/api/roles'
 import { AppShell } from '@/components/AppShell'
 import { ToastProvider } from '@/components/Toasts'
 import { SignInPage } from '@/auth/SignInPage'
+import { AccountPage } from '@/routes/account/AccountPage'
+import { TokensPage } from '@/routes/account/TokensPage'
+import { IndexPage } from '@/routes/inventories/IndexPage'
+import { OverviewPage } from '@/routes/inventories/OverviewPage'
 import { SettingsPage } from '@/routes/inventories/SettingsPage'
+import { InvitesPage } from '@/routes/invites/InvitesPage'
 import { TrashPage } from '@/routes/trash/TrashPage'
 import { DetailPage } from '@/routes/items/DetailPage'
 import { ItemsView } from '@/routes/items/ListPage'
@@ -45,6 +50,8 @@ import {
   members,
   liveHit,
   liveHitDetail,
+  devices,
+  invites,
   shelfContents,
   trashRows,
   trashedHit,
@@ -106,6 +113,8 @@ qc.setQueryData(qk.children(INV, detail.id), {
 qc.setQueryData(qk.item(INV, detail.id), detail)
 qc.setQueryData(qk.members(INV), members)
 qc.setQueryData(qk.trash(INV), trashRows)
+qc.setQueryData(qk.invites(INV), invites)
+qc.setQueryData(qk.tokens(), devices)
 // The lookup answer for `LOOKUP_TAG`: an item that is in the trash, which is the state the
 // restore control -- and the banner the H1 fix gave it somewhere to render -- exist for.
 qc.setQueryData(qk.lookup(INV, LOOKUP_TAG), trashedHit)
@@ -224,6 +233,11 @@ const screens: Record<string, ReactNode> = {
   ),
   members: scoped(<MembersPage onLeft={() => undefined} />),
   settings: scoped(<SettingsPage onDeleted={() => undefined} />),
+  overview: scoped(<OverviewPage />),
+  inventories: scoped(<IndexPage />),
+  invites: scoped(<InvitesPage />),
+  account: scoped(<AccountPage onDeleted={() => undefined} />),
+  tokens: scoped(<TokensPage onSignedOut={() => undefined} />),
 }
 
 /** Every path a `Link` on any of the screens above may point at. */

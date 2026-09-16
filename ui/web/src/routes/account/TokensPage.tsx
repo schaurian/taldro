@@ -6,9 +6,20 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { useToast } from '@/components/Toasts'
-import { formatDateTime } from '@/lib/format'
+import { formatDate, formatRelative } from '@/lib/format'
 
 import { useRevokeToken, useTokens } from './useAccount'
+
+/**
+ * "last used 2 minutes ago · added 14 Mar" (`SettingsScreen.kt::tokenSubtitle`). Last used
+ * FIRST: two rows both reading "Revoke" over two full timestamps was the state this replaces,
+ * and which device is the stale one is the question the row is being read for. A token that has
+ * never been used says nothing about it rather than "last used never".
+ */
+export function tokenSubtitle(lastUsedAt: string | null | undefined, createdAt: string): string {
+  const used = lastUsedAt == null ? null : `last used ${formatRelative(lastUsedAt)}`
+  return [used, `added ${formatDate(createdAt)}`].filter((p) => p !== null).join(' · ')
+}
 
 export function TokensPage({ onSignedOut }: { onSignedOut: () => void }) {
   const tokens = useTokens()
@@ -71,20 +82,25 @@ export function TokensPage({ onSignedOut }: { onSignedOut: () => void }) {
                   <Text fw={600}>{t.name}</Text>
                   {t.current ? (
                     <Badge size="sm" variant="light" color="teal" tt="none">
-                      this browser
+                      This device
                     </Badge>
                   ) : null}
                 </Group>
                 <Text size="sm" c="dimmed">
-                  Added {formatDateTime(t.created_at)} · last used{' '}
-                  {formatDateTime(t.last_used_at, 'never')}
+                  {tokenSubtitle(t.last_used_at, t.created_at)}
                 </Text>
               </div>
+              {/* The app's two words (`SettingsScreen.kt:473`): revoking the token this
+                  browser is holding is a sign-out, and calling it a revoke makes the reader
+                  work that out from the dialog. The device's name stays in the ACCESSIBLE
+                  name, because two rows whose buttons both read "Revoke" is the defect the
+                  app's own redesign note records fixing. */}
               <Button
                 type="button"
                 variant="light"
                 color="danger"
                 size="compact-md"
+                aria-label={t.current ? `Sign out ${t.name}` : `Revoke ${t.name}`}
                 onClick={() => {
                   // A refusal from the last attempt would otherwise arm the next dialog with a
                   // banner about a device the reader is no longer asking about.
@@ -92,7 +108,7 @@ export function TokensPage({ onSignedOut }: { onSignedOut: () => void }) {
                   setTarget(t)
                 }}
               >
-                Revoke {t.name}
+                {t.current ? 'Sign out' : 'Revoke'}
               </Button>
             </Group>
           </Card>

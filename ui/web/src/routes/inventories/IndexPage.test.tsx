@@ -13,7 +13,7 @@ describe('IndexPage', () => {
   it('lists every inventory with its role and item count', async () => {
     await renderWithRouter(<IndexPage />)
     expect(await screen.findByText('Kitchen')).toBeInTheDocument()
-    expect(screen.getByText(/owner/)).toBeInTheDocument()
+    expect(screen.getByText(/Owner/)).toBeInTheDocument()
     expect(screen.getByText(/3 items/)).toBeInTheDocument()
   })
 
@@ -44,5 +44,30 @@ describe('IndexPage', () => {
     server.use(http.get(`${base}/inventories`, () => HttpResponse.json([])))
     await renderWithRouter(<IndexPage />)
     expect(await screen.findByText(/no inventories yet/i)).toBeInTheDocument()
+  })
+})
+
+/** Row S14 of `docs/superpowers/specs/web-parity-checklist.md`. */
+describe('parity with the Android Inventories screen', () => {
+  it('says the role as a word on every card (row S14)', async () => {
+    await renderWithRouter(<IndexPage />)
+    expect(await screen.findByText('Owner · 3 items')).toBeInTheDocument()
+  })
+
+  it('counts one item in the singular (row S14)', async () => {
+    server.use(
+      http.get(`${base}/inventories`, () =>
+        HttpResponse.json([{ ...inventory, role: 'editor', item_count: 1 }]),
+      ),
+    )
+    await renderWithRouter(<IndexPage />)
+    expect(await screen.findByText('Can edit · 1 item')).toBeInTheDocument()
+  })
+
+  it('says how to get into somebody else’s when there are none (row S14)', async () => {
+    server.use(http.get(`${base}/inventories`, () => HttpResponse.json([])))
+    await renderWithRouter(<IndexPage />)
+    expect(await screen.findByText('No inventories yet')).toBeInTheDocument()
+    expect(screen.getByText("Create one, or join someone else's with a code.")).toBeInTheDocument()
   })
 })

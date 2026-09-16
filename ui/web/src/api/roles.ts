@@ -51,6 +51,38 @@ export function roleWord(role: Role): string {
 }
 
 /**
+ * What the signed-in reader may do here, as a sentence (`SettingsScreen.kt:323-329`,
+ * `HubScreen.kt:198-208`). The screens that address the reader use this; the screens that label
+ * somebody else's role use [roleWord].
+ */
+export function roleSentence(role: Role): string {
+  switch (role) {
+    case 'owner':
+      return 'You are the owner'
+    case 'editor':
+      return 'You can edit'
+    case 'viewer':
+      return 'You can view'
+  }
+}
+
+/**
+ * What an invite hands out, mid-sentence (`MembersScreen.kt:336-346`): "can edit · 2 of 5 uses ·
+ * expires in 6 days". Lower case because it is a clause, not a label — and `owner` has no verb
+ * on the app side either.
+ */
+export function inviteRoleWord(role: Role): string {
+  switch (role) {
+    case 'owner':
+      return 'owner'
+    case 'editor':
+      return 'can edit'
+    case 'viewer':
+      return 'can view'
+  }
+}
+
+/**
  * An inventory's one-line summary: "Owner · 247 items", "Can edit · 1 item".
  *
  * The mirror of `InventoriesScreen.kt::inventoryLine`, and the reason it lives here rather than

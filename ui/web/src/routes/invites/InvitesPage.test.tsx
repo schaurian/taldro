@@ -39,6 +39,20 @@ function stubClipboard(writeText: (text: string) => Promise<void>): void {
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
 }
 
+/**
+ * An ISO instant exactly `n` calendar days out, anchored at local midday.
+ *
+ * `Date.now() + n * 86_400_000` is not that: run at 23:50 it lands on day n+1, and
+ * `formatRelative` counts CALENDAR days, so a fixture built that way reads "in 7 days" for half
+ * the day and hands over to a date for the rest.
+ */
+function inCalendarDays(n: number): string {
+  const d = new Date()
+  d.setHours(12, 0, 0, 0)
+  d.setDate(d.getDate() + n)
+  return d.toISOString()
+}
+
 beforeEach(() => {
   stubClipboard(() => Promise.resolve())
 })
@@ -48,11 +62,9 @@ describe('InvitesPage', () => {
     wrapAs('owner')
     const rows = await screen.findAllByRole('listitem')
     expect(rows).toHaveLength(2)
-    expect(within(rows[0]!).getByText(/editor · used 0 of 1 · expires .*2026/)).toBeInTheDocument()
+    expect(within(rows[0]!).getByText(/^can edit · 0 of 1 uses · expires /)).toBeInTheDocument()
     // `max_uses: null` and `expires_at: null` are words, not blanks and not "Invalid Date".
-    expect(
-      within(rows[1]!).getByText(/viewer · used 0 time\(s\), unlimited · never expires/),
-    ).toBeInTheDocument()
+    expect(within(rows[1]!).getByText('can view · 0 uses · never expires')).toBeInTheDocument()
   })
 
   it('creates an invite with the chosen role, expiry and cap', async () => {
@@ -68,7 +80,7 @@ describe('InvitesPage', () => {
     await userEvent.selectOptions(await screen.findByLabelText(/^role$/i), 'editor')
     await userEvent.selectOptions(screen.getByLabelText(/expires/i), '24')
     await userEvent.selectOptions(screen.getByLabelText(/uses/i), '5')
-    await userEvent.click(screen.getByRole('button', { name: /create invite/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Create the code' }))
     await vi.waitFor(() => expect(bodies).toHaveLength(1))
     expect(bodies[0]).toEqual({ role: 'editor', expires_in_hours: 24, max_uses: 5 })
 
@@ -77,7 +89,7 @@ describe('InvitesPage', () => {
     await userEvent.selectOptions(screen.getByLabelText(/^role$/i), 'viewer')
     await userEvent.selectOptions(screen.getByLabelText(/expires/i), 'never')
     await userEvent.selectOptions(screen.getByLabelText(/uses/i), 'unlimited')
-    await userEvent.click(screen.getByRole('button', { name: /create invite/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Create the code' }))
     await vi.waitFor(() => expect(bodies).toHaveLength(2))
     expect(bodies[1]).toEqual({ role: 'viewer' })
   })
@@ -156,7 +168,61 @@ describe('InvitesPage', () => {
   it('renders nothing for an editor, because invites are owner-only', async () => {
     wrapAs('editor')
     expect(await screen.findByText(/only an owner/i)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /create invite/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Create the code' })).not.toBeInTheDocument()
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument()
+  })
+})
+
+/** Rows V1, V2, V3 and V5 of `docs/superpowers/specs/web-parity-checklist.md`. */
+describe('parity with the Android invite block', () => {
+  it('says what a code is for when there are none (row V2)', async () => {
+    server.use(http.get(`${base}/inventories/:inv/invites`, () => HttpResponse.json([])))
+    wrapAs('owner')
+    expect(await screen.findByText('No codes are out')).toBeInTheDocument()
+    expect(
+      screen.getByText('A code lets one person — or a few — into this inventory.'),
+    ).toBeInTheDocument()
+  })
+
+  it('describes a code in three clauses (row V3)', async () => {
+    const inSixDays = inCalendarDays(6)
+    server.use(
+      http.get(`${base}/inventories/:inv/invites`, () =>
+        HttpResponse.json([
+          invite(1, { role: 'editor', uses: 2, max_uses: 5, expires_at: inSixDays }),
+        ]),
+      ),
+    )
+    wrapAs('owner')
+    expect(
+      await screen.findByText('can edit · 2 of 5 uses · expires in 6 days'),
+    ).toBeInTheDocument()
+  })
+
+  it('says a code with no cap and no expiry plainly (row V3)', async () => {
+    server.use(
+      http.get(`${base}/inventories/:inv/invites`, () =>
+        HttpResponse.json([
+          invite(2, { role: 'viewer', uses: 3, max_uses: null, expires_at: null }),
+        ]),
+      ),
+    )
+    wrapAs('owner')
+    expect(await screen.findByText('can view · 3 uses · never expires')).toBeInTheDocument()
+  })
+
+  it('names the primary the way the app does (row V5)', async () => {
+    wrapAs('owner')
+    expect(await screen.findByRole('button', { name: 'Create the code' })).toBeInTheDocument()
+  })
+
+  it('offers the roles as words (row V5)', async () => {
+    wrapAs('owner')
+    const select = await screen.findByLabelText('Role')
+    expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+      'Can view',
+      'Can edit',
+      'Owner',
+    ])
   })
 })

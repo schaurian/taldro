@@ -1,9 +1,9 @@
 import { Card, SimpleGrid, Stack, Text, Title } from '@mantine/core'
 import type { ReactNode } from 'react'
 
-import { useInventory } from '@/api/roles'
+import { roleSentence, useInventory } from '@/api/roles'
 import { AnchorLink } from '@/components/links'
-import { formatDateTime } from '@/lib/format'
+import { formatRelative } from '@/lib/format'
 
 export function OverviewPage() {
   const { inventory, caps } = useInventory()
@@ -14,9 +14,13 @@ export function OverviewPage() {
         <Title order={1} tabIndex={-1}>
           {inventory.name}
         </Title>
+        {/* `HubScreen.kt::summaryOf` -- "You are the owner · 247 items · last changed 2 days
+            ago". The role was the raw wire enum and the date was a full timestamp; neither is
+            what somebody glancing at the top of a screen is reading for. */}
         <Text c="dimmed">
-          You are {inventory.role} here · {inventory.item_count} items · last changed{' '}
-          {formatDateTime(inventory.updated_at)}
+          {roleSentence(inventory.role)} · {inventory.item_count}{' '}
+          {inventory.item_count === 1 ? 'item' : 'items'} · last changed{' '}
+          {formatRelative(inventory.updated_at)}
         </Text>
       </Stack>
 
@@ -37,10 +41,10 @@ export function OverviewPage() {
       >
         <OverviewTile>
           <AnchorLink to="/inv/$inv/items" params={{ inv }} search={{ parent: 'root' }} fw={600}>
-            Items
+            Everything in here
           </AnchorLink>
           <Text size="sm" c="dimmed">
-            Everything filed in this inventory, level by level.
+            Every item, at every level, or one box at a time.
           </Text>
         </OverviewTile>
         <OverviewTile>
@@ -56,32 +60,32 @@ export function OverviewPage() {
             Trash
           </AnchorLink>
           <Text size="sm" c="dimmed">
-            What was removed, and what can still be restored.
+            Things you removed. Restore them or clear them out.
           </Text>
         </OverviewTile>
         <OverviewTile>
           <AnchorLink to="/inv/$inv/settings" params={{ inv }} fw={600}>
-            Settings
+            Inventory settings
           </AnchorLink>
           <Text size="sm" c="dimmed">
-            Rename it, or delete it for everybody.
+            Rename it, leave it, delete it.
           </Text>
         </OverviewTile>
         <OverviewTile>
           <AnchorLink to="/inv/$inv/members" params={{ inv }} fw={600}>
-            Members
+            People
           </AnchorLink>
           <Text size="sm" c="dimmed">
-            Who else is in here, and how to leave.
+            Who can see and change this inventory.
           </Text>
         </OverviewTile>
         {caps.admin ? (
           <OverviewTile>
             <AnchorLink to="/inv/$inv/invites" params={{ inv }} fw={600}>
-              Invites
+              Invite codes
             </AnchorLink>
             <Text size="sm" c="dimmed">
-              Links and QR codes that let somebody join.
+              Let someone else in.
             </Text>
           </OverviewTile>
         ) : null}

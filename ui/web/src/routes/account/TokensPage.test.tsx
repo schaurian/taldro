@@ -36,14 +36,17 @@ describe('TokensPage', () => {
     expect(rows).toHaveLength(2)
 
     expect(within(rows[0]!).getByText(CURRENT)).toBeInTheDocument()
-    expect(within(rows[0]!).getByText(/this browser/i)).toBeInTheDocument()
-    expect(within(rows[0]!).getByText(/added .*2026/i)).toBeInTheDocument()
-    expect(within(rows[0]!).getByText(/last used .*2026/i)).toBeInTheDocument()
+    expect(within(rows[0]!).getByText('This device')).toBeInTheDocument()
+    // One line now, in the app's order: last used first, because which device is the stale
+    // one is the question this row is read for (row A6).
+    expect(within(rows[0]!).getByText(/^last used .* · added /i)).toBeInTheDocument()
 
     expect(within(rows[1]!).getByText(OTHER)).toBeInTheDocument()
-    expect(within(rows[1]!).queryByText(/this browser/i)).not.toBeInTheDocument()
-    // A token that has never been used says so; an empty cell reads as a rendering bug.
-    expect(within(rows[1]!).getByText(/last used never/i)).toBeInTheDocument()
+    expect(within(rows[1]!).queryByText('This device')).not.toBeInTheDocument()
+    // A token that has never been used says nothing about it -- `tokenSubtitle` drops the
+    // clause rather than printing "last used never", which is what `SettingsScreen.kt` does.
+    expect(within(rows[1]!).getByText(/^added /i)).toBeInTheDocument()
+    expect(within(rows[1]!).queryByText(/last used/i)).not.toBeInTheDocument()
   })
 
   it('revokes another token with one confirm', async () => {
@@ -83,7 +86,7 @@ describe('TokensPage', () => {
     )
     const { onSignedOut } = await mountTokens()
 
-    await userEvent.click(await screen.findByRole('button', { name: `Revoke ${CURRENT}` }))
+    await userEvent.click(await screen.findByRole('button', { name: `Sign out ${CURRENT}` }))
     expect(within(openDialog()).getByText(/you will be signed out/i)).toBeInTheDocument()
 
     const confirm = screen.getByRole('button', { name: /^sign out this browser$/i })
@@ -115,7 +118,7 @@ describe('TokensPage', () => {
     )
     const { onSignedOut } = await mountTokens()
 
-    await userEvent.click(await screen.findByRole('button', { name: `Revoke ${CURRENT}` }))
+    await userEvent.click(await screen.findByRole('button', { name: `Sign out ${CURRENT}` }))
     await userEvent.type(screen.getByLabelText(/type .* to confirm/i), CURRENT)
     await userEvent.click(screen.getByRole('button', { name: /^sign out this browser$/i }))
 
@@ -197,7 +200,56 @@ describe('TokensPage', () => {
 
     // And the refusal does not follow the reader into the next dialog.
     await userEvent.click(screen.getByRole('button', { name: /^cancel$/i }))
-    await userEvent.click(screen.getByRole('button', { name: `Revoke ${CURRENT}` }))
+    await userEvent.click(screen.getByRole('button', { name: `Sign out ${CURRENT}` }))
     expect(screen.queryByText('nope')).not.toBeInTheDocument()
+  })
+})
+
+/** Row A6 of `docs/superpowers/specs/web-parity-checklist.md`. */
+describe('parity with the Android devices block', () => {
+  it('badges the device you are holding (row A6)', async () => {
+    await mountTokens()
+    expect(await screen.findByText('This device')).toBeInTheDocument()
+  })
+
+  it('dates a device the way the app does (row A6)', async () => {
+    server.use(
+      http.get(`${base}/me/tokens`, () =>
+        HttpResponse.json([
+          token(5, {
+            name: 'Pixel 8',
+            last_used_at: new Date(Date.now() - 2 * 60_000 - 5_000).toISOString(),
+            created_at: '2026-03-01T09:00:00Z',
+          }),
+        ]),
+      ),
+    )
+    await mountTokens()
+    // Last used FIRST: which device is the stale one is the question this row is read for.
+    expect(await screen.findByText('last used 2 minutes ago · added 1 Mar')).toBeInTheDocument()
+  })
+
+  it('says nothing about a device that has never been used (row A6)', async () => {
+    server.use(
+      http.get(`${base}/me/tokens`, () =>
+        HttpResponse.json([
+          token(6, { name: 'Pixel 8', last_used_at: null, created_at: '2026-03-01T09:00:00Z' }),
+        ]),
+      ),
+    )
+    await mountTokens()
+    expect(await screen.findByText('added 1 Mar')).toBeInTheDocument()
+    expect(screen.queryByText(/last used/)).not.toBeInTheDocument()
+  })
+
+  it('names the revoke control, and calls the current one a sign-out (row A6)', async () => {
+    await mountTokens()
+    await screen.findByText('This device')
+    // The visible words are the app's two; the device's name stays in the ACCESSIBLE name, so
+    // two rows whose buttons read the same thing are still told apart by a screen reader.
+    expect(screen.getByRole('button', { name: `Sign out ${CURRENT}` })).toHaveTextContent(
+      'Sign out',
+    )
+    expect(screen.getByRole('button', { name: `Revoke ${OTHER}` })).toHaveTextContent('Revoke')
   })
 })

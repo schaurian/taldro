@@ -26,7 +26,7 @@ describe('account routes', () => {
     const logouts = countLogouts()
     const { router } = await mountAt('/account/tokens')
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Revoke Firefox on Linux' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out Firefox on Linux' }))
     await userEvent.type(screen.getByLabelText(/type .* to confirm/i), 'Firefox on Linux')
     await userEvent.click(screen.getByRole('button', { name: /^sign out this browser$/i }))
 

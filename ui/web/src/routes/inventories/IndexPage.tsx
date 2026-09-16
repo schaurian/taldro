@@ -11,6 +11,7 @@ import {
 } from '@mantine/core'
 import { useState } from 'react'
 
+import { inventoryLine } from '@/api/roles'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
@@ -34,7 +35,7 @@ export function IndexPage() {
       {list.isSuccess && list.data.length === 0 ? (
         <EmptyState
           title="No inventories yet"
-          body="Create one below, or accept an invite to somebody else's."
+          body="Create one, or join someone else's with a code."
         />
       ) : null}
 
@@ -60,8 +61,10 @@ export function IndexPage() {
               <AnchorLink to="/inv/$inv" params={{ inv: i.id }} fw={650} fz="lg">
                 {i.name}
               </AnchorLink>
+              {/* `InventoriesScreen.kt::inventoryLine`: the role as a WORD, and the singular
+                  at one -- this line read "owner · 1 items". */}
               <Text size="sm" c="dimmed">
-                {i.role} · {i.item_count} items
+                {inventoryLine(i)}
               </Text>
             </Stack>
           </Card>

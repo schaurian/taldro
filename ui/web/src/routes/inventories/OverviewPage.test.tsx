@@ -33,11 +33,14 @@ describe('OverviewPage', () => {
     // `?parent=root` rather than a bare `/items`: this link means "the top of this inventory",
     // not the API's flat listing of every live item, which is what the header's Items link says
     // too. The two have to agree or the same word takes a reader to two different screens.
-    expect(listLink('Items')).toHaveAttribute('href', `/inv/${inventory.id}/items?parent=root`)
+    expect(listLink('Everything in here')).toHaveAttribute(
+      'href',
+      `/inv/${inventory.id}/items?parent=root`,
+    )
     expect(listLink('Trash')).toHaveAttribute('href', `/inv/${inventory.id}/trash`)
-    expect(listLink('Settings')).toHaveAttribute('href', `/inv/${inventory.id}/settings`)
-    expect(listLink('Members')).toHaveAttribute('href', `/inv/${inventory.id}/members`)
-    expect(listLink('Invites')).toHaveAttribute('href', `/inv/${inventory.id}/invites`)
+    expect(listLink('Inventory settings')).toHaveAttribute('href', `/inv/${inventory.id}/settings`)
+    expect(listLink('People')).toHaveAttribute('href', `/inv/${inventory.id}/members`)
+    expect(listLink('Invite codes')).toHaveAttribute('href', `/inv/${inventory.id}/invites`)
   })
 
   it('offers a viewer what a viewer can use, and not the screen that would refuse', async () => {
@@ -45,19 +48,52 @@ describe('OverviewPage', () => {
     const list = screen.getByRole('list')
     // The role gate hides rather than disables, so the link either exists or it does not, and
     // only asserting both sides of it can tell an inverted gate from a correct one.
-    expect(within(list).queryByRole('link', { name: 'Invites' })).not.toBeInTheDocument()
+    expect(within(list).queryByRole('link', { name: 'Invite codes' })).not.toBeInTheDocument()
     // Trash is not admin-only: every member may read it, and it is the only screen that answers
     // "where did that item go" once somebody else has trashed it.
     expect(listLink('Trash')).toBeInTheDocument()
     // Neither is Members, which carries "Leave this inventory".
-    expect(listLink('Members')).toBeInTheDocument()
-    expect(listLink('Items')).toBeInTheDocument()
-    expect(listLink('Settings')).toBeInTheDocument()
+    expect(listLink('People')).toBeInTheDocument()
+    expect(listLink('Everything in here')).toBeInTheDocument()
+    expect(listLink('Inventory settings')).toBeInTheDocument()
   })
 
   it('says whose inventory this is and what is in it', async () => {
     await mountAs('editor')
     expect(screen.getByRole('heading', { level: 1, name: inventory.name })).toBeInTheDocument()
-    expect(screen.getByText(/you are editor here/i)).toBeInTheDocument()
+    expect(screen.getByText(/^You can edit · /)).toBeInTheDocument()
+  })
+})
+
+/** Rows S15 and S16 of `docs/superpowers/specs/web-parity-checklist.md`. */
+describe('parity with the Android hub', () => {
+  it('summarises the inventory the way the hub does (row S15)', async () => {
+    await mountAs('owner')
+    expect(
+      await screen.findByText(/^You are the owner · 3 items · last changed /),
+    ).toBeInTheDocument()
+    // Never the wire enum, and never a full timestamp: neither is what somebody glancing at the
+    // top of a screen is reading for.
+    expect(screen.queryByText(/You are owner here/)).not.toBeInTheDocument()
+  })
+
+  it('says what you may do here to an editor too (row S15)', async () => {
+    await mountAs('editor')
+    expect(await screen.findByText(/^You can edit · /)).toBeInTheDocument()
+  })
+
+  it('titles its tiles the way the hub does (row S16)', async () => {
+    await mountAs('owner')
+    const names = within(screen.getByRole('list'))
+      .getAllByRole('link')
+      .map((a) => a.textContent ?? '')
+    expect(names).toEqual([
+      'Everything in here',
+      'Look up',
+      'Trash',
+      'Inventory settings',
+      'People',
+      'Invite codes',
+    ])
   })
 })
