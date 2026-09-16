@@ -66,6 +66,34 @@ describe('SettingsPage', () => {
     expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
   })
 
+  // --- export: any member, not just an owner ---
+
+  it('offers every member the export, with the URL the API serves it from', () => {
+    wrapAs('viewer', <SettingsPage onDeleted={() => {}} />)
+    const link = screen.getByRole('link', { name: /export inventory/i })
+    // A plain link: the proxy turns the session cookie into the bearer, so nothing here handles a
+    // token, builds a blob or reads a body. `URL.createObjectURL` is banned by an ESLint rule and
+    // by the CSP, and this is the feature that would otherwise have reached for it.
+    expect(link).toHaveAttribute('href', `/api/v1/inventories/${inventory.id}/export`)
+    // A new tab, so that the one answer that is not a download -- the 429 during the cooldown --
+    // lands somewhere other than on top of the page you were using.
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'))
+    expect(
+      screen.getByText(
+        'Everything in this inventory as one zip file: items, photos, numbers, trash.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('offers an owner the same export', () => {
+    wrapAs('owner', <SettingsPage onDeleted={() => {}} />)
+    expect(screen.getByRole('link', { name: /export inventory/i })).toHaveAttribute(
+      'href',
+      `/api/v1/inventories/${inventory.id}/export`,
+    )
+  })
+
   it('renames for an owner and sends only the name', async () => {
     const bodies: unknown[] = []
     server.use(

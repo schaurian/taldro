@@ -1,4 +1,4 @@
-import { Button, Group, Paper, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
+import { Anchor, Button, Group, Paper, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
 import { useState } from 'react'
 
 import { useInventory } from '@/api/roles'
@@ -10,6 +10,42 @@ import { useToast } from '@/components/Toasts'
 import { COUNTER_EXHAUSTED, counterNumber } from '@/lib/itemNumber'
 
 import { useDeleteInventory, useRenameInventory, useUpdateInventory } from './useInventories'
+
+/**
+ * The export, for every member and not only for an owner: a viewer already reads everything in the
+ * inventory, so there is nothing here they could not fetch item by item -- this only saves them
+ * doing it. Which is also why it sits ABOVE the owner gate below and is composed in both branches.
+ *
+ * A plain anchor, deliberately. The UI container proxies `/api/v1/**` and swaps the sealed session
+ * cookie for the bearer, so a navigation to this URL is authenticated exactly as an `<img src>` is,
+ * and the browser streams the archive straight to disk -- no fetch, no blob, no object URL, and no
+ * ceiling on how large the file may be. `target="_blank"` is for the one answer that is not a
+ * download: during the 60-second cooldown the API sends a JSON `rate_limited` document, and in the
+ * same tab that would replace the page you were on.
+ */
+function ExportPanel({ inventoryId }: { inventoryId: string }) {
+  return (
+    <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)" maw={480}>
+      <Stack gap="sm">
+        <Title order={2} fz="lg">
+          Export
+        </Title>
+        <Text c="dimmed">
+          Everything in this inventory as one zip file: items, photos, numbers, trash.
+        </Text>
+        <Group>
+          <Anchor
+            href={`/api/v1/inventories/${inventoryId}/export`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Export inventory
+          </Anchor>
+        </Group>
+      </Stack>
+    </Paper>
+  )
+}
 
 export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
   const { inventory, caps } = useInventory()
@@ -52,6 +88,7 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
         </Title>
         <Text>Only an owner can change or delete this inventory.</Text>
         <Text c="dimmed">You are {inventory.role} here.</Text>
+        <ExportPanel inventoryId={inventory.id} />
       </Stack>
     )
   }
@@ -61,6 +98,8 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
       <Title order={1} tabIndex={-1}>
         {inventory.name} settings
       </Title>
+
+      <ExportPanel inventoryId={inventory.id} />
 
       <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)" maw={480}>
         <form
