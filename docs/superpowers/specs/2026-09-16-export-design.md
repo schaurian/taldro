@@ -1,0 +1,52 @@
+# Export an inventory as a file
+
+Design, 2026-09-16. Roadmap issue #141. Bounded: one endpoint, one button per client.
+
+## Goal
+Any member can download a complete, self-describing copy of an inventory — items, hierarchy, numbers, tags, trash and
+photos — as one zip file, so the data is never locked in.
+
+## Non-goals
+Import (own issue if ever wanted); scheduled exports; partial exports; formats other than the zip.
+
+## API
+`GET /api/v1/inventories/{inv}/export` — any member (viewers already read everything); read-only tokens allowed.
+Streams `application/zip`, `Content-Disposition: attachment; filename="<slug of inventory name>-<YYYY-MM-DD>.zip"`.
+No size limit; the zip is streamed entry by entry from row streams, never buffered whole (photos live in
+`item_images.bytes`, so they are read row by row).
+
+Zip layout:
+```
+inventory.json
+images/<item id>.<jpg|png|webp>      one per item that has a photo; extension from the stored content type
+```
+`inventory.json`, version 1:
+```json
+{ "format": "taldro-export", "version": 1, "exported_at": "…", "exported_by": "<display name>",
+  "inventory": { "id", "name", "numbering", "next_number", "reuse_numbers", "created_at" },
+  "members": [ { "display_name", "role" } ],
+  "items": [ { "id", "parent_id", "name", "description", "quantity", "number", "tags": ["…"],
+               "created_at", "updated_at", "deleted_at", "image": "images/<id>.jpg" } ] }
+```
+Trashed items are included with `deleted_at` set. Retired numbers (numbers whose item was purged) are included as
+`"retired_numbers": ["000-012", …]` so the numbering state is complete. Emails of members are not exported.
+
+Cooldown: one export per inventory per 60 s → `429 rate_limited` with `details.retry_after_seconds`.
+
+## Clients
+- Web: Settings → *Export inventory* → the browser downloads the file (a plain link, no JS blob).
+- Android: Settings → *Export inventory* → system file picker (`ACTION_CREATE_DOCUMENT`) with the suggested filename,
+  streamed to the chosen location; progress in a snackbar; errors as usual.
+Same label and helper text on both: *"Everything in this inventory as one zip file: items, photos, numbers, trash."*
+
+## Testing
+- API: a seeded inventory (nested boxes, a trashed item, an item with a photo, a retired number) round-trips: every
+  item id and image byte-for-byte in the archive; `inventory.json` validates against a JSON schema kept in
+  `api/tests/fixtures/export.schema.json`; a viewer can export; an outsider gets 404; the cooldown returns 429.
+  Mutation: drop the trashed-item branch → the round-trip test fails on the missing `deleted_at` item.
+- Web: the link points at the right URL and carries the session; Android: e2e flow `18-export` saves a file and
+  the harness unzips it and checks `inventory.json`.
+- Fuzz: the route is a GET; no holdout needed.
+
+## Rollout
+One API PR, one PR per client. No configuration.
