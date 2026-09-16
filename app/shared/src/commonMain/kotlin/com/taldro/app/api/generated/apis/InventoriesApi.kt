@@ -110,6 +110,38 @@ open class InventoriesApi : ApiClient {
 
 
     /**
+     * Everything in one inventory as one zip: &#x60;inventory.json&#x60; and one entry per photo.
+     * 
+     * @param inv 
+     * @return void
+     */
+    open suspend fun exportInventory(inv: kotlin.String): HttpResponse<Unit> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.GET,
+            "/api/v1/inventories/{inv}/export".replace("{" + "inv" + "}", "$inv"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
+    /**
      * One inventory with the caller&#39;s role.
      * 
      * @param inv 

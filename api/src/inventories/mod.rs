@@ -1,3 +1,4 @@
+pub mod export;
 pub mod extract;
 pub mod handlers;
 pub mod invites;
@@ -20,6 +21,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
             handlers::update_inventory,
             handlers::delete_inventory
         ))
+        .routes(routes!(export::export_inventory))
         .routes(routes!(members::list_members))
         .routes(routes!(members::update_member, members::remove_member))
         .routes(routes!(invites::list_invites, invites::create_invite))

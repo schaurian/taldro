@@ -30,7 +30,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
 use std::time::Duration;
 use tower::ServiceBuilder;
-use tower_http::compression::CompressionLayer;
+use tower_http::compression::predicate::{NotForContentType, Predicate};
+use tower_http::compression::{CompressionLayer, DefaultPredicate};
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
 use tower_http::trace::TraceLayer;
 use utoipa::OpenApi;
@@ -128,7 +129,14 @@ pub fn build(state: AppState) -> (Router, utoipa::openapi::OpenApi) {
                 // it. The finalizer's header allowlist is what makes this order safe: a
                 // `content-encoding` set below it would describe the body it threw away, and the
                 // allowlist drops it. Set above, it describes the body that is actually sent.
-                .layer(CompressionLayer::new())
+                //
+                // The default predicate plus one exemption, for the same reason it already exempts
+                // images: an export is a zip, whose entries are deflated or are already-compressed
+                // photographs, so gzipping it spends CPU on a body that cannot shrink -- and does
+                // it while streaming, on every chunk, for as long as the download lasts.
+                .layer(CompressionLayer::new().compress_when(
+                    DefaultPredicate::new().and(NotForContentType::const_new("application/zip")),
+                ))
                 .layer(axum::middleware::from_fn(error::error_finalizer))
                 // Below the finalizer, so the status it counts is the one the client sees.
                 .layer(axum::middleware::from_fn(metrics::track))

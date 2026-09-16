@@ -17,10 +17,22 @@ path = "src/main.rs"
 [dependencies]
 anyhow = "1"
 argon2 = "0.5"
+# The only zip writer in the ecosystem that streams: `write_entry_stream` emits a data descriptor
+# after the entry instead of seeking back to patch its local header, which is what lets an entry of
+# unknown size (inventory.json, built from row pages) go straight out to the client. The `zip` crate
+# already in Cargo.lock cannot do this -- it is a BUILD dependency of utoipa-swagger-ui, and its
+# `ZipWriter` requires `Write + Seek` for exactly that patch -- so it is used below as a dev
+# dependency, to READ the archives these tests produce. MIT, pinned: 0.0.19 (2026-08-22).
+async_zip = { version = "0.0.19", default-features = false, features = ["deflate", "tokio"] }
 axum = { version = "0.8", features = ["macros"] }
 base64 = "0.22"
 clap = { version = "4", features = ["derive"] }
 dotenvy = "0.15"
+# `AsyncWriteExt`, and only that. `async_zip`'s entry writer is a FUTURES `AsyncWrite`, not a tokio
+# one -- `ZipFileWriter::with_tokio` adapts the sink it writes into, not the handle it hands back --
+# so the `write_all` that streams `inventory.json` comes from here. async_zip already depends on it,
+# so it is in the lock file and adds no package.
+futures-lite = "2"
 http = "1"
 http-body = "1"
 http-body-util = "0.1"
@@ -47,6 +59,10 @@ tower = { version = "0.5", features = ["util"] }
 # No "timeout" feature: the request timeout is hand-rolled in `lib.rs::timeout_layer`, for the
 # reasons its doc comment gives, so `tower_http::timeout` would be dead weight in the build.
 tower-http = { version = "0.6", features = ["trace", "compression-gzip", "request-id", "limit", "util"] }
+# `ReaderStream`, and only that: it turns the read half of a `tokio::io::duplex` pipe into the
+# `Stream` `axum::body::Body::from_stream` wants. tower-http already depends on it, so it is in the
+# lock file and adds no package.
+tokio-util = { version = "0.7", features = ["io"] }
 tracing = "0.1"
 # The non-blocking writer, and only that: see `init_tracing` in src/main.rs for what a blocking
 # one did to a tokio runtime whose stdout reader stalled. Same project as the two crates above,
@@ -66,3 +82,12 @@ bytes = "1"
 # worth little unless the test also reads what is inside it. Already in the lock file -- it is
 # what `tower-http`'s `compression-gzip` compresses with -- so this adds no new package.
 flate2 = "1"
+# Validates `inventory.json` against the schema shipped in tests/fixtures, so the document this API
+# promises and the document it writes cannot drift. Dev only: nothing in the binary reads it.
+# `default-features = false` keeps the HTTP and file reference resolvers -- and reqwest with them --
+# out of the build; the schema has no external `$ref`.
+jsonschema = { version = "0.56", default-features = false }
+# Reads back what `async_zip` wrote, so the round-trip test is checked by an independent
+# implementation rather than by the one under test. Already in the lock file -- utoipa-swagger-ui
+# builds with it -- so it adds no package.
+zip = { version = "3", default-features = false, features = ["deflate-flate2"] }

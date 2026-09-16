@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select greatest(1, ceil(extract(epoch from\n               (last_export_at + make_interval(secs => $2::double precision) - now()))))::int\n             as \"retry_after!\"\n           from inventories where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "retry_after!",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "675683cd11cd7597fc4f70a2a2e131adc56c4ebe041cbba28044213ac5fc7423"
+}

@@ -48,5 +48,13 @@ Same label and helper text on both: *"Everything in this inventory as one zip fi
   the harness unzips it and checks `inventory.json`.
 - Fuzz: the route is a GET; no holdout needed.
 
+## Deviations, as built
+- `inventory.json` items also carry `properties`. The field list above omits it, but `items.properties` is user data
+  the API stores, validates and renders on every item screen; an export without it is not the complete copy the goal
+  asks for. It is in `api/tests/fixtures/export.schema.json` and in the round-trip test.
+- Android shows a persistent status line (`settings.exportStatus`), not a snackbar. The app has no `SnackbarHost` and
+  no dialogs (app spec 3.3); a message that removes itself cannot be read by someone who looked away, nor asserted by
+  a Maestro flow without a race.
+
 ## Rollout
 One API PR, one PR per client. No configuration.

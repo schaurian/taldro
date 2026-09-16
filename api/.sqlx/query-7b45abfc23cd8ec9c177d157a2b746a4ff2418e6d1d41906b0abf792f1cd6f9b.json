@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update inventories set last_export_at = now()\n           where id = $1\n             and (last_export_at is null\n                  or last_export_at <= now() - make_interval(secs => $2::double precision))\n           returning id as \"id!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7b45abfc23cd8ec9c177d157a2b746a4ff2418e6d1d41906b0abf792f1cd6f9b"
+}

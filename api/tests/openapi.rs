@@ -26,6 +26,7 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
         "/api/v1/lookup/{tag}",
         "/api/v1/inventories",
         "/api/v1/inventories/{inv}",
+        "/api/v1/inventories/{inv}/export",
         "/api/v1/inventories/{inv}/members",
         "/api/v1/inventories/{inv}/members/{user}",
         "/api/v1/inventories/{inv}/invites",
@@ -61,7 +62,7 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
 
 /// Spec section 11's code table, each code with the status it is sent with: the set a generated
 /// client branches on, so every one of them has to be readable from the document alone.
-const ERROR_CODES: [(&str, &str); 19] = [
+const ERROR_CODES: [(&str, &str); 20] = [
     ("bad_request", "400"),
     ("unauthorized", "401"),
     ("invalid_credentials", "401"),
@@ -79,6 +80,7 @@ const ERROR_CODES: [(&str, &str); 19] = [
     ("payload_too_large", "413"),
     ("unsupported_media_type", "415"),
     ("validation_failed", "422"),
+    ("rate_limited", "429"),
     ("internal", "500"),
     ("unavailable", "503"),
 ];
@@ -97,7 +99,7 @@ const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
 /// extractor rejects before the handler runs. That is the "unparsable path value" row of spec
 /// section 11 and it is now on their rows;
 /// `a_path_segment_that_is_not_utf8_is_a_documented_400` holds the behaviour to it.
-const RETURNS: [&str; 34] = [
+const RETURNS: [&str; 35] = [
     "POST   /auth/register                        bad_request not_found email_taken invite_expired payload_too_large validation_failed",
     "POST   /auth/login                           bad_request invalid_credentials payload_too_large validation_failed",
     "POST   /auth/logout                          unauthorized",
@@ -113,6 +115,7 @@ const RETURNS: [&str; 34] = [
     "GET    /inventories/{inv}                    bad_request unauthorized not_found",
     "PATCH  /inventories/{inv}                    bad_request unauthorized forbidden not_found payload_too_large validation_failed",
     "DELETE /inventories/{inv}                    bad_request unauthorized forbidden not_found",
+    "GET    /inventories/{inv}/export             bad_request unauthorized not_found rate_limited",
     "GET    /inventories/{inv}/members            bad_request unauthorized not_found",
     "PATCH  /inventories/{inv}/members/{user}     bad_request unauthorized forbidden not_found last_owner payload_too_large",
     "DELETE /inventories/{inv}/members/{user}     bad_request unauthorized forbidden not_found last_owner",

@@ -60,6 +60,11 @@ pub enum AppError {
     UnsupportedMediaType,
     #[error("validation failed")]
     Validation(Vec<FieldError>),
+    /// One export per inventory per minute (export design, "Cooldown"). `retry_after_seconds` is
+    /// how long is left, never below 1 -- a `Retry-After: 0` reads as "now" and is what turns a
+    /// cooldown into a hot loop.
+    #[error("too many requests; try again in {retry_after_seconds}s")]
+    RateLimited { retry_after_seconds: u64 },
     #[error("request timed out")]
     Timeout,
     #[error("service unavailable")]
@@ -83,7 +88,7 @@ pub struct ErrorDetail {
     /// `unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,
     /// `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,
     /// `invite_expired`, `payload_too_large`, `unsupported_media_type`, `validation_failed`,
-    /// `timeout`, `unavailable`, `internal`. Each
+    /// `rate_limited`, `timeout`, `unavailable`, `internal`. Each
     /// operation names the ones it can produce in its response descriptions; `internal`,
     /// `timeout` and `unavailable` are possible on any of them.
     #[schema(example = "not_found")]
@@ -125,6 +130,7 @@ impl AppError {
             PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
             Timeout => StatusCode::REQUEST_TIMEOUT,
             Unavailable => StatusCode::SERVICE_UNAVAILABLE,
             Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -150,6 +156,7 @@ impl AppError {
             PayloadTooLarge => "payload_too_large",
             UnsupportedMediaType => "unsupported_media_type",
             Validation(_) => "validation_failed",
+            RateLimited { .. } => "rate_limited",
             Timeout => "timeout",
             Unavailable => "unavailable",
             Internal(_) => "internal",
@@ -164,6 +171,9 @@ impl AppError {
             AppError::NumberRetired { tag } => json!({ "tag": tag }),
             AppError::LastOwner { inventory_ids } => json!({ "inventory_ids": inventory_ids }),
             AppError::Validation(errors) => json!(errors),
+            AppError::RateLimited {
+                retry_after_seconds,
+            } => json!({ "retry_after_seconds": retry_after_seconds }),
             _ => Value::Null,
         }
     }
@@ -280,6 +290,17 @@ pub async fn error_finalizer(req: Request, next: Next) -> Response {
         None => return res,
     };
     let status = res.status();
+    // RFC 9110 section 15.5.21: a 429 ought to say when to come back, and the only number that can
+    // say it is the one the handler computed. Read before the payload moves into the body below,
+    // so the header and the envelope are the same value by construction rather than by agreement.
+    let retry_after = (status == StatusCode::TOO_MANY_REQUESTS)
+        .then(|| {
+            payload
+                .details
+                .get("retry_after_seconds")
+                .and_then(Value::as_u64)
+        })
+        .flatten();
     let connection = res.headers().get(header::CONNECTION).cloned();
     // Serialised from the documented types, so the wire body and the OpenAPI schema cannot drift.
     let body = ErrorBody {
@@ -306,6 +327,10 @@ pub async fn error_finalizer(req: Request, next: Next) -> Response {
     // here deliberately.
     if let Some(value) = connection {
         out.headers_mut().insert(header::CONNECTION, value);
+    }
+    if let Some(seconds) = retry_after {
+        out.headers_mut()
+            .insert(header::RETRY_AFTER, header::HeaderValue::from(seconds));
     }
     // Every 503 is the server out of capacity for the moment -- the memory budget, the database
     // pool, a lock, or a readiness check -- so every one says when to come back. Set here rather
@@ -533,6 +558,13 @@ mod tests {
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "validation_failed",
             ),
+            (
+                AppError::RateLimited {
+                    retry_after_seconds: 42,
+                },
+                StatusCode::TOO_MANY_REQUESTS,
+                "rate_limited",
+            ),
             (AppError::Timeout, StatusCode::REQUEST_TIMEOUT, "timeout"),
             (
                 AppError::Unavailable,
@@ -549,6 +581,20 @@ mod tests {
             assert_eq!(err.status(), status, "{code}");
             assert_eq!(err.code(), code);
         }
+    }
+
+    /// The 429 says when to come back in the body, and `error_finalizer` copies that number onto
+    /// the header. Both, and the same number: a client that reads only the header and one that
+    /// reads only the envelope must wait the same time.
+    #[test]
+    fn rate_limited_carries_its_retry_after_in_the_details() {
+        assert_eq!(
+            AppError::RateLimited {
+                retry_after_seconds: 17
+            }
+            .details(),
+            json!({ "retry_after_seconds": 17 })
+        );
     }
 
     #[test]

@@ -596,6 +596,79 @@
         ]
       }
     },
+    "/api/v1/inventories/{inv}/export": {
+      "get": {
+        "tags": [
+          "inventories"
+        ],
+        "summary": "Everything in one inventory as one zip: `inventory.json` and one entry per photo.",
+        "operationId": "export_inventory",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The archive, streamed; the file name is in Content-Disposition",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "400": {
+            "description": "bad_request: the inventory id is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, or the caller is not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: one export per inventory per 60 seconds; details.retry_after_seconds says how long is left",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/inventories/{inv}/invites": {
       "get": {
         "tags": [
@@ -2961,7 +3034,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "The machine-readable failure, the value a client branches on. One of `bad_request`,\n`unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,\n`tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,\n`invite_expired`, `payload_too_large`, `unsupported_media_type`, `validation_failed`,\n`timeout`, `unavailable`, `internal`. Each\noperation names the ones it can produce in its response descriptions; `internal`,\n`timeout` and `unavailable` are possible on any of them.",
+            "description": "The machine-readable failure, the value a client branches on. One of `bad_request`,\n`unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,\n`tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,\n`invite_expired`, `payload_too_large`, `unsupported_media_type`, `validation_failed`,\n`rate_limited`, `timeout`, `unavailable`, `internal`. Each\noperation names the ones it can produce in its response descriptions; `internal`,\n`timeout` and `unavailable` are possible on any of them.",
             "example": "not_found"
           },
           "details": {

@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://taldro.com/schemas/export-v1.json",
+  "title": "taldro inventory export, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "exported_at", "exported_by", "inventory", "members", "retired_numbers", "items"],
+  "properties": {
+    "format": { "const": "taldro-export" },
+    "version": { "const": 1 },
+    "exported_at": { "type": "string", "format": "date-time" },
+    "exported_by": { "type": "string" },
+    "inventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "numbering", "next_number", "reuse_numbers", "created_at"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "name": { "type": "string" },
+        "numbering": { "enum": ["auto", "off"] },
+        "next_number": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+        "reuse_numbers": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "members": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["display_name", "role"],
+        "properties": {
+          "display_name": { "type": "string" },
+          "role": { "enum": ["owner", "editor", "viewer"] }
+        }
+      }
+    },
+    "retired_numbers": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[0-9]{3}-[0-9]{3}$" }
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "parent_id", "name", "description", "quantity", "number", "tags", "properties", "created_at", "updated_at", "deleted_at", "image"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "parent_id": { "type": ["string", "null"], "format": "uuid" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "description": { "type": "string", "maxLength": 10000 },
+          "quantity": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+          "number": { "type": ["string", "null"] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "properties": { "type": "object", "additionalProperties": { "type": "string" } },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" },
+          "deleted_at": { "type": ["string", "null"], "format": "date-time" },
+          "image": { "type": ["string", "null"], "pattern": "^images/[0-9a-f-]{36}\\.[a-z]+$" }
+        }
+      }
+    }
+  }
+}

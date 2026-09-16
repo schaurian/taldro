@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select id, name, numbering as \"numbering: Numbering\", next_number, reuse_numbers, created_at\n           from inventories where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "numbering: Numbering",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "next_number",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 4,
+        "name": "reuse_numbers",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "0608b9642f29e97b07dd7149d6f080ebdc9fcce5e39917bf83626ea916374e25"
+}

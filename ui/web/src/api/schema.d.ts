@@ -92,6 +92,23 @@ export interface paths {
         patch: operations["update_inventory"];
         trace?: never;
     };
+    "/api/v1/inventories/{inv}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything in one inventory as one zip: `inventory.json` and one entry per photo. */
+        get: operations["export_inventory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventories/{inv}/invites": {
         parameters: {
             query?: never;
@@ -482,7 +499,7 @@ export interface components {
              *     `unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,
              *     `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,
              *     `invite_expired`, `payload_too_large`, `unsupported_media_type`, `validation_failed`,
-             *     `timeout`, `unavailable`, `internal`. Each
+             *     `rate_limited`, `timeout`, `unavailable`, `internal`. Each
              *     operation names the ones it can produce in its response descriptions; `internal`,
              *     `timeout` and `unavailable` are possible on any of them.
              * @example not_found
@@ -1254,6 +1271,64 @@ export interface operations {
             };
             /** @description validation_failed */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    export_inventory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The archive, streamed; the file name is in Content-Disposition */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            /** @description bad_request: the inventory id is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, or the caller is not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description rate_limited: one export per inventory per 60 seconds; details.retry_after_seconds says how long is left */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
