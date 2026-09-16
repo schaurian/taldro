@@ -39,9 +39,6 @@ internal interface VibratorSeam {
     fun play(effect: VibrationEffect)
 }
 
-/** ADDED rises with the session count: 0.4 at the first row, 0.9 from the eleventh (3.4). */
-internal fun addedScale(intensity: Float): Float = 0.4f + 0.5f * intensity.coerceIn(0f, 1f)
-
 /** The whole of spec 3.4. `primitives` is `areAllPrimitivesSupported` on API 30+, false below. */
 internal fun patternFor(
     feedback: Feedback,
