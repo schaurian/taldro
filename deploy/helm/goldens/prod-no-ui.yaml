@@ -57,41 +57,7 @@ spec:
     - to:
         - podSelector:
             matchLabels:
-              app.kubernetes.io/name: taldro-postgresql
-              app.kubernetes.io/instance: taldro-prod
-              app.kubernetes.io/component: database
-      ports:
-        - protocol: TCP
-          port: 5432
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: taldro-prod-postgresql
-  labels:
-    app.kubernetes.io/name: taldro
-    app.kubernetes.io/instance: taldro-prod
-    app.kubernetes.io/component: api
-    app.kubernetes.io/version: "0.0.0"
-    app.kubernetes.io/managed-by: Helm
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: taldro-postgresql
-      app.kubernetes.io/instance: taldro-prod
-      app.kubernetes.io/component: database
-  policyTypes: [Ingress]
-  ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: taldro
-              app.kubernetes.io/instance: taldro-prod
-              app.kubernetes.io/component: api
-        - podSelector:
-            matchExpressions:
-              - key: k8upjob
-                operator: Exists
+              cnpg.io/cluster: taldro-prod-postgresql
       ports:
         - protocol: TCP
           port: 5432
@@ -127,43 +93,6 @@ data:
   TALDRO_LOG_FORMAT: "json"
   RUST_LOG: "info"
   TMPDIR: /tmp
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: taldro-prod-postgresql
-  labels:
-    app.kubernetes.io/name: taldro-postgresql
-    app.kubernetes.io/instance: taldro-prod
-    app.kubernetes.io/component: database
-  annotations:
-    k8up.io/backup: "false"
-spec:
-  accessModes: [ReadWriteOnce]
-  storageClassName: longhorn
-  resources:
-    requests:
-      storage: 10Gi
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: taldro-prod-postgresql
-  labels:
-    app.kubernetes.io/name: taldro-postgresql
-    app.kubernetes.io/instance: taldro-prod
-    app.kubernetes.io/component: database
-spec:
-  type: ClusterIP
-  ports:
-    - port: 5432
-      targetPort: postgresql
-      protocol: TCP
-      name: postgresql
-  selector:
-    app.kubernetes.io/name: taldro-postgresql
-    app.kubernetes.io/instance: taldro-prod
-    app.kubernetes.io/component: database
 ---
 apiVersion: v1
 kind: Service
@@ -252,8 +181,8 @@ spec:
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
-                  name: taldro-prod
-                  key: DATABASE_URL
+                  name: taldro-prod-postgresql-app
+                  key: uri
           volumeMounts:
             - name: tmp
               mountPath: /tmp
@@ -285,97 +214,6 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 256Mi
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: taldro-prod-postgresql
-  labels:
-    app.kubernetes.io/name: taldro-postgresql
-    app.kubernetes.io/instance: taldro-prod
-    app.kubernetes.io/component: database
-spec:
-  replicas: 1
-  strategy:
-    type: Recreate
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: taldro-postgresql
-      app.kubernetes.io/instance: taldro-prod
-      app.kubernetes.io/component: database
-  template:
-    metadata:
-      annotations:
-        k8up.io/backupcommand: pg_dump -U taldro -d taldro
-        k8up.io/file-extension: .sql
-      labels:
-        app.kubernetes.io/name: taldro-postgresql
-        app.kubernetes.io/instance: taldro-prod
-        app.kubernetes.io/component: database
-    spec:
-      automountServiceAccountToken: false
-      securityContext:
-        fsGroup: 70
-        runAsGroup: 70
-        runAsNonRoot: true
-        runAsUser: 70
-        seccompProfile:
-          type: RuntimeDefault
-      containers:
-        - name: postgresql
-          image: "postgres:18-alpine"
-          imagePullPolicy: IfNotPresent
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop:
-              - ALL
-          ports:
-            - name: postgresql
-              containerPort: 5432
-              protocol: TCP
-          env:
-            - name: POSTGRES_DB
-              value: "taldro"
-            - name: POSTGRES_USER
-              value: "taldro"
-            - name: POSTGRES_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: taldro-prod
-                  key: POSTGRES_PASSWORD
-            - name: PGDATA
-              value: /var/lib/postgresql/data/pgdata
-            - name: TZ
-              value: UTC
-          livenessProbe:
-            exec:
-              command: ["pg_isready", "-U", "taldro", "-d", "taldro"]
-            initialDelaySeconds: 20
-            periodSeconds: 20
-          readinessProbe:
-            exec:
-              command: ["pg_isready", "-U", "taldro", "-d", "taldro"]
-            initialDelaySeconds: 5
-            periodSeconds: 5
-          volumeMounts:
-            - name: data
-              mountPath: /var/lib/postgresql/data
-            - name: run
-              mountPath: /var/run/postgresql
-          resources:
-            limits:
-              cpu: 500m
-              memory: 256Mi
-            requests:
-              cpu: 25m
-              memory: 96Mi
-      volumes:
-        - name: run
-          emptyDir: {}
-        - name: data
-          persistentVolumeClaim:
-            claimName: taldro-prod-postgresql
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress

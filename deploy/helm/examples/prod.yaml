@@ -20,15 +20,18 @@ ingress:
   tls:
     - hosts: [api.taldro.com]
       secretName: taldro-prod-tls
+# The database is a CloudNativePG Cluster owned by the k8s repo
+# (clusters/main-ha/apps/taldro-prod/postgresql-cluster.yaml). CNPG generates the Secret below;
+# `uri` in it is the whole connection string.
 postgresql:
-  persistence:
-    size: 10Gi
-    storageClass: longhorn
-    annotations:
-      k8up.io/backup: "false"
-  podAnnotations:
-    k8up.io/backupcommand: pg_dump -U taldro -d taldro
-    k8up.io/file-extension: .sql
+  enabled: false
+externalDatabase:
+  secretName: taldro-prod-postgresql-app
+networkPolicy:
+  # CloudNativePG's own label on every instance pod. Without this peer the -api policy's egress is
+  # DNS only and the API never connects.
+  databasePodSelector:
+    cnpg.io/cluster: taldro-prod-postgresql
 ui:
   enabled: true
   config:

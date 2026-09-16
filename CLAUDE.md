@@ -25,4 +25,10 @@ Home inventory with NFC and QR tags: a Rust API (`api/`), a web UI (`ui/` — a 
 - Merge the release-please PR → `vX.Y.Z` images + `taldro` chart → `api.taldro.com` and `ui.taldro.com`. One chart `appVersion` names both images, so they always move together.
 - `ui.enabled` defaults to `false` in `deploy/helm/taldro/values.yaml`; each environment's ArgoCD values turn it on. `scripts/chart-lint.sh` diffs the `ui.enabled=false` render against a committed golden, proving the chart is still byte-identical to the API-only one whenever the flag is off.
 - Cluster manifests live in `~/Sync/code/k8s/clusters/main-ha/apps/taldro-*`; change them there, never with kubectl.
+- Both environments run their PostgreSQL as a CloudNativePG `Cluster` owned by the k8s repo
+  (`clusters/main-ha/apps/taldro-{staging,prod}/postgresql-cluster.yaml`). The chart sets
+  `postgresql.enabled: false` there and reads `DATABASE_URL` from the `uri` key of the Secret CNPG
+  generates, `taldro-<env>-postgresql-app`. `postgresql.enabled: true` and
+  `externalDatabase.secretName` together fail the render on purpose. The bundled Postgres stays for
+  compose and local installs and is covered by `deploy/helm/goldens/bundled.yaml`.
 - Rollback: set `spec.source.targetRevision` in that ArgoCD Application to the previous chart version and push; ArgoCD reverts the Deployment. The database is not rolled back, so migrations stay additive.

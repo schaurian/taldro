@@ -23,7 +23,10 @@ render() { # env [extra helm flags...]
 # are anchored to the object that has to hold them. A grep over the flattened render is satisfied
 # by any object in it, so `name: taldro-staging` would still match the ConfigMap after both
 # Services had been renamed.
-ANCHORED=(service deployment postgresql-service postgresql-deployment postgresql-pvc ingress networkpolicy configmap ui-deployment ui-service ui-ingress)
+# The postgresql-* templates are deliberately absent: the examples describe the CloudNativePG
+# environments, where they render nothing, and `--show-only` on an empty template is a hard error.
+# The bundled mode has its own render and its own golden further down.
+ANCHORED=(service deployment ingress networkpolicy configmap ui-deployment ui-service ui-ingress)
 for env in staging prod; do
   render "$env" | tee "$tmp/$env.yaml" \
     | kubeconform -strict -summary -kubernetes-version "$KUBE_VERSION" \
@@ -49,35 +52,33 @@ deny() { # env regex description
   esac
 }
 
-# The only place the render says which SOPS-managed Secret an environment reads its DATABASE_URL
-# from. The whole env entry is matched, so the assertion names the variable and the Secret key
-# instead of resting on indent width alone: `name: taldro-staging` at indent 18 is satisfied by
-# any secretKeyRef the template might grow, and says nothing about which key is read.
+# The only place the render says which Secret an environment reads its DATABASE_URL from, and from
+# which KEY. The key matters more than the name: CloudNativePG's <cluster>-app Secret carries eleven
+# keys and only `uri` is a connection string -- `host`, `user` and `password` are all schema-valid
+# strings that would leave the pool unable to connect.
 want_secret_ref() { # env
-  local env=$1 name="taldro-$1" block
+  local env=$1 name="taldro-$1-postgresql-app" block
   block=$(grep -E -A4 '^ {12}- name: DATABASE_URL$' "$tmp/$env.deployment.yaml") || true
   if grep -qE '^ {14}valueFrom:$' <<<"$block" \
     && grep -qE '^ {16}secretKeyRef:$' <<<"$block" \
     && grep -qE "^ {18}name: $name\$" <<<"$block" \
-    && grep -qE '^ {18}key: DATABASE_URL$' <<<"$block"; then
+    && grep -qE '^ {18}key: uri$' <<<"$block"; then
     return
   fi
-  echo "chart-lint: deployment in the $env render does not read DATABASE_URL from key DATABASE_URL of the $name Secret" >&2
+  echo "chart-lint: deployment in the $env render does not read DATABASE_URL from key uri of the $name Secret" >&2
   exit 1
 }
 
 for env in staging prod; do
   name="taldro-$env"
   case "$env" in
-    staging) host=staging.api.taldro.com; ui_host=staging.ui.taldro.com; storage=5Gi ;;
-    prod) host=api.taldro.com; ui_host=ui.taldro.com; storage=10Gi ;;
+    staging) host=staging.api.taldro.com; ui_host=staging.ui.taldro.com ;;
+    prod) host=api.taldro.com; ui_host=ui.taldro.com ;;
   esac
   # The Service names are the contract the chart package and the cluster manifests are written
   # against, and the Ingress backend has to keep pointing at the API one.
   want_in "$env" service "^  name: $name\$" "the API Service named $name"
   want_in "$env" deployment "^  name: $name\$" "the API Deployment named $name"
-  want_in "$env" postgresql-service "^  name: $name-postgresql\$" "the Postgres Service named $name-postgresql"
-  want_in "$env" postgresql-deployment "^  name: $name-postgresql\$" "the Postgres Deployment named $name-postgresql"
   # `$host` is a hostname interpolated into an ERE, so its dots have to be escaped or they match
   # any character: the unescaped pattern accepted `stagingXapiXtaldroXcom` as the staging rule.
   want_in "$env" ingress "^ {4}- host: \"${host//./\\.}\"\$" "the $host rule"
@@ -124,8 +125,14 @@ for env in staging prod; do
   # any other env var that happened to be 30.
   grep -A1 -E '^ {12}- name: TALDRO_UI_COOKIE_TTL_DAYS$' "$tmp/$env.ui-deployment.yaml" | grep -qE '^ {14}value: "30"$' \
     || { echo "chart-lint: the UI Deployment in the $env render has no TALDRO_UI_COOKIE_TTL_DAYS: \"30\"" >&2; exit 1; }
-  want_in "$env" postgresql-pvc "^ {6}storage: $storage\$" "a $storage Postgres data volume"
-  want_in "$env" networkpolicy '^ +- key: k8upjob$' 'the k8up peer in the Postgres NetworkPolicy'
+  # No bundled Postgres survives into a CloudNativePG environment. `deny` greps the whole render,
+  # which is what makes this bite: a Service, a Deployment and a PVC all carry that name.
+  deny "$env" "^  name: $name-postgresql\$" "a bundled Postgres object named $name-postgresql"
+  np_egress=$(sed -n "/^  name: $name-api\$/,\$p" "$tmp/$env.networkpolicy.yaml" | sed -n '/^  egress:$/,$p')
+  grep -qE "^ {14}cnpg\.io/cluster: $name-postgresql\$" <<<"$np_egress" \
+    || { echo "chart-lint: the $env -api NetworkPolicy has no egress peer for the CNPG cluster $name-postgresql" >&2; exit 1; }
+  grep -A4 -E "^ {14}cnpg\.io/cluster: $name-postgresql\$" <<<"$np_egress" | grep -qE '^ {10}port: 5432$' \
+    || { echo "chart-lint: the $env -api CNPG egress peer does not open TCP 5432" >&2; exit 1; }
   want_in "$env" deployment '^ {10}startupProbe:$' 'a startupProbe on the API container'
   # The readiness probe's timeout has to cover the 2 s /readyz gives its database check; the
   # kubelet's default of 1 s does not. Anchored to the readinessProbe block, not to any probe.
@@ -142,8 +149,8 @@ for env in staging prod; do
   want_in "$env" configmap '^  TALDRO_MAX_IMAGE_BYTES: "10485760"$' 'a literal TALDRO_MAX_IMAGE_BYTES'
   deny "$env" '^kind: ServiceMonitor$' 'a ServiceMonitor (main-ha scrapes through static config)'
   deny "$env" '^  [A-Z_]+: "[0-9.]+e[+-][0-9]+"$' 'a ConfigMap value in scientific notation'
-  [ "$(grep -c '^kind: NetworkPolicy$' "$tmp/$env.yaml")" = 4 ] \
-    || { echo "chart-lint: $env: expected 4 NetworkPolicies (default-deny, api, postgresql, ui)" >&2; exit 1; }
+  [ "$(grep -c '^kind: NetworkPolicy$' "$tmp/$env.yaml")" = 3 ] \
+    || { echo "chart-lint: $env: expected 3 NetworkPolicies (default-deny, api, ui)" >&2; exit 1; }
 done
 
 # Neither an existingSecret nor a development password: the chart must refuse outright rather than
@@ -197,13 +204,43 @@ grep -qE '^ {14}cnpg\.io/cluster: taldro-staging-postgresql$' <<<"$np_egress" \
 grep -A4 -E '^ {14}cnpg\.io/cluster: taldro-staging-postgresql$' <<<"$np_egress" | grep -qE '^ {10}port: 5432$' \
   || { echo "chart-lint: the -api CNPG egress peer does not open TCP 5432" >&2; exit 1; }
 
-cp -r "$CHART" "$tmp/renamed"
-sed -i 's/^name: taldro$/name: taldro-staging/' "$tmp/renamed/Chart.yaml"
 # Three lines carry the chart name and are expected to move with it: the helm.sh/chart label
 # itself, helm's `# Source:` provenance comment (a YAML comment, part of no object) and the
 # checksum/config annotation, which is a sha256 of the rendered ConfigMap and therefore of that
 # same label. Everything else must be byte-identical.
 without_chart_name() { grep -vE '^# Source: |^ *(helm\.sh/chart|checksum/config):'; }
+
+# The bundled Postgres is still a supported mode -- compose and `mise run db` use it -- but no
+# environment renders it any more, so nothing above exercises it. One render, one golden. Without
+# this the bundled templates could rot for months and only a developer's laptop would notice.
+helm template taldro "$CHART" --namespace taldro --set postgresql.auth.password=devpw \
+  > "$tmp/bundled.yaml"
+kubeconform -strict -summary -kubernetes-version "$KUBE_VERSION" \
+  -schema-location default -schema-location "$CRDS" "$tmp/bundled.yaml"
+for t in postgresql-service postgresql-deployment postgresql-pvc networkpolicy deployment; do
+  helm template taldro "$CHART" --namespace taldro --set postgresql.auth.password=devpw \
+    --show-only "templates/$t.yaml" > "$tmp/bundled.$t.yaml"
+done
+grep -qE '^  name: taldro-postgresql$' "$tmp/bundled.postgresql-service.yaml" \
+  || { echo "chart-lint: the bundled render has no Postgres Service named taldro-postgresql" >&2; exit 1; }
+grep -qE '^  name: taldro-postgresql$' "$tmp/bundled.postgresql-deployment.yaml" \
+  || { echo "chart-lint: the bundled render has no Postgres Deployment named taldro-postgresql" >&2; exit 1; }
+grep -qE '^      storage: 5Gi$' "$tmp/bundled.postgresql-pvc.yaml" \
+  || { echo "chart-lint: the bundled render has no 5Gi Postgres data volume" >&2; exit 1; }
+grep -qE '^ +- key: k8upjob$' "$tmp/bundled.networkpolicy.yaml" \
+  || { echo "chart-lint: the bundled render has no k8up peer in the Postgres NetworkPolicy" >&2; exit 1; }
+block=$(grep -E -A4 '^ {12}- name: DATABASE_URL$' "$tmp/bundled.deployment.yaml") || true
+grep -qE '^ {18}name: taldro$' <<<"$block" && grep -qE '^ {18}key: DATABASE_URL$' <<<"$block" \
+  || { echo "chart-lint: the bundled render does not read DATABASE_URL from key DATABASE_URL of the taldro Secret" >&2; exit 1; }
+# Regenerate deliberately, never to make this pass:
+#   helm template taldro deploy/helm/taldro --namespace taldro --set postgresql.auth.password=devpw \
+#     | grep -vE '^# Source: |^ *(helm\.sh/chart|checksum/config):' > deploy/helm/goldens/bundled.yaml
+without_chart_name < "$tmp/bundled.yaml" > "$tmp/bundled.stripped.yaml"
+diff deploy/helm/goldens/bundled.yaml "$tmp/bundled.stripped.yaml" \
+  || { echo "chart-lint: the bundled render is no longer the committed golden" >&2; exit 1; }
+
+cp -r "$CHART" "$tmp/renamed"
+sed -i 's/^name: taldro$/name: taldro-staging/' "$tmp/renamed/Chart.yaml"
 helm template taldro-staging "$tmp/renamed" -f deploy/helm/examples/staging.yaml --namespace taldro-staging \
   | without_chart_name > "$tmp/renamed.yaml"
 without_chart_name < "$tmp/staging.yaml" | diff - "$tmp/renamed.yaml"

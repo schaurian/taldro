@@ -4,3 +4,4 @@ Service: {{ include "taldro.fullname" . }}:{{ .Values.service.port }}
 Hosts: {{ range .Values.ingress.hosts }}{{ .host }} {{ end }}
 {{- end }}
 Readiness: GET /readyz   Docs: GET /docs   Metrics: GET /metrics
+Database: {{ if .Values.externalDatabase.secretName }}external -- DATABASE_URL from key {{ .Values.externalDatabase.secretKey }} of Secret {{ .Values.externalDatabase.secretName }}{{ else if .Values.postgresql.enabled }}bundled -- {{ include "taldro.postgresql.fullname" . }}:5432{{ else }}NONE rendered; set externalDatabase.secretName{{ end }}
