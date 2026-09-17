@@ -32,7 +32,8 @@ import { PropertiesEditor } from '@/components/PropertiesEditor'
 import { QrScanner } from '@/components/QrScanner'
 import { TagInput } from '@/components/TagInput'
 import { useToast } from '@/components/Toasts'
-import { AnchorLink } from '@/components/links'
+import { AnchorLink, ButtonLink } from '@/components/links'
+import { normaliseCodePayload } from '@/lib/codePayload'
 import { formatDate, formatRelative } from '@/lib/format'
 import { useInfiniteItems } from '@/lib/useInfiniteItems'
 
@@ -241,6 +242,16 @@ export function DetailPage({ id }: { id: string }) {
                 Take out of box
               </Button>
             )}
+            {/* Spec "Printing": a 25 mm QR label for this one thing. Beside Move… because it belongs
+                to the same question — where is this, and what says so on the box. */}
+            <ButtonLink
+              to="/inv/$inv/labels"
+              params={{ inv }}
+              search={{ items: id }}
+              variant="default"
+            >
+              Print label
+            </ButtonLink>
           </>
         ) : null}
       </Group>
@@ -411,6 +422,21 @@ export function DetailPage({ id }: { id: string }) {
                   See all {item.child_count}
                 </AnchorLink>
               ) : null}
+              {/* A label for everything in this box. Composed only when it holds something — a control
+                  that would print an empty sheet is a control that lies about what it does — and only
+                  for an editor, because minting a tag is a write. It prints the children this screen has
+                  LOADED, which is what the sheet can name. */}
+              {caps.write && children.items.length > 0 ? (
+                <ButtonLink
+                  to="/inv/$inv/labels"
+                  params={{ inv }}
+                  search={{ items: children.items.map((c) => c.id).join(',') }}
+                  variant="default"
+                  size="compact-md"
+                >
+                  Print labels for contents
+                </ButtonLink>
+              ) : null}
             </>
           )}
         </Stack>
@@ -445,8 +471,15 @@ export function DetailPage({ id }: { id: string }) {
         onClose={() => setScanning(false)}
         onRead={(text) => {
           setScanning(false)
-          const t = text.trim()
-          if (t === '') return
+          // The app's one normaliser (`lib/codePayload.ts`): a printed label becomes its tag, anything
+          // else stands as it is, and a payload that cannot be a tag is refused with the sentence that
+          // names the rule instead of being silently dropped.
+          const read = normaliseCodePayload(text)
+          if ('refused' in read) {
+            toast(read.refused)
+            return
+          }
+          const t = read.tag
           // Say so. A code the item already carries used to close the dialog and do nothing --
           // identical in every signal to a failed decode, with Save still disabled, so the
           // reader's next move is to scan the same label again.

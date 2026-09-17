@@ -1,0 +1,124 @@
+import { screen } from '@testing-library/react'
+import { HttpResponse, http } from 'msw'
+import type { ReactNode } from 'react'
+import { describe, expect, it, vi } from 'vitest'
+
+import { InventoryContext, caps } from '@/api/roles'
+import type { ItemDto } from '@/api/types'
+import { LabelsPage } from '@/routes/labels/LabelsPage'
+
+import { inventory, item } from '../../../test/fixtures'
+import { base } from '../../../test/handlers'
+import { renderWithRouter } from '../../../test/renderWithRouter'
+import { server } from '../../../test/server'
+
+/** `GET /items/{id}` answers an `ItemDetail`, which is the `ItemDto` plus its ancestor path. */
+function asDetail(i: ItemDto) {
+  return { ...i, path: [] }
+}
+
+function inInventory(node: ReactNode) {
+  return (
+    <InventoryContext.Provider value={{ inventory, caps: caps(inventory.role) }}>
+      {node}
+    </InventoryContext.Provider>
+  )
+}
+
+/** One `tags/generate` answer per item, recording what was asked for. */
+function generates(asked: string[], url: string | null = 'https://ui.example') {
+  server.use(
+    http.post(`${base}/inventories/:inv/items/:id/tags/generate`, ({ params }) => {
+      const id = params.id as string
+      asked.push(id)
+      const tag = `tt-${id
+        .replace(/[^a-z2-7]/g, 'a')
+        .slice(0, 16)
+        .padEnd(16, 'a')}`
+      return HttpResponse.json(
+        { tag, url: url === null ? null : `${url}/t/${tag}` },
+        { status: 201 },
+      )
+    }),
+  )
+}
+
+describe('LabelsPage', () => {
+  it('draws one 25 mm label per id, with its number and its name', async () => {
+    const asked: string[] = []
+    generates(asked)
+    const a = item(1, { number: '000-001' })
+    const b = item(2, { number: '000-002' })
+    server.use(
+      http.get(`${base}/inventories/:inv/items/:id`, ({ params }) =>
+        HttpResponse.json(asDetail(params.id === a.id ? a : b)),
+      ),
+    )
+
+    await renderWithRouter(inInventory(<LabelsPage items={[a.id, b.id]} />))
+
+    const boxes = await screen.findAllByTestId(/^label-/)
+    expect(boxes).toHaveLength(2)
+    for (const box of boxes) {
+      expect(box.style.width).toBe('25mm')
+      expect(box.style.height).toBe('25mm')
+    }
+    // One generate per item, and no second round trip for a sheet that has not changed.
+    await vi.waitFor(() => expect(asked).toEqual([a.id, b.id]))
+    expect(await screen.findByText('000-001')).toBeInTheDocument()
+    expect(await screen.findByText(a.name)).toBeInTheDocument()
+
+    // The QR carries the LINK the API composed, which is what a phone camera can open.
+    const codes = await screen.findAllByRole('img')
+    expect(codes.length).toBeGreaterThanOrEqual(2)
+    expect(
+      codes.some((c) =>
+        (c.getAttribute('aria-label') ?? '').startsWith('https://ui.example/t/tt-'),
+      ),
+    ).toBe(true)
+  })
+
+  it('shows the name alone when the inventory numbers off', async () => {
+    generates([])
+    const unnumbered = item(3, { number: null })
+    server.use(
+      http.get(`${base}/inventories/:inv/items/:id`, () => HttpResponse.json(asDetail(unnumbered))),
+    )
+
+    await renderWithRouter(inInventory(<LabelsPage items={[unnumbered.id]} />))
+
+    const box = await screen.findByTestId(`label-${unnumbered.id}`)
+    expect(box).toHaveTextContent(unnumbered.name)
+  })
+
+  it('says there is nothing to print rather than drawing an empty sheet', async () => {
+    await renderWithRouter(inInventory(<LabelsPage items={[]} />))
+    expect(await screen.findByText('Nothing to print')).toBeInTheDocument()
+  })
+
+  /**
+   * jsdom neither applies a print stylesheet nor computes a millimetre, and vitest hands back an EMPTY
+   * module for a `.css` import (`?raw` included), so the `@page` block itself cannot be read here — the
+   * pixels are pinned on-device by `LabelPdfTest` instead. What this holds is the two hooks the stylesheet
+   * keys on: every label box carries its own 25 mm inline geometry, and the controls are inside the element
+   * `@media print` hides.
+   */
+  it('keeps the sheet in millimetres and the controls out of the print', async () => {
+    generates([])
+    const only = item(4, { number: '000-004' })
+    server.use(
+      http.get(`${base}/inventories/:inv/items/:id`, () => HttpResponse.json(asDetail(only))),
+    )
+
+    const { container } = await renderWithRouter(inInventory(<LabelsPage items={[only.id]} />))
+
+    const box = await screen.findByTestId(`label-${only.id}`)
+    expect(box.style.width).toBe('25mm')
+    expect(box.style.height).toBe('25mm')
+    expect(box.closest('.taldro-labels')).not.toBeNull()
+    // The controls are inside the element `@media print { .taldro-print-hidden { display: none } }` hides.
+    const print = screen.getByRole('button', { name: 'Print' })
+    expect(print.closest('.taldro-print-hidden')).not.toBeNull()
+    expect(container.querySelectorAll('.taldro-labels')).toHaveLength(1)
+  })
+})

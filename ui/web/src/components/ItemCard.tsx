@@ -1,4 +1,4 @@
-import { Badge, Card, Group, Stack, Text } from '@mantine/core'
+import { Badge, Card, Checkbox, Group, Stack, Text } from '@mantine/core'
 
 import type { ItemDto } from '@/api/types'
 import { ItemNumberLine } from '@/components/ItemNumber'
@@ -10,9 +10,28 @@ import { Photo } from './Photo'
  * One tile in the item grid. A `Card` rendered as the `<li>` of the grid's `<ul>`, so the list
  * semantics the grid carries (`aria-label="Items"`) survive the styling.
  */
-export function ItemCard({ inv, item }: { inv: string; item: ItemDto }) {
+export function ItemCard({
+  inv,
+  item,
+  selected,
+  onToggle,
+}: {
+  inv: string
+  item: ItemDto
+  /** Selection mode (spec "Printing"): present only while the list is picking things to print. */
+  selected?: boolean
+  onToggle?: (id: string) => void
+}) {
   return (
     <Card component="li" withBorder radius="md" padding="sm" bg="var(--taldro-surface)">
+      {onToggle === undefined ? null : (
+        <Checkbox
+          checked={selected === true}
+          onChange={() => onToggle(item.id)}
+          aria-label={`Select ${item.name}`}
+          mb="xs"
+        />
+      )}
       <Card.Section p="sm" pb={0}>
         <Photo image={item.image ?? null} alt={item.name} size="thumb" />
       </Card.Section>

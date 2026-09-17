@@ -571,3 +571,41 @@ describe('parity with the Android Home and Place screens', () => {
     expect(await screen.findByRole('link', { name: 'New item' })).toBeInTheDocument()
   })
 })
+
+/**
+ * Spec "Printing": the list's own entry point. A MODE rather than a print, because what to print is a
+ * choice and this list is where it is made.
+ *
+ * Mutation: render the **Print labels (N)** link unconditionally and the first assertion fails — the
+ * control appears with nothing selected and would print an empty sheet.
+ */
+describe('printing labels', () => {
+  it('turns on a selection and carries both ids', async () => {
+    await view({})
+    await screen.findByRole('link', { name: manyItems[0]!.name })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Print labels' }))
+    expect(screen.queryByRole('link', { name: /^Print labels \(/ })).toBeNull()
+
+    await userEvent.click(screen.getByRole('checkbox', { name: `Select ${manyItems[0]!.name}` }))
+    await userEvent.click(screen.getByRole('checkbox', { name: `Select ${manyItems[1]!.name}` }))
+
+    const link = await screen.findByRole('link', { name: 'Print labels (2)' })
+    expect(link).toHaveAttribute(
+      'href',
+      `/inv/${inventory.id}/labels?items=${encodeURIComponent(`${manyItems[0]!.id},${manyItems[1]!.id}`)}`,
+    )
+  })
+
+  it('has no selection for a viewer', async () => {
+    await renderWithRouter(
+      <InventoryContext.Provider
+        value={{ inventory: { ...inventory, role: 'viewer' }, caps: caps('viewer') }}
+      >
+        <ItemsView search={{}} onSearchChange={noop} />
+      </InventoryContext.Provider>,
+    )
+    await screen.findByRole('link', { name: manyItems[0]!.name })
+    expect(screen.queryByRole('button', { name: 'Print labels' })).toBeNull()
+  })
+})

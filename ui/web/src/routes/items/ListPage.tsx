@@ -182,6 +182,15 @@ export function ItemsView({
   const inv = inventory.id
   const [typed, setTyped] = useState(search.q ?? '')
   const debounced = useDebounced(typed)
+  /**
+   * Selection mode (spec "Printing"): component state, not a URL key. A selection is a gesture in
+   * progress, not a screen state somebody bookmarks, and putting it in the search would fill the Back
+   * stack with one entry per tick.
+   */
+  const [picking, setPicking] = useState(false)
+  const [picked, setPicked] = useState<string[]>([])
+  const toggle = (id: string) =>
+    setPicked((was) => (was.includes(id) ? was.filter((p) => p !== id) : [...was, id]))
 
   // The term lives in the URL; the input holds only what has been typed since the last settle.
   useEffect(() => {
@@ -417,6 +426,30 @@ export function ItemsView({
         )
       ) : null}
 
+      {/* Spec "Printing": the third entry point. It is a MODE rather than a print, because what to
+          print is a choice and this list is where it is made. The bar appears with the mode and its
+          primary stays out until something is on the sheet — a control that would print an empty sheet
+          is a control that lies about what it does. */}
+      {caps.write ? (
+        <Group gap="sm" wrap="wrap">
+          <Button
+            type="button"
+            variant="default"
+            onClick={() => {
+              setPicking(!picking)
+              setPicked([])
+            }}
+          >
+            {picking ? 'Cancel' : 'Print labels'}
+          </Button>
+          {picking && picked.length > 0 ? (
+            <ButtonLink to="/inv/$inv/labels" params={{ inv }} search={{ items: picked.join(',') }}>
+              Print labels ({picked.length})
+            </ButtonLink>
+          ) : null}
+        </Group>
+      ) : null}
+
       {/* Denser than the inventory grid: an item tile is a thumbnail, a name and a line of
           metadata, and two fit across a 400px phone comfortably. The old `.itemGrid` class that
           overrode `.cardGrid`'s track sizing is this `cols` prop now. */}
@@ -429,7 +462,12 @@ export function ItemsView({
         style={{ listStyle: 'none' }}
       >
         {items.map((i) => (
-          <ItemCard key={i.id} inv={inv} item={i} />
+          <ItemCard
+            key={i.id}
+            inv={inv}
+            item={i}
+            {...(picking ? { selected: picked.includes(i.id), onToggle: toggle } : {})}
+          />
         ))}
       </SimpleGrid>
 

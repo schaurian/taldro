@@ -1,4 +1,4 @@
-import { Button, Card, Group, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
+import { Button, Card, Group, Menu, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 
@@ -13,8 +13,10 @@ import { AnchorLink, ButtonLink } from '@/components/links'
 import { Photo } from '@/components/Photo'
 import { QrScanner } from '@/components/QrScanner'
 import { useToast } from '@/components/Toasts'
+import { normaliseCodePayload } from '@/lib/codePayload'
 import { formatDate } from '@/lib/format'
 import { useInfiniteItems } from '@/lib/useInfiniteItems'
+import { useInventories } from '@/routes/inventories/useInventories'
 import { useAttachTag, useItemQuery } from '@/routes/items/useItem'
 import { STALE_ROW, isStaleRow, useRestoreItem } from '@/routes/trash/useTrash'
 
@@ -160,14 +162,18 @@ export function LookupView({
         open={scanning}
         onClose={() => setScanning(false)}
         onRead={(text) => {
-          // Trimmed, like every other tag path here: the submit handler above, `TagInput.add`, and
-          // `DetailPage`'s own `onRead`. Label printers routinely end a QR payload with a newline,
-          // and the API trims on write — so an untrimmed lookup can never match what was stored,
-          // and the one flow this screen exists for would answer "no item carries that tag".
-          const scanned = text.trim()
+          // One normaliser, the app's (`lib/codePayload.ts`): a printed label carries
+          // `<public ui url>/t/<tt-…>`, and it is the TAG that has to be looked up, not the URL. Every
+          // other payload — a product barcode, another URL — is trimmed and stands as it is, and one
+          // that cannot be a tag at all is refused with the sentence that names the rule.
+          const read = normaliseCodePayload(text)
           setScanning(false)
-          setTyped(scanned)
-          onTagChange(scanned)
+          if ('refused' in read) {
+            toast(read.refused)
+            return
+          }
+          setTyped(read.tag)
+          onTagChange(read.tag)
         }}
       />
 
@@ -249,7 +255,11 @@ export function LookupView({
       {/* The cross-inventory endpoint answers 200 with an empty array for a miss. Treating
           that as an error would put a red banner on a perfectly successful request. */}
       {inv === null && global.isSuccess && global.data.matches.length === 0 ? (
-        <EmptyState title="No match" body="No item in any of your inventories carries that tag." />
+        <EmptyState
+          title="No match"
+          body="No item in any of your inventories carries that tag."
+          action={<CreateElsewhere tag={tag} />}
+        />
       ) : null}
 
       {inv === null && global.isSuccess && global.data.matches.length > 0 ? (
@@ -287,6 +297,44 @@ export function LookupView({
         </Stack>
       ) : null}
     </Stack>
+  )
+}
+
+/**
+ * The cross-inventory miss's one way forward: start an item on this tag, in an inventory the reader may
+ * write in (spec "Printing"). One writable inventory is a button; several are a menu; none is nothing at
+ * all — the same rule the scoped miss uses, which is that a control that is not offered is a 403 that
+ * cannot happen.
+ */
+function CreateElsewhere({ tag }: { tag: string }) {
+  const inventories = useInventories()
+  const writable = (inventories.data ?? []).filter((i) => i.role !== 'viewer')
+  if (writable.length === 0) return null
+  const only = writable[0]
+  if (writable.length === 1 && only !== undefined) {
+    return (
+      <ButtonLink to="/inv/$inv/items/new" params={{ inv: only.id }} search={{ tag }}>
+        Create item with this tag
+      </ButtonLink>
+    )
+  }
+  return (
+    <Menu position="bottom" withinPortal>
+      <Menu.Target>
+        <Button type="button">Create item with this tag</Button>
+      </Menu.Target>
+      <Menu.Dropdown>
+        {writable.map((i) => (
+          <Menu.Item
+            key={i.id}
+            component="a"
+            href={`/inv/${i.id}/items/new?tag=${encodeURIComponent(tag)}`}
+          >
+            {i.name}
+          </Menu.Item>
+        ))}
+      </Menu.Dropdown>
+    </Menu>
   )
 }
 

@@ -795,3 +795,40 @@ describe('parity with the Android Item screen', () => {
     expect(screen.queryByText(/^Viewer in /)).not.toBeInTheDocument()
   })
 })
+
+/**
+ * Spec "Printing": the two entry points on an item. **Print label** always, **Print labels for contents**
+ * only for a box that holds something — a control that would print an empty sheet is a control that lies
+ * about what it does.
+ */
+describe('printing labels', () => {
+  it('links Print label to this one item', async () => {
+    getReturns(detail(1))
+    await wrapAs('owner', <DetailPage id={item(1).id} />)
+
+    const link = await screen.findByRole('link', { name: 'Print label' })
+    expect(link).toHaveAttribute('href', `/inv/${inventory.id}/labels?items=${item(1).id}`)
+  })
+
+  it('offers Print labels for contents only when the box holds something', async () => {
+    getReturns(detail(1))
+    await wrapAs('owner', <DetailPage id={item(1).id} />)
+    await screen.findByRole('link', { name: 'Print label' })
+    expect(screen.queryByRole('link', { name: 'Print labels for contents' })).toBeNull()
+  })
+
+  it('carries the children ids when it does', async () => {
+    const kids = [item(7), item(8)]
+    getReturns(detail(1, { child_count: kids.length }))
+    server.use(
+      http.get(`${base}/inventories/:inv/items`, () => HttpResponse.json(page(kids, null, 50))),
+    )
+    await wrapAs('owner', <DetailPage id={item(1).id} />)
+
+    const link = await screen.findByRole('link', { name: 'Print labels for contents' })
+    expect(link).toHaveAttribute(
+      'href',
+      `/inv/${inventory.id}/labels?items=${encodeURIComponent(`${kids[0]!.id},${kids[1]!.id}`)}`,
+    )
+  })
+})

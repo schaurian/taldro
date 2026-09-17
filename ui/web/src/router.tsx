@@ -13,7 +13,8 @@ import {
   inventoryRoute,
 } from '@/routes/inventories/routes'
 import { itemRoutes } from '@/routes/items/routes'
-import { lookupRoutes, scanRoutes } from '@/routes/lookup/routes'
+import { labelRoutes } from '@/routes/labels/routes'
+import { lookupRoutes, scanRoutes, tagRoutes } from '@/routes/lookup/routes'
 import { memberRoutes } from '@/routes/members/routes'
 import { rootRoute } from '@/routes/registry'
 import { trashRoutes } from '@/routes/trash/routes'
@@ -57,6 +58,8 @@ export const routeTree = rootRoute.addChildren([
     ...accountRoutes(appRoute),
     // `/scan` is cross-inventory by definition, so it hangs here rather than under `/inv/$inv`.
     ...scanRoutes(appRoute),
+    // `/t/<tag>` is cross-inventory for the same reason `/scan` is: a label answers "where is this".
+    ...tagRoutes(appRoute),
     inventoryRoute.addChildren([
       ...inventoryCoreRoutes(inventoryRoute),
       ...itemRoutes(inventoryRoute),
@@ -64,6 +67,7 @@ export const routeTree = rootRoute.addChildren([
       ...inventoryInviteRoutes(inventoryRoute),
       ...trashRoutes(inventoryRoute),
       ...lookupRoutes(inventoryRoute),
+      ...labelRoutes(inventoryRoute),
       // Screens inside one inventory attach here.
     ]),
   ]),

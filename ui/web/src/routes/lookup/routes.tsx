@@ -1,7 +1,8 @@
 import type { AnyRoute } from '@tanstack/react-router'
-import { createRoute, useNavigate } from '@tanstack/react-router'
+import { createRoute, useNavigate, useParams } from '@tanstack/react-router'
 
 import { ScanPage } from '@/routes/lookup/ScanPage'
+import { TagRoute } from '@/routes/lookup/TagRoute'
 import { ScopedLookupPage } from '@/routes/lookup/ScopedLookupPage'
 
 /**
@@ -74,4 +75,26 @@ export function scanRoutes<TParent extends AnyRoute>(parent: TParent) {
     },
   })
   return [scanRoute] as const
+}
+
+/**
+ * `/t/<tag>`, the address a printed label carries. A path parameter and not `?tag=`, because it is read by a
+ * phone's camera off a 25 mm square and every character costs modules.
+ *
+ * It needs no guard of its own: `appRoute`'s `beforeLoad` already carries `next`, so a label scanned while
+ * signed out lands on sign-in and comes back to the item.
+ */
+export function tagRoutes<TParent extends AnyRoute>(parent: TParent) {
+  const tagRoute = createRoute({
+    getParentRoute: () => parent,
+    path: '/t/$tag',
+    component: function Tag() {
+      // `strict: false`, the way the item route reads `$id`: this route is built against a generic parent,
+      // so its own params type cannot be resolved here.
+      const { tag } = useParams({ strict: false })
+      if (tag === undefined) throw new Error('/t/$tag rendered without a tag')
+      return <TagRoute tag={tag} />
+    },
+  })
+  return [tagRoute] as const
 }

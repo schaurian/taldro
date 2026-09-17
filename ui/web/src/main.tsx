@@ -13,6 +13,7 @@ import '@mantine/core/styles.css'
 
 import '@/styles/reset.css'
 import '@/styles/components.css'
+import '@/styles/labels.css'
 
 import { makeQueryClient } from '@/api/client'
 import { router } from '@/router'

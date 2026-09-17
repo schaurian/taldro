@@ -1,0 +1,60 @@
+/* Exact millimetres, and nothing between the sheet and the paper. `size: A4` is the only way to tell a
+   browser which sheet these 25 mm squares were measured for. */
+@page {
+  size: A4;
+  margin: 0;
+}
+
+.taldro-labels {
+  position: relative;
+  width: 210mm;
+  height: 297mm;
+  background: #fff;
+  break-after: page;
+}
+
+.taldro-label {
+  position: absolute;
+  width: 25mm;
+  height: 25mm;
+  overflow: hidden;
+  break-inside: avoid;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #000;
+}
+
+.taldro-label .qr {
+  width: 18mm;
+  height: 18mm;
+}
+
+.taldro-label-number {
+  font-size: 2.2mm;
+  line-height: 1.1;
+  max-width: 24mm;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.taldro-label-name {
+  font-size: 1.8mm;
+  line-height: 1.1;
+  max-width: 24mm;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media print {
+  .taldro-print-hidden {
+    display: none !important;
+  }
+
+  .taldro-labels {
+    margin: 0;
+    box-shadow: none;
+  }
+}

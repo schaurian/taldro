@@ -419,6 +419,39 @@ describe('LookupView', () => {
     expect(screen.getByLabelText('Tag or code')).toHaveValue('shelf-b-3')
   })
 
+  /**
+   * A printed label carries `<public ui url>/t/<tt-…>` and a camera hands the screen that whole URL. It is
+   * the TAG that has to be looked up. Mutation: put `text.trim()` back in place of
+   * `normaliseCodePayload` and the lookup goes out for the percent-encoded URL.
+   */
+  it('looks up the tag a printed label carries, not the url', async () => {
+    const urls: string[] = []
+    server.use(
+      http.get(`${base}/inventories/:inv/lookup/:tag`, ({ request }) => {
+        urls.push(new URL(request.url).pathname)
+        return HttpResponse.json(item(1))
+      }),
+    )
+    cameraReading('https://ui.taldro.com/t/tt-abcdefghijklmn23')
+    await renderWithRouter(<Lookup inv={inventory.id} />)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Scan a QR code' }))
+
+    await vi.waitFor(() => expect(urls).toHaveLength(1))
+    expect(urls[0]).toBe(`/api/v1/inventories/${inventory.id}/lookup/tt-abcdefghijklmn23`)
+    expect(screen.getByLabelText('Tag or code')).toHaveValue('tt-abcdefghijklmn23')
+  })
+
+  /** The one unusable code: a label of ours whose tag part is missing. It is said, never swallowed. */
+  it('refuses a taldro link with no tag after it, and says why', async () => {
+    cameraReading('https://ui.taldro.com/t/')
+    await renderWithRouter(<Lookup inv={inventory.id} />)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Scan a QR code' }))
+
+    expect(await screen.findByText("This code can't be used as a tag")).toBeInTheDocument()
+  })
+
   it('takes a reader from an unavailable camera back to the field and a lookup', async () => {
     /**
      * What this used to assert -- that the field could be typed into with the scanner still on
