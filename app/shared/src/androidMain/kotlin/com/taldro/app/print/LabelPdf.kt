@@ -38,11 +38,10 @@ object LabelPdf {
         val placed = LabelLayout.place(labels, spec)
         val pages = maxOf(1, LabelLayout.pageCount(labels.size, spec))
         val ink = paint(0f)
-        val number = paint(NUMBER_PT)
-        val name = paint(NAME_PT)
+        val text = TextPaints(number = paint(NUMBER_PT), name = paint(NAME_PT))
         for (index in 0 until pages) {
             val page = doc.startPage(PdfDocument.PageInfo.Builder(width, height, index + 1).create())
-            placed.filter { it.page == index }.forEach { draw(page.canvas, it, ink, number, name) }
+            placed.filter { it.page == index }.forEach { draw(page.canvas, it, ink, text, spec.showLogo) }
             doc.finishPage(page)
         }
         doc.writeTo(out)
@@ -61,8 +60,8 @@ object LabelPdf {
         canvas: Canvas,
         placed: Placed,
         ink: Paint,
-        numberPaint: Paint,
-        namePaint: Paint,
+        text: TextPaints,
+        showLogo: Boolean,
     ) {
         val left = (placed.xMm * MM_TO_PT).toFloat()
         val top = (placed.yMm * MM_TO_PT).toFloat()
@@ -87,10 +86,44 @@ object LabelPdf {
         // `off` inventory must not print a label with a blank first line and its name squeezed underneath.
         val first = placed.label.number.ifBlank { placed.label.name }
         val box = Line(left = left, side = side, baseline = top + qrSide + NUMBER_PT)
-        centred(canvas, first, box, numberPaint)
-        if (placed.label.number.isNotBlank()) {
-            centred(canvas, placed.label.name, box.copy(baseline = box.baseline + NAME_PT + 1f), namePaint)
+        if (showLogo) {
+            val markWidth = 4f * MM_TO_PT
+            drawMark(canvas, left, top + qrSide, markWidth / 320f)
+            centred(canvas, first, box.copy(left = left + markWidth, side = side - markWidth), text.number)
+        } else {
+            centred(canvas, first, box, text.number)
         }
+        if (placed.label.number.isNotBlank()) {
+            centred(canvas, placed.label.name, box.copy(baseline = box.baseline + NAME_PT + 1f), text.name)
+        }
+    }
+
+    private data class TextPaints(
+        val number: Paint,
+        val name: Paint,
+    )
+
+    /** Same 320 × 200 geometry as docs/brand/taldro-mark.svg, below the QR quiet zone. */
+    private fun drawMark(
+        canvas: Canvas,
+        left: Float,
+        top: Float,
+        scale: Float,
+    ) {
+        val stroke =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 12f
+                color = Color.rgb(184, 144, 90)
+            }
+        canvas.save()
+        canvas.translate(left, top)
+        canvas.scale(scale, scale)
+        canvas.drawRect(112f, 88f, 208f, 146f, stroke)
+        stroke.color = Color.rgb(15, 111, 115)
+        canvas.drawArc(38f, 90f, 94f, 146f, 180f, 180f, false, stroke)
+        canvas.drawArc(226f, 90f, 282f, 146f, 180f, 180f, false, stroke)
+        canvas.restore()
     }
 
     /** Where one text line goes: the label's left edge and width, and the baseline to sit on. */

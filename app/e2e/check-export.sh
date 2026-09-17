@@ -25,19 +25,19 @@ ensure_sdk
 
 slug="$(printf '%s' "e2e-$RUN_ID" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9' '-' | sed -e 's/--*/-/g' -e 's/^-//' -e 's/-$//')"
 log "export: looking for ${slug}-*.zip on $ANDROID_SERIAL"
-remote="$("$ADB" -s "$ANDROID_SERIAL" shell \
+remote="$(adb_run -s "$ANDROID_SERIAL" shell \
   "find -L /storage/emulated/0 /sdcard -name '${slug}-*.zip' -type f 2>/dev/null | head -1" | tr -d '\r')"
 if [ -z "$remote" ]; then
   # Say what IS there, so the next failure is diagnosed by the run that hit it rather than by a
   # second run an hour later on a build host whose emulator is already gone.
   log "export: nothing matched; /storage/emulated/0/Download holds:"
-  "$ADB" -s "$ANDROID_SERIAL" shell "ls -la /storage/emulated/0/Download 2>&1 | head -20" >&2 || true
+  adb_run -s "$ANDROID_SERIAL" shell "ls -la /storage/emulated/0/Download 2>&1 | head -20" >&2 || true
   die "no ${slug}-*.zip anywhere on the device; flow 18 said it saved one"
 fi
 
 mkdir -p "$OUT_DIR/export"
 local_zip="$OUT_DIR/export/$(basename "$remote")"
-"$ADB" -s "$ANDROID_SERIAL" pull "$remote" "$local_zip" >/dev/null || die "could not pull $remote"
+adb_run -s "$ANDROID_SERIAL" pull "$remote" "$local_zip" >/dev/null || die "could not pull $remote"
 log "export: pulled $local_zip ($(wc -c <"$local_zip") bytes)"
 
 python3 - "$local_zip" <<'PY'
@@ -59,4 +59,4 @@ print(f"[e2e] export: {path} is a taldro-export v1 with {len(doc['items'])} item
 PY
 
 # The device is shared between runs, so the archive does not outlive the run that made it.
-"$ADB" -s "$ANDROID_SERIAL" shell rm -f "$remote" >/dev/null || true
+adb_run -s "$ANDROID_SERIAL" shell rm -f "$remote" >/dev/null || true

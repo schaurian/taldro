@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,6 +53,7 @@ fun LabelsScreen(
         onBack = onBack,
         onStartAt = vm::setStartAt,
         onPrint = { printLabels(state.labels, state.spec, PRINT_JOB) },
+        onShowLogo = { vm.setSpec(state.spec.copy(showLogo = it)) },
         modifier = modifier,
     )
 }
@@ -64,6 +66,7 @@ fun LabelsScreen(
     onStartAt: (Int) -> Unit,
     onPrint: () -> Unit,
     modifier: Modifier = Modifier,
+    onShowLogo: (Boolean) -> Unit = {},
 ) {
     val placed = LabelLayout.place(state.labels, state.spec)
     val pages: List<List<Placed>> =
@@ -100,6 +103,13 @@ fun LabelsScreen(
         // A part-used sheet is the normal case after the first print: the labels already peeled off are cells
         // this one has to skip, or every label lands on a hole.
         StartAtRow(state.spec.startAt, onStartAt)
+        Row(
+            modifier = Modifier.padding(horizontal = SHEET_GUTTER_DP.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = state.spec.showLogo, onCheckedChange = onShowLogo)
+            Text("Show logo")
+        }
         LazyColumn(
             modifier = Modifier.weight(1f).padding(horizontal = SHEET_GUTTER_DP.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -108,6 +118,7 @@ fun LabelsScreen(
                 val cells = pages[index]
                 LabelSheet(
                     placed = cells,
+                    showLogo = state.spec.showLogo,
                     firstIndex = placed.indexOf(cells.first()),
                     modifier = Modifier.fillMaxWidth(),
                 )

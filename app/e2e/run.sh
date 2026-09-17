@@ -288,7 +288,8 @@ log "step 6: collecting the device log and the instrumented test report"
 if [ "$PLATFORM" = "ios" ]; then
   collect_ios_logs
 else
-  "$ADB" -s "$ANDROID_SERIAL" logcat -d >"$OUT_DIR/logcat.txt" || true
+  adb_run -s "$ANDROID_SERIAL" logcat -d >"$OUT_DIR/logcat.txt" ||
+    log "device log collection failed or timed out; continuing to teardown"
   if [ -d "$ROOT/app/androidApp/build/reports/androidTests/connected" ]; then
     mkdir -p "$OUT_DIR/instrumented"
     cp -r "$ROOT/app/androidApp/build/reports/androidTests/connected/." "$OUT_DIR/instrumented/"

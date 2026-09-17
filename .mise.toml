@@ -122,6 +122,7 @@ run = "app/e2e/run.sh"
 description = "One Gradle build: ktlint, detekt, unit tests, the iOS compile, the debug APK, the manifest guard and the instrumented-test compile"
 dir = "app"
 run = '''
+bash e2e/test-lib.sh
 ./gradlew --no-daemon ktlintCheck detekt \
   :shared:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:testReleaseUnitTest \
   :shared:compileCommonMainKotlinMetadata :androidApp:assembleDebug :androidApp:verifyReleaseManifest \

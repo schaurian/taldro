@@ -28,6 +28,15 @@ import java.io.File
 class LabelPdfTest {
     @Test
     fun page_one_carries_both_labels_and_both_decode_to_their_links() {
+        assertLabelsDecode(showLogo = false)
+    }
+
+    @Test
+    fun logo_does_not_interfere_with_either_qr_code() {
+        assertLabelsDecode(showLogo = true)
+    }
+
+    private fun assertLabelsDecode(showLogo: Boolean) {
         val links =
             listOf(
                 "https://ui.taldro.com/t/tt-abcdefghijklmn23",
@@ -35,7 +44,7 @@ class LabelPdfTest {
             )
         val labels = links.mapIndexed { i, link -> Label(payload = link, number = "000-00$i", name = "Item $i") }
         val file = File(ApplicationProvider.getApplicationContext<android.content.Context>().filesDir, "labels.pdf")
-        file.outputStream().use { LabelPdf.write(labels, LabelLayout.DEFAULT_SHEET, it) }
+        file.outputStream().use { LabelPdf.write(labels, LabelLayout.DEFAULT_SHEET.copy(showLogo = showLogo), it) }
 
         val fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
         val renderer = PdfRenderer(fd)

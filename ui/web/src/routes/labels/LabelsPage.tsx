@@ -1,10 +1,11 @@
-import { Button, Group, NumberInput, Stack, Text, Title } from '@mantine/core'
+import { Button, Checkbox, Group, NumberInput, Stack, Text, Title } from '@mantine/core'
 import { useEffect, useRef, useState } from 'react'
 
 import { useInventory } from '@/api/roles'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { EmptyState } from '@/components/EmptyState'
 import { QrCode } from '@/components/QrCode'
+import { BrandMark } from '@/components/BrandMark'
 import { useItemQuery } from '@/routes/items/useItem'
 
 import { DEFAULT_SHEET, LABEL_MM, clampSpec, pageCount, place } from './layout'
@@ -22,6 +23,7 @@ import { useGenerateTag } from './useLabels'
 export function LabelsPage({ items }: { items: string[] }) {
   const { inventory, caps } = useInventory()
   const [spec, setSpec] = useState<SheetSpec>(DEFAULT_SHEET)
+  const [showLogo, setShowLogo] = useState(false)
 
   if (!caps.write) {
     return (
@@ -93,6 +95,11 @@ export function LabelsPage({ items }: { items: string[] }) {
             onChange={(v) => setSpec(clampSpec({ ...spec, startAt: Number(v) }))}
             w={140}
           />
+          <Checkbox
+            label="Show logo"
+            checked={showLogo}
+            onChange={(event) => setShowLogo(event.currentTarget.checked)}
+          />
           <Button type="button" onClick={() => window.print()}>
             Print
           </Button>
@@ -110,6 +117,7 @@ export function LabelsPage({ items }: { items: string[] }) {
                 id={items[p.index] as string}
                 xMm={p.xMm}
                 yMm={p.yMm}
+                showLogo={showLogo}
               />
             ))}
         </div>
@@ -125,7 +133,19 @@ export function LabelsPage({ items }: { items: string[] }) {
  * re-render of a component that has just been remounted by a spec change. The endpoint is idempotent, so a
  * repeat would mint nothing new; it would still be a round trip and an inventory lock per label.
  */
-function LabelBox({ inv, id, xMm, yMm }: { inv: string; id: string; xMm: number; yMm: number }) {
+function LabelBox({
+  inv,
+  id,
+  xMm,
+  yMm,
+  showLogo,
+}: {
+  inv: string
+  id: string
+  xMm: number
+  yMm: number
+  showLogo: boolean
+}) {
   const item = useItemQuery(inv, id)
   const generate = useGenerateTag(inv)
   const asked = useRef(false)
@@ -153,7 +173,10 @@ function LabelBox({ inv, id, xMm, yMm }: { inv: string; id: string; xMm: number;
       {payload === null ? null : <QrCode text={payload} label={payload} />}
       {/* The number, or the name on the line the number would have had: an inventory that numbers `off`
           must not print a label with a blank first line and its name squeezed underneath. */}
-      <span className="taldro-label-number">{number === '' ? name : number}</span>
+      <span className="taldro-label-identity">
+        {showLogo ? <BrandMark print /> : null}
+        <span className="taldro-label-number">{number === '' ? name : number}</span>
+      </span>
       {number === '' ? null : <span className="taldro-label-name">{name}</span>}
     </div>
   )

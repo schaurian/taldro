@@ -1,0 +1,34 @@
+.taldro-mark {
+  display: inline-flex;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.taldro-mark img {
+  display: block;
+}
+
+.taldro-mark .taldro-mark-dark {
+  display: none;
+}
+
+[data-mantine-color-scheme='dark'] .taldro-mark:not(.taldro-mark-print) .taldro-mark-light {
+  display: none;
+}
+
+[data-mantine-color-scheme='dark'] .taldro-mark:not(.taldro-mark-print) .taldro-mark-dark {
+  display: block;
+}
+
+.taldro-mark-print img {
+  width: 4mm;
+  height: 2.5mm;
+}
+
+.taldro-label-identity {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5mm;
+  max-width: 24mm;
+}

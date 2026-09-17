@@ -1,4 +1,5 @@
 import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
@@ -44,6 +45,27 @@ function generates(asked: string[], url: string | null = 'https://ui.example') {
 }
 
 describe('LabelsPage', () => {
+  it('prints the logo only when selected, without regenerating the tag', async () => {
+    const asked: string[] = []
+    generates(asked)
+    const only = item(4, { number: '000-004' })
+    server.use(
+      http.get(`${base}/inventories/:inv/items/:id`, () => HttpResponse.json(asDetail(only))),
+    )
+    const { container } = await renderWithRouter(inInventory(<LabelsPage items={[only.id]} />))
+    const toggle = await screen.findByRole('checkbox', { name: 'Show logo' })
+    expect(toggle).not.toBeChecked()
+    expect(container.querySelector('.taldro-mark-print')).toBeNull()
+    await vi.waitFor(() => expect(asked).toEqual([only.id]))
+    const qr = container.querySelector('.qr')?.outerHTML
+    await userEvent.click(toggle)
+    expect(container.querySelector('.taldro-mark-print')).not.toBeNull()
+    expect(container.querySelector('.qr')?.outerHTML).toBe(qr)
+    expect(asked).toEqual([only.id])
+    await userEvent.click(toggle)
+    expect(container.querySelector('.taldro-mark-print')).toBeNull()
+  })
+
   it('draws one 25 mm label per id, with its number and its name', async () => {
     const asked: string[] = []
     generates(asked)

@@ -17,6 +17,7 @@ data class SheetSpec(
     val marginLeftMm: Double,
     val marginTopMm: Double,
     val startAt: Int,
+    val showLogo: Boolean = false,
 ) {
     val perPage: Int get() = columns * rows
 }

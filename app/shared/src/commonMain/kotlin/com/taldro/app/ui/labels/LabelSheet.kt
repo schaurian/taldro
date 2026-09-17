@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -17,11 +19,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.TaldroMark
 
 /**
  * One page of the sheet, drawn to scale (spec "Printing"). It is a PREVIEW and never the print: the pixels that
@@ -35,6 +39,7 @@ fun LabelSheet(
     placed: List<Placed>,
     modifier: Modifier = Modifier,
     firstIndex: Int = 0,
+    showLogo: Boolean = false,
 ) {
     BoxWithConstraints(modifier) {
         val perMm = maxWidth / LabelLayout.A4_MM.widthMm.dp
@@ -48,6 +53,7 @@ fun LabelSheet(
             placed.forEachIndexed { index, cell ->
                 LabelCell(
                     label = cell.label,
+                    showLogo = showLogo,
                     sideDp = (LabelLayout.LABEL_MM * perMm).dp,
                     modifier =
                         Modifier
@@ -66,11 +72,15 @@ fun LabelSheet(
 @Composable
 private fun LabelCell(
     label: Label,
+    showLogo: Boolean,
     sideDp: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier,
 ) {
     val matrix = remember(label.payload) { QrMatrix.of(label.payload) }
     val qrDp = sideDp * QR_SHARE
+    // Match the PDF's 7 pt number and 5 pt name at this preview's millimetre scale.
+    val numberSize = with(LocalDensity.current) { (sideDp * (7f * 25.4f / 72f / 25f)).toSp() }
+    val nameSize = with(LocalDensity.current) { (sideDp * (5f * 25.4f / 72f / 25f)).toSp() }
     Column(
         modifier = modifier.size(sideDp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -89,18 +99,28 @@ private fun LabelCell(
             }
         }
         val first = label.number.ifBlank { label.name }
-        Text(
-            text = first,
-            style = MaterialTheme.typography.labelSmall,
-            color = Color.Black,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (showLogo) {
+                TaldroMark(modifier = Modifier.size(width = sideDp * 0.16f, height = sideDp * 0.1f), onPaper = true)
+            }
+            Text(
+                text = first,
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = numberSize,
+                lineHeight = numberSize * 1.1f,
+                modifier = Modifier.weight(1f),
+                color = Color.Black,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
         if (label.number.isNotBlank()) {
             Text(
                 text = label.name,
                 style = MaterialTheme.typography.labelSmall,
+                fontSize = nameSize,
+                lineHeight = nameSize * 1.1f,
                 color = Color.Black,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

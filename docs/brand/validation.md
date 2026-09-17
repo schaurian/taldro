@@ -1,0 +1,15 @@
+# Logo validation
+
+Validation ran on **w0** (2026-09-17), using the approved SVG geometry and deterministic raster/vector exports.
+
+- Web: TypeScript, ESLint, Prettier, production build, and nine targeted shell/label tests passed.
+- Android/shared: build, unit tests, ktlint, detekt, and Apple-target Kotlin compilation tasks passed.
+- Android emulator: both brand rendering tests and both PDF QR decoding tests passed. The print mark is off by default; enabling it leaves both QR payloads decodable.
+- API: all three mail-template tests passed, including the plain-text signature assertion.
+- Emulator harness: seven stub regression cases and ShellCheck passed. Recovery covers booting, exiting, wedged and unkillable QEMU, bounded ADB calls, and probe time counting toward the boot deadline.
+
+`screenshots/` contains the Android mark and label screens, plus the web header and label screens, in light and dark themes. Web captures use fixture responses against the production bundle; Android captures come from `BrandMarkTest` on the emulator. They do not require production accounts or data.
+
+Reproduce web captures with `npm run build`, `npm run preview -- --port 5174`, then `node scripts/brand-screenshots.mjs` from `ui/web` with Playwright available. For Android, run `BrandMarkTest` and `LabelPdfTest`; screenshots are written to the debug app's `files/brand-screenshots` directory.
+
+iOS icon and launch assets are included. iOS runtime/visual verification is deferred at the owner's request; it requires a Mac or iPhone and is not claimed by the Linux checks above.

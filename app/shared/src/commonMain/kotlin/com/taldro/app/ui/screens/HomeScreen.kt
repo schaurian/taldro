@@ -85,6 +85,7 @@ import com.taldro.app.ui.components.ProgressHairline
 import com.taldro.app.ui.components.QueuedChip
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.ScanStateBloom
+import com.taldro.app.ui.components.TaldroMark
 import com.taldro.app.ui.components.TapeStrip
 import com.taldro.app.ui.components.ThumbBar
 import com.taldro.app.ui.icons.TaldroIcons
@@ -335,7 +336,7 @@ private fun PlaceBar(
                             .size(SECONDARY_TARGET_DP.dp)
                             .testTag(Tags.HOME_HUB),
                 ) {
-                    Icon(TaldroIcons.Box, contentDescription = "Inventory hub")
+                    TaldroMark(contentDescription = "Inventory hub")
                 }
             }
             Box(

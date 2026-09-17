@@ -486,6 +486,8 @@ jobs:
         with:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('app/gradle/libs.versions.toml') }}
+      - name: Emulator harness regression tests
+        run: bash e2e/test-lib.sh
       - name: ktlint and detekt
         run: ./gradlew --no-daemon ktlintCheck detekt
       # working-directory overrides the job's `app`: the script resolves everything from the repository root.

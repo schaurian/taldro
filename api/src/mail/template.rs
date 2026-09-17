@@ -77,6 +77,10 @@ mod tests {
             assert!(body.contains("Hi Kim,"), "{body}");
             assert!(!body.contains("{{"), "a placeholder survived: {body}");
             assert!(!body.contains('<'), "no HTML: {body}");
+            assert!(
+                body.ends_with("ᵔ▭ᵔ taldro\n"),
+                "missing brand signature: {body}"
+            );
         }
     }
 

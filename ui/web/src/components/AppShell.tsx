@@ -9,6 +9,7 @@ import { useSession, useSignOut } from '@/auth/useSession'
 import { AnchorLink, NavLinkLink } from '@/components/links'
 
 import { InventorySwitcher } from './InventorySwitcher'
+import { BrandMark } from './BrandMark'
 
 export function AppShell({ children }: { children: ReactNode }) {
   const session = useSession()
@@ -95,7 +96,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             fz="lg"
             style={{ letterSpacing: '-0.02em' }}
           >
-            taldro
+            <BrandMark /> taldro
           </AnchorLink>
 
           {/* Exactly one switcher in the whole shell. A second copy inside the navbar for

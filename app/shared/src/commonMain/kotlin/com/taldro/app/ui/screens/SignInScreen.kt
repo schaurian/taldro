@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.auth.SessionNotice
 import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.TaldroMark
 import com.taldro.app.vm.SignInViewModel
 
 /** Spec 4.1. The only screen that shows the server URL, and the only one reachable without a token. */
@@ -55,6 +56,7 @@ fun SignInScreen(
                 .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        TaldroMark(contentDescription = "taldro")
         if (notice is SessionNotice.SignedOut) {
             Text(text = "Signed out — your token was revoked", style = MaterialTheme.typography.bodyMedium)
         }

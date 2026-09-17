@@ -14,6 +14,19 @@ QEMU_EXIT_TIMEOUT_S="${TALDRO_E2E_QEMU_EXIT_TIMEOUT_S:-120}"
 log() { printf '[e2e] %s\n' "$*" >&2; }
 die() { log "error: $*"; exit 1; }
 
+# Bound every client call, including probes and diagnostics. SIGKILL also bounds clients that
+# ignore SIGTERM; the adb server itself is allowed to outlive a successful client.
+adb_run() {
+  local limit=30 arg
+  for arg in "$@"; do
+    case "$arg" in
+      logcat) limit=60; break ;;
+      install | install-multiple | install-multi-package) limit=300; break ;;
+    esac
+  done
+  timeout --kill-after=5s "${limit}s" "$ADB" "$@"
+}
+
 sdk_root() {
   if [ -n "${ANDROID_HOME:-}" ]; then
     printf '%s' "$ANDROID_HOME"
@@ -45,7 +58,7 @@ ensure_avd() {
 }
 
 emulator_running() {
-  "$ADB" -s "$ANDROID_SERIAL" get-state >/dev/null 2>&1
+  adb_run -s "$ANDROID_SERIAL" get-state >/dev/null 2>&1
 }
 
 # Whether a qemu still HOLDS this AVD, which is not the same question as whether adb answers -- and the
@@ -57,7 +70,7 @@ emulator_running() {
 # and the lane reads it as its own failure. `-no-snapshot-load -no-snapshot-save` does not help: the guard
 # is on the AVD, not on the image. The emulator lock does not help either -- the holder has already exited.
 qemu_alive() {
-  pgrep -f "qemu-system.*-avd ${AVD_NAME}" >/dev/null 2>&1
+  pgrep -f "qemu-system.*-avd ${AVD_NAME}([[:space:]]|$)" >/dev/null 2>&1
 }
 
 # wait_for_qemu_exit [seconds] [what]: 0 when the AVD is free, 1 when it is still held. Never kills anything;
@@ -81,25 +94,26 @@ wait_for_qemu_exit() {
 }
 
 booted() {
-  [ "$("$ADB" -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]
+  [ "$(adb_run -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]
 }
 
 # wait_for_boot_or_exit [seconds]: a qemu is holding the AVD and there are exactly two things that can mean.
 # Waits for whichever it is instead of assuming, and says which:
 #   0  adb reports the device booted -- it was an emulator still coming up, so reuse it
 #   1  the qemu is gone -- it was a shutdown in progress, so the AVD is free for a cold boot
-#   2  neither happened within the bound -- the caller decides, and [ensure_emulator] dies
+#   2  neither happened within the bound -- [ensure_emulator] force-stops it before cold booting
 # Never kills anything; like [wait_for_qemu_exit] it only reports. The bound is the BOOT timeout because
 # that is the slower of the two outcomes; a shutdown returns as soon as the process is gone, so nothing
 # waits five minutes to find out it could have cold-booted.
 wait_for_boot_or_exit() {
-  local limit="${1:-$BOOT_TIMEOUT_S}" waited=0
-  "$ADB" start-server >/dev/null 2>&1 || true
+  local limit="${1:-$BOOT_TIMEOUT_S}" waited=0 started=$SECONDS
+  adb_run start-server >/dev/null 2>&1 || true
   while qemu_alive; do
     if booted; then
       log "${ANDROID_SERIAL} answered adb after ${waited}s"
       return 0
     fi
+    waited=$((SECONDS - started))
     if [ "$waited" -ge "$limit" ]; then
       return 2
     fi
@@ -134,14 +148,14 @@ boot_emulator() {
 }
 
 wait_for_boot() {
-  local waited=0
-  "$ADB" start-server >/dev/null
+  local waited=0 started=$SECONDS
+  adb_run start-server >/dev/null
   until booted; do
     sleep 5
-    waited=$((waited + 5))
+    waited=$((SECONDS - started))
     [ "$waited" -lt "$BOOT_TIMEOUT_S" ] || die "emulator did not boot within ${BOOT_TIMEOUT_S}s (see $OUT_DIR/emulator.log)"
   done
-  "$ADB" -s "$ANDROID_SERIAL" shell input keyevent 82 >/dev/null 2>&1 || true
+  adb_run -s "$ANDROID_SERIAL" shell input keyevent 82 >/dev/null 2>&1 || true
   log "emulator ${ANDROID_SERIAL} booted after ${waited}s"
 }
 
@@ -171,7 +185,8 @@ ensure_emulator() {
         return 0
         ;;
       2)
-        die "a qemu on ${AVD_NAME} neither reached adb nor exited within ${BOOT_TIMEOUT_S}s; not starting a second one"
+        log "a qemu on ${AVD_NAME} neither reached adb nor exited within ${BOOT_TIMEOUT_S}s; sending SIGKILL"
+        force_stop_qemu
         ;;
     esac
     # verdict 1: it let go of the AVD. Fall through to a cold boot.
@@ -180,20 +195,26 @@ ensure_emulator() {
   wait_for_boot
 }
 
+force_stop_qemu() {
+  pkill -9 -f "qemu-system.*-avd ${AVD_NAME}([[:space:]]|$)" || true
+  wait_for_qemu_exit 30 "cold booting" ||
+    die "a qemu on ${AVD_NAME} survived SIGKILL; the AVD is still held"
+}
+
 kill_emulator() {
   # Bounded, because `adb emu kill` writes to the emulator's console socket and then waits for a reply: against
   # a qemu that is wedged rather than merely slow the reply never comes, this line never returns, and the whole
   # SIGTERM/SIGKILL ladder below it is unreachable. Measured at over ten minutes with no further output before
   # the run was killed by hand. 30s is far past a healthy emulator's answer, and losing the console just means
   # the ladder does the work instead.
-  timeout 30s "$ADB" -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1 || true
-  local waited=0
+  adb_run -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1 || true
+  local waited=0 started=$SECONDS
   while emulator_running; do
     sleep 2
-    waited=$((waited + 2))
+    waited=$((SECONDS - started))
     if [ "$waited" -ge 60 ]; then
       log "emulator did not stop within 60s; killing the process"
-      pkill -f "qemu-system.*-avd ${AVD_NAME}" || true
+      pkill -f "qemu-system.*-avd ${AVD_NAME}([[:space:]]|$)" || true
       break
     fi
   done
@@ -207,9 +228,7 @@ kill_emulator() {
     # escalate the way [ensure_emulator] does about the same situation: SIGKILL, look again, and die rather
     # than report success over an AVD that is not free.
     log "a qemu on ${AVD_NAME} is STILL alive after ${QEMU_EXIT_TIMEOUT_S}s; sending SIGKILL"
-    pkill -9 -f "qemu-system.*-avd ${AVD_NAME}" || true
-    wait_for_qemu_exit 30 "returning" ||
-      die "a qemu on ${AVD_NAME} survived SIGKILL; the AVD is still held and the next boot would lose the race"
+    force_stop_qemu
   fi
 }
 

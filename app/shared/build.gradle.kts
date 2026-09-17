@@ -108,6 +108,10 @@ kotlin {
     }
 }
 
+compose.resources {
+    packageOfResClass = "com.taldro.app.brand.resources"
+}
+
 android {
     namespace = "com.taldro.app"
     compileSdk =
