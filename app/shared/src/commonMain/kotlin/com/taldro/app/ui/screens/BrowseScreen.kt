@@ -163,6 +163,7 @@ private fun NavigateOnEvent(
                 BrowseEvent.PopToHome -> navigator.popToScan()
                 BrowseEvent.PopPickers -> navigator.popPickers()
                 BrowseEvent.PopToScan -> navigator.popToScan()
+                is BrowseEvent.PrintLabels -> navigator.openLabels(event.ids)
             }
         }
     }
@@ -535,7 +536,15 @@ private fun RowsList(
                 item = row.item,
                 rowTag = Tags.browseRow(row.item.id),
                 enterTag = Tags.browseEnter(row.item.id),
-                onOpen = { if (state.pickMode == null) vm.open(row.item.id) else vm.select(row.item.id) },
+                onOpen = {
+                    when (state.pickMode) {
+                        null -> vm.open(row.item.id)
+                        // The label pick collects, so a tap adds and a second tap takes back; the other two
+                        // pickers choose one target, so a tap replaces.
+                        PickMode.Labels -> vm.toggleLabelPick(row.item.id)
+                        else -> vm.select(row.item.id)
+                    }
+                },
                 // Every row descends, `child_count` zero included: an empty box used to be the one thing in
                 // the app with no door into it from a list at all (§5).
                 onEnter = { vm.enter(row.item.id) },
@@ -674,6 +683,17 @@ private fun BrowseBar(
                                 .testTag(Tags.BROWSE_STOW_INTO),
                     ) { Text("Scan things into this") }
                 }
+                // Spec "Printing": the third entry point. It re-opens this level as a label pick rather than
+                // printing anything, because what to print is a choice and this screen is the list to make it on.
+                OutlinedButton(
+                    onClick = { vm.startLabelPick() },
+                    shape = MaterialTheme.shapes.medium,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = SECONDARY_DP)
+                            .testTag(Tags.BROWSE_PRINT_LABELS),
+                ) { Text("Print labels") }
                 Button(
                     onClick = { vm.toggleCreate() },
                     shape = MaterialTheme.shapes.medium,
@@ -738,7 +758,6 @@ fun BrowsePickBar(
     onPickHere: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    val label = if (state.pickMode is PickMode.MoveTarget) "Move here" else "Attach here"
     TextButton(
         onClick = onCancel,
         shape = MaterialTheme.shapes.medium,
@@ -746,6 +765,20 @@ fun BrowsePickBar(
     ) {
         Text("Cancel")
     }
+    // The label pick collects rather than choosing a target, so its primary counts instead of naming one —
+    // and it carries its own tag, because a flow that means "print" must not match "move here".
+    if (state.pickMode is PickMode.Labels) {
+        Button(
+            onClick = onPickHere,
+            enabled = state.canPickHere,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_DP).testTag(Tags.BROWSE_PICK_LABELS),
+        ) {
+            Text("Print labels (${state.labelPicks.size})")
+        }
+        return
+    }
+    val label = if (state.pickMode is PickMode.MoveTarget) "Move here" else "Attach here"
     Button(
         onClick = onPickHere,
         enabled = state.canPickHere,

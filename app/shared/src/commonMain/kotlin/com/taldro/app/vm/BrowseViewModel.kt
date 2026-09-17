@@ -89,6 +89,12 @@ sealed interface PickMode {
     data class AttachTarget(
         val tag: String,
     ) : PickMode
+
+    /**
+     * The label pick (spec "Printing"). The one MULTIPLE pick in the app: the other two choose a target and
+     * this one collects things, so it keeps its own set rather than reusing [PickSelection], which holds one.
+     */
+    data object Labels : PickMode
 }
 
 sealed interface PickSelection {
@@ -134,6 +140,8 @@ data class BrowseUiState(
     /** A fetch is in flight while the current content renders (the hairline of 6.3). */
     val loading: Boolean = false,
     val selection: PickSelection = PickSelection.None,
+    /** Labels mode: every row tapped so far, in the order it was tapped. */
+    val labelPicks: List<String> = emptyList(),
     /** What **Move here** / **Attach here** would target: the selection, else the open level, else "Top level". */
     val targetName: String? = null,
     /** MoveTarget: the item being moved, from ItemCache or one GET; the bar is enabled once it is here. */
@@ -243,6 +251,8 @@ data class BrowseUiState(
                     null -> false
                     is PickMode.MoveTarget -> movedItem != null
                     is PickMode.AttachTarget -> selection is PickSelection.Target || parentId != null
+                    // Nothing picked is an empty sheet, and a control that prints one is a control that lies.
+                    PickMode.Labels -> labelPicks.isNotEmpty()
                 }
 }
 
@@ -280,6 +290,11 @@ sealed interface BrowseEvent {
 
     /** **Scan things into this** started a Stow session: the panel lives on `ScanRoute`, so pop to it. */
     data object PopToScan : BrowseEvent
+
+    /** The label pick is over: open the sheet for what was picked (spec "Printing"). */
+    data class PrintLabels(
+        val ids: List<String>,
+    ) : BrowseEvent
 }
 
 /**
@@ -308,6 +323,7 @@ class BrowseViewModel(
         when {
             route.pickMoveOf != null -> PickMode.MoveTarget(route.pickMoveOf)
             route.pickAttachTag != null -> PickMode.AttachTarget(route.pickAttachTag)
+            route.pickLabels -> PickMode.Labels
             else -> null
         }
 
@@ -622,7 +638,12 @@ class BrowseViewModel(
             item = item,
             hasChildren = item.childCount > 0,
             disabled = disabled,
-            selected = selection == PickSelection.Target(item.id),
+            selected =
+                if (mode is PickMode.Labels) {
+                    item.id in _state.value.labelPicks
+                } else {
+                    selection == PickSelection.Target(item.id)
+                },
         )
     }
 
@@ -714,7 +735,12 @@ class BrowseViewModel(
     fun enter(id: String) {
         _events.tryEmit(
             BrowseEvent.EnterLevel(
-                BrowseRoute(parentId = id, pickMoveOf = route.pickMoveOf, pickAttachTag = route.pickAttachTag),
+                BrowseRoute(
+                    parentId = id,
+                    pickMoveOf = route.pickMoveOf,
+                    pickAttachTag = route.pickAttachTag,
+                    pickLabels = route.pickLabels,
+                ),
             ),
         )
     }
@@ -769,6 +795,21 @@ class BrowseViewModel(
 
     // --- pick modes ---
 
+    /** Labels mode: a tap adds the row to the sheet, a second tap takes it off again. */
+    fun toggleLabelPick(id: String) {
+        if (pickMode !is PickMode.Labels) return
+        _state.update {
+            val picks = if (id in it.labelPicks) it.labelPicks - id else it.labelPicks + id
+            it.copy(labelPicks = picks)
+        }
+        render()
+    }
+
+    /** Re-opens this level as a label pick; the levels below it are pushed by [enter] as any picker's are. */
+    fun startLabelPick() {
+        _events.tryEmit(BrowseEvent.EnterLevel(route.copy(pickLabels = true)))
+    }
+
     /** Row body in a pick mode: select (or clear) the target instead of opening it. Disabled rows are inert. */
     fun select(id: String) {
         if (pickMode == null) return
@@ -814,6 +855,12 @@ class BrowseViewModel(
         val mode = pickMode ?: return
         val st = _state.value
         if (!st.canPickHere) return
+        // The label pick writes nothing: it collects ids and the sheet screen mints their tags, so it takes
+        // neither a controller nor a Tape row and leaves through its own event.
+        if (mode is PickMode.Labels) {
+            _events.tryEmit(BrowseEvent.PrintLabels(st.labelPicks))
+            return
+        }
         val inventory = active.current.value ?: return
         val target: String? =
             when (val s = st.selection) {
@@ -837,6 +884,8 @@ class BrowseViewModel(
                     JobRef.Move(mode.itemId, target) to here
                 }
                 is PickMode.AttachTarget -> JobRef.Link(target ?: return) to Resolution.Unknown(mode.tag)
+                // Returned above; `when` over a sealed interface has to be exhaustive all the same.
+                PickMode.Labels -> return
             }
         val before =
             tape.rows.value

@@ -212,6 +212,15 @@ class FakeTaldroServer(
     /** Counts model entities, apart from [sequence], so seeding never shifts a request id. */
     private var ids = 0
 
+    /** Counts generated tags, so `tags/generate` mints `tt-aaaaaaaaaaaaaaab`, `…ac`, … in order. */
+    private var minted = 0
+
+    /**
+     * What the real API reads from `TALDRO_PUBLIC_UI_URL`. Non-null by default so a test exercising the label
+     * path sees the link a printed QR actually carries; set it to null for a server that has none.
+     */
+    var publicUiUrl: String? = "https://ui.example"
+
     /**
      * The model's own reader and writer: every `decode` below and every recorded request body goes through it.
      * It is deliberately not `TaldroClient.json` — the fake must stay usable without a client — and it is
@@ -781,6 +790,8 @@ class FakeTaldroServer(
             rest.size == 2 && rest[0] == "items" && req.method == "DELETE" -> deleteItem(req, inv, rest[1])
             rest.size == 3 && rest[0] == "items" && rest[2] == "restore" && req.method == "POST" ->
                 restoreItem(req, inv, rest[1])
+            rest.size == 4 && rest[0] == "items" && rest[2] == "tags" && rest[3] == "generate" &&
+                req.method == "POST" -> generateTag(req, inv, rest[1])
             rest.size == 3 && rest[0] == "items" && rest[2] == "image" && req.method == "GET" ->
                 image(req, inv, rest[1])
             rest == listOf("trash") && req.method == "GET" -> listTrash(req, inv)
@@ -1202,6 +1213,50 @@ class FakeTaldroServer(
     }
 
     /**
+     * `POST …/items/{id}/tags/generate` (API "Fresh tags for printing"). Idempotent per item, exactly as the
+     * real one is: an item that already holds a `tt-…` tag gets that one back. The mint is a counter rather
+     * than randomness so a test can name the tag it expects.
+     */
+    private fun MockRequestHandleScope.generateTag(
+        req: Req,
+        inv: String,
+        itemId: String,
+    ): HttpResponseData {
+        val row = liveRow(inv, itemId) ?: return notFound("item", req.requestId)
+        if (row.tags.size >= MAX_TAGS) {
+            return validation(listOf("tags" to "must have at most $MAX_TAGS tags"), req.requestId)
+        }
+        val tag =
+            row.tags.firstOrNull { GENERATED_TAG.matches(it) } ?: mintTag().also {
+                yieldTags(inv, listOf(it), toId = itemId)
+                row.tags.add(it)
+                row.updatedAt = clock.now()
+            }
+        return json(
+            HttpStatusCode.Created,
+            buildJsonObject {
+                put("tag", tag)
+                // Not `?.let { put(…) } ?: put(…)`: `put` answers the PREVIOUS value, which is null on a fresh
+                // object, so the elvis fired and wrote JsonNull over the link every time.
+                val base = publicUiUrl
+                if (base == null) put("url", JsonNull) else put("url", "$base/t/$tag")
+            },
+            req.requestId,
+        )
+    }
+
+    private fun mintTag(): String {
+        minted += 1
+        var n = minted
+        val body = CharArray(GENERATED_BODY)
+        for (i in GENERATED_BODY - 1 downTo 0) {
+            body[i] = BASE32[n % BASE32.length]
+            n /= BASE32.length
+        }
+        return "tt-" + body.concatToString()
+    }
+
+    /**
      * The move of API #106: every TRASHED holder of one of [tags] loses it, so the item at [toId] — or the one
      * about to be created — is the single holder. The trashed item stays in the trash, restorable, tagless,
      * which is the owner's rule: "if I create a new the old should not be found anymore."
@@ -1508,5 +1563,13 @@ class FakeTaldroServer(
 
         /** One past the last number the counter can hand out. */
         const val COUNTER_EXHAUSTED = 1_000_000
+
+        /** The API's cap on an item's tags (`items::tags::MAX_TAGS`). */
+        const val MAX_TAGS = 100
+
+        /** What `tags/generate` mints, and what it recognises as already minted. */
+        const val BASE32 = "abcdefghijklmnopqrstuvwxyz234567"
+        const val GENERATED_BODY = 16
+        val GENERATED_TAG = Regex("^tt-[a-z2-7]{16}$")
     }
 }

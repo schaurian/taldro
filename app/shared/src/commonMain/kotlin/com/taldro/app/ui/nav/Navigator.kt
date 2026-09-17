@@ -104,7 +104,7 @@ class Navigator(
         // top level, and since step 4 that is Home, not a Browse entry anybody pushes — `BrowseViewModel.crumb`
         // sends an ordinary root crumb to `PopToHome` and never gets here. Creating one on demand would put a
         // second, emptier top level behind Home, which is the entry step 4 deleted.
-        if (route.parentId == null && route.pickMoveOf == null && route.pickAttachTag == null) return
+        if (route.parentId == null && !route.isPick()) return
         nav.navigate(route)
     }
 
@@ -167,6 +167,12 @@ class Navigator(
         nav.navigate(TrashRoute)
     }
 
+    /** The label sheet for one item, a box's contents, or a pick (spec "Printing"). */
+    fun openLabels(ids: List<String>) {
+        if (ids.isEmpty()) return
+        nav.navigate(LabelsRoute(ids))
+    }
+
     fun popToScan() {
         nav.popBackStack(ScanRoute, inclusive = false)
     }
@@ -187,9 +193,11 @@ class Navigator(
         if (destination.hasRoute(BrowseRoute::class)) toRoute<BrowseRoute>() else null
 
     /** A `Browse` entry in one of 4.7's two pick modes, as opposed to an ordinary level. */
-    private fun NavBackStackEntry.isPicker(): Boolean =
-        browseRoute()?.let { it.pickMoveOf != null || it.pickAttachTag != null } == true
+    private fun NavBackStackEntry.isPicker(): Boolean = browseRoute()?.isPick() == true
 }
+
+/** One of 4.7's two pickers, or the label pick (spec "Printing"), as opposed to an ordinary level. */
+private fun BrowseRoute.isPick(): Boolean = pickMoveOf != null || pickAttachTag != null || pickLabels
 
 val LocalNavigator: ProvidableCompositionLocal<Navigator> =
     staticCompositionLocalOf { error("No Navigator in this composition") }

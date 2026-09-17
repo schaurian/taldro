@@ -1,6 +1,7 @@
 package com.taldro.app.repo
 
 import com.taldro.app.api.generated.models.CreateItem
+import com.taldro.app.api.generated.models.GeneratedTag
 import com.taldro.app.api.generated.models.ImageWrite
 import com.taldro.app.api.generated.models.ItemDetail
 import com.taldro.app.api.generated.models.ItemDto
@@ -169,6 +170,17 @@ class ItemRepository(
         id: String,
         tag: String,
     ): ApiResult<ItemDto> = readModifyWrite(id) { fresh -> UpdateItem(tags = (fresh.tags + tag).distinct()) }
+
+    /**
+     * Mints (or re-reads) this item's printable `tt-…` tag (`POST …/tags/generate`). Idempotent server-side,
+     * so a second call for the same item answers the same tag — which is why nothing here is cached: the
+     * authority is the endpoint, not a local guess. The item itself gains a tag, so its cached copy is stale
+     * afterwards; the label sheet re-reads what it needs and nothing else on screen shows the tag list.
+     */
+    suspend fun generateTag(id: String): ApiResult<GeneratedTag> {
+        val inv = active.id ?: return noInventory()
+        return finish(client.call { items.generateTag(inv, id) }, inv) { cache.invalidate(id) }
+    }
 
     suspend fun removeTag(
         id: String,

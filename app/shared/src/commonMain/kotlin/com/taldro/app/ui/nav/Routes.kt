@@ -27,6 +27,21 @@ data class BrowseRoute(
     val pickMoveOf: String? = null,
     /** AttachTarget mode: the tag being linked. */
     val pickAttachTag: String? = null,
+    /**
+     * Labels mode (spec "Printing"): tapping a row adds it to the sheet instead of opening it. A flag and not
+     * an id, because this pick carries nothing in — it collects.
+     */
+    val pickLabels: Boolean = false,
+)
+
+/**
+ * The label sheet for [ids], in the order they were picked. A `List<String>` argument: Navigation's typed
+ * routes have a `NavType` for one, and the alternative — a comma-joined string — would have to be split by
+ * every reader and would break on the day an id can hold a comma.
+ */
+@Serializable
+data class LabelsRoute(
+    val ids: List<String>,
 )
 
 @Serializable

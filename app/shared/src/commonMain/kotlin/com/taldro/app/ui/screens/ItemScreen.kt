@@ -192,7 +192,14 @@ fun ItemScreen(
                 item { DescriptionBlock(state, vm) }
                 item { InsideBlock(state, vm, images, navigator) }
                 item { PropertiesBlock(state, vm) }
-                item { TagsBlock(state, vm, onOpenCamera = { tagCameraOpen = true }) }
+                item {
+                    TagsBlock(
+                        state = state,
+                        vm = vm,
+                        onOpenCamera = { tagCameraOpen = true },
+                        onPrintLabel = { navigator.openLabels(listOf(vm.itemId)) },
+                    )
+                }
                 item { FooterBlock(state) }
             }
             ItemThumbBar(state, vm, navigator)
@@ -713,7 +720,27 @@ private fun InsideBlock(
         if (showsSeeAll(total)) {
             BrowseChildren(state, vm, navigator, label = "See all $total")
         }
+        // A label for everything in this box, composed only when there IS something: a control that would
+        // print an empty sheet is a control that lies about what it does.
+        PrintContents(state, navigator)
     }
+}
+
+/**
+ * Spec "Printing": one label per thing inside this box. It prints the children this screen has LOADED — the
+ * first page of them — which is what the sheet can name; the whole level is printed from Browse's own pick.
+ */
+@Composable
+private fun PrintContents(
+    state: ItemUiState,
+    navigator: Navigator,
+) {
+    if (state.trashed || state.children.isEmpty()) return
+    OutlinedButton(
+        onClick = { navigator.openLabels(state.children.map { it.id }) },
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.ITEM_PRINT_CONTENTS),
+    ) { Text("Print labels for contents") }
 }
 
 /**
@@ -865,6 +892,7 @@ private fun TagsBlock(
     state: ItemUiState,
     vm: ItemViewModel,
     onOpenCamera: () -> Unit,
+    onPrintLabel: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         state.tags.forEachIndexed { index, tag ->
@@ -918,6 +946,15 @@ private fun TagsBlock(
                     modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.ITEM_TAG_CAMERA),
                 ) { Text("Scan QR code") }
             }
+        }
+        // Beside the tags, because a printed label IS a tag: the sheet mints one and puts it on the item.
+        // Composed for an editor only — it writes — and never on a trashed item.
+        if (state.editable) {
+            TextButton(
+                onClick = { onPrintLabel() },
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.ITEM_PRINT_LABEL),
+            ) { Text("Print label") }
         }
         if (state.linking) {
             Surface(color = MaterialTheme.extended.unknownContainer, modifier = Modifier.fillMaxWidth()) {

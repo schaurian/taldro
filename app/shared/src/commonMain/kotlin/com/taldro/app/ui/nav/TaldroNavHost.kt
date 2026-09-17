@@ -20,6 +20,7 @@ import com.taldro.app.ui.screens.BrowseScreen
 import com.taldro.app.ui.screens.HubScreen
 import com.taldro.app.ui.screens.InventoriesScreen
 import com.taldro.app.ui.screens.ItemScreen
+import com.taldro.app.ui.screens.LabelsScreen
 import com.taldro.app.ui.screens.MembersScreen
 import com.taldro.app.ui.screens.PhotoScreen
 import com.taldro.app.ui.screens.ScanScreen
@@ -117,7 +118,9 @@ fun MainNavHost(
             }
             composable<BrowseRoute> { entry ->
                 val route: BrowseRoute = entry.toRoute()
-                val key = listOfNotNull(route.parentId, route.pickMoveOf, route.pickAttachTag).joinToString("|")
+                val key =
+                    listOfNotNull(route.parentId, route.pickMoveOf, route.pickAttachTag, route.pickLabels.toString())
+                        .joinToString("|")
                 val vm: BrowseViewModel = viewModel(key = "browse:$key") { graph.browseViewModel(route) }
                 BrowseScreen(
                     vm = vm,
@@ -136,6 +139,11 @@ fun MainNavHost(
                     codeScanner = graph.codeScanner,
                     debug = graph.debug,
                 )
+            }
+            composable<LabelsRoute> { entry ->
+                val route: LabelsRoute = entry.toRoute()
+                val vm = viewModel(key = "labels:${route.ids.joinToString("|")}") { graph.labelsViewModel(route.ids) }
+                LabelsScreen(vm = vm, onBack = { navigator.back() })
             }
             composable<PhotoRoute> { entry ->
                 val route = entry.toRoute<PhotoRoute>()

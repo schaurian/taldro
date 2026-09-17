@@ -64,6 +64,12 @@ kotlin {
             // imageLoaderFactory parameter, imageLoader(...) and ImageRefMapper), and :androidApp depends on
             // this module as `implementation(project(":shared"))`, which exposes only its `api` dependencies.
             api(libs.bundles.coil)
+            // The label QR (spec "Android"): pure Kotlin, MIT, kotlin-stdlib its only dependency, with
+            // klibs for androidTarget and both iOS targets. `io.github.alexzhirkevich:qrose` was the other
+            // candidate and is not used: its `qrose-core` POM pulls org.jetbrains.compose.ui 1.6.0, three
+            // minors behind the 1.9.0 this module builds against, for a Painter this app does not want — it
+            // draws the matrix itself.
+            implementation(libs.qrcode.kotlin)
         }
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)
@@ -92,6 +98,9 @@ kotlin {
         }
         androidUnitTest.dependencies {
             implementation(libs.junit)
+            // QrMatrixTest decodes what the encoder produced with a DIFFERENT library, so neither side of the
+            // test is checked against its own output.
+            implementation(libs.zxing.core)
             implementation(libs.robolectric)
             implementation(libs.androidx.test.core.ktx)
             implementation(libs.kotlinx.coroutines.test)

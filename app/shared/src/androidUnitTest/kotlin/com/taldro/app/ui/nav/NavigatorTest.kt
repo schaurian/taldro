@@ -79,7 +79,7 @@ class NavigatorTest {
 
     private fun browseLabel(entry: NavBackStackEntry): String =
         entry.toRoute<BrowseRoute>().let { route ->
-            if (route.pickMoveOf == null && route.pickAttachTag == null) {
+            if (route.pickMoveOf == null && route.pickAttachTag == null && !route.pickLabels) {
                 "Browse"
             } else {
                 "Pick(${route.parentId ?: "root"})"
@@ -188,6 +188,23 @@ class NavigatorTest {
         navigator.openBrowse(BrowseRoute(parentId = garage, pickMoveOf = drill))
         navigator.openBrowse(BrowseRoute(parentId = shelf, pickMoveOf = drill))
         assertEquals(listOf("Scan", "Item($drill)", "Pick(root)", "Pick($garage)", "Pick($shelf)"), stack())
+
+        navigator.popPickers()
+
+        assertEquals(listOf("Scan", "Item($drill)"), stack())
+    }
+
+    /**
+     * The label pick (spec "Printing") is a picker like the other two, so it is cleaned up like one. Mutation:
+     * leave `Navigator.isPicker()` reading only `pickMoveOf` and `pickAttachTag`, and a label pick survives
+     * `popPickers` — the sheet opens over a live picker the user then falls back into.
+     */
+    @Test
+    fun the_end_of_a_label_pick_leaves_every_picker_level_it_pushed() {
+        navigator.pushItem(drill)
+        navigator.openBrowse(BrowseRoute(pickLabels = true))
+        navigator.openBrowse(BrowseRoute(parentId = garage, pickLabels = true))
+        assertEquals(listOf("Scan", "Item($drill)", "Pick(root)", "Pick($garage)"), stack())
 
         navigator.popPickers()
 

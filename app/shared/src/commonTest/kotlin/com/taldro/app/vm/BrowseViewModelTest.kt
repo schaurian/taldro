@@ -1184,4 +1184,77 @@ class BrowseViewModelTest {
                 "the same term searches again after a create",
             )
         }
+
+    /**
+     * Spec "Printing": the label pick. The one MULTIPLE pick in the app, so it keeps its own set instead of
+     * `PickSelection`, and its primary is inert until something is on the sheet.
+     */
+    @Test
+    fun a_label_pick_collects_ids_and_toggles_them_off_again() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            val vm = sh.browse(BrowseRoute(pickLabels = true))
+            settle(vm)
+            assertEquals(PickMode.Labels, vm.state.value.pickMode)
+            assertFalse(vm.state.value.canPickHere, "an empty sheet is not printable")
+
+            vm.toggleLabelPick(sh.s.itemA.id)
+            vm.toggleLabelPick(sh.s.boxA.id)
+            assertEquals(listOf(sh.s.itemA.id, sh.s.boxA.id), vm.state.value.labelPicks)
+            assertTrue(vm.state.value.canPickHere)
+            assertTrue(
+                vm.state.value.rows
+                    .filter { it.selected }
+                    .map { it.item.id }
+                    .containsAll(listOf(sh.s.itemA.id, sh.s.boxA.id)),
+                "a picked row is drawn as picked",
+            )
+
+            vm.toggleLabelPick(sh.s.itemA.id)
+            assertEquals(listOf(sh.s.boxA.id), vm.state.value.labelPicks, "a second tap takes it back off")
+
+            val events = record(vm)
+            vm.pickHere()
+            runCurrent()
+            assertEquals(
+                listOf(BrowseEvent.PrintLabels(listOf(sh.s.boxA.id))),
+                events,
+                "the pick ends by opening the sheet, and writes nothing",
+            )
+        }
+
+    /**
+     * A label pick is a picker, so `Navigator.popPickers` has to recognise it. Mutation: leave `isPicker()`
+     * unchanged in `Navigator` and `NavigatorTest`'s pick-cleanup case fails; here, the route a deeper level
+     * pushes would lose the flag and the level below would stop being part of the same pick.
+     */
+    @Test
+    fun entering_a_level_during_a_label_pick_keeps_the_pick() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            val vm = sh.browse(BrowseRoute(pickLabels = true))
+            settle(vm)
+            val events = record(vm)
+            vm.enter(sh.s.boxA.id)
+            runCurrent()
+            assertEquals(
+                listOf(BrowseEvent.EnterLevel(BrowseRoute(parentId = sh.s.boxA.id, pickLabels = true))),
+                events,
+            )
+        }
+
+    @Test
+    fun print_labels_re_opens_this_level_as_a_label_pick() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            val vm = sh.browse(BrowseRoute(parentId = sh.s.boxA.id))
+            settle(vm)
+            val events = record(vm)
+            vm.startLabelPick()
+            runCurrent()
+            assertEquals(
+                listOf(BrowseEvent.EnterLevel(BrowseRoute(parentId = sh.s.boxA.id, pickLabels = true))),
+                events,
+            )
+        }
 }

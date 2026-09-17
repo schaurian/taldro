@@ -47,6 +47,7 @@ import com.taldro.app.vm.HomeViewModel
 import com.taldro.app.vm.HubViewModel
 import com.taldro.app.vm.InventoriesViewModel
 import com.taldro.app.vm.ItemViewModel
+import com.taldro.app.vm.LabelsViewModel
 import com.taldro.app.vm.MembersViewModel
 import com.taldro.app.vm.ScanViewModel
 import com.taldro.app.vm.SettingsViewModel
@@ -265,6 +266,9 @@ class AppGraph(
             haptics = haptics,
             scanContext = scanContext,
         )
+
+    /** One per `LabelsRoute` entry; the ids are the whole input (spec "Printing"). */
+    fun labelsViewModel(ids: List<String>): LabelsViewModel = LabelsViewModel(ids = ids, items = items)
 
     /** Settings (4.8). The version is read here, so the view model itself stays buildable in `commonTest`. */
     fun settingsViewModel(): SettingsViewModel =

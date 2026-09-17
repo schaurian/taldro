@@ -1,0 +1,167 @@
+package com.taldro.app.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.taldro.app.print.printLabels
+import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.PRIMARY_TARGET_DP
+import com.taldro.app.ui.components.SECONDARY_TARGET_DP
+import com.taldro.app.ui.components.ScreenHeader
+import com.taldro.app.ui.components.ThumbBar
+import com.taldro.app.ui.labels.LabelLayout
+import com.taldro.app.ui.labels.LabelSheet
+import com.taldro.app.ui.labels.Placed
+import com.taldro.app.ui.theme.extended
+import com.taldro.app.vm.LabelsUiState
+import com.taldro.app.vm.LabelsViewModel
+
+/**
+ * The label sheet (spec "Printing"): a page-accurate preview, *start at label N* for a part-used sheet, and
+ * **Print**, which hands the same model to `printLabels`. Nothing here draws paper — the preview and the PDF
+ * both read `LabelLayout`, so the square on screen is the square that comes out.
+ */
+@Composable
+fun LabelsScreen(
+    vm: LabelsViewModel,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    LabelsScreen(
+        state = state,
+        onBack = onBack,
+        onStartAt = vm::setStartAt,
+        onPrint = { printLabels(state.labels, state.spec, PRINT_JOB) },
+        modifier = modifier,
+    )
+}
+
+/** The stateless half, so a Compose test can drive a full sheet, an empty one and a refusal without a server. */
+@Composable
+fun LabelsScreen(
+    state: LabelsUiState,
+    onBack: () -> Unit,
+    onStartAt: (Int) -> Unit,
+    onPrint: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val placed = LabelLayout.place(state.labels, state.spec)
+    val pages: List<List<Placed>> =
+        placed
+            .groupBy { it.page }
+            .entries
+            .sortedBy { it.key }
+            .map { it.value }
+    Column(
+        modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .testTag(Tags.LABELS_ROOT),
+    ) {
+        ScreenHeader(
+            title = title(state),
+            backTag = Tags.LABELS_BACK,
+            onBack = onBack,
+            titleStyle = MaterialTheme.typography.headlineMedium,
+        )
+        state.error?.let { message ->
+            Surface(
+                color = MaterialTheme.extended.unknownContainer,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = SHEET_GUTTER_DP.dp),
+            ) {
+                Text(
+                    text = message,
+                    color = MaterialTheme.extended.onUnknownContainer,
+                    modifier = Modifier.padding(8.dp).testTag(Tags.LABELS_ERROR),
+                )
+            }
+        }
+        // A part-used sheet is the normal case after the first print: the labels already peeled off are cells
+        // this one has to skip, or every label lands on a hole.
+        StartAtRow(state.spec.startAt, onStartAt)
+        LazyColumn(
+            modifier = Modifier.weight(1f).padding(horizontal = SHEET_GUTTER_DP.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(pages.size) { index ->
+                val cells = pages[index]
+                LabelSheet(
+                    placed = cells,
+                    firstIndex = placed.indexOf(cells.first()),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        ThumbBar {
+            Button(
+                onClick = onPrint,
+                enabled = state.labels.isNotEmpty() && !state.busy,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.LABELS_PRINT),
+            ) {
+                Text("Print")
+            }
+        }
+    }
+}
+
+@Composable
+private fun StartAtRow(
+    startAt: Int,
+    onStartAt: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = SHEET_GUTTER_DP.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "Start at label $startAt",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f).testTag(Tags.LABELS_START_AT),
+        )
+        TextButton(
+            onClick = { onStartAt(startAt - 1) },
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp),
+        ) { Text("−") }
+        TextButton(
+            onClick = { onStartAt(startAt + 1) },
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp),
+        ) { Text("+") }
+    }
+}
+
+private fun title(state: LabelsUiState): String =
+    when (state.labels.size) {
+        0 -> "Labels"
+        1 -> "1 label"
+        else -> "${state.labels.size} labels"
+    }
+
+private const val PRINT_JOB = "taldro labels"
+
+/** The screen gutter; every screen in this package keeps its own, private to the file. */
+private const val SHEET_GUTTER_DP = 16

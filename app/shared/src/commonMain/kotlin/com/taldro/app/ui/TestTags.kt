@@ -239,6 +239,12 @@ object Tags {
     /** "Scan things into this" — starts a Stow session in the open level. */
     const val BROWSE_STOW_INTO = "browse.stowInto"
 
+    /** Browse: re-opens this level as a label pick. */
+    const val BROWSE_PRINT_LABELS = "browse.printLabels"
+
+    /** Browse, label pick: the bar's **Print labels (N)**. */
+    const val BROWSE_PICK_LABELS = "browse.pickLabels"
+
     /**
      * The empty state's own action, **Put something in**. A separate node from [BROWSE_CREATE], which is the
      * `ThumbBar`'s create control: both are composed at once on an empty level, and one node per tag is the rule.
@@ -290,6 +296,12 @@ object Tags {
     const val ITEM_LINKING_BANNER = "item.linkingBanner"
     const val ITEM_LINKING_CANCEL = "item.linkingCancel"
     const val ITEM_BROWSE_CHILDREN = "item.browseChildren"
+
+    /** Item: prints this one thing (spec "Printing"). */
+    const val ITEM_PRINT_LABEL = "item.printLabel"
+
+    /** Item: prints a label for everything inside this box; composed only when it holds something. */
+    const val ITEM_PRINT_CONTENTS = "item.printContents"
     const val ITEM_MOVE = "item.move"
     const val ITEM_STOW_INTO = "item.stowInto"
     const val ITEM_TRASH = "item.trash"
@@ -558,6 +570,16 @@ object Tags {
     /** The dim behind the look-up panel: a tap on it closes the panel, so it is an interactive node (9.3). */
     const val SCAN_LOOKUP_SCRIM = "scan.lookupScrim"
 
+    // The label sheet (spec "Printing").
+    const val LABELS_ROOT = "labels.root"
+    const val LABELS_BACK = "labels.back"
+    const val LABELS_PRINT = "labels.print"
+    const val LABELS_START_AT = "labels.startAt"
+    const val LABELS_ERROR = "labels.error"
+
+    /** One label of the preview, by its zero-based position on the sheet. */
+    fun labelAt(n: Int): String = "labels.label.$n"
+
     /** Every constant above, for `TagsTest`. Builders for qualified tags are not listed. */
     val all: List<String> =
         listOf(
@@ -669,6 +691,8 @@ object Tags {
             BROWSE_LOAD_MORE,
             BROWSE_TERMINATOR,
             BROWSE_STOW_INTO,
+            BROWSE_PRINT_LABELS,
+            BROWSE_PICK_LABELS,
             BROWSE_EMPTY_CREATE,
             ITEM_ROOT,
             ITEM_IMAGE,
@@ -691,6 +715,8 @@ object Tags {
             ITEM_LINKING_BANNER,
             ITEM_LINKING_CANCEL,
             ITEM_BROWSE_CHILDREN,
+            ITEM_PRINT_LABEL,
+            ITEM_PRINT_CONTENTS,
             ITEM_MOVE,
             ITEM_STOW_INTO,
             ITEM_TRASH,
@@ -813,5 +839,10 @@ object Tags {
             SCAN_LOOKUP,
             SCAN_LOOKUP_CLOSE,
             SCAN_LOOKUP_SCRIM,
+            LABELS_ROOT,
+            LABELS_BACK,
+            LABELS_PRINT,
+            LABELS_START_AT,
+            LABELS_ERROR,
         )
 }
