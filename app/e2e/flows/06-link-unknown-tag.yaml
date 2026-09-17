@@ -1,4 +1,4 @@
-appId: com.taldro.app.debug
+appId: ${APP_ID}
 env:
   FORCE_NO_INDEX: "false"
 ---
@@ -13,6 +13,10 @@ env:
 # auto-dismisses 8 s after it opens (4.4) unless something is typed: the keystroke is what pauses that timer,
 # so it has to be the first thing that happens, and everything after it is safe.
 - openLink: "taldro-debug://scan?tag=${output.tag}"
+- runFlow:
+    file: subflows/confirm-open-link.yaml
+    when:
+      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
@@ -50,6 +54,10 @@ env:
 - assertVisible:
     id: "scan.root"
 - openLink: "taldro-debug://scan?tag=${output.tag}&delay_ms=2000"
+- runFlow:
+    file: subflows/confirm-open-link.yaml
+    when:
+      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
@@ -63,6 +71,10 @@ env:
 # A scan arriving while the name field holds text waits behind the sheet: the chip shows, the sheet stays,
 # and the typed name survives (5.9).
 - openLink: "taldro-debug://scan?tag=${output.tagQueued}"
+- runFlow:
+    file: subflows/confirm-open-link.yaml
+    when:
+      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
@@ -70,6 +82,10 @@ env:
     timeout: 10000
 - inputText: "e2e queued ${output.tagQueued}"
 - openLink: "taldro-debug://scan?tag=${output.tagWaiting}"
+- runFlow:
+    file: subflows/confirm-open-link.yaml
+    when:
+      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "scan.queuedChip"
@@ -98,6 +114,10 @@ env:
 
 # The item created while that scan waited is live: its tag now resolves Here.
 - openLink: "taldro-debug://scan?tag=${output.tagQueued}&delay_ms=2000"
+- runFlow:
+    file: subflows/confirm-open-link.yaml
+    when:
+      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
@@ -110,6 +130,10 @@ env:
 # a software-rendered emulator, which is what a first green run of this flow then failed on. `SmokeTest` makes
 # the stronger assertion the flow cannot: that the drag flips the handle's `expand` action to `collapse`.
 - openLink: "taldro-debug://scan?tag=${output.tagDrag}"
+- runFlow:
+    file: subflows/confirm-open-link.yaml
+    when:
+      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"

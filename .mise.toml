@@ -97,6 +97,14 @@ run = "./gradlew --no-daemon :shared:linkDebugFrameworkIosSimulatorArm64 :shared
 description = "Build the iOS host app for the simulator (macOS only; app/iosApp/build.sh --help)"
 run = "app/iosApp/build.sh --simulator"
 
+[tasks."app:ios:run"]
+description = "Boot a simulator and run the debug app against an API (macOS only; --help for options)"
+run = "app/iosApp/run-sim.sh"
+
+[tasks."app:e2e:ios"]
+description = "The same Maestro flows on an iOS simulator, minus the camera and export ones (macOS only)"
+run = "app/e2e/run.sh --platform ios"
+
 [tasks."app:lint"]
 description = "ktlint, detekt, the release manifest guard and the iOS compile of commonMain"
 dir = "app"

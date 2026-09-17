@@ -1,4 +1,6 @@
-appId: com.taldro.app.debug
+appId: ${APP_ID}
+# Android only (IOS_SKIP_FLOWS in app/e2e/lib.ios.sh): iOS's `rememberFileExporter` is still the
+# stub that answers "cancelled" (FileExport.ios.kt), so there is no document picker to drive there.
 env:
   FORCE_NO_INDEX: "false"
 ---

@@ -1,4 +1,7 @@
-appId: com.taldro.app.debug
+appId: ${APP_ID}
+# Android only (IOS_SKIP_FLOWS in app/e2e/lib.ios.sh): an iOS simulator has no camera at all, so
+# neither the capture nor the preview half of this flow can run there. The same surfaces are
+# verified on a device before each TestFlight build.
 env:
   FORCE_NO_INDEX: "false"
 ---

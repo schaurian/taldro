@@ -1,4 +1,4 @@
-appId: com.taldro.app.debug
+appId: ${APP_ID}
 env:
   FORCE_NO_INDEX: "false"
 ---

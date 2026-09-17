@@ -1,0 +1,12 @@
+appId: ${APP_ID}
+---
+# iOS asks "Open in “taldro”?" before it hands a custom URL scheme to an app, and that alert sits over
+# everything until someone answers it: without this, every flow after the first `openLink` failed on
+# the next assertion with the sign-in screen visible but greyed out behind a SpringBoard dialog.
+#
+# `optional`, because the alert is not always there -- iOS stops asking for a scheme it has just been
+# answered for. The caller guards this with `when: platform: iOS`, so on Android nothing runs at all:
+# there `openLink` reaches the activity with nothing in between.
+- tapOn:
+    text: "Open"
+    optional: true

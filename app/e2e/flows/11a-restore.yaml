@@ -1,4 +1,4 @@
-appId: com.taldro.app.debug
+appId: ${APP_ID}
 env:
   FORCE_NO_INDEX: "false"
 ---
@@ -46,6 +46,10 @@ env:
 
 # The sheet's own restore: a trashed tag reads "In the trash" and flips to a live item
 - openLink: taldro-debug://scan?tag=${E2E_TAG_TRASHED}
+- runFlow:
+    file: subflows/confirm-open-link.yaml
+    when:
+      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
@@ -72,6 +76,10 @@ env:
 # scanned again finds the new item and not the one in the trash. The trashed sheet arms the 8 s auto-dismiss
 # when it opens, and a keystroke is what cancels it, so typing is the first thing that happens.
 - openLink: taldro-debug://scan?tag=${E2E_TAG_TRASHED_NEW}
+- runFlow:
+    file: subflows/confirm-open-link.yaml
+    when:
+      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
@@ -101,6 +109,10 @@ env:
       id: "resolve.sheet"
     timeout: 30000
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_TRASHED_NEW}&delay_ms=2000"
+- runFlow:
+    file: subflows/confirm-open-link.yaml
+    when:
+      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.name"

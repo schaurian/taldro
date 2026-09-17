@@ -1,4 +1,4 @@
-appId: com.taldro.app.debug
+appId: ${APP_ID}
 env:
   FORCE_NO_INDEX: "false"
 ---
@@ -62,6 +62,10 @@ env:
       id: "scan.root"
     timeout: 10000
 - openLink: "taldro-debug://scan?tag=${output.typedTag}"
+- runFlow:
+    file: subflows/confirm-open-link.yaml
+    when:
+      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"

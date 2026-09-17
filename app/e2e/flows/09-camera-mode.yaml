@@ -1,4 +1,6 @@
-appId: com.taldro.app.debug
+appId: ${APP_ID}
+# Android only (IOS_SKIP_FLOWS in app/e2e/lib.ios.sh): an iOS simulator has no camera at all, so the
+# code-scanning surface cannot run there. It is verified on a device before each TestFlight build.
 env:
   FORCE_NO_INDEX: "false"
 ---

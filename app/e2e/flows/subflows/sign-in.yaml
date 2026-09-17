@@ -1,4 +1,4 @@
-appId: com.taldro.app.debug
+appId: ${APP_ID}
 ---
 # The sign-in every flow but 01 and 02 starts with (spec 9.4). The throwaway user is a member of two
 # inventories, so Inventories is always shown after a cleared state and the flow picks the seeded one by id.

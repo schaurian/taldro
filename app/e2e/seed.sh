@@ -96,7 +96,13 @@ trash_item() { api DELETE "/inventories/$2/items/$3" "$1" >/dev/null; } # <token
 # windowed emulator whose camera you drive by hand, and a physical device pointed at the printed file.
 render_qr() {
   local payload="$1" out="$2"
-  command -v qrencode >/dev/null 2>&1 || die "qrencode is not installed (apt install qrencode)"
+  # A warning and not a `die`: no automated flow reads this poster (see the comment above), and the
+  # iOS run is on a Mac where qrencode is not part of any toolchain this repository pins. Failing a
+  # 14-flow suite for a convenience artefact nothing asserts on was the wrong trade.
+  if ! command -v qrencode >/dev/null 2>&1; then
+    log "qrencode is not installed, so no QR poster was rendered (brew install qrencode / apt install qrencode)"
+    return 0
+  fi
   mkdir -p "$(dirname "$out")"
   # PNG32, not qrencode's default: the default writes a 1-bit colormap PNG (bit depth 1, colour type 3) and
   # the emulator's virtual-scene poster loader wants a plain 8-bit RGBA one. A poster it cannot decode is not
@@ -150,7 +156,10 @@ EOF
 # Inventories named e2e-* older than a day, from a run that failed and left its fixtures behind.
 prune_old() {
   local cutoff id
-  cutoff="$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)"
+  # GNU date and BSD date spell "a day ago" differently and neither accepts the other's flag, and
+  # the iOS e2e run is on macOS. `date -u -v-1d` is BSD's; `date -u -d` is GNU's.
+  cutoff="$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null ||
+    date -u -v-1d +%Y-%m-%dT%H:%M:%SZ)"
   api GET /inventories "$SEED_TOKEN" |
     jq -r --arg cutoff "$cutoff" \
       '.[] | select(.role == "owner") | select(.name | startswith("e2e-")) | select(.created_at < $cutoff) | .id' |

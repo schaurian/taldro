@@ -41,6 +41,13 @@
       <array><string>taldro-debug</string></array>
     </dict>
   </array>
+  <!-- Compose Multiplatform REFUSES TO START without this: `PlistSanityCheck` throws
+       `Info.plist doesn't have a valid CADisableMinimumFrameDurationOnPhone entry` on the first
+       dispatched block after launch, so the app draws one frame and then aborts with SIGABRT.
+       It is also the substance of the setting: without it iOS caps the app at 60 Hz on every
+       ProMotion iPhone. -->
+  <key>CADisableMinimumFrameDurationOnPhone</key>
+  <true/>
   <key>UILaunchScreen</key>
   <dict>
     <key>UIColorName</key>

@@ -7,6 +7,27 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
+# The platform is read here, ahead of everything, because the emulator lock below is Android's alone:
+# a simulator is a process tree this run creates for itself, not the one shared AVD, and taking the
+# AVD lock for an iOS run would block an Android lane for nothing. The argument loop further down is
+# still what parses everything else, and it parses --platform again.
+PLATFORM="android"
+_prev=""
+for _arg in "$@"; do
+  case "$_prev" in --platform) PLATFORM="$_arg" ;; esac
+  case "$_arg" in --platform=*) PLATFORM="${_arg#--platform=}" ;; esac
+  _prev="$_arg"
+done
+unset _prev _arg
+case "$PLATFORM" in
+  android | ios) ;;
+  *) echo "e2e: error: unknown platform: $PLATFORM (android|ios)" >&2; exit 1 ;;
+esac
+if [ "$PLATFORM" = "ios" ] && [ "$(uname -s)" != "Darwin" ]; then
+  echo "e2e: error: --platform ios needs macOS; this is $(uname -s)" >&2
+  exit 1
+fi
+
 # There is one emulator on this host and more than one lane that wants it. Serialise the whole
 # run on the device, not on a git ref: two branches' `installDebug` have collided on the shared
 # AVD, and the failure surfaces as an unrelated flow timing out, so each lane blames its own
@@ -36,7 +57,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 E2E_LOCK="${TALDRO_E2E_LOCK:-/tmp/taldro-e2e.lock}"
 E2E_LOCK_WAIT_S="${TALDRO_E2E_LOCK_WAIT_S:-3600}"
 E2E_LOCK_PID=""
-if [ -n "${TALDRO_E2E_LOCKED:-}" ]; then
+if [ "$PLATFORM" = "ios" ]; then
+  : # a simulator is this run's own device; there is no shared one to serialise on
+elif [ -n "${TALDRO_E2E_LOCKED:-}" ]; then
   echo "e2e: TALDRO_E2E_LOCKED is set; trusting the caller to hold $E2E_LOCK" >&2
 elif command -v flock >/dev/null 2>&1; then
   exec 9>"$E2E_LOCK"
@@ -59,20 +82,27 @@ fi
 E2E_DIR="$ROOT/app/e2e"
 # shellcheck source=lib.sh
 . "$E2E_DIR/lib.sh"
+if [ "$PLATFORM" = "ios" ]; then
+  # shellcheck source=lib.ios.sh
+  . "$E2E_DIR/lib.ios.sh"
+fi
 
 FLOWS=""
 SKIP_BUILD=0
 
 usage() {
   cat <<'EOF'
-usage: app/e2e/run.sh [--flows LIST] [--skip-build]
+usage: app/e2e/run.sh [--platform android|ios] [--flows LIST] [--skip-build]
+  --platform P   android (default) or ios; ios needs macOS, Xcode and a simulator runtime
   --flows LIST   comma-separated flow numbers for pass 1 (e.g. 04,07); default: every flow
-  --skip-build   reuse the installed debug APK: skip Gradle (install and instrumented tests)
+  --skip-build   reuse the installed debug app: skip the build, the install and the instrumented tests
 Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN (from .env.e2e; required from task 3),
              RUN_ID (default: UTC timestamp). Output: app/e2e/out/<RUN_ID>/
              TALDRO_E2E_LOCK (default /tmp/taldro-e2e.lock), TALDRO_E2E_LOCK_WAIT_S (default 3600),
              TALDRO_E2E_LOCKED=1 if the caller already holds the lock,
-             TALDRO_E2E_QEMU_EXIT_TIMEOUT_S (default 120) to wait for a dying emulator to free the AVD.
+             TALDRO_E2E_QEMU_EXIT_TIMEOUT_S (default 120) to wait for a dying emulator to free the AVD,
+             IOS_SIM_NAME (default taldro-e2e), IOS_SIM_DEVICE (default "iPhone 17"),
+             IOS_SKIP_FLOWS (default 05,09,18 -- no camera and no document picker on a simulator).
 This script takes the emulator lock itself. Do NOT run it under `flock` -- that deadlocks, silently,
 for the whole timeout. One run at a time on the device is what the lock is for; just invoke it.
 EOF
@@ -80,6 +110,8 @@ EOF
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --platform) PLATFORM="$2"; shift 2 ;;
+    --platform=*) PLATFORM="${1#--platform=}"; shift ;;
     --flows) FLOWS="$2"; shift 2 ;;
     --flows=*) FLOWS="${1#--flows=}"; shift ;;
     --skip-build) SKIP_BUILD=1; shift ;;
@@ -102,7 +134,20 @@ mkdir -p "$OUT_DIR"
 : "${TALDRO_E2E_BASE_URL:?set TALDRO_E2E_BASE_URL (an origin) in .env.e2e}"
 : "${TALDRO_E2E_SEED_TOKEN:?set TALDRO_E2E_SEED_TOKEN in .env.e2e (Bitwarden: taldro staging seed owner)}"
 export TALDRO_E2E_BASE_URL TALDRO_E2E_SEED_TOKEN OUT_DIR
-log "run $RUN_ID (flows: ${FLOWS:-all}, skip-build: $SKIP_BUILD) -> $OUT_DIR"
+log "run $RUN_ID ($PLATFORM, flows: ${FLOWS:-all}, skip-build: $SKIP_BUILD) -> $OUT_DIR"
+
+# read_lines <array name>: stdin into that array, one element per line. `mapfile -t` does exactly
+# this and is a bash 4 builtin, and macOS ships bash 3.2 and nothing else -- so `--platform ios`
+# died at the first `mapfile` with `command not found` before it had booted anything. Empty lines
+# are dropped, which `mapfile` does not do and which is what the iOS filter below wants anyway.
+read_lines() {
+  local __name="$1" __line
+  eval "$__name=()"
+  while IFS= read -r __line; do
+    [ -n "$__line" ] || continue
+    eval "$__name+=(\"\$__line\")"
+  done
+}
 
 # select_flows <csv|""> -> the pass 1 flow files, in file-name order
 select_flows() {
@@ -132,8 +177,11 @@ run_maestro() {
     flags+=(-e "$line")
   done <"$env_file"
   [ -z "${MAESTRO_EXTRA_ENV:-}" ] || flags+=(-e "$MAESTRO_EXTRA_ENV")
-  log "$label: maestro test on $ANDROID_SERIAL ($# flow file(s))"
-  maestro --device "$ANDROID_SERIAL" test "${flags[@]}" \
+  # Maestro reads no shell environment, so the app id joins the other -e flags rather than being
+  # exported: every flow header is `appId: ${APP_ID}`, on both platforms.
+  flags+=(-e "APP_ID=$APP_ID")
+  log "$label: maestro test on $MAESTRO_DEVICE ($# flow file(s))"
+  maestro --device "$MAESTRO_DEVICE" test "${flags[@]}" \
     --format junit --output "$OUT_DIR/maestro-$label.xml" \
     --debug-output "$OUT_DIR/maestro-$label" "$@"
 }
@@ -142,12 +190,27 @@ run_maestro() {
 # second rather than after the emulator and the instrumented tests. A command substitution is a subshell like the
 # process substitution this used to read from, but its exit status reaches this shell, so select_flows' die stops
 # the run; with `mapfile < <(select_flows …)` it did not, and `--flows 02,99` quietly ran 02 alone.
+# The debug bundle id is the same string on both platforms, so no flow needs a per-platform header.
+# `MAESTRO_DEVICE` is the emulator serial on Android and the simulator udid on iOS, where
+# `ensure_simulator` sets it below.
+APP_ID="com.taldro.app.debug"
+[ "$PLATFORM" = "ios" ] || MAESTRO_DEVICE="$ANDROID_SERIAL"
+export APP_ID
+
 SELECTED_FLOWS="$(select_flows "$FLOWS")" || die "could not resolve --flows '${FLOWS:-all}'"
-mapfile -t PASS1_FLOWS <<<"$SELECTED_FLOWS"
+read_lines PASS1_FLOWS <<<"$SELECTED_FLOWS"
 if [ "${#PASS1_FLOWS[@]}" -eq 0 ] || [ ! -e "${PASS1_FLOWS[0]}" ]; then
   die "no flow file matches --flows '${FLOWS:-all}'"
 fi
 log "selected ${#PASS1_FLOWS[@]} flow file(s): $(basename -a "${PASS1_FLOWS[@]}" | paste -sd, -)"
+if [ "$PLATFORM" = "ios" ]; then
+  SELECTED_FLOWS="$(printf '%s\n' "${PASS1_FLOWS[@]}" | ios_filter_flows)"
+  read_lines PASS1_FLOWS <<<"$SELECTED_FLOWS"
+  if [ "${#PASS1_FLOWS[@]}" -eq 0 ] || [ ! -e "${PASS1_FLOWS[0]}" ]; then
+    die "every selected flow is in IOS_SKIP_FLOWS ($IOS_SKIP_FLOWS); a simulator has neither a camera nor a document picker"
+  fi
+  log "ios: ${#PASS1_FLOWS[@]} flow file(s) after skipping $IOS_SKIP_FLOWS"
+fi
 
 STATUS=0
 
@@ -156,12 +219,22 @@ STATUS=0
 # -- one still coming up, which it waits out and reuses, or one shutting down, which it waits to let go of the
 # AVD before cold-booting -- and boots with -no-snapshot so this run leaves no snapshot write behind for the
 # next lane to trip over. See `qemu_alive` and `wait_for_boot_or_exit` in lib.sh.
-ensure_sdk
-ensure_avd
-ensure_emulator
+if [ "$PLATFORM" = "ios" ]; then
+  ensure_simulator
+else
+  ensure_sdk
+  ensure_avd
+  ensure_emulator
+fi
+export MAESTRO_DEVICE
 
 # 2. Build, install, instrumented tests (SmokeTest; TestTagAuditTest from task 14)
-if [ "$SKIP_BUILD" -eq 0 ]; then
+if [ "$SKIP_BUILD" -eq 0 ] && [ "$PLATFORM" = "ios" ]; then
+  # No iOS counterpart of `connectedDebugAndroidTest`: the instrumented suite is Android's, and the
+  # shared suite runs as `:shared:iosSimulatorArm64Test` in the `ios` CI job.
+  log "step 2: build and install taldro.app on $MAESTRO_DEVICE"
+  install_ios_app || STATUS=$?
+elif [ "$SKIP_BUILD" -eq 0 ]; then
   log "step 2: installDebug + connectedDebugAndroidTest on $ANDROID_SERIAL"
   # connectedDebugAndroidTest uninstalls the app it tested when it finishes, installDebug's copy included, and the
   # Maestro passes below launch that app: the injected property keeps both APKs installed after the run.
@@ -200,7 +273,7 @@ if [ "$STATUS" -ne 0 ]; then
 elif printf '%s\n' "${PASS1_FLOWS[@]}" | grep -qE '/(07|08)-'; then
   log "step 5: seed.sh pass2 and the force_no_index pass"
   if "$E2E_DIR/seed.sh" pass2; then
-    mapfile -t PASS2_FLOWS < <(printf '%s\n' "${PASS1_FLOWS[@]}" | grep -E '/(07|08)-')
+    read_lines PASS2_FLOWS < <(printf '%s\n' "${PASS1_FLOWS[@]}" | grep -E '/(07|08)-')
     MAESTRO_EXTRA_ENV="FORCE_NO_INDEX=true" \
       run_maestro pass2 "$OUT_DIR/env.pass2" "${PASS2_FLOWS[@]}" || STATUS=$?
   else
@@ -211,11 +284,15 @@ else
 fi
 
 # 6. Collect
-log "step 6: collecting logcat and the instrumented test report"
-"$ADB" -s "$ANDROID_SERIAL" logcat -d >"$OUT_DIR/logcat.txt" || true
-if [ -d "$ROOT/app/androidApp/build/reports/androidTests/connected" ]; then
-  mkdir -p "$OUT_DIR/instrumented"
-  cp -r "$ROOT/app/androidApp/build/reports/androidTests/connected/." "$OUT_DIR/instrumented/"
+log "step 6: collecting the device log and the instrumented test report"
+if [ "$PLATFORM" = "ios" ]; then
+  collect_ios_logs
+else
+  "$ADB" -s "$ANDROID_SERIAL" logcat -d >"$OUT_DIR/logcat.txt" || true
+  if [ -d "$ROOT/app/androidApp/build/reports/androidTests/connected" ]; then
+    mkdir -p "$OUT_DIR/instrumented"
+    cp -r "$ROOT/app/androidApp/build/reports/androidTests/connected/." "$OUT_DIR/instrumented/"
+  fi
 fi
 
 # 7. Teardown, unless a flow failed (spec 9.5: on failure everything stays for inspection)

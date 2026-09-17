@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import okio.Path.Companion.toPath
+import platform.Foundation.NSBundle
 import platform.Foundation.NSCachesDirectory
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUserDefaults
@@ -37,16 +38,22 @@ object IosAppHost {
     /** Maestro's `launchApp: arguments:` land in NSUserDefaults' NSArgumentDomain as `-key value`. */
     private val defaults get() = NSUserDefaults.standardUserDefaults
 
+    /** `applicationIdSuffix = ".debug"` on Android, `PRODUCT_BUNDLE_IDENTIFIER` per config here. */
+    private const val DEBUG_SUFFIX = ".debug"
+
     /**
-     * Debug is a launch-argument opt-in and not a build flag, because there is one framework and the
-     * simulator build is the only thing that ever passes it. It gates exactly what `BuildConfig.DEBUG`
-     * gates on Android: `scan.state`, the injected scanner and the `taldro-debug` scheme.
+     * The iOS twin of `BuildConfig.DEBUG`, and it gates exactly what that gates on Android:
+     * `scan.state`, the injected scanner and the `taldro-debug` scheme.
      *
-     * A release build someone launched with `-debug true` would expose those three; nothing but a
-     * debugger or a test harness can pass a launch argument to an installed iOS app, which is what
-     * bounds that.
+     * Read from the **bundle id** and not from a launch argument. The plan asked for an argument; the
+     * Maestro flows are the thing that needs this true, and they pass `base_url` and `force_no_index`
+     * and nothing else — on Android `debug` is a build flag, so there was never an argument to pass.
+     * Every flow therefore failed on `scan.state is visible` until this read the bundle id instead.
+     * It is also strictly safer: `com.taldro.app.debug` is the Debug configuration's id and
+     * `com.taldro.app` is Release's, so no App Store build can be talked into debug behaviour by
+     * anything a caller passes.
      */
-    val debug: Boolean = defaults.stringForKey("debug")?.trim() == "true"
+    val debug: Boolean = NSBundle.mainBundle.bundleIdentifier?.endsWith(DEBUG_SUFFIX) == true
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

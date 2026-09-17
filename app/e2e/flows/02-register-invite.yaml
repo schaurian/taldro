@@ -1,4 +1,4 @@
-appId: com.taldro.app.debug
+appId: ${APP_ID}
 env:
   FORCE_NO_INDEX: "false"
 name: 02 register with an invite
