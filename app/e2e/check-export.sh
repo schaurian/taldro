@@ -5,6 +5,13 @@
 # The device is searched rather than one directory read: ACTION_CREATE_DOCUMENT lets the person --
 # here, DocumentsUI's default -- choose where the document goes, and which root that is differs by
 # Android version. The name is ours, so the search is exact enough: `e2e-<run id>-<date>.zip`.
+#
+# The search starts at /storage/emulated/0 and NOT at /sdcard. /sdcard is a symlink, and a symlink
+# named as find(1)'s starting point is not descended into without -L -- so `find /sdcard -name ...`
+# reports nothing, silently, however many matching files are underneath. That cost one full run:
+# the flow passed, MediaProvider logged the file it had just written
+# ("Identical paths /storage/emulated/0/Download/e2e-…zip; not moving"), and this script still said
+# there was none. -L is passed as well so the fallback root behaves if the canonical one ever moves.
 set -euo pipefail
 
 E2E_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -18,8 +25,15 @@ ensure_sdk
 
 slug="$(printf '%s' "e2e-$RUN_ID" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9' '-' | sed -e 's/--*/-/g' -e 's/^-//' -e 's/-$//')"
 log "export: looking for ${slug}-*.zip on $ANDROID_SERIAL"
-remote="$("$ADB" -s "$ANDROID_SERIAL" shell "find /sdcard -name '${slug}-*.zip' -type f 2>/dev/null | head -1" | tr -d '\r')"
-[ -n "$remote" ] || die "no ${slug}-*.zip anywhere under /sdcard; flow 18 said it saved one"
+remote="$("$ADB" -s "$ANDROID_SERIAL" shell \
+  "find -L /storage/emulated/0 /sdcard -name '${slug}-*.zip' -type f 2>/dev/null | head -1" | tr -d '\r')"
+if [ -z "$remote" ]; then
+  # Say what IS there, so the next failure is diagnosed by the run that hit it rather than by a
+  # second run an hour later on a build host whose emulator is already gone.
+  log "export: nothing matched; /storage/emulated/0/Download holds:"
+  "$ADB" -s "$ANDROID_SERIAL" shell "ls -la /storage/emulated/0/Download 2>&1 | head -20" >&2 || true
+  die "no ${slug}-*.zip anywhere on the device; flow 18 said it saved one"
+fi
 
 mkdir -p "$OUT_DIR/export"
 local_zip="$OUT_DIR/export/$(basename "$remote")"
