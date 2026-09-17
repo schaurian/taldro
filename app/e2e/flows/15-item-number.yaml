@@ -26,6 +26,13 @@ env:
     id: "browse.createName"
 - inputText: "e2e numbered ${RUN_ID}"
 - hideKeyboard
+# `hideKeyboard` is a no-op on a simulator; the focused field's own Done action is what closes the
+# keyboard there. See subflows/sign-in.yaml for the measurement. Android skips this block.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
 # The number box is left EMPTY on purpose: that is the default path, and the helper line beside it is what
 # promises the counter will fill it in.
 - assertVisible:
@@ -59,6 +66,13 @@ env:
 - eraseText
 - inputText: ${output.number}
 - hideKeyboard
+# `hideKeyboard` is a no-op on a simulator; the focused field's own Done action is what closes the
+# keyboard there. See subflows/sign-in.yaml for the measurement. Android skips this block.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
 - tapOn:
     id: "item.save"
 # The editor closing is the proof the PATCH landed: the Save / Cancel pair is composed while a field is open
@@ -73,15 +87,20 @@ env:
 
 # --- look the number up: a number resolves exactly as a tag does -------------------------------------------
 - back
+# Maestro's iOS Back is a no-op; the screen-edge pan is iOS's Back. See 07-open-known-tag.yaml.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      # Maestro's iOS Back is a no-op; every pushed screen's own back target is the iOS equivalent.
+      # See 07-open-known-tag.yaml.
+      - tapOn:
+          id: ".*\\.back"
 - extendedWaitUntil:
     visible:
       id: "scan.root"
     timeout: 10000
 - openLink: "taldro-debug://scan?tag=${output.number}"
-- runFlow:
-    file: subflows/confirm-open-link.yaml
-    when:
-      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"

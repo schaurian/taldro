@@ -13,10 +13,6 @@ env:
 
 # --- two rows to work with: trash item A and item D through the sheet and the item screen ---
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_A}"
-- runFlow:
-    file: subflows/confirm-open-link.yaml
-    when:
-      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
@@ -37,16 +33,21 @@ env:
       id: "item.trashedBanner"
     timeout: 15000
 - back
+# Maestro's iOS Back is a no-op; the screen-edge pan is iOS's Back. See 07-open-known-tag.yaml.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      # Maestro's iOS Back is a no-op; every pushed screen's own back target is the iOS equivalent.
+      # See 07-open-known-tag.yaml.
+      - tapOn:
+          id: ".*\\.back"
 - extendedWaitUntil:
     visible:
       id: "scan.root"
     timeout: 20000
 
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_D}"
-- runFlow:
-    file: subflows/confirm-open-link.yaml
-    when:
-      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
@@ -67,6 +68,15 @@ env:
       id: "item.trashedBanner"
     timeout: 15000
 - back
+# Maestro's iOS Back is a no-op; the screen-edge pan is iOS's Back. See 07-open-known-tag.yaml.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      # Maestro's iOS Back is a no-op; every pushed screen's own back target is the iOS equivalent.
+      # See 07-open-known-tag.yaml.
+      - tapOn:
+          id: ".*\\.back"
 - extendedWaitUntil:
     visible:
       id: "scan.root"

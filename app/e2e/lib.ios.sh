@@ -11,6 +11,30 @@ IOS_APP_ID="com.taldro.app.debug"
 # TestFlight build.
 IOS_SKIP_FLOWS="${IOS_SKIP_FLOWS:-05,09,18,19}"
 
+# NOT skipped, and deliberately not added to the list above: seven flows still FAIL on the simulator
+# and the run is red because of them. They are left failing, and named here with what each one is
+# actually blocked on, because a skip would say "a simulator cannot do this" -- which is true of 05,
+# 09 and 18 and false of every line below. Last measured on run ios-r5 (7 of 14 passed: 01, 03, 08,
+# 10, 11b, 12, 14; the 3 that passed before this branch were 01, 03, 12).
+#
+#   02  The cold restart does not bring the session back. `launchApp: clearState: false, stopApp:
+#       true` relaunches signed OUT and the flow fails on `scan.root` with SignIn up, so either the
+#       Keychain item or KeychainTokenStore's install-id rule does not survive what Maestro's
+#       `clearState` did to the container earlier in the same flow. App side, not flow side.
+#   04  `item.back` is tapped but the app stays on Item: the flow has just scrolled to
+#       `item.prop.0`, so the top bar is off screen. The node is still in the semantics tree, so
+#       Maestro reports the tap COMPLETED and the tap lands nowhere -- the same "the node is real but
+#       off screen" shape flow 02 hit on `signin.displayName`. Needs a scroll back up first.
+#   06  The drag on `resolve.handle` (3.3) loses the sheet: after `swipe ... direction: UP` on the
+#       handle, `resolve.create` is gone. On Android the same drag expands the sheet and keeps it.
+#   07  The Here sheet's `resolve.parent` is visible but does not contain the box name the flow
+#       asserts, so the parent crumb renders differently here.
+#   11a `resolve.create` is gone by the time it is tapped, right after the iOS keyboard-hide Enter:
+#       the Done action appears to take the Unknown sheet with it, or to let its 8 s timer resume.
+#   13  No back target at all on that screen (`Element not found: .*\.back`), so the iOS substitute
+#       for Back has nothing to tap there.
+#   15  The injected scan of the new number tag never resolves to `In this inventory`.
+
 # The udid of the named simulator, or the empty string. `simctl create` is idempotent only in the
 # sense that a second call makes a SECOND device with the same name, so the lookup comes first.
 ios_udid() {
