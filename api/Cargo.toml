@@ -38,6 +38,11 @@ http-body = "1"
 http-body-util = "0.1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 kamadak-exif = "0.6"
+# SMTP for the auth mails, async on tokio, TLS through the rustls stack sqlx already pulls in:
+# `ring` is the crypto provider in the lock file and `webpki-roots` the root store, so neither is
+# new. No `pool`: a home inventory sends a handful of mails a day, and a pooled connection to a
+# provider that drops idle sessions is a first send that fails.
+lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "builder", "tokio1", "tokio1-rustls", "ring", "webpki-roots"] }
 # `mallopt`, once at startup: see `capacity::return_large_frees_to_the_os`. Already in the lock file.
 libc = "0.2"
 metrics = "0.24"
@@ -77,6 +82,11 @@ uuid = { version = "1", features = ["v7", "serde"] }
 
 [dev-dependencies]
 base64 = "0.22"
+# Only to read mails back out of Mailpit in `tests/mailpit.rs` and `tests/common/mailpit.rs`.
+# axum already depends on hyper-util, and these three features add no package: `client-legacy`
+# wants socket2, libc, futures-channel, futures-util, tower-service and tracing, every one of
+# which is in the lock file already.
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
 bytes = "1"
 # Only to un-gzip a response in `tests/middleware.rs`: asserting that a body is compressed is
 # worth little unless the test also reads what is inside it. Already in the lock file -- it is

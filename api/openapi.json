@@ -137,7 +137,8 @@
         "tags": [
           "auth"
         ],
-        "summary": "Register from an invite, or bootstrap the first user of an empty instance.",
+        "summary": "Register: from an invite, with a `Home` of one's own where registration is open, or as the\nfirst user of an empty instance.",
+        "description": "Which of the three applies is decided in this order, and the order is the point. An empty\ninstance always bootstraps -- an invite-only server with nobody on it has nobody who could\nissue the first invite, so refusing there would lock the instance out of itself. A code, where\none is given, is redeemed whatever the mode is: an invite is an invitation to a particular\ninventory and `open` does not make it meaningless. Only the remaining case -- no code, and\nsomebody already here -- reads `TALDRO_REGISTRATION`, and that is where `invite` refuses.",
         "operationId": "register",
         "requestBody": {
           "content": {
@@ -162,6 +163,16 @@
           },
           "400": {
             "description": "bad_request: the body is not valid JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden with details.reason registration_closed: this instance is invite-only and no invite_code was given",
             "content": {
               "application/json": {
                 "schema": {
@@ -2979,6 +2990,27 @@
           }
         ]
       }
+    },
+    "/api/v1/server": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "summary": "The server's public settings: its version, its registration mode, whether it sends mail.\nOnly these three values, deliberately.",
+        "operationId": "server_info",
+        "responses": {
+          "200": {
+            "description": "The server's public settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerInfo"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3130,11 +3162,11 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "The machine-readable failure, the value a client branches on. One of `bad_request`,\n`unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,\n`tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,\n`invite_expired`, `payload_too_large`, `unsupported_media_type`, `validation_failed`,\n`rate_limited`, `timeout`, `unavailable`, `internal`. Each\noperation names the ones it can produce in its response descriptions; `internal`,\n`timeout` and `unavailable` are possible on any of them.",
+            "description": "The machine-readable failure, the value a client branches on. One of `bad_request`,\n`unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,\n`tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,\n`invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,\n`validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `unavailable`,\n`internal`. Each\noperation names the ones it can produce in its response descriptions; `internal`,\n`timeout` and `unavailable` are possible on any of them.",
             "example": "not_found"
           },
           "details": {
-            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. Free-form\non purpose -- a schema that pinned it to an object would make the 422 body invalid."
+            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden`\n(`registration_closed`, `token_read_only`, `session_required`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`) and a `token_name_taken`; and `retry_after_seconds` for\n`rate_limited`. Free-form\non purpose -- a schema that pinned it to an object would make the 422 body invalid."
           },
           "message": {
             "type": "string"
@@ -3713,6 +3745,14 @@
           }
         }
       },
+      "Registration": {
+        "type": "string",
+        "description": "Who may create an account: anyone (`open`), or only a person holding an invite code (`invite`).\nSerialised because `GET /server` reports it.\n\nThe binary's default is `Open`; the chart's is `invite`, so a deployment is private unless it\nopts out. Either way the very first account of an empty instance is always allowed -- an\ninvite-only instance with nobody in it has nobody who could issue the first invite.",
+        "enum": [
+          "open",
+          "invite"
+        ]
+      },
       "Role": {
         "type": "string",
         "enum": [
@@ -3729,6 +3769,29 @@
         "properties": {
           "role": {
             "$ref": "#/components/schemas/Role"
+          }
+        }
+      },
+      "ServerInfo": {
+        "type": "object",
+        "description": "What a client needs before it has an account: which actions to offer at all.",
+        "required": [
+          "version",
+          "registration",
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "boolean",
+            "description": "Whether this server sends mail. \"Forgot password?\", \"Resend verification\" and \"Change\nemail\" exist only when it does.\n\nThe configuration, not the relay's reachability: a client asking this is deciding whether\nto draw a button, and whether the relay happens to be up is what the request that button\nmakes finds out. Probing it here would put an SMTP dial on an anonymous route."
+          },
+          "registration": {
+            "$ref": "#/components/schemas/Registration",
+            "description": "`invite`: registration needs an invite code, so a client shows the invite flow rather\nthan a \"Register\" link."
+          },
+          "version": {
+            "type": "string",
+            "description": "The version the binary reports; the same string as this document's `info.version`."
           }
         }
       },
@@ -3888,6 +3951,14 @@
           },
           "email": {
             "type": "string"
+          },
+          "email_verified_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the address was confirmed; `null` until the verification link is used. Always set\non a server without mail, where every account counts as verified."
           },
           "id": {
             "type": "string",

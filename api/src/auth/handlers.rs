@@ -9,9 +9,11 @@ use crate::AppState;
 use crate::auth::dto::*;
 use crate::auth::extract::CurrentUser;
 use crate::auth::{password, token};
+use crate::config::Registration;
 use crate::error::{AppError, AppJson, AppPath, AppResult, ErrorBody};
 use crate::inventories::invites;
 use crate::inventories::model::{InventorySummary, Role, summary};
+use crate::mail;
 use crate::validate::{Validator, normalize_email};
 
 const PASSWORD_MIN: usize = 8;
@@ -30,7 +32,7 @@ fn check_password(v: &mut Validator, field: &str, password: &str) {
 pub async fn fetch_user(exec: impl PgExecutor<'_>, user_id: Uuid) -> AppResult<UserDto> {
     sqlx::query_as!(
         UserDto,
-        "select id, email, display_name, created_at from users where id = $1",
+        "select id, email, display_name, created_at, email_verified_at from users where id = $1",
         user_id
     )
     .fetch_optional(exec)
@@ -71,10 +73,19 @@ async fn create_home(tx: &mut PgTransaction<'_>, user_id: Uuid) -> AppResult<Inv
     summary(&mut **tx, inventory_id, user_id).await
 }
 
-/// Register from an invite, or bootstrap the first user of an empty instance.
+/// Register: from an invite, with a `Home` of one's own where registration is open, or as the
+/// first user of an empty instance.
+///
+/// Which of the three applies is decided in this order, and the order is the point. An empty
+/// instance always bootstraps -- an invite-only server with nobody on it has nobody who could
+/// issue the first invite, so refusing there would lock the instance out of itself. A code, where
+/// one is given, is redeemed whatever the mode is: an invite is an invitation to a particular
+/// inventory and `open` does not make it meaningless. Only the remaining case -- no code, and
+/// somebody already here -- reads `TALDRO_REGISTRATION`, and that is where `invite` refuses.
 #[utoipa::path(post, path = "/auth/register", tag = "auth", request_body = RegisterRequest,
     responses((status = 201, description = "The account and its first token", body = RegisterResponse),
               (status = 400, description = "bad_request: the body is not valid JSON", body = ErrorBody),
+              (status = 403, description = "forbidden with details.reason registration_closed: this instance is invite-only and no invite_code was given", body = ErrorBody),
               (status = 404, description = "not_found: no invite with that code", body = ErrorBody),
               (status = 409, description = "email_taken", body = ErrorBody),
               (status = 410, description = "invite_expired", body = ErrorBody),
@@ -109,6 +120,18 @@ pub async fn register(
         .filter(|c| !c.is_empty());
     v.finish()?;
 
+    // Before the hash, which is the expensive part: an `invite` server refuses a registration
+    // without a code outright, unless the instance is empty. The count under the advisory lock
+    // below is the one that decides; this read only spares the argon2 work for the common refusal.
+    if state.config.registration == Registration::Invite && invite_code.is_none() {
+        let existing = sqlx::query_scalar!(r#"select count(*) as "n!" from users"#)
+            .fetch_one(&state.pool)
+            .await?;
+        if existing > 0 {
+            return Err(AppError::RegistrationClosed);
+        }
+    }
+
     let password_hash = password::hash_async(&state.budget, req.password).await?;
     let mut tx = state.pool.begin().await?;
     // Serialises registrations so two first users cannot both bootstrap.
@@ -119,12 +142,19 @@ pub async fn register(
         .fetch_one(&mut *tx)
         .await?;
     let user_id = Uuid::now_v7();
+    // Verified from the start only where no verification mail can be sent (design, "Email
+    // disabled"): there would be no link that could ever confirm the address, and an account left
+    // unverified forever is one that can never reset its password. With mail on, `null` until the
+    // link is used.
+    let verified_now = state.mail().is_none();
     let inserted = sqlx::query!(
-        "insert into users (id, email, password_hash, display_name) values ($1, $2, $3, $4) on conflict (email) do nothing",
+        "insert into users (id, email, password_hash, display_name, email_verified_at)
+         values ($1, $2, $3, $4, case when $5 then now() end) on conflict (email) do nothing",
         user_id,
         email,
         password_hash,
-        display_name
+        display_name,
+        verified_now
     )
     .execute(&mut *tx)
     .await?;
@@ -132,14 +162,42 @@ pub async fn register(
         return Err(AppError::EmailTaken);
     }
     let inventory = if existing_users == 0 {
+        // The first user of an empty instance bootstraps in both modes, as before: an
+        // invite-only server could otherwise never get the person who writes its first invite.
         create_home(&mut tx, user_id).await?
     } else {
-        let code = invite_code.ok_or_else(|| AppError::field("invite_code", "is required"))?;
-        invites::redeem(&mut tx, &code, user_id).await?
+        match (invite_code, state.config.registration) {
+            (Some(code), _) => invites::redeem(&mut tx, &code, user_id).await?,
+            // Self-service: a newcomer with no invite gets a `Home` of their own, the bootstrap
+            // path generalised. Read literally, the design's "`open`: as today" would make the two
+            // modes differ only in the status of one refusal and leave `GET /server` saying
+            // nothing a client could act on. Accepted by the owner, 2026-09-16.
+            (None, Registration::Open) => create_home(&mut tx, user_id).await?,
+            (None, Registration::Invite) => return Err(AppError::RegistrationClosed),
+        }
     };
     let plain = issue_token(&mut tx, user_id, &token_name).await?;
     let user = fetch_user(&mut *tx, user_id).await?;
     tx.commit().await?;
+    // After the commit, not inside it. The account exists whatever the relay does: a mail sent
+    // from inside a transaction that then rolled back would be a live link to nothing, and a
+    // transaction held open across an SMTP round trip would hold a pooled connection for the ten
+    // seconds `send_link` allows it. The response is unchanged either way -- 201 with the account
+    // and its first token -- because the design says login is allowed while unverified, so there
+    // is nothing here a failed send should take away from the person who just registered.
+    if state.mail().is_some() {
+        mail::send_link(
+            &state,
+            mail::Outgoing {
+                user_id,
+                to: &user.email,
+                display_name: &user.display_name,
+                kind: mail::Kind::Verify,
+                new_email: None,
+            },
+        )
+        .await?;
+    }
     Ok((
         StatusCode::CREATED,
         Json(RegisterResponse {
@@ -228,7 +286,7 @@ pub async fn update_me(
     let user = sqlx::query_as!(
         UserDto,
         "update users set display_name = $2, updated_at = now() where id = $1
-         returning id, email, display_name, created_at",
+         returning id, email, display_name, created_at, email_verified_at",
         current.id,
         display_name
     )

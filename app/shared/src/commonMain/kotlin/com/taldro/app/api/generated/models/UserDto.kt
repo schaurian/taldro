@@ -27,6 +27,7 @@ import kotlinx.serialization.encoding.*
  * @param displayName 
  * @param email 
  * @param id 
+ * @param emailVerifiedAt When the address was confirmed; `null` until the verification link is used. Always set on a server without mail, where every account counts as verified.
  */
 @Serializable
 
@@ -38,7 +39,10 @@ data class UserDto (
 
     @SerialName(value = "email") @Required val email: kotlin.String,
 
-    @SerialName(value = "id") @Required val id: kotlin.String
+    @SerialName(value = "id") @Required val id: kotlin.String,
+
+    /* When the address was confirmed; `null` until the verification link is used. Always set on a server without mail, where every account counts as verified. */
+    @SerialName(value = "email_verified_at") val emailVerifiedAt: kotlinx.datetime.Instant? = null
 
 ) {
 

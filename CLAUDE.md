@@ -8,7 +8,7 @@ Home inventory with NFC and QR tags: a Rust API (`api/`), a web UI (`ui/` — a 
 - `docs/superpowers/specs/2026-09-10-taldro-delivery-design.md` covers repo, CI, releases, environments.
 
 ## Working here
-- `mise install` once; `mise run check` runs what CI runs. `mise run db` starts Postgres; `cp .env.example .env`.
+- `mise install` once; `mise run check` runs what CI runs. `mise run db` starts Postgres and Mailpit; `cp .env.example .env`.
 - Trunk-based. Every change is a PR against `main` with a conventional title (`feat(api): ...`); squash merge. release-please cuts releases from `main`.
 - There is no branch protection (private repo, free plan: the GitHub API answers 403 "Upgrade to GitHub Pro"):
   never push to `main`; every change goes through a PR whose checks must be green before `gh pr merge --squash`.
@@ -17,7 +17,7 @@ Home inventory with NFC and QR tags: a Rust API (`api/`), a web UI (`ui/` — a 
 - API: `cargo sqlx prepare` after changing any `sqlx::query!` (with migrations applied: `mise run db:migrate`) and commit `.sqlx/`. `mise run api:openapi` after changing any handler or DTO and commit `api/openapi.json`. CI fails on either being stale.
 - UI: `mise run ui` runs the `ui/server` container on `127.0.0.1:8091` against the API on 8090; `cd ui/web && npm run dev` serves the SPA on 5173 and proxies `/api` to 8091 — same origin and same cookie semantics as production. `mise run ui:client` after any `api/openapi.json` change and commit `ui/web/src/api/schema.d.ts`; CI **and** the image build fail on it being stale. The bearer lives only in the proxy's AEAD-sealed httpOnly cookie — never put a token, or any server state, into page storage. Authenticated images are plain `<img src={image.thumb_url}>`; `URL.createObjectURL` is banned by an ESLint rule and by the CSP.
 - iOS builds, the simulator and the iOS e2e run need a Mac; every Kotlin gate including the two Apple compile tasks runs anywhere. `app/iosApp/build.sh --help`.
-- Tests need `DATABASE_URL`; `#[sqlx::test]` creates a database per test.
+- Tests need `DATABASE_URL` and `MAILPIT_URL` / `MAILPIT_SMTP` (Mailpit's HTTP API and SMTP listener); `#[sqlx::test]` creates a database per test.
 - lefthook's pre-push `sqlx-offline` job applies migrations, so `DATABASE_URL` must be exported in the shell you push from (lefthook does not read `.env`).
 - Local ports: run the API on `127.0.0.1:8090`; `compose.test.yml` publishes 8090 too. The container default is `0.0.0.0:8080`.
 

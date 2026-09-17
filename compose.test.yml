@@ -65,6 +65,19 @@ services:
       timeout: 2s
       retries: 30
 
+  # The SMTP sink. The fuzz job never reads it; the host port is for the Android e2e harness, which
+  # fetches the reset link from here (design, "Testing"), and 8035 rather than 8025 so this stack
+  # and compose.yml's Mailpit can run side by side.
+  mailpit:
+    image: axllent/mailpit:v1.31.1@sha256:98b916bd3c8d61f7633a52d3ea2f58d00620cb01ca57ab59edde68c347a95365
+    ports:
+      - "8035:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
   api:
     build:
       context: .
@@ -74,9 +87,22 @@ services:
       TALDRO_LOG_FORMAT: text
       TALDRO_DOCS: "true"
       TALDRO_TRASH_RETENTION_DAYS: "0"
+      TALDRO_REGISTRATION: open
+      TALDRO_SMTP_HOST: mailpit
+      TALDRO_SMTP_PORT: "1025"
+      TALDRO_SMTP_TLS: none
+      TALDRO_SMTP_FROM: "taldro <noreply@taldro.test>"
+      TALDRO_PUBLIC_UI_URL: http://localhost:8091
+      # The seeder registers 32 members and Schemathesis fires hundreds of mail-triggering
+      # requests, all from one address. The default 10/1h would turn the eleventh into a 429 that
+      # the seeder rightly treats as a failure; the limiter's own behaviour is covered by
+      # api/tests/rate_limits.rs, not by this stack.
+      TALDRO_MAIL_IP_LIMIT: "100000/1h"
       RUST_LOG: info
     ports:
       - "8090:8080"
     depends_on:
       postgres:
+        condition: service_healthy
+      mailpit:
         condition: service_healthy

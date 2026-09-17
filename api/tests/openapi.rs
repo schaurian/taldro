@@ -16,6 +16,7 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
     assert_eq!(doc["info"]["title"], "taldro");
     let paths = doc["paths"].as_object().unwrap();
     for p in [
+        "/api/v1/server",
         "/api/v1/auth/register",
         "/api/v1/auth/login",
         "/api/v1/auth/logout",
@@ -45,6 +46,7 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
     }
     // Exactly these operations are public; every other one must declare bearer security.
     let public = [
+        ("get", "/api/v1/server"),
         ("post", "/api/v1/auth/register"),
         ("post", "/api/v1/auth/login"),
         ("get", "/api/v1/invites/{code}"),
@@ -99,8 +101,9 @@ const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
 /// extractor rejects before the handler runs. That is the "unparsable path value" row of spec
 /// section 11 and it is now on their rows;
 /// `a_path_segment_that_is_not_utf8_is_a_documented_400` holds the behaviour to it.
-const RETURNS: [&str; 36] = [
-    "POST   /auth/register                        bad_request not_found email_taken invite_expired payload_too_large validation_failed",
+const RETURNS: [&str; 37] = [
+    "GET    /server                               ",
+    "POST   /auth/register                        bad_request forbidden not_found email_taken invite_expired payload_too_large validation_failed",
     "POST   /auth/login                           bad_request invalid_credentials payload_too_large validation_failed",
     "POST   /auth/logout                          unauthorized",
     "GET    /me                                   unauthorized",

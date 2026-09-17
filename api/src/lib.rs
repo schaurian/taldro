@@ -6,6 +6,7 @@ pub mod error;
 pub mod images;
 pub mod inventories;
 pub mod items;
+pub mod mail;
 pub mod metrics;
 pub mod openapi;
 pub mod tasks;
@@ -47,16 +48,49 @@ pub struct AppState {
     /// The process-wide memory budget every argon2 operation and image decode draws from. One per
     /// process: every clone of the state shares it.
     pub budget: capacity::Budget,
+    /// What sends mail, or `None` when `TALDRO_SMTP_HOST` is unset and every mail feature is off.
+    /// Always present together with `config.mail`; `mail()` hands out the pair.
+    pub mailer: Option<Arc<dyn mail::Mailer>>,
 }
 
 impl AppState {
-    pub fn new(pool: sqlx::PgPool, config: config::Config) -> AppState {
+    /// The state a real process runs on: SMTP when the configuration says so.
+    ///
+    /// Fallible, because a configuration that names a relay whose transport cannot be built is a
+    /// process that would boot, look healthy, and answer 503 to every password reset.
+    pub fn new(pool: sqlx::PgPool, config: config::Config) -> anyhow::Result<AppState> {
+        let mailer = match &config.mail {
+            Some(mail) => {
+                Some(Arc::new(mail::smtp::SmtpMailer::new(mail)?) as Arc<dyn mail::Mailer>)
+            }
+            None => None,
+        };
+        Ok(AppState::with_mailer(pool, config, mailer))
+    }
+
+    /// The state with a mailer of the caller's choosing: the tests hand a `MailSink` in.
+    pub fn with_mailer(
+        pool: sqlx::PgPool,
+        config: config::Config,
+        mailer: Option<Arc<dyn mail::Mailer>>,
+    ) -> AppState {
         let budget = capacity::Budget::new(capacity::BLOCKING_BUDGET_MIB, config.blocking_wait);
         AppState {
             pool,
             config: Arc::new(config),
             budget,
+            mailer,
         }
+    }
+
+    /// The mail configuration and the mailer, together or not at all.
+    ///
+    /// Both halves, not just the configuration: a handler asking this is about to send something,
+    /// and a configuration with no transport behind it would have it build a token for a mail that
+    /// can never leave. Every mail-sending route starts with this and answers
+    /// [`error::AppError::EmailDisabled`] on `None`.
+    pub fn mail(&self) -> Option<(&config::MailConfig, &Arc<dyn mail::Mailer>)> {
+        self.config.mail.as_ref().zip(self.mailer.as_ref())
     }
 }
 

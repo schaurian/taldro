@@ -1,0 +1,7 @@
+Hi {{display_name}},
+
+Please confirm this email address for your taldro account by opening the link below. It is valid for {{ttl}}.
+
+{{link}}
+
+If you did not create a taldro account, you can ignore this mail.

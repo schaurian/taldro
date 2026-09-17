@@ -54,6 +54,32 @@ pub enum AppError {
     NotTrashed,
     #[error("invite expired or exhausted")]
     InviteExpired,
+    /// `TALDRO_REGISTRATION=invite`, a non-empty instance, and no invite code. A 403 `forbidden`
+    /// with a reason rather than a code of its own: the caller may not do this, which is what
+    /// `forbidden` already means, and `details.reason` says why.
+    #[error("registration on this server needs an invite code")]
+    RegistrationClosed,
+    /// A bearer past its `expires_at`. The extractor deletes it on the way out.
+    #[error("the token has expired")]
+    TokenExpired,
+    /// A read-only bearer on anything but GET or HEAD.
+    #[error("a read-only token may only read")]
+    TokenReadOnly,
+    /// An API token asked to mint tokens; only a login session may.
+    #[error("only a session may create tokens")]
+    SessionRequired,
+    /// A link that is past its expiry or was already used; the string is the reason,
+    /// `token_expired` or `token_used`.
+    #[error("the link is no longer valid")]
+    LinkGone(&'static str),
+    /// `TALDRO_SMTP_HOST` is unset, so nothing that sends a mail can be done here. A 503
+    /// `unavailable` with a reason rather than a code of its own: it is exactly the shape of the
+    /// existing 503 -- "not now, and not because of you" -- and `GET /server` is where a client is
+    /// meant to learn this before it offers the action at all.
+    #[error("email is not configured on this server")]
+    EmailDisabled,
+    #[error("the account already has an API token with this name")]
+    TokenNameTaken,
     #[error("payload too large")]
     PayloadTooLarge,
     #[error("unsupported image format")]
@@ -87,8 +113,9 @@ pub struct ErrorDetail {
     /// The machine-readable failure, the value a client branches on. One of `bad_request`,
     /// `unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,
     /// `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,
-    /// `invite_expired`, `payload_too_large`, `unsupported_media_type`, `validation_failed`,
-    /// `rate_limited`, `timeout`, `unavailable`, `internal`. Each
+    /// `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,
+    /// `validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `unavailable`,
+    /// `internal`. Each
     /// operation names the ones it can produce in its response descriptions; `internal`,
     /// `timeout` and `unavailable` are possible on any of them.
     #[schema(example = "not_found")]
@@ -96,7 +123,11 @@ pub struct ErrorDetail {
     pub message: String,
     /// Whatever the code carries, `null` when it carries nothing: an object for `not_found`,
     /// `tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for
-    /// `validation_failed`. Free-form
+    /// `validation_failed`. It also carries `reason` for a `forbidden`
+    /// (`registration_closed`, `token_read_only`, `session_required`), an `unauthorized`
+    /// (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
+    /// (`email_disabled`) and a `token_name_taken`; and `retry_after_seconds` for
+    /// `rate_limited`. Free-form
     /// on purpose -- a schema that pinned it to an object would make the 422 body invalid.
     pub details: Value,
     /// Matches the `x-request-id` response header and the log line.
@@ -116,8 +147,10 @@ impl AppError {
         use AppError::*;
         match self {
             BadRequest(_) => StatusCode::BAD_REQUEST,
-            Unauthorized | InvalidCredentials => StatusCode::UNAUTHORIZED,
-            Forbidden => StatusCode::FORBIDDEN,
+            Unauthorized | InvalidCredentials | TokenExpired => StatusCode::UNAUTHORIZED,
+            Forbidden | RegistrationClosed | TokenReadOnly | SessionRequired => {
+                StatusCode::FORBIDDEN
+            }
             NotFound(_) | RetiredNumber => StatusCode::NOT_FOUND,
             EmailTaken
             | TagTaken { .. }
@@ -125,14 +158,16 @@ impl AppError {
             | NumbersExhausted
             | Cycle
             | LastOwner { .. }
-            | NotTrashed => StatusCode::CONFLICT,
+            | NotTrashed
+            | TokenNameTaken => StatusCode::CONFLICT,
             InviteExpired => StatusCode::GONE,
+            LinkGone(_) => StatusCode::GONE,
             PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
             RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
             Timeout => StatusCode::REQUEST_TIMEOUT,
-            Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Unavailable | EmailDisabled => StatusCode::SERVICE_UNAVAILABLE,
             Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -141,9 +176,9 @@ impl AppError {
         use AppError::*;
         match self {
             BadRequest(_) => "bad_request",
-            Unauthorized => "unauthorized",
+            Unauthorized | TokenExpired => "unauthorized",
             InvalidCredentials => "invalid_credentials",
-            Forbidden => "forbidden",
+            Forbidden | RegistrationClosed | TokenReadOnly | SessionRequired => "forbidden",
             NotFound(_) | RetiredNumber => "not_found",
             EmailTaken => "email_taken",
             TagTaken { .. } => "tag_taken",
@@ -153,12 +188,14 @@ impl AppError {
             LastOwner { .. } => "last_owner",
             NotTrashed => "not_trashed",
             InviteExpired => "invite_expired",
+            LinkGone(_) => "gone",
+            TokenNameTaken => "token_name_taken",
             PayloadTooLarge => "payload_too_large",
             UnsupportedMediaType => "unsupported_media_type",
             Validation(_) => "validation_failed",
             RateLimited { .. } => "rate_limited",
             Timeout => "timeout",
-            Unavailable => "unavailable",
+            Unavailable | EmailDisabled => "unavailable",
             Internal(_) => "internal",
         }
     }
@@ -167,13 +204,20 @@ impl AppError {
         match self {
             AppError::NotFound(resource) => json!({ "resource": resource }),
             AppError::RetiredNumber => json!({ "resource": "tag", "reason": "retired" }),
+            AppError::RegistrationClosed => json!({ "reason": "registration_closed" }),
+            AppError::TokenExpired => json!({ "reason": "token_expired" }),
+            AppError::TokenReadOnly => json!({ "reason": "token_read_only" }),
+            AppError::SessionRequired => json!({ "reason": "session_required" }),
+            AppError::LinkGone(reason) => json!({ "reason": reason }),
+            AppError::TokenNameTaken => json!({ "reason": "token_name_taken" }),
             AppError::TagTaken { tag, item_id } => json!({ "tag": tag, "item_id": item_id }),
             AppError::NumberRetired { tag } => json!({ "tag": tag }),
             AppError::LastOwner { inventory_ids } => json!({ "inventory_ids": inventory_ids }),
-            AppError::Validation(errors) => json!(errors),
             AppError::RateLimited {
                 retry_after_seconds,
             } => json!({ "retry_after_seconds": retry_after_seconds }),
+            AppError::EmailDisabled => json!({ "reason": "email_disabled" }),
+            AppError::Validation(errors) => json!(errors),
             _ => Value::Null,
         }
     }
@@ -565,6 +609,33 @@ mod tests {
                 StatusCode::TOO_MANY_REQUESTS,
                 "rate_limited",
             ),
+            (
+                AppError::RegistrationClosed,
+                StatusCode::FORBIDDEN,
+                "forbidden",
+            ),
+            (
+                AppError::TokenExpired,
+                StatusCode::UNAUTHORIZED,
+                "unauthorized",
+            ),
+            (AppError::TokenReadOnly, StatusCode::FORBIDDEN, "forbidden"),
+            (
+                AppError::SessionRequired,
+                StatusCode::FORBIDDEN,
+                "forbidden",
+            ),
+            (AppError::LinkGone("token_used"), StatusCode::GONE, "gone"),
+            (
+                AppError::EmailDisabled,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "unavailable",
+            ),
+            (
+                AppError::TokenNameTaken,
+                StatusCode::CONFLICT,
+                "token_name_taken",
+            ),
             (AppError::Timeout, StatusCode::REQUEST_TIMEOUT, "timeout"),
             (
                 AppError::Unavailable,
@@ -581,6 +652,61 @@ mod tests {
             assert_eq!(err.status(), status, "{code}");
             assert_eq!(err.code(), code);
         }
+    }
+
+    /// The reason is what tells `token_read_only` apart from a role that is too low, or
+    /// `email_disabled` from a database at capacity: a client branches on it, so each one is
+    /// pinned here.
+    ///
+    /// Mutation: answer `json!({ "reason": "token_expired" })` for `TokenReadOnly` -> the third
+    /// row reads `Some("token_expired")`.
+    #[test]
+    fn reasons_and_retry_hints_ride_in_details() {
+        let reason = |e: AppError| e.details()["reason"].as_str().map(str::to_owned);
+        assert_eq!(
+            reason(AppError::RegistrationClosed).as_deref(),
+            Some("registration_closed")
+        );
+        assert_eq!(
+            reason(AppError::TokenExpired).as_deref(),
+            Some("token_expired")
+        );
+        assert_eq!(
+            reason(AppError::TokenReadOnly).as_deref(),
+            Some("token_read_only")
+        );
+        assert_eq!(
+            reason(AppError::SessionRequired).as_deref(),
+            Some("session_required")
+        );
+        assert_eq!(
+            reason(AppError::LinkGone("token_expired")).as_deref(),
+            Some("token_expired")
+        );
+        assert_eq!(
+            reason(AppError::LinkGone("token_used")).as_deref(),
+            Some("token_used")
+        );
+        assert_eq!(
+            reason(AppError::EmailDisabled).as_deref(),
+            Some("email_disabled")
+        );
+        assert_eq!(
+            reason(AppError::TokenNameTaken).as_deref(),
+            Some("token_name_taken")
+        );
+        assert_eq!(
+            AppError::RateLimited {
+                retry_after_seconds: 42
+            }
+            .details(),
+            json!({ "retry_after_seconds": 42 })
+        );
+        assert_eq!(
+            reason(AppError::Forbidden),
+            None,
+            "a plain 403 carries no reason"
+        );
     }
 
     /// The 429 says when to come back in the body, and `error_finalizer` copies that number onto

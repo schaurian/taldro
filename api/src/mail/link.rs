@@ -1,0 +1,148 @@
+//! The tokens in the links: how they are made, hashed, addressed and redeemed.
+
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use rand::RngCore;
+use sha2::{Digest, Sha256};
+use sqlx::PgTransaction;
+use uuid::Uuid;
+
+use crate::error::{AppError, AppResult};
+
+/// Which mail a token belongs to. Stored as text with a check constraint, like `Role`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum Kind {
+    Verify,
+    Reset,
+    EmailChange,
+}
+
+impl Kind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Verify => "verify",
+            Kind::Reset => "reset",
+            Kind::EmailChange => "email_change",
+        }
+    }
+}
+
+pub struct LinkToken {
+    pub plain: String,
+    pub hash: Vec<u8>,
+}
+
+/// 32 random bytes, base64url without padding in the link (43 characters), SHA-256 of that string
+/// in the database. No `tal_` prefix: this is not a bearer and must never pass as one.
+pub fn generate() -> LinkToken {
+    let mut bytes = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    let plain = URL_SAFE_NO_PAD.encode(bytes);
+    let hash = hash_of(&plain);
+    LinkToken { plain, hash }
+}
+
+pub fn hash_of(plain: &str) -> Vec<u8> {
+    Sha256::digest(plain.as_bytes()).to_vec()
+}
+
+/// The page a link opens. An `email_change` opens the same page as a `verify`: the token carries
+/// the new address, the page only posts the token.
+pub fn url(public_ui_url: &str, kind: Kind, plain: &str) -> String {
+    let page = match kind {
+        Kind::Reset => "reset",
+        Kind::Verify | Kind::EmailChange => "verify",
+    };
+    format!("{public_ui_url}/{page}?token={plain}")
+}
+
+pub struct Consumed {
+    pub user_id: Uuid,
+    pub kind: Kind,
+    pub new_email: Option<String>,
+}
+
+/// Redeems `plain` if it names a token of one of `kinds`, marks it used, and marks every other
+/// open token of the same kind for the same user used with it -- a person who asked twice and
+/// clicked once has no second link left to click.
+///
+/// `for update` on the row: two uses of one link at the same instant cannot both pass; the second
+/// waits for the first to commit and finds `used_at` set. The order of the checks is the order
+/// of usefulness to a person: "already used" says more than "expired", and a token of the wrong
+/// kind is as unknown as one that never existed.
+pub async fn consume(
+    tx: &mut PgTransaction<'_>,
+    kinds: &[Kind],
+    plain: &str,
+) -> AppResult<Consumed> {
+    let hash = hash_of(plain);
+    let row = sqlx::query!(
+        r#"select user_id, kind as "kind: Kind", new_email, used_at,
+                  expires_at <= now() as "expired!"
+           from mail_tokens where token_hash = $1 for update"#,
+        hash
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(AppError::NotFound("token"))?;
+    if !kinds.contains(&row.kind) {
+        return Err(AppError::NotFound("token"));
+    }
+    if row.used_at.is_some() {
+        return Err(AppError::LinkGone("token_used"));
+    }
+    if row.expired {
+        return Err(AppError::LinkGone("token_expired"));
+    }
+    sqlx::query!(
+        "update mail_tokens set used_at = now() where user_id = $1 and kind = $2 and used_at is null",
+        row.user_id,
+        row.kind.as_str()
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(Consumed {
+        user_id: row.user_id,
+        kind: row.kind,
+        new_email: row.new_email,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Mutation: store `plain` instead of the digest -> the 32-byte assertion reads 43.
+    #[test]
+    fn tokens_are_43_url_safe_characters_hashed_with_sha256() {
+        let a = generate();
+        let b = generate();
+        assert_eq!(a.plain.len(), 43);
+        assert!(
+            a.plain
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        );
+        assert_ne!(a.plain, b.plain);
+        assert_eq!(a.hash.len(), 32);
+        assert_eq!(a.hash, hash_of(&a.plain));
+        assert!(!a.plain.starts_with("tal_"));
+    }
+
+    #[test]
+    fn links_open_the_page_of_their_kind() {
+        assert_eq!(
+            url("https://ui.test", Kind::Verify, "T"),
+            "https://ui.test/verify?token=T"
+        );
+        assert_eq!(
+            url("https://ui.test", Kind::EmailChange, "T"),
+            "https://ui.test/verify?token=T"
+        );
+        assert_eq!(
+            url("https://ui.test", Kind::Reset, "T"),
+            "https://ui.test/reset?token=T"
+        );
+    }
+}

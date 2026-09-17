@@ -1,0 +1,127 @@
+//! Outgoing mail: the link mails of the auth design, what sends them, and what the tests read.
+
+pub mod link;
+pub mod sink;
+pub mod smtp;
+pub mod template;
+
+use std::future::Future;
+use std::pin::Pin;
+use std::time::Duration;
+
+use sqlx::PgExecutor;
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::error::{AppError, AppResult};
+pub use link::Kind;
+
+/// How long one send may take, connect and handshake included, before it is given up on and
+/// counted as failed. On the request path, so bounded well inside the 30 s request timeout.
+pub const SEND_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// One message. `text/plain` only; the design has no HTML.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mail {
+    pub to: String,
+    pub subject: String,
+    pub body: String,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum MailError {
+    #[error("smtp: {0}")]
+    Smtp(String),
+    #[error("the send did not finish within {} s", SEND_TIMEOUT.as_secs())]
+    Timeout,
+}
+
+pub type SendFuture<'a> = Pin<Box<dyn Future<Output = Result<(), MailError>> + Send + 'a>>;
+
+/// Something that delivers a `Mail`: SMTP in every real process, the sink in tests. A boxed
+/// future rather than `async fn` in the trait so the state can hold it as `dyn Mailer`.
+pub trait Mailer: Send + Sync + 'static {
+    fn send<'a>(&'a self, mail: Mail) -> SendFuture<'a>;
+}
+
+/// What a link mail is about.
+pub struct Outgoing<'a> {
+    pub user_id: Uuid,
+    /// Where it goes: the account's address, or the new one an `email_change` confirms.
+    pub to: &'a str,
+    pub display_name: &'a str,
+    pub kind: Kind,
+    /// Stored with the token for an `email_change`, so redeeming it knows what to write.
+    pub new_email: Option<&'a str>,
+}
+
+/// Sends one link mail and, only if it went out, stores the link token.
+///
+/// Never an error for the caller's sake. A send that fails is logged -- the request id is a field
+/// of the surrounding span -- and counted in `taldro_mail_failures_total`, and then swallowed, so
+/// the endpoint answers as if the mail had been sent: the caller learns neither whether the
+/// address exists nor whether the relay is up. Nothing is stored for a failed send, which is what
+/// lets **Resend** recover a lost mail: the cooldown reads the newest stored token, and there is
+/// none. The recipient's address is not in the log line; the kind is.
+pub async fn send_link(state: &AppState, out: Outgoing<'_>) -> AppResult<()> {
+    let (config, mailer) = state
+        .mail()
+        .ok_or_else(|| AppError::Internal(anyhow::anyhow!("send_link with mail disabled")))?;
+    let ttl = match out.kind {
+        Kind::Reset => config.reset_ttl,
+        Kind::Verify | Kind::EmailChange => config.verify_ttl,
+    };
+    let token = link::generate();
+    let url = link::url(&config.public_ui_url, out.kind, &token.plain);
+    let (subject, body) = template::render(out.kind, out.display_name, &url, ttl);
+    let mail = Mail {
+        to: out.to.to_owned(),
+        subject,
+        body,
+    };
+    let sent = tokio::time::timeout(SEND_TIMEOUT, mailer.send(mail))
+        .await
+        .unwrap_or(Err(MailError::Timeout));
+    if let Err(e) = sent {
+        metrics::counter!("taldro_mail_failures_total").increment(1);
+        tracing::error!(error = %e, kind = out.kind.as_str(), "mail send failed; answering as if sent");
+        return Ok(());
+    }
+    sqlx::query!(
+        "insert into mail_tokens (id, user_id, kind, token_hash, new_email, expires_at)
+         values ($1, $2, $3, $4, $5, now() + make_interval(secs => $6))",
+        Uuid::now_v7(),
+        out.user_id,
+        out.kind.as_str(),
+        token.hash,
+        out.new_email,
+        ttl.as_secs_f64()
+    )
+    .execute(&state.pool)
+    .await?;
+    Ok(())
+}
+
+/// Seconds until the account may be sent another mail, or `None` when it may be sent one now.
+///
+/// Keyed on the account, over every kind: the newest stored token is the newest mail that went
+/// out, because a token is stored only for a mail that did. A failed send therefore starts no
+/// cooldown, which is what the design's "a lost mail is recoverable by Resend" needs.
+///
+/// The database's clock on both sides of the comparison: reading `now()` in the process instead
+/// would make the rule depend on how far two machines' clocks have drifted apart.
+pub async fn cooldown_remaining(
+    exec: impl PgExecutor<'_>,
+    user_id: Uuid,
+    cooldown: Duration,
+) -> AppResult<Option<u64>> {
+    let remaining = sqlx::query_scalar!(
+        r#"select extract(epoch from (max(created_at) + make_interval(secs => $2) - now()))::float8 as "remaining"
+           from mail_tokens where user_id = $1"#,
+        user_id,
+        cooldown.as_secs_f64()
+    )
+    .fetch_one(exec)
+    .await?;
+    Ok(remaining.filter(|r| *r > 0.0).map(|r| r.ceil() as u64))
+}

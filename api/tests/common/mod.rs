@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod mailpit;
+
 use axum::Router;
 use axum::body::Body;
 use bytes::Bytes;
@@ -9,8 +11,10 @@ use serde_json::Value;
 use sqlx::PgPool;
 use sqlx::Postgres;
 use sqlx::pool::PoolConnection;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use taldro::config::Config;
+use taldro::mail::Mailer;
+use taldro::mail::sink::MailSink;
 use taldro::{AppState, router};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -20,6 +24,9 @@ pub struct App {
     /// The state the router was built with, for the tests that reach past the HTTP surface: the
     /// capacity tests hold the memory budget through it.
     pub state: AppState,
+    /// Every mail the app sent, when it was built with `App::with_mail`; `None` means mail is
+    /// off, as `Config::for_tests` has it.
+    pub mail: Option<Arc<MailSink>>,
 }
 
 impl App {
@@ -29,44 +36,50 @@ impl App {
 
     /// For the tests that need one value of the configuration changed -- the request timeout, the
     /// budget's wait, the lock timeout. Everything else is `Config::for_tests`.
-    ///
-    /// The app gets a pool of its own, against the same database, built the way `main` builds
-    /// one. `#[sqlx::test]`'s pool is for the *test*: it closes a connection one second after it
-    /// goes idle and gives up on getting one after thirty, so under the app it turns nearly every
-    /// request into a fresh connect and a thirty-second deadline on a fork on the server. On a CI
-    /// host where Postgres sat inside a single 48-second checkpoint that deadline is reached, the
-    /// pool answers `PoolTimedOut`, and the API turns that into the 503 `unavailable` that failed
-    /// nine tests about the trash, a NUL byte and the OpenAPI document. This pool opens its
-    /// connection once and keeps it -- there is nothing to reconnect for, and nothing to wait on.
     pub fn with_config(pool: PgPool, config: Config) -> App {
-        let app_pool = taldro::db::pool_options(&config)
-            // No reaper: a connection opened for the first request serves every later one, so no
-            // request pays for opening one, whatever the machine is doing at the time.
-            .min_connections(1)
-            .idle_timeout(None::<std::time::Duration>)
-            .max_lifetime(None::<std::time::Duration>)
-            .connect_lazy_with(taldro::db::connect_options(
-                &config,
-                (*pool.connect_options()).clone(),
-            ));
-        // `#[sqlx::test]` drops the test database once it has closed its own pool, and a
-        // connection still open on it would fail that `drop database`. Close with it.
-        let (source, owned) = (pool.clone(), app_pool.clone());
-        tokio::spawn(async move {
-            source.close_event().await;
-            owned.close().await;
-        });
+        let app_pool = app_pool(&pool, &config);
         App::on_pool(app_pool, config)
     }
 
     /// The app on exactly this pool, for the capacity tests: they build the pool whose behaviour
     /// they are about, and it must reach the handlers unchanged.
     pub fn on_pool(pool: PgPool, config: Config) -> App {
-        let state = AppState::new(pool, config);
+        let state = AppState::new(pool, config).expect("the test configuration builds a state");
         App {
             router: router(state.clone()),
             state,
+            mail: None,
         }
+    }
+
+    /// The app with mail on, delivered to a sink this returns through `mail()`.
+    pub fn with_mail(pool: PgPool) -> App {
+        App::with_mail_config(pool, Config::for_tests_with_mail())
+    }
+
+    /// `with_mail` without the cooldown, for the tests that send twice to one address on purpose.
+    pub fn with_mail_no_cooldown(pool: PgPool) -> App {
+        let mut config = Config::for_tests_with_mail();
+        config.mail.as_mut().expect("mail on").resend_cooldown = std::time::Duration::ZERO;
+        App::with_mail_config(pool, config)
+    }
+
+    pub fn with_mail_config(pool: PgPool, config: Config) -> App {
+        assert!(config.mail.is_some(), "with_mail_config needs mail on");
+        let sink = Arc::new(MailSink::default());
+        let app_pool = app_pool(&pool, &config);
+        let state = AppState::with_mailer(app_pool, config, Some(sink.clone() as Arc<dyn Mailer>));
+        App {
+            router: router(state.clone()),
+            state,
+            mail: Some(sink),
+        }
+    }
+
+    /// The sink this app sends into. Panics on an app built without mail, which is a test
+    /// asserting about mails on a server that has none.
+    pub fn mail(&self) -> &MailSink {
+        self.mail.as_deref().expect("built with App::with_mail")
     }
 
     pub async fn req(
@@ -124,6 +137,36 @@ impl App {
         self.req("DELETE", &format!("/api/v1{path}"), Some(token), Some(body))
             .await
     }
+}
+
+/// The app's own pool against the test database, built the way `main` builds one.
+///
+/// `#[sqlx::test]`'s pool is for the *test*: it closes a connection one second after it goes idle
+/// and gives up on getting one after thirty, so under the app it turns nearly every request into a
+/// fresh connect and a thirty-second deadline on a fork on the server. On a CI host where Postgres
+/// sat inside a single 48-second checkpoint that deadline is reached, the pool answers
+/// `PoolTimedOut`, and the API turns that into the 503 `unavailable` that failed nine tests about
+/// the trash, a NUL byte and the OpenAPI document. This pool opens its connection once and keeps
+/// it -- there is nothing to reconnect for, and nothing to wait on.
+fn app_pool(pool: &PgPool, config: &Config) -> PgPool {
+    let app_pool = taldro::db::pool_options(config)
+        // No reaper: a connection opened for the first request serves every later one, so no
+        // request pays for opening one, whatever the machine is doing at the time.
+        .min_connections(1)
+        .idle_timeout(None::<std::time::Duration>)
+        .max_lifetime(None::<std::time::Duration>)
+        .connect_lazy_with(taldro::db::connect_options(
+            config,
+            (*pool.connect_options()).clone(),
+        ));
+    // `#[sqlx::test]` drops the test database once it has closed its own pool, and a connection
+    // still open on it would fail that `drop database`. Close with it.
+    let (source, owned) = (pool.clone(), app_pool.clone());
+    tokio::spawn(async move {
+        source.close_event().await;
+        owned.close().await;
+    });
+    app_pool
 }
 
 pub struct Resp {
@@ -257,6 +300,33 @@ pub async fn bootstrap(app: &App) -> Session {
     }
 }
 
+/// The `token=` value of the one link in a mail.
+pub fn link_token(mail: &taldro::mail::Mail) -> String {
+    let start = mail.body.find("token=").expect("a link with a token") + "token=".len();
+    mail.body[start..]
+        .split(char::is_whitespace)
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+/// `bootstrap` on an app built with `App::with_mail`, then its verify link: the verified owner
+/// most mail tests start from. Needs `POST /auth/verify` (Task 6).
+pub async fn bootstrap_verified(app: &App) -> Session {
+    let s = bootstrap(app).await;
+    let mail = app
+        .mail()
+        .last_to("owner@example.com")
+        .expect("the registration sent a verify mail");
+    app.post_anon(
+        "/auth/verify",
+        serde_json::json!({ "token": link_token(&mail) }),
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
+    s
+}
+
 /// Every test user shares one password, and Argon2 is deliberately slow: hash it once.
 static PASSWORD_HASH: LazyLock<String> =
     LazyLock::new(|| taldro::auth::password::hash("correct horse").expect("hashing a constant"));
@@ -274,8 +344,10 @@ pub async fn direct_member(pool: &PgPool, inventory_id: Uuid, email: &str, role:
     // `tests/common/mod.rs:276`. Holding one connection also means the two inserts after it
     // cannot pay for a reconnect at all. See [`ACQUIRE_WAIT`].
     let mut conn = acquire(pool).await;
+    // A fixture user is an existing account, and existing accounts are trusted (migration 0003).
     sqlx::query(
-        "insert into users (id, email, password_hash, display_name) values ($1, $2, $3, $4)",
+        "insert into users (id, email, password_hash, display_name, email_verified_at)
+         values ($1, $2, $3, $4, now())",
     )
     .bind(user_id)
     .bind(email)

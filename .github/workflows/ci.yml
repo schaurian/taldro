@@ -195,9 +195,21 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+      mailpit:
+        image: axllent/mailpit:v1.31.1@sha256:98b916bd3c8d61f7633a52d3ea2f58d00620cb01ca57ab59edde68c347a95365 # v1.31.1
+        ports:
+          - 1025:1025
+          - 8025:8025
+        options: >-
+          --health-cmd "/mailpit readyz"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     env:
       DATABASE_URL: postgres://taldro:taldro@localhost:5432/taldro
       SQLX_OFFLINE: "true"
+      MAILPIT_URL: http://localhost:8025
+      MAILPIT_SMTP: localhost:1025
       CARGO_TERM_COLOR: always
       # Line tables only, not full debuginfo. Measured on this crate: the debug build plus its test
       # binaries is 11 GiB with full debuginfo and 2.6 GiB with line tables, and this job builds it

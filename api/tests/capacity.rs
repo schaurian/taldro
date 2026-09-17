@@ -693,6 +693,7 @@ async fn a_login_holds_its_argon2_permit_until_the_hash_is_done(pool: PgPool) {
     let driver = App {
         router: app.router.clone(),
         state: app.state.clone(),
+        mail: app.mail.clone(),
     };
     let login = tokio::spawn(async move {
         driver
@@ -770,6 +771,7 @@ async fn a_decode_holds_its_permit_until_the_decode_is_done(pool: PgPool) {
     let driver = App {
         router: app.router.clone(),
         state: app.state.clone(),
+        mail: app.mail.clone(),
     };
     let create = tokio::spawn(async move {
         driver

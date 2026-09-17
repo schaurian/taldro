@@ -8,7 +8,7 @@ use tower::ServiceExt;
 fn app() -> axum::Router {
     let config = Config::for_tests();
     let pool = sqlx::PgPool::connect_lazy(&config.database_url).unwrap();
-    router(AppState::new(pool, config))
+    router(AppState::new(pool, config).expect("a state without mail"))
 }
 
 async fn json(res: axum::response::Response) -> serde_json::Value {
@@ -123,7 +123,7 @@ async fn a_failure_that_carries_a_body_is_left_alone() {
 
 #[sqlx::test]
 async fn readyz_is_ready_with_a_live_database(pool: sqlx::PgPool) {
-    let app = router(AppState::new(pool, Config::for_tests()));
+    let app = router(AppState::new(pool, Config::for_tests()).expect("a state without mail"));
     let res = app
         .oneshot(Request::get("/readyz").body(Body::empty()).unwrap())
         .await
@@ -134,7 +134,8 @@ async fn readyz_is_ready_with_a_live_database(pool: sqlx::PgPool) {
 
 #[sqlx::test]
 async fn readyz_is_unavailable_when_the_pool_is_closed(pool: sqlx::PgPool) {
-    let app = router(AppState::new(pool.clone(), Config::for_tests()));
+    let app =
+        router(AppState::new(pool.clone(), Config::for_tests()).expect("a state without mail"));
     pool.close().await;
     let res = app
         .oneshot(Request::get("/readyz").body(Body::empty()).unwrap())

@@ -31,21 +31,26 @@ async fn first_registration_bootstraps_an_owner_with_a_home_inventory(pool: PgPo
     assert_eq!(body["inventory"]["item_count"], 0);
 }
 
+/// A second registration under `open` -- which is what `App::new` runs -- joins by code where one
+/// is given and otherwise gets a `Home` of its own. An invite names a particular inventory and a
+/// role in it, and `open` does not make that meaningless; the mode only decides what happens when
+/// there is no code.
 #[sqlx::test]
-async fn second_registration_needs_a_valid_invite(pool: PgPool) {
+async fn a_second_registration_joins_by_code_or_gets_its_own_home(pool: PgPool) {
     let app = App::new(pool.clone());
     let s = bootstrap(&app).await;
 
-    let res = app
+    let own = app
         .post_anon(
             "/auth/register",
             json!({
-                "email": "b@example.com", "password": "correct horse", "display_name": "B"
+                "email": "c@example.com", "password": "correct horse", "display_name": "C"
             }),
         )
-        .await;
-    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(res.json()["error"]["details"][0]["field"], "invite_code");
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    assert_eq!(own["inventory"]["name"], "Home");
 
     let res = app
         .post_anon(
@@ -582,4 +587,22 @@ async fn changing_the_password_revokes_other_tokens(pool: PgPool) {
         )
         .await;
     assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+}
+
+/// With no mail configured an account counts as verified from the moment it exists (design,
+/// "Email disabled"), and `GET /me` says so.
+///
+/// Mutation: write `null` instead of `now()` in the register insert -> `email_verified_at` is not
+/// an RFC 3339 instant.
+#[sqlx::test]
+async fn without_mail_an_account_is_verified_at_registration(pool: PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let me = app.get("/me", &s.token).await.expect(StatusCode::OK).json();
+    assert!(
+        me["email_verified_at"]
+            .as_str()
+            .is_some_and(|t| t.ends_with('Z')),
+        "email_verified_at has to be an RFC 3339 instant: {me}"
+    );
 }

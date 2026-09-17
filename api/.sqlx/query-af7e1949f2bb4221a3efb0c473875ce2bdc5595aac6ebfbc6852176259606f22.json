@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "update users set display_name = $2, updated_at = now() where id = $1\n         returning id, email, display_name, created_at",
+  "query": "update users set display_name = $2, updated_at = now() where id = $1\n         returning id, email, display_name, created_at, email_verified_at",
   "describe": {
     "columns": [
       {
@@ -22,6 +22,11 @@
         "ordinal": 3,
         "name": "created_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "email_verified_at",
+        "type_info": "Timestamptz"
       }
     ],
     "parameters": {
@@ -34,8 +39,9 @@
       false,
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "c1fa997d4db12fc703bfab282f00c7845268b6ee628f4049a7fbc0e6981e49d8"
+  "hash": "af7e1949f2bb4221a3efb0c473875ce2bdc5595aac6ebfbc6852176259606f22"
 }

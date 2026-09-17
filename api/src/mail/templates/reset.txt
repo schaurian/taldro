@@ -1,0 +1,7 @@
+Hi {{display_name}},
+
+Someone asked to reset the password of your taldro account. Open the link below to choose a new one. It is valid for {{ttl}} and works once.
+
+{{link}}
+
+If that was not you, ignore this mail: your password stays as it is.

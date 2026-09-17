@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, email, display_name, created_at from users where id = $1",
+  "query": "select id, email, display_name, created_at, email_verified_at from users where id = $1",
   "describe": {
     "columns": [
       {
@@ -22,6 +22,11 @@
         "ordinal": 3,
         "name": "created_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "email_verified_at",
+        "type_info": "Timestamptz"
       }
     ],
     "parameters": {
@@ -33,8 +38,9 @@
       false,
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "65494be055214596956f1f7cde4c0aad9efb46da00916b6434191314df63c603"
+  "hash": "215d40a391a812f487c77de4d649724b12dd57ea2f81e41222beb5bb6f84c8d7"
 }

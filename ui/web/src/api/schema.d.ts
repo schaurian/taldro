@@ -47,7 +47,16 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Register from an invite, or bootstrap the first user of an empty instance. */
+        /**
+         * Register: from an invite, with a `Home` of one's own where registration is open, or as the
+         *     first user of an empty instance.
+         * @description Which of the three applies is decided in this order, and the order is the point. An empty
+         *     instance always bootstraps -- an invite-only server with nobody on it has nobody who could
+         *     issue the first invite, so refusing there would lock the instance out of itself. A code, where
+         *     one is given, is redeemed whatever the mode is: an invite is an invitation to a particular
+         *     inventory and `open` does not make it meaningless. Only the remaining case -- no code, and
+         *     somebody already here -- reads `TALDRO_REGISTRATION`, and that is where `invite` refuses.
+         */
         post: operations["register"];
         delete?: never;
         options?: never;
@@ -442,6 +451,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server's public settings: its version, its registration mode, whether it sends mail.
+         *     Only these three values, deliberately. */
+        get: operations["server_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -515,8 +542,9 @@ export interface components {
              * @description The machine-readable failure, the value a client branches on. One of `bad_request`,
              *     `unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,
              *     `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,
-             *     `invite_expired`, `payload_too_large`, `unsupported_media_type`, `validation_failed`,
-             *     `rate_limited`, `timeout`, `unavailable`, `internal`. Each
+             *     `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,
+             *     `validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `unavailable`,
+             *     `internal`. Each
              *     operation names the ones it can produce in its response descriptions; `internal`,
              *     `timeout` and `unavailable` are possible on any of them.
              * @example not_found
@@ -524,7 +552,11 @@ export interface components {
             code: string;
             /** @description Whatever the code carries, `null` when it carries nothing: an object for `not_found`,
              *     `tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for
-             *     `validation_failed`. Free-form
+             *     `validation_failed`. It also carries `reason` for a `forbidden`
+             *     (`registration_closed`, `token_read_only`, `session_required`), an `unauthorized`
+             *     (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
+             *     (`email_disabled`) and a `token_name_taken`; and `retry_after_seconds` for
+             *     `rate_limited`. Free-form
              *     on purpose -- a schema that pinned it to an object would make the 422 body invalid. */
             details: unknown;
             message: string;
@@ -736,10 +768,35 @@ export interface components {
             token: string;
             user: components["schemas"]["UserDto"];
         };
+        /**
+         * @description Who may create an account: anyone (`open`), or only a person holding an invite code (`invite`).
+         *     Serialised because `GET /server` reports it.
+         *
+         *     The binary's default is `Open`; the chart's is `invite`, so a deployment is private unless it
+         *     opts out. Either way the very first account of an empty instance is always allowed -- an
+         *     invite-only instance with nobody in it has nobody who could issue the first invite.
+         * @enum {string}
+         */
+        Registration: "open" | "invite";
         /** @enum {string} */
         Role: "viewer" | "editor" | "owner";
         RoleWrite: {
             role: components["schemas"]["Role"];
+        };
+        /** @description What a client needs before it has an account: which actions to offer at all. */
+        ServerInfo: {
+            /** @description Whether this server sends mail. "Forgot password?", "Resend verification" and "Change
+             *     email" exist only when it does.
+             *
+             *     The configuration, not the relay's reachability: a client asking this is deciding whether
+             *     to draw a button, and whether the relay happens to be up is what the request that button
+             *     makes finds out. Probing it here would put an SMTP dial on an anonymous route. */
+            email: boolean;
+            /** @description `invite`: registration needs an invite code, so a client shows the invite flow rather
+             *     than a "Register" link. */
+            registration: components["schemas"]["Registration"];
+            /** @description The version the binary reports; the same string as this document's `info.version`. */
+            version: string;
         };
         TokenDto: {
             /** Format: date-time */
@@ -799,6 +856,12 @@ export interface components {
             created_at: string;
             display_name: string;
             email: string;
+            /**
+             * Format: date-time
+             * @description When the address was confirmed; `null` until the verification link is used. Always set
+             *     on a server without mail, where every account counts as verified.
+             */
+            email_verified_at?: string | null;
             /** Format: uuid */
             id: string;
         };
@@ -835,8 +898,10 @@ export type SchemaNumbering = components['schemas']['Numbering'];
 export type SchemaPathEntry = components['schemas']['PathEntry'];
 export type SchemaRegisterRequest = components['schemas']['RegisterRequest'];
 export type SchemaRegisterResponse = components['schemas']['RegisterResponse'];
+export type SchemaRegistration = components['schemas']['Registration'];
 export type SchemaRole = components['schemas']['Role'];
 export type SchemaRoleWrite = components['schemas']['RoleWrite'];
+export type SchemaServerInfo = components['schemas']['ServerInfo'];
 export type SchemaTokenDto = components['schemas']['TokenDto'];
 export type SchemaTrashEntry = components['schemas']['TrashEntry'];
 export type SchemaUpdateItem = components['schemas']['UpdateItem'];
@@ -966,6 +1031,15 @@ export interface operations {
             };
             /** @description bad_request: the body is not valid JSON */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden with details.reason registration_closed: this instance is invite-only and no invite_code was given */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3048,6 +3122,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    server_info: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The server's public settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerInfo"];
                 };
             };
         };

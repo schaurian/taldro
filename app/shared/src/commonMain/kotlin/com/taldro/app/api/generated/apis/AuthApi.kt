@@ -111,8 +111,8 @@ open class AuthApi : ApiClient {
 
 
     /**
-     * Register from an invite, or bootstrap the first user of an empty instance.
-     * 
+     * Register: from an invite, with a &#x60;Home&#x60; of one&#39;s own where registration is open, or as the first user of an empty instance.
+     * Which of the three applies is decided in this order, and the order is the point. An empty instance always bootstraps -- an invite-only server with nobody on it has nobody who could issue the first invite, so refusing there would lock the instance out of itself. A code, where one is given, is redeemed whatever the mode is: an invite is an invitation to a particular inventory and &#x60;open&#x60; does not make it meaningless. Only the remaining case -- no code, and somebody already here -- reads &#x60;TALDRO_REGISTRATION&#x60;, and that is where &#x60;invite&#x60; refuses.
      * @param registerRequest 
      * @return RegisterResponse
      */

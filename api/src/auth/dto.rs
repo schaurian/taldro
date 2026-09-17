@@ -48,6 +48,15 @@ pub struct UserDto {
     pub display_name: String,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
+    /// When the address was confirmed; `null` until the verification link is used. Always set
+    /// on a server without mail, where every account counts as verified.
+    // On every response, and still declared optional in the document for the reason the
+    // numbering fields on `InventorySummary` are: the committed app and web clients build
+    // `UserDto` values in their tests, and a required field would stop those compiling until
+    // the web and Android plans rewrite them. Then `required = false` can go.
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(required = false)]
+    pub email_verified_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]

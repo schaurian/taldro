@@ -57,7 +57,7 @@ async fn serve() -> anyhow::Result<()> {
     let (config, pool, log) = boot().await?;
     let bind = config.bind;
     let purge = taldro::tasks::spawn_purge_loop(pool.clone(), config.trash_retention_days);
-    let state = AppState::new(pool, config);
+    let state = AppState::new(pool, config)?;
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!(%bind, "listening");
     // Shutdown in two halves, from one signal. The server stops accepting and waits for the
@@ -134,7 +134,7 @@ async fn migrate() -> anyhow::Result<()> {
 async fn openapi() -> anyhow::Result<()> {
     let config = Config::for_tests();
     let pool = sqlx::PgPool::connect_lazy(&config.database_url)?;
-    let (_, doc) = taldro::build(AppState::new(pool, config));
+    let (_, doc) = taldro::build(AppState::new(pool, config)?);
     println!("{}", doc.to_pretty_json()?);
     Ok(())
 }
