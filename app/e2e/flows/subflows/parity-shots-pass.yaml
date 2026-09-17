@@ -1,0 +1,225 @@
+appId: com.taldro.app.debug
+---
+# One scheme's walk over every surface the web parity pass touched. Driven twice by 16-parity-shots.yaml.
+#
+# Shots go to `app/e2e/out/${RUN_ID}/shots/<row>-android-${THEME}.png`, named by the checklist's ROW id, so
+# `H01-android-light.png` sits beside `H01-web-light.png` in `docs/superpowers/specs/web-parity-shots/`.
+#
+# Every navigation waits on the destination's root tag before the shot, and `waitForAnimationToEnd` after it:
+# a screenshot taken mid-transition is a picture of neither screen, which is how an earlier shots pass
+# produced two half-drawn Settings and nobody noticed until the pictures were compared.
+
+# --- the scheme first: the choices are below the fold on Settings ------------------------------------------
+- tapOn:
+    id: "home.hub"
+- extendedWaitUntil:
+    visible:
+      id: "hub.root"
+    timeout: 20000
+- tapOn:
+    id: "hub.settings"
+- extendedWaitUntil:
+    visible:
+      id: "settings.root"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "settings.theme.${THEME}"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "settings.theme.${THEME}"
+- waitForAnimationToEnd
+
+# --- S1, S2, S5, S7, S8: the inventory's own settings, from the top ----------------------------------------
+- scrollUntilVisible:
+    element:
+      id: "settings.inventoryName"
+    direction: UP
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: app/e2e/out/${RUN_ID}/shots/S01-android-${THEME}
+
+# --- A1, A2, A6: the account block and the devices under it ------------------------------------------------
+- scrollUntilVisible:
+    element:
+      id: "settings.displayName"
+    direction: DOWN
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: app/e2e/out/${RUN_ID}/shots/A01-android-${THEME}
+- scrollUntilVisible:
+    element:
+      id: "settings.passwordSave"
+    direction: DOWN
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: app/e2e/out/${RUN_ID}/shots/A06-android-${THEME}
+- tapOn:
+    id: "settings.back"
+
+# --- S15, S16: the hub's summary line and its tiles --------------------------------------------------------
+- extendedWaitUntil:
+    visible:
+      id: "hub.summary"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: app/e2e/out/${RUN_ID}/shots/S15-android-${THEME}
+
+# --- P1, P2, P3 and V1, V3, V5: who can get in, and the codes under them ------------------------------------
+- tapOn:
+    id: "hub.people"
+- extendedWaitUntil:
+    visible:
+      id: "members.count"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: app/e2e/out/${RUN_ID}/shots/P01-android-${THEME}
+# No V01 here. The invite codes block is `if (state.isOwner)` (`MembersScreen.kt:109`), and the e2e
+# account is an EDITOR of the seeded inventory -- which the P01 shot above says in words, on its count
+# line: "2 people · only an owner can change this". Shooting it would need a second sign-in as the seed
+# owner, and rows V1-V5 are pinned by `MembersScreenTest` on this side and by `InvitesPage.test.tsx` on
+# the other; the web half of the picture is committed on its own.
+- tapOn:
+    id: "members.back"
+- extendedWaitUntil:
+    visible:
+      id: "hub.root"
+    timeout: 20000
+
+# --- T1, T2, T3: the trash, its count line and its rows ----------------------------------------------------
+- tapOn:
+    id: "hub.trash"
+- extendedWaitUntil:
+    visible:
+      id: "trash.count"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: app/e2e/out/${RUN_ID}/shots/T01-android-${THEME}
+- tapOn:
+    id: "trash.back"
+- extendedWaitUntil:
+    visible:
+      id: "hub.root"
+    timeout: 20000
+- tapOn:
+    id: "hub.back"
+
+# --- H1, H6, H7, H8, H13: Home, which is the flat listing --------------------------------------------------
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "browse.row.${E2E_ITEM_A_ID}"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: app/e2e/out/${RUN_ID}/shots/H01-android-${THEME}
+
+# --- R1, R3, R7: a live tag, which is the sheet this pass is mostly about ----------------------------------
+- openLink: "taldro-debug://scan?tag=${E2E_TAG_BOX_A}"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "In this inventory"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: app/e2e/out/${RUN_ID}/shots/R01-android-${THEME}
+
+# --- I1, I9, I14, I16, I17: the item behind that sheet -----------------------------------------------------
+- tapOn:
+    id: "resolve.open"
+- extendedWaitUntil:
+    visible:
+      id: "item.root"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: app/e2e/out/${RUN_ID}/shots/I01-android-${THEME}
+
+# No B01 or C05 here, and the reason is row I11 working exactly as specified. The control that opens a
+# level from an item screen is **See all <n>** (`item.browseChildren`), and `ItemScreen.kt:712` composes
+# it only when the item holds MORE than the six children the grid shows. The seeded box A holds two, so
+# there is no control to tap -- which is the rule this pass ported to the web, caught by the pass itself.
+# Reaching a Place would need a fixture with seven children, which is a change to `seed.sh` and to every
+# flow that counts what is in box A. The web halves of B01 and C05 are committed on their own, and the
+# rows are pinned by `BrowseViewModelTest` on this side.
+
+# --- B13, M1, M3: the pick bar, which is Cancel then the primary ------------------------------------------
+# Driven from item D rather than from box A above: a box cannot be its own destination, so the primary would
+# be dead on the one target the seed guarantees is at the top level. Item D is where flow 10 drives it from.
+- openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_D}"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "In this inventory"
+    timeout: 20000
+- tapOn:
+    id: "resolve.open"
+- extendedWaitUntil:
+    visible:
+      id: "item.root"
+    timeout: 20000
+- tapOn:
+    id: "item.move"
+- extendedWaitUntil:
+    visible:
+      id: "browse.root"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "browse.pickRoot"
+    timeout: 20000
+- tapOn:
+    id: "browse.row.${E2E_BOX_A_ID}"
+- waitForAnimationToEnd
+- takeScreenshot: app/e2e/out/${RUN_ID}/shots/M02-android-${THEME}
+# Back out through the pick bar's own Cancel. A tagless `taldro-debug://scan` does NOT reach Home -- the
+# link wants its `tag` -- and Home has to be under the sheets below, or their `resolve.dismiss` lands in
+# pick mode. The M02 shot above is the proof this control is on screen.
+- tapOn:
+    id: "browse.pickCancel"
+- extendedWaitUntil:
+    visible:
+      id: "item.root"
+    timeout: 20000
+- back
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 20000
+
+# --- R10: a trashed tag, which is the sheet's other live state --------------------------------------------
+- openLink: "taldro-debug://scan?tag=${E2E_TAG_TRASHED}"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "In the trash"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: app/e2e/out/${RUN_ID}/shots/R10-android-${THEME}
+- tapOn:
+    id: "resolve.dismiss"
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 20000
+
+# --- R13: a tag nothing here carries ----------------------------------------------------------------------
+- openLink: "taldro-debug://scan?tag=${E2E_TAG_NEW}"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+      text: "This tag is not used yet"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: app/e2e/out/${RUN_ID}/shots/R13-android-${THEME}
+- tapOn:
+    id: "resolve.dismiss"
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 20000
+
+# The pass ends on Home -- `resolve.dismiss` above returned to it -- which is where the next theme's
+# first tap, `home.hub`, expects to be.

@@ -1,0 +1,24 @@
+appId: com.taldro.app.debug
+env:
+  FORCE_NO_INDEX: "false"
+---
+# The Android half of the web parity pass (roadmap #143, `docs/superpowers/specs/web-parity-checklist.md`).
+#
+# It asserts nothing about wording. Every string this pass is about is already pinned by a unit test on one
+# side or the other -- `SheetCopyTest`, `DatesTest`, `HomeViewModelTest` on the app, the `parity with …`
+# describes on the web -- and a flow that re-asserted them would pin the same sentences a third time, in the
+# slowest place available. What this flow does is take the PICTURE the checklist's rows point at, so the two
+# halves can be read side by side at the same width: the fourth of the four checks (spec, Method 2) is dark
+# theme, and no unit test on either platform can answer it.
+#
+# One sign-in, then the same walk twice, once per scheme. The theme is a persisted device preference
+# (`settings.theme.<wire>`), so the second pass changes it and everything after that is drawn in it.
+- runFlow: subflows/sign-in.yaml
+- runFlow:
+    file: subflows/parity-shots-pass.yaml
+    env:
+      THEME: light
+- runFlow:
+    file: subflows/parity-shots-pass.yaml
+    env:
+      THEME: dark

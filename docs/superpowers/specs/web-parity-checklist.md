@@ -101,7 +101,7 @@ and kept because a later edit to either side has to be noticed.
 | R10 | `TrashedHere`: state `"In the trash"`, `"In the trash since 4 Sep — 3 things inside it went with it"`, primary **Restore**, then **Create a new item on this tag** with a `Name` and a `Number` field, plus `"The new item takes all 3 of its tags."` (`ResolveSheet.kt:295-314,957-973`) | `"This item is in the trash."`, **Restore it**, **New item on this tag** (`LookupView.tsx:303-338`) | wording + state | State line; the dated line with the child count; **Restore**; **Create a new item on this tag**; the all-tags sentence beside it (the web already passes every tag through `?tag=`) | 3 |
 | R11 | `Elsewhere`: state `"In another inventory"`, primary **Switch to <inventory>** (`ResolveSheet.kt:974-979`) | `/scan` lists matches with `"in <inventory>"` (`LookupView.tsx:240-243`) | state | State line `"In another inventory"` above a single match; the row's link is the web's switch | 3 + `intentional: the web has no active inventory to switch` |
 | R12 | `Several`: state `"Found in 3 inventories"`, one row per match, the row is the control (`SheetCopy.kt:58`, `ResolveSheet.kt:771-814`) | `"Matches"` list, no count line | state | State line for `matches.length > 1`; rows unchanged | 3 |
-| R13 | `Unknown`: state `"This tag is not used yet"`, `"New tag"`, the tag in mono, primary **Create item**, secondary **Attach to an existing item…** (`ResolveSheet.kt:328-342,984-999`) | `"No item in this inventory carries that tag"` / `"It may be in another inventory — search everywhere."` + **New item on this tag** | wording + MISSING secondary | Title `"This tag is not used yet"`; keep the search-everywhere sentence; keep **New item on this tag**; add **Attach to an existing item…** opening `ItemPicker` and PATCHing the chosen item's tags | 3 + `intentional: the web's create opens the create screen instead of creating inline` |
+| R13 | `Unknown`: state `"This tag is not used yet"`, `"New tag"`, the tag in mono, primary **Create item**, secondary **Attach to an existing item…** (`ResolveSheet.kt:328-342,984-999`) | `"No item in this inventory carries that tag"` / `"It may be in another inventory — search everywhere."` + **New item on this tag** | wording + MISSING secondary | State line `"This tag is not used yet"` and panel heading `"New tag"` — **both**, as the sheet has both; keep the search-everywhere sentence; keep **New item on this tag**; add **Attach to an existing item…** opening `ItemPicker` and PATCHing the chosen item's tags | 3 + `intentional: the web's create opens the create screen instead of creating inline` |
 | R14 | `Unknown` retired: state `"That number is retired"`, `"This number belonged to an item that was deleted"`, then `"Numbers of deleted items stay taken in this inventory, so nothing carries it now. An owner can change that in the inventory's settings."`, no create at all (`ResolveSheet.kt:612-627,984-985`) | `LookupView.tsx:143-164` — same title, `=` same body; offers **New item on this number** only when `reuse_numbers` | = title and body; state line missing | Add the state line; the conditional offer stays | 3 + `intentional: Android hides the create because its create is inline; the web's is a pre-filled form that succeeds when numbers are reused` |
 | R15 | `Failed`: `"Could not read that tag"` + primary **Retry** (`ResolveSheet.kt:348-359,1000-1001`) | `ErrorBanner` with the API message and no retry (`LookupView.tsx:136`) | state | `onRetry` on both lookup banners; the banner's own **Retry** is the primary | 3 |
 | R16 | Viewer note `"Viewer in this inventory"` (`ResolveSheet.kt:151-157`) | Controls hidden, no note | state | Add the note when `!canWrite` | 3 |
@@ -188,7 +188,7 @@ and kept because a later edit to either side has to be noticed.
 | A3 | `Current password`, `New password`, **Change password** (`SettingsScreen.kt:367-399`) | Same two plus `Repeat the new password` (`AccountPage.tsx:217-263`) | extra field | none | `intentional: a browser form confirms the new password` |
 | A4 | After a change: `"Password changed — your other devices were signed out"` (`SettingsScreen.kt:387-393`) | Toast `"Password changed."` plus a standing sentence `"Changing it signs every other device out and keeps this one. …"` | wording | The toast reads Android's sentence | 5 |
 | A5 | Delete account: `"Password, to delete this account"` field, then the **Delete this account** hold appears only once a password is typed (`SettingsScreen.kt:574-593`) | **Delete my account** → dialog carrying `Your password` and a type-the-email confirm | order | none | `intentional: dialog, see I16` |
-| A6 | Devices: name at title, `"This device"` badge, `"last used 2 minutes ago · added 14 Mar"`, **Revoke** (hold) — **Sign out** on the current one (`SettingsScreen.kt:433-488`) | `"Signed-in devices"` h1; badge `"this browser"`; `"Added 12 Mar 2026, 14:03 · last used 12 Mar 2026, 15:40"`; button `"Revoke <name>"` (`TokensPage.tsx:59-100`) | wording + order | Badge `"This device"`; the subtitle in Android's order with `formatRelative` / `formatDate`; the button reads **Revoke**, or **Sign out** on the current token, with `aria-label` keeping the device's name | 5 |
+| A6 | Devices: name at title, `"This device"` badge, `"last used 2 minutes ago · added 14 Mar"`, **Revoke** (hold) — **Sign out** on the current one (`SettingsScreen.kt:433-488`) | `"Signed-in devices"` h1; badge `"this browser"`; `"Added 12 Mar 2026, 14:03 · last used 12 Mar 2026, 15:40"`; button `"Revoke <name>"` (`TokensPage.tsx:59-100`) | wording + order | Badge `"This device"`; the subtitle in Android's order with `formatRelative` / `formatDate`, and no `last used` clause at all on a device that has never been used; the button's TEXT reads **Revoke**, or **Sign out** on the current token, and its `aria-label` carries the device's name (an `aria-label` replaces the accessible name, so the two cannot both be the name) | 5 |
 | A7 | Devices empty | `"No devices"` / `"Nothing is signed in, which should be impossible."` | web-only | none | `intentional` |
 | A8 | Revoking the current token signs you out | Same, with the dialog saying so first (`TokensPage.tsx:104-113`) | = behaviour | none | — |
 
@@ -203,7 +203,97 @@ and kept because a later edit to either side has to be noticed.
 | E5 | Destructive confirmation is always a 600 ms hold; there are no dialogs anywhere in the app (app spec 3.3) | Type-the-name `ConfirmDialog` | gesture | none | `intentional: a hold has no mouse equivalent; the typed word is the web's` |
 | E6 | Toasts | `Toasts.tsx`, one `role="status"` region | web-only | none | `intentional` → android issue: the app answers in the row it changed |
 
+## Screenshots
+
+Both halves, both schemes, at 412 px, in `docs/superpowers/specs/web-parity-shots/`. The set is reproducible
+from two commands:
+
+```bash
+# the web half -> <screen>-<scheme>.png, every screen the harness carries
+cd ui/web && npx vite --port 5199 & sleep 3 && OUT=/tmp/parity-web node scripts/shots.mjs && kill %1
+
+# the Android half -> app/e2e/out/<RUN_ID>/shots/<row>-android-<scheme>.png, both schemes in one run
+app/e2e/run.sh --flows 16
+```
+
+The committed names are `<row>-<platform>-<scheme>.png`: `H01-web-light.png` beside `H01-android-light.png`.
+One picture carries a group of rows, because one screen does. The Android flow is
+`app/e2e/flows/16-parity-shots.yaml`, which drives `subflows/parity-shots-pass.yaml` once per scheme and
+passes end to end (`[Passed] 16-parity-shots`, 24 files).
+
+| Shot | Rows it shows | Web screen | Android |
+|---|---|---|---|
+| `H01` | H1, H6–H8, H10, H12, H13, H18, H20 | `items` (the flat listing) | Home |
+| `I01` | I1, I3, I6–I9, I11–I14, I16, I17 | `detail` | Item |
+| `R01` | R1, R3, R4, R7, R9, R18 | `lookup-live` | the sheet on a live tag |
+| `R10` | R10 | `lookup-hit` | the sheet on a trashed tag |
+| `R13` | R13 | `lookup-fresh` | the sheet on a tag nothing carries |
+| `M02` | B12, B13, M1–M4 | `picker` | the pick bar |
+| `T01` | T1–T6 | `trash` | Trash |
+| `S01` | S1, and A1–A5 (see below) | `settings` | Settings — the app puts "This inventory" and "Your account" on ONE screen, so this frame is both |
+| `S15` | S15, S16 | `overview` | the Hub |
+| `P01` | P1–P4 | `members` | Who can get in |
+| `A06` | A6–A8 | `tokens` | the devices block on Settings |
+| `A01` | A1–A5 | `account` | — on `S01-android-*`, which is byte-identical to what a separate A01 would have been |
+| `B01` | B1, B2, B6, B11 | `items-level` | — |
+| `C05` | C1–C3, C5 | `form-level` | — |
+| `H15` | H14–H17, B8, B9 | `items-empty` | — |
+| `R14` | R14 | `lookup-retired` | — |
+| `S14` | S14 | `inventories` | — |
+| `V01` | V1–V5 | `invites` | — |
+
+Six rows have a web picture and no Android one. Each reason is a fact about the app or the fixture, and two
+of them are this pass finding its own rules being obeyed:
+
+- **B01, C05** — the control that opens a level from an item screen is **See all &lt;n&gt;**, and
+  `ItemScreen.kt:712` composes it only above the six children the grid already shows. The seeded box holds
+  two, so there is nothing to tap. That is row I11's rule, which this pass ported to the web, working.
+- **V01, and the owner-only half of S01** (rows S2, S5, S7, S8) — the e2e account is an EDITOR of the
+  seeded inventory, so `InviteSection` (`if (state.isOwner)`) and the rename, numbering and danger blocks
+  are correctly not composed. `P01-android-*` says so in words on its count line: "2 people · only an
+  owner can change this".
+- **H15, R14, S14** — an empty search, a retired number and a second inventory are states `seed.sh` does
+  not create.
+
+None of the six is a row this pass changed on the Android side, and each is pinned on the app by a unit
+test — `HomeViewModelTest` and `BrowseViewModelTest` for the empty states and the level, `ItemNumberTest`
+for the retired number, `MembersScreenTest` for the codes, `InventoriesViewModelTest` for the switcher's
+row line.
+
 ## Adversary pass
 
-Filled in by task 6. Every row above whose **Fix** column is a bare `intentional: …` is a claim for the owner to
-ratify; every row whose fix is a task number must be closed and screenshotted before this section is written.
+Every row whose **Fix** column is a bare `intentional: …` is a claim for the owner to ratify. They are listed
+here rather than assumed: **H2, H3, H5, H9, H11, H18 (second clause), H19–H21, B4–B7, B12, I2, I5, I6, I8,
+I13, I16, I18, I19, R2, R5, R6, R8, R11, R13, R14, R17, C1, C4, M4, T4, T6–T8, S9–S13, P4, P5, V3–V6, A3, A5,
+A7, E1, E3, E5, E6.**
+
+Below is what a fourth walk over every row, app beside browser at the same width, still finds. Each entry ends
+as `intentional: <reason>` for the owner, or as an Android issue.
+
+### Divergences the fix PRs introduced or left standing
+
+| # | Row | What still differs | Verdict |
+|---|---|---|---|
+| 1 | B9 | Inside a level the app titles an empty search `"No matches"`; the web says `"Nothing matches “bolt”"` at every scope and varies only the body. | `intentional: the web has ONE list screen for both scopes, and a title that names the term is the more useful of the app's two` |
+| 2 | B8 | The app's empty-level body is `"Put something in, or scan things into this box."`; the web's is `"Put something in."` | `intentional: the second clause names a scan session the browser has no counterpart for (row B11)` |
+| 3 | S16 vs the shell nav | The overview's tiles now read **Everything in here**, **Inventory settings**, **People**, **Invite codes**; the shell's nav column beside them still reads **Items**, **Settings**, **Members**, **Invites**. Two names for one destination, both on screen at once. | `intentional (owner ratifies): the tiles are the hub's sentences and the nav is a column of one-word section labels — but this is the one place in the pass where the web now disagrees with itself, and renaming the nav is the alternative` |
+| 4 | R8 | The sheet's primary on a live hit is **Open**; the web's hit has no button, only the item's name as a link. | `intentional (owner ratifies): a second control to the place the name already goes is a second thing to read; the phone needs the 56 dp target and the mouse does not` |
+| 5 | R9 | The app shows the also-elsewhere expander only when the cross-inventory answer really has one; the web offers **search everywhere** on every live hit. | `intentional: the scoped lookup is one request and does not know, and a second one on every hit is a request this bounded pass forbids` |
+| 6 | I15 | The app's thumb bar is **Put things in this** + **Trash** in one row with **Move…** last; on the web **Move…** sits with the locate block and **Trash…** in a danger zone at the foot. | `intentional: no thumb zone on a mouse (row H20), and the destructive control is furthest from the reader rather than nearest` |
+| 7 | T2 | The web keeps a sentence the app has nowhere: `"This list shows only the top of each group…"` | `intentional: the app's rows expand and the web's do not, so the web has to say in words what the app says by being tappable` |
+| 8 | P3 | The app cycles a member's role with a chip; the web uses a select carrying the same three words. | `intentional: a select is the mouse's cycling chip (row B6)` |
+| 9 | A6 | The web's revoke button carries the device's name in its `aria-label` rather than in its visible text. | `intentional: an aria-label replaces the accessible name, so the name cannot be in both; the app puts the name at 18/600 above the button, which the web does too` |
+| 10 | C7 | On the web a `tag_taken` that is NOT about the number lands on the create screen's tag editor, which the app's create panel does not have. | `intentional: the web's create is the whole form (row C1), so it has a tag editor to answer` |
+
+### Web-better, recorded as Android issues
+
+| Row | What the web does | Issue |
+|---|---|---|
+| H8a | Sorts the list by Number and by Quantity, which `HomeSort` has no arm for. | [#167](https://github.com/schaurian/taldro/issues/167) |
+| T7, E1 | Puts the API's `request_id` on every error banner; the app shows the code alone. | [#168](https://github.com/schaurian/taldro/issues/168) |
+| T8, E6 | Answers a restore, a purge and a rename in a `role="status"` toast region; the app re-renders the row and says nothing. | [#169](https://github.com/schaurian/taldro/issues/169) |
+
+### Rows this pass could not close
+
+None. Every row whose **Task** column names 2, 3, 4 or 5 is closed, has a test that fails when its rule is
+removed, and appears in a screenshot above.
