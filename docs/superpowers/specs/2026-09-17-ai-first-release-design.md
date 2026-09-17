@@ -13,7 +13,7 @@ Design, 2026-09-17. Issues #185 (foundation) and #180 (features). Owner decision
 ## Non-goals (this release)
 Training or fine-tuning any model; collecting training examples (the consent switch is reserved, not built);
 bulk intake, receipts, duplicates, "where does this go"; actions from the chat ("move it there"); spoken answers;
-a marketplace; the self-hosted taldro AI key (issue #186).
+a marketplace; the self-hosted taldro AI key (issue #186). Server-side speech of any kind.
 
 ## Configuration (environment only)
 | Variable | Values | Default | Meaning |
@@ -47,8 +47,11 @@ a marketplace; the self-hosted taldro AI key (issue #186).
   30 days) so follow-ups work on both clients. `GET/DELETE /inventories/{inv}/ai/threads[/{id}]`.
 - Questions answered in this release: where is X; what is in Y; how many X; what did I add or change recently;
   what is at the top level. Anything else gets an honest "I can only answer about what is in this inventory."
-- Voice: on-device speech-to-text on Android (SpeechRecognizer), the Web Speech API in the browser; the text
+- Voice in: on-device speech-to-text on Android (SpeechRecognizer), the Web Speech API in the browser; the text
   goes through the same endpoint. No audio leaves the device.
+- Voice out (optional): when "Speak answers" is on, the answer text is spoken by the platform's text-to-speech
+  (Android TextToSpeech, the browser's speech synthesis); no server dependency, nothing sent anywhere. Item names
+  are spoken as written; the chips stay on screen.
 
 ## Autofill from photo
 - `POST /inventories/{inv}/ai/draft` (the compressed JPEG the app already produces, ≤ the existing image limit) →
