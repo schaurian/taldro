@@ -176,6 +176,7 @@ fun HomeScreen(
                 scanner = scanner,
                 status = status,
                 onLookup = { lookup = "" },
+                onTapToScan = scan::rearm,
                 modifier =
                     Modifier.onGloballyPositioned { coords ->
                         stripTopPx = coords.positionInRoot().y.roundToInt()
@@ -363,6 +364,7 @@ fun ScanStrip(
     scanner: ScannerState,
     status: String?,
     onLookup: () -> Unit,
+    onTapToScan: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val extended = MaterialTheme.extended
@@ -400,9 +402,34 @@ fun ScanStrip(
             ) {
                 Text("Look up", style = MaterialTheme.typography.bodyMedium)
             }
+            // Spec 7.5: CoreNFC is session-modal, so on iOS there is a gesture where Android has a radio
+            // that is simply on. `statusLine` already says "Tap to scan" in this state; this is the thing to
+            // tap. It is a 56 dp primary and not a 34 dp text button because it is the only way to scan on
+            // that platform, where **Look up** is an alternative to one. No Android scanner ever reports
+            // `RequiresGesture`, so nothing composes it there.
+            if (showsTapToScan(scanner)) {
+                Button(
+                    onClick = onTapToScan,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier =
+                        Modifier
+                            .heightIn(min = PRIMARY_TARGET_DP.dp)
+                            .testTag(Tags.SCAN_TAP_TO_SCAN),
+                ) {
+                    Text("Tap to scan", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
         }
     }
 }
+
+/**
+ * 7.5: the strip grows a **Tap to scan** primary for a session-modal scanner and for nothing else. A plain
+ * function beside [statusLine] and not an inline comparison, because the two have to agree: the band already
+ * says "Tap to scan" in exactly this state, and a control that appeared in any other would be a second answer
+ * to the same question. No Android scanner ever reports `RequiresGesture`, so on Android this is always false.
+ */
+internal fun showsTapToScan(scanner: ScannerState): Boolean = scanner == ScannerState.RequiresGesture
 
 /**
  * 3.1: ABOVE the list it filters — the inverse of the field that used to be the last child of a 40 % bar,

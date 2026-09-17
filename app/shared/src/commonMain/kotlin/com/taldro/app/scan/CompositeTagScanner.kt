@@ -33,6 +33,13 @@ class CompositeTagScanner(
         )
     override val tags: SharedFlow<ScannedTag> = flow.asSharedFlow()
 
+    /**
+     * `all`, not `any` (7.1): [arm] reaches every delegate, so one session-modal delegate is enough to make an
+     * automatic arm put a system sheet on screen. A composite that holds `CoreNfcTagScanner` is therefore armed
+     * by a gesture only, and the injector beside it emits without being armed at all (9.2).
+     */
+    override val ambient: Boolean = delegates.all { it.ambient }
+
     override val state: StateFlow<ScannerState> =
         combine(delegates.map { it.state }) { states -> mergeStates(states.toList()) }
             .stateIn(

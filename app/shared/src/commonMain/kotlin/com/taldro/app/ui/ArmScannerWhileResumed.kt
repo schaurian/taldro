@@ -23,10 +23,28 @@ fun ArmScannerWhileResumed(scanner: TagScanner) {
     LaunchedEffect(scanner, lifecycle) {
         try {
             lifecycle.currentStateFlow.collect { state ->
-                if (state.isAtLeast(Lifecycle.State.RESUMED)) scanner.arm() else scanner.disarm()
+                scanner.applyLifecycle(resumed = state.isAtLeast(Lifecycle.State.RESUMED))
             }
         } finally {
             withContext(NonCancellable) { scanner.disarm() }
         }
     }
+}
+
+/**
+ * What a lifecycle edge means for a scanner (7.1), as a function rather than as three lines inside a
+ * `@Composable`, so the one rule that differs by platform is a unit test on every target.
+ *
+ * A resume arms an **ambient** scanner only. CoreNFC's `arm()` puts a system sheet on screen (7.5), so an
+ * automatic arm there would open one on every foregrounding, before the user has asked for anything; on iOS
+ * the only things that may arm are the **Tap to scan** control and the pipeline's per-row re-arm, both of which
+ * follow something the user did. A pause always disarms, whichever kind it is: a session that outlives the app
+ * being backgrounded is a sheet nobody can dismiss.
+ */
+internal suspend fun TagScanner.applyLifecycle(resumed: Boolean) {
+    if (!resumed) {
+        disarm()
+        return
+    }
+    if (ambient) arm()
 }

@@ -134,7 +134,13 @@ class HomeSurfacesTest {
             TaldroTheme(darkTheme = true) {
                 extended = MaterialTheme.extended
                 primary = MaterialTheme.colorScheme.primary
-                ScanStrip(state = ScanState.Idle, scanner = ScannerState.Armed, status = null, onLookup = {})
+                ScanStrip(
+                    state = ScanState.Idle,
+                    scanner = ScannerState.Armed,
+                    status = null,
+                    onLookup = {},
+                    onTapToScan = {},
+                )
             }
         }
         compose.waitForIdle()
@@ -160,6 +166,7 @@ class HomeSurfacesTest {
                     scanner = ScannerState.Armed,
                     status = null,
                     onLookup = {},
+                    onTapToScan = {},
                 )
             }
         }

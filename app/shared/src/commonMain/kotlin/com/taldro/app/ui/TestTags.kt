@@ -43,6 +43,13 @@ object Tags {
 
     const val SCAN_STATUS = "scan.status"
     const val SCAN_CAMERA = "scan.camera"
+
+    /**
+     * The 56 dp primary a session-modal scanner needs (spec 7.5): composed only while the scanner reports
+     * `RequiresGesture`, which on Android is never and on iOS is whenever no reader session is open. Maestro
+     * selects by `id:` only, so it carries a tag like every other control.
+     */
+    const val SCAN_TAP_TO_SCAN = "scan.tapToScan"
     const val SCAN_MANUAL_ENTRY = "scan.manualEntry"
     const val SCAN_MANUAL_SUBMIT = "scan.manualSubmit"
     const val SCAN_BANNER = "scan.banner"
@@ -574,6 +581,7 @@ object Tags {
             SCAN_NOTICE_DISMISS,
             SCAN_STATUS,
             SCAN_CAMERA,
+            SCAN_TAP_TO_SCAN,
             SCAN_MANUAL_ENTRY,
             SCAN_MANUAL_SUBMIT,
             SCAN_BANNER,

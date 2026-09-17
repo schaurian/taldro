@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 class FakeTagScanner(
     private val clock: FakeClock,
     initial: ScannerState = ScannerState.Armed,
+    /** False stands in for CoreNFC, whose `arm()` opens a system sheet (7.5). */
+    override val ambient: Boolean = true,
 ) : TagScanner {
     private val flow =
         MutableSharedFlow<ScannedTag>(

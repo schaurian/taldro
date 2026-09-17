@@ -17,6 +17,14 @@ interface TagScanner : ScannerPart {
     val tags: Flow<ScannedTag>
     val state: StateFlow<ScannerState>
 
+    /**
+     * Whether the hardware reads in the background, so arming it is invisible and may be done for the user
+     * (spec 7.1). Android's reader mode is ambient; CoreNFC is not — every `arm()` there puts a system sheet
+     * on screen (7.5), so `ArmScannerWhileResumed` must not call it and only a gesture may. Default true: the
+     * ambient reader is the shape every implementation but `CoreNfcTagScanner` has.
+     */
+    val ambient: Boolean get() = true
+
     /** Idempotent (7.1): arming an armed scanner is a no-op, and arming one that is Unavailable or Disabled cannot. */
     suspend fun arm()
 

@@ -155,6 +155,16 @@ class ScanViewModel(
 
     fun submitManual(value: String) = pipeline.submit(ScannedTag(value, ScanSource.MANUAL, clock.now()))
 
+    /**
+     * Opens a scanning session on a platform whose scanner is session-modal (spec 7.5) — what the **Tap to
+     * scan** primary does. Idempotent by the `TagScanner` contract: on Android, where the radio is already
+     * `Armed`, this is a no-op, and nothing composes the control that calls it, because no Android scanner
+     * ever reports `RequiresGesture`.
+     */
+    fun rearm() {
+        scope.launch { tagScanner.arm() }
+    }
+
     /** task 12: a decoded QR enters the pipeline exactly like an NFC tag, with its own `ScanSource`. */
     fun submitScanned(tag: ScannedTag) = pipeline.submit(tag)
 
