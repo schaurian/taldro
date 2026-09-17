@@ -1,0 +1,90 @@
+# AI, first release: ask taldro and autofill from photo
+
+Design, 2026-09-17. Issues #185 (foundation) and #180 (features). Owner decisions recorded as **Decision**.
+
+## Goals
+- **Ask taldro:** a chat you type or talk to that answers "where is X", "what is in Y", "how many X do we have",
+  "what did I add recently" with the items and their places. **Decision:** voice in, text out; no spoken answers.
+- **Autofill from photo:** every photo drafts the item (name, description, properties, tags, visible serial or
+  barcode); the person confirms or corrects; nothing is saved unsaid. **Decision:** automatic, with a switch.
+- Everything runs in the API behind a provider switch; the apps never hold a provider key.
+- Both clients, same wording; AI is invisible when no provider is configured.
+
+## Non-goals (this release)
+Training or fine-tuning any model; collecting training examples (the consent switch is reserved, not built);
+bulk intake, receipts, duplicates, "where does this go"; actions from the chat ("move it there"); spoken answers;
+a marketplace; the self-hosted taldro AI key (issue #186).
+
+## Configuration (environment only)
+| Variable | Values | Default | Meaning |
+|---|---|---|---|
+| `TALDRO_AI_PROVIDER` | `anthropic`, `openai-compatible`, unset | unset | Unset = no AI anywhere. |
+| `TALDRO_AI_ENDPOINT` | URL | provider default | Required for `openai-compatible` (Ollama, any host). |
+| `TALDRO_AI_API_KEY` | | unset | From the SOPS secret. Optional for a local Ollama. |
+| `TALDRO_AI_MODEL` | model id | `claude-sonnet-5` / required for openai-compatible | The vision-capable chat model. |
+| `TALDRO_AI_TIMEOUT` | duration | `30s` | Per provider call. |
+| `TALDRO_AI_GENERIC` | bool | `false` for anthropic, `true` otherwise | The apps show a "generic model" label when true. |
+| `TALDRO_AI_DRAFTS_PER_MIN`, `TALDRO_AI_ASKS_PER_MIN` | int | `20`, `10` | Per user; `429 rate_limited`. |
+| `TALDRO_EMBEDDINGS` | `on`, `off` | `on` | In-process embeddings for smart search; needs pgvector. |
+
+`GET /api/v1/server` gains `"ai": { "drafts": bool, "ask": bool, "generic": bool }`.
+
+## Smart search (the foundation of "ask")
+- Text embeddings computed **in the API process on CPU** with a small open model bundled at build time (no
+  provider needed, identical for self-hosters); image embeddings likewise (a CLIP-class model) when an item has a
+  photo. Stored in Postgres with **pgvector** (verify the CNPG image ships it; if not, text-only via `pg_trgm` until
+  it does). Table `item_embeddings(item_id, text_vec, image_vec, model, updated_at)`, refreshed by an in-API job on
+  item create/update/photo change and by a one-off backfill on upgrade.
+- Retrieval = hybrid: vector nearest neighbours plus the existing word match, merged, top 20 with each item's path
+  (root › box › …). The web's and app's search boxes gain "by meaning" results beneath the word matches.
+
+## Ask taldro
+- `POST /inventories/{inv}/ai/ask { thread_id?, question }` → `{ thread_id, answer, items: [{id, name, path}] }`.
+  The API retrieves candidates (above), gives the model the candidates with paths, quantities and dates, and a
+  system prompt that answers **only from those items**, names them by id, and says so when nothing matches. The
+  clients render the ids as item chips that open the item.
+- Threads are stored server-side (`ai_threads`, `ai_messages`, per user and inventory, last 20 turns sent, kept
+  30 days) so follow-ups work on both clients. `GET/DELETE /inventories/{inv}/ai/threads[/{id}]`.
+- Questions answered in this release: where is X; what is in Y; how many X; what did I add or change recently;
+  what is at the top level. Anything else gets an honest "I can only answer about what is in this inventory."
+- Voice: on-device speech-to-text on Android (SpeechRecognizer), the Web Speech API in the browser; the text
+  goes through the same endpoint. No audio leaves the device.
+
+## Autofill from photo
+- `POST /inventories/{inv}/ai/draft` (the compressed JPEG the app already produces, ≤ the existing image limit) →
+  `AiDraft { name, description, properties: {key: value}, tags: [≤3], serial?, barcode?, confidence: 0–1,
+  from_image: [field names], model, generic }`. Structured output via the provider's JSON-schema mode; the prompt
+  forbids inventing serials or barcodes (only text visible in the image), normalises property keys to lowercase.
+- Clients: a photo taken or picked for a new item triggers the draft automatically when the Settings switch
+  **"Draft items from photos automatically"** is on (default on when the server has AI); the form fills with each
+  drafted field marked "drafted"; editing clears the mark; saving is the confirmation. A "Draft from photo" action
+  exists for the manual case. Provider slow or down: the form opens empty with one line "No draft this time"; the
+  photo is kept.
+- Errors: `503 unavailable` with `details.reason = "ai_disabled"` when no provider; `502 bad_gateway` with
+  `details.reason = "ai_provider"` on upstream failure (message logged, not echoed); `429 rate_limited`.
+
+## Privacy copy (both clients, Settings)
+"Photos and questions are sent to the configured AI provider to draft items and answer questions. Nothing is
+stored there. Provider: <Anthropic | your own endpoint>." When `generic` is true the label "generic model" appears
+next to AI results.
+
+## Testing
+- API: a **fake provider** in tests (an in-process OpenAI-compatible server returning canned JSON) exercises the
+  whole path deterministically; unit tests for retrieval merging, prompt assembly, schema validation of drafts,
+  rate limits, disabled/upstream errors; embedding tests with a fixed model and known vectors; migration tests.
+  Fuzz: `ask`, `draft` held out of the stateful phase (they call a provider); the fuzz stack runs the fake provider.
+- Clients: unit tests with fakes for the draft marks, the switch, the chat rendering; Android e2e `21-ask-taldro`
+  and `22-photo-draft` against the fake provider in the e2e stack; screenshots light/dark for every new surface.
+- **Evaluation (measurement, not training):** `ai/eval/` with a scoring command that runs the draft prompt over a
+  directory of photos with a ground-truth JSON and reports name/property accuracy per model; a private starter set
+  from the owner's household (a few dozen photos suffice to compare providers). Numbers go into the docs.
+
+## Rollout
+1. API behind configuration (unset provider = no change), migration for embeddings and threads, backfill job.
+2. Staging: the Anthropic key from Bitwarden ("taldro Anthropic API key (taldro AI)") into the SOPS secret,
+   provider `anthropic`, model `claude-sonnet-5`. Verify a draft and an ask end to end.
+3. Clients, then prod, then a release.
+
+## Plans
+Three implementation plans from this spec: **API** (config, embeddings, retrieval, ask, draft, threads, tests,
+fuzz, eval harness), then **Android** and **web** independently.
