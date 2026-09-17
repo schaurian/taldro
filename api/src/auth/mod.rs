@@ -1,10 +1,13 @@
 pub mod dto;
+pub mod email_change;
 pub mod extract;
 pub mod handlers;
 pub mod password;
+pub mod reset;
 pub mod server_info;
 pub mod token;
 pub mod tokens;
+pub mod verify;
 
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -23,6 +26,11 @@ pub fn routes() -> OpenApiRouter<AppState> {
             handlers::delete_me
         ))
         .routes(routes!(handlers::change_password))
+        .routes(routes!(verify::verify))
+        .routes(routes!(verify::resend_verification))
+        .routes(routes!(reset::forgot))
+        .routes(routes!(reset::reset))
+        .routes(routes!(email_change::change_email))
         .routes(routes!(handlers::list_tokens))
         .routes(routes!(handlers::revoke_token))
 }

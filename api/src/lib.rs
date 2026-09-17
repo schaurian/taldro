@@ -51,6 +51,9 @@ pub struct AppState {
     /// What sends mail, or `None` when `TALDRO_SMTP_HOST` is unset and every mail feature is off.
     /// Always present together with `config.mail`; `mail()` hands out the pair.
     pub mailer: Option<Arc<dyn mail::Mailer>>,
+    /// The per-IP limiter of the mail-triggering routes. Process-wide, like the budget: every
+    /// clone shares it.
+    pub ip_limiter: mail::limit::IpLimiter,
 }
 
 impl AppState {
@@ -75,11 +78,19 @@ impl AppState {
         mailer: Option<Arc<dyn mail::Mailer>>,
     ) -> AppState {
         let budget = capacity::Budget::new(capacity::BLOCKING_BUDGET_MIB, config.blocking_wait);
+        let ip_limiter = mail::limit::IpLimiter::new(
+            config
+                .mail
+                .as_ref()
+                .map(|m| m.ip_limit)
+                .unwrap_or(config::IpLimit::UNLIMITED),
+        );
         AppState {
             pool,
             config: Arc::new(config),
             budget,
             mailer,
+            ip_limiter,
         }
     }
 

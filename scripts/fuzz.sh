@@ -135,18 +135,20 @@ for op in logout change_password delete_me revoke_token; do
   EXCLUDE+=(--exclude-operation-id "$op")
 done
 
-# scripts/schemathesis.toml holds `restore_item` out of the stateful phase, and it names it by
-# operationId. A filter that matches nothing is not an error to Schemathesis -- the section is
+# scripts/schemathesis.toml holds `restore_item` out of the stateful phase, and so do the three
+# mail-sending operations, for the reason given beside them there. Each is named by operationId. A filter that matches nothing is not an error to Schemathesis -- the section is
 # simply inert -- so renaming the handler would silently put the resurrecting operation back into
 # the state machine and return `use_after_free` to failing about one run in three. That is the
 # shape of failure this whole guard exists to prevent: red on a commit that changed nothing, on a
 # job that only runs when `api/`, `scripts/` or a compose file moves. Checked here rather than
 # trusted, for the same reason the exclusions above are.
-if ! python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids={o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}; sys.exit(0 if sys.argv[2] in ids else 1)' "$SCHEMA" restore_item; then
-  echo "operationId 'restore_item' not found in /openapi.json; scripts/schemathesis.toml holds it out of the stateful phase by that name and would now be inert" >&2
-  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sorted({o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}))' "$SCHEMA" >&2
-  exit 1
-fi
+for op in restore_item forgot resend_verification change_email; do
+  if ! python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids={o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}; sys.exit(0 if sys.argv[2] in ids else 1)' "$SCHEMA" "$op"; then
+    echo "operationId '$op' not found in /openapi.json; scripts/schemathesis.toml holds it out of the stateful phase by that name and would now be inert" >&2
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sorted({o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}))' "$SCHEMA" >&2
+    exit 1
+  fi
+done
 
 # TALDRO_FUZZ_REPORT_DIR is the measuring hook. The comment below asks anyone re-measuring
 # coverage to run each arm more than once and compare ranges; the terminal summary only names the
@@ -177,8 +179,8 @@ fi
 #         422 while `minLength: 1` calls it legal. Only a lookahead expresses that.
 #     Two more are structural: an inline image is "base64 of a JPEG or a PNG", which is a 400 for
 #     anything that is not base64 and a 415 for base64 that is not one of the two, and neither
-#     status is one this check allows; and rules like "a registration that is not the first needs
-#     an invite code" are not expressible at all.
+#     status is one this check allows; and rules like "a registration with a code that names
+#     nothing" are not expressible at all.
 #     What the limits did buy is measured, not assumed: one API binary, seed 4242, the exclusions
 #     above, and the two documents as the only difference, each arm starting from an emptied
 #     database. Before them 23 operations "mostly rejected generated data"; after them 20 to 21.

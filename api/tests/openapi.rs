@@ -20,6 +20,11 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
         "/api/v1/auth/register",
         "/api/v1/auth/login",
         "/api/v1/auth/logout",
+        "/api/v1/auth/verify",
+        "/api/v1/auth/forgot",
+        "/api/v1/auth/reset",
+        "/api/v1/me/email",
+        "/api/v1/me/verification/resend",
         "/api/v1/me",
         "/api/v1/me/password",
         "/api/v1/me/tokens",
@@ -49,6 +54,9 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
         ("get", "/api/v1/server"),
         ("post", "/api/v1/auth/register"),
         ("post", "/api/v1/auth/login"),
+        ("post", "/api/v1/auth/verify"),
+        ("post", "/api/v1/auth/forgot"),
+        ("post", "/api/v1/auth/reset"),
         ("get", "/api/v1/invites/{code}"),
     ];
     for (path, item) in paths {
@@ -64,7 +72,7 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
 
 /// Spec section 11's code table, each code with the status it is sent with: the set a generated
 /// client branches on, so every one of them has to be readable from the document alone.
-const ERROR_CODES: [(&str, &str); 20] = [
+const ERROR_CODES: [(&str, &str); 21] = [
     ("bad_request", "400"),
     ("unauthorized", "401"),
     ("invalid_credentials", "401"),
@@ -79,6 +87,7 @@ const ERROR_CODES: [(&str, &str); 20] = [
     ("last_owner", "409"),
     ("not_trashed", "409"),
     ("invite_expired", "410"),
+    ("gone", "410"),
     ("payload_too_large", "413"),
     ("unsupported_media_type", "415"),
     ("validation_failed", "422"),
@@ -101,11 +110,16 @@ const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
 /// extractor rejects before the handler runs. That is the "unparsable path value" row of spec
 /// section 11 and it is now on their rows;
 /// `a_path_segment_that_is_not_utf8_is_a_documented_400` holds the behaviour to it.
-const RETURNS: [&str; 37] = [
+const RETURNS: [&str; 42] = [
     "GET    /server                               ",
-    "POST   /auth/register                        bad_request forbidden not_found email_taken invite_expired payload_too_large validation_failed",
+    "POST   /auth/register                        bad_request forbidden not_found email_taken invite_expired payload_too_large validation_failed rate_limited",
     "POST   /auth/login                           bad_request invalid_credentials payload_too_large validation_failed",
     "POST   /auth/logout                          unauthorized",
+    "POST   /auth/verify                          bad_request not_found email_taken gone payload_too_large validation_failed",
+    "POST   /auth/forgot                          bad_request payload_too_large rate_limited unavailable",
+    "POST   /auth/reset                           bad_request not_found gone payload_too_large validation_failed",
+    "POST   /me/verification/resend               unauthorized rate_limited unavailable",
+    "POST   /me/email                             bad_request unauthorized invalid_credentials email_taken payload_too_large validation_failed rate_limited unavailable",
     "GET    /me                                   unauthorized",
     "PATCH  /me                                   bad_request unauthorized payload_too_large validation_failed",
     "POST   /me/password                          bad_request unauthorized invalid_credentials payload_too_large validation_failed",
@@ -305,6 +319,8 @@ async fn capacity_statuses_are_documented_where_they_are_reachable(pool: PgPool)
         ("post", "/api/v1/auth/login"),
         ("post", "/api/v1/me/password"),
         ("delete", "/api/v1/me"),
+        ("post", "/api/v1/auth/reset"),
+        ("post", "/api/v1/me/email"),
         ("post", "/api/v1/inventories/{inv}/items"),
         ("patch", "/api/v1/inventories/{inv}/items/{id}"),
     ];
@@ -322,7 +338,7 @@ async fn capacity_statuses_are_documented_where_they_are_reachable(pool: PgPool)
             "{method} {path}: the 503 must document Retry-After"
         );
     }
-    for (method, path) in &budgeted[4..] {
+    for (method, path) in &budgeted[6..] {
         let too_large = doc["paths"][path][method]["responses"]["413"]["description"]
             .as_str()
             .unwrap_or_default();

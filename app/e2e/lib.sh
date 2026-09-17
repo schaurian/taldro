@@ -233,11 +233,6 @@ kill_emulator() {
 }
 
 # set_scene_image <png>: the QR poster the virtual scene shows (delivery design section 7; flow 09, task 12).
-# Flow 20's barcode poster (`qr/<RUN_ID>-ean13.png`) is the second image this would place, and for the same
-# reason neither is placed automatically: the poster the scene fixes on the wall is outside the default
-# camera's field of view, so a run that called this would restart the emulator to show something nothing can
-# see. Both flows drive their payload through the debug injector instead, and what the camera itself can read
-# is proven by `MlKitAllFormatsTest` against the app's own scanner options.
 # The emulator takes posters on its command line only (-virtualscene-poster <name>=<file>; names wall and table),
 # so a running emulator that was booted with a different poster is restarted. Fallback if this stops working:
 # v4l2loopback fed by ffmpeg with `-camera-back webcam0`, implemented in this function and nowhere else.

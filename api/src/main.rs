@@ -70,7 +70,13 @@ async fn serve() -> anyhow::Result<()> {
         let _ = shutdown_tx.send(true);
     });
     let mut serve_rx = shutdown_rx.clone();
-    let server = axum::serve(listener, taldro::router(state)).with_graceful_shutdown(async move {
+    // With connect info, so `ClientIp` has a peer address to fall back on when no proxy set
+    // `x-forwarded-for`. In a deployment the ingress always sets it; this is for a bare run.
+    let server = axum::serve(
+        listener,
+        taldro::router(state).into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(async move {
         let _ = serve_rx.wait_for(|v| *v).await;
     });
     let mut grace_rx = shutdown_rx;

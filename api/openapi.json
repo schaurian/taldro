@@ -12,6 +12,91 @@
     }
   ],
   "paths": {
+    "/api/v1/auth/forgot": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Ask for a password-reset mail.",
+        "description": "Everything after the mail check answers 202: the shape of the address, whether it has an\naccount, whether that account is verified, the cooldown, and the send itself all decide in\nsilence. An unverified address never gets a reset link -- a typo at registration would\notherwise hand the account to a stranger -- and a cooldown that answered 429 here would say\nthe address exists. What this cannot hide is time: a send takes longer than a lookup, and the\ndesign puts the send on the request path knowingly.",
+        "operationId": "forgot",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Answered alike whether or not the address has an account; if it has a verified one, a mail is on its way"
+          },
+          "400": {
+            "description": "bad_request: the body is not valid JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: too many mail-triggering requests from this address; details.retry_after_seconds says when to try again",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable: mail is not configured on this server (reason email_disabled), or the database is at capacity",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [
@@ -231,6 +316,26 @@
               }
             }
           },
+          "429": {
+            "description": "rate_limited: too many mail-triggering requests from this address; details.retry_after_seconds says when to try again",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "503": {
             "description": "unavailable: the memory budget for password hashing is exhausted, or the database is at capacity",
             "headers": {
@@ -243,6 +348,184 @@
                 "description": "Seconds to wait before retrying"
               }
             },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/reset": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Set a new password from a reset link. Revokes every token of the account.",
+        "operationId": "reset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Password changed; every session and API token of the account is revoked"
+          },
+          "400": {
+            "description": "bad_request: the body is not valid JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "gone: the link has expired (reason token_expired) or was already used (reason token_used)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed: the new password breaks the rule register applies",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable: the memory budget for password hashing is exhausted, or the database is at capacity",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/verify": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Confirm an email address from its link -- or, for an email-change link, move the account to\nthe new address.",
+        "operationId": "verify",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The address is verified; for an email-change link the account now signs in with the new address"
+          },
+          "400": {
+            "description": "bad_request: the body is not valid JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "email_taken: the new address was taken while the link was in the mail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "gone: the link has expired (reason token_expired) or was already used (reason token_used)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed",
             "content": {
               "application/json": {
                 "schema": {
@@ -2803,6 +3086,126 @@
         ]
       }
     },
+    "/api/v1/me/email": {
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Ask to move the account to another address. The login address changes only when the link in\nthe mail to the new address is used (`POST /auth/verify`).",
+        "description": "The order of the checks is the order of what they reveal. The shape is the caller's own input.\nThe address limit is next, so a flood of wrong passwords costs no argon2 run. The password is\nthen, before anything about *other* accounts: `email_taken` says an address has an account,\nand a stolen session must not get to ask that without the password. The cooldown is last, so\nit never hides a wrong password or a taken address behind a 429.",
+        "operationId": "change_email",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "A confirmation mail is on its way to the new address; the account changes only when its link is used"
+          },
+          "400": {
+            "description": "bad_request: the body is not valid JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized, or invalid_credentials when the current password is wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "email_taken: another account already uses the new address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed: new_email is malformed or is already the account's address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: a mail went to this account too recently, or too many mail-triggering requests came from this address; details.retry_after_seconds says when to try again",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable: mail is not configured on this server (reason email_disabled), the memory budget for password hashing is exhausted, or the database is at capacity",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/me/password": {
       "post": {
         "tags": [
@@ -2991,6 +3394,75 @@
         ]
       }
     },
+    "/api/v1/me/verification/resend": {
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Send the verification mail again.",
+        "operationId": "resend_verification",
+        "responses": {
+          "202": {
+            "description": "A verification mail is on its way -- or the address was already verified and nothing was sent"
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: a mail went to this account too recently, or too many mail-triggering requests came from this address; details.retry_after_seconds says when to try again",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable: mail is not configured on this server (reason email_disabled), or the database is at capacity",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/server": {
       "get": {
         "tags": [
@@ -3027,6 +3499,26 @@
           },
           "user": {
             "$ref": "#/components/schemas/UserDto"
+          }
+        }
+      },
+      "ChangeEmailRequest": {
+        "type": "object",
+        "required": [
+          "new_email",
+          "current_password"
+        ],
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "description": "Verified, not validated; a wrong one is a 401."
+          },
+          "new_email": {
+            "type": "string",
+            "format": "email",
+            "description": "Trimmed and lowercased, then held to the same shape and bounds as `RegisterRequest::email`.",
+            "maxLength": 254,
+            "minLength": 3
           }
         }
       },
@@ -3189,6 +3681,18 @@
           },
           "message": {
             "type": "string"
+          }
+        }
+      },
+      "ForgotRequest": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Looked up, never validated: an address this cannot make sense of is answered 202 like an\nunknown one, so nothing in the answer says anything about the address. No `format` and no\nbounds for the reason `LoginRequest::email` has none."
           }
         }
       },
@@ -3753,6 +4257,26 @@
           "invite"
         ]
       },
+      "ResetRequest": {
+        "type": "object",
+        "required": [
+          "token",
+          "new_password"
+        ],
+        "properties": {
+          "new_password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8
+          },
+          "token": {
+            "type": "string",
+            "description": "The `token` query parameter of the link in the mail.",
+            "maxLength": 128,
+            "minLength": 1
+          }
+        }
+      },
       "Role": {
         "type": "string",
         "enum": [
@@ -3963,6 +4487,20 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "VerifyRequest": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The `token` query parameter of the link in the mail.",
+            "maxLength": 128,
+            "minLength": 1
           }
         }
       }

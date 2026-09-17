@@ -152,6 +152,24 @@ include-operation-id = "restore_item"
 parameters = { "path.id" = { dictionary = "items-trashed-restore", probability = 0.9 } }
 phases.stateful.enabled = false
 
+# The three operations that send a mail. Each answers 429 once the per-address cooldown is
+# reached -- 60 s between two mails to one account, and the stateful phase chains hundreds of
+# requests through the one fuzzing account -- so in that phase they are a wall of 429s that is
+# the API working as designed, and a scenario that expects a 202 after a 202 fails. Held out of
+# the stateful phase only; the other phases still reach them, where the 429 is documented and the
+# per-IP limit is raised by compose.test.yml so it does not bite from one address.
+[[operations]]
+include-operation-id = "forgot"
+phases.stateful.enabled = false
+
+[[operations]]
+include-operation-id = "resend_verification"
+phases.stateful.enabled = false
+
+[[operations]]
+include-operation-id = "change_email"
+phases.stateful.enabled = false
+
 [[operations]]
 include-operation-id = "purge_item"
 parameters = { "path.id" = { dictionary = "items-trashed-purge", probability = 0.9 } }
@@ -173,12 +191,11 @@ parameters = { "path.user" = { dictionary = "members-expendable", probability = 
 # Login is fixed by this; registration is the one operation that is not, and the reason is worth
 # writing down because it bounds what this file can do. A body dictionary substitutes a key the
 # generator already produced -- it cannot insert one -- and `invite_code` is optional, so it is
-# absent from most generated bodies and the request is a 422 before the code matters. Measured:
-# of 125 registrations in a run, five carried the seeded code. Binding the display name and the
-# password as well would buy those five a 201, at the price of fuzzing almost nothing on the one
-# endpoint the whole instance is reached through. Not worth it: registration still reaches its
-# handler on every case -- its 4xx are validation answers, not the routing 404s this file is
-# about -- and scripts/fuzz-seed.py exercises the 201 path 33 times before the run starts.
+# absent from most generated bodies. compose.test.yml runs the API with `TALDRO_REGISTRATION=open`,
+# so a body without a code registers a newcomer with a Home of their own rather than failing --
+# registration reaches its handler on every case either way, and its 4xx are validation answers
+# rather than the routing 404s this file is about. scripts/fuzz-seed.py exercises the 201 path 33
+# times before the run starts.
 [[operations]]
 include-operation-id = "login"
 parameters = { "body.email" = { dictionary = "login-email", probability = 0.9 }, "body.password" = { dictionary = "login-password", probability = 0.9 } }

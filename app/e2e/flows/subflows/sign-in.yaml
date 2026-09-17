@@ -18,21 +18,6 @@ appId: ${APP_ID}
     id: "signin.password"
 - inputText: ${E2E_PASSWORD}
 - hideKeyboard
-# iOS ONLY, and not a second way of doing what the line above does: `hideKeyboard` is a no-op on a
-# simulator. Maestro's iOS driver implements it as two 3 % flicks in the middle of the screen -- a
-# native UIScrollView with a `keyboardDismissMode` would take the hint, Compose does not -- and the
-# command still reports COMPLETED with the keyboard up over whatever the next step wants to tap.
-# Measured in run 20260917T060037Z: flow 13's second `browse.createConfirm` tap landed on the letter
-# `t` of the keyboard and typed it into the name field. `pressKey: Enter` runs the focused field's
-# own IME action instead, and every field a flow hides the keyboard over is `singleLine`, so that
-# action is `Done`, which Compose's `defaultKeyboardAction` maps to "hide the keyboard". Exactly
-# once: with the field still focused a second Enter brings the keyboard straight back.
-# Android skips the whole block (`when: platform:`), where `hideKeyboard` presses Back and works.
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - pressKey: Enter
 - tapOn:
     id: "signin.submit"
 # A LOGIN REACHES THE PICKER ONLY AFTER A SECOND ROUND TRIP, so this waits for two of them and not one.

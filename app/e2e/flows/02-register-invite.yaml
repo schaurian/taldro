@@ -16,13 +16,6 @@ name: 02 register with an invite
     id: "signin.inviteCode"
 - inputText: ${E2E_INVITE_CODE_B}
 - hideKeyboard
-# `hideKeyboard` is a no-op on a simulator; the focused field's own Done action is what closes the
-# keyboard there. See subflows/sign-in.yaml for the measurement. Android skips this block.
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - pressKey: Enter
 - assertVisible:
     id: "signin.invitePreview"
 - tapOn:
@@ -42,13 +35,6 @@ name: 02 register with an invite
 # This flow predates #102 (it has not been touched since #46); 11a hit the same "the node is real but
 # off screen" shape and 04/13 already use `scrollUntilVisible` for it.
 - hideKeyboard
-# `hideKeyboard` is a no-op on a simulator; the focused field's own Done action is what closes the
-# keyboard there. See subflows/sign-in.yaml for the measurement. Android skips this block.
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - pressKey: Enter
 - scrollUntilVisible:
     element:
       id: "signin.displayName"
@@ -58,13 +44,6 @@ name: 02 register with an invite
     id: "signin.displayName"
 - inputText: "e2e user b"
 - hideKeyboard
-# `hideKeyboard` is a no-op on a simulator; the focused field's own Done action is what closes the
-# keyboard there. See subflows/sign-in.yaml for the measurement. Android skips this block.
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - pressKey: Enter
 # The proof the keystrokes reached the field this time. `id` + `text` is sound on a text field (the tag is
 # on the field node, which carries its own text semantics), the way 06 and 11a assert `resolve.createName`.
 - assertVisible:

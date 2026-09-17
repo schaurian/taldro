@@ -35,25 +35,7 @@ env:
 
 # Back to Scan, idle, nothing queued: Home -> Hub -> Trash is two pushes.
 - back
-# Maestro's iOS Back is a no-op; the screen-edge pan is iOS's Back. See 07-open-known-tag.yaml.
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      # Maestro's iOS Back is a no-op; every pushed screen's own back target is the iOS equivalent.
-      # See 07-open-known-tag.yaml.
-      - tapOn:
-          id: ".*\\.back"
 - back
-# Maestro's iOS Back is a no-op; the screen-edge pan is iOS's Back. See 07-open-known-tag.yaml.
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      # Maestro's iOS Back is a no-op; every pushed screen's own back target is the iOS equivalent.
-      # See 07-open-known-tag.yaml.
-      - tapOn:
-          id: ".*\\.back"
 - extendedWaitUntil:
     visible:
       id: "scan.root"
@@ -64,6 +46,10 @@ env:
 
 # The sheet's own restore: a trashed tag reads "In the trash" and flips to a live item
 - openLink: taldro-debug://scan?tag=${E2E_TAG_TRASHED}
+- runFlow:
+    file: subflows/confirm-open-link.yaml
+    when:
+      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
@@ -90,6 +76,10 @@ env:
 # scanned again finds the new item and not the one in the trash. The trashed sheet arms the 8 s auto-dismiss
 # when it opens, and a keystroke is what cancels it, so typing is the first thing that happens.
 - openLink: taldro-debug://scan?tag=${E2E_TAG_TRASHED_NEW}
+- runFlow:
+    file: subflows/confirm-open-link.yaml
+    when:
+      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
@@ -108,13 +98,6 @@ env:
     id: "resolve.createName"
     text: "e2e took the tag"
 - hideKeyboard
-# `hideKeyboard` is a no-op on a simulator; the focused field's own Done action is what closes the
-# keyboard there. See subflows/sign-in.yaml for the measurement. Android skips this block.
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - pressKey: Enter
 - tapOn:
     id: "resolve.create"
 # The create answers and the sheet re-arms its 8 s auto-dismiss (4.4) on the spot, so every intermediate
@@ -126,6 +109,10 @@ env:
       id: "resolve.sheet"
     timeout: 30000
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_TRASHED_NEW}&delay_ms=2000"
+- runFlow:
+    file: subflows/confirm-open-link.yaml
+    when:
+      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.name"

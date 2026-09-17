@@ -10,6 +10,10 @@ env:
 # nothing in the tape — a scan that never became one. The delay moves the injection to after the activity
 # is gone, so the sheet's 8 s life (4.4) starts when the wait below is ready to look at it.
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_C}&delay_ms=2000"
+- runFlow:
+    file: subflows/confirm-open-link.yaml
+    when:
+      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
@@ -22,6 +26,10 @@ env:
 - assertVisible:
     id: "item.crumb.${E2E_BOX_A_ID}"
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_C}&delay_ms=2000"
+- runFlow:
+    file: subflows/confirm-open-link.yaml
+    when:
+      platform: iOS
 # 5.9: a re-scan of the item already on top opens NOTHING; it flashes the header instead. The flash lasts
 # `ItemViewModel.FLASH_MS` = 600 ms, and one Maestro hierarchy dump on this emulator under load takes seconds,
 # so waiting for the node was a coin toss — it is `optional` here for that reason, and `ItemViewModelTest` is
@@ -40,28 +48,6 @@ env:
 # Redesign 4.1: the place is the headline. Item C lives in box A, so the parent chip names box A, and a tap on
 # it closes the sheet and opens that level — not the item. Back to Scan first: a re-scan over Item flashes.
 - back
-# iOS ONLY. Maestro's iOS driver does not implement Back at all -- `IOSDriver.backPress()` is
-# `{ return }`, a no-op that still reports COMPLETED -- so the line above moves nothing on a
-# simulator and the assertion after it failed on eight flows of run ios-r2. iOS's Back IS the
-# screen-edge pan, which Compose Multiplatform's `ComposeUIViewController` turns into the same
-# common `BackHandler` the NavHost and the resolve sheet bind on Android (ui-backhandler, 1.9).
-# So the gesture is spelled out here rather than a second command being invented for it.
-# Android skips the whole block and keeps the real Back press.
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      # iOS ONLY, and the Back above is why: Maestro's iOS driver does not implement Back at all --
-      # `IOSDriver.backPress()` is `{ return }`, a no-op that still reports COMPLETED -- so the line
-      # above moves nothing on a simulator and the assertion after it failed on eight flows of run
-      # ios-r2. The screen-edge pan, which is what iOS's Back IS, does not reach the app either:
-      # Compose Multiplatform's `BackHandler` needs a `LocalBackGestureDispatcher`, and a synthesized
-      # XCUITest drag from the edge did not drive it (run ios-r3). What both platforms DO have is the
-      # 48 dp back target every pushed destination carries (TestTags.kt:211) -- `item.back`,
-      # `browse.back`, `trash.back` -- so the flow taps that, by the one shape they share. It lands
-      # the flow on the same screen Back lands it on; nothing about what is asserted changes.
-      - tapOn:
-          id: ".*\\.back"
 - extendedWaitUntil:
     visible:
       id: "scan.root"
@@ -88,6 +74,10 @@ env:
 # child filter answered in 184 ms on the node that wait had just found. So: wait on the id alone, then assert
 # the name. A bare `text: ".*e2e box A.*"` is not an option either -- the list behind the scrim names box A too.
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_C}&delay_ms=2000"
+- runFlow:
+    file: subflows/confirm-open-link.yaml
+    when:
+      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.parent"
@@ -107,33 +97,15 @@ env:
 
 # --- and the place strip, on a scan of its own ---
 - back
-# iOS ONLY. Maestro's iOS driver does not implement Back at all -- `IOSDriver.backPress()` is
-# `{ return }`, a no-op that still reports COMPLETED -- so the line above moves nothing on a
-# simulator and the assertion after it failed on eight flows of run ios-r2. iOS's Back IS the
-# screen-edge pan, which Compose Multiplatform's `ComposeUIViewController` turns into the same
-# common `BackHandler` the NavHost and the resolve sheet bind on Android (ui-backhandler, 1.9).
-# So the gesture is spelled out here rather than a second command being invented for it.
-# Android skips the whole block and keeps the real Back press.
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      # iOS ONLY, and the Back above is why: Maestro's iOS driver does not implement Back at all --
-      # `IOSDriver.backPress()` is `{ return }`, a no-op that still reports COMPLETED -- so the line
-      # above moves nothing on a simulator and the assertion after it failed on eight flows of run
-      # ios-r2. The screen-edge pan, which is what iOS's Back IS, does not reach the app either:
-      # Compose Multiplatform's `BackHandler` needs a `LocalBackGestureDispatcher`, and a synthesized
-      # XCUITest drag from the edge did not drive it (run ios-r3). What both platforms DO have is the
-      # 48 dp back target every pushed destination carries (TestTags.kt:211) -- `item.back`,
-      # `browse.back`, `trash.back` -- so the flow taps that, by the one shape they share. It lands
-      # the flow on the same screen Back lands it on; nothing about what is asserted changes.
-      - tapOn:
-          id: ".*\\.back"
 - extendedWaitUntil:
     visible:
       id: "scan.root"
     timeout: 15000
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_C}&delay_ms=2000"
+- runFlow:
+    file: subflows/confirm-open-link.yaml
+    when:
+      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"

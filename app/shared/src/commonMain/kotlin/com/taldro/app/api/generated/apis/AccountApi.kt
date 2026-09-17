@@ -15,6 +15,7 @@
 
 package com.taldro.app.api.generated.apis
 
+import com.taldro.app.api.generated.models.ChangeEmailRequest
 import com.taldro.app.api.generated.models.ChangePasswordRequest
 import com.taldro.app.api.generated.models.DeleteMeRequest
 import com.taldro.app.api.generated.models.ErrorBody
@@ -46,6 +47,38 @@ open class AccountApi : ApiClient {
         baseUrl: String,
         httpClient: HttpClient
     ): super(baseUrl = baseUrl, httpClient = httpClient)
+
+    /**
+     * Ask to move the account to another address. The login address changes only when the link in the mail to the new address is used (&#x60;POST /auth/verify&#x60;).
+     * The order of the checks is the order of what they reveal. The shape is the caller&#39;s own input. The address limit is next, so a flood of wrong passwords costs no argon2 run. The password is then, before anything about *other* accounts: &#x60;email_taken&#x60; says an address has an account, and a stolen session must not get to ask that without the password. The cooldown is last, so it never hides a wrong password or a taken address behind a 429.
+     * @param changeEmailRequest 
+     * @return void
+     */
+    open suspend fun changeEmail(changeEmailRequest: ChangeEmailRequest): HttpResponse<Unit> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = changeEmailRequest
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.POST,
+            "/api/v1/me/email",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return jsonRequest(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
 
     /**
      * Change the password and revoke every other token.
@@ -171,6 +204,37 @@ open class AccountApi : ApiClient {
         val localVariableConfig = RequestConfig<kotlin.Any?>(
             RequestMethod.GET,
             "/api/v1/me",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
+    /**
+     * Send the verification mail again.
+     * 
+     * @return void
+     */
+    open suspend fun resendVerification(): HttpResponse<Unit> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.POST,
+            "/api/v1/me/verification/resend",
             query = localVariableQuery,
             headers = localVariableHeaders,
             requiresAuthentication = true,

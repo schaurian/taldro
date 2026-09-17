@@ -1,5 +1,6 @@
 //! Outgoing mail: the link mails of the auth design, what sends them, and what the tests read.
 
+pub mod limit;
 pub mod link;
 pub mod sink;
 pub mod smtp;

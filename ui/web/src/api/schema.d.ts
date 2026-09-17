@@ -4,6 +4,31 @@
  */
 
 export interface paths {
+    "/api/v1/auth/forgot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for a password-reset mail.
+         * @description Everything after the mail check answers 202: the shape of the address, whether it has an
+         *     account, whether that account is verified, the cooldown, and the send itself all decide in
+         *     silence. An unverified address never gets a reset link -- a typo at registration would
+         *     otherwise hand the account to a stranger -- and a cooldown that answered 429 here would say
+         *     the address exists. What this cannot hide is time: a send takes longer than a lookup, and the
+         *     design puts the send on the request path knowingly.
+         */
+        post: operations["forgot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -58,6 +83,41 @@ export interface paths {
          *     somebody already here -- reads `TALDRO_REGISTRATION`, and that is where `invite` refuses.
          */
         post: operations["register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set a new password from a reset link. Revokes every token of the account. */
+        post: operations["reset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm an email address from its link -- or, for an email-change link, move the account to
+         *     the new address. */
+        post: operations["verify"];
         delete?: never;
         options?: never;
         head?: never;
@@ -400,6 +460,31 @@ export interface paths {
         patch: operations["update_me"];
         trace?: never;
     };
+    "/api/v1/me/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask to move the account to another address. The login address changes only when the link in
+         *     the mail to the new address is used (`POST /auth/verify`).
+         * @description The order of the checks is the order of what they reveal. The shape is the caller's own input.
+         *     The address limit is next, so a flood of wrong passwords costs no argon2 run. The password is
+         *     then, before anything about *other* accounts: `email_taken` says an address has an account,
+         *     and a stolen session must not get to ask that without the password. The cooldown is last, so
+         *     it never hides a wrong password or a taken address behind a 429.
+         */
+        post: operations["change_email"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/password": {
         parameters: {
             query?: never;
@@ -451,6 +536,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/verification/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send the verification mail again. */
+        post: operations["resend_verification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/server": {
         parameters: {
             query?: never;
@@ -476,6 +578,15 @@ export interface components {
         AuthResponse: {
             token: string;
             user: components["schemas"]["UserDto"];
+        };
+        ChangeEmailRequest: {
+            /** @description Verified, not validated; a wrong one is a 401. */
+            current_password: string;
+            /**
+             * Format: email
+             * @description Trimmed and lowercased, then held to the same shape and bounds as `RegisterRequest::email`.
+             */
+            new_email: string;
         };
         ChangePasswordRequest: {
             /** @description Unbounded for the reason `LoginRequest::password` is: it is verified, not validated, and a
@@ -566,6 +677,12 @@ export interface components {
         FieldError: {
             field: string;
             message: string;
+        };
+        ForgotRequest: {
+            /** @description Looked up, never validated: an address this cannot make sense of is answered 202 like an
+             *     unknown one, so nothing in the answer says anything about the address. No `format` and no
+             *     bounds for the reason `LoginRequest::email` has none. */
+            email: string;
         };
         GeneratedTag: {
             /** @description `tt-` and 16 lowercase base32 characters. */
@@ -778,6 +895,11 @@ export interface components {
          * @enum {string}
          */
         Registration: "open" | "invite";
+        ResetRequest: {
+            new_password: string;
+            /** @description The `token` query parameter of the link in the mail. */
+            token: string;
+        };
         /** @enum {string} */
         Role: "viewer" | "editor" | "owner";
         RoleWrite: {
@@ -865,6 +987,10 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
+        VerifyRequest: {
+            /** @description The `token` query parameter of the link in the mail. */
+            token: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -873,12 +999,14 @@ export interface components {
     pathItems: never;
 }
 export type SchemaAuthResponse = components['schemas']['AuthResponse'];
+export type SchemaChangeEmailRequest = components['schemas']['ChangeEmailRequest'];
 export type SchemaChangePasswordRequest = components['schemas']['ChangePasswordRequest'];
 export type SchemaCreateItem = components['schemas']['CreateItem'];
 export type SchemaDeleteMeRequest = components['schemas']['DeleteMeRequest'];
 export type SchemaErrorBody = components['schemas']['ErrorBody'];
 export type SchemaErrorDetail = components['schemas']['ErrorDetail'];
 export type SchemaFieldError = components['schemas']['FieldError'];
+export type SchemaForgotRequest = components['schemas']['ForgotRequest'];
 export type SchemaGeneratedTag = components['schemas']['GeneratedTag'];
 export type SchemaImageInfo = components['schemas']['ImageInfo'];
 export type SchemaImageWrite = components['schemas']['ImageWrite'];
@@ -899,6 +1027,7 @@ export type SchemaPathEntry = components['schemas']['PathEntry'];
 export type SchemaRegisterRequest = components['schemas']['RegisterRequest'];
 export type SchemaRegisterResponse = components['schemas']['RegisterResponse'];
 export type SchemaRegistration = components['schemas']['Registration'];
+export type SchemaResetRequest = components['schemas']['ResetRequest'];
 export type SchemaRole = components['schemas']['Role'];
 export type SchemaRoleWrite = components['schemas']['RoleWrite'];
 export type SchemaServerInfo = components['schemas']['ServerInfo'];
@@ -907,8 +1036,71 @@ export type SchemaTrashEntry = components['schemas']['TrashEntry'];
 export type SchemaUpdateItem = components['schemas']['UpdateItem'];
 export type SchemaUpdateMeRequest = components['schemas']['UpdateMeRequest'];
 export type SchemaUserDto = components['schemas']['UserDto'];
+export type SchemaVerifyRequest = components['schemas']['VerifyRequest'];
 export type $defs = Record<string, never>;
 export interface operations {
+    forgot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotRequest"];
+            };
+        };
+        responses: {
+            /** @description Answered alike whether or not the address has an account; if it has a verified one, a mail is on its way */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description bad_request: the body is not valid JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description rate_limited: too many mail-triggering requests from this address; details.retry_after_seconds says when to try again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unavailable: mail is not configured on this server (reason email_disabled), or the database is at capacity */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -1092,11 +1284,176 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description rate_limited: too many mail-triggering requests from this address; details.retry_after_seconds says when to try again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description unavailable: the memory budget for password hashing is exhausted, or the database is at capacity */
             503: {
                 headers: {
                     /** @description Seconds to wait before retrying */
                     "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetRequest"];
+            };
+        };
+        responses: {
+            /** @description Password changed; every session and API token of the account is revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description bad_request: the body is not valid JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such token */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description gone: the link has expired (reason token_expired) or was already used (reason token_used) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed: the new password breaks the rule register applies */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unavailable: the memory budget for password hashing is exhausted, or the database is at capacity */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description The address is verified; for an email-change link the account now signs in with the new address */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description bad_request: the body is not valid JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such token */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description email_taken: the new address was taken while the link was in the mail */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description gone: the link has expired (reason token_expired) or was already used (reason token_used) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed */
+            422: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {
@@ -2981,6 +3338,95 @@ export interface operations {
             };
         };
     };
+    change_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeEmailRequest"];
+            };
+        };
+        responses: {
+            /** @description A confirmation mail is on its way to the new address; the account changes only when its link is used */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description bad_request: the body is not valid JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized, or invalid_credentials when the current password is wrong */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description email_taken: another account already uses the new address */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed: new_email is malformed or is already the account's address */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description rate_limited: a mail went to this account too recently, or too many mail-triggering requests came from this address; details.retry_after_seconds says when to try again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unavailable: mail is not configured on this server (reason email_disabled), the memory budget for password hashing is exhausted, or the database is at capacity */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     change_password: {
         parameters: {
             query?: never;
@@ -3118,6 +3564,55 @@ export interface operations {
             /** @description not_found: no such token on this account */
             404: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    resend_verification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A verification mail is on its way -- or the address was already verified and nothing was sent */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description rate_limited: a mail went to this account too recently, or too many mail-triggering requests came from this address; details.retry_after_seconds says when to try again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unavailable: mail is not configured on this server (reason email_disabled), or the database is at capacity */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

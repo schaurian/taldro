@@ -17,9 +17,12 @@ package com.taldro.app.api.generated.apis
 
 import com.taldro.app.api.generated.models.AuthResponse
 import com.taldro.app.api.generated.models.ErrorBody
+import com.taldro.app.api.generated.models.ForgotRequest
 import com.taldro.app.api.generated.models.LoginRequest
 import com.taldro.app.api.generated.models.RegisterRequest
 import com.taldro.app.api.generated.models.RegisterResponse
+import com.taldro.app.api.generated.models.ResetRequest
+import com.taldro.app.api.generated.models.VerifyRequest
 
 import com.taldro.app.api.generated.infrastructure.*
 import io.ktor.client.HttpClient
@@ -45,6 +48,38 @@ open class AuthApi : ApiClient {
         baseUrl: String,
         httpClient: HttpClient
     ): super(baseUrl = baseUrl, httpClient = httpClient)
+
+    /**
+     * Ask for a password-reset mail.
+     * Everything after the mail check answers 202: the shape of the address, whether it has an account, whether that account is verified, the cooldown, and the send itself all decide in silence. An unverified address never gets a reset link -- a typo at registration would otherwise hand the account to a stranger -- and a cooldown that answered 429 here would say the address exists. What this cannot hide is time: a send takes longer than a lookup, and the design puts the send on the request path knowingly.
+     * @param forgotRequest 
+     * @return void
+     */
+    open suspend fun forgot(forgotRequest: ForgotRequest): HttpResponse<Unit> {
+
+        val localVariableAuthNames = listOf<String>()
+
+        val localVariableBody = forgotRequest
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.POST,
+            "/api/v1/auth/forgot",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = false,
+        )
+
+        return jsonRequest(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
 
     /**
      * Exchange credentials for a token.
@@ -129,6 +164,70 @@ open class AuthApi : ApiClient {
         val localVariableConfig = RequestConfig<kotlin.Any?>(
             RequestMethod.POST,
             "/api/v1/auth/register",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = false,
+        )
+
+        return jsonRequest(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
+
+    /**
+     * Set a new password from a reset link. Revokes every token of the account.
+     * 
+     * @param resetRequest 
+     * @return void
+     */
+    open suspend fun reset(resetRequest: ResetRequest): HttpResponse<Unit> {
+
+        val localVariableAuthNames = listOf<String>()
+
+        val localVariableBody = resetRequest
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.POST,
+            "/api/v1/auth/reset",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = false,
+        )
+
+        return jsonRequest(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
+
+    /**
+     * Confirm an email address from its link -- or, for an email-change link, move the account to the new address.
+     * 
+     * @param verifyRequest 
+     * @return void
+     */
+    open suspend fun verify(verifyRequest: VerifyRequest): HttpResponse<Unit> {
+
+        val localVariableAuthNames = listOf<String>()
+
+        val localVariableBody = verifyRequest
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.POST,
+            "/api/v1/auth/verify",
             query = localVariableQuery,
             headers = localVariableHeaders,
             requiresAuthentication = false,

@@ -4,6 +4,10 @@ env:
 ---
 - runFlow: subflows/sign-in.yaml
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_NEW}"
+- runFlow:
+    file: subflows/confirm-open-link.yaml
+    when:
+      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
@@ -55,13 +59,6 @@ env:
     id: "item.propValue.0"
 - inputText: "red"
 - hideKeyboard
-# `hideKeyboard` is a no-op on a simulator; the focused field's own Done action is what closes the
-# keyboard there. See subflows/sign-in.yaml for the measurement. Android skips this block.
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - pressKey: Enter
 - tapOn:
     id: "item.save"
 # `item.prop.0` is the row being edited as well as the saved one, so the proof the PATCH landed is the
@@ -78,15 +75,6 @@ env:
 - assertVisible:
     id: "item.prop.0"
 - back
-# Maestro's iOS Back is a no-op; the screen-edge pan is iOS's Back. See 07-open-known-tag.yaml.
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      # Maestro's iOS Back is a no-op; every pushed screen's own back target is the iOS equivalent.
-      # See 07-open-known-tag.yaml.
-      - tapOn:
-          id: ".*\\.back"
 - assertVisible:
     id: "scan.root"
 - assertVisible:

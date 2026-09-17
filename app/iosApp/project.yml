@@ -33,25 +33,6 @@ targets:
           # Referenced by build settings below, not compiled or copied as a resource.
           - "Info.plist"
           - "taldro.entitlements"
-    # Compose Multiplatform's resources are NOT in the framework. `Res.drawable.*` reads them from
-    # `<App>.app/compose-resources/composeResources/<package>/…` at runtime, and nothing in a linked
-    # `.framework` puts them there -- the Gradle plugin ships one task, `syncComposeResourcesForIos`,
-    # which reads Xcode's own BUILT_PRODUCTS_DIR / CONTENTS_FOLDER_PATH / PLATFORM_NAME and copies
-    # the right target's directory into the bundle being built. This project had no such phase
-    # because nothing used a resource until the brand mark did: `SignInScreen` -> `TaldroMark` ->
-    # `painterResource` then threw `MissingResourceException` on the FIRST composition, which on iOS
-    # is an unhandled exception in a coroutine and so a SIGABRT ~1 s after launch. Every one of the
-    # 14 e2e flows failed on `signin.root` before this phase existed. The Kotlin gates cannot catch
-    # it: `:shared:iosSimulatorArm64Test` links its own test binary, which DOES get a
-    # `compose-resources` directory of its own.
-    preBuildScripts:
-      - name: Compose resources
-        # `basedOnDependencyAnalysis: false` because the inputs are Gradle's, not Xcode's: without it
-        # Xcode skips the phase on every incremental build and the bundle keeps whatever it had.
-        basedOnDependencyAnalysis: false
-        script: |
-          cd "$SRCROOT/.."
-          ./gradlew --no-daemon :shared:syncComposeResourcesForIos
     settings:
       base:
         PRODUCT_NAME: taldro

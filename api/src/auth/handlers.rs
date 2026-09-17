@@ -19,7 +19,7 @@ use crate::validate::{Validator, normalize_email};
 const PASSWORD_MIN: usize = 8;
 const PASSWORD_MAX: usize = 128;
 
-fn check_password(v: &mut Validator, field: &str, password: &str) {
+pub(crate) fn check_password(v: &mut Validator, field: &str, password: &str) {
     let n = password.chars().count();
     if !(PASSWORD_MIN..=PASSWORD_MAX).contains(&n) {
         v.fail(
@@ -91,10 +91,13 @@ async fn create_home(tx: &mut PgTransaction<'_>, user_id: Uuid) -> AppResult<Inv
               (status = 410, description = "invite_expired", body = ErrorBody),
               (status = 413, description = "payload_too_large", body = ErrorBody),
               (status = 422, description = "validation_failed", body = ErrorBody),
+              (status = 429, description = "rate_limited: too many mail-triggering requests from this address; details.retry_after_seconds says when to try again", body = ErrorBody,
+               headers(("Retry-After" = u32, description = "Seconds to wait before retrying"))),
               (status = 503, description = "unavailable: the memory budget for password hashing is exhausted, or the database is at capacity", body = ErrorBody,
                headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]
 pub async fn register(
     State(state): State<AppState>,
+    ip: mail::limit::ClientIp,
     AppJson(req): AppJson<RegisterRequest>,
 ) -> AppResult<(StatusCode, Json<RegisterResponse>)> {
     let mut v = Validator::new();
@@ -130,6 +133,10 @@ pub async fn register(
         if existing > 0 {
             return Err(AppError::RegistrationClosed);
         }
+    }
+    // Counted only where a mail would go out: without mail a registration triggers nothing.
+    if state.mail().is_some() {
+        state.ip_limiter.hit(&ip.0)?;
     }
 
     let password_hash = password::hash_async(&state.budget, req.password).await?;

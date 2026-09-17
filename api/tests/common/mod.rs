@@ -89,9 +89,26 @@ impl App {
         token: Option<&str>,
         body: Option<Value>,
     ) -> Resp {
+        self.req_with_headers(method, full_path, token, body, &[])
+            .await
+    }
+
+    /// `req` with extra request headers: `x-forwarded-for` is how a test is somebody in
+    /// particular to the per-IP limiter.
+    pub async fn req_with_headers(
+        &self,
+        method: &str,
+        full_path: &str,
+        token: Option<&str>,
+        body: Option<Value>,
+        headers: &[(&str, &str)],
+    ) -> Resp {
         let mut builder = Request::builder()
             .method(Method::from_bytes(method.as_bytes()).unwrap())
             .uri(full_path);
+        for (name, value) in headers {
+            builder = builder.header(*name, *value);
+        }
         if let Some(t) = token {
             builder = builder.header("authorization", format!("Bearer {t}"));
         }
@@ -124,6 +141,28 @@ impl App {
     pub async fn post_anon(&self, path: &str, body: Value) -> Resp {
         self.req("POST", &format!("/api/v1{path}"), None, Some(body))
             .await
+    }
+    /// `post_anon` from a particular client address, for the per-IP limiter.
+    pub async fn post_anon_from(&self, ip: &str, path: &str, body: Value) -> Resp {
+        self.req_with_headers(
+            "POST",
+            &format!("/api/v1{path}"),
+            None,
+            Some(body),
+            &[("x-forwarded-for", ip)],
+        )
+        .await
+    }
+    /// `post` from a particular client address.
+    pub async fn post_from(&self, ip: &str, path: &str, token: &str, body: Value) -> Resp {
+        self.req_with_headers(
+            "POST",
+            &format!("/api/v1{path}"),
+            Some(token),
+            Some(body),
+            &[("x-forwarded-for", ip)],
+        )
+        .await
     }
     pub async fn patch(&self, path: &str, token: &str, body: Value) -> Resp {
         self.req("PATCH", &format!("/api/v1{path}"), Some(token), Some(body))
