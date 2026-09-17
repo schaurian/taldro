@@ -17,6 +17,10 @@ OUT_DIR="${OUT_DIR:-$E2E_DIR/out/$RUN_ID}"
 E2E_PASSWORD="${E2E_PASSWORD:-e2e-correct-horse}"
 # The `e2e qr` fixture's tag, and the payload of the poster flow 09 scans (task 12 renders it from this variable).
 E2E_TAG_QR="TALDRO/e2e?run=$RUN_ID"
+# The product barcode flow 20 injects: a real EAN-13 (Ritter Sport). NOT run-scoped, and deliberately: a
+# barcode is the same thirteen digits on every tin in the world, which is the whole point of treating one as
+# a tag. Nothing claims it — flow 20 only asserts that the sheet offers to — so it stays unknown across runs.
+E2E_TAG_EAN="4006381333931"
 command -v jq >/dev/null || die "jq is required (sudo apt install jq)"
 mkdir -p "$OUT_DIR"
 
@@ -112,6 +116,25 @@ render_qr() {
   log "poster $out for payload $payload"
 }
 
+# The `e2e` barcode as a scannable poster, beside [render_qr] and with the same caveat: no automated flow
+# reads it, because `Toren1BD.posters` fixes the wall poster where the default camera does not look. It is
+# rendered for an interactive run that wants to aim a real scene camera at something.
+#
+# Unlike [render_qr] this SKIPS rather than dies when its renderer is missing. `qrencode` is what flow 09's
+# poster needs and the harness has always required it; `zint` is new, is on no CI image and on no build host
+# today, and a hard requirement here would fail the seed — and with it every flow in the run — over a poster
+# nothing asserts against.
+render_ean13() {
+  local digits="$1" out="$2"
+  if ! command -v zint >/dev/null 2>&1; then
+    log "zint is not installed (apt install zint); skipping the barcode poster for $digits"
+    return 0
+  fi
+  mkdir -p "$(dirname "$out")"
+  zint --barcode=13 --data="$digits" --scale=6 --output="$out"
+  log "poster $out for barcode $digits"
+}
+
 # The fixture shelf of spec 9.5, created in one inventory; prints the KEY=VALUE lines for it.
 seed_fixtures() { # <token> <inventory id>
   local token="$1" inv="$2" box_a box_b in_b item_a item_c item_d stow trashed browse trashed_new id
@@ -149,6 +172,7 @@ E2E_TRASHED_BROWSE_ID=$browse
 E2E_TAG_TRASHED_NEW=e2e-item-trashed-new
 E2E_TRASHED_NEW_ID=$trashed_new
 E2E_TAG_QR=$E2E_TAG_QR
+E2E_TAG_EAN=$E2E_TAG_EAN
 E2E_TAG_NEW=e2e-new-$RUN_ID
 EOF
 }
@@ -201,6 +225,8 @@ pass1() {
   } >"$OUT_DIR/env.pass1"
   # The poster flow 09 scans (spec 9.5 step 3): the payload is the `e2e qr` fixture's tag, verbatim.
   render_qr "$E2E_TAG_QR" "$E2E_DIR/qr/$RUN_ID.png"
+  # Flow 20's barcode, for the same interactive use and with the same caveat (see [render_ean13]).
+  render_ean13 "$E2E_TAG_EAN" "$E2E_DIR/qr/$RUN_ID-ean13.png"
   log "pass 1: wrote $OUT_DIR/env.pass1"
 }
 

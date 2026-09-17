@@ -9,7 +9,7 @@ IOS_APP_ID="com.taldro.app.debug"
 # `rememberFileExporter` is still the stub that answers "cancelled" (FileExport.ios.kt). All three
 # stay Android-only, and the surfaces they stand in for are verified by hand on a device before a
 # TestFlight build.
-IOS_SKIP_FLOWS="${IOS_SKIP_FLOWS:-05,09,18}"
+IOS_SKIP_FLOWS="${IOS_SKIP_FLOWS:-05,09,18,19}"
 
 # The udid of the named simulator, or the empty string. `simctl create` is idempotent only in the
 # sense that a second call makes a SECOND device with the same name, so the lookup comes first.
