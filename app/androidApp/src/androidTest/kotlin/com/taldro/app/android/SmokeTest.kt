@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -273,6 +274,8 @@ class SmokeTest {
             compose.onAllNodesWithTag(Tags.SIGNIN_ROOT).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag(Tags.SIGNIN_ROOT).assertIsDisplayed()
+        // The brand lockup, mark and wordmark, opens the screen on every client (web AuthPanel does the same).
+        compose.onNodeWithText("taldro").assertIsDisplayed()
         compose.onNodeWithTag(Tags.SIGNIN_EMAIL).performTextInput("smoke@taldro.test")
         compose.onNodeWithTag(Tags.SIGNIN_PASSWORD).performTextInput("correct horse")
         compose.onNodeWithTag(Tags.SIGNIN_SUBMIT).performClick()
