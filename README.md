@@ -3,7 +3,8 @@
 Home inventory with NFC and QR tags. A Rust API and a Kotlin Multiplatform app.
 
 - `api/` — Rust (axum, sqlx, Postgres) JSON API with an OpenAPI document
-- `app/` — Kotlin Multiplatform + Compose Multiplatform app (Android first, iOS later)
+- `app/` — Kotlin Multiplatform + Compose Multiplatform app (Android and iOS, one Compose Multiplatform UI)
+- `app/iosApp/` — the SwiftUI shell around one `ComposeUIViewController`; `app/iosApp/build.sh` builds it (macOS only)
 - `deploy/` — Dockerfile, Helm chart, local compose
 - `docs/` — design specs and implementation plans
 

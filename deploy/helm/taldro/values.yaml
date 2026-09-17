@@ -186,6 +186,10 @@ ui:
     # Required when enabled: the exact origin the browser sees. The CSRF check compares
     # the Origin header against this string.
     publicOrigin: ""
+    # <TeamID>.com.taldro.app. Empty means this deployment serves no Apple app-site-association
+    # document, so no iPhone will open its /t/<tag> links in the app -- which is the right answer for
+    # a deployment with no iOS app. Staging and prod each set their own.
+    appleAppId: ""
     # TALDRO_MAX_IMAGE_BYTES * 4 / 3 + 65536 for the API's default. Keep the two in step.
     maxBodyBytes: 14046549
     cookieTtlDays: 30

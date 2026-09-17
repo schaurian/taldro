@@ -36,6 +36,11 @@ pub struct Config {
     pub public_origin: String,
     pub max_body_bytes: usize,
     pub log_format: LogFormat,
+    /// `<TeamID>.<bundle id>`, e.g. `ABCDE12345.com.taldro.app`. `None` means this deployment serves
+    /// no Apple app-site-association document at all, which is what an iPhone should conclude from a
+    /// domain that has no app: a served document with an empty `appIDs` is cached by the OS and would
+    /// teach every phone the opposite.
+    pub apple_app_id: Option<String>,
     /// 64 bytes, base64-encoded in the environment.
     ///
     /// Rotating it makes every cookie in the world undecryptable, so the whole web surface signs
@@ -61,6 +66,7 @@ impl std::fmt::Debug for Config {
             .field("bind", &self.bind)
             .field("api_url", &self.api_url)
             .field("public_origin", &self.public_origin)
+            .field("apple_app_id", &self.apple_app_id)
             .field("max_body_bytes", &self.max_body_bytes)
             .field("log_format", &self.log_format)
             .field("cookie_key", &"<redacted>")
@@ -94,6 +100,12 @@ impl Config {
             &get("TALDRO_UI_PUBLIC_ORIGIN")
                 .ok_or(ConfigError::Missing("TALDRO_UI_PUBLIC_ORIGIN"))?,
         )?;
+
+        // Optional, and blank counts as absent: a Helm value that defaults to "" reaches the container
+        // as an empty string rather than as an unset variable.
+        let apple_app_id = get("TALDRO_UI_APPLE_APP_ID")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
 
         let max_body_bytes = match get("TALDRO_UI_MAX_BODY_BYTES") {
             None => DEFAULT_MAX_BODY_BYTES,
@@ -156,6 +168,7 @@ impl Config {
             bind,
             api_url,
             public_origin,
+            apple_app_id,
             max_body_bytes,
             log_format,
             cookie_key,

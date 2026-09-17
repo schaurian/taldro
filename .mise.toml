@@ -93,6 +93,10 @@ description = "Link shared.framework for the simulator and for a device (macOS o
 dir = "app"
 run = "./gradlew --no-daemon :shared:linkDebugFrameworkIosSimulatorArm64 :shared:linkReleaseFrameworkIosArm64"
 
+[tasks."app:ios:build"]
+description = "Build the iOS host app for the simulator (macOS only; app/iosApp/build.sh --help)"
+run = "app/iosApp/build.sh --simulator"
+
 [tasks."app:lint"]
 description = "ktlint, detekt, the release manifest guard and the iOS compile of commonMain"
 dir = "app"

@@ -63,6 +63,12 @@ pub fn router(state: AppState) -> Router {
 
     Router::new()
         .route("/healthz", get(assets::healthz))
+        // A literal route, ahead of the SPA fallback and outside the `api` router, so it carries no
+        // Origin check and no session: Apple's fetcher sends neither.
+        .route(
+            "/.well-known/apple-app-site-association",
+            get(assets::apple_app_site_association),
+        )
         .merge(api)
         .fallback(assets::serve)
         .layer(middleware::from_fn(headers::security_headers))

@@ -39,6 +39,7 @@ pub async fn harness_with(f: impl FnOnce(Config) -> Config) -> Harness {
         // wiremock's uri() carries a trailing slash on some versions; the proxy requires none.
         api_url: upstream.uri().trim_end_matches('/').to_string(),
         public_origin: ORIGIN.to_string(),
+        apple_app_id: None,
         max_body_bytes: DEFAULT_MAX_BODY_BYTES,
         log_format: LogFormat::Text,
         cookie_key: vec![7u8; 64],

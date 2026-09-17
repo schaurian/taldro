@@ -1,0 +1,63 @@
+# The Xcode project, as the file its decisions actually live in. `build.sh` regenerates
+# taldro.xcodeproj from this before every build, and taldro.xcodeproj is gitignored, so there is no
+# second copy of any of this to drift and no machine-written pbxproj for a reviewer to skip.
+name: taldro
+options:
+  bundleIdPrefix: com.taldro
+  deploymentTarget:
+    # CoreNFC's NFCTagReaderSession needs 13; PHPickerViewController needs 14; Compose Multiplatform
+    # 1.9 supports 13 and up. 16 is the floor every iPhone that can run iOS 26 passed years ago and
+    # keeps the SwiftUI shell free of availability branches.
+    iOS: "16.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    # arm64 and nothing else. Kotlin/Native builds `iosArm64` and `iosSimulatorArm64` only -- there is
+    # no iosX64 target -- so an x86_64 slice has no framework to link against, and `-destination
+    # generic/platform=iOS Simulator` asks for every valid arch unless this says otherwise. Without it
+    # the link fails with `found architecture 'arm64', required architecture 'x86_64'` for every object
+    # in the framework, which reads like a corrupt framework rather than a missing target.
+    ARCHS: arm64
+    ONLY_ACTIVE_ARCH: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+
+targets:
+  taldro:
+    type: application
+    platform: iOS
+    sources:
+      - path: taldro
+        excludes:
+          # Referenced by build settings below, not compiled or copied as a resource.
+          - "Info.plist"
+          - "taldro.entitlements"
+    settings:
+      base:
+        PRODUCT_NAME: taldro
+        INFOPLIST_FILE: taldro/Info.plist
+        CODE_SIGN_ENTITLEMENTS: taldro/taldro.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Portrait only, as the Android activity is (AndroidManifest.xml).
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        TARGETED_DEVICE_FAMILY: "1"
+        OTHER_LDFLAGS:
+          - $(inherited)
+          - -framework
+          - shared
+      configs:
+        # One search path per configuration and not both under `base`: each directory holds a
+        # framework named `shared`, and a simulator build that finds the device one first fails with
+        # "building for iOS Simulator, but linking object file built for iOS". `build.sh` links the
+        # matching half before it calls xcodebuild.
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: com.taldro.app.debug
+          FRAMEWORK_SEARCH_PATHS:
+            - $(inherited)
+            - $(SRCROOT)/../shared/build/bin/iosSimulatorArm64/debugFramework
+        Release:
+          PRODUCT_BUNDLE_IDENTIFIER: com.taldro.app
+          FRAMEWORK_SEARCH_PATHS:
+            - $(inherited)
+            - $(SRCROOT)/../shared/build/bin/iosArm64/releaseFramework

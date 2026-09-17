@@ -50,6 +50,12 @@ spec:
               value: {{ include "taldro.ui.apiUrl" . | quote }}
             - name: TALDRO_UI_PUBLIC_ORIGIN
               value: {{ required "ui.config.publicOrigin is required when ui.enabled" .Values.ui.config.publicOrigin | quote }}
+            {{- /* Inside a `with` on a value that defaults to empty, so a release that sets nothing
+            renders no variable at all and the ui.enabled=false golden stays byte-identical. */}}
+            {{- with .Values.ui.config.appleAppId }}
+            - name: TALDRO_UI_APPLE_APP_ID
+              value: {{ . | quote }}
+            {{- end }}
             {{- /* int64 before quote for the same reason the API ConfigMap does it: helm parses
             numbers from a values file as float64, and a large one would reach the container in
             scientific notation, which the usize parse rejects at startup. */}}

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleDisplayName</key>
+  <string>taldro</string>
+  <key>CFBundleExecutable</key>
+  <string>$(EXECUTABLE_NAME)</string>
+  <key>CFBundleIdentifier</key>
+  <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>$(PRODUCT_NAME)</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <!-- Both come from build.sh, which reads libs.versions.taldro, so one tag gives the APK and the
+       TestFlight build the same two numbers. -->
+  <key>CFBundleShortVersionString</key>
+  <string>$(MARKETING_VERSION)</string>
+  <key>CFBundleVersion</key>
+  <string>$(CURRENT_PROJECT_VERSION)</string>
+  <!-- Every string the system shows in a permission alert. An iOS app is REJECTED at submission
+       when it links a framework that can reach one of these APIs and does not declare a reason. -->
+  <key>NSCameraUsageDescription</key>
+  <string>taldro uses the camera to scan the QR codes and barcodes on your things.</string>
+  <key>NFCReaderUsageDescription</key>
+  <string>taldro reads NFC tags to find out what an item is and where it lives.</string>
+  <key>NSPhotoLibraryAddUsageDescription</key>
+  <string>taldro saves a photo of an item to your library when you ask it to.</string>
+  <!-- The debug scan scheme (spec 9.2). Harmless in a release build, where IosAppHost.open ignores
+       it unless `debug` was passed as a launch argument, which no App Store build ever is. -->
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>com.taldro.app.debug.scan</string>
+      <key>CFBundleURLSchemes</key>
+      <array><string>taldro-debug</string></array>
+    </dict>
+  </array>
+  <key>UILaunchScreen</key>
+  <dict>
+    <key>UIColorName</key>
+    <string>LaunchBackground</string>
+  </dict>
+</dict>
+</plist>

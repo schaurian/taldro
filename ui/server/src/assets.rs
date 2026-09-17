@@ -10,10 +10,12 @@
 
 use std::borrow::Cow;
 
+use axum::extract::State;
 use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use rust_embed::Embed;
 
+use crate::AppState;
 use crate::error::UiError;
 
 #[derive(Embed)]
@@ -118,6 +120,32 @@ fn bundle_missing() -> UiError {
         "internal",
         "no bundle is embedded: run `npm ci && npm run build` in ui/web and rebuild",
     )
+}
+
+/// Apple's universal-link association document (iOS design, "Host app"). The OS fetches it over HTTPS
+/// with no redirect and no credentials before it will open `https://ui.taldro.com/t/<tag>` in the app;
+/// `/t/*` is the one path pattern taldro claims, so every other route stays in Safari.
+///
+/// It must be `application/json`. Apple does not require the `.json` extension, but it ignores the
+/// document — with no diagnostic anywhere — if it arrives as anything else, which is exactly what the
+/// SPA fallback would serve it as.
+pub async fn apple_app_site_association(State(state): State<AppState>) -> Response {
+    let Some(app_id) = state.cfg.apple_app_id.as_deref() else {
+        return UiError::not_found().into_response();
+    };
+    let body = serde_json::json!({
+        "applinks": {
+            "details": [{
+                "appIDs": [app_id],
+                "components": [{ "/": "/t/*", "comment": "a taldro tag" }],
+            }],
+        },
+    });
+    (
+        [(header::CONTENT_TYPE, "application/json")],
+        body.to_string(),
+    )
+        .into_response()
 }
 
 pub async fn healthz() -> Response {
