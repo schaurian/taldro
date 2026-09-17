@@ -28,6 +28,18 @@ function wrap(node: ReactNode) {
 }
 
 describe('SignInPage', () => {
+  it('shows the brand mark next to the wordmark, as the app header and the Android sign-in do', () => {
+    const { container } = wrap(<SignInPage onSignedIn={() => {}} />)
+    const mark = container.querySelector('.taldro-mark')
+    expect(mark).not.toBeNull()
+    expect(mark?.querySelector('img.taldro-mark-light')).toHaveAttribute('src', '/taldro-mark.svg')
+    expect(mark?.querySelector('img.taldro-mark-dark')).toHaveAttribute(
+      'src',
+      '/taldro-mark-dark.svg',
+    )
+    expect(mark?.nextElementSibling?.textContent).toBe('taldro')
+  })
+
   it('sends email, password, a token name and remember, and calls onSignedIn', async () => {
     const seen: unknown[] = []
     const urls: string[] = []
