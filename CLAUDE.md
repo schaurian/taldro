@@ -7,6 +7,17 @@ Home inventory with NFC and QR tags: a Rust API (`api/`), a web UI (`ui/` — a 
 - `docs/superpowers/specs/2026-09-12-taldro-web-design.md` is the web UI's; `api/openapi.json` is the contract between them.
 - `docs/superpowers/specs/2026-09-10-taldro-delivery-design.md` covers repo, CI, releases, environments.
 
+## Where things are written down
+- **Documents in the repo are the source of truth.** Strategy in `docs/strategy/`, designs in
+  `docs/superpowers/specs/`, implementation plans in `docs/superpowers/plans/`. A plan is committed before the lane
+  that builds it starts, so a reboot, a new session or a second machine cannot lose it. A decision changes the
+  document, through a PR.
+- **GitHub issues are the index, not the content.** One issue per roadmap item (label `roadmap`): what it is in a
+  line or two, its status, links to its spec, plan and PRs. Open or closed is the status. Decisions are not recorded
+  in comments; a comment links the PR that changed the document. An item that has no document yet keeps its
+  description in the issue until its spec is written.
+- **Local files are scratch.** Nothing anyone else needs lives outside the repo, and nothing durable lives in `/tmp`.
+
 ## Working here
 - `mise install` once; `mise run check` runs what CI runs. `mise run db` starts Postgres and Mailpit; `cp .env.example .env`.
 - Trunk-based. Every change is a PR against `main` with a conventional title (`feat(api): ...`); squash merge. release-please cuts releases from `main`.
