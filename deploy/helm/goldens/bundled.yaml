@@ -141,6 +141,7 @@ data:
   TALDRO_DOCS: "true"
   TALDRO_LOG_FORMAT: "json"
   RUST_LOG: "info"
+  TALDRO_REGISTRATION: "invite"
   TMPDIR: /tmp
 ---
 apiVersion: v1

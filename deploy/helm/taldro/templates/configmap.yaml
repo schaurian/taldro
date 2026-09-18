@@ -15,4 +15,16 @@ data:
   TALDRO_DOCS: {{ .Values.config.docs | quote }}
   TALDRO_LOG_FORMAT: {{ .Values.config.logFormat | quote }}
   RUST_LOG: {{ .Values.config.rustLog | quote }}
+  TALDRO_REGISTRATION: {{ .Values.config.registration | quote }}
+  {{- if .Values.config.smtp.host }}
+  TALDRO_SMTP_HOST: {{ .Values.config.smtp.host | quote }}
+  TALDRO_SMTP_PORT: {{ .Values.config.smtp.port | int64 | quote }}
+  TALDRO_SMTP_TLS: {{ .Values.config.smtp.tls | quote }}
+  TALDRO_SMTP_FROM: {{ required "config.smtp.from is required when config.smtp.host is set" .Values.config.smtp.from | quote }}
+  TALDRO_PUBLIC_UI_URL: {{ required "config.publicUiUrl is required when config.smtp.host is set" .Values.config.publicUiUrl | quote }}
+  TALDRO_MAIL_VERIFY_TTL: {{ .Values.config.mail.verifyTtl | quote }}
+  TALDRO_MAIL_RESET_TTL: {{ .Values.config.mail.resetTtl | quote }}
+  TALDRO_MAIL_RESEND_COOLDOWN: {{ .Values.config.mail.resendCooldown | quote }}
+  TALDRO_MAIL_IP_LIMIT: {{ .Values.config.mail.ipLimit | quote }}
+  {{- end }}
   TMPDIR: /tmp

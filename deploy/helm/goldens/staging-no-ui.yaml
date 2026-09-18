@@ -55,6 +55,12 @@ spec:
         - protocol: TCP
           port: 53
     - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 587
+    - to:
         - podSelector:
             matchLabels:
               cnpg.io/cluster: taldro-staging-postgresql
@@ -92,6 +98,16 @@ data:
   TALDRO_DOCS: "true"
   TALDRO_LOG_FORMAT: "json"
   RUST_LOG: "info,taldro=debug"
+  TALDRO_REGISTRATION: "invite"
+  TALDRO_SMTP_HOST: "smtp.example.com"
+  TALDRO_SMTP_PORT: "587"
+  TALDRO_SMTP_TLS: "starttls"
+  TALDRO_SMTP_FROM: "taldro <noreply@taldro.com>"
+  TALDRO_PUBLIC_UI_URL: "https://staging.ui.taldro.com"
+  TALDRO_MAIL_VERIFY_TTL: "24h"
+  TALDRO_MAIL_RESET_TTL: "1h"
+  TALDRO_MAIL_RESEND_COOLDOWN: "60s"
+  TALDRO_MAIL_IP_LIMIT: "10/1h"
   TMPDIR: /tmp
 ---
 apiVersion: v1
@@ -183,6 +199,16 @@ spec:
                 secretKeyRef:
                   name: taldro-staging-postgresql-app
                   key: uri
+            - name: TALDRO_SMTP_USER
+              valueFrom:
+                secretKeyRef:
+                  name: taldro-staging
+                  key: smtp-user
+            - name: TALDRO_SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: taldro-staging
+                  key: smtp-password
           volumeMounts:
             - name: tmp
               mountPath: /tmp

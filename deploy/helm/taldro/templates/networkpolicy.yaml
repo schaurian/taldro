@@ -62,6 +62,16 @@ spec:
         - protocol: TCP
           port: 5432
     {{- end }}
+    {{- if .Values.config.smtp.host }}
+    {{- /* The relay. Everything else the API pod may reach is in this namespace or kube-dns; a
+    NetworkPolicy cannot name a hostname, so this is a CIDR on one port. */}}
+    - to:
+        - ipBlock:
+            cidr: {{ .Values.networkPolicy.smtpCidr }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.config.smtp.port | int64 }}
+    {{- end }}
     {{- with .Values.networkPolicy.databasePodSelector }}
     {{- /* A bare podSelector means "pods in this policy's own namespace", which is where the CNPG
     instances are. Its own list entry, so it ORs with the DNS peer above rather than ANDing into

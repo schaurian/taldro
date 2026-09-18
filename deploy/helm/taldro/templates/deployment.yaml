@@ -53,6 +53,20 @@ spec:
                 secretKeyRef:
                   name: {{ include "taldro.databaseSecretName" . }}
                   key: {{ include "taldro.databaseSecretKey" . }}
+            {{- if and .Values.config.smtp.host .Values.config.smtp.auth }}
+            {{- /* The relay's credentials live beside DATABASE_URL in the environment's SOPS
+            Secret, under their own keys. `auth: false` is for a relay that takes none. */}}
+            - name: TALDRO_SMTP_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "taldro.secretName" . }}
+                  key: smtp-user
+            - name: TALDRO_SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "taldro.secretName" . }}
+                  key: smtp-password
+            {{- end }}
           volumeMounts:
             - name: tmp
               mountPath: /tmp

@@ -34,6 +34,28 @@ config:
   docs: true
   logFormat: json
   rustLog: info
+  # `invite`: registration needs an invite code. The binary's own default is `open`; the chart's is
+  # the private-instance setting, so an environment has to opt into open registration.
+  registration: invite
+  # The base of the links in mails, e.g. https://ui.taldro.com. Required when smtp.host is set.
+  publicUiUrl: ""
+  smtp:
+    # Empty switches every mail feature off (design 2026-09-16, "Email disabled").
+    host: ""
+    port: 587
+    # starttls, tls or none (none is for a local sink only).
+    tls: starttls
+    # `Name <addr>`; an address the SMTP account may send as. Required when host is set.
+    from: ""
+    # Read TALDRO_SMTP_USER and TALDRO_SMTP_PASSWORD from the keys `smtp-user` and
+    # `smtp-password` of existingSecret. Off for a relay that takes no credentials -- and off
+    # for a development install without existingSecret, whose Secret has no such keys.
+    auth: true
+  mail:
+    verifyTtl: 24h
+    resetTtl: 1h
+    resendCooldown: 60s
+    ipLimit: 10/1h
 
 serviceAccount:
   create: true
@@ -157,6 +179,9 @@ networkPolicy:
   # from its own labels. Set it together with externalDatabase.secretName or the API's egress is
   # DNS and nothing else.
   databasePodSelector: {}
+  # Where the API may open SMTP connections to, when smtp.host is set. A NetworkPolicy cannot
+  # name a hostname; narrow this to the provider's published ranges if it has any.
+  smtpCidr: 0.0.0.0/0
 
 metrics:
   # Off by default: main-ha scrapes through VictoriaMetrics static config (Task 6), not the operator.

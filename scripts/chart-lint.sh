@@ -116,6 +116,16 @@ for env in staging prod; do
   grep -qE '^ {8}- podSelector:$' <<<"$np_window" \
     || { echo "chart-lint: the $env -api NetworkPolicy's UI peer is not its own list entry" >&2; exit 1; }
   want_secret_ref "$env"
+  want_in "$env" configmap '^  TALDRO_REGISTRATION: "invite"$' 'invite-only registration'
+  want_in "$env" configmap "^  TALDRO_PUBLIC_UI_URL: \"https://${ui_host//./\\.}\"\$" "the mail links pointing at $ui_host"
+  want_in "$env" configmap '^  TALDRO_SMTP_PORT: "587"$' 'a literal TALDRO_SMTP_PORT'
+  # The SMTP credentials come from the same SOPS Secret as DATABASE_URL, under their own keys.
+  block=$(grep -E -A4 '^ {12}- name: TALDRO_SMTP_PASSWORD$' "$tmp/$env.deployment.yaml") || true
+  grep -qE "^ {18}name: $name\$" <<<"$block" && grep -qE '^ {18}key: smtp-password$' <<<"$block" \
+    || { echo "chart-lint: deployment in the $env render does not read TALDRO_SMTP_PASSWORD from key smtp-password of the $name Secret" >&2; exit 1; }
+  # Without this rule the API pod's egress is DNS and Postgres only, and every mail times out.
+  grep -A6 -E '^ {8}- ipBlock:$' "$tmp/$env.networkpolicy.yaml" | grep -qE '^ {10}port: 587$' \
+    || { echo "chart-lint: the $env -api NetworkPolicy has no SMTP egress rule on port 587" >&2; exit 1; }
   # The one place the render says where the UI reads its AEAD key from. Without it the pod
   # sits in CreateContainerConfigError and ArgoCD reports the app Progressing for ever.
   block=$(grep -E -A4 '^ {12}- name: TALDRO_UI_COOKIE_KEY$' "$tmp/$env.ui-deployment.yaml") || true

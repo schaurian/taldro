@@ -6,6 +6,13 @@ existingSecret: taldro-staging
 config:
   trashRetentionDays: 7
   rustLog: "info,taldro=debug"
+  registration: invite
+  publicUiUrl: https://staging.ui.taldro.com
+  smtp:
+    # The real host is in the k8s repository's ArgoCD values, beside the SOPS Secret that carries
+    # the smtp-user / smtp-password keys this render reads.
+    host: smtp.example.com
+    from: "taldro <noreply@taldro.com>"
 ingress:
   enabled: true
   className: traefik
