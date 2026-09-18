@@ -102,7 +102,8 @@ Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN (from .env.e2e; required
              TALDRO_E2E_LOCKED=1 if the caller already holds the lock,
              TALDRO_E2E_QEMU_EXIT_TIMEOUT_S (default 120) to wait for a dying emulator to free the AVD,
              IOS_SIM_NAME (default taldro-e2e), IOS_SIM_DEVICE (default "iPhone 17"),
-             IOS_SKIP_FLOWS (default 05,09,18 -- no camera and no document picker on a simulator).
+             IOS_SKIP_FLOWS (default 05,09,18,19 -- no camera, no document picker, and no
+#                       printing on iOS yet).
 This script takes the emulator lock itself. Do NOT run it under `flock` -- that deadlocks, silently,
 for the whole timeout. One run at a time on the device is what the lock is for; just invoke it.
 EOF

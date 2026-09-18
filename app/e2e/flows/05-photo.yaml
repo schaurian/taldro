@@ -25,6 +25,13 @@ env:
     id: "browse.createName"
 - inputText: "e2e photo ${RUN_ID}"
 - hideKeyboard
+# `hideKeyboard` is a no-op on a simulator; the focused field's own Done action is what closes the
+# keyboard there. See subflows/sign-in.yaml for the measurement. Android skips this block.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
 - tapOn:
     id: "browse.createConfirm"
 - extendedWaitUntil:

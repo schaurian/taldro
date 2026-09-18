@@ -55,6 +55,13 @@ class BrandMarkTest {
         val x = light.width / 2
         val y = light.height * 88 / 200
         assertTrue(night[x, y].red > light[x, y].red)
+        // The box has square corners, as in the approved SVG. (108, 84) in the 320x200 viewport lies inside the
+        // outer corner of a mitred stroke and outside a bevelled one; a bevel is what Compose draws when the
+        // vector leaves strokeMiterLimit at the parser's default of 1.
+        val cornerX = light.width * 108 / 320
+        val cornerY = light.height * 84 / 200
+        assertTrue("box corner is cut off", light[cornerX, cornerY] == light[x, y])
+        assertTrue("box corner is cut off in the dark theme", night[cornerX, cornerY] == night[x, y])
         assertTrue(paper[x, y] == nightPaper[x, y])
         save("android-mark-dark")
     }

@@ -10,10 +10,6 @@ env:
 
 # Enter Stow on box A
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_BOX_A}"
-- runFlow:
-    file: subflows/confirm-open-link.yaml
-    when:
-      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
@@ -60,10 +56,6 @@ env:
 
 # 1. a live item at the root -> Done
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_A}"
-- runFlow:
-    file: subflows/confirm-open-link.yaml
-    when:
-      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "stow.count"
@@ -75,10 +67,6 @@ env:
 
 # 2. an item two levels down -> Done (moving up into A is not a cycle)
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_IN_B}"
-- runFlow:
-    file: subflows/confirm-open-link.yaml
-    when:
-      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "stow.count"
@@ -90,10 +78,6 @@ env:
 
 # 3. an unknown tag -> quick-created "Untitled" in the box, with a rename field
 - openLink: "taldro-debug://scan?tag=${output.stowTag}"
-- runFlow:
-    file: subflows/confirm-open-link.yaml
-    when:
-      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "stow.count"
@@ -108,10 +92,6 @@ env:
 # 4. the box itself -> Refused(Self), no call. A refusal moves no count, so the fourth row's depth is what
 # says this scan landed; the count staying at 3 is then an assertion rather than an accident.
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_BOX_A}"
-- runFlow:
-    file: subflows/confirm-open-link.yaml
-    when:
-      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "tape.row.3"
@@ -127,10 +107,6 @@ env:
 
 # 5. a trashed item -> restored, then moved, in one row
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_TRASHED_STOW}"
-- runFlow:
-    file: subflows/confirm-open-link.yaml
-    when:
-      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "stow.count"
@@ -142,10 +118,6 @@ env:
 
 # 6. an item in another inventory -> Refused(Foreign) with the Switch banner. Refused again, so again by depth.
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_OTHER}"
-- runFlow:
-    file: subflows/confirm-open-link.yaml
-    when:
-      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "tape.row.5"
@@ -217,10 +189,6 @@ env:
 
 # A second session starts at 0, and box A inside box B is a cycle
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_BOX_B}"
-- runFlow:
-    file: subflows/confirm-open-link.yaml
-    when:
-      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
@@ -246,10 +214,6 @@ env:
       id: "stow.header"
     timeout: 10000
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_BOX_A}"
-- runFlow:
-    file: subflows/confirm-open-link.yaml
-    when:
-      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "tape.row.status.0"

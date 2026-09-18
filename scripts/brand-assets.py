@@ -59,7 +59,10 @@ def vector(palette, launcher=False, monochrome=False):
         else:
             path = element.attrib["d"]
             color = palette[2]
-        parts.append(f'    <path android:fillColor="#00000000" android:strokeColor="{"#000000" if monochrome else color}" android:strokeWidth="12" android:pathData="{path}"/>')
+        # Explicit join and miter limit: Compose's XML vector parser defaults strokeMiterLimit to 1, which turns
+        # every 90 degree corner of the box into a bevel. The platform VectorDrawable defaults to 4, so the
+        # launcher icon was sharp while the in-app mark had cut corners. BrandMarkTest samples the outer corner.
+        parts.append(f'    <path android:fillColor="#00000000" android:strokeColor="{"#000000" if monochrome else color}" android:strokeWidth="12" android:strokeLineJoin="miter" android:strokeMiterLimit="4" android:pathData="{path}"/>')
     if launcher:
         parts.append("  </group>")
     parts.append("</vector>")

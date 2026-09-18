@@ -22,3 +22,10 @@ mise run check        # everything CI runs
 
 `CLAUDE.md` has the working agreements: what to regenerate after which change, how a
 change reaches staging and prod, and where secrets live.
+
+## Licence
+
+The code is open source under the [GNU AGPL-3.0](LICENSE): run it, change it, host it yourself; if you offer it
+as a service, publish your changes. Any AI models taldro trains are not part of this repository and are
+proprietary — *code open, models proprietary*. The name "taldro", the logo and the official builds belong to the
+project owner. See [CONTRIBUTING.md](CONTRIBUTING.md) and the plan in `docs/strategy/`.
