@@ -20,6 +20,9 @@ enum Command {
     Migrate,
     /// Print the OpenAPI document to stdout and exit
     Openapi,
+    /// Exit 0 when this container's own listener answers `/readyz`, non-zero otherwise.
+    /// The image is distroless — no shell, no curl — so the binary is its own healthcheck.
+    Healthcheck,
 }
 
 #[tokio::main]
@@ -32,6 +35,7 @@ async fn main() -> anyhow::Result<()> {
         Command::Serve => serve().await,
         Command::Migrate => migrate().await,
         Command::Openapi => openapi().await,
+        Command::Healthcheck => healthcheck().await,
     }
 }
 
@@ -128,6 +132,20 @@ async fn migrate() -> anyhow::Result<()> {
     // worker down before `boot`'s own "migrations applied" line had been written out.
     let (_config, _pool, _log) = boot().await?;
     Ok(())
+}
+
+/// `GET /readyz` against this container's own listener. The bind address comes from the same
+/// `Config::from_env` the server used, so a deployment that moved the port moves this too.
+///
+/// Three seconds: `/readyz` gives its database check two (API spec section 7), and a probe that
+/// waited longer than the compose `timeout` would be killed mid-request and report nothing useful.
+async fn healthcheck() -> anyhow::Result<()> {
+    let config = Config::from_env()?;
+    taldro::health_probe::probe(
+        &taldro::health_probe::probe_url(config.bind),
+        std::time::Duration::from_secs(3),
+    )
+    .await
 }
 
 /// Prints the document `build()` produces. The routes describe themselves, so nothing here needs

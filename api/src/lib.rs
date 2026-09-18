@@ -4,6 +4,7 @@ pub mod capacity;
 pub mod config;
 pub mod db;
 pub mod error;
+pub mod health_probe;
 pub mod images;
 pub mod inventories;
 pub mod items;

@@ -21,11 +21,17 @@ struct Cli {
 enum Command {
     /// Serve the bundle and proxy /api/v1/** (the default).
     Serve,
+    /// Exit 0 when this container's own listener answers `/healthz`, non-zero otherwise.
+    /// The image is distroless — no shell, no curl — so the binary is its own healthcheck.
+    Healthcheck,
 }
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    let _ = Cli::parse();
+    let cli = Cli::parse();
+    if let Some(Command::Healthcheck) = cli.command {
+        return healthcheck().await;
+    }
 
     let cfg = match Config::from_env() {
         Ok(c) => c,
@@ -75,6 +81,30 @@ async fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
+}
+
+/// `GET /healthz` against this container's own listener, with the bind address read from the same
+/// `Config::from_env` the server used.
+async fn healthcheck() -> ExitCode {
+    let cfg = match Config::from_env() {
+        Ok(cfg) => cfg,
+        Err(e) => {
+            eprintln!("healthcheck: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match taldro_ui::health_probe::probe(
+        &taldro_ui::health_probe::probe_url(cfg.bind),
+        std::time::Duration::from_secs(3),
+    )
+    .await
+    {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("healthcheck: {e}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 async fn shutdown() {

@@ -14,7 +14,22 @@
 
 ## Coordinator rulings
 
-*(left empty for the coordinator)*
+1. **The self-hosting lane builds PRs 1, 2 and 3 only** — Tasks 1–10. **PR 4 (Tasks 11–12, the Android
+   changes) belongs to the Android client lane**, which is rewriting `SignInViewModel` — including the
+   `registerBlocked` rule of *Decided question 5* — while this plan is being executed. Tasks 11–12 are handed
+   to that lane afterwards. Because the phone path therefore lands later than the compose file, every
+   sentence Tasks 9 and 10 write about reaching a self-hosted server from the phone over plain `http` on a LAN
+   is marked **"from app version 0.12"** rather than "now", so nothing published by PRs 1–3 is untrue on the
+   day it merges.
+2. **The Android cleartext change is approved exactly as *Decided question 16* designs it**: `https` always;
+   plain `http` only to loopback, the private ranges and the local-name suffixes, and only after one explicit
+   confirmation that says in words that anyone on that network can read the password; everything else refused
+   whatever the person confirms. Recorded here so the Android lane finds the ruling with the plan.
+3. **The session cookie is not weakened for LAN use** (*Decided question 12* stands). Nothing removes the
+   `__Host-` prefix, `Secure` or `SameSite=Strict`. The documentation says plainly what works in a browser
+   over plain `http` — `http://localhost:<port>` on the Docker host and nothing else — and why.
+4. **Nothing in this lane makes the repository, a package or an image public.** The one-variable switch
+   between locally built and published images stays as *Global Constraints* and *Decided question 3* have it.
 
 ---
 

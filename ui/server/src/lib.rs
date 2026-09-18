@@ -4,6 +4,7 @@ pub mod config;
 pub mod csrf;
 pub mod error;
 pub mod headers;
+pub mod health_probe;
 pub mod proxy;
 pub mod session;
 
