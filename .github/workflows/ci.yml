@@ -33,6 +33,7 @@ jobs:
       app: ${{ steps.filter.outputs.app }}
       chart: ${{ steps.filter.outputs.chart }}
       ui: ${{ steps.filter.outputs.ui }}
+      ios: ${{ steps.filter.outputs.ios }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -52,6 +53,14 @@ jobs:
           set -euo pipefail
           on() { printf '%s=true\n' "$1" >> "$GITHUB_OUTPUT"; }
           off() { printf '%s=false\n' "$1" >> "$GITHUB_OUTPUT"; }
+          # "Run every area" deliberately leaves `ios` off. That job needs w7, the owner's Mac; it
+          # is the slowest thing in this repository, it has twice died on a corrupt Gradle cache,
+          # and iOS is parked -- so it is not on the pull-request path for anything but a change
+          # under app/iosApp/. Everything it would catch in shared Kotlin is already a gate in
+          # `app` on w0 (compileKotlinIosArm64 and compileKotlinIosSimulatorArm64 type-check every
+          # iosMain actual), and nightly.yml runs the real Mac build against main every night, so
+          # the conservative fallbacks below cost a night at worst and never a silent gap.
+          everything() { on api; on app; on chart; on ui; off ios; }
 
           # On a push there is no pull-request base, but there is the tip the ref moved from.
           # Without this a push to main fell through to "run everything", so an app-only merge ran
@@ -67,7 +76,7 @@ jobs:
               BASE_SHA="$BEFORE_SHA"; HEAD_SHA="$AFTER_SHA"
             else
               echo "not a pull request and no usable push base: running every area"
-              on api; on app; on chart; on ui
+              everything
               exit 0
             fi
           fi
@@ -78,12 +87,12 @@ jobs:
           # what this branch actually changed.
           if ! files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" 2>/dev/null); then
             echo "could not diff $BASE_SHA...$HEAD_SHA: running every area"
-            on api; on app; on chart; on ui
+            everything
             exit 0
           fi
           if [ -z "$files" ]; then
             echo "empty diff: running every area"
-            on api; on app; on chart; on ui
+            everything
             exit 0
           fi
 
@@ -92,7 +101,7 @@ jobs:
           # Shared ground: CI itself, the pinned toolchain, the hooks. Any of these and everything runs.
           if echo "$files" | grep -Eq '^(\.github/|\.mise\.toml$|mise\.lock$|lefthook\.yml$)'; then
             echo "shared configuration touched: running every area"
-            on api; on app; on chart; on ui
+            everything
             exit 0
           fi
 
@@ -116,6 +125,9 @@ jobs:
           # chart; the chart's own ui-*.yaml templates and the render golden are gated there and
           # are deliberately NOT on this line, because no Rust or npm test can fail on a YAML edit.
           if echo "$files" | grep -Eq '^(ui/|api/openapi\.json$|scripts/ui-client\.sh$|deploy/Dockerfile\.ui$)'; then on ui; else off ui; fi
+          # ios: the SwiftUI host app and its build scripts only -- see the comment on
+          # `everything` above for why this one line is the whole pull-request path to the Mac.
+          if echo "$files" | grep -Eq '^app/iosApp/'; then on ios; else off ios; fi
 
   pr-title:
     if: github.event_name == 'pull_request'
@@ -525,62 +537,15 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The Apple half of the `app` job. It exists as a separate job rather than as steps in `app`
-  # because it is the only thing in this repository that cannot run on w0: linking a framework,
-  # xcodebuild and a simulator all need macOS. Everything it does NOT need a Mac for -- ktlint,
-  # detekt, the unit tests, `compileKotlinIosArm64`, which type-checks every iosMain actual -- stays
-  # in `app`, so an iOS mistake is usually caught there first, on the faster and less contended host.
+  # The Apple half of the `app` job, in its own reusable workflow because nightly.yml runs the same
+  # thing on a schedule -- .github/workflows/ios.yml says what it does and why it needs a Mac.
   #
-  # Nothing here signs. `build.sh` passes CODE_SIGNING_ALLOWED=NO, so this job is green on a machine
-  # with no certificate; signing and TestFlight live in ipa.yml and run on tags only.
+  # On a pull request it runs ONLY for a change under app/iosApp/: iOS is parked, the Mac is the
+  # owner's own machine, and the shared-Kotlin gates that used to justify running it on every app
+  # change (compileKotlinIosArm64, compileKotlinIosSimulatorArm64) are steps of `app` on w0.
   ios:
     needs: changes
-    if: needs.changes.outputs.app == 'true'
-    runs-on: [self-hosted, macOS, w7] # the only macOS runner; see docs/superpowers/plans/2026-09-16-ios/w7-setup.md
-    # ~15 minutes with warm Gradle and Kotlin/Native caches. The headroom is for a cold ~/.konan and
-    # for the fact that this Mac is the owner's machine and also serves a second repository's runner.
-    timeout-minutes: 45
+    if: needs.changes.outputs.ios == 'true'
     permissions:
       contents: read
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          persist-credentials: false
-      # java, from the version .mise.toml already pins for everyone else. No actions/setup-java:
-      # this runner is a real Mac and the repository's own pin is the one answer that cannot drift
-      # from what a developer runs by hand.
-      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
-        with:
-          version: 2026.4.1
-          install_args: java
-      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
-        with:
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.konan
-          key: konan-${{ runner.os }}-${{ hashFiles('app/gradle/libs.versions.toml') }}
-      # The shared suite on a real Apple target. `app`'s :shared:testDebugUnitTest runs the same
-      # commonTest sources on the JVM; this is the only thing that runs them where they will ship,
-      # and the only thing that runs iosTest -- the Keychain, the Darwin engine, compressForUpload
-      # and the link parser have no other home.
-      - name: Shared unit tests on the simulator target
-        working-directory: app
-        run: ./gradlew --no-daemon :shared:iosSimulatorArm64Test
-      # Two builds, because they fail for different reasons. The simulator build is what the e2e run
-      # and every developer uses; the device build is the first thing that reads the entitlements
-      # file and the Release bundle id, and it is unsigned, so it proves those without a certificate.
-      - name: Build for the simulator
-        run: app/iosApp/build.sh --simulator
-      - name: Build for a device, unsigned
-        run: app/iosApp/build.sh --device --configuration Release
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
-        continue-on-error: true
-        with:
-          name: taldro-ios-sim-app
-          path: app/iosApp/build/Build/Products/Debug-iphonesimulator/taldro.app
-          if-no-files-found: error
-          retention-days: 7
+    uses: ./.github/workflows/ios.yml

@@ -15,8 +15,29 @@ Home inventory with NFC and QR tags: a Rust API (`api/`), a web UI (`ui/` — a 
 - **GitHub issues are the index, not the content.** One issue per roadmap item (label `roadmap`): what it is in a
   line or two, its status, links to its spec, plan and PRs. Open or closed is the status. Decisions are not recorded
   in comments; a comment links the PR that changed the document. An item that has no document yet keeps its
-  description in the issue until its spec is written.
+  description in the issue until its spec is written. A scheduled job that files its own issue labels it
+  `nightly` (the iOS build, the mutants survivors) and closes it itself when the run goes green.
 - **Local files are scratch.** Nothing anyone else needs lives outside the repo, and nothing durable lives in `/tmp`.
+
+## How lanes work
+- **Contract first.** The first PR of any API change is the contract: the DTOs and the routes (handlers may answer
+  `501`), the regenerated `api/openapi.json`, both generated clients and the web schema. Client lanes start from that
+  PR, in parallel with the implementation, against fakes.
+- **Mutations.** Every rule still ships with a test that fails when the rule is removed, and the plan still names the
+  mutation. Per PR a lane RUNS the ones the plan marks must-run — at most about five, the rules whose failure would
+  cost money, data, privacy or a security boundary — plus any it doubts, batched into one script and one build-host
+  call: apply, run the named test, record red or green, revert, next. The rest are listed in the PR as "not run". The
+  nightly `cargo-mutants` job (`.github/workflows/mutants-nightly.yml`) covers the Rust API; the web and the app have
+  no such net yet, so their must-run lists err on the generous side.
+- **The emulator.** Per PR only the flows the change can affect, once, at the end of the PR's work — never per task.
+  The full Android suite runs nightly on the build host against main and files an issue when it fails, and once
+  before every release.
+- **Plans are written by a planner into the repo**, through a docs PR that the planner opens and merges itself once
+  its three quick checks are green; nobody copies a plan out of a transcript.
+- **Formatting.** `w0-fmt <git-ref> <path>… | git apply` formats on the build host and hands the diff back; nothing
+  heavy and no formatter runs on the workstation.
+- **iOS is parked.** The Mac job runs nightly and on changes under `app/iosApp/`; the two Apple compile tasks in the
+  `app` job are the PR gate for shared code.
 
 ## Working here
 - `mise install` once; `mise run check` runs what CI runs. `mise run db` starts Postgres and Mailpit; `cp .env.example .env`.
@@ -27,7 +48,7 @@ Home inventory with NFC and QR tags: a Rust API (`api/`), a web UI (`ui/` — a 
 - Never commit secrets. Local secrets live in `.env` / `.env.e2e` (gitignored); shared ones in Bitwarden and the k8s repo (SOPS).
 - API: `cargo sqlx prepare` after changing any `sqlx::query!` (with migrations applied: `mise run db:migrate`) and commit `.sqlx/`. `mise run api:openapi` after changing any handler or DTO and commit `api/openapi.json`. CI fails on either being stale.
 - UI: `mise run ui` runs the `ui/server` container on `127.0.0.1:8091` against the API on 8090; `cd ui/web && npm run dev` serves the SPA on 5173 and proxies `/api` to 8091 — same origin and same cookie semantics as production. `mise run ui:client` after any `api/openapi.json` change and commit `ui/web/src/api/schema.d.ts`; CI **and** the image build fail on it being stale. The bearer lives only in the proxy's AEAD-sealed httpOnly cookie — never put a token, or any server state, into page storage. Authenticated images are plain `<img src={image.thumb_url}>`; `URL.createObjectURL` is banned by an ESLint rule and by the CSP.
-- iOS builds, the simulator and the iOS e2e run need a Mac; every Kotlin gate including the two Apple compile tasks runs anywhere. `app/iosApp/build.sh --help`.
+- iOS builds, the simulator and the iOS e2e run need a Mac; every Kotlin gate including the two Apple compile tasks runs anywhere. `app/iosApp/build.sh --help`. The Mac job is not on the PR path — see "How lanes work".
 - Tests need `DATABASE_URL` and `MAILPIT_URL` / `MAILPIT_SMTP` (Mailpit's HTTP API and SMTP listener); `#[sqlx::test]` creates a database per test.
 - lefthook's pre-push `sqlx-offline` job applies migrations, so `DATABASE_URL` must be exported in the shell you push from (lefthook does not read `.env`).
 - Local ports: run the API on `127.0.0.1:8090`; `compose.test.yml` publishes 8090 too. The container default is `0.0.0.0:8080`.

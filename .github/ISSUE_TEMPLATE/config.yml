@@ -1,0 +1,6 @@
+# Blank issues stay on: most issues here are the index entry for a roadmap item and fit no form.
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/schaurian/taldro/blob/main/SECURITY.md
+    about: Do not open a public issue. SECURITY.md says how to report one privately.

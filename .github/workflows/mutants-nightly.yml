@@ -1,0 +1,258 @@
+name: Mutants
+
+# Mutation testing for the Rust API, nightly and over the last day's changes only.
+#
+# Every rule in this repository is supposed to ship with a test that fails when the rule is removed,
+# and a pull request proves a handful of those by hand. This job is the net under the rest: it takes
+# the API source that landed on main in the last 24 hours, plants every mutation cargo-mutants can
+# think of in exactly those lines, and reports the ones the test suite did not notice. A survivor is
+# a line nothing tests.
+#
+# Only the diff, never the whole crate: a full run of 221 tests against every mutant in `api/src`
+# is days of build host, and a line nobody touched this week is not news.
+#
+# The web and the app have no equivalent yet; see the two follow-up issues labelled `nightly`.
+
+on:
+  schedule:
+    # 03:30 Europe/Berlin in summer, 02:30 in winter -- GitHub's cron is UTC and has no zones.
+    - cron: "30 1 * * *"
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "How far back to look for API changes; any git --since expression"
+        type: string
+        default: 24 hours ago
+      base:
+        description: "Diff from this ref instead of --since (a sha, tag or branch)"
+        type: string
+        default: ""
+      paths:
+        description: "Pathspec to mutate, for narrowing a re-run"
+        type: string
+        default: api/src
+
+permissions: {}
+
+# One at a time: this job owns a build host slot for up to three hours.
+concurrency:
+  group: mutants-nightly
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  mutants:
+    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
+    # Three hours, and the step below gives cargo-mutants less than that on purpose so that an
+    # overrun still reports what it found instead of being killed with its findings in it.
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      issues: write
+    # The API's tests need a database and a mail server, exactly as the `api` job in ci.yml does,
+    # and cargo-mutants runs that same suite once per mutant. Everything from `services` down to the
+    # fsync step is that job's setup, copied rather than reinvented -- if the two drift, this one is
+    # the copy to fix.
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2 # 18-alpine
+        env:
+          POSTGRES_USER: taldro
+          POSTGRES_PASSWORD: taldro
+          POSTGRES_DB: taldro
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U taldro -d taldro"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      mailpit:
+        image: axllent/mailpit:v1.31.1@sha256:98b916bd3c8d61f7633a52d3ea2f58d00620cb01ca57ab59edde68c347a95365 # v1.31.1
+        ports:
+          - 1025:1025
+          - 8025:8025
+        options: >-
+          --health-cmd "/mailpit readyz"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://taldro:taldro@localhost:5432/taldro
+      SQLX_OFFLINE: "true"
+      MAILPIT_URL: http://localhost:8025
+      MAILPIT_SMTP: localhost:1025
+      CARGO_TERM_COLOR: always
+      # cargo-mutants builds the crate in a copy of the tree, many times over; see the `api` job in
+      # ci.yml for what full debuginfo costs this runner's disk.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      DIFF: ${{ github.workspace }}/mutants.diff
+      OUT: ${{ github.workspace }}/mutants-out
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          # The whole history: the window below is a `git log --since`, and a shallow clone would
+          # silently answer "nothing changed" for every commit outside the depth.
+          fetch-depth: 0
+          persist-credentials: false
+      # FIRST, and everything below is conditional on it: on a night when no API source landed this
+      # job is meant to cost seconds, not a toolchain install.
+      - name: What changed on main since yesterday
+        id: diff
+        env:
+          SINCE: ${{ inputs.since || '24 hours ago' }}
+          BASE: ${{ inputs.base }}
+          PATHS: ${{ inputs.paths || 'api/src' }}
+        run: |
+          set -euo pipefail
+          if [ -n "${BASE}" ]; then
+            base=$(git rev-parse --verify "${BASE}^{commit}")
+            echo "diffing from the given base ${base}"
+          else
+            # The OLDEST commit inside the window, then its parent: `--since` gives a set of
+            # commits, and what has to be mutated is everything they introduced together.
+            read -r -a paths <<< "${PATHS}"
+            oldest=$(git log --since="${SINCE}" --format=%H -- "${paths[@]}" | tail -1)
+            if [ -z "${oldest}" ]; then
+              echo "changed=no" >> "$GITHUB_OUTPUT"
+              echo "::notice::no API source under ${PATHS} changed since ${SINCE}; nothing to mutate"
+              exit 0
+            fi
+            # A root commit has no parent; the empty tree stands in for one.
+            base=$(git rev-parse -q --verify "${oldest}^" || git hash-object -t tree /dev/null)
+            echo "oldest commit in the window ${oldest}, diffing from ${base}"
+          fi
+          # --relative=api because cargo-mutants runs inside api/ and reads the diff's paths as
+          # relative to the tree it is mutating: it needs `a/src/foo.rs`, not `a/api/src/foo.rs`.
+          read -r -a paths <<< "${PATHS}"
+          git diff --relative=api "${base}" HEAD -- "${paths[@]}" > "$DIFF"
+          if [ ! -s "$DIFF" ]; then
+            echo "changed=no" >> "$GITHUB_OUTPUT"
+            echo "::notice::no API source under ${PATHS} changed between ${base} and HEAD; nothing to mutate"
+            exit 0
+          fi
+          echo "changed=yes" >> "$GITHUB_OUTPUT"
+          echo "diff: $(grep -c '^+++ ' "$DIFF") files, $(wc -l < "$DIFF") lines"
+      - uses: dtolnay/rust-toolchain@d1031067263f94b142dd6c0ce24c5eb9d02d52a0 # master 2026-09-03
+        if: steps.diff.outputs.changed == 'yes'
+        with:
+          toolchain: "1.94"
+      # The same way the `api` job installs its cargo tools. No rust-cache here on purpose:
+      # cargo-mutants builds in a copy of the tree with a target directory of its own, so a restored
+      # one would be a cache entry nothing reads.
+      - uses: taiki-e/install-action@fa23953489c080190314742a9b907f8e97c6767c # v2.87.10
+        if: steps.diff.outputs.changed == 'yes'
+        with:
+          tool: cargo-nextest,cargo-mutants
+      # The runner image ships no C toolchain; rustc needs cc to link.
+      - name: Install C toolchain
+        if: steps.diff.outputs.changed == 'yes'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends build-essential pkg-config
+      # Verbatim from the `api` job in ci.yml, and load-bearing here for the same reason squared:
+      # this job runs the integration suite once per mutant, and every one of those creates and
+      # drops 168 databases behind the w0 disk's checkpointer. See that job for the measurements.
+      - name: The CI database is throwaway, so configure it for throughput
+        if: steps.diff.outputs.changed == 'yes'
+        env:
+          PG: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          pg="$PG"
+          docker exec "$pg" psql -U taldro -d taldro -v ON_ERROR_STOP=1 \
+            -c "alter system set fsync = off" \
+            -c "alter system set full_page_writes = off" \
+            -c "alter system set synchronous_commit = off" \
+            -c "alter system set max_wal_size = '256MB'" \
+            -c "alter system set max_connections = 300"
+          docker restart "$pg"
+          for _ in $(seq 1 60); do
+            if docker exec "$pg" pg_isready -U taldro -d taldro >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "postgres did not come back after the restart" >&2
+          docker logs --tail 50 "$pg" >&2
+          exit 1
+      - name: Mutate the changed lines
+        id: mutants
+        if: steps.diff.outputs.changed == 'yes'
+        working-directory: api
+        run: |
+          set -uo pipefail
+          # 160 minutes of the job's 180: cargo-mutants appends to missed.txt as it goes, so a run
+          # that runs out of budget still has its survivors on disk and the step below still reports
+          # them. Being killed by `timeout-minutes` instead would throw them away.
+          timeout --signal=INT --kill-after=2m 160m \
+            cargo mutants \
+              --in-diff "$DIFF" \
+              --test-tool nextest \
+              --timeout 300 \
+              --no-shuffle \
+              --output "$OUT"
+          code=$?
+          echo "cargo mutants exited ${code}"
+          echo "code=${code}" >> "$GITHUB_OUTPUT"
+          out="$OUT/mutants.out"
+          for name in missed timeout unviable caught; do
+            printf '%s: %s\n' "$name" "$( [ -f "$out/$name.txt" ] && wc -l < "$out/$name.txt" || echo 0 )"
+          done
+          if [ -s "$out/missed.txt" ]; then
+            echo "survivors=yes" >> "$GITHUB_OUTPUT"
+            cat "$out/missed.txt"
+          else
+            echo "survivors=no" >> "$GITHUB_OUTPUT"
+          fi
+          # 0: every mutant was caught. 2: cargo-mutants found problems -- missed, timed out or
+          # unviable mutants -- which is a finding and not a broken job. 124: `timeout` cut the run
+          # short, reported as a warning with whatever was found by then. Anything else is the tool
+          # or the box failing and must fail the job: 3 in particular is "the tests fail without any
+          # mutation at all", which makes every result here meaningless.
+          case "$code" in
+            0 | 2) exit 0 ;;
+            124) echo "::warning::cargo-mutants ran out of its 160 minute budget; the list below is partial" ; exit 0 ;;
+            *) echo "cargo-mutants failed with ${code}" >&2 ; exit "$code" ;;
+          esac
+      - name: Open or close the survivors issue
+        if: ${{ !cancelled() && steps.diff.outputs.changed == 'yes' && steps.mutants.outcome == 'success' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+          SURVIVORS: ${{ steps.mutants.outputs.survivors }}
+          TITLE: "Nightly mutants: survivors"
+        run: |
+          set -euo pipefail
+          if [ "$SURVIVORS" != "yes" ]; then
+            scripts/nightly-issue.py green --title "$TITLE" \
+              --comment "No survivors on \`${SHA}\`: every mutation in the last day's API changes was caught. ${RUN_URL}"
+            exit 0
+          fi
+          {
+            echo "Mutations planted in the API source that changed on main in the last day, which"
+            echo "**no test noticed**. Each line is a rule with nothing standing behind it: either"
+            echo "write the test that fails when the mutation is applied, or delete the line."
+            echo
+            echo "- run: ${RUN_URL}"
+            echo "- commit: \`${SHA}\`"
+            echo
+            echo '```'
+            sed 's/^/api\//' "$OUT/mutants.out/missed.txt"
+            echo '```'
+            echo
+            if [ -s "$OUT/mutants.out/timeout.txt" ]; then
+              echo "Timed out (no verdict, look at these by hand):"
+              echo
+              echo '```'
+              sed 's/^/api\//' "$OUT/mutants.out/timeout.txt"
+              echo '```'
+              echo
+            fi
+            echo "Reproduce one file's worth: \`cd api && cargo mutants --test-tool nextest --file <file>\`."
+            echo
+            echo "This body is replaced by every nightly run; the issue closes itself when a run has none."
+          } > "$RUNNER_TEMP/body.md"
+          scripts/nightly-issue.py failing --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"

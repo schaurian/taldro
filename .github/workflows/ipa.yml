@@ -59,18 +59,53 @@ jobs:
       - name: Check the tag is a release tag
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
+      # Secrets cannot be read in a job-level `if`, so the job starts, asks whether it can sign,
+      # and every step below carries the answer. Until the seven Apple secrets exist -- they need a
+      # paid Developer Program account -- every release tag used to leave a RED Release run, failing
+      # in "Install the signing identity" on an empty certificate. A release that has no TestFlight
+      # build is not a broken release, and a red run nobody can fix teaches everyone to ignore red
+      # runs. Nothing is weakened for the case where the secrets DO exist: `signing=yes` runs exactly
+      # what this job ran before.
+      - name: Can this run sign?
+        id: signing
+        env:
+          APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          APPSTORE_PRIVATE_KEY: ${{ secrets.APPSTORE_PRIVATE_KEY }}
+          IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          IOS_CERT_P12_B64: ${{ secrets.IOS_CERT_P12_B64 }}
+          IOS_CERT_PASSWORD: ${{ secrets.IOS_CERT_PASSWORD }}
+          IOS_PROFILE_B64: ${{ secrets.IOS_PROFILE_B64 }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in APPSTORE_ISSUER_ID APPSTORE_KEY_ID APPSTORE_PRIVATE_KEY IOS_TEAM_ID \
+                      IOS_CERT_P12_B64 IOS_CERT_PASSWORD IOS_PROFILE_B64; do
+            [ -n "${!name:-}" ] || missing+=("$name")
+          done
+          if [ ${#missing[@]} -eq 0 ]; then
+            echo "signing=yes" >> "$GITHUB_OUTPUT"
+            echo "all seven signing secrets are set; building and uploading $TAG"
+          else
+            echo "signing=no" >> "$GITHUB_OUTPUT"
+            echo "::notice::No TestFlight build for $TAG: the iOS signing secrets are not set (${missing[*]}). Set them in the repository and re-run this workflow for the tag."
+          fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        if: steps.signing.outputs.signing == 'yes'
         with:
           ref: ${{ inputs.tag }}
           persist-credentials: false
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
+        if: steps.signing.outputs.signing == 'yes'
         with:
           version: 2026.4.1
           install_args: java
       - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+        if: steps.signing.outputs.signing == 'yes'
         with:
           cache-read-only: true
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.signing.outputs.signing == 'yes'
         with:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('app/gradle/libs.versions.toml') }}
@@ -78,6 +113,7 @@ jobs:
       # owner's and this is the owner's machine; a CI job must not be able to leave a distribution
       # certificate in it, and must not need to be unlocked by a human either.
       - name: Install the signing identity
+        if: steps.signing.outputs.signing == 'yes'
         env:
           CERT_P12_B64: ${{ secrets.IOS_CERT_P12_B64 }}
           CERT_PASSWORD: ${{ secrets.IOS_CERT_PASSWORD }}
@@ -103,6 +139,7 @@ jobs:
           rm -f "$RUNNER_TEMP/cert.p12"
           echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
       - name: Archive
+        if: steps.signing.outputs.signing == 'yes'
         env:
           TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
         run: |
@@ -128,6 +165,7 @@ jobs:
             archive
           echo "VERSION=$version build=$build"
       - name: Export the IPA
+        if: steps.signing.outputs.signing == 'yes'
         env:
           TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
         run: |
@@ -142,6 +180,7 @@ jobs:
       # goes to a file altool reads by Key ID from a fixed directory -- it has no flag that takes the
       # key inline, and passing it on a command line would put it in the process table.
       - name: Upload to TestFlight
+        if: steps.signing.outputs.signing == 'yes'
         env:
           ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
           KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
@@ -161,7 +200,7 @@ jobs:
       # `if: always()`: an archive that failed must not leave a distribution certificate on the
       # owner's machine, and this is the only step that removes it.
       - name: Remove the signing keychain
-        if: always()
+        if: always() && steps.signing.outputs.signing == 'yes'
         run: |
           security delete-keychain "$KEYCHAIN" 2>/dev/null || true
           rm -f ~/Library/MobileDevice/Provisioning\ Profiles/taldro.mobileprovision

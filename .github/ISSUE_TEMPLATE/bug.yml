@@ -1,0 +1,34 @@
+name: Bug
+description: Something does not work.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected instead
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce it
+      description: The shortest sequence that shows it. A failing test or a `curl` is worth ten paragraphs.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: [API, web UI, Android, iOS, chart or deployment, elsewhere]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: What `GET /healthz` or the app's about screen reports, or the commit.
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs, screenshots, anything else
+      description: Redact tokens and email addresses.

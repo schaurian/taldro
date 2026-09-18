@@ -1,0 +1,80 @@
+name: Nightly
+
+# The gates that are too slow, too contended or too Mac-shaped to sit on the pull-request path.
+# They run against main once a night, and a failure becomes ONE open issue rather than an email
+# nobody reads.
+#
+# Today that is the iOS build. iOS is parked: the Mac job costs ~11 minutes of the owner's own
+# machine per pull request and has twice died on a corrupt Gradle cache, so ci.yml runs it only for
+# a change under app/iosApp/ and this is what still proves that main links, runs its shared tests on
+# a real Apple target and builds for a device.
+
+on:
+  schedule:
+    # 03:00 Europe/Berlin in summer, 02:00 in winter -- GitHub's cron is UTC and has no zones.
+    # Half an hour before mutants-nightly.yml, which runs on the other build host.
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# Never cancel and never overlap: two runs would fight over the one Mac runner, and the issue
+# bookkeeping below assumes it is the only writer.
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ios:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ios.yml
+
+  # `!cancelled()` rather than `always()`: a run someone cancelled by hand is not a failing nightly
+  # and must not open an issue.
+  report:
+    needs: ios
+    if: ${{ !cancelled() }}
+    runs-on: [self-hosted, w0] # the Mac is busy enough; the bookkeeping is two HTTPS calls
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Open or close the nightly iOS issue
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RESULT: ${{ needs.ios.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+          TITLE: Nightly iOS build is failing
+        run: |
+          set -euo pipefail
+          if [ "$RESULT" = "success" ]; then
+            scripts/nightly-issue.py green --title "$TITLE" \
+              --comment "Green again on \`${SHA}\`: ${RUN_URL}"
+          else
+            {
+              echo "The nightly iOS build on w7 ended \`${RESULT}\`."
+              echo
+              echo "- run: ${RUN_URL}"
+              echo "- commit: \`${SHA}\`"
+              echo
+              echo "It builds the shared framework, runs \`:shared:iosSimulatorArm64Test\` and"
+              echo "builds the host app for the simulator and, unsigned, for a device"
+              echo "(\`.github/workflows/ios.yml\`). Nothing in it signs."
+              echo
+              echo "Known cause: a corrupt Gradle cache on w7 -- \"Could not read workspace metadata"
+              echo "... metadata.bin\". Remove that \`transforms/<hash>\` directory on w7 and re-run."
+              echo
+              echo "This body is replaced by every nightly run; the issue closes itself when one is green."
+            } > "$RUNNER_TEMP/body.md"
+            scripts/nightly-issue.py failing --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"
+          fi

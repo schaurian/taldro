@@ -1,0 +1,23 @@
+name: Feature
+description: Something should exist that does not.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: The problem, from the point of view of whoever has it. Not the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: What done looks like
+      description: What is true once this ships, in a way someone else could check.
+    validations:
+      required: true
+  - type: textarea
+    id: cost
+    attributes:
+      label: What it costs, and what else was considered
+      description: Which areas it touches (API, web, app, chart), and the alternative you rejected.
