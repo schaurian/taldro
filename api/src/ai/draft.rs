@@ -37,7 +37,7 @@ pub struct RawDraft {
     pub name: String,
     #[serde(default)]
     pub description: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "properties_either_shape")]
     pub properties: BTreeMap<String, String>,
     #[serde(default)]
     pub tags: Vec<String>,
@@ -49,6 +49,36 @@ pub struct RawDraft {
     pub confidence: f64,
     #[serde(default)]
     pub from_image: Vec<String>,
+}
+
+/// Reads `properties` whichever of the two shapes a provider used.
+///
+/// The schema asks for a list of `{"key", "value"}` pairs, because Anthropic's structured output
+/// accepts only CLOSED objects -- `additionalProperties` must be `false`, so "an object whose keys
+/// I cannot name in advance" cannot be expressed at all. A host that constrains nothing, though,
+/// reads the same prompt and usually answers with the plain object a person would write. Both are
+/// the same draft, so both are read rather than one of them being a failure.
+fn properties_either_shape<'de, D>(d: D) -> Result<BTreeMap<String, String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    struct Pair {
+        key: String,
+        #[serde(default)]
+        value: String,
+    }
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Either {
+        Map(BTreeMap<String, String>),
+        Pairs(Vec<Pair>),
+    }
+    Ok(match Either::deserialize(d)? {
+        Either::Map(map) => map,
+        // Last pair wins on a repeated key, which is the same rule a JSON object follows.
+        Either::Pairs(pairs) => pairs.into_iter().map(|p| (p.key, p.value)).collect(),
+    })
 }
 
 /// The draft a client fills its form from. `model` and `generic` are the server's own answer, not
@@ -186,6 +216,65 @@ mod tests {
 
     fn nul() -> char {
         char::from_u32(0).expect("nul")
+    }
+
+    /// Anthropic's structured output accepts only closed objects: every `"type": "object"` in the
+    /// schema must carry `additionalProperties: false`. An open string map is a 400 at the
+    /// provider -- found on the first real staging call, 2026-09-18 -- so the schema cannot have
+    /// one anywhere, at any depth.
+    /// Mutation: give `properties` back its `additionalProperties: {"type":"string"}` -> the walk
+    /// finds an object whose `additionalProperties` is not `false` and this fails.
+    #[test]
+    fn every_object_in_the_provider_schema_is_closed() {
+        fn walk(node: &serde_json::Value, path: &str, found: &mut Vec<String>) {
+            if node.get("type").and_then(|t| t.as_str()) == Some("object")
+                && node.get("additionalProperties") != Some(&serde_json::Value::Bool(false))
+            {
+                found.push(format!(
+                    "{path}: additionalProperties is {:?}, must be false",
+                    node.get("additionalProperties")
+                ));
+            }
+            if let Some(map) = node.as_object() {
+                for (k, v) in map {
+                    walk(v, &format!("{path}/{k}"), found);
+                }
+            }
+            if let Some(items) = node.as_array() {
+                for (i, v) in items.iter().enumerate() {
+                    walk(v, &format!("{path}/{i}"), found);
+                }
+            }
+        }
+        let mut open = Vec::new();
+        walk(&crate::ai::prompt::schema(), "", &mut open);
+        assert!(open.is_empty(), "the provider would answer 400: {open:?}");
+    }
+
+    /// Both wire shapes are the same draft: the list of pairs the schema asks for, and the plain
+    /// object a host that constrains nothing answers with.
+    /// Mutation: drop the `Pairs` arm -> the list fixture fails to deserialise and `raw` panics.
+    #[test]
+    fn properties_arrive_as_a_map_or_as_a_list_of_pairs() {
+        let from_pairs = raw(json!({
+            "name": "Drill",
+            "properties": [
+                { "key": "Brand", "value": "Bosch" },
+                { "key": "colour", "value": "blue" }
+            ]
+        }));
+        let d = normalise(from_pairs, "m", false).expect("a draft");
+        assert_eq!(d.properties.get("brand").map(String::as_str), Some("Bosch"));
+        assert_eq!(d.properties.get("colour").map(String::as_str), Some("blue"));
+        let from_map = raw(json!({
+            "name": "Drill",
+            "properties": { "Brand": "Bosch", "colour": "blue" }
+        }));
+        assert_eq!(
+            normalise(from_map, "m", false).expect("a draft").properties,
+            d.properties,
+            "the two shapes normalise to the same draft"
+        );
     }
 
     /// The owner's ruling: at most five properties, and six in means five out. A draft with one

@@ -13,7 +13,7 @@ Answer with the JSON object the schema describes and nothing else.
 Rules:
 - name: what a person would call this thing, two to four words, no marketing copy.
 - description: one sentence about what it is and its condition. Leave it empty if the photo says nothing worth a sentence.
-- properties: at most five, and only facts the photo shows or the object plainly is. Keys are lowercase single words such as brand, colour, material, model, size. No key about where the item is kept.
+- properties: a list of pairs, each with a key and a value, at most five, and only facts the photo shows or the object plainly is. Keys are lowercase single words such as brand, colour, material, model, size. No key about where the item is kept.
 - tags: at most three lowercase words a person would search for.
 - serial, barcode: copy the characters only if it is visible in the image. Never guess, never infer from the model name, never complete a partly hidden one. Leave them out when you cannot read them.
 - Never guess where the item is kept: no room, no shelf, no box, no location of any kind, in any field.
@@ -29,9 +29,15 @@ pub const USER: &str = "Draft the inventory item in this photograph.";
 /// The JSON schema both providers constrain the answer with: Anthropic through
 /// `output_config.format`, an OpenAI-compatible host through `response_format` and this text.
 ///
-/// `additionalProperties: false` on every object and no numeric or string constraints anywhere:
+/// `additionalProperties: false` on EVERY object and no numeric or string constraints anywhere:
 /// that is the subset structured output accepts, and a schema outside it is a 400 at the provider
-/// rather than a tighter draft.
+/// rather than a tighter draft. Found the hard way on 2026-09-18, on the first real call against
+/// Anthropic: an open string map -- `{"type": "object", "additionalProperties": {"type": "string"}}`
+/// -- is refused with "For 'object' type, 'additionalProperties: object' is not supported. Please
+/// set 'additionalProperties' to false". There is therefore no way to say "an object with keys I
+/// cannot name in advance", so the item's properties travel as a LIST OF PAIRS, which is a closed
+/// object and keeps the keys free. [`crate::ai::draft::RawDraft`] reads either shape, because a
+/// local model told only by the prompt usually answers with a map.
 pub fn schema() -> serde_json::Value {
     serde_json::json!({
         "type": "object",
@@ -40,7 +46,18 @@ pub fn schema() -> serde_json::Value {
         "properties": {
             "name": { "type": "string" },
             "description": { "type": "string" },
-            "properties": { "type": "object", "additionalProperties": { "type": "string" } },
+            "properties": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["key", "value"],
+                    "properties": {
+                        "key": { "type": "string" },
+                        "value": { "type": "string" }
+                    }
+                }
+            },
             "tags": { "type": "array", "items": { "type": "string" } },
             "serial": { "type": "string" },
             "barcode": { "type": "string" },
@@ -106,9 +123,17 @@ mod tests {
                 "{field} is missing from the schema"
             );
         }
+        // The item's properties travel as a list of closed pairs, not as an open string map:
+        // Anthropic's structured output refuses `additionalProperties: {...}` outright.
+        let props = &s["properties"]["properties"];
+        assert_eq!(props["type"], "array");
+        assert_eq!(props["items"]["type"], "object");
+        assert_eq!(props["items"]["additionalProperties"], false);
         assert_eq!(
-            s["properties"]["properties"]["additionalProperties"]["type"],
-            "string"
+            props["items"]["required"],
+            serde_json::json!(["key", "value"])
         );
+        assert_eq!(props["items"]["properties"]["key"]["type"], "string");
+        assert_eq!(props["items"]["properties"]["value"]["type"], "string");
     }
 }
