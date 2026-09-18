@@ -183,6 +183,14 @@ jobs:
         working-directory: api
         run: |
           set -uo pipefail
+          # `not binary(ci_database)`: cargo-mutants mutates a COPY of api/, and that suite is the one
+          # thing in it that reads the repository around the crate -- ../.github/workflows/ci.yml and
+          # the deployment manifests, to prove the nextest thread count still fits the CI database's
+          # connection limit. In a copied tree those files do not exist, so both of its tests panic,
+          # the baseline run fails and cargo-mutants stops with exit 4 before planting anything (run
+          # 35343179598). They are gates on CI configuration, not on api/src, so they can never kill
+          # a mutant either: excluding them costs nothing and is what makes the baseline honest.
+          #
           # 160 minutes of the job's 180: cargo-mutants appends to missed.txt as it goes, so a run
           # that runs out of budget still has its survivors on disk and the step below still reports
           # them. Being killed by `timeout-minutes` instead would throw them away.
@@ -192,7 +200,8 @@ jobs:
               --test-tool nextest \
               --timeout 300 \
               --no-shuffle \
-              --output "$OUT"
+              --output "$OUT" \
+              -- --filterset 'not binary(ci_database)'
           code=$?
           echo "cargo mutants exited ${code}"
           echo "code=${code}" >> "$GITHUB_OUTPUT"
