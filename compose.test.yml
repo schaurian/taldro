@@ -78,6 +78,19 @@ services:
       timeout: 2s
       retries: 30
 
+  # The fake AI provider the fuzz run and the Android e2e flows draft against. No host port: the
+  # fuzzer reaches it through the API, and the e2e flows do too.
+  fake-ai:
+    image: python:3.13-alpine@sha256:1a63a53928ce53d2b0baf08092a703f4840ac5dfbd61fd48802dbf48e08c801e
+    command: ["python3", "/srv/server.py"]
+    volumes:
+      - ./scripts/fake-ai:/srv:ro
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz')"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
   api:
     build:
       context: .
@@ -98,6 +111,16 @@ services:
       # the seeder rightly treats as a failure; the limiter's own behaviour is covered by
       # api/tests/rate_limits.rs, not by this stack.
       TALDRO_MAIL_IP_LIMIT: "100000/1h"
+      TALDRO_AI_PROVIDER: openai-compatible
+      TALDRO_AI_ENDPOINT: http://fake-ai:8080/v1/chat/completions
+      TALDRO_AI_MODEL: fake-vision
+      TALDRO_AI_GENERIC: "true"
+      # Schemathesis fires hundreds of drafts from the one fuzzing account, and the default 20/min
+      # would turn nearly all of them into 429s -- a status the operation documents, so the run
+      # would stay green while testing nothing. The limiter's own behaviour is covered by
+      # api/tests/ai_draft.rs, not by this stack.
+      TALDRO_AI_DRAFTS_PER_MIN: "100000"
+      TALDRO_AI_ACCESS: all
       RUST_LOG: info
     ports:
       - "8090:8080"
@@ -105,4 +128,6 @@ services:
       postgres:
         condition: service_healthy
       mailpit:
+        condition: service_healthy
+      fake-ai:
         condition: service_healthy

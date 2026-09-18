@@ -78,6 +78,27 @@ pub enum AppError {
     /// meant to learn this before it offers the action at all.
     #[error("email is not configured on this server")]
     EmailDisabled,
+    /// `TALDRO_AI_PROVIDER` is unset, so nothing that calls a provider can be done here. A 503
+    /// `unavailable` with a reason rather than a code of its own, exactly as `EmailDisabled` is:
+    /// `GET /server` is where a client learns this before it offers the action at all.
+    #[error("AI is not configured on this server")]
+    AiDisabled,
+    /// The provider answered with something that is not a draft, or did not answer in time. The
+    /// message is logged with the request id; nothing of it reaches the caller, because it is a
+    /// third party's prose about a request the caller never made.
+    #[error("the AI provider did not answer with a draft")]
+    AiUpstream,
+    /// A `taste` instance, and this account has spent every AI action it will ever have.
+    #[error("this account has used its free AI actions")]
+    AiAllowanceUsed,
+    /// A `taste` instance at its daily ceiling: not this account's fault and not permanent, which
+    /// is exactly what 503 already means.
+    #[error("the server's AI budget for today is used up")]
+    AiBusy,
+    /// A `taste` instance and an address nobody has confirmed. Verification is what stops one
+    /// person collecting allowances by the dozen.
+    #[error("confirm your email address to use AI")]
+    EmailUnverified,
     #[error("the account already has an API token with this name")]
     TokenNameTaken,
     #[error("payload too large")]
@@ -115,7 +136,7 @@ pub struct ErrorDetail {
     /// `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,
     /// `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,
     /// `validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `unavailable`,
-    /// `internal`. Each
+    /// `bad_gateway`, `internal`. Each
     /// operation names the ones it can produce in its response descriptions; `internal`,
     /// `timeout` and `unavailable` are possible on any of them.
     #[schema(example = "not_found")]
@@ -124,9 +145,11 @@ pub struct ErrorDetail {
     /// Whatever the code carries, `null` when it carries nothing: an object for `not_found`,
     /// `tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for
     /// `validation_failed`. It also carries `reason` for a `forbidden`
-    /// (`registration_closed`, `token_read_only`, `session_required`), an `unauthorized`
+    /// (`registration_closed`, `token_read_only`, `session_required`, `ai_allowance_used`,
+    /// `email_unverified`), an `unauthorized`
     /// (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
-    /// (`email_disabled`) and a `token_name_taken`; and `retry_after_seconds` for
+    /// (`email_disabled`, `ai_disabled`, `ai_busy`), a `bad_gateway` (`ai_provider`) and a
+    /// `token_name_taken`; and `retry_after_seconds` for
     /// `rate_limited`. Free-form
     /// on purpose -- a schema that pinned it to an object would make the 422 body invalid.
     pub details: Value,
@@ -148,9 +171,8 @@ impl AppError {
         match self {
             BadRequest(_) => StatusCode::BAD_REQUEST,
             Unauthorized | InvalidCredentials | TokenExpired => StatusCode::UNAUTHORIZED,
-            Forbidden | RegistrationClosed | TokenReadOnly | SessionRequired => {
-                StatusCode::FORBIDDEN
-            }
+            Forbidden | RegistrationClosed | TokenReadOnly | SessionRequired | AiAllowanceUsed
+            | EmailUnverified => StatusCode::FORBIDDEN,
             NotFound(_) | RetiredNumber => StatusCode::NOT_FOUND,
             EmailTaken
             | TagTaken { .. }
@@ -167,7 +189,8 @@ impl AppError {
             Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
             RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
             Timeout => StatusCode::REQUEST_TIMEOUT,
-            Unavailable | EmailDisabled => StatusCode::SERVICE_UNAVAILABLE,
+            Unavailable | EmailDisabled | AiDisabled | AiBusy => StatusCode::SERVICE_UNAVAILABLE,
+            AiUpstream => StatusCode::BAD_GATEWAY,
             Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -178,7 +201,8 @@ impl AppError {
             BadRequest(_) => "bad_request",
             Unauthorized | TokenExpired => "unauthorized",
             InvalidCredentials => "invalid_credentials",
-            Forbidden | RegistrationClosed | TokenReadOnly | SessionRequired => "forbidden",
+            Forbidden | RegistrationClosed | TokenReadOnly | SessionRequired | AiAllowanceUsed
+            | EmailUnverified => "forbidden",
             NotFound(_) | RetiredNumber => "not_found",
             EmailTaken => "email_taken",
             TagTaken { .. } => "tag_taken",
@@ -195,12 +219,13 @@ impl AppError {
             Validation(_) => "validation_failed",
             RateLimited { .. } => "rate_limited",
             Timeout => "timeout",
-            Unavailable | EmailDisabled => "unavailable",
+            Unavailable | EmailDisabled | AiDisabled | AiBusy => "unavailable",
+            AiUpstream => "bad_gateway",
             Internal(_) => "internal",
         }
     }
 
-    fn details(&self) -> Value {
+    pub(crate) fn details(&self) -> Value {
         match self {
             AppError::NotFound(resource) => json!({ "resource": resource }),
             AppError::RetiredNumber => json!({ "resource": "tag", "reason": "retired" }),
@@ -217,6 +242,11 @@ impl AppError {
                 retry_after_seconds,
             } => json!({ "retry_after_seconds": retry_after_seconds }),
             AppError::EmailDisabled => json!({ "reason": "email_disabled" }),
+            AppError::AiDisabled => json!({ "reason": "ai_disabled" }),
+            AppError::AiUpstream => json!({ "reason": "ai_provider" }),
+            AppError::AiAllowanceUsed => json!({ "reason": "ai_allowance_used" }),
+            AppError::AiBusy => json!({ "reason": "ai_busy" }),
+            AppError::EmailUnverified => json!({ "reason": "email_unverified" }),
             AppError::Validation(errors) => json!(errors),
             _ => Value::Null,
         }
@@ -810,5 +840,48 @@ mod tests {
         assert!(!with("text/json"));
         assert!(!with("text/plain"));
         assert!(!json_content_type(&HeaderMap::new()));
+    }
+
+    /// The five AI answers, each with the status and the reason the design names. A client
+    /// branches on `code` and then on `details.reason`, so both halves are asserted.
+    /// Mutation: map `AiBusy` to `AiAllowanceUsed`'s status -> the `ai_busy` row fails.
+    #[test]
+    fn the_ai_failures_carry_their_status_and_their_reason() {
+        for (error, status, code, reason) in [
+            (
+                AppError::AiDisabled,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "unavailable",
+                "ai_disabled",
+            ),
+            (
+                AppError::AiUpstream,
+                StatusCode::BAD_GATEWAY,
+                "bad_gateway",
+                "ai_provider",
+            ),
+            (
+                AppError::AiAllowanceUsed,
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                "ai_allowance_used",
+            ),
+            (
+                AppError::AiBusy,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "unavailable",
+                "ai_busy",
+            ),
+            (
+                AppError::EmailUnverified,
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                "email_unverified",
+            ),
+        ] {
+            assert_eq!(error.status(), status, "{code}");
+            assert_eq!(error.code(), code, "{reason}");
+            assert_eq!(error.details()["reason"], reason);
+        }
     }
 }

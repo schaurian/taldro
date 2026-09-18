@@ -53,6 +53,13 @@ metrics-exporter-prometheus = { version = "0.18", default-features = false }
 # it, so it is in the lock file and adds no package.
 mime = "0.3"
 rand = "0.8"
+# The HTTP client the two AI providers speak. No SDK: both wire shapes are a request object and a
+# response object, and serde types for them are shorter and more auditable than a dependency that
+# carries a client, a retry policy and an opinion about streaming. `default-features = false`
+# keeps native-tls (and openssl) out; the rustls stack, hyper, hyper-util, http-body-util,
+# webpki-roots and sync_wrapper are all already in the lock file from sqlx, axum and lettre, so
+# the new packages are reqwest, hyper-rustls and ipnet -- all MIT/Apache-2.0.
+reqwest = { version = "0.12", default-features = false, features = ["json", "charset", "http2", "rustls-tls-webpki-roots"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

@@ -682,7 +682,7 @@ export interface components {
              *     `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,
              *     `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,
              *     `validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `unavailable`,
-             *     `internal`. Each
+             *     `bad_gateway`, `internal`. Each
              *     operation names the ones it can produce in its response descriptions; `internal`,
              *     `timeout` and `unavailable` are possible on any of them.
              * @example not_found
@@ -691,9 +691,11 @@ export interface components {
             /** @description Whatever the code carries, `null` when it carries nothing: an object for `not_found`,
              *     `tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for
              *     `validation_failed`. It also carries `reason` for a `forbidden`
-             *     (`registration_closed`, `token_read_only`, `session_required`), an `unauthorized`
+             *     (`registration_closed`, `token_read_only`, `session_required`, `ai_allowance_used`,
+             *     `email_unverified`), an `unauthorized`
              *     (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
-             *     (`email_disabled`) and a `token_name_taken`; and `retry_after_seconds` for
+             *     (`email_disabled`, `ai_disabled`, `ai_busy`), a `bad_gateway` (`ai_provider`) and a
+             *     `token_name_taken`; and `retry_after_seconds` for
              *     `rate_limited`. Free-form
              *     on purpose -- a schema that pinned it to an object would make the 422 body invalid. */
             details: unknown;

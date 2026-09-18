@@ -100,6 +100,153 @@ impl MailConfig {
     }
 }
 
+/// Which provider the API talks to. Never serialised: a client learns from `GET /server` whether
+/// AI exists and from `ai.generic` whether it is a generic model, and nothing anywhere tells it
+/// which vendor -- that is the operator's business and the privacy copy's sentence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AiProviderKind {
+    Anthropic,
+    OpenAiCompatible,
+}
+
+impl AiProviderKind {
+    /// What every `ai_usage` row records, so a ledger read months later says what produced the
+    /// numbers even after the environment has moved on.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AiProviderKind::Anthropic => "anthropic",
+            AiProviderKind::OpenAiCompatible => "openai-compatible",
+        }
+    }
+}
+
+/// Who on this instance may use AI. `All` is the self-hosted case -- the instance is somebody's
+/// own, and their own key pays for it. `Taste` is the hosted case until plan keys exist: each
+/// verified account gets a fixed number of AI actions for its lifetime, and the instance has a
+/// daily ceiling so one busy day cannot spend a month of budget.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum AiAccess {
+    All,
+    Taste,
+}
+
+/// A provider price, in pico-USD per token.
+///
+/// Providers publish prices as decimal US dollars per million tokens, and one token at `P` USD
+/// per million costs exactly `P` MICRO-USD -- so a price with up to six decimal places is an
+/// exact whole number of pico-USD per token. Holding it that way makes the ledger's cost a
+/// multiplication and one rounded division of integers, which two people reading the same row a
+/// year apart can reproduce; a float would give them each a slightly different answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Price(pub u64);
+
+/// Decimal places accepted in a price. Six is one pico-USD per token, which is far below any
+/// published figure and is where the integer representation stops being exact.
+pub const PRICE_DECIMALS: usize = 6;
+
+/// The largest USD-per-million-tokens figure accepted. Anything above it is a typo, and
+/// accepting it would let one draft overflow the ledger's `bigint` cost.
+pub const MAX_PRICE_PER_MTOK: u64 = 1_000_000;
+
+/// Anthropic's Messages endpoint, the default when the provider is `anthropic`.
+pub const ANTHROPIC_ENDPOINT: &str = "https://api.anthropic.com/v1/messages";
+
+/// The vision model the design names, and the default for `anthropic`.
+pub const ANTHROPIC_MODEL: &str = "claude-sonnet-5";
+
+/// `<integer>[.<up to six digits>]` US dollars per million tokens, as `Price`.
+pub fn parse_price(raw: &str) -> Result<Price, String> {
+    let raw = raw.trim();
+    let (whole, fraction) = raw.split_once('.').unwrap_or((raw, ""));
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    if whole.is_empty() || !digits(whole) || !digits(fraction) {
+        return Err(format!(
+            "expected US dollars per million tokens, got {raw:?}"
+        ));
+    }
+    if fraction.len() > PRICE_DECIMALS {
+        return Err(format!(
+            "at most {PRICE_DECIMALS} decimal places, got {raw:?}"
+        ));
+    }
+    let whole: u64 = whole
+        .parse()
+        .map_err(|_| format!("{raw:?} is too large to be a price"))?;
+    if whole > MAX_PRICE_PER_MTOK {
+        return Err(format!("must be at most {MAX_PRICE_PER_MTOK}"));
+    }
+    let mut padded = fraction.to_owned();
+    while padded.len() < PRICE_DECIMALS {
+        padded.push('0');
+    }
+    let fraction: u64 = padded.parse().expect("six ascii digits");
+    Ok(Price(whole * 1_000_000 + fraction))
+}
+
+/// Everything about AI. Present exactly when `TALDRO_AI_PROVIDER` is set, which is what "no AI"
+/// means: `GET /server` reports `ai.drafts false`, the draft route answers 503 `ai_disabled`, and
+/// not one `ai_usage` row is ever written.
+#[derive(Clone, Debug)]
+pub struct AiConfig {
+    pub provider: AiProviderKind,
+    /// The FULL URL of the completion endpoint, no trailing slash: Anthropic's messages endpoint,
+    /// or for `openai-compatible` the chat-completions URL of the host (Ollama's is
+    /// `http://host:11434/v1/chat/completions`). A full URL rather than a base, because the two
+    /// providers carry their path differently and deriving one is how a deployment ends up
+    /// posting to `/v1/v1/chat/completions` and reading a 404 as "the model is down".
+    pub endpoint: String,
+    pub api_key: Option<String>,
+    pub model: String,
+    /// Per provider call. Bounded strictly below [`REQUEST_TIMEOUT`]: at or above it the outer
+    /// timeout layer fires first, and a hung provider becomes a 408 with no reason and -- worse --
+    /// no settled ledger row, because the handler was dropped.
+    pub timeout: Duration,
+    pub generic: bool,
+    pub drafts_per_min: u32,
+    /// Read and held, not used: `ask` is not in this slice. Parsed anyway, because the spec's
+    /// table has it and a deployment that sets it must not be refused later.
+    pub asks_per_min: u32,
+    pub access: AiAccess,
+    pub taste_actions: u32,
+    pub taste_daily_cap: u32,
+    /// Lowercased addresses exempt from the allowance and from the daily cap, until plan keys
+    /// exist. Their rows carry `taste = false`, so an exempt account never eats the cap the
+    /// paying-to-be users share.
+    pub unlimited_emails: Vec<String>,
+    pub price_input: Option<Price>,
+    pub price_output: Option<Price>,
+}
+
+impl AiConfig {
+    pub fn is_unlimited(&self, email: &str) -> bool {
+        let email = email.trim().to_lowercase();
+        self.unlimited_emails.contains(&email)
+    }
+
+    /// AI as the tests run it. The endpoint is one nothing dials: every test that uses this hands
+    /// the state a `FakeProvider` (`App::with_ai`), and the tests that speak HTTP build their own
+    /// provider against a server they started themselves.
+    pub fn for_tests() -> AiConfig {
+        AiConfig {
+            provider: AiProviderKind::OpenAiCompatible,
+            endpoint: "http://ai.invalid/v1/chat/completions".to_owned(),
+            api_key: None,
+            model: "fake-vision".to_owned(),
+            timeout: Duration::from_secs(25),
+            generic: true,
+            drafts_per_min: 20,
+            asks_per_min: 10,
+            access: AiAccess::All,
+            taste_actions: 25,
+            taste_daily_cap: 500,
+            unlimited_emails: Vec::new(),
+            price_input: None,
+            price_output: None,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Config {
     pub database_url: String,
@@ -136,6 +283,8 @@ pub struct Config {
     pub public_ui_url: Option<String>,
     /// `Some` exactly when `TALDRO_SMTP_HOST` is set. See [`MailConfig`].
     pub mail: Option<MailConfig>,
+    /// `Some` exactly when `TALDRO_AI_PROVIDER` is set. See [`AiConfig`].
+    pub ai: Option<AiConfig>,
 }
 
 /// The backstop against a handler that never returns: the timeout layer answers 408 after it.
@@ -341,6 +490,159 @@ fn mail_config(
     }))
 }
 
+/// The `TALDRO_AI_*` block. Every value is parsed whether or not a provider is set -- the same
+/// rule the mail block follows, and for the same reason: a malformed value nobody reads today is
+/// read the day somebody sets a provider, and by then the person who mistyped it has gone.
+fn ai_config(get: &impl Fn(&str) -> Option<String>) -> Result<Option<AiConfig>, ConfigError> {
+    let non_empty = |key: &str| {
+        get(key)
+            .map(|v| v.trim().to_owned())
+            .filter(|v| !v.is_empty())
+    };
+    let positive = |key: &'static str, default: u32| -> Result<u32, ConfigError> {
+        let n: u32 = parse(get, key, default)?;
+        if n == 0 {
+            return Err(ConfigError::Invalid(key, "must be at least 1".to_owned()));
+        }
+        Ok(n)
+    };
+
+    let timeout = {
+        let raw = get("TALDRO_AI_TIMEOUT").unwrap_or_else(|| "25s".to_owned());
+        let d = parse_duration(&raw).map_err(|e| ConfigError::Invalid("TALDRO_AI_TIMEOUT", e))?;
+        if d.is_zero() || d >= REQUEST_TIMEOUT {
+            return Err(ConfigError::Invalid(
+                "TALDRO_AI_TIMEOUT",
+                format!(
+                    "must be at least 1s and under the {} s request timeout",
+                    REQUEST_TIMEOUT.as_secs()
+                ),
+            ));
+        }
+        d
+    };
+    let drafts_per_min = positive("TALDRO_AI_DRAFTS_PER_MIN", 20)?;
+    let asks_per_min = positive("TALDRO_AI_ASKS_PER_MIN", 10)?;
+    let taste_actions = positive("TALDRO_AI_TASTE_ACTIONS", 25)?;
+    let taste_daily_cap = positive("TALDRO_AI_TASTE_DAILY_CAP", 500)?;
+    let access = match get("TALDRO_AI_ACCESS").as_deref().map(str::trim) {
+        None | Some("all") => AiAccess::All,
+        Some("taste") => AiAccess::Taste,
+        Some(other) => {
+            return Err(ConfigError::Invalid(
+                "TALDRO_AI_ACCESS",
+                format!("expected all or taste, got {other}"),
+            ));
+        }
+    };
+    let mut unlimited_emails = Vec::new();
+    for entry in non_empty("TALDRO_AI_UNLIMITED_EMAILS")
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|e| !e.is_empty())
+    {
+        let normalized = crate::validate::normalize_email(entry).map_err(|e| {
+            ConfigError::Invalid("TALDRO_AI_UNLIMITED_EMAILS", format!("{entry:?}: {e}"))
+        })?;
+        unlimited_emails.push(normalized);
+    }
+    let price = |key: &'static str| -> Result<Option<Price>, ConfigError> {
+        match non_empty(key) {
+            None => Ok(None),
+            Some(raw) => parse_price(&raw)
+                .map(Some)
+                .map_err(|e| ConfigError::Invalid(key, e)),
+        }
+    };
+    let price_input = price("TALDRO_AI_PRICE_INPUT_PER_MTOK")?;
+    let price_output = price("TALDRO_AI_PRICE_OUTPUT_PER_MTOK")?;
+    // Half a price list is worse than none: the ledger would carry a cost wrong by exactly the
+    // half nobody configured, and nothing downstream could tell it from a real one.
+    if price_input.is_some() != price_output.is_some() {
+        return Err(ConfigError::Invalid(
+            "TALDRO_AI_PRICE_INPUT_PER_MTOK",
+            "TALDRO_AI_PRICE_INPUT_PER_MTOK and TALDRO_AI_PRICE_OUTPUT_PER_MTOK must be set together"
+                .to_owned(),
+        ));
+    }
+    let endpoint = match non_empty("TALDRO_AI_ENDPOINT") {
+        None => None,
+        Some(v) if v.starts_with("http://") || v.starts_with("https://") => {
+            Some(v.trim_end_matches('/').to_owned())
+        }
+        Some(v) => {
+            return Err(ConfigError::Invalid(
+                "TALDRO_AI_ENDPOINT",
+                format!("expected an http(s) URL of the completion endpoint, got {v}"),
+            ));
+        }
+    };
+    let generic_set: Option<bool> = match non_empty("TALDRO_AI_GENERIC") {
+        None => None,
+        Some(raw) => Some(raw.parse().map_err(|_| {
+            ConfigError::Invalid(
+                "TALDRO_AI_GENERIC",
+                format!("expected true or false, got {raw}"),
+            )
+        })?),
+    };
+
+    let provider = match get("TALDRO_AI_PROVIDER").as_deref().map(str::trim) {
+        None | Some("") => return Ok(None),
+        Some("anthropic") => AiProviderKind::Anthropic,
+        Some("openai-compatible") => AiProviderKind::OpenAiCompatible,
+        Some(other) => {
+            return Err(ConfigError::Invalid(
+                "TALDRO_AI_PROVIDER",
+                format!("expected anthropic or openai-compatible, got {other}"),
+            ));
+        }
+    };
+    let api_key = non_empty("TALDRO_AI_API_KEY");
+    let (endpoint, model) = match provider {
+        AiProviderKind::Anthropic => {
+            // A Messages call with no key is a 401 on every draft, discovered by the first person
+            // who takes a photo rather than by the pod that will not start.
+            if api_key.is_none() {
+                return Err(ConfigError::Missing("TALDRO_AI_API_KEY"));
+            }
+            (
+                endpoint.unwrap_or_else(|| ANTHROPIC_ENDPOINT.to_owned()),
+                non_empty("TALDRO_AI_MODEL").unwrap_or_else(|| ANTHROPIC_MODEL.to_owned()),
+            )
+        }
+        AiProviderKind::OpenAiCompatible => (
+            endpoint.ok_or(ConfigError::Missing("TALDRO_AI_ENDPOINT"))?,
+            non_empty("TALDRO_AI_MODEL").ok_or(ConfigError::Missing("TALDRO_AI_MODEL"))?,
+        ),
+    };
+    Ok(Some(AiConfig {
+        provider,
+        endpoint,
+        api_key,
+        model,
+        timeout,
+        // A frontier vision model is not what the apps label "generic"; anything else is, unless
+        // the operator says otherwise, because only they know what their endpoint runs.
+        generic: generic_set.unwrap_or(provider != AiProviderKind::Anthropic),
+        drafts_per_min,
+        asks_per_min,
+        access,
+        taste_actions,
+        taste_daily_cap,
+        unlimited_emails,
+        price_input,
+        price_output,
+    }))
+}
+
+/// The AI block alone, read from the process environment: what `api/src/bin/ai_eval.rs` boots
+/// from, which has no database and needs no `DATABASE_URL` to measure a model.
+pub fn ai_from_env() -> Result<Option<AiConfig>, ConfigError> {
+    ai_config(&|key| std::env::var(key).ok())
+}
+
 impl Config {
     pub fn from_env() -> Result<Config, ConfigError> {
         Self::from_lookup(|key| std::env::var(key).ok())
@@ -406,6 +708,7 @@ impl Config {
                 }
             };
         let mail = mail_config(&get, public_ui_url.as_deref())?;
+        let ai = ai_config(&get)?;
         Ok(Config {
             database_url,
             bind: parse(
@@ -427,6 +730,7 @@ impl Config {
             registration,
             public_ui_url,
             mail,
+            ai,
         })
     }
 
@@ -486,6 +790,9 @@ impl Config {
             // No relay: `App::new` is a server with mail switched off, which is what most of the
             // suite is about. `Config::for_tests_with_mail` is the other half.
             mail: None,
+            // No provider: `App::new` is a server with AI switched off, which is what most of the
+            // suite is about. `Config::for_tests_with_ai` is the other half.
+            ai: None,
         }
     }
 
@@ -494,6 +801,14 @@ impl Config {
         Config {
             public_ui_url: Some(MailConfig::for_tests().public_ui_url),
             mail: Some(MailConfig::for_tests()),
+            ..Config::for_tests()
+        }
+    }
+
+    /// `for_tests` with AI on. See [`AiConfig::for_tests`] for what "on" means here.
+    pub fn for_tests_with_ai() -> Config {
+        Config {
+            ai: Some(AiConfig::for_tests()),
             ..Config::for_tests()
         }
     }
@@ -905,5 +1220,240 @@ mod tests {
             mail.from.parse::<lettre::message::Mailbox>().is_ok(),
             "the test sender is one the mailer could put on an envelope"
         );
+    }
+
+    /// The price is decimal USD per million tokens, which is how providers publish it, and is
+    /// held as pico-USD per token, which is what makes the ledger's cost integer arithmetic.
+    /// One token at $2 per million costs exactly 2 micro-USD, so `Price` is the price times 1e6.
+    /// Mutation: multiply by 100_000 instead of 1_000_000 -> `parse_price("2")` is 200_000 and
+    /// the first assertion fails.
+    #[test]
+    fn a_price_is_pico_usd_per_token() {
+        assert_eq!(parse_price("2").unwrap(), Price(2_000_000));
+        assert_eq!(parse_price("10").unwrap(), Price(10_000_000));
+        assert_eq!(parse_price("2.5").unwrap(), Price(2_500_000));
+        assert_eq!(parse_price("0.25").unwrap(), Price(250_000));
+        assert_eq!(parse_price(" 0.000001 ").unwrap(), Price(1));
+        assert!(
+            parse_price("0.0000001").is_err(),
+            "seven decimals is below a pico-USD a token"
+        );
+        assert!(parse_price("-1").is_err());
+        assert!(parse_price("").is_err());
+        assert!(parse_price("2,5").is_err());
+        assert!(parse_price("two").is_err());
+        assert!(
+            parse_price("2000000").is_err(),
+            "a price that large would overflow the ledger"
+        );
+    }
+
+    /// Unset provider: no AI anywhere, and every other value is still parsed -- a deployment that
+    /// sets a malformed price and no provider must be told now, not the day it sets one.
+    /// Mutation: return `Ok(None)` before the values are parsed -> the second assertion fails.
+    #[test]
+    fn no_provider_means_no_ai_but_the_values_are_still_read() {
+        let c = Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x")])).unwrap();
+        assert!(c.ai.is_none());
+        assert!(
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_AI_TASTE_ACTIONS", "nought"),
+            ]))
+            .is_err(),
+            "a malformed value refuses to start whether or not a provider reads it"
+        );
+    }
+
+    /// Anthropic's defaults are the spec's: its own endpoint, `claude-sonnet-5`, not generic.
+    /// A key is required, because a Messages call without one is a 401 nobody can act on.
+    /// Mutation: drop the `api_key` requirement -> the last assertion fails.
+    #[test]
+    fn the_anthropic_provider_defaults_to_sonnet_and_needs_a_key() {
+        let c = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_AI_PROVIDER", "anthropic"),
+            ("TALDRO_AI_API_KEY", "sk-ant-test"),
+        ]))
+        .unwrap();
+        let ai = c.ai.expect("a provider");
+        assert_eq!(ai.provider, AiProviderKind::Anthropic);
+        assert_eq!(ai.endpoint, ANTHROPIC_ENDPOINT);
+        assert_eq!(ai.model, ANTHROPIC_MODEL);
+        assert_eq!(ai.api_key.as_deref(), Some("sk-ant-test"));
+        assert!(
+            !ai.generic,
+            "a frontier vision model is not the generic label"
+        );
+        assert_eq!(ai.timeout, Duration::from_secs(25));
+        assert_eq!(ai.drafts_per_min, 20);
+        assert_eq!(ai.asks_per_min, 10);
+        assert_eq!(ai.access, AiAccess::All);
+        assert_eq!(ai.taste_actions, 25);
+        assert_eq!(ai.taste_daily_cap, 500);
+        assert!(
+            ai.price_input.is_none() && ai.price_output.is_none(),
+            "no price means no cost"
+        );
+        assert!(
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_AI_PROVIDER", "anthropic"),
+            ]))
+            .is_err(),
+            "anthropic with no key would 401 on every draft"
+        );
+    }
+
+    /// An OpenAI-compatible host is somebody else's: it has no default endpoint and no default
+    /// model, and whatever it runs is labelled a generic model unless the operator says otherwise.
+    /// Mutation: default `generic` to false for every provider -> the `assert!(ai.generic)` fails.
+    #[test]
+    fn an_openai_compatible_host_needs_its_endpoint_and_model_and_is_generic() {
+        for missing in ["TALDRO_AI_ENDPOINT", "TALDRO_AI_MODEL"] {
+            let mut pairs = vec![
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_AI_PROVIDER", "openai-compatible"),
+                (
+                    "TALDRO_AI_ENDPOINT",
+                    "http://ollama:11434/v1/chat/completions",
+                ),
+                ("TALDRO_AI_MODEL", "llava"),
+            ];
+            pairs.retain(|(k, _)| *k != missing);
+            assert!(
+                Config::from_lookup(lookup(&pairs)).is_err(),
+                "{missing} is required"
+            );
+        }
+        let c = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_AI_PROVIDER", "openai-compatible"),
+            (
+                "TALDRO_AI_ENDPOINT",
+                "http://ollama:11434/v1/chat/completions/",
+            ),
+            ("TALDRO_AI_MODEL", "llava"),
+            ("TALDRO_AI_GENERIC", "false"),
+        ]))
+        .unwrap();
+        let ai = c.ai.expect("a provider");
+        assert_eq!(
+            ai.endpoint, "http://ollama:11434/v1/chat/completions",
+            "no trailing slash"
+        );
+        assert!(ai.api_key.is_none(), "a local model takes no key");
+        assert!(
+            !ai.generic,
+            "the operator said otherwise, and the operator wins"
+        );
+        let c = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_AI_PROVIDER", "openai-compatible"),
+            (
+                "TALDRO_AI_ENDPOINT",
+                "http://ollama:11434/v1/chat/completions",
+            ),
+            ("TALDRO_AI_MODEL", "llava"),
+        ]))
+        .unwrap();
+        assert!(c.ai.expect("a provider").generic);
+    }
+
+    /// The timeout has to fire before the request timeout does, or a hung provider is a 408 with
+    /// no reason and no ledger row instead of the 502 the spec asks for.
+    /// Mutation: drop the upper bound -> `30s` parses and the last assertion fails.
+    #[test]
+    fn the_provider_timeout_stays_below_the_request_timeout() {
+        let ok = |v: &str| {
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_AI_PROVIDER", "anthropic"),
+                ("TALDRO_AI_API_KEY", "k"),
+                ("TALDRO_AI_TIMEOUT", v),
+            ]))
+        };
+        assert_eq!(
+            ok("29s").unwrap().ai.unwrap().timeout,
+            Duration::from_secs(29)
+        );
+        assert!(ok("0s").is_err());
+        assert!(ok("1h").is_err());
+        assert!(
+            ok("30s").is_err(),
+            "equal to REQUEST_TIMEOUT is a 408, not a 502"
+        );
+    }
+
+    /// The money settings. Half a price list would put a cost in the ledger that is wrong by the
+    /// half nobody configured, which is worse than no cost at all.
+    /// Mutation: allow one price alone -> the two `is_err` assertions fail.
+    #[test]
+    fn the_money_settings_are_read_whole() {
+        let c = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_AI_PROVIDER", "anthropic"),
+            ("TALDRO_AI_API_KEY", "k"),
+            ("TALDRO_AI_ACCESS", "taste"),
+            ("TALDRO_AI_TASTE_ACTIONS", "12"),
+            ("TALDRO_AI_TASTE_DAILY_CAP", "300"),
+            ("TALDRO_AI_PRICE_INPUT_PER_MTOK", "2"),
+            ("TALDRO_AI_PRICE_OUTPUT_PER_MTOK", "10"),
+            (
+                "TALDRO_AI_UNLIMITED_EMAILS",
+                "Owner@Example.com, second@example.com ,",
+            ),
+        ]))
+        .unwrap();
+        let ai = c.ai.expect("a provider");
+        assert_eq!(ai.access, AiAccess::Taste);
+        assert_eq!(ai.taste_actions, 12);
+        assert_eq!(ai.taste_daily_cap, 300);
+        assert_eq!(ai.price_input, Some(Price(2_000_000)));
+        assert_eq!(ai.price_output, Some(Price(10_000_000)));
+        assert!(
+            ai.is_unlimited("OWNER@example.com"),
+            "the list is compared lowercased"
+        );
+        assert!(ai.is_unlimited("second@example.com"));
+        assert!(!ai.is_unlimited("third@example.com"));
+        let half = |k: &'static str| {
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_AI_PROVIDER", "anthropic"),
+                ("TALDRO_AI_API_KEY", "k"),
+                (k, "2"),
+            ]))
+        };
+        assert!(half("TALDRO_AI_PRICE_INPUT_PER_MTOK").is_err());
+        assert!(half("TALDRO_AI_PRICE_OUTPUT_PER_MTOK").is_err());
+    }
+
+    /// Every value that has a shape is refused by name when it does not have it. The message
+    /// names the variable, because a pod that will not start says only what this error says.
+    /// Mutation: drop the `count == 0` guard on `TALDRO_AI_DRAFTS_PER_MIN` -> `"0"` parses and
+    /// `assert!(bad("TALDRO_AI_DRAFTS_PER_MIN", "0"))` fails.
+    #[test]
+    fn malformed_ai_values_are_named() {
+        let bad = |key: &'static str, value: &'static str| {
+            let err = Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_AI_PROVIDER", "anthropic"),
+                ("TALDRO_AI_API_KEY", "k"),
+                (key, value),
+            ]))
+            .expect_err(&format!("{key}={value} must be refused"));
+            format!("{err}").contains(key)
+        };
+        assert!(bad("TALDRO_AI_PROVIDER", "openai"));
+        assert!(bad("TALDRO_AI_ENDPOINT", "ollama:11434"));
+        assert!(bad("TALDRO_AI_TIMEOUT", "soon"));
+        assert!(bad("TALDRO_AI_GENERIC", "sometimes"));
+        assert!(bad("TALDRO_AI_DRAFTS_PER_MIN", "0"));
+        assert!(bad("TALDRO_AI_ASKS_PER_MIN", "0"));
+        assert!(bad("TALDRO_AI_ACCESS", "free"));
+        assert!(bad("TALDRO_AI_TASTE_ACTIONS", "0"));
+        assert!(bad("TALDRO_AI_TASTE_DAILY_CAP", "0"));
+        assert!(bad("TALDRO_AI_UNLIMITED_EMAILS", "owner@localhost"));
     }
 }
