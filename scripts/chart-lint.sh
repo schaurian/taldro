@@ -143,6 +143,36 @@ for env in staging prod; do
     || { echo "chart-lint: the $env -api NetworkPolicy has no egress peer for the CNPG cluster $name-postgresql" >&2; exit 1; }
   grep -A4 -E "^ {14}cnpg\.io/cluster: $name-postgresql\$" <<<"$np_egress" | grep -qE '^ {10}port: 5432$' \
     || { echo "chart-lint: the $env -api CNPG egress peer does not open TCP 5432" >&2; exit 1; }
+
+  # AI is on in staging and NOT in prod: this slice touches staging only, and the pair of
+  # assertions is also the chart's proof that an unset provider changes nothing at all.
+  case "$env" in
+    staging)
+      want_in "$env" configmap '^  TALDRO_AI_PROVIDER: "anthropic"$' 'the anthropic provider'
+      want_in "$env" configmap '^  TALDRO_AI_MODEL: "claude-sonnet-5"$' 'the configured model'
+      want_in "$env" configmap '^  TALDRO_AI_ACCESS: "taste"$' 'the taste allowance'
+      want_in "$env" configmap '^  TALDRO_AI_TASTE_ACTIONS: "25"$' 'a literal TALDRO_AI_TASTE_ACTIONS'
+      want_in "$env" configmap '^  TALDRO_AI_TASTE_DAILY_CAP: "500"$' 'a literal TALDRO_AI_TASTE_DAILY_CAP'
+      want_in "$env" configmap '^  TALDRO_AI_DRAFTS_PER_MIN: "20"$' 'a literal TALDRO_AI_DRAFTS_PER_MIN'
+      # The key comes from the same SOPS Secret as DATABASE_URL, under its own key. Without this
+      # the pod sits in CreateContainerConfigError and ArgoCD reports Progressing for ever.
+      block=$(grep -E -A4 '^ {12}- name: TALDRO_AI_API_KEY$' "$tmp/$env.deployment.yaml") || true
+      grep -qE "^ {18}name: $name\$" <<<"$block" && grep -qE '^ {18}key: ai-api-key$' <<<"$block" \
+        || { echo "chart-lint: deployment in the $env render does not read TALDRO_AI_API_KEY from key ai-api-key of the $name Secret" >&2; exit 1; }
+      # Without this rule the API pod's egress is DNS, Postgres and SMTP only, and every draft
+      # times out -- with the only symptom a 502 whose cause is in the provider client's error,
+      # not the log of anything in this cluster. Anchored on port 443, because the SMTP rule
+      # already renders an ipBlock with the same default CIDR.
+      grep -A6 -E '^ {8}- ipBlock:$' "$tmp/$env.networkpolicy.yaml" | grep -qE '^ {10}port: 443$' \
+        || { echo "chart-lint: the $env -api NetworkPolicy has no AI egress rule on port 443" >&2; exit 1; }
+      ;;
+    prod)
+      # Prod is deliberately untouched by the first AI slice, and this is what says so: with no
+      # provider set the render carries no TALDRO_AI_ key at all and no egress on 443.
+      deny "$env" '^  TALDRO_AI_[A-Z_]+:' 'any TALDRO_AI_ key (prod has no provider in this slice)'
+      deny "$env" '^ {10}port: 443$' 'an AI egress rule on port 443'
+      ;;
+  esac
   want_in "$env" deployment '^ {10}startupProbe:$' 'a startupProbe on the API container'
   # The readiness probe's timeout has to cover the 2 s /readyz gives its database check; the
   # kubelet's default of 1 s does not. Anchored to the readinessProbe block, not to any probe.

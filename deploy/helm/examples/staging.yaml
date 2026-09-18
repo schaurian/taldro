@@ -13,6 +13,14 @@ config:
     # the smtp-user / smtp-password keys this render reads.
     host: smtp.example.com
     from: "taldro <noreply@taldro.com>"
+  ai:
+    # The key itself is the `ai-api-key` entry of the SOPS Secret named by existingSecret; it is
+    # never in this file and never in the chart.
+    provider: anthropic
+    model: claude-sonnet-5
+    access: taste
+    priceInputPerMtok: "2"
+    priceOutputPerMtok: "10"
 ingress:
   enabled: true
   className: traefik

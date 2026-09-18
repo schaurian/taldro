@@ -67,6 +67,17 @@ spec:
                   name: {{ include "taldro.secretName" . }}
                   key: smtp-password
             {{- end }}
+            {{- if and .Values.config.ai.provider .Values.config.ai.apiKeySecret .Values.existingSecret }}
+            {{- /* The provider key lives beside DATABASE_URL in the environment's SOPS Secret,
+            under its own key. `apiKeySecret: false` is for a local model that takes none; without
+            an existingSecret there is no Secret with such a key, so a development install renders
+            no reference and still starts. */}}
+            - name: TALDRO_AI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: ai-api-key
+            {{- end }}
           volumeMounts:
             - name: tmp
               mountPath: /tmp

@@ -56,6 +56,38 @@ config:
     resetTtl: 1h
     resendCooldown: 60s
     ipLimit: 10/1h
+  # AI (spec docs/superpowers/specs/2026-09-17-ai-first-release-design.md). Empty `provider`
+  # switches every AI feature off: GET /api/v1/server reports ai.drafts false, the draft route
+  # answers 503 ai_disabled, and the render carries no TALDRO_AI_ key at all -- which is the
+  # golden-diff proof that a chart with AI in it changes nothing for a deployment without it.
+  ai:
+    # anthropic | openai-compatible
+    provider: ""
+    # The FULL URL of the completion endpoint. Empty means the provider's default, which exists
+    # only for anthropic; required for openai-compatible, e.g.
+    # http://ollama.ai.svc:11434/v1/chat/completions
+    endpoint: ""
+    # Empty means claude-sonnet-5 for anthropic; required for openai-compatible.
+    model: ""
+    timeout: 25s
+    # Empty leaves the binary's per-provider default: false for anthropic, true otherwise.
+    generic: ""
+    draftsPerMin: 20
+    # all: everyone on this instance may use AI (the self-hosted case).
+    # taste: each confirmed account gets tasteActions AI actions for its lifetime.
+    access: all
+    tasteActions: 25
+    tasteDailyCap: 500
+    # Decimal US dollars per million tokens, both or neither. Empty means the ledger records no
+    # cost -- "unknown", which is not the same statement as "free".
+    priceInputPerMtok: ""
+    priceOutputPerMtok: ""
+    # Comma-separated addresses exempt from the allowance and the daily cap, until plan keys exist.
+    unlimitedEmails: ""
+    # Read TALDRO_AI_API_KEY from key `ai-api-key` of existingSecret. Switch off for a local model
+    # that takes no key -- with it on and no such key in the Secret, the pod sits in
+    # CreateContainerConfigError and nothing in the render says why.
+    apiKeySecret: true
 
 serviceAccount:
   create: true
@@ -182,6 +214,11 @@ networkPolicy:
   # Where the API may open SMTP connections to, when smtp.host is set. A NetworkPolicy cannot
   # name a hostname; narrow this to the provider's published ranges if it has any.
   smtpCidr: 0.0.0.0/0
+  # Where the API may open HTTPS connections to when config.ai.provider is set. A NetworkPolicy
+  # cannot name a hostname, so this is a CIDR on one port; narrow it to the provider's published
+  # ranges if it has any. A self-hosted endpoint on another port needs its own policy -- 443 is
+  # the only port this rule opens, deliberately.
+  aiCidr: 0.0.0.0/0
 
 metrics:
   # Off by default: main-ha scrapes through VictoriaMetrics static config (Task 6), not the operator.

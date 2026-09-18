@@ -72,6 +72,17 @@ spec:
         - protocol: TCP
           port: {{ .Values.config.smtp.port | int64 }}
     {{- end }}
+    {{- if .Values.config.ai.provider }}
+    {{- /* The AI provider. Everything else the API pod may reach is in this namespace or is
+    kube-dns; a NetworkPolicy cannot name a hostname, so this is a CIDR on one port. Its own list
+    entry, so it ORs with the peers above rather than ANDing into one of them. */}}
+    - to:
+        - ipBlock:
+            cidr: {{ .Values.networkPolicy.aiCidr }}
+      ports:
+        - protocol: TCP
+          port: 443
+    {{- end }}
     {{- with .Values.networkPolicy.databasePodSelector }}
     {{- /* A bare podSelector means "pods in this policy's own namespace", which is where the CNPG
     instances are. Its own list entry, so it ORs with the DNS peer above rather than ANDing into

@@ -61,6 +61,12 @@ spec:
         - protocol: TCP
           port: 587
     - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 443
+    - to:
         - podSelector:
             matchLabels:
               cnpg.io/cluster: taldro-staging-postgresql
@@ -108,6 +114,15 @@ data:
   TALDRO_MAIL_RESET_TTL: "1h"
   TALDRO_MAIL_RESEND_COOLDOWN: "60s"
   TALDRO_MAIL_IP_LIMIT: "10/1h"
+  TALDRO_AI_PROVIDER: "anthropic"
+  TALDRO_AI_TIMEOUT: "25s"
+  TALDRO_AI_DRAFTS_PER_MIN: "20"
+  TALDRO_AI_ACCESS: "taste"
+  TALDRO_AI_TASTE_ACTIONS: "25"
+  TALDRO_AI_TASTE_DAILY_CAP: "500"
+  TALDRO_AI_MODEL: "claude-sonnet-5"
+  TALDRO_AI_PRICE_INPUT_PER_MTOK: "2"
+  TALDRO_AI_PRICE_OUTPUT_PER_MTOK: "10"
   TMPDIR: /tmp
 ---
 apiVersion: v1
@@ -209,6 +224,11 @@ spec:
                 secretKeyRef:
                   name: taldro-staging
                   key: smtp-password
+            - name: TALDRO_AI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: taldro-staging
+                  key: ai-api-key
           volumeMounts:
             - name: tmp
               mountPath: /tmp

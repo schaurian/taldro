@@ -27,4 +27,33 @@ data:
   TALDRO_MAIL_RESEND_COOLDOWN: {{ .Values.config.mail.resendCooldown | quote }}
   TALDRO_MAIL_IP_LIMIT: {{ .Values.config.mail.ipLimit | quote }}
   {{- end }}
+  {{- if .Values.config.ai.provider }}
+  TALDRO_AI_PROVIDER: {{ .Values.config.ai.provider | quote }}
+  TALDRO_AI_TIMEOUT: {{ .Values.config.ai.timeout | quote }}
+  TALDRO_AI_DRAFTS_PER_MIN: {{ .Values.config.ai.draftsPerMin | int64 | quote }}
+  TALDRO_AI_ACCESS: {{ .Values.config.ai.access | quote }}
+  TALDRO_AI_TASTE_ACTIONS: {{ .Values.config.ai.tasteActions | int64 | quote }}
+  TALDRO_AI_TASTE_DAILY_CAP: {{ .Values.config.ai.tasteDailyCap | int64 | quote }}
+  {{- /* The optional ones are rendered only when set: the binary refuses an empty value for each
+  of them at startup, so an unconditional key would turn "leave the default" into a pod that will
+  not boot. */}}
+  {{- with .Values.config.ai.endpoint }}
+  TALDRO_AI_ENDPOINT: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.config.ai.model }}
+  TALDRO_AI_MODEL: {{ . | quote }}
+  {{- end }}
+  {{- if ne (toString .Values.config.ai.generic) "" }}
+  TALDRO_AI_GENERIC: {{ .Values.config.ai.generic | quote }}
+  {{- end }}
+  {{- with .Values.config.ai.priceInputPerMtok }}
+  TALDRO_AI_PRICE_INPUT_PER_MTOK: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.config.ai.priceOutputPerMtok }}
+  TALDRO_AI_PRICE_OUTPUT_PER_MTOK: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.config.ai.unlimitedEmails }}
+  TALDRO_AI_UNLIMITED_EMAILS: {{ . | quote }}
+  {{- end }}
+  {{- end }}
   TMPDIR: /tmp
