@@ -161,6 +161,29 @@ export interface paths {
         patch: operations["update_inventory"];
         trace?: never;
     };
+    "/api/v1/inventories/{inv}/ai/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draft an item from a photograph.
+         * @description The order of this handler is the whole rule set, and every step of it is before the expensive
+         *     one: no provider means nothing to offer, the limiter is a brake on one person's phone, the
+         *     image is checked by the item rules so nothing is reserved for a file this API would not store,
+         *     and only then is an action reserved and the provider dialled.
+         */
+        post: operations["draft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventories/{inv}/export": {
         parameters: {
             query?: never;
@@ -460,6 +483,24 @@ export interface paths {
         patch: operations["update_me"];
         trace?: never;
     };
+    "/api/v1/me/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's AI allowance, so a client can show "12 free drafts left" before the person takes
+         *     the photograph rather than after. */
+        get: operations["my_ai"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/email": {
         parameters: {
             query?: never;
@@ -563,8 +604,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The server's public settings: its version, its registration mode, whether it sends mail.
-         *     Only these three values, deliberately. */
+        /** The server's public settings: its version, its registration mode, whether it sends mail, and
+         *     which AI features it has. Only these values, deliberately. */
         get: operations["server_info"];
         put?: never;
         post?: never;
@@ -578,6 +619,54 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description Who on this instance may use AI. `All` is the self-hosted case -- the instance is somebody's
+         *     own, and their own key pays for it. `Taste` is the hosted case until plan keys exist: each
+         *     verified account gets a fixed number of AI actions for its lifetime, and the instance has a
+         *     daily ceiling so one busy day cannot spend a month of budget.
+         * @enum {string}
+         */
+        AiAccess: "all" | "taste";
+        /** @description The draft a client fills its form from. `model` and `generic` are the server's own answer, not
+         *     the provider's: a "generic model" label has to say what the operator configured. */
+        AiDraft: {
+            /** @description Only when the characters are visible in the photo. */
+            barcode?: string | null;
+            /**
+             * Format: double
+             * @description 0 to 1, the provider's own confidence in the name.
+             */
+            confidence: number;
+            description: string;
+            /** @description The field names read off the photo rather than inferred; a client marks these "drafted". */
+            from_image: string[];
+            /** @description True when the apps should show the "generic model" label. */
+            generic: boolean;
+            /** @description The model id this came from, as configured. */
+            model: string;
+            /** @description What to call the item. Never empty: a draft without one is refused upstream of here. */
+            name: string;
+            /** @description At most five, keys lowercase. */
+            properties: {
+                [key: string]: string;
+            };
+            /** @description Only when the characters are visible in the photo. */
+            serial?: string | null;
+            /** @description At most three, lowercase. */
+            tags: string[];
+        };
+        /** @description Which AI features this server has. Three booleans and nothing else: a client draws a button or
+         *     it does not, and nothing here says which provider or which model -- that is the operator's
+         *     business, and `generic` is the only part of it anyone needs. */
+        AiInfo: {
+            /** @description Whether "ask taldro" exists. Always false in this release: the endpoint is not built, and
+             *     a client that drew a chat would draw one that answers 404. */
+            ask: boolean;
+            /** @description Whether `POST /inventories/{inv}/ai/draft` exists on this server. */
+            drafts: boolean;
+            /** @description Whether the apps should show the "generic model" label beside AI results. */
+            generic: boolean;
+        };
         AuthResponse: {
             token: string;
             user: components["schemas"]["UserDto"];
@@ -669,6 +758,11 @@ export interface components {
         DeleteMeRequest: {
             /** @description Unbounded: verified, not validated; a wrong one is a 401. */
             password: string;
+        };
+        /** @description One photograph. The same `image` object item create and update take, so a client that already
+         *     compresses a JPEG for an item sends exactly that. */
+        DraftRequest: {
+            image: components["schemas"]["ImageWrite"];
         };
         /** @description The error document shared by every failure response: the shape `error_finalizer` serialises
          *     and the one the OpenAPI document references from every error response. */
@@ -882,6 +976,19 @@ export interface components {
             /** Format: uuid */
             user_id: string;
         };
+        /** @description What the caller's own AI allowance looks like. */
+        MyAi: {
+            /** @description `all`: everyone on this server may use AI. `taste`: each confirmed account gets a fixed
+             *     number of AI actions for its lifetime. */
+            access: components["schemas"]["AiAccess"];
+            /**
+             * Format: int64
+             * @description How many AI actions are left, or `null` when no allowance applies to this account -- an
+             *     `all` server, or an address the operator exempted. `null` is "no counter", never "none
+             *     left".
+             */
+            taste_remaining?: number | null;
+        };
         /**
          * @description Whether an inventory numbers the items it creates: `auto` gives every item created without a
          *     number the next one from the counter, `off` numbers nothing unless a number is given.
@@ -936,6 +1043,9 @@ export interface components {
         };
         /** @description What a client needs before it has an account: which actions to offer at all. */
         ServerInfo: {
+            /** @description Which AI features this server has. All three false means no provider is configured, which
+             *     is the mode a client shows no AI at all in. */
+            ai: components["schemas"]["AiInfo"];
             /** @description Whether this server sends mail. "Forgot password?", "Resend verification" and "Change
              *     email" exist only when it does.
              *
@@ -1042,6 +1152,9 @@ export interface components {
     headers: never;
     pathItems: never;
 }
+export type SchemaAiAccess = components['schemas']['AiAccess'];
+export type SchemaAiDraft = components['schemas']['AiDraft'];
+export type SchemaAiInfo = components['schemas']['AiInfo'];
 export type SchemaAuthResponse = components['schemas']['AuthResponse'];
 export type SchemaChangeEmailRequest = components['schemas']['ChangeEmailRequest'];
 export type SchemaChangePasswordRequest = components['schemas']['ChangePasswordRequest'];
@@ -1049,6 +1162,7 @@ export type SchemaCreateItem = components['schemas']['CreateItem'];
 export type SchemaCreateTokenRequest = components['schemas']['CreateTokenRequest'];
 export type SchemaCreatedTokenDto = components['schemas']['CreatedTokenDto'];
 export type SchemaDeleteMeRequest = components['schemas']['DeleteMeRequest'];
+export type SchemaDraftRequest = components['schemas']['DraftRequest'];
 export type SchemaErrorBody = components['schemas']['ErrorBody'];
 export type SchemaErrorDetail = components['schemas']['ErrorDetail'];
 export type SchemaFieldError = components['schemas']['FieldError'];
@@ -1068,6 +1182,7 @@ export type SchemaLoginRequest = components['schemas']['LoginRequest'];
 export type SchemaLookupMatch = components['schemas']['LookupMatch'];
 export type SchemaLookupResponse = components['schemas']['LookupResponse'];
 export type SchemaMemberDto = components['schemas']['MemberDto'];
+export type SchemaMyAi = components['schemas']['MyAi'];
 export type SchemaNumbering = components['schemas']['Numbering'];
 export type SchemaPathEntry = components['schemas']['PathEntry'];
 export type SchemaRegisterRequest = components['schemas']['RegisterRequest'];
@@ -1775,6 +1890,117 @@ export interface operations {
             /** @description validation_failed */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftRequest"];
+            };
+        };
+        responses: {
+            /** @description The drafted item; nothing is saved until the client writes it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiDraft"];
+                };
+            };
+            /** @description bad_request: the inventory id is not a UUID, the body is not valid JSON, or image.base64 is not base64 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: editor or owner required. With details.reason ai_allowance_used the account has spent its free AI actions; with email_unverified the address is not confirmed and this server grants AI to confirmed accounts only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, or the caller is not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unsupported_media_type: the image is not a PNG or JPEG */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description rate_limited: more drafts per minute than TALDRO_AI_DRAFTS_PER_MIN; details.retry_after_seconds says how long is left */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description bad_gateway with details.reason ai_provider: the provider failed or did not answer; the reason is logged, never echoed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unavailable: with details.reason ai_disabled no provider is configured on this server; with ai_busy the server's AI budget for today is used up; or the database is at capacity */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3376,6 +3602,35 @@ export interface operations {
             };
             /** @description validation_failed */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    my_ai: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's AI access and what is left of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyAi"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

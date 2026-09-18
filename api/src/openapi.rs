@@ -19,7 +19,15 @@ use utoipa::{Modify, OpenApi};
             `token_expired` when the token is past its `expires_at` (it is deleted on that \
             request), and `403 forbidden` with `details.reason` `token_read_only` on any method \
             but GET and HEAD when the token is read-only. `GET /api/v1/server` says which of the \
-            optional features — invite-only registration, mail — this server has."
+            optional features — invite-only registration, mail, AI — this server has.\n\n\
+            AI, when this server has a provider configured (`GET /api/v1/server` says so in \
+            `ai.drafts`), answers three failures with a reason in `details`: `503 unavailable` \
+            with `ai_disabled` when no provider is configured and `ai_busy` when the server's AI \
+            budget for the day is used up; `502 bad_gateway` with `ai_provider` when the provider \
+            failed or did not answer, whose cause is logged and never echoed; and `403 forbidden` \
+            with `ai_allowance_used` when the account has spent its free AI actions or \
+            `email_unverified` when this server grants AI to confirmed addresses only. \
+            `GET /api/v1/me/ai` is where a client reads how many actions are left."
     ),
     servers((url = "/", description = "The host this document was served from")),
     modifiers(&BearerScheme),

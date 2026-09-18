@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "taldro",
-    "description": "Home inventory with NFC and QR tags.\n\nEvery failure answers the `ErrorBody` shape, and each operation lists the statuses it can produce. Two are exceptions, possible on any operation and not repeated on each: `500 internal`, an unexpected failure, and `503 unavailable`, the database at capacity (no pooled connection free, or a lock or statement past its timeout). Operations that hash a password or decode an image list their 503 because they can also meet the server's memory budget. Every 503 carries `Retry-After`.\n\nThe operational routes — `/healthz`, `/readyz`, `/metrics`, `/docs` and `/openapi.json` — are deliberately outside this document.\n\nTwo more answers are possible on every operation that takes a bearer, and are stated here rather than on each: `401 unauthorized` with `details.reason` `token_expired` when the token is past its `expires_at` (it is deleted on that request), and `403 forbidden` with `details.reason` `token_read_only` on any method but GET and HEAD when the token is read-only. `GET /api/v1/server` says which of the optional features — invite-only registration, mail — this server has.",
+    "description": "Home inventory with NFC and QR tags.\n\nEvery failure answers the `ErrorBody` shape, and each operation lists the statuses it can produce. Two are exceptions, possible on any operation and not repeated on each: `500 internal`, an unexpected failure, and `503 unavailable`, the database at capacity (no pooled connection free, or a lock or statement past its timeout). Operations that hash a password or decode an image list their 503 because they can also meet the server's memory budget. Every 503 carries `Retry-After`.\n\nThe operational routes — `/healthz`, `/readyz`, `/metrics`, `/docs` and `/openapi.json` — are deliberately outside this document.\n\nTwo more answers are possible on every operation that takes a bearer, and are stated here rather than on each: `401 unauthorized` with `details.reason` `token_expired` when the token is past its `expires_at` (it is deleted on that request), and `403 forbidden` with `details.reason` `token_read_only` on any method but GET and HEAD when the token is read-only. `GET /api/v1/server` says which of the optional features — invite-only registration, mail, AI — this server has.\n\nAI, when this server has a provider configured (`GET /api/v1/server` says so in `ai.drafts`), answers three failures with a reason in `details`: `503 unavailable` with `ai_disabled` when no provider is configured and `ai_busy` when the server's AI budget for the day is used up; `502 bad_gateway` with `ai_provider` when the provider failed or did not answer, whose cause is logged and never echoed; and `403 forbidden` with `ai_allowance_used` when the account has spent its free AI actions or `email_unverified` when this server grants AI to confirmed addresses only. `GET /api/v1/me/ai` is where a client reads how many actions are left.",
     "version": "0.0.0"
   },
   "servers": [
@@ -874,6 +874,164 @@
           },
           "422": {
             "description": "validation_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventories/{inv}/ai/draft": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Draft an item from a photograph.",
+        "description": "The order of this handler is the whole rule set, and every step of it is before the expensive\none: no provider means nothing to offer, the limiter is a brake on one person's phone, the\nimage is checked by the item rules so nothing is reserved for a file this API would not store,\nand only then is an action reserved and the provider dialled.",
+        "operationId": "draft",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The drafted item; nothing is saved until the client writes it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiDraft"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: the inventory id is not a UUID, the body is not valid JSON, or image.base64 is not base64",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: editor or owner required. With details.reason ai_allowance_used the account has spent its free AI actions; with email_unverified the address is not confirmed and this server grants AI to confirmed accounts only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, or the caller is not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "unsupported_media_type: the image is not a PNG or JPEG",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: more drafts per minute than TALDRO_AI_DRAFTS_PER_MIN; details.retry_after_seconds says how long is left",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "bad_gateway with details.reason ai_provider: the provider failed or did not answer; the reason is logged, never echoed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable: with details.reason ai_disabled no provider is configured on this server; with ai_busy the server's AI budget for today is used up; or the database is at capacity",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3086,6 +3244,42 @@
         ]
       }
     },
+    "/api/v1/me/ai": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "The caller's AI allowance, so a client can show \"12 free drafts left\" before the person takes\nthe photograph rather than after.",
+        "operationId": "my_ai",
+        "responses": {
+          "200": {
+            "description": "The caller's AI access and what is left of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyAi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/me/email": {
       "post": {
         "tags": [
@@ -3562,7 +3756,7 @@
         "tags": [
           "server"
         ],
-        "summary": "The server's public settings: its version, its registration mode, whether it sends mail.\nOnly these three values, deliberately.",
+        "summary": "The server's public settings: its version, its registration mode, whether it sends mail, and\nwhich AI features it has. Only these values, deliberately.",
         "operationId": "server_info",
         "responses": {
           "200": {
@@ -3581,6 +3775,111 @@
   },
   "components": {
     "schemas": {
+      "AiAccess": {
+        "type": "string",
+        "description": "Who on this instance may use AI. `All` is the self-hosted case -- the instance is somebody's\nown, and their own key pays for it. `Taste` is the hosted case until plan keys exist: each\nverified account gets a fixed number of AI actions for its lifetime, and the instance has a\ndaily ceiling so one busy day cannot spend a month of budget.",
+        "enum": [
+          "all",
+          "taste"
+        ]
+      },
+      "AiDraft": {
+        "type": "object",
+        "description": "The draft a client fills its form from. `model` and `generic` are the server's own answer, not\nthe provider's: a \"generic model\" label has to say what the operator configured.",
+        "required": [
+          "name",
+          "description",
+          "properties",
+          "tags",
+          "confidence",
+          "from_image",
+          "model",
+          "generic"
+        ],
+        "properties": {
+          "barcode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only when the characters are visible in the photo."
+          },
+          "confidence": {
+            "type": "number",
+            "format": "double",
+            "description": "0 to 1, the provider's own confidence in the name."
+          },
+          "description": {
+            "type": "string"
+          },
+          "from_image": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The field names read off the photo rather than inferred; a client marks these \"drafted\"."
+          },
+          "generic": {
+            "type": "boolean",
+            "description": "True when the apps should show the \"generic model\" label."
+          },
+          "model": {
+            "type": "string",
+            "description": "The model id this came from, as configured."
+          },
+          "name": {
+            "type": "string",
+            "description": "What to call the item. Never empty: a draft without one is refused upstream of here."
+          },
+          "properties": {
+            "type": "object",
+            "description": "At most five, keys lowercase.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "serial": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only when the characters are visible in the photo."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "At most three, lowercase."
+          }
+        }
+      },
+      "AiInfo": {
+        "type": "object",
+        "description": "Which AI features this server has. Three booleans and nothing else: a client draws a button or\nit does not, and nothing here says which provider or which model -- that is the operator's\nbusiness, and `generic` is the only part of it anyone needs.",
+        "required": [
+          "drafts",
+          "ask",
+          "generic"
+        ],
+        "properties": {
+          "ask": {
+            "type": "boolean",
+            "description": "Whether \"ask taldro\" exists. Always false in this release: the endpoint is not built, and\na client that drew a chat would draw one that answers 404."
+          },
+          "drafts": {
+            "type": "boolean",
+            "description": "Whether `POST /inventories/{inv}/ai/draft` exists on this server."
+          },
+          "generic": {
+            "type": "boolean",
+            "description": "Whether the apps should show the \"generic model\" label beside AI results."
+          }
+        }
+      },
       "AuthResponse": {
         "type": "object",
         "required": [
@@ -3791,6 +4090,18 @@
           "password": {
             "type": "string",
             "description": "Unbounded: verified, not validated; a wrong one is a 401."
+          }
+        }
+      },
+      "DraftRequest": {
+        "type": "object",
+        "description": "One photograph. The same `image` object item create and update take, so a client that already\ncompresses a JPEG for an item sends exactly that.",
+        "required": [
+          "image"
+        ],
+        "properties": {
+          "image": {
+            "$ref": "#/components/schemas/ImageWrite"
           }
         }
       },
@@ -4325,6 +4636,27 @@
           }
         }
       },
+      "MyAi": {
+        "type": "object",
+        "description": "What the caller's own AI allowance looks like.",
+        "required": [
+          "access"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/AiAccess",
+            "description": "`all`: everyone on this server may use AI. `taste`: each confirmed account gets a fixed\nnumber of AI actions for its lifetime."
+          },
+          "taste_remaining": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many AI actions are left, or `null` when no allowance applies to this account -- an\n`all` server, or an address the operator exempted. `null` is \"no counter\", never \"none\nleft\"."
+          }
+        }
+      },
       "Numbering": {
         "type": "string",
         "description": "Whether an inventory numbers the items it creates: `auto` gives every item created without a\nnumber the next one from the counter, `off` numbers nothing unless a number is given.",
@@ -4465,9 +4797,14 @@
         "required": [
           "version",
           "registration",
-          "email"
+          "email",
+          "ai"
         ],
         "properties": {
+          "ai": {
+            "$ref": "#/components/schemas/AiInfo",
+            "description": "Which AI features this server has. All three false means no provider is configured, which\nis the mode a client shows no AI at all in."
+          },
           "email": {
             "type": "boolean",
             "description": "Whether this server sends mail. \"Forgot password?\", \"Resend verification\" and \"Change\nemail\" exist only when it does.\n\nThe configuration, not the relay's reachability: a client asking this is deciding whether\nto draw a button, and whether the relay happens to be up is what the request that button\nmakes finds out. Probing it here would put an SMTP dial on an anonymous route."

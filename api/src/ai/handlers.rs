@@ -1,0 +1,145 @@
+use axum::Json;
+use axum::extract::State;
+use serde::{Deserialize, Serialize};
+
+use crate::AppState;
+use crate::ai::draft::AiDraft;
+use crate::ai::ledger::{self, Kind};
+use crate::ai::prompt;
+use crate::ai::provider::Photo;
+use crate::auth::extract::CurrentUser;
+use crate::config::AiAccess;
+use crate::error::{AppError, AppJson, AppResult, ErrorBody};
+use crate::inventories::extract::{Editor, Member};
+use crate::items::model::ImageWrite;
+
+/// One photograph. The same `image` object item create and update take, so a client that already
+/// compresses a JPEG for an item sends exactly that.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct DraftRequest {
+    pub image: ImageWrite,
+}
+
+/// Draft an item from a photograph.
+///
+/// The order of this handler is the whole rule set, and every step of it is before the expensive
+/// one: no provider means nothing to offer, the limiter is a brake on one person's phone, the
+/// image is checked by the item rules so nothing is reserved for a file this API would not store,
+/// and only then is an action reserved and the provider dialled.
+#[utoipa::path(post, path = "/inventories/{inv}/ai/draft", tag = "ai", security(("bearer" = [])),
+    params(("inv" = Uuid, Path)), request_body = DraftRequest,
+    responses((status = 200, description = "The drafted item; nothing is saved until the client writes it", body = AiDraft),
+              (status = 400, description = "bad_request: the inventory id is not a UUID, the body is not valid JSON, or image.base64 is not base64", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required. With details.reason ai_allowance_used the account has spent its free AI actions; with email_unverified the address is not confirmed and this server grants AI to confirmed accounts only", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
+              (status = 413, description = "payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height)", body = ErrorBody),
+              (status = 415, description = "unsupported_media_type: the image is not a PNG or JPEG", body = ErrorBody),
+              (status = 429, description = "rate_limited: more drafts per minute than TALDRO_AI_DRAFTS_PER_MIN; details.retry_after_seconds says how long is left", body = ErrorBody,
+               headers(("Retry-After" = u32, description = "Seconds to wait before retrying"))),
+              (status = 502, description = "bad_gateway with details.reason ai_provider: the provider failed or did not answer; the reason is logged, never echoed", body = ErrorBody),
+              (status = 503, description = "unavailable: with details.reason ai_disabled no provider is configured on this server; with ai_busy the server's AI budget for today is used up; or the database is at capacity", body = ErrorBody,
+               headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]
+pub async fn draft(
+    State(state): State<AppState>,
+    m: Member<Editor>,
+    AppJson(req): AppJson<DraftRequest>,
+) -> AppResult<Json<AiDraft>> {
+    let (ai, provider) = state.ai().ok_or(AppError::AiDisabled)?;
+    state
+        .ai_limiter
+        .take(m.user.id)
+        .map_err(|retry_after_seconds| AppError::RateLimited {
+            retry_after_seconds,
+        })?;
+
+    // The item rules, applied off the runtime: base64 of megabytes is CPU-bound, and the header
+    // read is what answers 415 and the pixel 413 without decoding one pixel. Deliberately NOT a
+    // full decode -- a draft stores nothing, so there is no thumbnail to make and no reason to
+    // take permits from the memory budget for pixels nobody will keep.
+    let max_bytes = state.config.max_image_bytes;
+    let image = req.image;
+    let photo = tokio::task::spawn_blocking(move || {
+        let bytes = crate::images::decode::decode_base64(&image.base64, max_bytes)?;
+        drop(image);
+        let probe = crate::images::decode::probe(&bytes)?;
+        Ok::<_, AppError>(Photo {
+            mime: probe.mime,
+            bytes,
+        })
+    })
+    .await
+    .map_err(|e| AppError::Internal(e.into()))??;
+
+    let reservation = ledger::reserve(&state, m.user.id, Some(m.inventory_id), Kind::Draft).await?;
+    match provider.draft(prompt::SYSTEM, prompt::USER, &photo).await {
+        Ok((raw, usage)) => {
+            // Settled before the draft is normalised: the tokens were spent whatever this API
+            // makes of what came back.
+            ledger::settle(&state.pool, reservation.id, usage, ai).await?;
+            crate::ai::draft::normalise(raw, provider.model(), ai.generic)
+                .map(Json)
+                .map_err(|reason| {
+                    tracing::warn!(
+                        reason,
+                        provider = provider.name(),
+                        "the provider drafted nothing usable"
+                    );
+                    metrics::counter!("taldro_ai_failures_total").increment(1);
+                    AppError::AiUpstream
+                })
+        }
+        Err(e) => {
+            // The message is a third party's prose about a request the caller never made: it goes
+            // to the log, where the request id is already a field of the surrounding span, and
+            // nowhere near the response.
+            tracing::warn!(error = %e, provider = provider.name(), model = provider.model(), "the AI provider failed");
+            metrics::counter!("taldro_ai_failures_total").increment(1);
+            match e.usage() {
+                Some(usage) => ledger::settle(&state.pool, reservation.id, usage, ai).await?,
+                None => ledger::release(&state.pool, reservation.id).await?,
+            }
+            Err(AppError::AiUpstream)
+        }
+    }
+}
+
+/// What the caller's own AI allowance looks like.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct MyAi {
+    /// `all`: everyone on this server may use AI. `taste`: each confirmed account gets a fixed
+    /// number of AI actions for its lifetime.
+    pub access: AiAccess,
+    /// How many AI actions are left, or `null` when no allowance applies to this account -- an
+    /// `all` server, or an address the operator exempted. `null` is "no counter", never "none
+    /// left".
+    pub taste_remaining: Option<i64>,
+}
+
+/// The caller's AI allowance, so a client can show "12 free drafts left" before the person takes
+/// the photograph rather than after.
+#[utoipa::path(get, path = "/me/ai", tag = "ai", security(("bearer" = [])),
+    responses((status = 200, description = "The caller's AI access and what is left of it", body = MyAi),
+              (status = 401, description = "unauthorized", body = ErrorBody)))]
+pub async fn my_ai(State(state): State<AppState>, user: CurrentUser) -> AppResult<Json<MyAi>> {
+    // Answered from the configuration even when no provider is configured: a client asking this
+    // is deciding what to draw, and "this server grants everyone AI, and has none" is the honest
+    // pair of answers -- `GET /server` is where it learns the second half.
+    let access = state
+        .config
+        .ai
+        .as_ref()
+        .map_or(AiAccess::All, |ai| ai.access);
+    let email = sqlx::query_scalar!("select email from users where id = $1", user.id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(AppError::Unauthorized)?;
+    let taste_remaining = match state.config.ai.as_ref() {
+        Some(ai) => ledger::taste_remaining(&state.pool, ai, user.id, &email).await?,
+        None => None,
+    };
+    Ok(Json(MyAi {
+        access,
+        taste_remaining,
+    }))
+}

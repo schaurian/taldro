@@ -12,6 +12,8 @@ use sqlx::PgPool;
 use sqlx::Postgres;
 use sqlx::pool::PoolConnection;
 use std::sync::{Arc, LazyLock};
+use taldro::ai::fake::FakeProvider;
+use taldro::ai::provider::AiProvider;
 use taldro::config::Config;
 use taldro::mail::Mailer;
 use taldro::mail::sink::MailSink;
@@ -27,6 +29,9 @@ pub struct App {
     /// Every mail the app sent, when it was built with `App::with_mail`; `None` means mail is
     /// off, as `Config::for_tests` has it.
     pub mail: Option<Arc<MailSink>>,
+    /// The fake provider this app drafts with, when it was built with `App::with_ai`; `None`
+    /// means AI is off, as `Config::for_tests` has it.
+    pub ai: Option<Arc<FakeProvider>>,
 }
 
 impl App {
@@ -49,6 +54,7 @@ impl App {
             router: router(state.clone()),
             state,
             mail: None,
+            ai: None,
         }
     }
 
@@ -73,6 +79,7 @@ impl App {
             router: router(state.clone()),
             state,
             mail: Some(sink),
+            ai: None,
         }
     }
 
@@ -80,6 +87,37 @@ impl App {
     /// asserting about mails on a server that has none.
     pub fn mail(&self) -> &MailSink {
         self.mail.as_deref().expect("built with App::with_mail")
+    }
+
+    /// The app with AI on, answered by a fake this returns through `ai()`.
+    pub fn with_ai(pool: PgPool) -> App {
+        App::with_ai_config(pool, Config::for_tests_with_ai())
+    }
+
+    /// `with_ai` with one value of the AI configuration changed: the allowance, the daily cap,
+    /// the prices, the rate limit.
+    pub fn with_ai_config(pool: PgPool, config: Config) -> App {
+        let ai_config = config.ai.clone().expect("with_ai_config needs AI on");
+        let provider = Arc::new(FakeProvider::new(&ai_config.model));
+        let app_pool = app_pool(&pool, &config);
+        let state = AppState::with_parts(
+            app_pool,
+            config,
+            None,
+            Some(provider.clone() as Arc<dyn AiProvider>),
+        );
+        App {
+            router: router(state.clone()),
+            state,
+            mail: None,
+            ai: Some(provider),
+        }
+    }
+
+    /// The fake this app drafts with. Panics on an app built without AI, which is a test
+    /// asserting about drafts on a server that has none.
+    pub fn ai(&self) -> &FakeProvider {
+        self.ai.as_deref().expect("built with App::with_ai")
     }
 
     pub async fn req(
@@ -633,6 +671,18 @@ pub async fn wait_until_idle(pool: &PgPool, n: usize, timeout: std::time::Durati
 /// `#[sqlx::test]` gives every test its own database, so the only backend that can be waiting on a
 /// lock in `current_database()` is the request under test: the transaction the test holds open is
 /// idle, and this poll excludes its own connection.
+/// Takes a user's confirmation away. `Config::for_tests` has mail off, and registration marks an
+/// account verified when there is no relay that could ever confirm it -- so a test about the
+/// unverified case has to make one.
+pub async fn unverify(pool: &PgPool, user_id: Uuid) {
+    let mut conn = acquire(pool).await;
+    sqlx::query("update users set email_verified_at = null where id = $1")
+        .bind(user_id)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+}
+
 pub async fn wait_until_lock_blocked(pool: &PgPool, timeout: std::time::Duration) {
     let deadline = std::time::Instant::now() + timeout;
     // One connection for the whole poll, through [`acquire`]: on `.fetch_one(pool)` every

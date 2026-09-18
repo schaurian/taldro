@@ -217,7 +217,15 @@ export function lookupResponse(matches: LookupMatch[]): LookupResponse {
  * also the only way to read that test and know what it is about.
  */
 export function serverInfo(over: Partial<ServerInfo> = {}): ServerInfo {
-  return { version: '0.0.0-test', registration: 'open', email: true, ...over }
+  return {
+    version: '0.0.0-test',
+    registration: 'open',
+    email: true,
+    // No provider: the default server this suite exercises has AI off, which is the mode every
+    // screen must still render. A test about a server with AI says so -- `serverInfo({ ai: ... })`.
+    ai: { drafts: false, ask: false, generic: false },
+    ...over,
+  }
 }
 
 /**

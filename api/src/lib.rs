@@ -55,6 +55,11 @@ pub struct AppState {
     /// The per-IP limiter of the mail-triggering routes. Process-wide, like the budget: every
     /// clone shares it.
     pub ip_limiter: mail::limit::IpLimiter,
+    /// What drafts from a photo, or `None` when `TALDRO_AI_PROVIDER` is unset and every AI
+    /// feature is off. Always present together with `config.ai`; `ai()` hands out the pair.
+    pub ai: Option<Arc<dyn ai::provider::AiProvider>>,
+    /// One per process, shared by every clone of the state: the per-user brake on AI actions.
+    pub ai_limiter: Arc<ai::limit::UserLimiter>,
 }
 
 impl AppState {
@@ -69,14 +74,30 @@ impl AppState {
             }
             None => None,
         };
-        Ok(AppState::with_mailer(pool, config, mailer))
+        let ai = match &config.ai {
+            Some(cfg) => Some(ai::provider::build(cfg)?),
+            None => None,
+        };
+        Ok(AppState::with_parts(pool, config, mailer, ai))
     }
 
-    /// The state with a mailer of the caller's choosing: the tests hand a `MailSink` in.
+    /// The state with a mailer of the caller's choosing and no AI: what the mail tests build.
     pub fn with_mailer(
         pool: sqlx::PgPool,
         config: config::Config,
         mailer: Option<Arc<dyn mail::Mailer>>,
+    ) -> AppState {
+        AppState::with_parts(pool, config, mailer, None)
+    }
+
+    /// Every optional part, chosen by the caller. One constructor with four arguments rather than
+    /// four constructors with two: the tests need mail without AI, AI without mail, and neither,
+    /// and a constructor per combination is a combinatorial pile nobody keeps in step.
+    pub fn with_parts(
+        pool: sqlx::PgPool,
+        config: config::Config,
+        mailer: Option<Arc<dyn mail::Mailer>>,
+        ai: Option<Arc<dyn ai::provider::AiProvider>>,
     ) -> AppState {
         let budget = capacity::Budget::new(capacity::BLOCKING_BUDGET_MIB, config.blocking_wait);
         let ip_limiter = mail::limit::IpLimiter::new(
@@ -86,12 +107,19 @@ impl AppState {
                 .map(|m| m.ip_limit)
                 .unwrap_or(config::IpLimit::UNLIMITED),
         );
+        // Sized from the configuration it was built with. A limiter on a server with no provider
+        // is never consulted, so 1 is the honest value for "not in use".
+        let ai_limiter = Arc::new(ai::limit::UserLimiter::new(
+            config.ai.as_ref().map_or(1, |a| a.drafts_per_min),
+        ));
         AppState {
             pool,
             config: Arc::new(config),
             budget,
             mailer,
             ip_limiter,
+            ai,
+            ai_limiter,
         }
     }
 
@@ -103,6 +131,15 @@ impl AppState {
     /// [`error::AppError::EmailDisabled`] on `None`.
     pub fn mail(&self) -> Option<(&config::MailConfig, &Arc<dyn mail::Mailer>)> {
         self.config.mail.as_ref().zip(self.mailer.as_ref())
+    }
+
+    /// The AI configuration and the provider, together or not at all -- the same pairing `mail()`
+    /// makes, and for the same reason: a handler asking this is about to spend money, and a
+    /// configuration with no provider behind it would let it reserve an action for a call that
+    /// can never leave. Every AI route starts here and answers [`error::AppError::AiDisabled`]
+    /// on `None`.
+    pub fn ai(&self) -> Option<(&config::AiConfig, &Arc<dyn ai::provider::AiProvider>)> {
+        self.config.ai.as_ref().zip(self.ai.as_ref())
     }
 }
 
@@ -386,6 +423,8 @@ fn api_routes(image_body_limit: usize) -> OpenApiRouter<AppState> {
         .merge(items::routes(image_body_limit))
         .merge(images::routes())
         .merge(items::user_routes())
+        .merge(ai::routes(image_body_limit))
+        .merge(ai::user_routes())
 }
 
 async fn healthz() -> Json<Value> {

@@ -120,10 +120,10 @@ async fn invite_mode_answers_codes_as_before(pool: PgPool) {
     assert_eq!(joined["inventory"]["role"], "editor");
 }
 
-/// Exactly the three values, and nothing else: a client caches this per session and shows or
-/// hides "Register", "Forgot password?", "Resend" and "Change email" by it.
+/// Exactly these values, and nothing else: a client caches this per session and shows or
+/// hides "Register", "Forgot password?", "Resend", "Change email" and the AI actions by it.
 #[sqlx::test]
-async fn the_server_route_reports_version_registration_and_email(pool: PgPool) {
+async fn the_server_route_reports_version_registration_email_and_ai(pool: PgPool) {
     let app = App::new(pool.clone());
     let info = app
         .req("GET", "/api/v1/server", None, None)
@@ -132,7 +132,12 @@ async fn the_server_route_reports_version_registration_and_email(pool: PgPool) {
         .json();
     assert_eq!(
         info,
-        json!({ "version": taldro::version(), "registration": "open", "email": false })
+        json!({
+            "version": taldro::version(),
+            "registration": "open",
+            "email": false,
+            "ai": { "drafts": false, "ask": false, "generic": false }
+        })
     );
     let info = invite_mode(pool)
         .req("GET", "/api/v1/server", None, None)

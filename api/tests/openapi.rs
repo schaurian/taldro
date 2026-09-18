@@ -29,6 +29,7 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
         "/api/v1/me/password",
         "/api/v1/me/tokens",
         "/api/v1/me/tokens/{id}",
+        "/api/v1/me/ai",
         "/api/v1/lookup/{tag}",
         "/api/v1/inventories",
         "/api/v1/inventories/{inv}",
@@ -43,6 +44,7 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
         "/api/v1/inventories/{inv}/items/{id}",
         "/api/v1/inventories/{inv}/items/{id}/restore",
         "/api/v1/inventories/{inv}/items/{id}/image",
+        "/api/v1/inventories/{inv}/ai/draft",
         "/api/v1/inventories/{inv}/trash",
         "/api/v1/inventories/{inv}/trash/{id}",
         "/api/v1/inventories/{inv}/lookup/{tag}",
@@ -72,11 +74,12 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
 
 /// Spec section 11's code table, each code with the status it is sent with: the set a generated
 /// client branches on, so every one of them has to be readable from the document alone.
-const ERROR_CODES: [(&str, &str); 22] = [
+const ERROR_CODES: [(&str, &str); 23] = [
     ("bad_request", "400"),
     ("unauthorized", "401"),
     ("invalid_credentials", "401"),
     ("forbidden", "403"),
+    ("bad_gateway", "502"),
     ("not_found", "404"),
     ("timeout", "408"),
     ("email_taken", "409"),
@@ -111,7 +114,7 @@ const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
 /// extractor rejects before the handler runs. That is the "unparsable path value" row of spec
 /// section 11 and it is now on their rows;
 /// `a_path_segment_that_is_not_utf8_is_a_documented_400` holds the behaviour to it.
-const RETURNS: [&str; 43] = [
+const RETURNS: [&str; 45] = [
     "GET    /server                               ",
     "POST   /auth/register                        bad_request forbidden not_found email_taken invite_expired payload_too_large validation_failed rate_limited",
     "POST   /auth/login                           bad_request invalid_credentials payload_too_large validation_failed",
@@ -128,6 +131,7 @@ const RETURNS: [&str; 43] = [
     "GET    /me/tokens                            unauthorized",
     "POST   /me/tokens                            bad_request unauthorized forbidden token_name_taken payload_too_large validation_failed",
     "DELETE /me/tokens/{id}                       bad_request unauthorized not_found",
+    "GET    /me/ai                                unauthorized",
     "GET    /lookup/{tag}                         bad_request unauthorized validation_failed",
     "GET    /inventories                          unauthorized",
     "POST   /inventories                          bad_request unauthorized payload_too_large validation_failed",
@@ -150,6 +154,7 @@ const RETURNS: [&str; 43] = [
     "DELETE /inventories/{inv}/items/{id}         bad_request unauthorized forbidden not_found",
     "POST   /inventories/{inv}/items/{id}/restore bad_request unauthorized forbidden not_found not_trashed",
     "GET    /inventories/{inv}/items/{id}/image   bad_request unauthorized not_found",
+    "POST   /inventories/{inv}/ai/draft           bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type rate_limited bad_gateway",
     "GET    /inventories/{inv}/trash              bad_request unauthorized not_found",
     "DELETE /inventories/{inv}/trash              bad_request unauthorized forbidden not_found",
     "DELETE /inventories/{inv}/trash/{id}         bad_request unauthorized forbidden not_found not_trashed",
@@ -266,6 +271,32 @@ async fn every_response_is_described_and_every_error_code_is_named(pool: PgPool)
     }
 }
 
+/// The AI answers a client cannot see on any one operation's response list, stated once on the
+/// document: which reasons ride in `details` for the three statuses AI can produce.
+/// Mutation: delete the sentence from `info.description` -> this fails on `ai_allowance_used`.
+#[sqlx::test]
+async fn the_ai_reasons_are_stated_on_the_document(pool: PgPool) {
+    let app = App::new(pool);
+    let doc = app
+        .req("GET", "/openapi.json", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let description = doc["info"]["description"].as_str().unwrap_or_default();
+    for reason in [
+        "ai_disabled",
+        "ai_provider",
+        "ai_allowance_used",
+        "ai_busy",
+        "email_unverified",
+    ] {
+        assert!(
+            names(description, reason),
+            "info.description does not mention {reason}"
+        );
+    }
+}
+
 #[sqlx::test]
 async fn swagger_ui_is_served_and_can_be_disabled(pool: PgPool) {
     let app = App::new(pool.clone());
@@ -307,7 +338,9 @@ async fn metrics_endpoint_renders_prometheus_text(pool: PgPool) {
 
 /// Every operation that hashes a password or decodes an image can meet the memory budget, so
 /// each documents the 503 and the `Retry-After` it carries; the two that take an image document
-/// the pixel budget's 413. A generated client reads its retry policy from exactly these rows.
+/// the pixel budget's 413, and the draft, which reads an image header and answers the same 413
+/// for a photograph over the pixel budget, and a 503 when no provider is configured or the day's
+/// AI budget is gone. A generated client reads its retry policy from exactly these rows.
 #[sqlx::test]
 async fn capacity_statuses_are_documented_where_they_are_reachable(pool: PgPool) {
     let app = App::new(pool);
@@ -325,6 +358,7 @@ async fn capacity_statuses_are_documented_where_they_are_reachable(pool: PgPool)
         ("post", "/api/v1/me/email"),
         ("post", "/api/v1/inventories/{inv}/items"),
         ("patch", "/api/v1/inventories/{inv}/items/{id}"),
+        ("post", "/api/v1/inventories/{inv}/ai/draft"),
     ];
     for (method, path) in budgeted {
         let responses = &doc["paths"][path][method]["responses"];

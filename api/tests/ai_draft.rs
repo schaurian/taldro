@@ -1,0 +1,312 @@
+//! `POST /inventories/{inv}/ai/draft`: who may ask, what the image rules are, what a provider
+//! failure looks like, and the ledger row every call leaves behind.
+
+mod common;
+
+use common::*;
+use http::StatusCode;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use taldro::ai::provider::Usage;
+use taldro::config::Config;
+use uuid::Uuid;
+
+fn body() -> Value {
+    json!({ "image": { "base64": png_base64(), "mime": "image/png" } })
+}
+
+fn path(inv: Uuid) -> String {
+    format!("/inventories/{inv}/ai/draft")
+}
+
+async fn rows(pool: &PgPool) -> i64 {
+    sqlx::query_scalar::<_, i64>("select count(*) from ai_usage")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// The happy path, end to end: the draft the provider produced, normalised by this API's rules,
+/// with the model and the generic label the server configured -- and exactly one ledger row
+/// carrying the provider's own token counts.
+/// Mutation: drop the `settle` call -> the `input_tokens` assertion reads 0, not 1234.
+#[sqlx::test]
+async fn a_photo_becomes_a_draft_and_one_ledger_row(pool: PgPool) {
+    let app = App::with_ai(pool.clone());
+    let s = bootstrap(&app).await;
+    let draft = app
+        .post(&path(s.inventory_id), &s.token, body())
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(draft["name"], "Cordless drill");
+    assert_eq!(draft["model"], "fake-vision");
+    assert_eq!(draft["generic"], true);
+    assert_eq!(
+        draft["properties"].as_object().unwrap().len(),
+        5,
+        "the fake drafts six properties; at most five reach a client"
+    );
+    assert_eq!(draft["tags"], json!(["tool", "power", "cordless"]));
+    assert_eq!(draft["serial"], "SN-4711");
+    assert_eq!(app.ai().calls(), 1);
+
+    let row = sqlx::query_as::<
+        _,
+        (
+            Option<Uuid>,
+            Option<Uuid>,
+            String,
+            String,
+            String,
+            i32,
+            i32,
+            Option<i64>,
+            bool,
+        ),
+    >(
+        "select user_id, inventory_id, kind, provider, model, input_tokens, output_tokens,
+                cost_micro_usd, taste from ai_usage",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(row.0, Some(s.user_id));
+    assert_eq!(row.1, Some(s.inventory_id));
+    assert_eq!(row.2, "draft");
+    assert_eq!(row.3, "fake");
+    assert_eq!(row.4, "fake-vision");
+    assert_eq!(
+        row.5, 1234,
+        "the provider's own input count, not one this API computed"
+    );
+    assert_eq!(row.6, 87);
+    assert_eq!(
+        row.7, None,
+        "no price list is configured, so the cost is unknown"
+    );
+    assert!(!row.8, "an `all` instance spends no taste allowance");
+}
+
+/// The photo that reaches the provider is the file that was uploaded: not a thumbnail, not a
+/// re-encode, and typed by what its own bytes say rather than by what the client claimed.
+/// Mutation: send the thumbnail instead -> the byte-equality assertion fails.
+#[sqlx::test]
+async fn the_provider_is_handed_the_uploaded_file(pool: PgPool) {
+    let app = App::with_ai(pool);
+    let s = bootstrap(&app).await;
+    let uploaded = png_base64();
+    app.post(
+        &path(s.inventory_id),
+        &s.token,
+        json!({ "image": { "base64": uploaded, "mime": "image/jpeg" } }),
+    )
+    .await
+    .expect(StatusCode::OK);
+    let (mime, bytes) = app.ai().last_photo().expect("the provider was called");
+    assert_eq!(
+        mime, "image/png",
+        "the type is sniffed, never the client's word"
+    );
+    use base64::Engine;
+    assert_eq!(
+        base64::engine::general_purpose::STANDARD.encode(&bytes),
+        uploaded,
+        "the bytes the provider saw are the bytes that were uploaded"
+    );
+}
+
+/// A server with no provider offers nothing: 503 with the reason a client reads, no provider call
+/// and no row. This is the "unset means no behaviour change" rule at its sharpest.
+/// Mutation: drop the `ok_or(AppError::AiDisabled)` -> the handler panics or answers 500, and the
+/// `assert_eq!(res.json()["error"]["details"]["reason"], "ai_disabled")` fails.
+#[sqlx::test]
+async fn without_a_provider_the_route_is_503_ai_disabled(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let res = app.post(&path(s.inventory_id), &s.token, body()).await;
+    assert_eq!(
+        res.status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "{}",
+        res.text()
+    );
+    assert_eq!(res.code(), "unavailable");
+    assert_eq!(res.json()["error"]["details"]["reason"], "ai_disabled");
+    assert_eq!(res.headers["retry-after"], "1");
+    assert_eq!(rows(&pool).await, 0, "a server with no AI writes no ledger");
+}
+
+/// Drafting is a write in everything but name: it spends the instance's money and fills a form
+/// somebody is about to save. A viewer may not.
+/// Mutation: `Member<Viewer>` -> the viewer's 403 becomes a 200 and the first assertion fails.
+#[sqlx::test]
+async fn a_viewer_may_not_draft_and_a_stranger_sees_no_inventory(pool: PgPool) {
+    let app = App::with_ai(pool.clone());
+    let s = bootstrap(&app).await;
+    let viewer = direct_member(&pool, s.inventory_id, "viewer@example.com", "viewer").await;
+    let res = app.post(&path(s.inventory_id), &viewer.token, body()).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.text());
+    assert_eq!(res.code(), "forbidden");
+    let editor = direct_member(&pool, s.inventory_id, "editor@example.com", "editor").await;
+    app.post(&path(s.inventory_id), &editor.token, body())
+        .await
+        .expect(StatusCode::OK);
+    let elsewhere = create_inventory(&app, &s, "Shed").await;
+    let res = app.post(&path(elsewhere), &viewer.token, body()).await;
+    assert_eq!(
+        res.status,
+        StatusCode::NOT_FOUND,
+        "a non-member is told nothing exists"
+    );
+    assert_eq!(
+        app.ai().calls(),
+        1,
+        "only the editor's call reached the provider"
+    );
+}
+
+/// The image rules are the item endpoints' rules, and they apply before anything is reserved or
+/// spent: a body that is not base64 is a 400, a GIF is a 415, a file past the byte limit is a 413.
+/// Mutation: skip `probe` -> the GIF is handed to the provider and the 415 assertion fails.
+#[sqlx::test]
+async fn the_image_limits_are_the_item_limits_and_they_bite_first(pool: PgPool) {
+    let app = App::with_ai(pool.clone());
+    let s = bootstrap(&app).await;
+    let cases = [
+        (
+            json!({"image": {"base64": "not base64!!"}}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            json!({"image": {"base64": "R0lGODlhAQABAAAAACw="}}),
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        ),
+        (
+            json!({"image": {"base64": "A".repeat(4 * (Config::for_tests().max_image_bytes + 1024) / 3)}}),
+            StatusCode::PAYLOAD_TOO_LARGE,
+        ),
+    ];
+    for (body, status) in cases {
+        let res = app.post(&path(s.inventory_id), &s.token, body).await;
+        assert_eq!(res.status, status, "{}", res.text());
+    }
+    assert_eq!(
+        app.ai().calls(),
+        0,
+        "no provider call for an image this API would not store"
+    );
+    assert_eq!(rows(&pool).await, 0, "and no reservation either");
+}
+
+/// A provider that answered and did not draft: 502 with the spec's reason, nothing of the
+/// provider's own words in the body, and -- because those tokens were spent -- a settled row.
+/// Mutation: answer `AppError::Internal` -> the `bad_gateway` assertion fails.
+#[sqlx::test]
+async fn a_billed_upstream_failure_is_502_and_still_costs_a_row(pool: PgPool) {
+    let app = App::with_ai(pool.clone());
+    let s = bootstrap(&app).await;
+    app.ai().fail_upstream(
+        "quota exceeded for organisation acme, contact sales@example.com",
+        Some(Usage {
+            input_tokens: 1200,
+            output_tokens: 4,
+        }),
+    );
+    let res = app.post(&path(s.inventory_id), &s.token, body()).await;
+    assert_eq!(res.status, StatusCode::BAD_GATEWAY, "{}", res.text());
+    assert_eq!(res.code(), "bad_gateway");
+    assert_eq!(res.json()["error"]["details"]["reason"], "ai_provider");
+    let text = res.text();
+    assert!(
+        !text.contains("acme") && !text.contains("sales@"),
+        "nothing of the provider is echoed: {text}"
+    );
+    let (input, output) =
+        sqlx::query_as::<_, (i32, i32)>("select input_tokens, output_tokens from ai_usage")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        (input, output),
+        (1200, 4),
+        "tokens were spent, so the ledger says so"
+    );
+}
+
+/// A failure that cost nothing costs nothing: a timeout and a non-2xx both leave no row at all,
+/// so nobody's allowance pays for a provider that was down.
+/// Mutation: settle instead of release -> `assert_eq!(rows(&pool).await, 0)` fails.
+#[sqlx::test]
+async fn an_unbilled_failure_leaves_no_row(pool: PgPool) {
+    let app = App::with_ai(pool.clone());
+    let s = bootstrap(&app).await;
+    for prepare in [0, 1] {
+        if prepare == 0 {
+            app.ai().fail_timeout();
+        } else {
+            app.ai().fail_upstream("the provider answered 503", None);
+        }
+        let res = app.post(&path(s.inventory_id), &s.token, body()).await;
+        assert_eq!(res.status, StatusCode::BAD_GATEWAY, "{}", res.text());
+        assert_eq!(
+            rows(&pool).await,
+            0,
+            "nothing was billed, so nothing is charged"
+        );
+    }
+}
+
+/// A draft with no name is a provider failure, not a form: there would be nothing to show and
+/// nothing to correct.
+/// Mutation: let `normalise`'s `Err` through as a 200 -> the status assertion fails.
+#[sqlx::test]
+async fn a_nameless_draft_is_an_upstream_failure(pool: PgPool) {
+    let app = App::with_ai(pool.clone());
+    let s = bootstrap(&app).await;
+    app.ai().set_body(r#"{"name":"   "}"#);
+    let res = app.post(&path(s.inventory_id), &s.token, body()).await;
+    assert_eq!(res.status, StatusCode::BAD_GATEWAY, "{}", res.text());
+    assert_eq!(
+        rows(&pool).await,
+        1,
+        "the call was billed even though it drafted nothing"
+    );
+}
+
+/// `TALDRO_AI_DRAFTS_PER_MIN` per user, and the 429 says when to come back both in the body and
+/// in the header a client library reads.
+/// Mutation: drop the `take` call -> the third request is a 200 and the status assertion fails.
+#[sqlx::test]
+async fn the_rate_limit_is_per_user_and_says_when_to_return(pool: PgPool) {
+    let mut config = Config::for_tests_with_ai();
+    config.ai.as_mut().expect("ai on").drafts_per_min = 2;
+    let app = App::with_ai_config(pool.clone(), config);
+    let s = bootstrap(&app).await;
+    let other = direct_member(&pool, s.inventory_id, "editor@example.com", "editor").await;
+    for _ in 0..2 {
+        app.post(&path(s.inventory_id), &s.token, body())
+            .await
+            .expect(StatusCode::OK);
+    }
+    let res = app.post(&path(s.inventory_id), &s.token, body()).await;
+    assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS, "{}", res.text());
+    assert_eq!(res.code(), "rate_limited");
+    let seconds = res.json()["error"]["details"]["retry_after_seconds"]
+        .as_u64()
+        .unwrap();
+    assert!(
+        (1..=60).contains(&seconds),
+        "a minute's window, never zero: {seconds}"
+    );
+    assert_eq!(res.headers["retry-after"], seconds.to_string().as_str());
+    assert_eq!(
+        app.ai().calls(),
+        2,
+        "a refused request never reaches the provider"
+    );
+    app.post(&path(s.inventory_id), &other.token, body())
+        .await
+        .expect(StatusCode::OK);
+    assert_eq!(app.ai().calls(), 3, "the limit is per user, not per server");
+}

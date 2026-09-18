@@ -43,7 +43,7 @@ open class ServerApi : ApiClient {
     ): super(baseUrl = baseUrl, httpClient = httpClient)
 
     /**
-     * The server&#39;s public settings: its version, its registration mode, whether it sends mail. Only these three values, deliberately.
+     * The server&#39;s public settings: its version, its registration mode, whether it sends mail, and which AI features it has. Only these values, deliberately.
      * 
      * @return ServerInfo
      */

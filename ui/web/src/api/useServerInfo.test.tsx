@@ -16,7 +16,7 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 describe('useServerInfo', () => {
-  it('reads the three public settings out of GET /server', async () => {
+  it('reads the public settings out of GET /server', async () => {
     server.use(
       http.get(`${base}/server`, () =>
         HttpResponse.json(serverInfo({ registration: 'invite', email: true })),
@@ -28,6 +28,7 @@ describe('useServerInfo', () => {
       version: '0.0.0-test',
       registration: 'invite',
       email: true,
+      ai: { drafts: false, ask: false, generic: false },
     })
   })
 })

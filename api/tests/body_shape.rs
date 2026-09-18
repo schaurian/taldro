@@ -94,6 +94,7 @@ async fn a_non_object_body_is_refused_on_every_route_that_takes_one(pool: PgPool
         ("POST", format!("/inventories/{inv}/invites")),
         ("POST", "/me/email".to_owned()),
         ("POST", "/me/tokens".to_owned()),
+        ("POST", format!("/inventories/{inv}/ai/draft")),
     ];
     for (method, path) in &routes {
         for body in not_objects() {

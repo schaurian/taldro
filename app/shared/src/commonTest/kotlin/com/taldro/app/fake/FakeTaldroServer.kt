@@ -226,6 +226,14 @@ class FakeTaldroServer(
             put("version", "0.11.0")
             put("registration", serverRegistration)
             put("email", serverEmail)
+            // `ai` is a required field of ServerInfo, so a fake that left it out would be a
+            // document no real server sends. All three false is the shape of a server with no
+            // provider configured, which is what this fake is.
+            putJsonObject("ai") {
+                put("drafts", false)
+                put("ask", false)
+                put("generic", false)
+            }
         }
 
     /** Counts requests and nothing else: the ids are `fake-req-1`, `fake-req-2`, … whatever a test seeded. */
