@@ -19,6 +19,9 @@
    (`flow 22 SKIPPED: no owner credentials in .env.e2e`); an explicit `--flows 22` without them fails with the
    `:?` message. This lane, and the release gate, set them. The test for the rule is a case in `app/e2e/test-lib.sh`
    (the device-free harness tests) that runs the selection with and without the two variables.
+3. **`ServerCapabilities` is created in `app/shared/src/commonMain/kotlin/com/taldro/app/net/`, not in `…/ai/`.** The
+   auth screens plan (`2026-09-18-auth-screens-android.md`) extends the same file with the `auth` half, and a
+   neutral package means neither plan has to move it.
 2. **The lane starts only when the API lane's regenerated Kotlin client (operations `draft` and `my_ai`) is on
    main.** Check with `git grep -n "myAi\|fun draft" origin/main -- app/shared/src/commonMain/kotlin/com/taldro/app/api/generated`.
 
