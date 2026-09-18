@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::auth::tokens::TokenKind;
 use crate::inventories::model::InventorySummary;
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -81,6 +82,19 @@ pub struct TokenDto {
     #[serde(with = "time::serde::rfc3339::option")]
     pub last_used_at: Option<OffsetDateTime>,
     pub current: bool,
+    // The three below are on every response and still declared optional in the document, for
+    // the reason `UserDto::email_verified_at` is: the committed clients build `TokenDto` values
+    // in their tests. The web and Android plans drop `required = false` once they carry them.
+    /// `session`: a login; `api`: a named token created with `POST /me/tokens`.
+    #[schema(required = false)]
+    pub kind: TokenKind,
+    /// When the token stops working; `null` for one that never does. A token past it is not listed.
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(required = false)]
+    pub expires_at: Option<OffsetDateTime>,
+    /// A read-only token may only GET and HEAD.
+    #[schema(required = false)]
+    pub read_only: bool,
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]

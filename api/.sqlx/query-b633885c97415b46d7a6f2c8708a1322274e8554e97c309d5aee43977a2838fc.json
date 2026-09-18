@@ -1,0 +1,51 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into api_tokens (id, user_id, token_hash, name, kind, expires_at, read_only)\n           values ($1, $2, $3, $4, 'api', $5, $6)\n           on conflict (user_id, name) where kind = 'api' do nothing\n           returning id, name, created_at, expires_at, read_only",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 3,
+        "name": "expires_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "read_only",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bytea",
+        "Text",
+        "Timestamptz",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "b633885c97415b46d7a6f2c8708a1322274e8554e97c309d5aee43977a2838fc"
+}

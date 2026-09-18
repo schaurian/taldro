@@ -72,7 +72,7 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
 
 /// Spec section 11's code table, each code with the status it is sent with: the set a generated
 /// client branches on, so every one of them has to be readable from the document alone.
-const ERROR_CODES: [(&str, &str); 21] = [
+const ERROR_CODES: [(&str, &str); 22] = [
     ("bad_request", "400"),
     ("unauthorized", "401"),
     ("invalid_credentials", "401"),
@@ -86,6 +86,7 @@ const ERROR_CODES: [(&str, &str); 21] = [
     ("cycle", "409"),
     ("last_owner", "409"),
     ("not_trashed", "409"),
+    ("token_name_taken", "409"),
     ("invite_expired", "410"),
     ("gone", "410"),
     ("payload_too_large", "413"),
@@ -110,7 +111,7 @@ const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
 /// extractor rejects before the handler runs. That is the "unparsable path value" row of spec
 /// section 11 and it is now on their rows;
 /// `a_path_segment_that_is_not_utf8_is_a_documented_400` holds the behaviour to it.
-const RETURNS: [&str; 42] = [
+const RETURNS: [&str; 43] = [
     "GET    /server                               ",
     "POST   /auth/register                        bad_request forbidden not_found email_taken invite_expired payload_too_large validation_failed rate_limited",
     "POST   /auth/login                           bad_request invalid_credentials payload_too_large validation_failed",
@@ -125,6 +126,7 @@ const RETURNS: [&str; 42] = [
     "POST   /me/password                          bad_request unauthorized invalid_credentials payload_too_large validation_failed",
     "DELETE /me                                   bad_request unauthorized invalid_credentials last_owner payload_too_large",
     "GET    /me/tokens                            unauthorized",
+    "POST   /me/tokens                            bad_request unauthorized forbidden token_name_taken payload_too_large validation_failed",
     "DELETE /me/tokens/{id}                       bad_request unauthorized not_found",
     "GET    /lookup/{tag}                         bad_request unauthorized validation_failed",
     "GET    /inventories                          unauthorized",
@@ -534,5 +536,24 @@ async fn a_path_segment_that_is_not_utf8_is_a_documented_400(pool: PgPool) {
             res.text()
         );
         assert_eq!(res.code(), "bad_request", "{method} {path}");
+    }
+}
+
+/// Two answers are possible on every operation that takes a bearer and are stated once, on the
+/// document, rather than on forty responses: a client reads them from `info.description`.
+#[sqlx::test]
+async fn the_extractor_wide_answers_are_stated_on_the_document(pool: PgPool) {
+    let app = App::new(pool);
+    let doc = app
+        .req("GET", "/openapi.json", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let description = doc["info"]["description"].as_str().unwrap_or_default();
+    for reason in ["token_expired", "token_read_only"] {
+        assert!(
+            names(description, reason),
+            "info.description does not mention {reason}"
+        );
     }
 }

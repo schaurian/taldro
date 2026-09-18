@@ -15,6 +15,7 @@
 
 package com.taldro.app.api.generated.models
 
+import com.taldro.app.api.generated.models.TokenKind
 
 import kotlinx.serialization.*
 import kotlinx.serialization.descriptors.*
@@ -27,7 +28,10 @@ import kotlinx.serialization.encoding.*
  * @param current 
  * @param id 
  * @param name 
+ * @param expiresAt When the token stops working; `null` for one that never does. A token past it is not listed.
+ * @param kind `session`: a login; `api`: a named token created with `POST /me/tokens`.
  * @param lastUsedAt 
+ * @param readOnly A read-only token may only GET and HEAD.
  */
 @Serializable
 
@@ -41,7 +45,16 @@ data class TokenDto (
 
     @SerialName(value = "name") @Required val name: kotlin.String,
 
-    @SerialName(value = "last_used_at") val lastUsedAt: kotlinx.datetime.Instant? = null
+    /* When the token stops working; `null` for one that never does. A token past it is not listed. */
+    @SerialName(value = "expires_at") val expiresAt: kotlinx.datetime.Instant? = null,
+
+    /* `session`: a login; `api`: a named token created with `POST /me/tokens`. */
+    @SerialName(value = "kind") val kind: TokenKind? = null,
+
+    @SerialName(value = "last_used_at") val lastUsedAt: kotlinx.datetime.Instant? = null,
+
+    /* A read-only token may only GET and HEAD. */
+    @SerialName(value = "read_only") val readOnly: kotlin.Boolean? = null
 
 ) {
 

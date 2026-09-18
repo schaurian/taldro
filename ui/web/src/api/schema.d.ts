@@ -512,7 +512,10 @@ export interface paths {
         /** List the caller's tokens. */
         get: operations["list_tokens"];
         put?: never;
-        post?: never;
+        /** Create an API token: a named credential that acts as the account, optionally read-only,
+         *     optionally expiring. Only a login session may; a token that could mint tokens would be a
+         *     token that cannot be revoked. */
+        post: operations["create_token"];
         delete?: never;
         options?: never;
         head?: never;
@@ -638,6 +641,30 @@ export interface components {
             quantity?: number;
             /** @description Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory, together with item numbers: a tag another live item holds as a tag or a number is a 409 `tag_taken`; one a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it; the number of a purged item is a 409 `number_retired` unless the inventory reuses numbers. The item's own number is not a tag. */
             tags?: string[];
+        };
+        CreateTokenRequest: {
+            /**
+             * Format: int64
+             * @description Days until the token stops working; omitted means never.
+             */
+            expires_in_days?: number | null;
+            /** @description Trimmed; no control characters; unique among the account's API tokens. */
+            name: string;
+            /** @description A read-only token may only GET and HEAD. Off unless asked for. */
+            read_only?: boolean;
+        };
+        CreatedTokenDto: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["TokenKind"];
+            name: string;
+            read_only: boolean;
+            /** @description The secret. It appears in this response and nowhere else. */
+            token: string;
         };
         DeleteMeRequest: {
             /** @description Unbounded: verified, not validated; a wrong one is a 401. */
@@ -924,12 +951,27 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             current: boolean;
+            /**
+             * Format: date-time
+             * @description When the token stops working; `null` for one that never does. A token past it is not listed.
+             */
+            expires_at?: string | null;
             /** Format: uuid */
             id: string;
+            /** @description `session`: a login; `api`: a named token created with `POST /me/tokens`. */
+            kind?: components["schemas"]["TokenKind"];
             /** Format: date-time */
             last_used_at?: string | null;
             name: string;
+            /** @description A read-only token may only GET and HEAD. */
+            read_only?: boolean;
         };
+        /**
+         * @description What a row of `api_tokens` is: a login session, or a named token a person created to act as
+         *     themselves from a script. Stored as text with a check constraint, the same way `Role` is.
+         * @enum {string}
+         */
+        TokenKind: "session" | "api";
         TrashEntry: {
             /**
              * Format: int64
@@ -1002,6 +1044,8 @@ export type SchemaAuthResponse = components['schemas']['AuthResponse'];
 export type SchemaChangeEmailRequest = components['schemas']['ChangeEmailRequest'];
 export type SchemaChangePasswordRequest = components['schemas']['ChangePasswordRequest'];
 export type SchemaCreateItem = components['schemas']['CreateItem'];
+export type SchemaCreateTokenRequest = components['schemas']['CreateTokenRequest'];
+export type SchemaCreatedTokenDto = components['schemas']['CreatedTokenDto'];
 export type SchemaDeleteMeRequest = components['schemas']['DeleteMeRequest'];
 export type SchemaErrorBody = components['schemas']['ErrorBody'];
 export type SchemaErrorDetail = components['schemas']['ErrorDetail'];
@@ -1032,6 +1076,7 @@ export type SchemaRole = components['schemas']['Role'];
 export type SchemaRoleWrite = components['schemas']['RoleWrite'];
 export type SchemaServerInfo = components['schemas']['ServerInfo'];
 export type SchemaTokenDto = components['schemas']['TokenDto'];
+export type SchemaTokenKind = components['schemas']['TokenKind'];
 export type SchemaTrashEntry = components['schemas']['TrashEntry'];
 export type SchemaUpdateItem = components['schemas']['UpdateItem'];
 export type SchemaUpdateMeRequest = components['schemas']['UpdateMeRequest'];
@@ -3516,6 +3561,84 @@ export interface operations {
             };
             /** @description unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description The token; its secret is in this response and nowhere else */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedTokenDto"];
+                };
+            };
+            /** @description bad_request: the body is not valid JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: the caller is an API token, and only a session may create tokens (reason session_required) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description token_name_taken: the account already has an API token with this name */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

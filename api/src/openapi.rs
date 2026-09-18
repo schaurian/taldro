@@ -13,7 +13,13 @@ use utoipa::{Modify, OpenApi};
             Operations that hash a password or decode an image list their 503 because they can \
             also meet the server's memory budget. Every 503 carries `Retry-After`.\n\n\
             The operational routes — `/healthz`, `/readyz`, `/metrics`, `/docs` and \
-            `/openapi.json` — are deliberately outside this document."
+            `/openapi.json` — are deliberately outside this document.\n\n\
+            Two more answers are possible on every operation that takes a bearer, and are \
+            stated here rather than on each: `401 unauthorized` with `details.reason` \
+            `token_expired` when the token is past its `expires_at` (it is deleted on that \
+            request), and `403 forbidden` with `details.reason` `token_read_only` on any method \
+            but GET and HEAD when the token is read-only. `GET /api/v1/server` says which of the \
+            optional features — invite-only registration, mail — this server has."
     ),
     servers((url = "/", description = "The host this document was served from")),
     modifiers(&BearerScheme),

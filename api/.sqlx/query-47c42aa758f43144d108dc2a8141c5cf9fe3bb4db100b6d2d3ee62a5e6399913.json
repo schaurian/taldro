@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from api_tokens where expires_at is not null and expires_at <= now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "47c42aa758f43144d108dc2a8141c5cf9fe3bb4db100b6d2d3ee62a5e6399913"
+}

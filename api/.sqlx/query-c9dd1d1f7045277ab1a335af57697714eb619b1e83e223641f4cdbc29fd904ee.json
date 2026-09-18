@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from mail_tokens where expires_at < now() - interval '7 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "c9dd1d1f7045277ab1a335af57697714eb619b1e83e223641f4cdbc29fd904ee"
+}

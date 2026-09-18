@@ -56,7 +56,7 @@ async fn boot() -> anyhow::Result<(Config, PgPool, LogHandle)> {
 async fn serve() -> anyhow::Result<()> {
     let (config, pool, log) = boot().await?;
     let bind = config.bind;
-    let purge = taldro::tasks::spawn_purge_loop(pool.clone(), config.trash_retention_days);
+    let housekeeping = taldro::tasks::spawn_hourly(pool.clone(), config.trash_retention_days);
     let state = AppState::new(pool, config)?;
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!(%bind, "listening");
@@ -87,9 +87,7 @@ async fn serve() -> anyhow::Result<()> {
             tokio::time::sleep(std::time::Duration::from_secs(20)).await;
         } => tracing::warn!("grace period elapsed with requests in flight; exiting"),
     }
-    if let Some(h) = purge {
-        h.abort();
-    }
+    housekeeping.abort();
     // Before the guard flushes and the process leaves: say whether anything was lost. A dropped
     // line is the price of not blocking, but a silent gap in an access log is indistinguishable
     // from an idle period, and the two need very different responses.

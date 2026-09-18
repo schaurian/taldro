@@ -8,6 +8,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::auth::dto::*;
 use crate::auth::extract::CurrentUser;
+use crate::auth::tokens::TokenKind;
 use crate::auth::{password, token};
 use crate::config::Registration;
 use crate::error::{AppError, AppJson, AppPath, AppResult, ErrorBody};
@@ -432,8 +433,12 @@ pub async fn list_tokens(
 ) -> AppResult<Json<Vec<TokenDto>>> {
     let rows = sqlx::query!(
         // The id breaks ties: two tokens minted in the same instant share a `created_at`, and
-        // sorting on that alone leaves their order up to the plan.
-        "select id, name, created_at, last_used_at from api_tokens where user_id = $1 order by created_at, id",
+        // sorting on that alone leaves their order up to the plan. A token past its expiry is
+        // left out: it cannot authenticate, and the sweep removes it within the hour.
+        r#"select id, name, created_at, last_used_at, kind as "kind: TokenKind", expires_at, read_only
+           from api_tokens
+           where user_id = $1 and (expires_at is null or expires_at > now())
+           order by created_at, id"#,
         current.id
     )
     .fetch_all(&state.pool)
@@ -446,6 +451,9 @@ pub async fn list_tokens(
                 name: r.name,
                 created_at: r.created_at,
                 last_used_at: r.last_used_at,
+                kind: r.kind,
+                expires_at: r.expires_at,
+                read_only: r.read_only,
             })
             .collect(),
     ))

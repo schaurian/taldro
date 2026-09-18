@@ -31,6 +31,6 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(reset::forgot))
         .routes(routes!(reset::reset))
         .routes(routes!(email_change::change_email))
-        .routes(routes!(handlers::list_tokens))
+        .routes(routes!(handlers::list_tokens, tokens::create_token))
         .routes(routes!(handlers::revoke_token))
 }

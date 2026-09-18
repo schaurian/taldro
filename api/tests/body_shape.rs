@@ -92,6 +92,8 @@ async fn a_non_object_body_is_refused_on_every_route_that_takes_one(pool: PgPool
         ("DELETE", "/me".to_owned()),
         ("PATCH", format!("/inventories/{inv}/members/{member}")),
         ("POST", format!("/inventories/{inv}/invites")),
+        ("POST", "/me/email".to_owned()),
+        ("POST", "/me/tokens".to_owned()),
     ];
     for (method, path) in &routes {
         for body in not_objects() {
@@ -114,7 +116,13 @@ async fn a_non_object_body_is_refused_on_every_route_that_takes_one(pool: PgPool
     }
 
     // The anonymous routes too: nothing here depends on a credential.
-    for path in ["/auth/register", "/auth/login"] {
+    for path in [
+        "/auth/register",
+        "/auth/login",
+        "/auth/forgot",
+        "/auth/reset",
+        "/auth/verify",
+    ] {
         for body in not_objects() {
             let res = app
                 .req("POST", &format!("/api/v1{path}"), None, Some(body.clone()))

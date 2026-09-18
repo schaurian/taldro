@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            with found as (\n                select id, user_id, kind, expires_at, read_only, last_used_at\n                from api_tokens where token_hash = $1\n            ),\n            touched as (\n                update api_tokens set last_used_at = now()\n                where id = (select id from found)\n                  and (last_used_at is null or last_used_at < now() - interval '5 minutes')\n            )\n            select id, user_id, kind as \"kind: TokenKind\", read_only,\n                   coalesce(expires_at <= now(), false) as \"expired!\"\n            from found\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "kind: TokenKind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "read_only",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 4,
+        "name": "expired!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "2e75a4098f3f140c52d547d4b7506de893443f60e111b4361127305c29d982d4"
+}

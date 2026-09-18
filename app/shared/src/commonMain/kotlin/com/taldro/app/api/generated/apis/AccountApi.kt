@@ -17,6 +17,8 @@ package com.taldro.app.api.generated.apis
 
 import com.taldro.app.api.generated.models.ChangeEmailRequest
 import com.taldro.app.api.generated.models.ChangePasswordRequest
+import com.taldro.app.api.generated.models.CreateTokenRequest
+import com.taldro.app.api.generated.models.CreatedTokenDto
 import com.taldro.app.api.generated.models.DeleteMeRequest
 import com.taldro.app.api.generated.models.ErrorBody
 import com.taldro.app.api.generated.models.TokenDto
@@ -98,6 +100,39 @@ open class AccountApi : ApiClient {
         val localVariableConfig = RequestConfig<kotlin.Any?>(
             RequestMethod.POST,
             "/api/v1/me/password",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return jsonRequest(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
+
+    /**
+     * Create an API token: a named credential that acts as the account, optionally read-only, optionally expiring. Only a login session may; a token that could mint tokens would be a token that cannot be revoked.
+     * 
+     * @param createTokenRequest 
+     * @return CreatedTokenDto
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun createToken(createTokenRequest: CreateTokenRequest): HttpResponse<CreatedTokenDto> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = createTokenRequest
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.POST,
+            "/api/v1/me/tokens",
             query = localVariableQuery,
             headers = localVariableHeaders,
             requiresAuthentication = true,
