@@ -4,7 +4,7 @@ import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query'
 import { api, unwrap, unwrapVoid } from '@/api/client'
 import type { ApiError } from '@/api/errors'
 import { qk } from '@/api/queryKeys'
-import type { TokenDto, UserDto } from '@/api/types'
+import type { CreatedTokenDto, TokenDto, UserDto } from '@/api/types'
 
 export function useUpdateMe(): UseMutationResult<UserDto, ApiError, string> {
   const qc = useQueryClient()
@@ -83,5 +83,40 @@ export function useRevokeToken(): UseMutationResult<void, ApiError, TokenDto> {
       // Already revoked elsewhere: the list is stale, not the request.
       if (e.code === 'not_found') await qc.invalidateQueries({ queryKey: qk.tokens() })
     },
+  })
+}
+
+export interface CreateTokenInput {
+  name: string
+  /** `null` OMITS the field: the schema's "omitted means never", not an explicit null. */
+  expiresInDays: number | null
+  readOnly: boolean
+}
+
+/**
+ * `POST /me/tokens`. The one response in the whole API that carries a secret, and it carries it
+ * exactly once -- so nothing here caches it, seeds it, or puts it in a query key. It is handed to
+ * the caller and lives in that component's state until the dialog closes.
+ *
+ * `expires_in_days` is omitted rather than sent as null for "never", the same trade
+ * `InvitesPage::writeOf` makes with `expires_in_hours`: omission is what the schema documents and
+ * the shape that survives the day the range validation stops accepting null. `read_only` is always
+ * sent, because it is a boolean the person chose rather than a field they left blank.
+ */
+export function useCreateToken(): UseMutationResult<CreatedTokenDto, ApiError, CreateTokenInput> {
+  const qc = useQueryClient()
+  return useMutation<CreatedTokenDto, ApiError, CreateTokenInput>({
+    mutationFn: ({ name, expiresInDays, readOnly }) =>
+      unwrap(
+        api.POST('/api/v1/me/tokens', {
+          body: {
+            name,
+            ...(expiresInDays === null ? {} : { expires_in_days: expiresInDays }),
+            read_only: readOnly,
+          },
+        }),
+      ),
+    // The list is now longer by one, and it is on the screen behind the dialog.
+    onSuccess: async () => qc.invalidateQueries({ queryKey: qk.tokens() }),
   })
 }

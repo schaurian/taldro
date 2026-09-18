@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { makeQueryClient } from '@/api/client'
 import { TokensPage } from '@/routes/account/TokensPage'
 
-import { envelope, token } from '../../../test/fixtures'
+import { createdToken, envelope, token } from '../../../test/fixtures'
 import { base, tokens } from '../../../test/handlers'
 import { renderWithRouter } from '../../../test/renderWithRouter'
 import { server } from '../../../test/server'
@@ -251,5 +251,69 @@ describe('parity with the Android devices block', () => {
       'Sign out',
     )
     expect(screen.getByRole('button', { name: `Revoke ${OTHER}` })).toHaveTextContent('Revoke')
+  })
+  /**
+   * The three facts the row gained. Badges rather than columns, because this list is cards on a
+   * phone -- and each is a WORD, so nothing is carried by colour.
+   * Mutation: read `t.read_only` but never render the badge -> `expect(within(api).getByText('Read-only'))`
+   * fails.
+   */
+  it('shows the kind, the expiry and the read-only mark on an API token', async () => {
+    server.use(
+      http.get(`${base}/me/tokens`, () =>
+        HttpResponse.json([
+          token(1, { name: 'Firefox on Linux', current: true }),
+          token(5, {
+            name: 'Backup script',
+            kind: 'api',
+            read_only: true,
+            expires_at: '2099-01-01T00:00:00Z',
+            last_used_at: null,
+          }),
+        ]),
+      ),
+    )
+    await mountTokens()
+    const rows = await screen.findAllByRole('listitem')
+    const api = rows.find((r) => within(r).queryByText('Backup script') !== null)
+    expect(api).toBeDefined()
+    expect(within(api!).getByText('API token')).toBeInTheDocument()
+    expect(within(api!).getByText('Read-only')).toBeInTheDocument()
+    expect(within(api!).getByText(/^added .* · expires /)).toBeInTheDocument()
+
+    // And none of the three appears on a login, which has no expiry to speak of.
+    const session = rows.find((r) => within(r).queryByText('Firefox on Linux') !== null)
+    expect(within(session!).queryByText('API token')).not.toBeInTheDocument()
+    expect(within(session!).queryByText('Read-only')).not.toBeInTheDocument()
+    expect(within(session!).queryByText(/never expires/)).not.toBeInTheDocument()
+  })
+
+  /**
+   * The action, and that it opens the dialog rather than creating anything.
+   * Mutation: mount the dialog with `open` hard-coded true -> `expect(document.querySelector('[role="dialog"]')).toBeNull()`
+   * before the click fails.
+   */
+  it('opens the create dialog from the page, and creates nothing by itself', async () => {
+    let created = 0
+    server.use(
+      http.post(`${base}/me/tokens`, () => {
+        created += 1
+        return HttpResponse.json(createdToken(), { status: 201 })
+      }),
+    )
+    await mountTokens()
+    await screen.findAllByRole('listitem')
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Create token' }))
+    expect(await screen.findByRole('dialog', { name: 'Create an API token' })).toBeInTheDocument()
+    expect(created).toBe(0)
+  })
+
+  it('is called Devices and tokens now that it lists both', async () => {
+    await mountTokens()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Devices and tokens' }),
+    ).toBeInTheDocument()
   })
 })

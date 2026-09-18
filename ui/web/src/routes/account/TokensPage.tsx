@@ -2,30 +2,29 @@ import { Badge, Button, Card, Group, Stack, Text, Title } from '@mantine/core'
 import { useState } from 'react'
 
 import type { TokenDto } from '@/api/types'
+import {
+  BADGE_API_TOKEN,
+  BADGE_READ_ONLY,
+  BADGE_THIS_DEVICE,
+  CREATE_TOKEN,
+  TOKENS_BODY,
+  TOKENS_TITLE,
+  tokenSubtitle,
+} from '@/auth/copy'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { useToast } from '@/components/Toasts'
-import { formatDate, formatRelative } from '@/lib/format'
 
+import { CreateTokenDialog } from './CreateTokenDialog'
 import { useRevokeToken, useTokens } from './useAccount'
-
-/**
- * "last used 2 minutes ago · added 14 Mar" (`SettingsScreen.kt::tokenSubtitle`). Last used
- * FIRST: two rows both reading "Revoke" over two full timestamps was the state this replaces,
- * and which device is the stale one is the question the row is being read for. A token that has
- * never been used says nothing about it rather than "last used never".
- */
-export function tokenSubtitle(lastUsedAt: string | null | undefined, createdAt: string): string {
-  const used = lastUsedAt == null ? null : `last used ${formatRelative(lastUsedAt)}`
-  return [used, `added ${formatDate(createdAt)}`].filter((p) => p !== null).join(' · ')
-}
 
 export function TokensPage({ onSignedOut }: { onSignedOut: () => void }) {
   const tokens = useTokens()
   const revoke = useRevokeToken()
   const toast = useToast()
   const [target, setTarget] = useState<TokenDto | null>(null)
+  const [creating, setCreating] = useState(false)
   const stale = revoke.error?.code === 'not_found'
 
   // Current first, then most recently used. The one you are holding is the one you look for.
@@ -36,12 +35,16 @@ export function TokensPage({ onSignedOut }: { onSignedOut: () => void }) {
 
   return (
     <Stack gap="md">
-      <Title order={1} tabIndex={-1}>
-        Signed-in devices
-      </Title>
+      <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+        <Title order={1} tabIndex={-1}>
+          {TOKENS_TITLE}
+        </Title>
+        <Button type="button" onClick={() => setCreating(true)}>
+          {CREATE_TOKEN}
+        </Button>
+      </Group>
       <Text size="sm" c="dimmed" maw={640}>
-        Every sign-in creates a token that does not expire on its own. Revoking one signs that
-        device out immediately.
+        {TOKENS_BODY}
       </Text>
 
       {/* Only the list's own failure belongs here. A refused revoke stays in the dialog that
@@ -60,13 +63,7 @@ export function TokensPage({ onSignedOut }: { onSignedOut: () => void }) {
         <EmptyState title="No devices" body="Nothing is signed in, which should be impossible." />
       ) : null}
 
-      <Stack
-        component="ul"
-        gap="sm"
-        p={0}
-        style={{ listStyle: 'none' }}
-        aria-label="Signed-in devices"
-      >
+      <Stack component="ul" gap="sm" p={0} style={{ listStyle: 'none' }} aria-label={TOKENS_TITLE}>
         {list.map((t) => (
           <Card
             component="li"
@@ -82,12 +79,24 @@ export function TokensPage({ onSignedOut }: { onSignedOut: () => void }) {
                   <Text fw={600}>{t.name}</Text>
                   {t.current ? (
                     <Badge size="sm" variant="light" color="teal" tt="none">
-                      This device
+                      {BADGE_THIS_DEVICE}
+                    </Badge>
+                  ) : null}
+                  {/* An absent `kind` is a session: the API's own default, and what every row
+                      written before this column existed means. */}
+                  {t.kind === 'api' ? (
+                    <Badge size="sm" variant="light" color="pending" tt="none">
+                      {BADGE_API_TOKEN}
+                    </Badge>
+                  ) : null}
+                  {t.read_only === true ? (
+                    <Badge size="sm" variant="light" color="gray" tt="none">
+                      {BADGE_READ_ONLY}
                     </Badge>
                   ) : null}
                 </Group>
                 <Text size="sm" c="dimmed">
-                  {tokenSubtitle(t.last_used_at, t.created_at)}
+                  {tokenSubtitle(t)}
                 </Text>
               </div>
               {/* The app's two words (`SettingsScreen.kt:473`): revoking the token this
@@ -114,6 +123,8 @@ export function TokensPage({ onSignedOut }: { onSignedOut: () => void }) {
           </Card>
         ))}
       </Stack>
+
+      <CreateTokenDialog open={creating} onClose={() => setCreating(false)} />
 
       <ConfirmDialog
         open={target !== null}

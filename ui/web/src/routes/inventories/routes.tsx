@@ -19,6 +19,7 @@ import type { InventorySummary } from '@/api/types'
 import { requireSignedIn } from '@/auth/guard'
 import { AppShell } from '@/components/AppShell'
 import { ErrorBanner } from '@/components/ErrorBanner'
+import { VerifyBanner } from '@/components/VerifyBanner'
 import { IndexPage } from '@/routes/inventories/IndexPage'
 import { OverviewPage } from '@/routes/inventories/OverviewPage'
 import { SettingsPage } from '@/routes/inventories/SettingsPage'
@@ -224,6 +225,10 @@ function AppLayout() {
   return (
     <InventoryContext.Provider value={scope.value}>
       <AppShell>
+        {/* On every signed-in screen, which is what the spec asks for and what this layout is:
+            the same slot the `?gone=` notice and the scope failure already use. It renders null
+            unless the address is unconfirmed AND this server sends mail. */}
+        <VerifyBanner />
         <ErrorBanner error={scope.error} onRetry={scope.retry} />
         {/* Every screen below `/inv/$inv` calls `useInventory()`, which throws without a scope.
             There is no scope for the render between the delete emptying the cache and the

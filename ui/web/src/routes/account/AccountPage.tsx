@@ -11,6 +11,7 @@ import { ErrorBanner } from '@/components/ErrorBanner'
 import { codeError, fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { useToast } from '@/components/Toasts'
 import { AnchorLink } from '@/components/links'
+import { EmailCard } from '@/routes/account/EmailCard'
 import { useInventories } from '@/routes/inventories/useInventories'
 
 import { useChangePassword, useDeleteMe, useUpdateMe } from './useAccount'
@@ -174,11 +175,13 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
               </Button>
             </Group>
             <Text size="sm" c="dimmed">
-              This is what other members of an inventory see. Your email cannot be changed.
+              This is what other members of an inventory see.
             </Text>
           </Stack>
         </form>
       </Paper>
+
+      <EmailCard />
 
       <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
         <form
@@ -280,7 +283,7 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
               Changing it signs every other device out and keeps this one. To sign out one device in
               particular, revoke its token on{' '}
               <AnchorLink to="/account/tokens" size="sm">
-                Signed-in devices
+                Devices and tokens
               </AnchorLink>
               .
             </Text>

@@ -1,0 +1,68 @@
+import { Alert, Button, Group, Stack, Text } from '@mantine/core'
+import type { ReactNode } from 'react'
+
+import { toApiError } from '@/api/errors'
+import { useMailEnabled } from '@/api/useServerInfo'
+import { RESEND, RESEND_BUSY, RESEND_DONE, mailFailure, verifyBanner } from '@/auth/copy'
+import { useResendVerification } from '@/auth/useMail'
+import { useSession } from '@/auth/useSession'
+
+/**
+ * "Verify your email — we sent a link to k@example.com", on every signed-in page while the address
+ * is unconfirmed, with **Resend** beside it.
+ *
+ * Two gates, and both are needed. `email_verified_at === null` is the account's state; `mail` is
+ * the server's -- on a server with no SMTP host every account counts as verified by construction,
+ * and a banner there would be a nag nobody could ever clear. Strict `=== null`, not `== null`: an
+ * ABSENT field reads as verified, because the API always sends it (`api/src/auth/dto.rs`) and a
+ * permanent nag caused by a missing key is worse than a banner that occasionally does not appear.
+ *
+ * `role="presentation"` overrides Mantine's default `alert`, for the reason the `?gone=` notice in
+ * `routes/inventories/routes.tsx` does: this arrives WITH the page rather than changing one that
+ * is already on screen, so there is nothing to announce -- and an `alert` would be a second
+ * `getByRole('alert')` match on every screen that also has an error banner. What reads it is the
+ * shell's focus move into `<main>`, where this is the first thing.
+ */
+export function VerifyBanner(): ReactNode {
+  const session = useSession()
+  const mail = useMailEnabled()
+  const resend = useResendVerification()
+
+  const me = session.data
+  if (!mail || me == null || me.email_verified_at !== null) return null
+
+  const err = resend.error === null ? null : toApiError(resend.error)
+  const refusal = err === null ? null : (mailFailure(err) ?? err.message)
+
+  return (
+    <Alert role="presentation" color="pending" variant="light" radius="md" mb="md">
+      <Stack gap={6}>
+        <Group gap="sm" wrap="wrap" align="center">
+          <Text>{verifyBanner(me.email)}</Text>
+          <Button
+            type="button"
+            size="compact-md"
+            variant="default"
+            disabled={resend.isPending}
+            loading={resend.isPending}
+            onClick={() => resend.mutate()}
+          >
+            {resend.isPending ? RESEND_BUSY : RESEND}
+          </Button>
+        </Group>
+        {/* Polite, because both of these replace nothing and appear on a page already mounted, in
+            the corner the reader has just pressed a button in. */}
+        {resend.isSuccess ? (
+          <Text size="sm" role="status">
+            {RESEND_DONE}
+          </Text>
+        ) : null}
+        {refusal === null ? null : (
+          <Text size="sm" c="danger" role="status">
+            {refusal}
+          </Text>
+        )}
+      </Stack>
+    </Alert>
+  )
+}

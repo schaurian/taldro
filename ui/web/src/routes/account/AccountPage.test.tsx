@@ -8,7 +8,7 @@ import { qk } from '@/api/queryKeys'
 import { AppShell } from '@/components/AppShell'
 import { AccountPage } from '@/routes/account/AccountPage'
 
-import { envelope, inventory, token, user } from '../../../test/fixtures'
+import { envelope, inventory, serverInfo, token, unverified, user } from '../../../test/fixtures'
 import { base } from '../../../test/handlers'
 import { renderWithRouter } from '../../../test/renderWithRouter'
 import { server } from '../../../test/server'
@@ -350,5 +350,39 @@ describe('parity with the Android account block', () => {
     expect(
       await screen.findByText('Password changed — your other devices were signed out'),
     ).toBeInTheDocument()
+  })
+  /**
+   * The card is on the page and keeps its three labels distinct from the two that were already
+   * there. This is the test that fails if somebody labels the new field "Current password": the
+   * password card's own helper does `getByLabelText(/^current password$/i)`, and two matches throw.
+   * Mutation: label the new field "Current password" -> `prefills the display name…` and every
+   * other test that calls `typePassword` fails on "Found multiple elements with the text of:
+   * /^current password$/i".
+   */
+  it('carries the email card, with labels that do not collide with the password card', async () => {
+    await mountAccount()
+    expect(await screen.findByText('Confirmed')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^new email address$/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^confirm with your password$/i)).toBeInTheDocument()
+    // Still exactly one of each of the page's original three.
+    expect(screen.getByLabelText(/^current password$/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/^new password$/i)).toBeInTheDocument()
+    // And the address is still printed exactly once, under the title.
+    expect(screen.getByText(user.email)).toBeInTheDocument()
+  })
+
+  /**
+   * The account page is where a reader would go looking for anything about their address, so it is
+   * where "nothing about mail" has to hold as a property of the PAGE.
+   * Mutation: delete the `mail` gate from `EmailCard` -> this fails on
+   * `expect(screen.queryByRole('button', { name: 'Resend' })).not.toBeInTheDocument()`.
+   */
+  it('says nothing about mail on a server that sends none', async () => {
+    server.use(http.get(`${base}/server`, () => HttpResponse.json(serverInfo({ email: false }))))
+    server.use(http.get(`${base}/me`, () => HttpResponse.json(unverified())))
+    await mountAccount()
+    await screen.findByRole('button', { name: 'Save name' })
+    expect(screen.queryByRole('button', { name: 'Resend' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/^new email address$/i)).not.toBeInTheDocument()
   })
 })

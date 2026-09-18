@@ -1,6 +1,7 @@
 import { Button, Card, Code, Group, NativeSelect, Paper, Stack, Text, Title } from '@mantine/core'
 import { useState } from 'react'
 
+import { copyToClipboard } from '@/lib/clipboard'
 import { inviteRoleWord, roleSentence, roleWord, useInventory } from '@/api/roles'
 import type { InventorySummary, InviteDto, InviteWrite, Role } from '@/api/types'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -30,17 +31,6 @@ function writeOf(role: Role, expiry: Expiry, cap: Cap): InviteWrite {
     ...(expiry === 'never' ? {} : { expires_in_hours: Number(expiry) }),
     ...(cap === 'unlimited' ? {} : { max_uses: Number(cap) }),
   }
-}
-
-/**
- * The Clipboard API is typed as always present and is genuinely absent on an insecure origin,
- * in an older browser and in jsdom. A rejection here means a link the reader believes was
- * copied, so both arms are handled.
- */
-function copyToClipboard(text: string): Promise<void> {
-  const clipboard: Clipboard | undefined = navigator.clipboard
-  if (clipboard === undefined) return Promise.reject(new Error('no clipboard in this browser'))
-  return clipboard.writeText(text)
 }
 
 /**
