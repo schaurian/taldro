@@ -15,6 +15,7 @@ import com.taldro.app.cache.ListCache
 import com.taldro.app.index.TagIndex
 import com.taldro.app.job.ControllerFactory
 import com.taldro.app.net.BaseUrl
+import com.taldro.app.net.ServerCapabilities
 import com.taldro.app.net.TaldroClient
 import com.taldro.app.platform.AppClock
 import com.taldro.app.platform.Haptics
@@ -107,6 +108,12 @@ class AppGraph(
             engine = engine,
             debug = debug,
         )
+
+    /**
+     * What this server offers. Built here so one instance is shared by sign-in, the verification banner and
+     * Settings; it asks nothing until somebody calls `refresh()` (see its KDoc for why that matters).
+     */
+    val capabilities: ServerCapabilities = ServerCapabilities(client, baseUrl.value)
 
     val itemCache: ItemCache = ItemCache(stateDispatcher)
 

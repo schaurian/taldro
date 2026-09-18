@@ -48,7 +48,7 @@ object ErrorParser {
         return when (code) {
             "unauthorized" -> TaldroError.Unauthorized(status, message, id)
             "invalid_credentials" -> TaldroError.InvalidCredentials(status, message, id)
-            "forbidden" -> TaldroError.Forbidden(status, message, id)
+            "forbidden" -> TaldroError.Forbidden(status, message, id, reason = details.string("reason"))
             "not_found" ->
                 TaldroError.NotFound(
                     resource = details.string("resource"),
@@ -82,6 +82,9 @@ object ErrorParser {
             "bad_request" -> TaldroError.BadRequest(status, message, id)
             "rate_limited" ->
                 TaldroError.RateLimited(details.long("retry_after_seconds"), status, message, id)
+            "gone" -> TaldroError.Gone(details.string("reason"), status, message, id)
+            "token_name_taken" -> TaldroError.TokenNameTaken(status, message, id)
+            "unavailable" -> TaldroError.Server(status, message, id, reason = details.string("reason"))
             else -> TaldroError.Server(status, message, id)
         }
     }

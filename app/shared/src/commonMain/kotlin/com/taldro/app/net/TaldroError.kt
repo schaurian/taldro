@@ -36,6 +36,14 @@ sealed interface TaldroError {
         override val status: Int?,
         override val message: String,
         override val requestId: String?,
+        /**
+         * `details.reason`. Three of the API's 403s share the `forbidden` code and differ only here
+         * (`api/src/error.rs`): `registration_closed` when an invite-only server refuses a registration with no
+         * code, `session_required` when an API token tries to mint a token, `token_read_only` when a read-only
+         * token attempts anything but GET or HEAD. The first is the one 403 in this app a person can act on.
+         * Last, with a default, so every existing positional construction still reads.
+         */
+        val reason: String? = null,
     ) : TaldroError {
         override val code: String get() = "forbidden"
     }
@@ -139,6 +147,30 @@ sealed interface TaldroError {
         override val code: String get() = "invite_expired"
     }
 
+    /**
+     * `410 gone`: a mail link that expired (`token_expired`) or was already used (`token_used`). No surface in
+     * the Android app can receive this -- the three mails link to the web (`api/src/mail/link.rs`) and this app
+     * claims no app-link path for `/verify` or `/reset`. It is named anyway, because an unmapped code becomes
+     * [Server], whose `code` is the word "server", and that is what every `*.errorCode` node would render.
+     */
+    data class Gone(
+        val reason: String?,
+        override val status: Int?,
+        override val message: String,
+        override val requestId: String?,
+    ) : TaldroError {
+        override val code: String get() = "gone"
+    }
+
+    /** `409 token_name_taken`: the account already has an API token with this name (names are unique per user). */
+    data class TokenNameTaken(
+        override val status: Int?,
+        override val message: String,
+        override val requestId: String?,
+    ) : TaldroError {
+        override val code: String get() = "token_name_taken"
+    }
+
     data class PayloadTooLarge(
         override val status: Int?,
         override val message: String,
@@ -192,6 +224,13 @@ sealed interface TaldroError {
         override val status: Int,
         override val message: String,
         override val requestId: String?,
+        /**
+         * `details.reason` on a 503. `unavailable` is two facts under one code: `email_disabled` -- this server
+         * sends no mail, which is a sentence worth saying -- and the database or the password-hash budget being
+         * at capacity, which is a wait. Only this field separates them. Defaulted and last so that every
+         * `is TaldroError.Server` branch in the app keeps matching exactly what it matched before.
+         */
+        val reason: String? = null,
     ) : TaldroError {
         override val code: String
             get() =

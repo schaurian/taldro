@@ -7,6 +7,7 @@ import com.taldro.app.api.generated.apis.InvitesApi
 import com.taldro.app.api.generated.apis.ItemsApi
 import com.taldro.app.api.generated.apis.LookupApi
 import com.taldro.app.api.generated.apis.MembersApi
+import com.taldro.app.api.generated.apis.ServerApi
 import com.taldro.app.api.generated.apis.TrashApi
 import com.taldro.app.api.generated.infrastructure.HttpResponse
 import io.ktor.client.HttpClient
@@ -259,6 +260,9 @@ class GeneratedApis(
     val invites: InvitesApi get() = InvitesApi(baseUrl(), http)
     val items: ItemsApi get() = ItemsApi(baseUrl(), http)
     val trash: TrashApi get() = TrashApi(baseUrl(), http)
+
+    /** `GET /api/v1/server`, anonymous: `ServerCapabilities` is its only caller (`auth = false`). */
+    val server: ServerApi get() = ServerApi(baseUrl(), http)
 
     /**
      * **Do not use for a scanned payload.** `LookupApi` substitutes the tag into `"/api/v1/lookup/{tag}"` with a

@@ -195,4 +195,76 @@ class ErrorParserTest {
         assertEquals("numbers_exhausted", exhausted.code)
         assertEquals(TaldroError.NumbersExhausted(409, "all used", "req-1"), exhausted)
     }
+
+    /**
+     * Three of the API's 403s differ only in `details.reason` (`api/src/error.rs`: `RegistrationClosed`,
+     * `SessionRequired`, `TokenReadOnly` all answer `forbidden`). Without the field a client can say "you may
+     * not" and nothing more, and "this server is invite-only" is the one 403 in this app a person can act on.
+     * Mutation: drop `reason = details.string("reason")` from the `"forbidden"` arm -> the first
+     * `assertEquals("registration_closed", ...)` fails.
+     */
+    @Test
+    fun a_forbidden_keeps_the_reason_the_auth_routes_send() {
+        val closed =
+            ErrorParser.parse(403, envelope("forbidden", "no", """{"reason":"registration_closed"}"""), null)
+        assertIs<TaldroError.Forbidden>(closed)
+        assertEquals("registration_closed", closed.reason)
+        val session =
+            ErrorParser.parse(403, envelope("forbidden", "no", """{"reason":"session_required"}"""), null)
+        assertEquals("session_required", assertIs<TaldroError.Forbidden>(session).reason)
+        val readOnly =
+            ErrorParser.parse(403, envelope("forbidden", "no", """{"reason":"token_read_only"}"""), null)
+        assertEquals("token_read_only", assertIs<TaldroError.Forbidden>(readOnly).reason)
+        assertNull(assertIs<TaldroError.Forbidden>(ErrorParser.parse(403, envelope("forbidden", "no"), null)).reason)
+    }
+
+    /**
+     * `503 unavailable` is two different facts sharing one code: "this server sends no mail" and "the database
+     * is at capacity". Only `details.reason` tells them apart, and only the first is something to say out loud
+     * -- the second is a wait. `Server` keeps its status and its `code`, so nothing that already matches on
+     * `TaldroError.Server` changes behaviour; the reason is a new, defaulted field beside them.
+     * Mutation: remove the `"unavailable"` arm -> `assertEquals("email_disabled", ...)` reads null.
+     */
+    @Test
+    fun an_unavailable_keeps_the_reason_that_says_mail_is_off() {
+        val off = ErrorParser.parse(503, envelope("unavailable", "no mail", """{"reason":"email_disabled"}"""), null)
+        assertIs<TaldroError.Server>(off)
+        assertEquals("email_disabled", off.reason)
+        assertEquals("unavailable", off.code)
+        val busy = ErrorParser.parse(503, envelope("unavailable", "at capacity"), null)
+        assertNull(assertIs<TaldroError.Server>(busy).reason)
+        assertEquals("unavailable", busy.code)
+    }
+
+    /**
+     * `410 gone` is the reset and verify pages' answer for a link that expired or was already used. No screen
+     * in THIS app can receive it -- the mails open the web (plan, "Which auth surfaces") -- and it is mapped
+     * anyway: an unmapped code falls to `TaldroError.Server`, whose `code` renders the word "server" on every
+     * `*.errorCode` node, which is the hole `NotFound.reason` and `NumberRetired` exist to close.
+     * Mutation: remove the `"gone"` arm -> `assertIs<TaldroError.Gone>` fails with a `TaldroError.Server`.
+     */
+    @Test
+    fun a_gone_keeps_the_reason_that_says_expired_or_used() {
+        val expired = ErrorParser.parse(410, envelope("gone", "that link", """{"reason":"token_expired"}"""), null)
+        assertIs<TaldroError.Gone>(expired)
+        assertEquals("token_expired", expired.reason)
+        assertEquals("gone", expired.code)
+        val used = ErrorParser.parse(410, envelope("gone", "that link", """{"reason":"token_used"}"""), null)
+        assertEquals("token_used", assertIs<TaldroError.Gone>(used).reason)
+        // 410 invite_expired keeps its own variant: it is a different fact with a different sentence.
+        assertIs<TaldroError.InviteExpired>(ErrorParser.parse(410, envelope("invite_expired", "used up"), null))
+    }
+
+    /**
+     * `409 token_name_taken` is the only refusal `POST /me/tokens` has that a person can fix, and fixing it
+     * means typing another name -- so it has to reach the name field rather than the screen's error line.
+     * Mutation: remove the `"token_name_taken"` arm -> `assertIs<TaldroError.TokenNameTaken>` fails.
+     */
+    @Test
+    fun a_token_name_taken_is_its_own_error() {
+        val taken =
+            ErrorParser.parse(409, envelope("token_name_taken", "in use", """{"reason":"token_name_taken"}"""), null)
+        assertIs<TaldroError.TokenNameTaken>(taken)
+        assertEquals("token_name_taken", taken.code)
+    }
 }

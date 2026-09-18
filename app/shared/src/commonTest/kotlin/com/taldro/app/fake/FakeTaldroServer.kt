@@ -206,6 +206,28 @@ class FakeTaldroServer(
     /** `(inventoryId, string)` pairs a purge retired: held by the inventory, held by no item (API section 9). */
     private val retiredNumbers = mutableSetOf<Pair<String, String>>()
 
+    private var serverRegistration = "open"
+    private var serverEmail = true
+
+    /**
+     * What `GET /server` answers. The default is the local compose stack: open registration with the mail sink
+     * on. A test that wants a private instance, or one with no mail, says so in one line.
+     */
+    fun setServer(
+        registration: String = serverRegistration,
+        email: Boolean = serverEmail,
+    ) {
+        serverRegistration = registration
+        serverEmail = email
+    }
+
+    private fun serverJson(): JsonObject =
+        buildJsonObject {
+            put("version", "0.11.0")
+            put("registration", serverRegistration)
+            put("email", serverEmail)
+        }
+
     /** Counts requests and nothing else: the ids are `fake-req-1`, `fake-req-2`, … whatever a test seeded. */
     private var sequence = 0
 
@@ -723,13 +745,22 @@ class FakeTaldroServer(
     private fun MockRequestHandleScope.route(req: Req): HttpResponseData {
         val s = req.segments
         val anonymous =
-            (s.size == 2 && s[0] == "auth" && (s[1] == "register" || s[1] == "login")) ||
+            (s.size == 2 && s[0] == "auth" && (s[1] == "register" || s[1] == "login" || s[1] == "forgot")) ||
+                s == listOf("server") ||
                 (req.method == "GET" && s.size == 2 && s[0] == "invites")
         // The API's answer to a token it never issued, canned-login tokens such as `tal_new` included.
         if (!anonymous && req.caller == null) {
             return error(401, "unauthorized", "Missing or unknown bearer token", req.requestId)
         }
         return when {
+            s == listOf("server") && req.method == "GET" ->
+                json(HttpStatusCode.OK, serverJson(), req.requestId)
+            // The uniform answer IS the rule (design, "Password reset"): 202 whether or not the address has an
+            // account, is verified, or was even parsable. A fake that answered 404 for an unknown address
+            // would let a client ship the leak this endpoint exists to prevent. A test that wants the 429 or
+            // the 503 registers a `fail(...)` for them.
+            s == listOf("auth", "forgot") && req.method == "POST" ->
+                json(HttpStatusCode.Accepted, null, req.requestId)
             s == listOf("auth", "register") && req.method == "POST" -> register(req)
             s == listOf("auth", "login") && req.method == "POST" -> login(req)
             s == listOf("auth", "logout") && req.method == "POST" -> {
