@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.11.0](https://github.com/schaurian/taldro/compare/v0.10.0...v0.11.0) (2026-09-18)
+
+
+### Features
+
+* **api:** API tokens with kind, expiry and read-only; hourly purge ([#210](https://github.com/schaurian/taldro/issues/210)) ([d4e7b50](https://github.com/schaurian/taldro/commit/d4e7b50ac7bbdc5b2724cf60e52780e2a0e1d8bd))
+* **api:** mail sink, migration, mail settings, server info, verification mail ([#160](https://github.com/schaurian/taldro/issues/160)) ([3236f5b](https://github.com/schaurian/taldro/commit/3236f5b4528941742fb6638b0fbcce16ce243033))
+* **api:** verify, resend, forgot, reset, email change, per-address limits ([#204](https://github.com/schaurian/taldro/issues/204)) ([8a8c8fb](https://github.com/schaurian/taldro/commit/8a8c8fb9d4a38d372d1472a275605841c4f18642))
+* **app:** export an inventory from Settings ([#164](https://github.com/schaurian/taldro/issues/164)) ([456f7a0](https://github.com/schaurian/taldro/commit/456f7a035de03dcb0ba95325b83165757f331ef4))
+* **app:** print QR labels ([#176](https://github.com/schaurian/taldro/issues/176)) ([707d645](https://github.com/schaurian/taldro/commit/707d64580fcb0a7f7a142d037d0f89dc6b398bb0))
+* **app:** the iOS camera, photo, NFC and Tap to scan seams ([#172](https://github.com/schaurian/taldro/issues/172)) ([4b9257f](https://github.com/schaurian/taldro/commit/4b9257f3085e7ea816bed99abf334315c6e5f92a))
+* **app:** the iOS host app, universal links and its association document ([#173](https://github.com/schaurian/taldro/issues/173)) ([a113895](https://github.com/schaurian/taldro/commit/a113895945fdd84c1daae6f199baa68060ed8486))
+* **app:** the mark and the wordmark together on the sign-in screen ([#203](https://github.com/schaurian/taldro/issues/203)) ([658b4a9](https://github.com/schaurian/taldro/commit/658b4a95149656dec4e899c28d3436058107c011))
+* **chart:** registration, mail settings and SMTP egress ([#211](https://github.com/schaurian/taldro/issues/211)) ([ebc7a56](https://github.com/schaurian/taldro/commit/ebc7a56877c1c002094f02dbcc6824ace34dcb26))
+* ship the SVG logo and recover wedged emulators ([#195](https://github.com/schaurian/taldro/issues/195)) ([dc866c3](https://github.com/schaurian/taldro/commit/dc866c31c590bf664ea72304e33060dbc2797ee0))
+* **ui:** printable labels and /t/&lt;tag&gt; ([#178](https://github.com/schaurian/taldro/issues/178)) ([63aa64e](https://github.com/schaurian/taldro/commit/63aa64ed5dd1453e65997132e112b1dd44b73d41))
+* **web:** the mark next to the wordmark on the signed-out screens ([#202](https://github.com/schaurian/taldro/issues/202)) ([51cae29](https://github.com/schaurian/taldro/commit/51cae295c64796ab943e11538f908dc5c5725e7a))
+
+
+### Bug Fixes
+
+* **api:** count the tags/generate row in the RETURNS array ([#170](https://github.com/schaurian/taldro/issues/170)) ([3203373](https://github.com/schaurian/taldro/commit/3203373b8724030a49627aa921411e6fca3be76e))
+* **app:** square corners on the in-app logo ([#199](https://github.com/schaurian/taldro/issues/199)) ([333600d](https://github.com/schaurian/taldro/commit/333600d193a83e8f9eec568f4b4c6ca7d822055d))
+* **e2e:** find the exported archive under the real storage root ([#171](https://github.com/schaurian/taldro/issues/171)) ([abe66be](https://github.com/schaurian/taldro/commit/abe66bea267e211ece3edcea295ec942df0be297))
+* restore what the squash of [#204](https://github.com/schaurian/taldro/issues/204) reverted ([#196](https://github.com/schaurian/taldro/issues/196) to [#201](https://github.com/schaurian/taldro/issues/201)) ([#206](https://github.com/schaurian/taldro/issues/206)) ([a92dd3f](https://github.com/schaurian/taldro/commit/a92dd3fb840405b1a424c85e4d8aecea34316d34))
+
 ## [0.10.0](https://github.com/schaurian/taldro/compare/v0.9.1...v0.10.0) (2026-09-16)
 
 
