@@ -5,9 +5,9 @@ import type { ReactNode } from 'react'
 import { describe, expect, it } from 'vitest'
 
 import { makeQueryClient } from '@/api/client'
-import { useMailEnabled, useRegistrationMode, useServerInfo } from '@/api/useServerInfo'
+import { useAi, useMailEnabled, useRegistrationMode, useServerInfo } from '@/api/useServerInfo'
 
-import { serverInfo } from '../../test/fixtures'
+import { envelope, serverInfo, serverWithAi } from '../../test/fixtures'
 import { base } from '../../test/handlers'
 import { server } from '../../test/server'
 
@@ -72,4 +72,43 @@ describe('useRegistrationMode', () => {
     expect(result.current).toBeNull()
     await waitFor(() => expect(result.current).toBe('invite'))
   })
+})
+
+describe('useAi', () => {
+  it('reads the ai object out of GET /server', async () => {
+    server.use(http.get(`${base}/server`, () => HttpResponse.json(serverWithAi())))
+    const { result } = renderHook(() => useServerInfo(), { wrapper })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data?.ai).toEqual({ drafts: true, ask: false, generic: false })
+  })
+
+  /**
+   * The rule the whole slice rests on: AI is invisible unless the server says it exists. The
+   * first paint of every screen happens BEFORE this query has answered, so the loading answer
+   * has to be "no AI" -- anything else flashes an AI control onto a server that has none.
+   * Mutation: make `useAi` answer `{ drafts: true, ask: false, generic: false }` while loading
+   * -> the first assertion, taken while the query is still in flight, fails.
+   */
+  it('says there is no AI until the server says there is', async () => {
+    server.use(http.get(`${base}/server`, () => HttpResponse.json(serverWithAi())))
+    const { result } = renderHook(() => useAi(), { wrapper })
+    expect(result.current).toEqual({ drafts: false, ask: false, generic: false })
+    await waitFor(() => expect(result.current.drafts).toBe(true))
+  })
+
+  /**
+   * And a server that cannot be asked is a server with no AI, not a server with an unknown
+   * amount of it. `GET /server` is anonymous, so a failure here is an ingress or a network, and
+   * neither is a reason to draw a button whose request cannot succeed either.
+   */
+  it('says there is no AI when the server cannot be asked', async () => {
+    server.use(
+      http.get(`${base}/server`, () =>
+        HttpResponse.json(envelope('internal', 'boom'), { status: 500 }),
+      ),
+    )
+    const { result } = renderHook(() => useAi(), { wrapper })
+    await waitFor(() => expect(result.current.drafts).toBe(false), { timeout: 10_000 })
+    expect(result.current).toEqual({ drafts: false, ask: false, generic: false })
+  }, 15_000)
 })

@@ -385,4 +385,17 @@ describe('parity with the Android account block', () => {
     expect(screen.queryByRole('button', { name: 'Resend' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText(/^new email address$/i)).not.toBeInTheDocument()
   })
+  /**
+   * The account page is where a reader would look for AI, so it is where "nothing is visible"
+   * has to hold as a property of the PAGE rather than of a component nobody placed. The default
+   * MSW server has no provider.
+   * Mutation: render `<AiSettings />` unconditionally by deleting its `ai.drafts` guard -> the
+   * `queryByRole('switch')` assertion fails.
+   */
+  it('says nothing about AI on a server that has none', async () => {
+    await mountAccount()
+    await screen.findByRole('button', { name: 'Save name' })
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    expect(screen.queryByText(/configured AI provider/i)).not.toBeInTheDocument()
+  })
 })

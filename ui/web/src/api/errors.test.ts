@@ -45,9 +45,46 @@ describe('fromResponse', () => {
   it('falls back sanely when the body is not the API envelope', () => {
     // An ingress 502 answers HTML, and openapi-fetch hands us whatever it managed to parse.
     const e = fromResponse('<html>Bad Gateway</html>', res(502, { 'x-request-id': 'edge-9' }))
-    expect(e.code).toBe('unavailable')
+    // 502 is NOT 503: something upstream broke, rather than this server being at capacity.
+    expect(e.code).toBe('bad_gateway')
     expect(e.requestId).toBe('edge-9')
-    expect(e.message).toContain('busy')
+    expect(e.message).toContain('could not reach')
+
+    const busy = fromResponse('<html>Service Unavailable</html>', res(503))
+    expect(busy.code).toBe('unavailable')
+    expect(busy.message).toContain('busy')
+  })
+
+  /**
+   * The three answers the AI draft can come back with that this app had no code for. `502` used
+   * to fall through `fallbackCode` into `unavailable`, which `isRetryable` says to retry -- and
+   * a provider that just broke is not a moment a retry fixes. A draft has to tell "the provider
+   * broke" from "the server is busy" from "you asked too often" from "you have none left", and
+   * it branches on the code and on `details.reason` to do it.
+   *
+   * Mutation: drop `'rate_limited'` from `ERROR_CODES` -> `isApiErrorCode` rejects it,
+   * `fromResponse` falls back to `bad_request` for the 429, and
+   * `expect(limited.code).toBe('rate_limited')` fails.
+   */
+  it('branches on the codes an AI draft can answer with', () => {
+    const busy = fromResponse(envelope('unavailable', { reason: 'ai_busy' }), res(503))
+    expect(busy.code).toBe('unavailable')
+    expect(busy.objectDetail()).toEqual({ reason: 'ai_busy' })
+
+    const provider = fromResponse(envelope('bad_gateway', { reason: 'ai_provider' }), res(502))
+    expect(provider.code).toBe('bad_gateway')
+    expect(provider.objectDetail()).toEqual({ reason: 'ai_provider' })
+
+    const limited = fromResponse(envelope('rate_limited', { retry_after_seconds: 12 }), res(429))
+    expect(limited.code).toBe('rate_limited')
+    expect(limited.objectDetail()).toEqual({ retry_after_seconds: 12 })
+    // Never retried. The API already said how long is left, and this app does not queue: a
+    // retry inside the window is a second 429 and a second second of the person's time.
+    expect(isRetryable(limited)).toBe(false)
+
+    const used = fromResponse(envelope('forbidden', { reason: 'ai_allowance_used' }), res(403))
+    expect(used.code).toBe('forbidden')
+    expect(used.objectDetail()).toEqual({ reason: 'ai_allowance_used' })
   })
 
   /**

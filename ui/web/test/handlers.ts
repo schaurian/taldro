@@ -2,6 +2,7 @@ import { HttpResponse, http } from 'msw'
 
 import type { Role } from '@/api/types'
 import {
+  aiDraft,
   createdToken,
   envelope,
   imageInfo,
@@ -14,6 +15,7 @@ import {
   lookupMatch,
   lookupResponse,
   member,
+  myAi,
   page,
   serverInfo,
   token,
@@ -215,6 +217,14 @@ export const handlers = [
       { status: 201 },
     ),
   ),
+
+  // --- AI slice 1 ---
+  // AI is OFF by default here -- `serverInfo()` defaults `ai` to all-false -- which is a server
+  // with no provider configured. Every screen then renders exactly what it rendered before this
+  // slice, and a test that wants AI says so with
+  // `server.use(http.get(`${base}/server`, () => HttpResponse.json(serverWithAi())))`.
+  http.get(`${base}/me/ai`, () => HttpResponse.json(myAi())),
+  http.post(`${base}/inventories/:inv/ai/draft`, () => HttpResponse.json(aiDraft)),
 ]
 
 export { base }

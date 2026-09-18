@@ -4,7 +4,7 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import { api, unwrap } from '@/api/client'
 import type { ApiError } from '@/api/errors'
 import { qk } from '@/api/queryKeys'
-import type { Registration, ServerInfo } from '@/api/types'
+import type { AiInfo, Registration, ServerInfo } from '@/api/types'
 
 /**
  * `GET /api/v1/server`: the three things a client may know before it has an account -- the
@@ -49,4 +49,28 @@ export function useMailEnabled(): boolean {
  */
 export function useRegistrationMode(): Registration | null {
   return useServerInfo().data?.registration ?? null
+}
+
+// --- AI slice 1 ---
+
+/**
+ * What every screen believes about AI until the server has said otherwise, and what it goes on
+ * believing if the server cannot be asked at all.
+ *
+ * Frozen because it is handed out by reference: a caller that mutated it would turn AI on for
+ * every other caller in the same tab.
+ */
+export const NO_AI: AiInfo = Object.freeze({ drafts: false, ask: false, generic: false })
+
+/**
+ * The one place the app decides whether AI exists.
+ *
+ * Loading is `NO_AI` and so is an error, and both are deliberate -- the same rule, and the same
+ * reason, as `useMailEnabled` above: the first paint of every screen happens before this query
+ * answers, and an optimistic default would flash a Draft button onto a self-hosted server that
+ * has no provider configured. Wrong in the invisible direction is recoverable; wrong in the
+ * visible one is a control whose request can only 503.
+ */
+export function useAi(): AiInfo {
+  return useServerInfo().data?.ai ?? NO_AI
 }

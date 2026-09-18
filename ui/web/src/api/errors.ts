@@ -28,6 +28,10 @@ export const ERROR_CODES = [
   // The mail cooldown and the per-IP limit. `details.retry_after_seconds` says how long, and
   // `isRetryable` must never say yes to it: the API has already said the answer is "wait".
   'rate_limited',
+  // The 502 the AI provider's own failure answers. Without it here `isApiErrorCode` rejects the
+  // code and `fromResponse` guessed `unavailable` -- which `isRetryable` says to retry, and a
+  // provider that just broke is not a moment that a retry fixes on its own.
+  'bad_gateway',
   // A 409 of its own, because "you already have a token called that" belongs on the name field
   // and `email_taken` and `tag_taken` are the same status about entirely different things.
   'token_name_taken',
@@ -127,7 +131,10 @@ function fallbackCode(status: number): ApiErrorCode {
   if (status === 408 || status === 504) return 'timeout'
   if (status === 413) return 'payload_too_large'
   if (status === 415) return 'unsupported_media_type'
-  if (status === 503 || status === 502) return 'unavailable'
+  // 502 and 503 are not the same thing and must not fall into one bucket: 503 is capacity and
+  // carries `Retry-After`, 502 is something upstream that broke.
+  if (status === 502) return 'bad_gateway'
+  if (status === 503) return 'unavailable'
   // Only for a body the API did not write. The API's own 410 and 429 carry their codes in the
   // envelope; an ingress or a proxy answering either would otherwise land in `bad_request`,
   // which is the one bucket with no sentence anywhere in this app.
@@ -149,6 +156,8 @@ function defaultMessage(code: ApiErrorCode, status: number): string {
       return 'That link is no longer valid.'
     case 'rate_limited':
       return 'Too many requests. Try again in a moment.'
+    case 'bad_gateway':
+      return 'taldro could not reach something it needs. Try again in a moment.'
     default:
       return `The request failed (${status}).`
   }
@@ -162,12 +171,17 @@ export function toApiError(e: unknown): ApiError {
   return new ApiError({ status: 0, code: 'network', message })
 }
 
-/** Retry only what a retry can fix. Never a 4xx: the request is wrong, not the moment. */
+/**
+ * Retry only what a retry can fix. Never a 4xx: the request is wrong, not the moment -- and
+ * `rate_limited` is the sharpest case of that, because the API has already said how long is
+ * left and an immediate retry is a second refusal.
+ */
 export function isRetryable(e: ApiError): boolean {
   return (
     e.code === 'network' ||
     e.code === 'timeout' ||
     e.code === 'unavailable' ||
+    e.code === 'bad_gateway' ||
     e.code === 'internal'
   )
 }

@@ -7,6 +7,8 @@ export const qk = {
    * the session rather than refetched per screen -- see `api/useServerInfo.ts`.
    */
   server: () => ['server'] as const,
+  /** This account's AI allowance. Re-read after every AI action; see `useDraftFromPhoto`. */
+  myAi: () => ['myAi'] as const,
   tokens: () => ['tokens'] as const,
   inventories: () => ['inventories'] as const,
   inventory: (inv: string) => ['inventory', inv] as const,

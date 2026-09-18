@@ -37,6 +37,14 @@ export type TokenKind = S['TokenKind'] // 'session' | 'api'
 /** The only response that ever carries a token secret. It is never stored anywhere. */
 export type CreatedTokenDto = S['CreatedTokenDto']
 
+// --- AI slice 1: draft an item from its photo ---
+export type AiInfo = S['AiInfo']
+/** `all`: everyone here may use AI. `taste`: each confirmed account has a lifetime allowance. */
+export type AiAccess = S['AiAccess']
+export type AiDraft = S['AiDraft']
+export type MyAi = S['MyAi']
+export type DraftRequest = S['DraftRequest']
+
 /** The three auth responses minus the `token` the proxy strips. */
 export type AuthResponseNoToken = Omit<AuthResponse, 'token'>
 export type RegisterResponseNoToken = Omit<RegisterResponse, 'token'>

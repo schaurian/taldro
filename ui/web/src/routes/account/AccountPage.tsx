@@ -1,6 +1,7 @@
 import { Button, Group, PasswordInput, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
 import { Fragment, useState } from 'react'
 
+import { AiSettings } from '@/ai/AiSettings'
 import { toApiError } from '@/api/errors'
 import type { ApiError } from '@/api/errors'
 import type { InventorySummary } from '@/api/types'
@@ -290,6 +291,8 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
           </Stack>
         </form>
       </Paper>
+
+      <AiSettings />
 
       <DangerZone title="Delete your account">
         {/* What the API actually does, which is not what a "delete everything" reading would

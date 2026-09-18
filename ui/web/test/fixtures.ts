@@ -1,4 +1,6 @@
 import type {
+  AiDraft,
+  AiInfo,
   CreatedTokenDto,
   ErrorBody,
   ImageInfo,
@@ -11,6 +13,7 @@ import type {
   LookupMatch,
   LookupResponse,
   MemberDto,
+  MyAi,
   Role,
   ServerInfo,
   TokenDto,
@@ -243,4 +246,40 @@ export function createdToken(over: Partial<CreatedTokenDto> = {}): CreatedTokenD
     token: 'tal_EXAMPLE_ONLY_not_a_real_token',
     ...over,
   }
+}
+
+// --- AI slice 1 ---
+
+/**
+ * The same server with a provider configured. `ask` is false in this release, always.
+ *
+ * Built on `serverInfo()` rather than replacing it: that factory is what every mail and
+ * registration test already passes overrides to, and it already defaults `ai` to all-false --
+ * so a server with no provider stays the shape this suite exercises by default, and the
+ * "nothing about AI is visible" rule is what the whole suite asserts rather than one test.
+ */
+export function serverWithAi(over: Partial<AiInfo> = {}): ServerInfo {
+  return serverInfo({ ai: { drafts: true, ask: false, generic: false, ...over } })
+}
+
+/**
+ * What the fake provider drafts, normalised by the API's own rules: five properties at most,
+ * three tags at most, lower-case keys, and a serial only because it is printed on the tool in
+ * the photograph.
+ */
+export const aiDraft: AiDraft = {
+  name: 'Cordless drill',
+  description: 'An 18 V cordless drill with a keyless chuck, in its case.',
+  properties: { brand: 'Bosch', colour: 'blue', material: 'plastic', model: 'GSB 18', size: '18V' },
+  tags: ['tool', 'power', 'cordless'],
+  serial: 'SN-4711',
+  confidence: 0.82,
+  from_image: ['name', 'serial'],
+  model: 'fake-vision',
+  generic: false,
+}
+
+/** `all` with no counter is the self-hosted default; a test that wants a counter passes one. */
+export function myAi(over: Partial<MyAi> = {}): MyAi {
+  return { access: 'all', taste_remaining: null, ...over }
 }
