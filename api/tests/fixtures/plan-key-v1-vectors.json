@@ -1,0 +1,75 @@
+{
+  "README": "TEST-ONLY vectors for api/src/plan/key.rs. The pair that signed these was generated inside `regenerate_the_committed_vectors`, used once and discarded: this file holds PUBLIC material only, and `test0000` is never a production key id. Regenerate with `cargo test --lib plan::key::tests::regenerate_the_committed_vectors -- --ignored --nocapture`.",
+  "cases": [
+    {
+      "expect": "ok",
+      "key": "taldro-plan-v1.eyJ2IjoxLCJpc3MiOiJ0YWxkcm8iLCJraWQiOiJ0ZXN0MDAwMCIsImp0aSI6IjAxSzZNM0YwUlM1VDdWOVhaQjJENEc2SDhKIiwic3ViIjoiY3VzXzAxSzZNM0VZUTJXNFI2VDhZMEEyQzRFNkc4IiwibmFtZSI6IkFjbWUgR21iSCIsInBsYW4iOiJ0ZWFtcyIsInNlYXRzIjo4LCJpdGVtcyI6MjAwMDAsImFpIjp7InBlcl9zZWF0IjozMDAsInBvb2xlZCI6dHJ1ZSwiZ2F0ZXdheSI6dHJ1ZX0sInBlcmlvZCI6InllYXIiLCJuYmYiOiIyMDI2LTEwLTAxVDAwOjAwOjAwWiIsImV4cCI6IjIwMjctMTAtMDFUMDA6MDA6MDBaIiwiZ3JhY2VfZGF5cyI6MTQsInByZXYiOm51bGx9.D23wi9Q_nOHZcqpVCdnw2AmaNzjyWLMYFtdiAGvR-8XM7udkkIUnxt3L3P0pP9E-bnMWjXZiPrUk-qsH7-pkBA",
+      "name": "a good Teams key, active",
+      "now": "2027-01-01T00:00:00Z",
+      "status": "active"
+    },
+    {
+      "expect": "ok",
+      "key": "taldro-plan-v1.eyJ2IjoxLCJpc3MiOiJ0YWxkcm8iLCJraWQiOiJ0ZXN0MDAwMCIsImp0aSI6IjAxSzZNM0YwUlM1VDdWOVhaQjJENEc2SDhLIiwic3ViIjoiY3VzXzAxSzZNM0VZUTJXNFI2VDhZMEEyQzRFNkc4IiwibmFtZSI6IkFjbWUgR21iSCIsInBsYW4iOiJ0ZWFtcyIsInNlYXRzIjo4LCJpdGVtcyI6MjAwMDAsImFpIjp7InBlcl9zZWF0IjozMDAsInBvb2xlZCI6dHJ1ZSwiZ2F0ZXdheSI6dHJ1ZX0sInBlcmlvZCI6InllYXIiLCJuYmYiOiIyMDI2LTEwLTAxVDAwOjAwOjAwWiIsImV4cCI6IjIwMjctMTAtMDFUMDA6MDA6MDBaIiwiZ3JhY2VfZGF5cyI6MTQsInByZXYiOm51bGx9.QSvp_t-Qbjyqd70CiBQBPg9sFAc-SfB2X2tchDohPJvIV-AEkOJGVh1kN3I0VGDpRPk_713nPk_YggdW2a6bAw",
+      "name": "the same key, in its grace",
+      "now": "2027-10-08T00:00:00Z",
+      "status": "grace"
+    },
+    {
+      "expect": "ok",
+      "key": "taldro-plan-v1.eyJ2IjoxLCJpc3MiOiJ0YWxkcm8iLCJraWQiOiJ0ZXN0MDAwMCIsImp0aSI6IjAxSzZNM0YwUlM1VDdWOVhaQjJENEc2SDhLIiwic3ViIjoiY3VzXzAxSzZNM0VZUTJXNFI2VDhZMEEyQzRFNkc4IiwibmFtZSI6IkFjbWUgR21iSCIsInBsYW4iOiJ0ZWFtcyIsInNlYXRzIjo4LCJpdGVtcyI6MjAwMDAsImFpIjp7InBlcl9zZWF0IjozMDAsInBvb2xlZCI6dHJ1ZSwiZ2F0ZXdheSI6dHJ1ZX0sInBlcmlvZCI6InllYXIiLCJuYmYiOiIyMDI2LTEwLTAxVDAwOjAwOjAwWiIsImV4cCI6IjIwMjctMTAtMDFUMDA6MDA6MDBaIiwiZ3JhY2VfZGF5cyI6MTQsInByZXYiOm51bGx9.QSvp_t-Qbjyqd70CiBQBPg9sFAc-SfB2X2tchDohPJvIV-AEkOJGVh1kN3I0VGDpRPk_713nPk_YggdW2a6bAw",
+      "name": "the same key, lapsed",
+      "now": "2027-11-01T00:00:00Z",
+      "status": "lapsed"
+    },
+    {
+      "expect": "ok",
+      "key": "taldro-plan-v1.eyJ2IjoxLCJpc3MiOiJ0YWxkcm8iLCJraWQiOiJ0ZXN0MDAwMCIsImp0aSI6IjAxSzZNM0YwUlM1VDdWOVhaQjJENEc2SDhKIiwic3ViIjoiY3VzXzAxSzZNM0VZUTJXNFI2VDhZMEEyQzRFNkc4IiwibmFtZSI6IkFjbWUgR21iSCIsInBsYW4iOiJ0ZWFtcyIsInNlYXRzIjo4LCJpdGVtcyI6MjAwMDAsImFpIjp7InBlcl9zZWF0IjozMDAsInBvb2xlZCI6dHJ1ZSwiZ2F0ZXdheSI6dHJ1ZX0sInBlcmlvZCI6InllYXIiLCJuYmYiOiIyMDI2LTEwLTAxVDAwOjAwOjAwWiIsImV4cCI6IjIwMjctMTAtMDFUMDA6MDA6MDBaIiwiZ3JhY2VfZGF5cyI6MTQsInByZXYiOm51bGx9.D23wi9Q_nOHZcqpVCdnw2AmaNzjyWLMYFtdiAGvR-8XM7udkkIUnxt3L3P0pP9E-bnMWjXZiPrUk-qsH7-pkBA",
+      "name": "the same key, before its term",
+      "now": "2026-01-01T00:00:00Z",
+      "status": "not_yet_valid"
+    },
+    {
+      "expect": "plan_key_signature",
+      "key": "taldro-plan-v1.eyJ2IjoxLCJpc3MiOiJ0YWxkcm8iLCJraWQiOiJ0ZXN0MDAwMCIsImp0aSI6IjAxSzZNM0YwUlM1VDdWOVhaQjJENEc2SDhKIiwic3ViIjoiY3VzXzAxSzZNM0VZUTJXNFI2VDhZMEEyQzRFNkc4IiwibmFtZSI6IkFjbWUgR21iSCIsInBsYW4iOiJ0ZWFtcyIsInNlYXRzIjo4MDAsIml0ZW1zIjoyMDAwMCwiYWkiOnsicGVyX3NlYXQiOjMwMCwicG9vbGVkIjp0cnVlLCJnYXRld2F5Ijp0cnVlfSwicGVyaW9kIjoieWVhciIsIm5iZiI6IjIwMjYtMTAtMDFUMDA6MDA6MDBaIiwiZXhwIjoiMjAyNy0xMC0wMVQwMDowMDowMFoiLCJncmFjZV9kYXlzIjoxNCwicHJldiI6bnVsbH0.D23wi9Q_nOHZcqpVCdnw2AmaNzjyWLMYFtdiAGvR-8XM7udkkIUnxt3L3P0pP9E-bnMWjXZiPrUk-qsH7-pkBA",
+      "name": "a tampered payload with the old signature"
+    },
+    {
+      "expect": "plan_key_unknown_version",
+      "key": "taldro-plan-v2.eyJ2IjoxLCJpc3MiOiJ0YWxkcm8iLCJraWQiOiJ0ZXN0MDAwMCIsImp0aSI6IjAxSzZNM0YwUlM1VDdWOVhaQjJENEc2SDhKIiwic3ViIjoiY3VzXzAxSzZNM0VZUTJXNFI2VDhZMEEyQzRFNkc4IiwibmFtZSI6IkFjbWUgR21iSCIsInBsYW4iOiJ0ZWFtcyIsInNlYXRzIjo4LCJpdGVtcyI6MjAwMDAsImFpIjp7InBlcl9zZWF0IjozMDAsInBvb2xlZCI6dHJ1ZSwiZ2F0ZXdheSI6dHJ1ZX0sInBlcmlvZCI6InllYXIiLCJuYmYiOiIyMDI2LTEwLTAxVDAwOjAwOjAwWiIsImV4cCI6IjIwMjctMTAtMDFUMDA6MDA6MDBaIiwiZ3JhY2VfZGF5cyI6MTQsInByZXYiOm51bGx9.D23wi9Q_nOHZcqpVCdnw2AmaNzjyWLMYFtdiAGvR-8XM7udkkIUnxt3L3P0pP9E-bnMWjXZiPrUk-qsH7-pkBA",
+      "name": "a v2 prefix"
+    },
+    {
+      "expect": "plan_key_unknown_version",
+      "key": "taldro-plan-v1.eyJ2IjoyLCJpc3MiOiJ0YWxkcm8iLCJraWQiOiJ0ZXN0MDAwMCIsImp0aSI6IjAxSzZNM0YwUlM1VDdWOVhaQjJENEc2SDhKIiwic3ViIjoiY3VzXzAxSzZNM0VZUTJXNFI2VDhZMEEyQzRFNkc4IiwibmFtZSI6IkFjbWUgR21iSCIsInBsYW4iOiJ0ZWFtcyIsInNlYXRzIjo4LCJpdGVtcyI6MjAwMDAsImFpIjp7InBlcl9zZWF0IjozMDAsInBvb2xlZCI6dHJ1ZSwiZ2F0ZXdheSI6dHJ1ZX0sInBlcmlvZCI6InllYXIiLCJuYmYiOiIyMDI2LTEwLTAxVDAwOjAwOjAwWiIsImV4cCI6IjIwMjctMTAtMDFUMDA6MDA6MDBaIiwiZ3JhY2VfZGF5cyI6MTQsInByZXYiOm51bGx9.d7HNj3ClWPi7pkbUhrAahk1-4b93E9QcqByf3l5XzqRChcPL_TGHAYaYmmriIha9AI_Qg177PX1ztNd5AB_ACQ",
+      "name": "a v2 payload in a v1 envelope"
+    },
+    {
+      "expect": "plan_key_signature",
+      "key": "taldro-plan-v1.eyJ2IjoxLCJpc3MiOiJ0YWxkcm8iLCJraWQiOiIyMDI2eiIsImp0aSI6IjAxSzZNM0YwUlM1VDdWOVhaQjJENEc2SDhKIiwic3ViIjoiY3VzXzAxSzZNM0VZUTJXNFI2VDhZMEEyQzRFNkc4IiwibmFtZSI6IkFjbWUgR21iSCIsInBsYW4iOiJ0ZWFtcyIsInNlYXRzIjo4LCJpdGVtcyI6MjAwMDAsImFpIjp7InBlcl9zZWF0IjozMDAsInBvb2xlZCI6dHJ1ZSwiZ2F0ZXdheSI6dHJ1ZX0sInBlcmlvZCI6InllYXIiLCJuYmYiOiIyMDI2LTEwLTAxVDAwOjAwOjAwWiIsImV4cCI6IjIwMjctMTAtMDFUMDA6MDA6MDBaIiwiZ3JhY2VfZGF5cyI6MTQsInByZXYiOm51bGx9.g76pA7nnS6OvjQHZTOvmCYkQ9nmktTlH-G0LgKD4d7ECYOSKy0W09ttsKUye5jfsHzs64NUHquIc322JN_IWBw",
+      "name": "an unknown key id"
+    },
+    {
+      "expect": "plan_key_malformed",
+      "key": "taldro-plan-v1.eyJ2IjoxLCJpc3MiOiJ0YWxkcm8iLCJraWQiOiJ0ZXN0MDAwMCIsImp0aSI6IjAxSzZNM0YwUlM1VDdWOVhaQjJENEc2SDhKIiwic3ViIjoiY3VzXzAxSzZNM0VZUTJXNFI2VDhZMEEyQzRFNkc4IiwibmFtZSI6IkFjbWUgR21iSCIsInBsYW4iOiJ0ZWFtcyIsInNlYXRzIjo4LCJpdGVtcyI6MjAwMDAsImFpIjp7InBlcl9zZWF0IjozMDAsInBvb2xlZCI6dHJ1ZSwiZ2F0ZXdheSI6dHJ1ZX0sInBlcmlvZCI6InllYXIiLCJuYmYiOiIyMDI2LTEwLTAxVDAwOjAwOjAwWiIsImV4cCI6IjIwMjctMTAtMDFUMDA6MDA6MDBaIiwiZ3JhY2VfZGF5cyI6MTQsInByZXYiOm51.D23wi9Q_nOHZcqpVCdnw2AmaNzjyWLMYFtdiAGvR-8XM7udkkIUnxt3L3P0pP9E-bnMWjXZiPrUk-qsH7-pkBA",
+      "name": "a truncated payload segment"
+    },
+    {
+      "expect": "plan_key_malformed",
+      "key": "taldro-plan-v1.not+base64/.D23wi9Q_nOHZcqpVCdnw2AmaNzjyWLMYFtdiAGvR-8XM7udkkIUnxt3L3P0pP9E-bnMWjXZiPrUk-qsH7-pkBA",
+      "name": "a payload that is not base64url"
+    },
+    {
+      "expect": "plan_key_malformed",
+      "key": "taldro-plan-v1.eyJ2IjoxLCJpc3MiOiJ0YWxkcm8iLCJraWQiOiJ0ZXN0MDAwMCIsImp0aSI6IjAxSzZNM0YwUlM1VDdWOVhaQjJENEc2SDhKIiwic3ViIjoiY3VzXzAxSzZNM0VZUTJXNFI2VDhZMEEyQzRFNkc4IiwibmFtZSI6IkFjbWUgR21iSCIsInBsYW4iOiJ0ZWFtcyIsInNlYXRzIjo4LCJpdGVtcyI6MjAwMDAsImFpIjp7InBlcl9zZWF0IjozMDAsInBvb2xlZCI6dHJ1ZSwiZ2F0ZXdheSI6dHJ1ZX0sInBlcmlvZCI6InllYXIiLCJuYmYiOiIyMDI2LTEwLTAxVDAwOjAwOjAwWiIsImV4cCI6IjIwMjctMTAtMDFUMDA6MDA6MDBaIiwiZ3JhY2VfZGF5cyI6MTQsInByZXYiOm51bGx9",
+      "name": "one segment"
+    },
+    {
+      "expect": "plan_key_malformed",
+      "key": "taldro-plan-v1.eyJ2IjoxLCJpc3MiOiJ0YWxkcm8iLCJraWQiOiJ0ZXN0MDAwMCIsImp0aSI6IjAxSzZNM0YwUlM1VDdWOVhaQjJENEc2SDhKIiwic3ViIjoiY3VzXzAxSzZNM0VZUTJXNFI2VDhZMEEyQzRFNkc4IiwibmFtZSI6IkFjbWUgR21iSCIsInBsYW4iOiJ0ZWFtcyIsInNlYXRzIjo4LCJpdGVtcyI6MjAwMDAsImFpIjp7InBlcl9zZWF0IjozMDAsInBvb2xlZCI6dHJ1ZSwiZ2F0ZXdheSI6dHJ1ZX0sInBlcmlvZCI6InllYXIiLCJuYmYiOiIyMDI2LTEwLTAxVDAwOjAwOjAwWiIsImV4cCI6IjIwMjctMTAtMDFUMDA6MDA6MDBaIiwiZ3JhY2VfZGF5cyI6NDAwLCJwcmV2IjpudWxsfQ.6E2TUAMzaQK8ulOK2SDSKGTcTtlXr4eBRKnBrTsZ_iBacSGHx0ND3JNc59o78be3p7r7X-mthuL-CVdTrG0IBA",
+      "name": "valid JSON, invalid claims"
+    }
+  ],
+  "kid": "test0000",
+  "public_key": "s56749NWSDhelGkPu5vExd1lkj8HumHaea8U_BrvzvU"
+}

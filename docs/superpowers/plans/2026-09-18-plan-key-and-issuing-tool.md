@@ -12,6 +12,37 @@
 
 ## Coordinator rulings
 
+Written into the plan by the coordinator before execution. Where one of these contradicts a task
+below, the ruling wins and the task is executed as amended.
+
+1. **Nothing is compiled on the workstation, not even once.** The owner's "no heavy compute on the
+   workstation" rule has no exception, and a bare `cargo run` there builds the whole API crate.
+   Task 12's local `cargo run --bin plan_key -- keygen` is therefore replaced by: build the binary
+   on the BUILD HOST in release mode
+   (`w0-build <ref> 'cd api && mise exec -- cargo build --release --bin plan_key; echo "EXIT=$?"'`),
+   copy **only that binary** to the workstation
+   (`scp w0:<worktree>/api/target/release/plan_key <scratch dir outside the repository>/`; both
+   machines run Debian 13 -- confirm with `plan_key --help`), and run `keygen` LOCALLY with that
+   copied binary. The private key is generated on the workstation, piped straight into `bw`, and
+   never exists on the build host, in the repository, in a log or in a transcript. The local binary
+   and any temporary file are deleted afterwards. Global Constraints' "exactly one written-down
+   exception" is amended accordingly: there is no local cargo invocation in this plan.
+2. **Bitwarden.** `bw` is unlocked on the workstation. Items are created with `organizationId`
+   `<org-id>` and `collectionIds`
+   `["<collection-id>"]` in the JSON payload via `bw create item` -- never a
+   personal item. They are named so a person finds them: "taldro plan signing key 2026a" and
+   "taldro plan signing key 2026b", with the public key and the `kid` in the notes. Afterwards the
+   item's NAME and `organizationId` are read back (never the secret), and the round trip is proved
+   the safe way: one key is issued with the private key read back from Bitwarden inside a single
+   shell pipeline, and verified on the build host against the committed public key.
+3. **This lane runs beside the other API lanes** (AI slice 1 finishing, AI slice 2, the auth fixes,
+   self-hosting's `healthcheck` in `api/src/main.rs`). Its only shared files are `api/Cargo.toml`
+   (one `ring` line), `api/Cargo.lock` (one edge) and one `pub mod plan;` line in `api/src/lib.rs`.
+   Rebase before every PR, and for `Cargo.lock` take `main`'s version and re-resolve rather than
+   hand-merge a conflict. This lane adds no route, no DTO, no migration and no `sqlx::query!`; if
+   it ever finds itself regenerating `api/openapi.json` or `.sqlx/`, it has left its scope and
+   stops.
+
 ## Global Constraints
 
 - **This lane changes no route, no DTO, no OpenAPI document, no generated client and no migration.** It runs beside the API lanes that do. `api/openapi.json`, `api/.sqlx/`, `ui/web/src/api/schema.d.ts` and the Kotlin client are not regenerated and not committed here; if `scripts/check-openapi-fresh.sh` ever shows a diff in this lane, something has gone wrong — stop rather than commit it.

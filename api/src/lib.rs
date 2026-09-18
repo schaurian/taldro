@@ -11,6 +11,7 @@ pub mod items;
 pub mod mail;
 pub mod metrics;
 pub mod openapi;
+pub mod plan;
 pub mod tasks;
 pub mod validate;
 

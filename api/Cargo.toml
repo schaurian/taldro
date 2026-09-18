@@ -64,6 +64,13 @@ rand = "0.8"
 # webpki-roots and sync_wrapper are all already in the lock file from sqlx, axum and lettre, so
 # the new packages are reqwest, hyper-rustls and ipnet -- all MIT/Apache-2.0.
 reqwest = { version = "0.12", default-features = false, features = ["json", "charset", "http2", "rustls-tls-webpki-roots"] }
+# Ed25519 for the plan key: `signature::ED25519` verifies in the API, `Ed25519KeyPair` signs in the
+# `plan_key` tool, `rand::SystemRandom` generates the pair. Already in Cargo.lock as rustls's crypto
+# provider -- `cargo tree -i ring` shows rustls, rustls-webpki and quinn-proto reaching it -- so this
+# adds no package, no audit surface and nothing for `cargo deny` to rule on. The alternative, a JWT
+# library, would have brought an `alg` field and the whole confusion family with it; the version
+# prefix is the algorithm here and it is compared as a literal.
+ring = "0.17"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
