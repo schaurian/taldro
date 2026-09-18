@@ -379,3 +379,61 @@ async fn a_password_reset_revokes_api_tokens_as_well(pool: PgPool) {
     .expect(StatusCode::NO_CONTENT);
     assert_eq!(app.get("/me", &api).await.status, StatusCode::UNAUTHORIZED);
 }
+
+/// The list and the revoke are the account's own, not the instance's.
+///
+/// Both queries carry `user_id`, and nothing else stands between one member and another's
+/// bearers: the path of `DELETE /me/tokens/{id}` is a raw uuid, so without that predicate any
+/// member could list the ids of the whole instance and delete them.
+///
+/// Mutation: drop `where user_id = $1` from `list_tokens` -> B's list holds A's two rows and the
+/// name assertion reads `["test", "test", "scripts"]`. Drop `and user_id = $2` from
+/// `revoke_token` -> the delete answers 204 and A's token stops working.
+#[sqlx::test]
+async fn the_token_list_and_revoke_are_the_callers_own(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let a = bootstrap(&app).await;
+    let b = direct_member(&pool, a.inventory_id, "b@example.com", "editor").await;
+    let scripts = create(&app, &a.token, json!({ "name": "scripts" }))
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    let scripts_id = scripts["id"].as_str().unwrap().to_owned();
+    let scripts_secret = scripts["token"].as_str().unwrap().to_owned();
+    let a_session_id = app
+        .get("/me/tokens", &a.token)
+        .await
+        .expect(StatusCode::OK)
+        .json()[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let list = app
+        .get("/me/tokens", &b.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let rows = list.as_array().unwrap().clone();
+    let names: Vec<&str> = rows.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["test"], "B sees B's one session and nothing of A's");
+    for id in [&a_session_id, &scripts_id] {
+        assert!(
+            !rows.iter().any(|t| t["id"] == id.as_str()),
+            "A's token {id} is in B's list: {list}"
+        );
+    }
+
+    for id in [&a_session_id, &scripts_id] {
+        let res = app.delete(&format!("/me/tokens/{id}"), &b.token).await;
+        assert_eq!(
+            res.status,
+            StatusCode::NOT_FOUND,
+            "B revoked A's token {id}: {}",
+            res.text()
+        );
+        assert_eq!(res.json()["error"]["details"]["resource"], "token");
+    }
+    app.get("/me", &a.token).await.expect(StatusCode::OK);
+    app.get("/me", &scripts_secret).await.expect(StatusCode::OK);
+}

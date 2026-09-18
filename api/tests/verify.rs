@@ -174,3 +174,62 @@ async fn resend_without_mail_is_503_email_disabled(pool: PgPool) {
         "every 503 carries Retry-After"
     );
 }
+
+/// One link, two clicks at the same instant: the second waits for the first and then reads
+/// "used". The test *is* the first click -- it takes the row lock `link::consume` takes and holds
+/// it -- because a handler's transaction cannot be held open from outside.
+///
+/// Proved against the lock, not against a stopwatch: `wait_until_lock_blocked` returns the moment
+/// the second request queues on that row, which is what says it is serialised at all.
+///
+/// Mutation: drop `for update` from the select in `link::consume` -> the second request reads
+/// `used_at` before the first commits, its own `update ... where used_at is null` then matches
+/// nothing, and the stale row it already holds carries it through to a 204: the assertion reads
+/// `left: 204, right: 410`.
+#[sqlx::test]
+async fn a_link_cannot_be_spent_twice_at_once(pool: PgPool) {
+    let app = App::with_mail(pool.clone());
+    let s = bootstrap(&app).await;
+    let token = link_token(&app.mail().last_to("owner@example.com").unwrap());
+    let hash = taldro::mail::link::hash_of(&token);
+
+    // The first click, mid-flight: the row locked, not yet marked used, not yet committed.
+    let mut tx = pool.begin().await.unwrap();
+    let held: Option<time::OffsetDateTime> =
+        sqlx::query_scalar("select used_at from mail_tokens where token_hash = $1 for update")
+            .bind(hash.as_slice())
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert!(held.is_none(), "the link starts open");
+
+    let router = app.router.clone();
+    let state = app.state.clone();
+    let second = tokio::spawn(async move {
+        let app = App {
+            router,
+            state,
+            mail: None,
+            ai: None,
+        };
+        app.post_anon("/auth/verify", serde_json::json!({ "token": token }))
+            .await
+    });
+    wait_until_lock_blocked(&pool, LOCK_WAIT).await;
+
+    sqlx::query("update mail_tokens set used_at = now() where token_hash = $1")
+        .bind(hash.as_slice())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let res = second.await.unwrap();
+    assert_eq!(res.status, StatusCode::GONE, "{}", res.text());
+    assert_eq!(res.json()["error"]["details"]["reason"], "token_used");
+    let me = app.get("/me", &s.token).await.expect(StatusCode::OK).json();
+    assert!(
+        me["email_verified_at"].is_null(),
+        "the second click did nothing: {me}"
+    );
+}
