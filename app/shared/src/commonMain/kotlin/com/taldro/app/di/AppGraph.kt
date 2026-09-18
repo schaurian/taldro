@@ -10,6 +10,7 @@ import com.taldro.app.auth.SessionCommand
 import com.taldro.app.auth.SessionParts
 import com.taldro.app.auth.SignOutReason
 import com.taldro.app.auth.TokenStore
+import com.taldro.app.auth.Verification
 import com.taldro.app.cache.ItemCache
 import com.taldro.app.cache.ListCache
 import com.taldro.app.index.TagIndex
@@ -209,6 +210,12 @@ class AppGraph(
         )
 
     /**
+     * The unverified-address banner and its **Resend**, shared by Home and Settings. Built after [session]
+     * because it reads `session.user`; it sends nothing until something taps Resend.
+     */
+    val verification: Verification = Verification(session, account, capabilities, scope)
+
+    /**
      * The launch Intent's scan (7.1, "The OS launch path"), held until the pipeline can act on it: signed in, with
      * an inventory active and a screen that takes scans on top. `session.current` is set before the Main graph
      * composes and `scanContext` leaves `INITIAL` only once it has, so those two also mean [boot] has finished.
@@ -286,6 +293,8 @@ class AppGraph(
             exports = exports,
             active = activeInventory,
             preferences = preferences,
+            verification = verification,
+            capabilities = capabilities,
             baseUrl = baseUrl,
             version = appVersion(),
             clock = clock,

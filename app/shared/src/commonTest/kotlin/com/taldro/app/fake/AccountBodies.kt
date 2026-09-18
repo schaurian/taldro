@@ -22,12 +22,19 @@ fun userBody(
     id: String,
     email: String,
     displayName: String = email.substringBefore('@'),
+    /**
+     * Defaults to a CONFIRMED address, because that is what every account on a mail-less server and every
+     * account that predates the verification migration is, and because no fixture written before the auth
+     * lane meant to describe an unconfirmed one. A test about the banner passes `null` explicitly.
+     */
+    emailVerifiedAt: String? = ACCOUNT_TS,
 ): JsonObject =
     buildJsonObject {
         put("id", id)
         put("email", email)
         put("display_name", displayName)
         put("created_at", ACCOUNT_TS)
+        put("email_verified_at", if (emailVerifiedAt == null) JsonNull else JsonPrimitive(emailVerifiedAt))
     }
 
 fun tokenBody(

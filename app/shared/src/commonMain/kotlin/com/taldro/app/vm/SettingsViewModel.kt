@@ -5,12 +5,16 @@ import androidx.lifecycle.viewModelScope
 import com.taldro.app.api.generated.models.Numbering
 import com.taldro.app.api.generated.models.TokenDto
 import com.taldro.app.auth.ActiveInventory
+import com.taldro.app.auth.AuthCopy
 import com.taldro.app.auth.Role
 import com.taldro.app.auth.Session
 import com.taldro.app.auth.SignOutReason
+import com.taldro.app.auth.Verification
+import com.taldro.app.auth.VerificationState
 import com.taldro.app.auth.role
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.BaseUrl
+import com.taldro.app.net.ServerCapabilities
 import com.taldro.app.net.TaldroError
 import com.taldro.app.platform.AppClock
 import com.taldro.app.platform.FileExporter
@@ -106,11 +110,23 @@ data class SettingsUiState(
      * cannot be read by someone who looked away, and cannot be asserted by a Maestro flow either.
      */
     val exportStatus: String? = null,
+    /** `UserDto.email_verified_at != null`. Null means the link has not been opened yet. */
+    val emailVerified: Boolean = true,
+    val newEmail: String = "",
+    val emailPassword: String = "",
+    val emailBusy: Boolean = false,
+    /** What the last change-email or resend said; it STAYS, because a line that fades cannot be read twice. */
+    val emailNotice: String? = null,
+    /** The shared banner state, so the block and Home cannot disagree (see `Verification`). */
+    val verification: VerificationState = VerificationState.HIDDEN,
     val fieldErrors: Map<String, String> = emptyMap(),
     val error: TaldroError? = null,
     val errorMessage: String? = null,
 ) {
     val displayNameDirty: Boolean get() = displayName.trim() != savedDisplayName
+
+    /** Both boxes filled: the API needs the password on every change, so one without the other sends nothing. */
+    val emailDirty: Boolean get() = newEmail.isNotBlank() && emailPassword.isNotEmpty()
     val passwordDirty: Boolean get() = currentPassword.isNotEmpty() || newPassword.isNotEmpty()
 
     /** 4.8: renaming and deleting the inventory are owner-only, hidden — not disabled — for anyone else (3.2). */
@@ -146,7 +162,7 @@ data class SettingsUiState(
         get() =
             displayNameBusy || passwordBusy || tokensLoading || leaveBusy || signOutBusy ||
                 inventoryNameBusy || deleteInventoryBusy || deleteAccountBusy || numberingBusy ||
-                exportBusy || busyTokenId != null
+                exportBusy || emailBusy || busyTokenId != null
 }
 
 sealed interface SettingsEvent {
@@ -163,6 +179,8 @@ class SettingsViewModel(
     private val exports: ExportRepository,
     private val active: ActiveInventory,
     private val preferences: ScannerPreferences,
+    private val verification: Verification,
+    capabilities: ServerCapabilities,
     baseUrl: BaseUrl,
     version: String,
     scope: CoroutineScope? = null,
@@ -194,6 +212,7 @@ class SettingsViewModel(
         val nextNumber: Int,
         val reuseNumbers: Boolean,
         val email: String,
+        val verified: Boolean,
         val displayName: String,
         val haptics: Boolean,
         val keepAwake: Boolean,
@@ -216,6 +235,9 @@ class SettingsViewModel(
                     nextNumber = inventory?.nextNumber ?: 0,
                     reuseNumbers = inventory?.reuseNumbers ?: false,
                     email = user?.email.orEmpty(),
+                    // Absent reads as verified: the API always sends the field, and nagging because a
+                    // response was missing one is worse than not nagging at all.
+                    verified = user?.emailVerifiedAt != null,
                     displayName = user?.displayName.orEmpty(),
                     haptics = haptics,
                     keepAwake = awake,
@@ -227,6 +249,7 @@ class SettingsViewModel(
                         inventoryName = ambient.name,
                         role = ambient.role,
                         email = ambient.email,
+                        emailVerified = ambient.verified,
                         savedDisplayName = ambient.displayName,
                         displayName = if (displayNameTouched) it.displayName else ambient.displayName,
                         hapticsEnabled = ambient.haptics,
@@ -248,12 +271,93 @@ class SettingsViewModel(
                 }
             }
         }
+        // Settings is where a person goes after the operator has changed something, and it is the one screen
+        // that renders both halves of the capability. `refresh()` is a no-op for an origin already asked.
+        work.launch { capabilities.refresh() }
+        work.launch { verification.state.collect { v -> mutable.update { it.copy(verification = v) } } }
         refreshTokens()
         // The numbering block reads `next_number`, which every create moves, and `ActiveInventory`'s summary is
         // only ever rewritten by `Session.refreshInventories()` — which nothing on the way to this screen calls.
         // The block therefore opened on the counter as it stood when the inventory was SELECTED, and saving it
         // wound the real counter back to that. `HubViewModel.refresh` refreshes for the same reason.
         work.launch { session.refreshInventories() }
+    }
+
+    fun setNewEmail(value: String) {
+        mutable.update { it.copy(newEmail = value, emailNotice = null, fieldErrors = it.fieldErrors - "new_email") }
+    }
+
+    fun setEmailPassword(value: String) {
+        mutable.update {
+            it.copy(emailPassword = value, emailNotice = null, fieldErrors = it.fieldErrors - "current_password")
+        }
+    }
+
+    /** The banner's Resend and the block's Resend are the same call on the same object (see `Verification`). */
+    fun resendVerification() = verification.resend()
+
+    /**
+     * `POST /me/email`. The address does not move here -- it moves when the link in the mail to the new
+     * address is opened, in a browser -- so the sentence says so and the block stays where it is.
+     *
+     * The local equality check is the one refusal this app makes itself. The API answers the same case with a
+     * 422, but getting there costs the server an argon2 verify and the caller one of their per-IP mail slots,
+     * for an answer a string comparison already holds.
+     */
+    fun changeEmail() {
+        val snapshot = mutable.value
+        if (snapshot.emailBusy || !snapshot.emailDirty) return
+        val target = snapshot.newEmail.trim().lowercase()
+        if (target == snapshot.email.trim().lowercase()) {
+            mutable.update { it.copy(fieldErrors = it.fieldErrors + ("new_email" to AuthCopy.EMAIL_SAME)) }
+            return
+        }
+        work.launch {
+            mutable.update {
+                it.copy(
+                    emailBusy = true,
+                    emailNotice = null,
+                    error = null,
+                    errorMessage = null,
+                    fieldErrors = it.fieldErrors - "new_email" - "current_password",
+                )
+            }
+            when (val result = account.changeEmail(target, snapshot.emailPassword)) {
+                is ApiResult.Ok ->
+                    mutable.update {
+                        it.copy(
+                            emailBusy = false,
+                            // Both boxes are cleared, and the password box above all: it is a field of a data
+                            // class that a crash dump or a Compose inspector prints in full.
+                            newEmail = "",
+                            emailPassword = "",
+                            emailNotice = AuthCopy.changeEmailSent(target),
+                        )
+                    }
+                is ApiResult.Err -> mutable.update { it.withEmailError(result.error) }
+            }
+        }
+    }
+
+    /**
+     * `POST /me/email`'s refusals, each on the box that can fix it. A screen-level error line would put
+     * "that is not your current password" as far from the password box as the layout allows.
+     */
+    private fun SettingsUiState.withEmailError(error: TaldroError): SettingsUiState {
+        val sentence = AuthCopy.changeEmailFailure(error)
+        val field =
+            when {
+                error is TaldroError.InvalidCredentials -> "current_password"
+                error is TaldroError.EmailTaken -> "new_email"
+                error is TaldroError.Validation && error.fields.any { it.field == "new_email" } -> "new_email"
+                else -> null
+            }
+        return if (field != null) {
+            copy(emailBusy = false, error = error, fieldErrors = fieldErrors + (field to sentence))
+        } else {
+            // A 429 or a 503 is about the server, not about either box; it goes on the block's own line.
+            copy(emailBusy = false, error = error, emailNotice = sentence)
+        }
     }
 
     fun refreshTokens() {
@@ -623,8 +727,11 @@ class SettingsViewModel(
                 copy(
                     error = error,
                     errorMessage = null,
-                    // `DELETE /me` and `POST /me/password` are the only two senders of a password, and only one
-                    // can be in flight: the busy flag says which field the refusal belongs to.
+                    // `DELETE /me` and `POST /me/password` are the only two senders of a password that come
+                    // through HERE: `changeEmail` has its own mapper, `withEmailError`, because its 401 has a
+                    // different sentence and a different box. A third arm on this `when` was written and then
+                    // removed -- it could never be reached, and a mutation of it stayed green, which is what
+                    // an unreachable rule looks like.
                     fieldErrors =
                         fieldErrors +
                             if (deleteAccountBusy) {
@@ -666,6 +773,7 @@ class SettingsViewModel(
             setOf(
                 "display_name",
                 "current_password",
+                "new_email",
                 "new_password",
                 "name",
                 "password",

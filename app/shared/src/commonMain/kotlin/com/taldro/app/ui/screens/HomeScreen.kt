@@ -65,6 +65,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.auth.SessionNotice
+import com.taldro.app.auth.VerificationState
 import com.taldro.app.platform.HomeLayout
 import com.taldro.app.platform.HomeScope
 import com.taldro.app.scan.Resolution
@@ -88,6 +89,7 @@ import com.taldro.app.ui.components.ScanStateBloom
 import com.taldro.app.ui.components.TaldroMark
 import com.taldro.app.ui.components.TapeStrip
 import com.taldro.app.ui.components.ThumbBar
+import com.taldro.app.ui.components.VerificationBanner
 import com.taldro.app.ui.icons.TaldroIcons
 import com.taldro.app.ui.nav.BrowseRoute
 import com.taldro.app.ui.nav.Navigator
@@ -128,6 +130,8 @@ fun HomeScreen(
     onDismissNotice: () -> Unit,
     onOpenItem: (String) -> Unit,
     onCamera: () -> Unit,
+    verification: VerificationState,
+    onResendVerification: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -217,6 +221,16 @@ fun HomeScreen(
                     }
                 }
             }
+            // The one screen that is never popped, so the nag cannot be walked away from (plan, decided
+            // question 14). It composes nothing at all while the address is confirmed.
+            VerificationBanner(
+                state = verification,
+                onResend = onResendVerification,
+                bannerTag = Tags.HOME_VERIFY_BANNER,
+                resendTag = Tags.HOME_VERIFY_RESEND,
+                noticeTag = Tags.HOME_VERIFY_NOTICE,
+                modifier = Modifier.padding(horizontal = GUTTER_DP.dp),
+            )
             SearchField(state = state, onQuery = vm::setQuery)
             ScopeSortRow(state = state, vm = vm)
             state.sortCaveat?.let { caveat ->

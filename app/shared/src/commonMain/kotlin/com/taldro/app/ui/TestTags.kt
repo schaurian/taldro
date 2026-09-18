@@ -412,6 +412,18 @@ object Tags {
 
     /** The "Your account" block, which `SettingsRoute(Sections.ACCOUNT)` opens the screen scrolled to (3.5). */
     const val SETTINGS_ACCOUNT_BLOCK = "settings.accountBlock"
+
+    /** The word "Confirmed" / "Not confirmed yet" -- a word, never a colour alone. */
+    const val SETTINGS_EMAIL_STATE = "settings.emailState"
+
+    /** The block's own Resend; the banner's is [HOME_VERIFY_RESEND], because a tag names its screen. */
+    const val SETTINGS_EMAIL_RESEND = "settings.emailResend"
+
+    /** What the last change-email or resend said. It stays: a line that fades cannot be read twice. */
+    const val SETTINGS_EMAIL_NOTICE = "settings.emailNotice"
+    const val SETTINGS_NEW_EMAIL = "settings.newEmail"
+    const val SETTINGS_EMAIL_PASSWORD = "settings.emailPassword"
+    const val SETTINGS_EMAIL_SAVE = "settings.emailSave"
     const val SETTINGS_INVENTORY_NAME = "settings.inventoryName"
     const val SETTINGS_INVENTORY_NAME_FIELD = "settings.inventoryNameField"
     const val SETTINGS_INVENTORY_NAME_SAVE = "settings.inventoryNameSave"
@@ -545,6 +557,14 @@ object Tags {
 
     /** The 48 dp icon target at the end of the place bar → `HubRoute`. */
     const val HOME_HUB = "home.hub"
+
+    /**
+     * The unverified-address banner, on Home. Composed only when [com.taldro.app.auth.VerificationState.show]
+     * is true; there is no hidden placeholder to find.
+     */
+    const val HOME_VERIFY_BANNER = "home.verifyBanner"
+    const val HOME_VERIFY_RESEND = "home.verifyResend"
+    const val HOME_VERIFY_NOTICE = "home.verifyNotice"
 
     /** The segmented scope track: the web's own labels, "Everything" and "This level". */
     const val HOME_SCOPE_ALL = "home.scopeAll"
@@ -758,6 +778,15 @@ object Tags {
             SETTINGS_EMAIL,
             SETTINGS_HUB,
             SETTINGS_ACCOUNT_BLOCK,
+            SETTINGS_EMAIL_STATE,
+            SETTINGS_EMAIL_RESEND,
+            SETTINGS_EMAIL_NOTICE,
+            SETTINGS_NEW_EMAIL,
+            SETTINGS_EMAIL_PASSWORD,
+            SETTINGS_EMAIL_SAVE,
+            HOME_VERIFY_BANNER,
+            HOME_VERIFY_RESEND,
+            HOME_VERIFY_NOTICE,
             SETTINGS_INVENTORY_NAME,
             SETTINGS_INVENTORY_NAME_FIELD,
             SETTINGS_INVENTORY_NAME_SAVE,

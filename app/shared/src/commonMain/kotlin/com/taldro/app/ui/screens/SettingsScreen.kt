@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.api.generated.models.TokenDto
+import com.taldro.app.auth.AuthCopy
 import com.taldro.app.auth.Role
 import com.taldro.app.platform.ThemeChoice
 import com.taldro.app.platform.rememberFileExporter
@@ -397,6 +398,15 @@ private fun AccountBlock(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     BlockDivider()
+    // Who you are, then whether that address works, then how to change it: the block reads top-down.
+    EmailBlock(
+        state = state,
+        onNewEmail = vm::setNewEmail,
+        onPassword = vm::setEmailPassword,
+        onSubmit = vm::changeEmail,
+        onResend = vm::resendVerification,
+    )
+    BlockDivider()
     OutlinedTextField(
         value = state.displayName,
         onValueChange = vm::setDisplayName,
@@ -416,7 +426,7 @@ private fun AccountBlock(
     OutlinedTextField(
         value = state.currentPassword,
         onValueChange = vm::setCurrentPassword,
-        label = { Text("Current password") },
+        label = { Text(AuthCopy.CURRENT_PASSWORD_LABEL) },
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
         visualTransformation = PasswordVisualTransformation(),

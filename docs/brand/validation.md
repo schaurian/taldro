@@ -16,6 +16,10 @@ the register form against an invite-only server. Like the other Android captures
 state, so they need no account and no data. Pull them AFTER the instrumented suite and before any Maestro pass:
 a flow's `launchApp` clears app state, and with it the `files/brand-screenshots` directory.
 
+`screenshots/android-account-email-{light,dark}.png` come from the same `AuthShotsTest` (auth lane,
+2026-09-18): the unverified-address banner over Settings' email block, with the state in words and the
+sentence that says why the password is asked for.
+
 Reproduce web captures with `npm run build`, `npm run preview -- --port 5174`, then `node scripts/brand-screenshots.mjs` from `ui/web` with Playwright available. For Android, run `BrandMarkTest` and `LabelPdfTest`; screenshots are written to the debug app's `files/brand-screenshots` directory.
 
 iOS icon and launch assets are included. iOS runtime/visual verification is deferred at the owner's request; it requires a Mac or iPhone and is not claimed by the Linux checks above.

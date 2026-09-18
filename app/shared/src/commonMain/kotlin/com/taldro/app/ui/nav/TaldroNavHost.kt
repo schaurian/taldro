@@ -81,6 +81,10 @@ fun MainNavHost(
     val notice by graph.session.notice.collectAsStateWithLifecycle()
     val mustPick by graph.session.mustPickInventory.collectAsStateWithLifecycle()
     val keepAwake by graph.preferences.keepAwake.collectAsStateWithLifecycle()
+    val verification by graph.verification.state.collectAsStateWithLifecycle()
+    // The one ask a signed-in app makes of `GET /server`: whether this instance sends mail decides whether
+    // the banner can appear at all, and nothing else on this path would have asked.
+    LaunchedEffect(graph) { graph.capabilities.refresh() }
     val entry by nav.currentBackStackEntryAsState()
     LaunchedEffect(entry) { navigator.onEntryChanged(entry) }
 
@@ -114,6 +118,8 @@ fun MainNavHost(
                     onDismissNotice = graph.session::clearNotice,
                     onOpenItem = navigator::openItemFromScan,
                     keepAwake = keepAwake,
+                    verification = verification,
+                    onResendVerification = graph.verification::resend,
                 )
             }
             composable<BrowseRoute> { entry ->

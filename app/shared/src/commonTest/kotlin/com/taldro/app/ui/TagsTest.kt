@@ -297,4 +297,33 @@ class TagsTest {
             ),
         )
     }
+
+    /** The auth lane, account half: the banner on Home and the email block in Settings. */
+    @Test
+    fun theAuthLaneComposesTheVerificationBannerAndTheEmailBlock() {
+        assertEquals("home.verifyBanner", Tags.HOME_VERIFY_BANNER)
+        assertEquals("home.verifyResend", Tags.HOME_VERIFY_RESEND)
+        assertEquals("home.verifyNotice", Tags.HOME_VERIFY_NOTICE)
+        assertEquals("settings.emailState", Tags.SETTINGS_EMAIL_STATE)
+        assertEquals("settings.emailResend", Tags.SETTINGS_EMAIL_RESEND)
+        assertEquals("settings.emailNotice", Tags.SETTINGS_EMAIL_NOTICE)
+        assertEquals("settings.newEmail", Tags.SETTINGS_NEW_EMAIL)
+        assertEquals("settings.emailPassword", Tags.SETTINGS_EMAIL_PASSWORD)
+        assertEquals("settings.emailSave", Tags.SETTINGS_EMAIL_SAVE)
+        assertTrue(
+            Tags.all.containsAll(
+                listOf(
+                    Tags.HOME_VERIFY_BANNER,
+                    Tags.HOME_VERIFY_RESEND,
+                    Tags.HOME_VERIFY_NOTICE,
+                    Tags.SETTINGS_EMAIL_STATE,
+                    Tags.SETTINGS_EMAIL_RESEND,
+                    Tags.SETTINGS_EMAIL_NOTICE,
+                    Tags.SETTINGS_NEW_EMAIL,
+                    Tags.SETTINGS_EMAIL_PASSWORD,
+                    Tags.SETTINGS_EMAIL_SAVE,
+                ),
+            ),
+        )
+    }
 }

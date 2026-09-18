@@ -1,6 +1,7 @@
 package com.taldro.app.repo
 
 import com.taldro.app.api.generated.models.AuthResponse
+import com.taldro.app.api.generated.models.ChangeEmailRequest
 import com.taldro.app.api.generated.models.ChangePasswordRequest
 import com.taldro.app.api.generated.models.DeleteMeRequest
 import com.taldro.app.api.generated.models.ForgotRequest
@@ -62,6 +63,26 @@ class AccountRepository(
      */
     suspend fun forgot(email: String): ApiResult<Unit> =
         client.call(auth = false) { auth.forgot(ForgotRequest(email = email)) }
+
+    /**
+     * `POST /me/verification/resend`. Answered 202 whether a mail went out or the address was already
+     * verified, so an `Ok` is "accepted", never "sent". Subject to the per-address cooldown and the per-IP
+     * limit, both of which answer 429 with `details.retry_after_seconds`.
+     */
+    suspend fun resendVerification(): ApiResult<Unit> = client.call { account.resendVerification() }
+
+    /**
+     * `POST /me/email`. The login address changes only when the link in the mail to the NEW address is used,
+     * so a 202 here is a mail, not a move. The current password is required so that a stolen session cannot
+     * re-home the account (design, "Security notes").
+     */
+    suspend fun changeEmail(
+        newEmail: String,
+        currentPassword: String,
+    ): ApiResult<Unit> =
+        client.call {
+            account.changeEmail(ChangeEmailRequest(currentPassword = currentPassword, newEmail = newEmail))
+        }
 
     /** Best effort: the caller wipes whatever this answers (11.4). */
     suspend fun logout(): ApiResult<Unit> = client.call { auth.logout() }

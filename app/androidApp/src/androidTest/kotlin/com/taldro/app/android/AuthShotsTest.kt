@@ -2,6 +2,7 @@ package com.taldro.app.android
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
@@ -12,9 +13,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.taldro.app.api.generated.models.Registration
 import com.taldro.app.auth.AuthCapability
 import com.taldro.app.auth.AuthCopy
+import com.taldro.app.auth.VerificationState
+import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.VerificationBanner
+import com.taldro.app.ui.screens.EmailBlock
 import com.taldro.app.ui.screens.SignInActions
 import com.taldro.app.ui.screens.SignInScreen
 import com.taldro.app.ui.theme.TaldroTheme
+import com.taldro.app.vm.SettingsUiState
 import com.taldro.app.vm.SignInMode
 import com.taldro.app.vm.SignInUiState
 import org.junit.Rule
@@ -82,6 +88,37 @@ class AuthShotsTest {
         save("android-signin-invite-light")
         compose.runOnIdle { dark.value = true }
         save("android-signin-invite-dark")
+    }
+
+    @Test
+    fun the_account_email_block_is_captured_light_and_dark() {
+        val dark = mutableStateOf(false)
+        val state =
+            SettingsUiState(
+                email = "k@example.com",
+                savedDisplayName = "Kim",
+                emailVerified = false,
+                newEmail = "new@example.com",
+                emailPassword = "correct horse",
+                verification = VerificationState(show = true, email = "k@example.com", busy = false, notice = null),
+            )
+        compose.setContent {
+            TaldroTheme(darkTheme = dark.value) {
+                Column {
+                    VerificationBanner(
+                        state = state.verification,
+                        onResend = {},
+                        bannerTag = Tags.HOME_VERIFY_BANNER,
+                        resendTag = Tags.HOME_VERIFY_RESEND,
+                        noticeTag = Tags.HOME_VERIFY_NOTICE,
+                    )
+                    EmailBlock(state = state, onNewEmail = {}, onPassword = {}, onSubmit = {}, onResend = {})
+                }
+            }
+        }
+        save("android-account-email-light")
+        compose.runOnIdle { dark.value = true }
+        save("android-account-email-dark")
     }
 
     private fun save(name: String) {

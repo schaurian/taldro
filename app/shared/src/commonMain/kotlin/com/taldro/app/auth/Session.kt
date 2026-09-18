@@ -218,6 +218,17 @@ class Session(
     }
 
     /**
+     * `GET /me`, republished. Never under the mutex, for the same reason [refreshInventories] is not: it is a
+     * network call and nothing else needs to be serialised behind it.
+     *
+     * The app needs this because `email_verified_at` changes OUTSIDE the app: the link is opened in a browser,
+     * possibly on another device, and nothing tells the phone. Every action that could have moved it -- a
+     * resend, an email change, opening Settings -- asks again afterwards, which is the only way the banner
+     * ever comes down.
+     */
+    suspend fun refreshUser(): ApiResult<UserDto> = client.call { account.me() }.onOk { fresh -> _user.value = fresh }
+
+    /**
      * Never under the mutex (6.2). On 2xx it replaces [inventories], the cache entry and the active summary. Then,
      * signed in with nothing active and not exactly one inventory listed, it raises [mustPickInventory]: the login
      * half of the rule, since `SignInViewModel.finish` refreshes and then selects a single inventory itself. The

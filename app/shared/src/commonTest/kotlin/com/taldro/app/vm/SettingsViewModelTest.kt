@@ -35,6 +35,8 @@ class SettingsViewModelTest {
             exports = g.graph.exports,
             active = g.active,
             preferences = g.graph.preferences,
+            verification = g.graph.verification,
+            capabilities = g.graph.capabilities,
             baseUrl = g.graph.baseUrl,
             version = "1.4.0",
             scope = g.scope,

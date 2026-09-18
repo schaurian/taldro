@@ -83,6 +83,8 @@ class FakeTaldroServer(
         val password: String,
         val displayName: String,
         val token: String,
+        /** `email_verified_at != null`. Verified by default: see [userBody]'s own note on that default. */
+        val verified: Boolean = true,
     )
 
     /**
@@ -291,8 +293,17 @@ class FakeTaldroServer(
         email: String,
         password: String = "correct horse",
         displayName: String = email.substringBefore('@'),
+        verified: Boolean = true,
     ): FakeUser {
-        val user = FakeUser(nextId("usr"), email.trim().lowercase(), password, displayName, "tal_${nextId("tok")}")
+        val user =
+            FakeUser(
+                nextId("usr"),
+                email.trim().lowercase(),
+                password,
+                displayName,
+                "tal_${nextId("tok")}",
+                verified,
+            )
         usersModel += user
         return user
     }
@@ -606,6 +617,9 @@ class FakeTaldroServer(
             put("email", user.email)
             put("display_name", user.displayName)
             put("created_at", clock.now().toString())
+            // The document declares this nullable, and null is the fact the banner exists for: a client that
+            // read an absent field as "unconfirmed" would nag every account on a server one release behind.
+            put("email_verified_at", if (user.verified) JsonPrimitive(ACCOUNT_TS) else JsonNull)
         }
 
     private fun inviteJson(invite: InviteRow): JsonObject =

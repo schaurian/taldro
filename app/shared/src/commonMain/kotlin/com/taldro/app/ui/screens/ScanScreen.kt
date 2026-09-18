@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.auth.SessionNotice
+import com.taldro.app.auth.VerificationState
 import com.taldro.app.platform.KeepScreenOn
 import com.taldro.app.scan.ScanInput
 import com.taldro.app.scan.ScanState
@@ -61,6 +62,9 @@ fun ScanScreen(
     modifier: Modifier = Modifier,
     onOpenItem: (String) -> Unit = {},
     keepAwake: Boolean = true,
+    /** Defaulted so every other caller of this screen is unchanged; `MainNavHost` passes the real one. */
+    verification: VerificationState = VerificationState.HIDDEN,
+    onResendVerification: () -> Unit = {},
 ) {
     // Keep the screen on while this route is visible, in every mode it has (3.3); Settings owns the switch (4.8).
     KeepScreenOn(enabled = keepAwake)
@@ -134,6 +138,8 @@ fun ScanScreen(
                 onDismissNotice = onDismissNotice,
                 onOpenItem = onOpenItem,
                 onCamera = { cameraOpen = true },
+                verification = verification,
+                onResendVerification = onResendVerification,
             )
         }
         if (cameraOpen && codeScanner != null) {
