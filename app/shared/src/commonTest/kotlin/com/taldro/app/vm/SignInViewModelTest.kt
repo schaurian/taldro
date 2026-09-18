@@ -61,7 +61,13 @@ class SignInViewModelTest {
         json(inv.joinToString(prefix = "[", postfix = "]") { (id, name) -> inventoryJson(id, name) })
 
     private fun viewModel(g: TestGraph) =
-        SignInViewModel(account = g.account, session = g.session, baseUrl = g.graph.baseUrl, tokenName = tokenName)
+        SignInViewModel(
+            account = g.account,
+            session = g.session,
+            baseUrl = g.graph.baseUrl,
+            tokenName = tokenName,
+            capabilities = g.graph.capabilities,
+        )
 
     /**
      * Runs what is queued (the launched call reaches the fake, whose Unconfined engine answers inside that work, per
@@ -377,10 +383,12 @@ class SignInViewModelTest {
             advanceTimeBy(PREVIEW_DEBOUNCE_MS - 1)
             vm.setInviteCode("abc")
             advanceTimeBy(PREVIEW_DEBOUNCE_MS - 1)
-            assertEquals(emptyList(), g.server.requests.map { it.path })
+            // `/server` and nothing else: typing the server address now costs one anonymous capability ask on
+            // the same debounce, and the invite preview still has not fired for either half-typed code.
+            assertEquals(listOf("/server"), g.server.requests.map { it.path })
             awaitState(vm) { it.inviteMessage != null }
 
-            assertEquals(listOf("/invites/abc"), g.server.requests.map { it.path })
+            assertEquals(listOf("/server", "/invites/abc"), g.server.requests.map { it.path })
             assertEquals("Home as editor", vm.state.value.inviteMessage)
             g.close()
         }
@@ -407,7 +415,12 @@ class SignInViewModelTest {
                     ?.id,
             )
             assertEquals("inv-j", g.tokenStore.stored?.activeInventoryId)
-            assertEquals(listOf("/invites/invite-1", "/auth/register"), g.server.requests.map { it.path })
+            // `/server` leads: `setBaseUrl` schedules the capability ask before the code field schedules the
+            // preview, and both land on the same 400 ms debounce.
+            assertEquals(
+                listOf("/server", "/invites/invite-1", "/auth/register"),
+                g.server.requests.map { it.path },
+            )
             assertEquals("", vm.state.value.password)
             g.close()
         }

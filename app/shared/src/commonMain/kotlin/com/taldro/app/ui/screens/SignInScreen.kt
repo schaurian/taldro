@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,10 +34,34 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.taldro.app.api.generated.models.Registration
+import com.taldro.app.auth.AuthCopy
 import com.taldro.app.auth.SessionNotice
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.TaldroMark
+import com.taldro.app.vm.SignInMode
+import com.taldro.app.vm.SignInUiState
 import com.taldro.app.vm.SignInViewModel
+
+/**
+ * Everything this screen can do, as plain lambdas, so the composable below can be driven from an instrumented
+ * test without a view model, a graph or an engine. The stateful overload is the only place that knows about
+ * [SignInViewModel].
+ */
+@Suppress("LongParameterList") // One lambda per control; a data class of lambdas is the same list with a name.
+class SignInActions(
+    val setBaseUrl: (String) -> Unit,
+    val setEmail: (String) -> Unit,
+    val setPassword: (String) -> Unit,
+    val setDisplayName: (String) -> Unit,
+    val setInviteCode: (String) -> Unit,
+    val submit: () -> Unit,
+    val register: () -> Unit,
+    val toggleRegister: () -> Unit,
+    val openForgot: () -> Unit,
+    val closeForgot: () -> Unit,
+    val sendReset: () -> Unit,
+)
 
 /** Spec 4.1. The only screen that shows the server URL, and the only one reachable without a token. */
 @Composable
@@ -46,6 +71,50 @@ fun SignInScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
+    // The one ask this screen makes of `GET /server`, made when the screen appears rather than when its view
+    // model is built: `BaseUrl` starts at its default, so an ask from the constructor would put an anonymous
+    // request in front of every cold start and every SignIn test.
+    LaunchedEffect(Unit) { viewModel.refreshCapability() }
+    SignInScreen(
+        state = state,
+        notice = notice,
+        actions =
+            SignInActions(
+                setBaseUrl = viewModel::setBaseUrl,
+                setEmail = viewModel::setEmail,
+                setPassword = viewModel::setPassword,
+                setDisplayName = viewModel::setDisplayName,
+                setInviteCode = viewModel::setInviteCode,
+                submit = viewModel::submit,
+                register = viewModel::register,
+                toggleRegister = viewModel::toggleRegister,
+                openForgot = viewModel::openForgot,
+                closeForgot = viewModel::closeForgot,
+                sendReset = viewModel::sendReset,
+            ),
+        modifier = modifier,
+    )
+}
+
+/**
+ * The screen itself, over state and lambdas.
+ *
+ * Three modes share one column (`SignInMode`). **Forgot** is a mode rather than a dialog because the address
+ * field is the same field: a person who mistyped their password already has their address in it, and a dialog
+ * would ask for it again. In that mode the password field, **Sign in** and the register toggle are not
+ * composed at all -- none of the three means anything while the subject is "which mailbox is yours".
+ *
+ * Nothing the server cannot honour is drawn, and nothing is drawn greyed instead: "Forgot password?" exists
+ * only where `GET /server` said `email: true` (app spec 3.2). A disabled reset link on an instance with no
+ * mail would be a promise its operator never made.
+ */
+@Composable
+fun SignInScreen(
+    state: SignInUiState,
+    notice: SessionNotice?,
+    actions: SignInActions,
+    modifier: Modifier = Modifier,
+) {
     // Edge-to-edge, like every other screen: `statusBarsPadding` because the server-URL field is the first
     // child and ran under the status bar, `navigationBarsPadding` because **Register** is the last one and sat
     // in the gesture strip. Both outside `verticalScroll`, so they bound the viewport rather than scrolling
@@ -86,15 +155,19 @@ fun SignInScreen(
         }
         OutlinedTextField(
             value = state.baseUrl,
-            onValueChange = viewModel::setBaseUrl,
+            onValueChange = actions.setBaseUrl,
             label = { Text("Server") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_BASE_URL),
         )
+        if (state.mode == SignInMode.Forgot) {
+            Text(text = AuthCopy.FORGOT_TITLE, style = MaterialTheme.typography.titleMedium)
+            Text(text = AuthCopy.FORGOT_BODY, style = MaterialTheme.typography.bodyMedium)
+        }
         OutlinedTextField(
             value = state.email,
-            onValueChange = viewModel::setEmail,
+            onValueChange = actions.setEmail,
             label = { Text("Email") },
             isError = "email" in state.fieldErrors,
             singleLine = true,
@@ -102,64 +175,157 @@ fun SignInScreen(
             modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_EMAIL),
         )
         state.fieldErrors["email"]?.let { Text(text = it, style = MaterialTheme.typography.labelSmall) }
-        OutlinedTextField(
-            value = state.password,
-            onValueChange = viewModel::setPassword,
-            label = { Text("Password") },
-            isError = "password" in state.fieldErrors,
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_PASSWORD),
-        )
-        state.fieldErrors["password"]?.let { Text(text = it, style = MaterialTheme.typography.labelSmall) }
-        Button(
-            onClick = viewModel::submit,
-            enabled = !state.busy,
-            modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_SUBMIT),
-        ) {
-            Text("Sign in")
+        if (state.mode != SignInMode.Forgot) PasswordAndChoices(state, actions)
+        if (state.registering) RegisterFields(state, actions)
+        if (state.mode == SignInMode.Forgot) ForgotControls(state, actions)
+        SignInMessage(state)
+        if (state.busy) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_PROGRESS))
         }
+    }
+}
+
+/**
+ * The password, **Sign in**, the reset link and the register toggle: everything the forgot mode has no use
+ * for. Extracted as one piece because "not in the forgot mode" is one condition, not four.
+ */
+@Composable
+private fun PasswordAndChoices(
+    state: SignInUiState,
+    actions: SignInActions,
+) {
+    OutlinedTextField(
+        value = state.password,
+        onValueChange = actions.setPassword,
+        label = { Text("Password") },
+        isError = "password" in state.fieldErrors,
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions =
+            KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+        modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_PASSWORD),
+    )
+    state.fieldErrors["password"]?.let { Text(text = it, style = MaterialTheme.typography.labelSmall) }
+    Button(
+        onClick = actions.submit,
+        enabled = !state.busy,
+        modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_SUBMIT),
+    ) {
+        Text("Sign in")
+    }
+    // Hidden, not disabled, where the server sends no mail: there is nothing behind it but a 503.
+    if (state.capability.email) {
         TextButton(
-            onClick = viewModel::toggleRegister,
-            modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_REGISTER_TOGGLE),
+            onClick = actions.openForgot,
+            modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_FORGOT),
         ) {
-            Text(if (state.registering) "I already have an account" else "Have an invite?")
+            Text(AuthCopy.FORGOT_LINK)
         }
-        if (state.registering) {
-            OutlinedTextField(
-                value = state.inviteCode,
-                onValueChange = viewModel::setInviteCode,
-                label = { Text("Invite code") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_INVITE_CODE),
-            )
-            state.inviteMessage?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.testTag(Tags.SIGNIN_INVITE_PREVIEW),
-                )
-            }
-            OutlinedTextField(
-                value = state.displayName,
-                onValueChange = viewModel::setDisplayName,
-                label = { Text("Your name") },
-                isError = "display_name" in state.fieldErrors,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_DISPLAY_NAME),
-            )
-            state.fieldErrors["display_name"]?.let { Text(text = it, style = MaterialTheme.typography.labelSmall) }
-            Button(
-                onClick = viewModel::register,
-                enabled = !state.busy,
-                modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_REGISTER),
-            ) {
-                Text("Register")
-            }
-        }
+    }
+    TextButton(
+        onClick = actions.toggleRegister,
+        modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_REGISTER_TOGGLE),
+    ) {
+        Text(
+            when {
+                state.registering -> AuthCopy.REGISTER_BACK
+                // An open instance does not ask "Have an invite?" -- that question has a wrong
+                // premise there. An UNANSWERED server keeps the wording this app already shipped.
+                state.capability.registration == Registration.OPEN -> AuthCopy.REGISTER_TOGGLE_OPEN
+                else -> AuthCopy.REGISTER_TOGGLE_INVITE
+            },
+        )
+    }
+}
+
+/** The invite code, the note about this server, the display name and **Register**. */
+@Composable
+private fun RegisterFields(
+    state: SignInUiState,
+    actions: SignInActions,
+) {
+    OutlinedTextField(
+        value = state.inviteCode,
+        onValueChange = actions.setInviteCode,
+        label = { Text("Invite code") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+        modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_INVITE_CODE),
+    )
+    // Which kind of server this is, in a sentence. Without it a disabled **Register** is a dead end:
+    // the reader cannot tell "type a code" from "this server is broken".
+    state.capability.registration?.let { mode ->
+        Text(
+            text =
+                if (mode == Registration.INVITE) {
+                    AuthCopy.INVITE_REQUIRED_NOTE
+                } else {
+                    AuthCopy.INVITE_OPTIONAL_NOTE
+                },
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.testTag(Tags.SIGNIN_INVITE_NOTE),
+        )
+    }
+    state.inviteMessage?.let {
+        Text(
+            text = it,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.testTag(Tags.SIGNIN_INVITE_PREVIEW),
+        )
+    }
+    OutlinedTextField(
+        value = state.displayName,
+        onValueChange = actions.setDisplayName,
+        label = { Text("Your name") },
+        isError = "display_name" in state.fieldErrors,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_DISPLAY_NAME),
+    )
+    state.fieldErrors["display_name"]?.let { Text(text = it, style = MaterialTheme.typography.labelSmall) }
+    Button(
+        onClick = actions.register,
+        // Off only where the server SAID `invite` and the field is empty: the API refuses that
+        // combination for every account but the very first on an empty instance, and that one still
+        // gets through -- it is the 403 that answers, not this button.
+        enabled = !state.busy && !state.registerBlocked,
+        modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_REGISTER),
+    ) {
+        Text(AuthCopy.REGISTER_SUBMIT)
+    }
+}
+
+/** The forgot mode's own two controls, below the address field they act on. */
+@Composable
+private fun ForgotControls(
+    state: SignInUiState,
+    actions: SignInActions,
+) {
+    Button(
+        onClick = actions.sendReset,
+        enabled = !state.busy,
+        modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_FORGOT_SUBMIT),
+    ) {
+        Text(AuthCopy.FORGOT_SUBMIT)
+    }
+    TextButton(
+        onClick = actions.closeForgot,
+        modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_FORGOT_BACK),
+    ) {
+        Text(AuthCopy.FORGOT_BACK)
+    }
+}
+
+/** The one line the screen ends on, and which of the two nodes it lands on. */
+@Composable
+private fun SignInMessage(state: SignInUiState) {
+    // A 202 is a SUCCESS, and it gets a node of its own rather than the error line's: the sentence is the
+    // same one every refusal lands on, so a flow that asserted on `signin.error` could not tell "a mail is
+    // on its way" from "too many requests from here", and neither could a person reading it in red.
+    if (state.forgotSent) {
+        Text(text = state.errorMessage.orEmpty(), modifier = Modifier.testTag(Tags.SIGNIN_FORGOT_SENT))
+        Text(text = AuthCopy.LINK_OPENS_IN_BROWSER, style = MaterialTheme.typography.bodySmall)
+    } else {
         state.errorMessage?.let { message ->
             Text(
                 text = message,
@@ -171,9 +337,6 @@ fun SignInScreen(
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.testTag(Tags.SIGNIN_ERROR_CODE),
             )
-        }
-        if (state.busy) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_PROGRESS))
         }
     }
 }

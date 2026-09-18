@@ -32,6 +32,20 @@ object Tags {
     const val SIGNIN_ERROR_CODE = "signin.errorCode"
     const val SIGNIN_PROGRESS = "signin.progress"
 
+    /** The "Forgot password?" link. Composed only where `GET /server` said this instance sends mail. */
+    const val SIGNIN_FORGOT = "signin.forgot"
+    const val SIGNIN_FORGOT_SUBMIT = "signin.forgotSubmit"
+    const val SIGNIN_FORGOT_BACK = "signin.forgotBack"
+
+    /**
+     * The 202's one sentence, on its OWN node beside [SIGNIN_ERROR]: a flow asserting on the success must not
+     * match the node that also carries every refusal.
+     */
+    const val SIGNIN_FORGOT_SENT = "signin.forgotSent"
+
+    /** The line under the invite field that says whether a code is required here or merely accepted. */
+    const val SIGNIN_INVITE_NOTE = "signin.inviteNote"
+
     // Scan (task 4 adds the chip and the notice line; the rest of Scan is task 7's)
     const val SCAN_INVENTORY_CHIP = "scan.inventoryChip"
 
@@ -598,6 +612,11 @@ object Tags {
             SIGNIN_ERROR,
             SIGNIN_ERROR_CODE,
             SIGNIN_PROGRESS,
+            SIGNIN_FORGOT,
+            SIGNIN_FORGOT_SUBMIT,
+            SIGNIN_FORGOT_BACK,
+            SIGNIN_FORGOT_SENT,
+            SIGNIN_INVITE_NOTE,
             SCAN_INVENTORY_CHIP,
             SCAN_NOTICE,
             SCAN_NOTICE_DISMISS,

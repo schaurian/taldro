@@ -10,6 +10,12 @@ Validation ran on **w0** (2026-09-17), using the approved SVG geometry and deter
 
 `screenshots/` contains the Android mark and label screens, plus the web header and label screens, in light and dark themes. Web captures use fixture responses against the production bundle; Android captures come from `BrandMarkTest` on the emulator. They do not require production accounts or data.
 
+`screenshots/android-signin-forgot-{light,dark}.png` and `android-signin-invite-{light,dark}.png` come from
+`AuthShotsTest` on the emulator (auth lane, 2026-09-18): the password-reset mode with its uniform sentence, and
+the register form against an invite-only server. Like the other Android captures they are composed from fixed
+state, so they need no account and no data. Pull them AFTER the instrumented suite and before any Maestro pass:
+a flow's `launchApp` clears app state, and with it the `files/brand-screenshots` directory.
+
 Reproduce web captures with `npm run build`, `npm run preview -- --port 5174`, then `node scripts/brand-screenshots.mjs` from `ui/web` with Playwright available. For Android, run `BrandMarkTest` and `LabelPdfTest`; screenshots are written to the debug app's `files/brand-screenshots` directory.
 
 iOS icon and launch assets are included. iOS runtime/visual verification is deferred at the owner's request; it requires a Mac or iPhone and is not claimed by the Linux checks above.

@@ -276,4 +276,25 @@ class TagsTest {
         val perRow = listOf(Tags.resolveMatch(0), Tags.resolveMatchName(0), Tags.resolveMatchThumb(0))
         assertEquals(perRow.size, perRow.toSet().size, "a row's three tags have to be three different tags")
     }
+
+    /** The auth lane, sign-in half: the reset mode and the line that says which kind of server this is. */
+    @Test
+    fun theAuthLaneComposesTheForgotModeAndTheInviteNote() {
+        assertEquals("signin.forgot", Tags.SIGNIN_FORGOT)
+        assertEquals("signin.forgotSubmit", Tags.SIGNIN_FORGOT_SUBMIT)
+        assertEquals("signin.forgotBack", Tags.SIGNIN_FORGOT_BACK)
+        assertEquals("signin.forgotSent", Tags.SIGNIN_FORGOT_SENT)
+        assertEquals("signin.inviteNote", Tags.SIGNIN_INVITE_NOTE)
+        assertTrue(
+            Tags.all.containsAll(
+                listOf(
+                    Tags.SIGNIN_FORGOT,
+                    Tags.SIGNIN_FORGOT_SUBMIT,
+                    Tags.SIGNIN_FORGOT_BACK,
+                    Tags.SIGNIN_FORGOT_SENT,
+                    Tags.SIGNIN_INVITE_NOTE,
+                ),
+            ),
+        )
+    }
 }

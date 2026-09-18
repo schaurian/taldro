@@ -322,6 +322,7 @@ class AppGraph(
             session = session,
             baseUrl = baseUrl,
             tokenName = "${deviceModel()} (taldro)",
+            capabilities = capabilities,
         )
 
     private val bootMutex = Mutex()

@@ -3,6 +3,7 @@ package com.taldro.app.repo
 import com.taldro.app.api.generated.models.AuthResponse
 import com.taldro.app.api.generated.models.ChangePasswordRequest
 import com.taldro.app.api.generated.models.DeleteMeRequest
+import com.taldro.app.api.generated.models.ForgotRequest
 import com.taldro.app.api.generated.models.InvitePreview
 import com.taldro.app.api.generated.models.LoginRequest
 import com.taldro.app.api.generated.models.RegisterRequest
@@ -53,6 +54,14 @@ class AccountRepository(
                 ),
             )
         }
+
+    /**
+     * `POST /auth/forgot` (design, "Password reset"). Anonymous, and answered 202 whatever the address is --
+     * so an `Ok` here means "the request was accepted", never "a mail was sent" and never "that account
+     * exists". The caller has exactly one sentence for it.
+     */
+    suspend fun forgot(email: String): ApiResult<Unit> =
+        client.call(auth = false) { auth.forgot(ForgotRequest(email = email)) }
 
     /** Best effort: the caller wipes whatever this answers (11.4). */
     suspend fun logout(): ApiResult<Unit> = client.call { auth.logout() }
