@@ -1,0 +1,52 @@
+import { useQuery } from '@tanstack/react-query'
+import type { UseQueryResult } from '@tanstack/react-query'
+
+import { api, unwrap } from '@/api/client'
+import type { ApiError } from '@/api/errors'
+import { qk } from '@/api/queryKeys'
+import type { Registration, ServerInfo } from '@/api/types'
+
+/**
+ * `GET /api/v1/server`: the three things a client may know before it has an account -- the
+ * version, whether registration needs an invite code, and whether this server sends mail at all.
+ *
+ * Anonymous, identical for every reader and changed only by a redeploy, so it is cached for the
+ * session rather than refetched per screen. One retry, because a capability document that failed
+ * once is worth one more try and a failure is not a dead end -- it just means "no mail", which is
+ * what `useMailEnabled` answers below.
+ */
+export function useServerInfo(): UseQueryResult<ServerInfo, ApiError> {
+  return useQuery<ServerInfo, ApiError>({
+    queryKey: qk.server(),
+    queryFn: () => unwrap(api.GET('/api/v1/server')),
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: 1,
+  })
+}
+
+/**
+ * Whether this server sends mail. The single gate on "Forgot password?", "Resend", "Change
+ * email" and the verification banner.
+ *
+ * `=== true`, deliberately, so that BOTH loading and failure read as false. Every screen that
+ * shows one of those controls paints before this query answers, and a control that appears and
+ * then disappears is worse than one that appears a beat late -- the spec's rule is that the
+ * clients hide those actions when the server says so, and "has not said yet" is not "said yes".
+ */
+export function useMailEnabled(): boolean {
+  return useServerInfo().data?.email === true
+}
+
+/**
+ * `open`, `invite`, or `null` for "not known yet".
+ *
+ * `null` is a third state rather than a default, and both defaults are wrong: `open` would print
+ * "leave this empty unless somebody sent you a code" on an invite-only instance, and `invite`
+ * would tell the very first person on an empty instance -- who the API lets in without a code on
+ * purpose -- that they need one nobody can issue. The register page renders no hint at all while
+ * this is null.
+ */
+export function useRegistrationMode(): Registration | null {
+  return useServerInfo().data?.registration ?? null
+}

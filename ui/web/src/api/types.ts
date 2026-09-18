@@ -30,6 +30,13 @@ export type FieldErrorDto = S['FieldError']
 export type AuthResponse = S['AuthResponse']
 export type RegisterResponse = S['RegisterResponse']
 
+/** What a client is allowed to know before it has an account: `GET /api/v1/server`. */
+export type ServerInfo = S['ServerInfo']
+export type Registration = S['Registration'] // 'open' | 'invite'
+export type TokenKind = S['TokenKind'] // 'session' | 'api'
+/** The only response that ever carries a token secret. It is never stored anywhere. */
+export type CreatedTokenDto = S['CreatedTokenDto']
+
 /** The three auth responses minus the `token` the proxy strips. */
 export type AuthResponseNoToken = Omit<AuthResponse, 'token'>
 export type RegisterResponseNoToken = Omit<RegisterResponse, 'token'>

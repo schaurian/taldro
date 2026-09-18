@@ -1,0 +1,74 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { renderHook, waitFor } from '@testing-library/react'
+import { HttpResponse, http } from 'msw'
+import type { ReactNode } from 'react'
+import { describe, expect, it } from 'vitest'
+
+import { makeQueryClient } from '@/api/client'
+import { useMailEnabled, useRegistrationMode, useServerInfo } from '@/api/useServerInfo'
+
+import { serverInfo } from '../../test/fixtures'
+import { base } from '../../test/handlers'
+import { server } from '../../test/server'
+
+function wrapper({ children }: { children: ReactNode }) {
+  return <QueryClientProvider client={makeQueryClient()}>{children}</QueryClientProvider>
+}
+
+describe('useServerInfo', () => {
+  it('reads the three public settings out of GET /server', async () => {
+    server.use(
+      http.get(`${base}/server`, () =>
+        HttpResponse.json(serverInfo({ registration: 'invite', email: true })),
+      ),
+    )
+    const { result } = renderHook(() => useServerInfo(), { wrapper })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data).toEqual({
+      version: '0.0.0-test',
+      registration: 'invite',
+      email: true,
+    })
+  })
+})
+
+describe('useMailEnabled', () => {
+  /**
+   * The rule the whole feature rests on: a mail control is invisible unless the server says it
+   * sends mail. The first paint of the sign-in page, the account page and the shell all happen
+   * BEFORE this query has answered, so the loading answer has to be "no mail" -- anything else
+   * flashes a "Forgot password?" onto a server that cannot honour it.
+   * Mutation: `return useServerInfo().data?.email !== false` -> the first assertion, taken while
+   * the query is still in flight, fails on `expect(result.current).toBe(false)`.
+   */
+  it('says there is no mail until the server says there is', async () => {
+    server.use(http.get(`${base}/server`, () => HttpResponse.json(serverInfo({ email: true }))))
+    const { result } = renderHook(() => useMailEnabled(), { wrapper })
+    expect(result.current).toBe(false)
+    await waitFor(() => expect(result.current).toBe(true))
+  })
+
+  it('says there is no mail when the capability request fails', async () => {
+    server.use(http.get(`${base}/server`, () => HttpResponse.error()))
+    const { result } = renderHook(() => useMailEnabled(), { wrapper })
+    // Long enough for the one retry to have happened and failed.
+    await waitFor(() => expect(result.current).toBe(false), { timeout: 5000 })
+  })
+})
+
+describe('useRegistrationMode', () => {
+  /**
+   * `null` is a third state, not a default. `open` while it is unknown would print "leave this
+   * empty" on an invite-only server; `invite` would tell the very first person on an empty
+   * instance that they need a code nobody can issue.
+   * Mutation: `?? 'open'` -> `expect(result.current).toBeNull()` fails.
+   */
+  it('is null until the server has answered', async () => {
+    server.use(
+      http.get(`${base}/server`, () => HttpResponse.json(serverInfo({ registration: 'invite' }))),
+    )
+    const { result } = renderHook(() => useRegistrationMode(), { wrapper })
+    expect(result.current).toBeNull()
+    await waitFor(() => expect(result.current).toBe('invite'))
+  })
+})

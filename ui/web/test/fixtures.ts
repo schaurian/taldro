@@ -1,4 +1,5 @@
 import type {
+  CreatedTokenDto,
   ErrorBody,
   ImageInfo,
   InventorySummary,
@@ -11,6 +12,7 @@ import type {
   LookupResponse,
   MemberDto,
   Role,
+  ServerInfo,
   TokenDto,
   TrashEntry,
   UserDto,
@@ -21,6 +23,15 @@ export const user: UserDto = {
   email: 'seed@taldro.test',
   display_name: 'Seed Owner',
   created_at: '2026-01-01T00:00:00Z',
+  // On every real response (`api/src/auth/dto.rs`), so it is on the fixture: a test that asserts
+  // "no banner" against a body that omitted the field would be asserting the absence rule rather
+  // than the verified one.
+  email_verified_at: '2026-01-01T00:00:00Z',
+}
+
+/** The same account before the link in the mail has been opened. */
+export function unverified(over: Partial<UserDto> = {}): UserDto {
+  return { ...user, email_verified_at: null, ...over }
 }
 
 export const inventory: InventorySummary = {
@@ -128,6 +139,11 @@ export function token(n: number, over: Partial<TokenDto> = {}): TokenDto {
     created_at: '2026-01-01T00:00:00Z',
     last_used_at: '2026-02-01T09:00:00Z',
     current: false,
+    // The API's own defaults, spelled out: a login is a `session`, it never expires, and it is
+    // not read-only. A test that wants an API token passes all three.
+    kind: 'session',
+    expires_at: null,
+    read_only: false,
     ...over,
   }
 }
@@ -190,4 +206,33 @@ export function lookupMatch(n: number, over: Partial<ItemDto> = {}): LookupMatch
  */
 export function lookupResponse(matches: LookupMatch[]): LookupResponse {
   return { matches }
+}
+
+// --- auth, email and tokens ---
+
+/**
+ * The server's public settings. Mail is ON by default, because that is what local compose and CI
+ * run (Mailpit) and therefore the configuration the suite should exercise by default. A test
+ * about a server with no mail says so explicitly -- `serverInfo({ email: false })` -- which is
+ * also the only way to read that test and know what it is about.
+ */
+export function serverInfo(over: Partial<ServerInfo> = {}): ServerInfo {
+  return { version: '0.0.0-test', registration: 'open', email: true, ...over }
+}
+
+/**
+ * The one response that carries a token secret. The value is obviously not a real token: a
+ * fixture that looked like one is a fixture somebody eventually pastes somewhere.
+ */
+export function createdToken(over: Partial<CreatedTokenDto> = {}): CreatedTokenDto {
+  return {
+    id: '77777777-7777-7777-8777-000000000009',
+    name: 'Backup script',
+    kind: 'api',
+    created_at: '2026-03-01T00:00:00Z',
+    expires_at: null,
+    read_only: false,
+    token: 'tal_EXAMPLE_ONLY_not_a_real_token',
+    ...over,
+  }
 }

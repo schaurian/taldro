@@ -2,6 +2,7 @@ import { HttpResponse, http } from 'msw'
 
 import type { Role } from '@/api/types'
 import {
+  createdToken,
   envelope,
   imageInfo,
   inventory,
@@ -14,6 +15,7 @@ import {
   lookupResponse,
   member,
   page,
+  serverInfo,
   token,
   trashEntry,
   user,
@@ -192,6 +194,26 @@ export const handlers = [
   ),
   http.get(`${base}/lookup/:tag`, ({ params }) =>
     HttpResponse.json(lookupResponse(params.tag === LOOKUP_TAG ? [lookupMatch(1)] : [])),
+  ),
+
+  // --- auth, email and tokens ---
+  // `test/setup.ts` listens with `onUnhandledRequest: 'error'`, so every route a screen can
+  // reach has to be here or the screen blows up on the request. The capability document is the
+  // one that matters most: from this task on, the sign-in page, the register page, the account
+  // page and the signed-in shell all ask for it on mount.
+  http.get(`${base}/server`, () => HttpResponse.json(serverInfo())),
+  // 202 whatever the address is -- the API answers alike for a known, an unknown and an
+  // unparseable one, and so does this.
+  http.post(`${base}/auth/forgot`, () => new HttpResponse(null, { status: 202 })),
+  http.post(`${base}/auth/reset`, () => new HttpResponse(null, { status: 204 })),
+  http.post(`${base}/auth/verify`, () => new HttpResponse(null, { status: 204 })),
+  http.post(`${base}/me/verification/resend`, () => new HttpResponse(null, { status: 202 })),
+  http.post(`${base}/me/email`, () => new HttpResponse(null, { status: 202 })),
+  http.post(`${base}/me/tokens`, async ({ request }) =>
+    HttpResponse.json(
+      { ...createdToken(), ...((await request.json()) as object) },
+      { status: 201 },
+    ),
   ),
 ]
 

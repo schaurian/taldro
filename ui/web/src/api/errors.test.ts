@@ -50,6 +50,58 @@ describe('fromResponse', () => {
     expect(e.message).toContain('busy')
   })
 
+  /**
+   * The three codes the API can answer on these routes that this app had no branch for, and the
+   * two statuses that used to fall into the wrong bucket. `410` and `429` both fell through
+   * `fallbackCode` to `bad_request`, which no screen has a sentence for -- so a used reset link
+   * and a cooldown both rendered "The request failed (410)." A reset page has to tell "already
+   * used" from "expired" from "we do not know that link", and it branches on `code` and
+   * `details.reason` to do it.
+   *
+   * Mutation: drop `'gone'` from `ERROR_CODES` -> `isApiErrorCode` rejects it, `fromResponse`
+   * falls back to `bad_request` for the 410, and `expect(used.code).toBe('gone')` fails.
+   */
+  it('branches on the codes a mail link and a token can answer with', () => {
+    const used = fromResponse(envelope('gone', { reason: 'token_used' }), res(410))
+    expect(used.code).toBe('gone')
+    expect(used.objectDetail()).toEqual({ reason: 'token_used' })
+    // Never retried: the link is spent, and a second POST of it is a second 410.
+    expect(isRetryable(used)).toBe(false)
+
+    const expired = fromResponse(envelope('gone', { reason: 'token_expired' }), res(410))
+    expect(expired.objectDetail()).toEqual({ reason: 'token_expired' })
+
+    const limited = fromResponse(envelope('rate_limited', { retry_after_seconds: 42 }), res(429))
+    expect(limited.code).toBe('rate_limited')
+    expect(limited.objectDetail()).toEqual({ retry_after_seconds: 42 })
+    // Never retried either. The API already said how long is left, and this app does not queue:
+    // a retry inside the window is a second 429 and a second second of the person's time.
+    expect(isRetryable(limited)).toBe(false)
+
+    const taken = fromResponse(envelope('token_name_taken', { name: 'laptop' }), res(409))
+    expect(taken.code).toBe('token_name_taken')
+
+    const closed = fromResponse(envelope('forbidden', { reason: 'registration_closed' }), res(403))
+    expect(closed.code).toBe('forbidden')
+    expect(closed.objectDetail()).toEqual({ reason: 'registration_closed' })
+  })
+
+  /**
+   * A 410 or a 429 whose body is NOT the API envelope -- an ingress page, a proxy's own refusal.
+   * Mutation: delete the `status === 429` arm of `fallbackCode` -> the second half fails on
+   * `expect(limited.code).toBe('rate_limited')`, reading `bad_request`.
+   */
+  it('falls back to the right code for a 410 and a 429 with no envelope', () => {
+    const gone = fromResponse('<html>Gone</html>', res(410))
+    expect(gone.code).toBe('gone')
+    expect(gone.message).toContain('no longer valid')
+
+    const limited = fromResponse('<html>Too Many Requests</html>', res(429, { 'retry-after': '9' }))
+    expect(limited.code).toBe('rate_limited')
+    expect(limited.retryAfter).toBe(9)
+    expect(limited.message).toContain('Too many requests')
+  })
+
   it('does not invent a code the UI cannot branch on', () => {
     const e = fromResponse(
       { error: { code: 'teapot', message: 'no', details: null, request_id: 'r' } },

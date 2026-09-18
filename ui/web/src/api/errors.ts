@@ -17,9 +17,20 @@ export const ERROR_CODES = [
   'last_owner',
   'not_trashed',
   'invite_expired',
+  // A 410 whose body IS the envelope: a reset or verification link that has expired
+  // (`details.reason = "token_expired"`) or has already been used (`token_used`). Without it
+  // here `isApiErrorCode` rejects the code, `fromResponse` falls back to `bad_request`, and the
+  // page that has a sentence for each of the two renders "The request failed (410)." instead.
+  'gone',
   'payload_too_large',
   'unsupported_media_type',
   'validation_failed',
+  // The mail cooldown and the per-IP limit. `details.retry_after_seconds` says how long, and
+  // `isRetryable` must never say yes to it: the API has already said the answer is "wait".
+  'rate_limited',
+  // A 409 of its own, because "you already have a token called that" belongs on the name field
+  // and `email_taken` and `tag_taken` are the same status about entirely different things.
+  'token_name_taken',
   'timeout',
   'unavailable',
   'internal',
@@ -117,6 +128,11 @@ function fallbackCode(status: number): ApiErrorCode {
   if (status === 413) return 'payload_too_large'
   if (status === 415) return 'unsupported_media_type'
   if (status === 503 || status === 502) return 'unavailable'
+  // Only for a body the API did not write. The API's own 410 and 429 carry their codes in the
+  // envelope; an ingress or a proxy answering either would otherwise land in `bad_request`,
+  // which is the one bucket with no sentence anywhere in this app.
+  if (status === 410) return 'gone'
+  if (status === 429) return 'rate_limited'
   if (status >= 500) return 'internal'
   return 'bad_request'
 }
@@ -129,6 +145,10 @@ function defaultMessage(code: ApiErrorCode, status: number): string {
       return 'That took too long.'
     case 'internal':
       return 'Something went wrong on the server.'
+    case 'gone':
+      return 'That link is no longer valid.'
+    case 'rate_limited':
+      return 'Too many requests. Try again in a moment.'
     default:
       return `The request failed (${status}).`
   }

@@ -2,6 +2,11 @@ import type { QueryClient, QueryKey } from '@tanstack/react-query'
 
 export const qk = {
   me: () => ['me'] as const,
+  /**
+   * The server's public settings. Anonymous, and the same for every reader, so it is cached for
+   * the session rather than refetched per screen -- see `api/useServerInfo.ts`.
+   */
+  server: () => ['server'] as const,
   tokens: () => ['tokens'] as const,
   inventories: () => ['inventories'] as const,
   inventory: (inv: string) => ['inventory', inv] as const,
