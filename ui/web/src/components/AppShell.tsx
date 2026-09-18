@@ -195,14 +195,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             <NavLinkLink
               to="/inv/$inv/settings"
               params={{ inv }}
-              label="Settings"
+              label="Inventory settings"
               active={isSection('/settings')}
               onClick={close}
             />
             <NavLinkLink
               to="/inv/$inv/members"
               params={{ inv }}
-              label="Members"
+              label="People"
               active={isSection('/members')}
               onClick={close}
             />
@@ -210,7 +210,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <NavLinkLink
                 to="/inv/$inv/invites"
                 params={{ inv }}
-                label="Invites"
+                label="Invite codes"
                 active={isSection('/invites')}
                 onClick={close}
               />

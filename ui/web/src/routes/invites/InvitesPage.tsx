@@ -54,9 +54,9 @@ export function InvitesPage() {
     return (
       <Stack gap="sm">
         <Title order={1} tabIndex={-1}>
-          Invites to {inventory.name}
+          Invite codes for {inventory.name}
         </Title>
-        <Text>Only an owner can create or revoke invites to this inventory.</Text>
+        <Text>Only an owner can create or revoke invite codes for this inventory.</Text>
         <Text c="dimmed">{roleSentence(inventory.role)}</Text>
       </Stack>
     )
@@ -94,7 +94,7 @@ function OwnerInvites({ inventory }: { inventory: InventorySummary }) {
   return (
     <Stack gap="md">
       <Title order={1} tabIndex={-1}>
-        Invites to {inventory.name}
+        Invite codes for {inventory.name}
       </Title>
       <ErrorBanner error={list.error} onRetry={() => void list.refetch()} />
 
@@ -164,7 +164,7 @@ function OwnerInvites({ inventory }: { inventory: InventorySummary }) {
         />
       ) : null}
 
-      <Stack component="ul" gap="sm" p={0} style={{ listStyle: 'none' }} aria-label="Invites">
+      <Stack component="ul" gap="sm" p={0} style={{ listStyle: 'none' }} aria-label="Invite codes">
         {(list.data ?? []).map((i) => (
           <Card
             component="li"

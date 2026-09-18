@@ -202,6 +202,7 @@ and kept because a later edit to either side has to be noticed.
 | E4 | Field errors under the field (`ItemScreen.kt:954-966`, `SettingsScreen.kt:403-414`) | `FieldErrors.tsx` | = shape | none | — |
 | E5 | Destructive confirmation is always a 600 ms hold; there are no dialogs anywhere in the app (app spec 3.3) | Type-the-name `ConfirmDialog` | gesture | none | `intentional: a hold has no mouse equivalent; the typed word is the web's` |
 | E6 | Toasts | `Toasts.tsx`, one `role="status"` region | web-only | none | `intentional` → android issue: the app answers in the row it changed |
+| E7 | Hub tiles **People**, **Invite codes**, **Inventory settings** (`HubScreen.kt:154,162,170`) | Nav entries **People**, **Invite codes**, **Inventory settings** (`AppShell.tsx`); the invites list is labelled `Invite codes` and its h1 reads `Invite codes for <name>` (`InvitesPage.tsx`), the member list `People` (`MembersPage.tsx`) | = label | done — the web used **Members**, **Invites** and **Settings** until the owner ruled the two clients share Android's words | done |
 
 ## Screenshots
 

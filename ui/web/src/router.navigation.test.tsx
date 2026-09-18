@@ -167,12 +167,12 @@ describe('the shell inside an inventory', () => {
     await mountAt(`/inv/${inventory.id}`)
 
     const nav = await screen.findByRole('navigation', { name: 'Inventory' })
-    expect(within(nav).getByRole('link', { name: /settings/i })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: /inventory settings/i })).toBeInTheDocument()
     // An owner is offered both sharing screens. The role gate hides rather than disables, so the
     // link either exists or it does not, and only an assertion on both sides of it can tell an
     // inverted gate from a correct one.
-    expect(within(nav).getByRole('link', { name: /members/i })).toBeInTheDocument()
-    expect(within(nav).getByRole('link', { name: /invites/i })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: /^people$/i })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: /invite codes/i })).toBeInTheDocument()
     // The switcher knows where it is, rather than offering "Choose an inventory…" from inside
     // one of them.
     expect(await screen.findByRole('combobox', { name: 'Inventory' })).toHaveValue(inventory.id)
@@ -219,7 +219,7 @@ describe('the shell inside an inventory', () => {
     const nav = screen.getByRole('navigation', { name: 'Inventory' })
     // Members is offered to a viewer too. That screen carries "Leave this inventory", which every
     // role may do, so hiding the link would trap a viewer in an inventory with no way out of it.
-    expect(within(nav).getByRole('link', { name: /members/i })).toBeInTheDocument()
-    expect(within(nav).queryByRole('link', { name: /invites/i })).not.toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: /^people$/i })).toBeInTheDocument()
+    expect(within(nav).queryByRole('link', { name: /invite codes/i })).not.toBeInTheDocument()
   })
 })

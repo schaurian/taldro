@@ -32,7 +32,14 @@ describe('AppShell', () => {
   it('offers an owner every inventory screen, including the admin-only ones', async () => {
     await mountShell('owner')
     const nav = inventoryNav()
-    for (const name of ['Overview', 'Look up', 'Trash', 'Settings', 'Members', 'Invites']) {
+    for (const name of [
+      'Overview',
+      'Look up',
+      'Trash',
+      'Inventory settings',
+      'People',
+      'Invite codes',
+    ]) {
       expect(within(nav).getByRole('link', { name })).toBeInTheDocument()
     }
   })
@@ -41,12 +48,12 @@ describe('AppShell', () => {
     await mountShell('viewer')
     const nav = inventoryNav()
     // Invites is owner-only, and a link to it would be a link to a screen that refuses.
-    expect(within(nav).queryByRole('link', { name: 'Invites' })).not.toBeInTheDocument()
+    expect(within(nav).queryByRole('link', { name: 'Invite codes' })).not.toBeInTheDocument()
     // Members is not: every role may read it, and it carries "Leave this inventory", so a
     // viewer without the link is a viewer with no way out.
-    expect(within(nav).getByRole('link', { name: 'Members' })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: 'People' })).toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: 'Overview' })).toBeInTheDocument()
-    expect(within(nav).getByRole('link', { name: 'Settings' })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: 'Inventory settings' })).toBeInTheDocument()
     // Neither is Trash: a viewer may read the trash, and it is the only screen that answers
     // "where did that item go" once something has been trashed out from under them.
     expect(within(nav).getByRole('link', { name: 'Trash' })).toBeInTheDocument()

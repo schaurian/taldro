@@ -93,7 +93,7 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
         <ErrorBanner error={update.error} />
       )}
 
-      <Stack component="ul" gap="sm" p={0} style={{ listStyle: 'none' }} aria-label="Members">
+      <Stack component="ul" gap="sm" p={0} style={{ listStyle: 'none' }} aria-label="People">
         {(list.data ?? []).map((m) => (
           <Card
             component="li"
