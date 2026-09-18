@@ -8,7 +8,15 @@ import { InventoryContext, caps } from '@/api/roles'
 import type { ImageWrite, InventorySummary } from '@/api/types'
 import * as imageWrite from '@/lib/imageWrite'
 import { NewPage } from '@/routes/items/NewPage'
-import { envelope, inventory, item, LOOKUP_TAG } from '../../../test/fixtures'
+import {
+  aiDraft,
+  envelope,
+  inventory,
+  item,
+  LOOKUP_TAG,
+  myAi,
+  serverWithAi,
+} from '../../../test/fixtures'
 import { base } from '../../../test/handlers'
 import { renderWithRouter } from '../../../test/renderWithRouter'
 import { server } from '../../../test/server'
@@ -297,6 +305,240 @@ describe('NewPage', () => {
 
     await vi.waitFor(() => expect(bodies).toHaveLength(1))
     expect(bodies[0]).toEqual({ name: 'Drill', number: '000-042' })
+  })
+
+  // --- AI slice 1: draft an item from its photo ---
+
+  function withAi(over: Parameters<typeof serverWithAi>[0] = {}) {
+    server.use(http.get(`${base}/server`, () => HttpResponse.json(serverWithAi(over))))
+  }
+
+  /** Picks a photo, with `toImageWrite` stubbed, and waits for the picker to show it. */
+  async function pickPhoto(): Promise<void> {
+    vi.spyOn(imageWrite, 'toImageWrite').mockResolvedValue(PHOTO)
+    await userEvent.upload(screen.getByLabelText(/add a photo/i), pickable())
+    await screen.findByRole('button', { name: /remove the photo/i })
+  }
+
+  /**
+   * The rule, on the screen that has the most to gain from breaking it: a server with no
+   * provider gets no button, no progress line, no counter -- and, because there is no automatic
+   * draft either, no request.
+   * Mutation: render `<PhotoDraft>` without the `ai.drafts` guard -> the `queryByRole` fails.
+   */
+  it('shows nothing about AI, and asks nothing, on a server with no AI', async () => {
+    let drafts = 0
+    server.use(
+      http.post(`${base}/inventories/:inv/ai/draft`, () => {
+        drafts += 1
+        return HttpResponse.json(aiDraft)
+      }),
+    )
+    await mount(<NewPage />)
+    await pickPhoto()
+
+    expect(screen.queryByRole('button', { name: 'Draft from photo' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Drafting from the photo…')).not.toBeInTheDocument()
+    expect(screen.queryByText(/free AI draft/i)).not.toBeInTheDocument()
+    expect(drafts).toBe(0)
+  })
+
+  /**
+   * A viewer cannot create an item at all, so a viewer is never offered an AI action on the
+   * form. Role gating hides; it never disables.
+   * Mutation: drop `caps.write` from the guard -> the `queryByRole` fails.
+   */
+  it('never offers the action to a viewer', async () => {
+    withAi()
+    await renderWithRouter(
+      <InventoryContext.Provider value={{ inventory, caps: caps('viewer') }}>
+        <NewPage />
+      </InventoryContext.Provider>,
+    )
+    await screen.findByLabelText(/^name$/i)
+    expect(screen.queryByRole('button', { name: 'Draft from photo' })).not.toBeInTheDocument()
+  })
+
+  /**
+   * The automatic draft: a photo picked for a new item, the switch on (its default), and the
+   * form fills. Every drafted field says so, in its own accessible description -- not in a
+   * colour, not in a tooltip.
+   * Mutation: in `NewPage`, call `applyDraft` but keep `marks` empty -> the
+   * `toHaveAccessibleDescription('drafted')` assertion on the name fails.
+   */
+  it('drafts from the photo by itself and marks every field it filled', async () => {
+    withAi()
+    await mount(<NewPage />)
+    await pickPhoto()
+
+    expect(await screen.findByDisplayValue('Cordless drill')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^name$/i)).toHaveAccessibleDescription('drafted')
+    expect(screen.getByLabelText(/^description$/i)).toHaveAccessibleDescription('drafted')
+    expect(screen.getByLabelText('Value of brand')).toHaveAccessibleDescription('drafted')
+    expect(screen.getByLabelText('Value of serial')).toHaveAccessibleDescription('drafted')
+    // Never a location, never a quantity, never a number.
+    expect(screen.getByLabelText(/^quantity$/i)).toHaveValue(1)
+    expect(screen.getByLabelText(/^number$/i)).toHaveValue('')
+  })
+
+  /**
+   * Editing clears the mark of the field that was edited and of no other. This is what makes
+   * "drafted" mean "nobody has read this yet".
+   * Mutation: stop calling `edited` in `update` -> the first assertion fails.
+   */
+  it('clears the mark of a field as soon as it is edited', async () => {
+    withAi()
+    await mount(<NewPage />)
+    await pickPhoto()
+    await screen.findByDisplayValue('Cordless drill')
+
+    await userEvent.type(screen.getByLabelText(/^name$/i), '!')
+    expect(screen.getByLabelText(/^name$/i)).toHaveAccessibleDescription('')
+    expect(screen.getByLabelText(/^description$/i)).toHaveAccessibleDescription('drafted')
+  })
+
+  /**
+   * Saving is the confirmation, and nothing is saved unsaid: what the POST carries is exactly
+   * what was on screen, the accepted tag included and the unaccepted ones absent.
+   * Mutation: apply `draft.tags` to the form in `applyDraft` -> the `tags` assertion fails
+   * because 'tool' rides along unasked.
+   */
+  it('offers the suggested tags and sends only the one that was accepted', async () => {
+    withAi()
+    const bodies: unknown[] = []
+    server.use(postRecorder(bodies))
+    await mount(<NewPage />)
+    await pickPhoto()
+    await screen.findByDisplayValue('Cordless drill')
+
+    expect(screen.getByRole('button', { name: 'Add tag tool' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Add tag power' }))
+    expect(screen.getByRole('button', { name: 'Remove tag power' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    const body = bodies[0] as { tags?: string[]; properties?: Record<string, string> }
+    expect(body.tags).toEqual(['power'])
+    expect(body.properties).toEqual({
+      brand: 'Bosch',
+      colour: 'blue',
+      material: 'plastic',
+      model: 'GSB 18',
+      size: '18V',
+      serial: 'SN-4711',
+    })
+  })
+
+  /**
+   * The form stays usable and the photo is kept. That is the whole failure contract: the person
+   * types the item in and presses Create, and the photograph they took is still attached.
+   * Mutation: clear `form.image` in the mutation's `onError` -> the `image` assertion fails.
+   */
+  it('keeps the photo and the form when the draft fails', async () => {
+    withAi()
+    const bodies: unknown[] = []
+    server.use(
+      postRecorder(bodies),
+      http.post(`${base}/inventories/:inv/ai/draft`, () =>
+        HttpResponse.json(envelope('bad_gateway', 'upstream', { reason: 'ai_provider' }), {
+          status: 502,
+        }),
+      ),
+    )
+    await mount(<NewPage />)
+    await pickPhoto()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No draft this time')
+    expect(screen.getByRole('button', { name: /remove the photo/i })).toBeInTheDocument()
+
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'Drill')
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toEqual({ name: 'Drill', image: PHOTO })
+  })
+
+  /**
+   * The two refusals somebody can act on, each from the server, each in its own sentence.
+   * Mutation: render `DRAFT_FAILED` for every error -> the first assertion fails.
+   */
+  it('says what to do about an exhausted allowance and an unconfirmed address', async () => {
+    withAi()
+    server.use(
+      http.post(`${base}/inventories/:inv/ai/draft`, () =>
+        HttpResponse.json(envelope('forbidden', 'no', { reason: 'ai_allowance_used' }), {
+          status: 403,
+        }),
+      ),
+    )
+    const first = await mount(<NewPage />)
+    await pickPhoto()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your free AI drafts are used up.')
+    first.unmount()
+
+    server.use(
+      http.post(`${base}/inventories/:inv/ai/draft`, () =>
+        HttpResponse.json(envelope('forbidden', 'no', { reason: 'email_unverified' }), {
+          status: 403,
+        }),
+      ),
+    )
+    await mount(<NewPage />)
+    await pickPhoto()
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Confirm your email address to use AI drafts.',
+    )
+  })
+
+  /**
+   * The counter is beside the action and falls after the draft, because the mutation re-reads
+   * it. This is the one assertion that proves the refetch reaches the screen.
+   * Mutation: drop `onSettled` from `useDraftFromPhoto` -> the "2 free AI drafts left"
+   * assertion times out on "3 free AI drafts left" still being shown.
+   */
+  it('counts the free drafts down beside the action', async () => {
+    withAi()
+    let left = 3
+    server.use(
+      http.get(`${base}/me/ai`, () =>
+        HttpResponse.json(myAi({ access: 'taste', taste_remaining: left })),
+      ),
+      http.post(`${base}/inventories/:inv/ai/draft`, () => {
+        left -= 1
+        return HttpResponse.json(aiDraft)
+      }),
+    )
+    await mount(<NewPage />)
+    expect(await screen.findByText('3 free AI drafts left')).toBeInTheDocument()
+    await pickPhoto()
+    expect(await screen.findByText('2 free AI drafts left')).toBeInTheDocument()
+  })
+
+  /**
+   * The switch off means the photo drafts nothing by itself, and the button is still there --
+   * which is the whole point of having both. Pressing it drafts once.
+   * Mutation: ignore `autoDraft` and always fire -> the `drafts` assertion after the upload
+   * reads 1, not 0.
+   */
+  it('drafts nothing by itself when the switch is off, and once when asked', async () => {
+    withAi()
+    window.localStorage.setItem('taldro.autoDraft', 'off')
+    let drafts = 0
+    server.use(
+      http.post(`${base}/inventories/:inv/ai/draft`, () => {
+        drafts += 1
+        return HttpResponse.json(aiDraft)
+      }),
+    )
+    await mount(<NewPage />)
+    await pickPhoto()
+    await screen.findByRole('button', { name: 'Draft from photo' })
+    expect(drafts).toBe(0)
+    expect(screen.getByLabelText(/^name$/i)).toHaveValue('')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Draft from photo' }))
+    expect(await screen.findByDisplayValue('Cordless drill')).toBeInTheDocument()
+    expect(drafts).toBe(1)
+    window.localStorage.clear()
   })
 })
 

@@ -5,7 +5,14 @@ import { useState } from 'react'
 import { toApiError } from '@/api/errors'
 import { buildCreateItem } from '@/api/patch'
 import type { ItemForm } from '@/api/patch'
+import { PhotoDraft } from '@/ai/PhotoDraft'
+import { acceptTag, applyDraft, draftedMark, edited } from '@/ai/draftState'
+import type { DraftState } from '@/ai/draftState'
+import { useAutoDraft } from '@/ai/prefs'
+import { useDraftFromPhoto, useMyAi } from '@/ai/useAi'
 import { useInventory } from '@/api/roles'
+import type { ImageWrite } from '@/api/types'
+import { useAi } from '@/api/useServerInfo'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { ImagePicker } from '@/components/ImagePicker'
@@ -49,17 +56,50 @@ export function NewPage({
    */
   number?: string
 }) {
-  const { inventory } = useInventory()
+  const { inventory, caps } = useInventory()
   const inv = inventory.id
   const create = useCreateItem(inv)
   const navigate = useNavigate()
   const toast = useToast()
-  const [form, setForm] = useState<ItemForm>({
-    ...EMPTY,
-    parentId: parent === undefined || parent === 'root' ? null : parent,
-    tags: tags === undefined ? [] : [...tags],
-    number: number ?? '',
+  /**
+   * The form, plus the two things a draft adds to it. One state object rather than three,
+   * because `applyDraft` and `edited` each decide one from the others -- see `ai/draftState.ts`.
+   */
+  const [state, setState] = useState<DraftState>({
+    form: {
+      ...EMPTY,
+      parentId: parent === undefined || parent === 'root' ? null : parent,
+      tags: tags === undefined ? [] : [...tags],
+      number: number ?? '',
+    },
+    marks: new Set<string>(),
+    suggested: [],
   })
+  const { form, marks, suggested } = state
+  /**
+   * Every write to the form goes through here, and that is the point: "editing a field clears
+   * its mark" is then one rule in one place rather than a line each control's handler has to
+   * remember.
+   */
+  const update = (next: ItemForm) => setState((s) => edited(s, next))
+
+  const ai = useAi()
+  const [autoDraft] = useAutoDraft()
+  const mine = useMyAi(ai.drafts)
+  const draft = useDraftFromPhoto(inv)
+  /**
+   * Hidden rather than disabled for a viewer, which is this app's rule for every capability:
+   * a viewer cannot create an item at all, so there is nothing here for a Draft button to do.
+   */
+  const canDraft = ai.drafts && caps.write
+  const remaining = mine.data?.taste_remaining ?? null
+
+  const runDraft = (image: ImageWrite) => {
+    // A previous failure's line belongs to a previous attempt. Clearing it here is what makes
+    // the retry read as a retry rather than as a second failure that arrived instantly.
+    draft.reset()
+    draft.mutate(image, { onSuccess: (d) => setState((s) => applyDraft(s, d)) })
+  }
   const errors = useFieldErrors(create.error)
 
   /**
@@ -164,8 +204,9 @@ export function NewPage({
                   maxLength={200}
                   autoFocus
                   value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  onChange={(e) => update({ ...form, name: e.target.value })}
                   {...fieldError(errors, 'name')}
+                  {...draftedMark(marks, 'name')}
                 />
               </div>
 
@@ -176,8 +217,9 @@ export function NewPage({
                   rows={3}
                   maxLength={10000}
                   value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  onChange={(e) => update({ ...form, description: e.target.value })}
                   {...fieldError(errors, 'description')}
+                  {...draftedMark(marks, 'description')}
                 />
               </div>
 
@@ -194,14 +236,14 @@ export function NewPage({
                   max={1000000}
                   w={160}
                   value={form.quantity}
-                  onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) })}
+                  onChange={(e) => update({ ...form, quantity: Number(e.target.value) })}
                   {...fieldError(errors, 'quantity')}
                 />
               </div>
 
               <ItemNumberField
                 value={form.number}
-                onChange={(n) => setForm({ ...form, number: n })}
+                onChange={(n) => update({ ...form, number: n })}
                 errors={errors}
                 conflict={numberTaken}
                 retired={numberRetired}
@@ -214,20 +256,42 @@ export function NewPage({
           <ImagePicker
             current={null}
             value={form.image}
-            onPicked={(w) => setForm({ ...form, image: w })}
-            onRemoved={() => setForm({ ...form, image: undefined })}
+            onPicked={(w) => {
+              update({ ...form, image: w })
+              // The automatic draft, and its three conditions: the server has AI, this reader
+              // may write, and this browser has not been told to stop. `remaining === 0` is a
+              // refusal this screen can make itself -- the request could only 403.
+              if (canDraft && autoDraft && remaining !== 0) runDraft(w)
+            }}
+            onRemoved={() => update({ ...form, image: undefined })}
             disabled={create.isPending}
           />
+          {canDraft ? (
+            <PhotoDraft
+              onDraft={
+                form.image === undefined || form.image === null
+                  ? null
+                  : () => runDraft(form.image as ImageWrite)
+              }
+              drafting={draft.isPending}
+              error={draft.error}
+              remaining={remaining}
+              generic={ai.generic}
+            />
+          ) : null}
           <TagInput
             tags={form.tags}
-            onChange={(tags) => setForm({ ...form, tags })}
+            onChange={(next) => update({ ...form, tags: next })}
             errors={errors}
             conflict={tagConflict}
+            suggested={suggested}
+            onAccept={(t) => setState((s) => acceptTag(s, t))}
           />
           <PropertiesEditor
             properties={form.properties}
-            onChange={(properties) => setForm({ ...form, properties })}
+            onChange={(properties) => update({ ...form, properties })}
             errors={errors}
+            drafted={marks}
           />
 
           <Group>

@@ -12,6 +12,26 @@ pub const DEFAULT_MAX_BODY_BYTES: usize = 14_046_549;
 pub const DEFAULT_BIND: &str = "0.0.0.0:8080";
 pub const DEFAULT_COOKIE_TTL_DAYS: i64 = 30;
 
+/// The API's own request timeout (`api/src/lib.rs`'s `REQUEST_TIMEOUT`). Stated here so the
+/// relationship below is a compiled assertion rather than a comment two repositories apart.
+pub const API_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// How long one upstream request may take before this proxy gives up on it.
+///
+/// It is **above** `API_REQUEST_TIMEOUT` on purpose, and the AI draft is what forced it there.
+/// The API bounds every request at 30s and bounds its provider call strictly below that
+/// (`TALDRO_AI_TIMEOUT`, 25s by default), so a hung provider is a `502 bad_gateway` the API
+/// writes itself, with a reason in `details`. The proxy's budget also covers streaming the
+/// request body upstream, and the draft body is a photograph: a few megabytes on a mobile uplink
+/// is seconds before the provider is even called. At the API's own 30s this proxy would decide
+/// the answer first, and a careful 502 would reach the browser as a 504 after the person's AI
+/// allowance had already been spent.
+///
+/// 45s leaves the API fifteen seconds of headroom over its own ceiling, which is more than any
+/// upload this proxy accepts can consume (its body limit is ~13.4 MiB), and stays under what a
+/// person will sit through before reloading.
+pub const DEFAULT_UPSTREAM_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(45);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogFormat {
     Json,
@@ -35,6 +55,10 @@ pub struct Config {
     /// The exact origin the browser sees. The CSRF layer compares `Origin` against it.
     pub public_origin: String,
     pub max_body_bytes: usize,
+    /// `TALDRO_UI_UPSTREAM_TIMEOUT_SECS`, 1 to 120, default [`DEFAULT_UPSTREAM_TIMEOUT`]. The
+    /// only reason to set it is an API configured with an unusually long `TALDRO_AI_TIMEOUT`;
+    /// the default is correct for both taldro environments, which is why no chart value sets it.
+    pub upstream_timeout: std::time::Duration,
     pub log_format: LogFormat,
     /// `<TeamID>.<bundle id>`, e.g. `ABCDE12345.com.taldro.app`. `None` means this deployment serves
     /// no Apple app-site-association document at all, which is what an iPhone should conclude from a
@@ -68,6 +92,7 @@ impl std::fmt::Debug for Config {
             .field("public_origin", &self.public_origin)
             .field("apple_app_id", &self.apple_app_id)
             .field("max_body_bytes", &self.max_body_bytes)
+            .field("upstream_timeout", &self.upstream_timeout)
             .field("log_format", &self.log_format)
             .field("cookie_key", &"<redacted>")
             .field("cookie_ttl_days", &self.cookie_ttl_days)
@@ -113,6 +138,25 @@ impl Config {
                 var: "TALDRO_UI_MAX_BODY_BYTES",
                 why: format!("{raw:?} is not a byte count: {e}"),
             })?,
+        };
+
+        // Absent is the default; present and unparseable, zero, or over two minutes is a refusal
+        // at startup rather than a proxy that quietly gives up on every AI draft.
+        let upstream_timeout = match get("TALDRO_UI_UPSTREAM_TIMEOUT_SECS") {
+            None => DEFAULT_UPSTREAM_TIMEOUT,
+            Some(raw) => {
+                let secs: u64 = raw.trim().parse().map_err(|_| ConfigError::Invalid {
+                    var: "TALDRO_UI_UPSTREAM_TIMEOUT_SECS",
+                    why: format!("not a whole number of seconds: {raw}"),
+                })?;
+                if !(1..=120).contains(&secs) {
+                    return Err(ConfigError::Invalid {
+                        var: "TALDRO_UI_UPSTREAM_TIMEOUT_SECS",
+                        why: format!("must be 1 to 120 seconds, got {secs}"),
+                    });
+                }
+                std::time::Duration::from_secs(secs)
+            }
         };
 
         let log_format = match get("TALDRO_UI_LOG_FORMAT").as_deref() {
@@ -170,6 +214,7 @@ impl Config {
             public_origin,
             apple_app_id,
             max_body_bytes,
+            upstream_timeout,
             log_format,
             cookie_key,
             cookie_ttl_days,

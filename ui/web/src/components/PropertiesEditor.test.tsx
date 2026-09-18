@@ -156,4 +156,22 @@ describe('PropertiesEditor', () => {
     const adds = screen.getAllByLabelText(/new property name/i).map((el) => el.id)
     expect(new Set(adds).size).toBe(2)
   })
+  /**
+   * The mark lands on the row it belongs to and on no other, and it is the field's own
+   * accessible description -- so it is announced with the value rather than floating beside it.
+   * Mutation: spread `draftedMark` onto every row regardless of the key -> the `colour`
+   * assertion fails on an accessible description of 'drafted'.
+   */
+  it('marks a drafted row and only that row', () => {
+    render(
+      <PropertiesEditor
+        properties={{ brand: 'Bosch', colour: 'red' }}
+        onChange={vi.fn()}
+        errors={new Map()}
+        drafted={new Set(['properties.brand'])}
+      />,
+    )
+    expect(screen.getByLabelText('Value of brand')).toHaveAccessibleDescription('drafted')
+    expect(screen.getByLabelText('Value of colour')).toHaveAccessibleDescription('')
+  })
 })

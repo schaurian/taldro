@@ -41,6 +41,7 @@ pub async fn harness_with(f: impl FnOnce(Config) -> Config) -> Harness {
         public_origin: ORIGIN.to_string(),
         apple_app_id: None,
         max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+        upstream_timeout: taldro_ui::config::DEFAULT_UPSTREAM_TIMEOUT,
         log_format: LogFormat::Text,
         cookie_key: vec![7u8; 64],
         cookie_ttl_days: 30,

@@ -11,6 +11,8 @@ export function TagInput({
   errors,
   conflict,
   onScan,
+  suggested,
+  onAccept,
 }: {
   tags: string[]
   onChange: (tags: string[]) => void
@@ -18,6 +20,15 @@ export function TagInput({
   /** A 409 tag_taken, with the holder from `details.item_id`. */
   conflict?: { tag: string; itemId: string; inv: string } | null
   onScan?: () => void
+  /**
+   * Tags an AI draft proposed. They are OFFERED, never applied: a tag is unique per inventory
+   * and shares its namespace with item numbers, so a guess applied silently either fails the
+   * whole create with a 409 `tag_taken` on the second identical box, or takes a printed label
+   * off something sitting in the trash (`api/src/items/tags.rs::replace_tags`). Neither is a
+   * thing an unconfirmed guess may do.
+   */
+  suggested?: readonly string[]
+  onAccept?: (tag: string) => void
 }) {
   const [draft, setDraft] = useState('')
   // Derived, like the properties editor's: two tag inputs on one screen would otherwise share
@@ -92,6 +103,31 @@ export function TagInput({
           </Button>
         )}
       </Group>
+
+      {suggested === undefined || suggested.length === 0 ? null : (
+        <Group gap="xs" mt="sm" align="center" wrap="wrap">
+          <Text size="sm" c="dimmed">
+            Suggested:
+          </Text>
+          {suggested.map((t) => (
+            // The visible label is the tag itself, under a heading that says what the row is;
+            // the accessible name spells out what pressing it does, the same way the badge's
+            // close button reads "Remove tag <t>".
+            <Button
+              key={t}
+              type="button"
+              size="compact-sm"
+              variant="light"
+              aria-label={`Add tag ${t}`}
+              onClick={() => onAccept?.(t)}
+            >
+              <Text span ff="monospace" fz="sm">
+                {t}
+              </Text>
+            </Button>
+          ))}
+        </Group>
+      )}
 
       {conflict == null ? null : (
         <Text size="sm" c="danger" role="alert" mt="xs">

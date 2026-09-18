@@ -1,6 +1,8 @@
 import { ActionIcon, Button, Fieldset, Group, Stack, Text, TextInput } from '@mantine/core'
 import { useId, useState } from 'react'
 
+import { draftedMark } from '@/ai/draftState'
+
 import { FieldError, fieldError, fieldId } from './FieldErrors'
 
 /**
@@ -13,15 +15,26 @@ import { FieldError, fieldError, fieldId } from './FieldErrors'
  * column header the rows already read as says it once. Screen readers and `getByLabelText` see
  * exactly what they saw when this used a visually hidden `<label>`.
  */
+/** Hoisted so an editor with no marks does not allocate a Set on every render. */
+const EMPTY_MARKS: ReadonlySet<string> = new Set<string>()
+
 export function PropertiesEditor({
   properties,
   onChange,
   errors,
+  drafted,
 }: {
   properties: Record<string, string>
   onChange: (p: Record<string, string>) => void
   errors: Map<string, string>
+  /**
+   * The `properties.<key>` entries of `DraftState.marks`. A row in here still holds what an AI
+   * draft put there and nobody has changed it since, and says so in Mantine's description slot
+   * -- real text, inside the input's wrapper, in the field's own `aria-describedby`.
+   */
+  drafted?: ReadonlySet<string>
 }) {
+  const marks = drafted ?? EMPTY_MARKS
   const [newKey, setNewKey] = useState('')
   const [newValue, setNewValue] = useState('')
   // Row ids are derived, not literal: a property key is 1-64 characters with only control
@@ -73,6 +86,7 @@ export function PropertiesEditor({
                 // here (`core/Input/Input.mjs`). Rendering the message any other way would
                 // leave it unassociated with the row it is about.
                 {...fieldError(errors, `properties.${k}`)}
+                {...draftedMark(marks, `properties.${k}`)}
                 style={{ flex: '2 1 10rem', minWidth: 0 }}
               />
               <ActionIcon

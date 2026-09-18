@@ -233,7 +233,7 @@ async fn an_inbound_request_id_never_reaches_the_api() {
 
 #[tokio::test]
 async fn a_wedged_upstream_is_a_504_and_not_a_503_or_a_500() {
-    // `proxy::UPSTREAM_TIMEOUT` is 30s, which no test should sit through, so what is asserted
+    // The default upstream timeout is 45s, which no test should sit through, so what is asserted
     // here is the answer that timeout produces rather than the clock. It has to be tellable
     // apart from three other things at a glance: a bug in this container (5xx that is not a
     // gateway status), the API's own capacity refusal (503 + `Retry-After: 1`, which the SPA
@@ -543,4 +543,56 @@ async fn anonymous_auth_routes_reach_the_api_with_no_bearer() {
     let (status, _, body) = send(&h.app, get("/api/v1/server")).await;
     assert_eq!(status, StatusCode::OK);
     assert!(String::from_utf8_lossy(&body).contains(r#""registration":"invite""#));
+}
+
+/// The proxy's ceiling has to be ABOVE the API's own request timeout, or the proxy decides the
+/// answer to a request the API was still going to answer properly.
+///
+/// This is not an abstract preference. `POST /inventories/{inv}/ai/draft` calls a model provider
+/// with `TALDRO_AI_TIMEOUT` (25s by default, and refused at startup unless it is strictly under
+/// the API's 30s request timeout), so the API always answers -- a hung provider becomes a
+/// `502 bad_gateway` with `details.reason = "ai_provider"` at about 25s. The proxy's budget also
+/// covers streaming the request body upstream, and a 3 MB photo on a mobile uplink is seconds of
+/// it. At the old 30s the proxy would turn that 502 into a 504 the SPA reads as `timeout`, after
+/// the API had already charged the person's AI allowance for the call.
+///
+/// Mutation: set `DEFAULT_UPSTREAM_TIMEOUT` back to 30s -> this fails on the `>` assertion.
+#[test]
+fn the_proxy_outlives_the_api_it_proxies() {
+    assert!(
+        taldro_ui::config::DEFAULT_UPSTREAM_TIMEOUT > taldro_ui::config::API_REQUEST_TIMEOUT,
+        "the proxy ({:?}) must not give up before the API ({:?}) has answered",
+        taldro_ui::config::DEFAULT_UPSTREAM_TIMEOUT,
+        taldro_ui::config::API_REQUEST_TIMEOUT,
+    );
+}
+
+/// And the timeout still bites. Raising a ceiling is only safe if the ceiling is still a ceiling:
+/// an upstream that accepts the connection and then wedges must still be given up on, or a proxy
+/// task and the browser connection behind it are held for as long as the kernel keeps the socket.
+///
+/// Mutation: drop the `tokio::time::timeout` wrapper in `proxy::authed` -> this test hangs and
+/// fails on nextest's slow-timeout rather than on an assertion, which is still red and still
+/// names this test.
+#[tokio::test]
+async fn a_configured_timeout_still_turns_a_wedged_upstream_into_a_504() {
+    let h = harness_with(|mut c| {
+        c.upstream_timeout = std::time::Duration::from_millis(150);
+        c
+    })
+    .await;
+    Mock::given(method("GET"))
+        .and(path("/api/v1/me"))
+        .respond_with(ResponseTemplate::new(200).set_delay(std::time::Duration::from_secs(2)))
+        .mount(&h.upstream)
+        .await;
+
+    let (status, headers, body) = send(&h.app, get("/api/v1/me")).await;
+    assert_eq!(status, StatusCode::GATEWAY_TIMEOUT, "{:?}", body);
+    assert!(
+        !headers.contains_key("retry-after"),
+        "a wedged upstream is not a capacity blip that clears in a second"
+    );
+    let text = String::from_utf8_lossy(&body);
+    assert!(text.contains(r#""code":"timeout""#), "{text}");
 }
