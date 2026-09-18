@@ -4,7 +4,7 @@ import { HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 
 import { RegisterPage } from '@/auth/RegisterPage'
-import { INVITE_CODE, envelope, inventory, user } from '../../test/fixtures'
+import { INVITE_CODE, envelope, inventory, serverInfo, user } from '../../test/fixtures'
 import { base } from '../../test/handlers'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { server } from '../../test/server'
@@ -152,5 +152,85 @@ describe('RegisterPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /create account/i }))
 
     expect(await screen.findByLabelText(/invite code/i)).toHaveAttribute('aria-invalid', 'true')
+  })
+  /**
+   * `registration: invite` is a fact about the server, and the page has to say it rather than
+   * leave somebody to discover it from a 403. The field is marked required -- the form is
+   * `noValidate`, so that is an ARIA and visual mark and not a client-side block, which matters
+   * because the API lets the very FIRST account of an empty instance in without a code.
+   * Mutation: read `registration` from nowhere and always render `INVITE_OPTIONAL` -> the first
+   * `findByText` fails.
+   */
+  it('says the instance is invite-only and marks the code required', async () => {
+    server.use(
+      http.get(`${base}/server`, () => HttpResponse.json(serverInfo({ registration: 'invite' }))),
+    )
+    await renderWithRouter(<RegisterPage onRegistered={vi.fn()} />)
+
+    expect(
+      await screen.findByText(
+        'This taldro is invite-only: you need a code from a member, unless you are the very first person here.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText(/invite code/i)).toBeRequired()
+  })
+
+  it('says the code is optional on an open instance', async () => {
+    server.use(
+      http.get(`${base}/server`, () => HttpResponse.json(serverInfo({ registration: 'open' }))),
+    )
+    await renderWithRouter(<RegisterPage onRegistered={vi.fn()} />)
+
+    expect(
+      await screen.findByText('Leave this empty unless somebody sent you a code.'),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText(/invite code/i)).not.toBeRequired()
+  })
+
+  /**
+   * The two refusals this page did not have an answer for: an invite-only instance with no code
+   * (403 `registration_closed`), and the per-IP mail limit (429). Both belong where the reader is
+   * -- the first on the code field, the second as one sentence -- rather than in a banner that
+   * says "The request failed (403)."
+   * Mutation: drop the `registration_closed` arm -> `expect(screen.getByLabelText(/invite code/i)).toHaveAccessibleDescription(/A code is required here/)`
+   * fails.
+   */
+  it('answers a closed registration on the code field and a rate limit in a sentence', async () => {
+    server.use(
+      http.post(`${base}/auth/register`, () =>
+        HttpResponse.json(envelope('forbidden', 'invite only', { reason: 'registration_closed' }), {
+          status: 403,
+        }),
+      ),
+    )
+    const first = await renderWithRouter(<RegisterPage onRegistered={vi.fn()} />)
+    await userEvent.type(await screen.findByLabelText(/^email/i), 'new@taldro.test')
+    await userEvent.type(screen.getByLabelText(/^password/i), 'hunter2hunter2')
+    await userEvent.type(screen.getByLabelText(/display name/i), 'New Person')
+    await userEvent.click(screen.getByRole('button', { name: /create account/i }))
+
+    await vi.waitFor(() =>
+      expect(screen.getByLabelText(/invite code/i)).toHaveAccessibleDescription(
+        /A code is required here/,
+      ),
+    )
+    first.unmount()
+
+    server.use(
+      http.post(`${base}/auth/register`, () =>
+        HttpResponse.json(envelope('rate_limited', 'slow', { retry_after_seconds: 30 }), {
+          status: 429,
+        }),
+      ),
+    )
+    await renderWithRouter(<RegisterPage onRegistered={vi.fn()} />)
+    await userEvent.type(await screen.findByLabelText(/^email/i), 'new@taldro.test')
+    await userEvent.type(screen.getByLabelText(/^password/i), 'hunter2hunter2')
+    await userEvent.type(screen.getByLabelText(/display name/i), 'New Person')
+    await userEvent.click(screen.getByRole('button', { name: /create account/i }))
+
+    expect(
+      await screen.findByText('Too many requests from here. Try again in 30 seconds.'),
+    ).toBeInTheDocument()
   })
 })

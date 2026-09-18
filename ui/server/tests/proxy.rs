@@ -477,3 +477,70 @@ async fn a_streaming_body_over_the_limit_is_a_413_and_not_an_upstream_failure() 
         "a limit we imposed must not ask the client to retry"
     );
 }
+
+/// The three routes the mails and the reset flow depend on are anonymous, and this proxy has no
+/// special case for them: they match `/api/v1/{*rest}`, `proxy::authed` unseals nothing, and
+/// `forward(.., None)` sends them upstream with NO `Authorization` header at all.
+///
+/// It is a test rather than a comment because the tempting change -- making `authed` answer 401
+/// when there is no session cookie, which would look like tightening the proxy -- breaks the three
+/// pages a mail opens, and would do it silently in production rather than here.
+///
+/// The `Origin` header is the protection these three actually have, and it is the CSRF layer's,
+/// not the handler's: `tests/csrf.rs` covers a request without one. Here the header is correct,
+/// so the requests go through.
+///
+/// Mutation: make `proxy::authed` refuse an absent cookie ->
+/// `assert_eq!(status, StatusCode::ACCEPTED, "{path} did not reach the API")` fails with 403.
+#[tokio::test]
+async fn anonymous_auth_routes_reach_the_api_with_no_bearer() {
+    let h = harness().await;
+    for p in [
+        "/api/v1/auth/forgot",
+        "/api/v1/auth/reset",
+        "/api/v1/auth/verify",
+    ] {
+        Mock::given(method("POST"))
+            .and(path(p))
+            .respond_with(ResponseTemplate::new(202))
+            .mount(&h.upstream)
+            .await;
+        let req = Request::builder()
+            .method("POST")
+            .uri(p)
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(r#"{"token":"t"}"#))
+            .expect("request");
+        let (status, _, _) = send(&h.app, req).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{p} did not reach the API");
+    }
+
+    // And not one of them carried a bearer or a cookie upstream.
+    for seen in h.upstream.received_requests().await.expect("requests") {
+        assert!(
+            !seen.headers.contains_key("authorization"),
+            "an anonymous auth route sent an Authorization upstream: {:?}",
+            seen.headers.get("authorization")
+        );
+        assert!(
+            !seen.headers.contains_key("cookie"),
+            "an anonymous auth route relayed the browser's cookie upstream"
+        );
+    }
+
+    // The anonymous GET the clients gate on, on the same router, with no Origin at all -- which is
+    // right: `csrf::require_origin` exempts GET, and must, or every `<img src>` on the page would
+    // be a 403.
+    Mock::given(method("GET"))
+        .and(path("/api/v1/server"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            r#"{"version":"0.0.0","registration":"invite","email":true}"#,
+            "application/json",
+        ))
+        .mount(&h.upstream)
+        .await;
+    let (status, _, body) = send(&h.app, get("/api/v1/server")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(String::from_utf8_lossy(&body).contains(r#""registration":"invite""#));
+}

@@ -3,7 +3,14 @@ import { createRouter } from '@tanstack/react-router'
 
 import { BootError, BootPending } from '@/components/BootFallback'
 import { accountRoutes } from '@/routes/account/routes'
-import { inviteRoute, registerRoute, signInRoute } from '@/routes/auth/routes'
+import {
+  forgotRoute,
+  inviteRoute,
+  registerRoute,
+  resetRoute,
+  signInRoute,
+  verifyRoute,
+} from '@/routes/auth/routes'
 import { inventoryInviteRoutes } from '@/routes/invites/routes'
 import {
   appRoute,
@@ -52,6 +59,11 @@ export const routeTree = rootRoute.addChildren([
   signInRoute,
   registerRoute,
   inviteRoute,
+  // The three pages a mail opens. `/reset` and `/verify` carry a single-use token in their
+  // search and take it straight back out again; see `auth/linkToken.ts`.
+  forgotRoute,
+  resetRoute,
+  verifyRoute,
   appRoute.addChildren([
     inventoriesRoute,
     // Signed-in screens outside any inventory attach here.

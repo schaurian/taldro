@@ -3,11 +3,13 @@ import { useState } from 'react'
 
 import { toApiError } from '@/api/errors'
 import type { RegisterResponseNoToken } from '@/api/types'
+import { useRegistrationMode } from '@/api/useServerInfo'
 import { AuthPanel } from '@/components/AuthPanel'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { codeError, fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { AnchorLink } from '@/components/links'
 
+import { INVITE_OPTIONAL, INVITE_REQUIRED, REGISTRATION_CLOSED, tooManyAttempts } from './copy'
 import { useRegister } from './useInvite'
 import { defaultTokenName } from './useSession'
 
@@ -19,6 +21,7 @@ export function RegisterPage({
   onRegistered: (r: RegisterResponseNoToken) => void
 }) {
   const register = useRegister()
+  const registration = useRegistrationMode()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
@@ -32,7 +35,31 @@ export function RegisterPage({
   // banner because they are about the request, not about one input.
   const emailTaken = err?.code === 'email_taken'
   const inviteBad = err?.code === 'invite_expired' || err?.code === 'not_found'
-  const banner = err !== null && !emailTaken && !inviteBad && fieldErrors.size === 0 ? err : null
+  /**
+   * `403 forbidden` with `details.reason = "registration_closed"`: this instance is invite-only
+   * and no code was given. It belongs on the code field, beside the box that needs filling in,
+   * rather than in a banner about the request.
+   */
+  const closed =
+    err?.code === 'forbidden' && err.objectDetail()?.['reason'] === 'registration_closed'
+  /** The per-IP mail limit. About this browser, so it is safe to spell out, and it has to be. */
+  const limited = err?.code === 'rate_limited' ? tooManyAttempts(err) : null
+  const banner =
+    err !== null &&
+    !emailTaken &&
+    !inviteBad &&
+    !closed &&
+    limited === null &&
+    fieldErrors.size === 0
+      ? err
+      : null
+  /**
+   * `invite` marks the field required and says why; `open` says it is optional; `null` -- the
+   * server has not answered yet -- says nothing at all, because both defaults are wrong on some
+   * server and a hint that appears a beat late is better than one that is untrue.
+   */
+  const inviteHint =
+    registration === 'invite' ? INVITE_REQUIRED : registration === 'open' ? INVITE_OPTIONAL : null
 
   return (
     <AuthPanel title="Create your taldro account">
@@ -48,6 +75,11 @@ export function RegisterPage({
       >
         <Stack gap="md">
           <ErrorBanner error={banner} />
+          {limited === null ? null : (
+            <Text size="sm" c="danger" role="alert">
+              {limited}
+            </Text>
+          )}
 
           <div>
             <TextInput
@@ -111,15 +143,23 @@ export function RegisterPage({
               id="inviteCode"
               label="Invite code"
               type="text"
+              // `required` is an ARIA and visual mark only: the form is `noValidate`, which it has
+              // to be here, because the API lets the very FIRST account of an empty instance in
+              // without a code even in invite mode (`register`'s own description says so).
+              required={registration === 'invite'}
               value={inviteCode}
               onChange={(e) => setInviteCode(e.target.value)}
-              {...(inviteBad
-                ? codeError(true, err.message)
-                : fieldError(fieldErrors, 'invite_code'))}
+              {...(closed
+                ? codeError(true, REGISTRATION_CLOSED)
+                : inviteBad
+                  ? codeError(true, err.message)
+                  : fieldError(fieldErrors, 'invite_code'))}
             />
-            <Text size="sm" c="dimmed" mt={4}>
-              Required, unless you are the very first person on this taldro instance.
-            </Text>
+            {inviteHint === null ? null : (
+              <Text size="sm" c="dimmed" mt={4}>
+                {inviteHint}
+              </Text>
+            )}
           </div>
 
           <div>

@@ -1,6 +1,10 @@
 import { createRoute, useNavigate } from '@tanstack/react-router'
 
+import { ForgotPage } from '@/auth/ForgotPage'
 import { InvitePage } from '@/auth/InvitePage'
+import { validateToken } from '@/auth/linkToken'
+import { ResetPage } from '@/auth/ResetPage'
+import { VerifyPage } from '@/auth/VerifyPage'
 import { RegisterPage } from '@/auth/RegisterPage'
 import { SignInPage } from '@/auth/SignInPage'
 import { rootRoute } from '@/routes/registry'
@@ -106,5 +110,45 @@ export const inviteRoute = createRoute({
   component: function Invite() {
     const { code } = inviteRoute.useParams()
     return <InvitePage code={code} />
+  },
+})
+
+/**
+ * `/forgot`. No search of its own, and no session guard: it hangs off the root with the other
+ * signed-out screens, so a signed-in reader who follows it gets the same page.
+ */
+export const forgotRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/forgot',
+  component: ForgotPage,
+})
+
+/**
+ * `/reset?token=…`, exactly the path `api/src/mail/link.rs::url` builds for a `Kind::Reset`. The
+ * search is validated twice for the reason `signInRoute` documents: a match's search is its
+ * parent's raw search merged with what `validateSearch` returned, so the guard has to run on the
+ * value actually navigated to.
+ */
+export const resetRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/reset',
+  validateSearch: validateToken,
+  component: function Reset() {
+    const { token } = validateToken(resetRoute.useSearch())
+    return <ResetPage token={token} />
+  },
+})
+
+/**
+ * `/verify?token=…`, exactly the path `api/src/mail/link.rs::url` builds for BOTH `Kind::Verify`
+ * and `Kind::EmailChange`.
+ */
+export const verifyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/verify',
+  validateSearch: validateToken,
+  component: function Verify() {
+    const { token } = validateToken(verifyRoute.useSearch())
+    return <VerifyPage token={token} />
   },
 })

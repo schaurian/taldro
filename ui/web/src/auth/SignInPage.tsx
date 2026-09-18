@@ -1,14 +1,18 @@
 import { Button, Checkbox, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
 import { useState } from 'react'
 
+import { useMailEnabled } from '@/api/useServerInfo'
 import { AuthPanel } from '@/components/AuthPanel'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
+import { AnchorLink } from '@/components/links'
 
+import { FORGOT_LINK } from './copy'
 import { defaultTokenName, useSignIn } from './useSession'
 
 export function SignInPage({ onSignedIn }: { onSignedIn: () => void }) {
   const signIn = useSignIn()
+  const mail = useMailEnabled()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [tokenName, setTokenName] = useState(() => defaultTokenName())
@@ -63,6 +67,17 @@ export function SignInPage({ onSignedIn }: { onSignedIn: () => void }) {
               {...fieldError(errors, 'password')}
             />
           </div>
+
+          {/* Hidden, not disabled, and absent rather than explained: a server with no SMTP host
+              cannot honour this at all, and `useMailEnabled` answers false while the capability
+              query is still in flight, so the link cannot appear and then vanish. */}
+          {mail ? (
+            <Text size="sm">
+              <AnchorLink to="/forgot" size="sm">
+                {FORGOT_LINK}
+              </AnchorLink>
+            </Text>
+          ) : null}
 
           <div>
             <TextInput
