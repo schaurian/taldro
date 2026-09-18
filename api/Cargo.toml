@@ -6,6 +6,10 @@ version = "0.0.0"
 edition = "2024"
 rust-version = "1.88"
 publish = false
+# There are two binaries now (`taldro` and `ai_eval`), and a bare `cargo run` is ambiguous with
+# more than one: `scripts/check-openapi-fresh.sh` and the `api:openapi` / `api:serve` tasks all
+# invoke it without `--bin`. Naming the default here keeps every one of them meaning the server.
+default-run = "taldro"
 
 [lib]
 path = "src/lib.rs"

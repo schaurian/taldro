@@ -152,6 +152,17 @@ include-operation-id = "restore_item"
 parameters = { "path.id" = { dictionary = "items-trashed-restore", probability = 0.9 } }
 phases.stateful.enabled = false
 
+# The one operation that calls a provider. Held out of the stateful phase for the same shape of
+# reason `restore_item` is: the state machine is inferred from the path structure, and a chain
+# that drafts, drafts again and drafts again is not a sequence this API promises anything about --
+# it is a sequence that spends an allowance, hits a per-minute limit, or (on a real provider)
+# spends money. compose.test.yml raises TALDRO_AI_DRAFTS_PER_MIN and sets TALDRO_AI_ACCESS=all so
+# the other phases still reach the 200, where the whole path -- the image rules, the ledger row,
+# the normalised draft -- is exercised against scripts/fake-ai/server.py.
+[[operations]]
+include-operation-id = "draft"
+phases.stateful.enabled = false
+
 # The three operations that send a mail. Each answers 429 once the per-address cooldown is
 # reached -- 60 s between two mails to one account, and the stateful phase chains hundreds of
 # requests through the one fuzzing account -- so in that phase they are a wall of 429s that is
