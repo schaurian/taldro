@@ -79,62 +79,73 @@ console.log(`CSP under test: ${csp}`)
 const server = await serve(csp)
 const { port } = server.address()
 
-const { chromium } = await import(PW)
+// See `auth-screenshots.mjs`: a `playwright-core` entry pointed at by path is CommonJS, and its
+// `chromium` is on `.default` rather than on the namespace.
+const pwmod = await import(PW)
+const { chromium } =
+  pwmod.chromium === undefined && pwmod.default !== undefined ? pwmod.default : pwmod
+
+/** The pages the policy has to hold on. `/signin` was the only one until the mails arrived. */
+const PAGES = ['/signin', '/forgot', '/reset?token=csp-smoke', '/verify?token=csp-smoke']
+
+const failures = []
 const browser = await chromium.launch()
-const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
-
-await page.addInitScript(() => {
-  window.__cspViolations = []
-  document.addEventListener('securitypolicyviolation', (e) => {
-    window.__cspViolations.push(e.effectiveDirective)
+for (const path of PAGES) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  await page.addInitScript(() => {
+    window.__cspViolations = []
+    document.addEventListener('securitypolicyviolation', (e) => {
+      window.__cspViolations.push(e.effectiveDirective)
+    })
   })
-})
+  await page.goto(`http://127.0.0.1:${port}${path}`, { waitUntil: 'networkidle' })
 
-await page.goto(`http://127.0.0.1:${port}/signin`, { waitUntil: 'networkidle' })
+  const probe = await page.evaluate(() => {
+    // Does an inline style ATTRIBUTE apply? This is the half a nonce can never fix, and the half
+    // that collapsed the grid and the app shell's offsets when it was blocked.
+    const el = document.createElement('div')
+    el.setAttribute('style', 'width: 123px')
+    document.body.appendChild(el)
+    const attrWidth = getComputedStyle(el).width
+    el.remove()
+    const styles = [...document.querySelectorAll('style')]
+    return {
+      rootChildren: document.getElementById('root')?.childElementCount ?? 0,
+      bodyLength: document.body.innerHTML.length,
+      styleCount: styles.length,
+      blockedStyles: styles.filter((s) => s.sheet === null).length,
+      colorScheme: document.documentElement.getAttribute('data-mantine-color-scheme'),
+      attrWidth,
+      violations: window.__cspViolations ?? [],
+      href: window.location.href,
+    }
+  })
+  await page.close()
 
-const probe = await page.evaluate(() => {
-  // Does an inline style ATTRIBUTE apply? This is the half a nonce can never fix, and the half
-  // that collapsed the grid and the app shell's offsets when it was blocked.
-  const el = document.createElement('div')
-  el.setAttribute('style', 'width: 123px')
-  document.body.appendChild(el)
-  const attrWidth = getComputedStyle(el).width
-  el.remove()
-  const styles = [...document.querySelectorAll('style')]
-  return {
-    rootChildren: document.getElementById('root')?.childElementCount ?? 0,
-    bodyLength: document.body.innerHTML.length,
-    styleCount: styles.length,
-    blockedStyles: styles.filter((s) => s.sheet === null).length,
-    colorScheme: document.documentElement.getAttribute('data-mantine-color-scheme'),
-    attrWidth,
-    violations: window.__cspViolations ?? [],
+  console.log(`${path}: ${JSON.stringify(probe)}`)
+  const at = (msg) => failures.push(`${path}: ${msg}`)
+  // The blank page: `#root` empty with `readyState` complete and nothing logged is what staging
+  // served, and it is the state this asserts against first.
+  if (probe.rootChildren === 0) at(`#root has no children (body ${probe.bodyLength}B)`)
+  // The styling: a style element the browser REFUSED still exists and still has its text.
+  if (probe.styleCount === 0) at('the app rendered no <style> element at all')
+  if (probe.blockedStyles > 0) {
+    at(`${probe.blockedStyles}/${probe.styleCount} <style> elements were blocked (.sheet === null)`)
   }
-})
+  if (probe.attrWidth !== '123px') at(`an inline style attribute was ignored (${probe.attrWidth})`)
+  if (probe.colorScheme === null) at('data-mantine-color-scheme was never set')
+  if (probe.violations.length > 0) {
+    at(`CSP violations fired: ${[...new Set(probe.violations)].join(', ')}`)
+  }
+  // The two pages a mail opens must not still be carrying the token after they have painted.
+  if (path.includes('token=') && probe.href.includes('csp-smoke')) {
+    at('the link token is still in the URL after the page rendered')
+  }
+}
 
 await browser.close()
 server.close()
 
-const failures = []
-// The blank page: `#root` empty with `readyState` complete and nothing logged is what staging
-// served, and it is the state this asserts against first.
-if (probe.rootChildren === 0) failures.push(`#root has no children (body ${probe.bodyLength}B)`)
-// The styling: a style element the browser REFUSED still exists and still has its text.
-if (probe.styleCount === 0) failures.push('the app rendered no <style> element at all')
-if (probe.blockedStyles > 0) {
-  failures.push(
-    `${probe.blockedStyles}/${probe.styleCount} <style> elements were blocked (.sheet === null)`,
-  )
-}
-if (probe.attrWidth !== '123px') {
-  failures.push(`an inline style attribute was ignored (width resolved to ${probe.attrWidth})`)
-}
-if (probe.colorScheme === null) failures.push('data-mantine-color-scheme was never set')
-if (probe.violations.length > 0) {
-  failures.push(`CSP violations fired: ${[...new Set(probe.violations)].join(', ')}`)
-}
-
-console.log(JSON.stringify(probe, null, 2))
 if (failures.length > 0) {
   console.error('\nFAIL:\n' + failures.map((f) => `  - ${f}`).join('\n'))
   process.exit(1)
