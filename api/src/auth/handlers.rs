@@ -343,6 +343,9 @@ pub async fn change_password(
     )
     .execute(&mut *tx)
     .await?;
+    // A credential change ends every open mail link of the account, the email-change confirmation
+    // a thief with the old password may be holding included.
+    crate::mail::link::invalidate_all(&mut tx, current.id).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -61,6 +61,9 @@ pub async fn verify(
                 }
                 Err(e) => return Err(e.into()),
             }
+            // The login address is a credential: moving it ends every open link of the account,
+            // so a reset link left behind in the old mailbox cannot be spent afterwards.
+            link::invalidate_all(&mut tx, consumed.user_id).await?;
         }
     }
     tx.commit().await?;

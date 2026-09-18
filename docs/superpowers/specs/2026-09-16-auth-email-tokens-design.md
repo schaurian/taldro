@@ -76,7 +76,13 @@ Clients use it to show or hide "Register", "Forgot password?", "Resend verificat
   whether an address exists or whether the mail server is up. The link token is only stored if the send succeeded,
   so a lost mail is recoverable by **Resend**.
 - Tokens: 32 random bytes, base64url in the link, SHA-256 in the database. Single use. Using one invalidates every
-  other open token of the same kind for that user.
+  other open token of the same kind for that user — and **any credential change invalidates every open token of that
+  user, of every kind**, in the transaction that changes the credential: a completed password reset, `POST /me/password`,
+  and a completed email change. **Decision (security):** kind-blind, because a thief who has the password can ask for
+  an email change towards their own address and simply hold the confirmation link for its whole TTL; the owner's
+  documented remedy — reset the password — must end that link, and equally a reset link left in the *old* mailbox must
+  not survive the address moving. A plain first-time verification is not a credential change and still ends only the
+  other `verify` links: it proves control of the address the account already names and changes no secret.
 
 Three mails:
 
@@ -186,9 +192,15 @@ link to.
 ## Security notes
 
 - No account enumeration: forgot, resend and register-in-invite-mode answer identically for existing and unknown
-  addresses (register still answers `409 email_taken`, as today — that is accepted for a private instance and
-  unchanged).
+  addresses. `register` still answers `409 email_taken`, as today — accepted for a private instance and unchanged.
+  Note what that costs honestly: the 409 comes *before* the invite code is consumed, so one valid code probes
+  **an unlimited number of addresses** for as long as it stays unspent. On a private instance whose codes go to
+  people the owner already knows, that is the accepted trade; a public instance would have to spend the code first
+  or answer the taken case like a success.
 - Tokens hashed at rest, single use, short TTL; reset revokes all sessions; email change needs the password.
+- A credential change ends **every** open mail link of the account, of every kind (see *Mail*): a password reset,
+  `POST /me/password` and a completed email change each close the window in which a held link could be spent
+  against the account afterwards.
 - Read-only enforcement is by method in one place (the extractor), not per handler, so a new write route cannot
   forget it.
 - `GET /api/v1/server` exposes only the three values above.
@@ -201,7 +213,9 @@ link to.
   sends); reset happy path, expired, reused, weak password; reset revokes every token; email change end to end and
   `email_taken` race; resend cooldown and IP limit; invite-mode register with missing / unknown / expired code;
   API token create / list / expiry / read-only rejection on every mutating method / cannot mint from an API token;
-  `GET /server`. Each new rule has a test that fails when the rule is removed (the lane names the mutation).
+  the token list and revoke scoped to the caller; a credential change ending links of every kind (reset → an open
+  email-change link, `POST /me/password` → an open email-change link, a completed email change → an open reset link,
+  and the whole leaked-password chain); `GET /server`. Each new rule has a test that fails when the rule is removed (the lane names the mutation).
 - Fuzz: `scripts/schemathesis.toml` learns the new routes; `forgot` and `resend` are held out of the stateful phase
   (they send mail and are rate-limited).
 - Web: component tests for the three pages and the token dialog; the CSP check covers the new pages.

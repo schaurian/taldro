@@ -120,6 +120,9 @@ pub async fn reset(
     )
     .execute(&mut *tx)
     .await?;
+    // And every open mail link with them: a reset is the remedy for a leaked password, so it has
+    // to end the email-change link a thief may already be holding.
+    link::invalidate_all(&mut tx, consumed.user_id).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

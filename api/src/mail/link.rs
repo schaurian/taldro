@@ -67,6 +67,10 @@ pub struct Consumed {
 /// open token of the same kind for the same user used with it -- a person who asked twice and
 /// clicked once has no second link left to click.
 ///
+/// Same kind only: this is the housekeeping rule, not the security one. A *credential* change
+/// ends every open link of the account whatever its kind, and that is [`invalidate_all`], which
+/// the three routes that change a credential call in the same transaction.
+///
 /// `for update` on the row: two uses of one link at the same instant cannot both pass; the second
 /// waits for the first to commit and finds `used_at` set. The order of the checks is the order
 /// of usefulness to a person: "already used" says more than "expired", and a token of the wrong
@@ -107,6 +111,34 @@ pub async fn consume(
         kind: row.kind,
         new_email: row.new_email,
     })
+}
+
+/// Marks every open mail token of `user_id` used, whatever its kind.
+///
+/// The rule every credential change answers to: a completed password reset, a password change
+/// through `POST /me/password` and a completed email change each end *every* link still sitting
+/// in a mailbox for that account, in the transaction that changes the credential.
+///
+/// Why kind-blind. A leaked password lets the thief ask for an email change towards an address of
+/// their own and simply hold the confirmation link, which lives as long as `TALDRO_MAIL_VERIFY_TTL`.
+/// The owner then does the documented remedy -- reset the password -- and the thief opens the held
+/// link afterwards: the account moves to their address, they reset it from there, and the owner is
+/// locked out of their own account by the very step that was supposed to save it. The mirror is a
+/// reset link left in the *old* mailbox after the address has moved. Neither is closed by ending
+/// links of one kind, so the remedy has to end them all.
+///
+/// A plain first-time verification is not a credential change and deliberately does not come here:
+/// it proves control of the mailbox the account already names, changes no secret, and ending the
+/// reset link the same person asked for a minute earlier would break "register, ask for a reset,
+/// then click verify" for no gain to anyone.
+pub async fn invalidate_all(tx: &mut PgTransaction<'_>, user_id: Uuid) -> AppResult<()> {
+    sqlx::query!(
+        "update mail_tokens set used_at = now() where user_id = $1 and used_at is null",
+        user_id
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 #[cfg(test)]
