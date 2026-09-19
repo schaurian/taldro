@@ -104,6 +104,14 @@ object TaldroIcons {
                 "c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.84-1.83z",
         )
 
+    /** The microphone for "ask taldro" (slice 2). The standard Material "mic" outline, in this app's own set. */
+    val Microphone: ImageVector =
+        icon(
+            "microphone",
+            "M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z",
+            "M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z",
+        )
+
     val Plus: ImageVector = icon("plus", "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z")
 
     val Person: ImageVector =
@@ -132,6 +140,7 @@ object TaldroIcons {
             Pencil,
             Plus,
             Person,
+            Microphone,
         )
 }
 

@@ -15,6 +15,22 @@
         its first REFUSED until this line existed.
     -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!--
+        The microphone for "ask taldro". The recognition is ON-DEVICE (SpeechRecogniser.android.kt decides
+        whether this phone can do it, and the control is absent where it cannot), so the audio never leaves
+        the handset and the API never sees any.
+    -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!--
+        Package visibility, required since Android 11: without it `isOnDeviceRecognitionAvailable` answers
+        false on a phone that has an on-device recogniser, and the microphone would never be offered anywhere.
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <application
         android:name=".TaldroApplication"

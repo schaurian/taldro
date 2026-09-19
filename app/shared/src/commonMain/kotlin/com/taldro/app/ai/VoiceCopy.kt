@@ -1,5 +1,7 @@
 package com.taldro.app.ai
 
+import com.taldro.app.platform.SpeechResult
+
 /**
  * The words that exist only on Android: the microphone, and reading an answer aloud.
  *
@@ -34,4 +36,21 @@ object VoiceCopy {
 
     /** Under an answer while it is being spoken. The word is the affordance; a silent tap target is a lie. */
     const val SPEAK_TAP_TO_STOP: String = "Tap to stop"
+
+    /**
+     * One line for every way an attempt at speech can end, or null for the two that say nothing: words (they
+     * are in the box, which is the answer) and a cancel (the person had just decided; a sentence about it
+     * would be the app commenting on their decision).
+     *
+     * [SpeechResult.Unavailable] shares [MIC_FAILED] with an ordinary failure on purpose. From where somebody
+     * is standing, "this phone turns out not to be able to do that" and "that did not work" are one fact, and
+     * the control is about to disappear anyway.
+     */
+    fun micNoticeFor(result: SpeechResult): String? =
+        when (result) {
+            is SpeechResult.Text, SpeechResult.Cancelled -> null
+            SpeechResult.NoSpeech -> MIC_NO_SPEECH
+            SpeechResult.PermissionDenied -> MIC_DENIED
+            SpeechResult.Unavailable, SpeechResult.Failed -> MIC_FAILED
+        }
 }

@@ -369,6 +369,9 @@ class TagsTest {
         assertEquals("ask.root", Tags.ASK_ROOT)
         assertEquals("ask.log", Tags.ASK_LOG)
         assertEquals("ask.field", Tags.ASK_FIELD)
+        assertEquals("ask.mic", Tags.ASK_MIC)
+        assertEquals("ask.listening", Tags.ASK_LISTENING)
+        assertEquals("ask.micNotice", Tags.ASK_MIC_NOTICE)
         assertEquals("ask.send", Tags.ASK_SEND)
         assertEquals("ask.pending", Tags.ASK_PENDING)
         assertEquals("ask.notice", Tags.ASK_NOTICE)
@@ -395,6 +398,9 @@ class TagsTest {
                     Tags.ASK_EMPTY,
                     Tags.ASK_PENDING,
                     Tags.ASK_FIELD,
+                    Tags.ASK_MIC,
+                    Tags.ASK_LISTENING,
+                    Tags.ASK_MIC_NOTICE,
                     Tags.ASK_SEND,
                     Tags.ASK_COUNTER,
                     Tags.ASK_NOTICE,

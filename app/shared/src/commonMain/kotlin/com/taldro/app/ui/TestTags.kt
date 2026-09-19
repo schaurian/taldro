@@ -472,6 +472,15 @@ object Tags {
     /** The "Looking through this inventory…" turn. Its presence IS "a question is in flight". */
     const val ASK_PENDING = "ask.pending"
     const val ASK_FIELD = "ask.field"
+
+    /** The microphone, composed ONLY where the phone can recognise speech on the device. */
+    const val ASK_MIC = "ask.mic"
+
+    /** The line above the question field while the recogniser runs. */
+    const val ASK_LISTENING = "ask.listening"
+
+    /** The same line's place when the microphone had something to report instead. */
+    const val ASK_MIC_NOTICE = "ask.micNotice"
     const val ASK_SEND = "ask.send"
     const val ASK_COUNTER = "ask.counter"
 
@@ -933,6 +942,9 @@ object Tags {
             ASK_EMPTY,
             ASK_PENDING,
             ASK_FIELD,
+            ASK_MIC,
+            ASK_LISTENING,
+            ASK_MIC_NOTICE,
             ASK_SEND,
             ASK_COUNTER,
             ASK_NOTICE,

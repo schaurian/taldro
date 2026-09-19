@@ -1,5 +1,6 @@
 package com.taldro.app.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,13 +18,19 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -37,6 +44,10 @@ import com.taldro.app.ai.AiCopy
 import com.taldro.app.ai.AskTurn
 import com.taldro.app.ai.TurnRole
 import com.taldro.app.ai.VoiceCopy
+import com.taldro.app.ai.VoiceInput
+import com.taldro.app.platform.Speaker
+import com.taldro.app.platform.rememberSpeaker
+import com.taldro.app.platform.rememberSpeechRecogniser
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.COMPACT_TARGET_DP
 import com.taldro.app.ui.components.EmptyState
@@ -44,9 +55,12 @@ import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.components.ThumbBar
+import com.taldro.app.ui.icons.TaldroIcons
 import com.taldro.app.ui.theme.body
+import com.taldro.app.vm.AskEvent
 import com.taldro.app.vm.AskUiState
 import com.taldro.app.vm.AskViewModel
+import kotlinx.coroutines.flow.Flow
 
 /**
  * "Ask taldro" (spec "Ask taldro"): one conversation about one inventory.
@@ -68,6 +82,13 @@ fun AskScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val recogniser = rememberSpeechRecogniser()
+    val scope = rememberCoroutineScope()
+    val voiceInput = remember(recogniser, vm) { VoiceInput(recogniser, scope, vm::setTyped) }
+    val micAvailable by voiceInput.available.collectAsStateWithLifecycle()
+    val voiceState by voiceInput.state.collectAsStateWithLifecycle()
+    val speaker = rememberSpeaker()
+    val speakingTurnId = spokenTurn(speaker, vm.events)
     AskScreen(
         state = state,
         actions =
@@ -79,8 +100,44 @@ fun AskScreen(
                 onThreads = onThreads,
                 onOpenItem = onOpenItem,
             ),
+        voice =
+            VoiceState(
+                micAvailable = micAvailable,
+                listening = voiceState.listening,
+                micNotice = voiceState.notice,
+                speakingTurnId = speakingTurnId,
+                onMic = voiceInput::tap,
+                onStopSpeaking = speaker::stop,
+            ),
         modifier = modifier,
     )
+}
+
+/**
+ * The speaker's half of this screen: the events that reach the engine, and the rule about leaving.
+ *
+ * Its own composable, and PUBLIC, for one reason: the instrumented case that proves "leaving the screen stops
+ * the speaking" composes THIS function with a fake speaker. Written inline in the stateful half above, that
+ * case could only drive a copy of these three lines, and a copy is a test of itself.
+ */
+@Composable
+fun spokenTurn(
+    speaker: Speaker,
+    events: Flow<AskEvent>,
+): String? {
+    val speakingTurnId by speaker.speaking.collectAsStateWithLifecycle()
+    LaunchedEffect(events, speaker) {
+        events.collect { event ->
+            when (event) {
+                is AskEvent.Speak -> speaker.speak(event.turnId, event.text)
+                AskEvent.StopSpeaking -> speaker.stop()
+            }
+        }
+    }
+    // Leaving the screen silences it. Not pausing, not letting the sentence finish: a phone that goes on
+    // reading an answer after somebody has walked out of the screen is a phone talking to a room.
+    DisposableEffect(speaker) { onDispose { speaker.stop() } }
+    return speakingTurnId
 }
 
 /** The lambdas the screen needs, as one parameter, so a test composes the screen without a view model. */
@@ -243,15 +300,23 @@ private fun TurnView(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         TurnLabel(if (turn.role == TurnRole.YOU) AiCopy.TURN_YOU else AiCopy.TURN_TALDRO)
-        Text(turn.body, style = MaterialTheme.typography.body)
+        // The answer is a tap target ONLY while it is being spoken, and then it carries the word below that
+        // says so. A clickable with no visible effect is a lie.
+        Text(
+            turn.body,
+            if (speaking) Modifier.clickable(onClick = onStopSpeaking) else Modifier,
+            style = MaterialTheme.typography.body,
+        )
         if (speaking) {
-            TextButton(
-                onClick = onStopSpeaking,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).testTag(Tags.ASK_SPEAK_STOP),
-            ) {
-                Text(VoiceCopy.SPEAK_TAP_TO_STOP, style = MaterialTheme.typography.labelMedium)
-            }
+            Text(
+                VoiceCopy.SPEAK_TAP_TO_STOP,
+                Modifier
+                    .clickable(onClick = onStopSpeaking)
+                    .heightIn(min = COMPACT_TARGET_DP.dp)
+                    .testTag(Tags.ASK_SPEAK_STOP),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (turn.items.isNotEmpty()) {
             FlowRow(
@@ -311,12 +376,49 @@ private fun QuestionBar(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        // The microphone's own line is a ROW OF THE BAR, not the field's `supportingText`: a tagged node
+        // inside that slot measured as not displayed on the emulator, and every other line on this screen --
+        // the notice, its code, the counter -- is already a row here.
+        when {
+            voice.listening ->
+                Text(
+                    VoiceCopy.MIC_LISTENING,
+                    Modifier.testTag(Tags.ASK_LISTENING),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+            voice.micNotice != null ->
+                Text(
+                    voice.micNotice,
+                    Modifier.testTag(Tags.ASK_MIC_NOTICE),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+            else -> Unit
+        }
         OutlinedTextField(
             value = state.typed,
             onValueChange = actions.onTyped,
             label = { Text(AiCopy.ASK_LABEL) },
             placeholder = { Text(AiCopy.ASK_PLACEHOLDER) },
-            supportingText = voice.micNotice?.let { notice -> { Text(notice) } },
+            // No microphone at all where the phone cannot recognise speech on the device -- not a disabled
+            // one, not one with a warning. See `SpeechRecogniser`'s KDoc for what decides that.
+            trailingIcon =
+                if (voice.micAvailable) {
+                    {
+                        IconButton(onClick = voice.onMic, modifier = Modifier.testTag(Tags.ASK_MIC)) {
+                            Icon(
+                                if (voice.listening) TaldroIcons.Close else TaldroIcons.Microphone,
+                                contentDescription =
+                                    if (voice.listening) VoiceCopy.MIC_CANCEL else VoiceCopy.MIC_ACTION,
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
             textStyle = MaterialTheme.typography.body,
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth().testTag(Tags.ASK_FIELD),
