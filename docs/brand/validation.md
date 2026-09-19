@@ -25,6 +25,12 @@ same `AuthShotsTest` (auth lane, 2026-09-18): the device-and-token list with one
 panel that shows a freshly created API token once. The secret in them is a fixture string, not a token any
 server ever issued.
 
+`screenshots/android-draft-{light,dark}.png` and `android-settings-ai-{light,dark}.png` come from
+`AiScreenshotTest` on the emulator (AI lane, 2026-09-19): the filled, unsaved draft form with the word
+`drafted` beside every field a machine wrote, and the AI block in Settings with its switch, its free
+allowance and the paragraph that names the provider. Both are composed from fixed state, so they need no
+account, no server with AI and no provider call.
+
 Reproduce web captures with `npm run build`, `npm run preview -- --port 5174`, then `node scripts/brand-screenshots.mjs` from `ui/web` with Playwright available. For Android, run `BrandMarkTest` and `LabelPdfTest`; screenshots are written to the debug app's `files/brand-screenshots` directory.
 
 iOS icon and launch assets are included. iOS runtime/visual verification is deferred at the owner's request; it requires a Mac or iPhone and is not claimed by the Linux checks above.

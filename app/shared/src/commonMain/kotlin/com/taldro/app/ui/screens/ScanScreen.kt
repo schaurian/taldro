@@ -65,6 +65,9 @@ fun ScanScreen(
     /** Defaulted so every other caller of this screen is unchanged; `MainNavHost` passes the real one. */
     verification: VerificationState = VerificationState.HIDDEN,
     onResendVerification: () -> Unit = {},
+    /** Forwarded to Home's create panel; defaulted so this screen's other callers are unchanged. */
+    aiDrafts: Boolean = false,
+    onDraftFromPhoto: () -> Unit = {},
 ) {
     // Keep the screen on while this route is visible, in every mode it has (3.3); Settings owns the switch (4.8).
     KeepScreenOn(enabled = keepAwake)
@@ -140,6 +143,8 @@ fun ScanScreen(
                 onCamera = { cameraOpen = true },
                 verification = verification,
                 onResendVerification = onResendVerification,
+                aiDrafts = aiDrafts,
+                onDraftFromPhoto = onDraftFromPhoto,
             )
         }
         if (cameraOpen && codeScanner != null) {

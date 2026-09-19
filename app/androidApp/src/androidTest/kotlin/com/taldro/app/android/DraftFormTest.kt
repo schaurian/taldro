@@ -1,0 +1,133 @@
+package com.taldro.app.android
+
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.taldro.app.ai.AiCopy
+import com.taldro.app.ui.Tags
+import com.taldro.app.ui.screens.DraftForm
+import com.taldro.app.ui.screens.DraftFormActions
+import com.taldro.app.ui.theme.TaldroTheme
+import com.taldro.app.vm.DraftProperty
+import com.taldro.app.vm.DraftStage
+import com.taldro.app.vm.DraftUiState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * The draft form on a device: the mark, its second form for a screen reader, the progress sentence, what a
+ * failure leaves behind, and that the dark theme is the same screen rather than a second one.
+ */
+@RunWith(AndroidJUnit4::class)
+class DraftFormTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private fun drafted() =
+        DraftUiState(
+            parentId = null,
+            stage = DraftStage.Editing,
+            photo = ByteArray(8),
+            name = "Cordless drill",
+            nameDrafted = true,
+            description = "Blue 18 V drill",
+            descriptionDrafted = true,
+            properties = listOf(DraftProperty("brand", "Bosch", drafted = true), DraftProperty("note", "mine")),
+            suggestedTags = listOf("tool"),
+            canDraft = true,
+            tasteRemaining = 3,
+        )
+
+    private fun show(
+        state: DraftUiState,
+        dark: Boolean = false,
+    ) {
+        compose.setContent { TaldroTheme(darkTheme = dark) { DraftForm(state, DraftFormActions()) } }
+    }
+
+    private fun stateDescriptionOf(tag: String): String? =
+        compose
+            .onNodeWithTag(tag)
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.StateDescription)
+
+    /**
+     * The mark is a word beside the field AND a `stateDescription` on it. The chip is a sibling node, so a
+     * screen reader moving through the form by field would never reach it; without the second form the one
+     * signal on this screen is invisible to the people most likely to be checking what a machine wrote.
+     * Mutation: drop `draftedField` from the name field -> `assertEquals("drafted", ...)` reads null.
+     */
+    @Test
+    fun aDraftedFieldSaysSoInWordsAndInSemantics() {
+        show(drafted())
+        compose.onNodeWithTag(Tags.DRAFT_MARK_NAME).assertIsDisplayed()
+        // `onAll…`, because the word is on every marked field and `onNodeWithText` refuses two matches:
+        // three of them is the point of this state, not an accident of it.
+        compose.onAllNodesWithText(AiCopy.MARK, useUnmergedTree = true).onFirst().assertIsDisplayed()
+        assertEquals("drafted", stateDescriptionOf(Tags.DRAFT_NAME))
+        assertEquals("drafted", stateDescriptionOf(Tags.DRAFT_DESCRIPTION))
+        compose.onNodeWithTag(Tags.draftPropMark(0)).assertIsDisplayed()
+    }
+
+    /**
+     * And a field nobody drafted carries neither form of it: the mark means "you did not type this", so on a
+     * field somebody did type it would be a lie.
+     * Mutation: mark every field -> `assertDoesNotExist` fails.
+     */
+    @Test
+    fun anUntouchedFieldCarriesNoMark() {
+        show(drafted().copy(nameDrafted = false))
+        compose.onNodeWithTag(Tags.DRAFT_MARK_NAME).assertDoesNotExist()
+        compose.onNodeWithTag(Tags.draftPropMark(1)).assertDoesNotExist()
+        assertNull(stateDescriptionOf(Tags.DRAFT_NAME))
+    }
+
+    /** The progress line is the exact sentence, and it is announced rather than merely drawn. */
+    @Test
+    fun theProgressLineIsTheSpecSSentence() {
+        show(drafted().copy(drafting = true))
+        compose.onNodeWithTag(Tags.DRAFT_PROGRESS).assertIsDisplayed()
+        compose.onNodeWithText("Drafting from the photo…").assertIsDisplayed()
+    }
+
+    /**
+     * A failure leaves the photograph, the line, the API's own code, and the action to try again. Losing the
+     * picture would make a provider outage cost a second trip to the thing.
+     * Mutation: compose the preview only when `name` is filled -> `DRAFT_PREVIEW` is not displayed.
+     */
+    @Test
+    fun aFailureKeepsThePhotographAndOffersTheActionAgain() {
+        show(drafted().copy(name = "", nameDrafted = false, notice = AiCopy.FAILED, noticeCode = "bad_gateway"))
+        compose.onNodeWithTag(Tags.DRAFT_PREVIEW).assertIsDisplayed()
+        compose.onNodeWithText("No draft this time").assertIsDisplayed()
+        compose.onNodeWithTag(Tags.DRAFT_NOTICE_CODE).assertIsDisplayed()
+        compose.onNodeWithTag(Tags.DRAFT_ACTION).assertIsDisplayed()
+    }
+
+    /** The counter sits where the action is, in the singular when there is one left. */
+    @Test
+    fun theCounterSitsBesideTheAction() {
+        show(drafted().copy(tasteRemaining = 1))
+        compose.onNodeWithTag(Tags.DRAFT_COUNTER).assertIsDisplayed()
+        compose.onNodeWithText("1 free AI draft left").assertIsDisplayed()
+    }
+
+    /** Dark is the same screen, not a second one: the marks and the lines are all still there. */
+    @Test
+    fun theFormReadsTheSameInTheDark() {
+        show(drafted().copy(drafting = false, generic = true), dark = true)
+        compose.onNodeWithTag(Tags.DRAFT_MARK_NAME).assertIsDisplayed()
+        compose.onNodeWithTag(Tags.DRAFT_GENERIC).assertIsDisplayed()
+        compose.onNodeWithText("generic model").assertIsDisplayed()
+    }
+}

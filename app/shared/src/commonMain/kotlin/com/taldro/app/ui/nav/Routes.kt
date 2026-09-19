@@ -20,6 +20,16 @@ data class PhotoRoute(
     val capture: Boolean,
 )
 
+/**
+ * The new-item-from-photo destination. [parentId] is the level the person started from -- null for Home's
+ * top level, a box's id from a Place -- exactly as **New item** decides it today; the draft itself never
+ * proposes a location, and the prompt on the server forbids it.
+ */
+@Serializable
+data class DraftRoute(
+    val parentId: String? = null,
+)
+
 @Serializable
 data class BrowseRoute(
     val parentId: String? = null,

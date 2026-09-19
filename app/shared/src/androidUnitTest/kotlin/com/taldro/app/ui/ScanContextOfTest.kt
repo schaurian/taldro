@@ -18,6 +18,7 @@ import com.taldro.app.scan.ScanSource
 import com.taldro.app.scan.ScanState
 import com.taldro.app.scan.ScannedTag
 import com.taldro.app.ui.nav.BrowseRoute
+import com.taldro.app.ui.nav.DraftRoute
 import com.taldro.app.ui.nav.HubRoute
 import com.taldro.app.ui.nav.InventoriesRoute
 import com.taldro.app.ui.nav.ItemRoute
@@ -61,6 +62,7 @@ class ScanContextOfTest {
                 composable<MembersRoute> { }
                 composable<HubRoute> { }
                 composable<TrashRoute> { }
+                composable<DraftRoute> { }
             }
     }
 
@@ -97,5 +99,19 @@ class ScanContextOfTest {
             assertEquals("$route drops with NEUTRAL", listOf(ScanEffect.Haptic(Feedback.NEUTRAL)), t.effects)
             nav.popBackStack()
         }
+    }
+
+    /**
+     * The draft destination falls through the same `else`. A camera screen that took scans would resolve a
+     * tag against an item that does not exist yet -- the whole point of that screen is that nothing has been
+     * created.
+     * Mutation: give `DraftRoute` a `ScanHost.Scan` arm in `scanContextOf` -> both assertions fail.
+     */
+    @Test
+    fun the_draft_destination_is_scan_inert() {
+        nav.navigate(DraftRoute(parentId = null))
+        assertEquals(ScanHost.Inert, contextOnTop().host)
+        nav.navigate(DraftRoute(parentId = "itm_1"))
+        assertEquals(ScanHost.Inert, contextOnTop().host)
     }
 }

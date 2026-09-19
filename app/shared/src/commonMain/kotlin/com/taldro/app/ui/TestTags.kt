@@ -455,6 +455,37 @@ object Tags {
     const val SETTINGS_AI_COUNTER = "settings.aiCounter"
     const val SETTINGS_AI_PRIVACY = "settings.aiPrivacy"
     const val SETTINGS_AI_GENERIC = "settings.aiGeneric"
+
+    // --- the draft destination (AI slice 1) ---
+
+    /** The new-item-from-photo screen. Reachable only where `GET /server` said this server drafts. */
+    const val DRAFT_ROOT = "draft.root"
+    const val DRAFT_BACK = "draft.back"
+    const val DRAFT_PREVIEW = "draft.preview"
+    const val DRAFT_SHUTTER = "draft.shutter"
+    const val DRAFT_PICK = "draft.pick"
+    const val DRAFT_RETAKE = "draft.retake"
+
+    /** The manual **Draft from photo**; composed when the switch is off or the last attempt failed. */
+    const val DRAFT_ACTION = "draft.action"
+    const val DRAFT_PROGRESS = "draft.progress"
+    const val DRAFT_NAME = "draft.name"
+    const val DRAFT_MARK_NAME = "draft.markName"
+    const val DRAFT_DESCRIPTION = "draft.description"
+    const val DRAFT_MARK_DESCRIPTION = "draft.markDescription"
+    const val DRAFT_PROP_ADD = "draft.propAdd"
+    const val DRAFT_SAVE = "draft.save"
+    const val DRAFT_COUNTER = "draft.counter"
+    const val DRAFT_GENERIC = "draft.generic"
+
+    /** The one line a failed or refused draft leaves; its sibling carries the API code a flow asserts on. */
+    const val DRAFT_NOTICE = "draft.notice"
+    const val DRAFT_NOTICE_CODE = "draft.noticeCode"
+    const val DRAFT_ERROR = "draft.error"
+    const val DRAFT_ERROR_CODE = "draft.errorCode"
+
+    /** The camera control in the create panel, on Home and in a Place. */
+    const val BROWSE_CREATE_PHOTO = "browse.createPhoto"
     const val SETTINGS_INVENTORY_NAME = "settings.inventoryName"
     const val SETTINGS_INVENTORY_NAME_FIELD = "settings.inventoryNameField"
     const val SETTINGS_INVENTORY_NAME_SAVE = "settings.inventoryNameSave"
@@ -523,6 +554,20 @@ object Tags {
 
     /** One node per expiry preset. Qualified, so it stays out of [all] like every other builder. */
     fun settingsTokenExpiry(expiry: TokenExpiry): String = "settings.tokenExpiry.${expiry.wire}"
+
+    /** One properties row of the draft form, by position; qualified builders stay out of [all]. */
+    fun draftProp(index: Int): String = "draft.prop.$index"
+
+    fun draftPropKey(index: Int): String = "draft.propKey.$index"
+
+    fun draftPropValue(index: Int): String = "draft.propValue.$index"
+
+    fun draftPropRemove(index: Int): String = "draft.propRemove.$index"
+
+    fun draftPropMark(index: Int): String = "draft.propMark.$index"
+
+    /** One offered tag, by position: a suggestion is not a tag until it is tapped. */
+    fun draftSuggestedTag(index: Int): String = "draft.suggestedTag.$index"
 
     /** `settings.fieldError.<field>` — the qualifier is the API field name of `details[].field`. */
     fun settingsFieldError(field: String): String = "settings.fieldError.$field"
@@ -835,6 +880,27 @@ object Tags {
             SETTINGS_AI_COUNTER,
             SETTINGS_AI_PRIVACY,
             SETTINGS_AI_GENERIC,
+            DRAFT_ROOT,
+            DRAFT_BACK,
+            DRAFT_PREVIEW,
+            DRAFT_SHUTTER,
+            DRAFT_PICK,
+            DRAFT_RETAKE,
+            DRAFT_ACTION,
+            DRAFT_PROGRESS,
+            DRAFT_NAME,
+            DRAFT_MARK_NAME,
+            DRAFT_DESCRIPTION,
+            DRAFT_MARK_DESCRIPTION,
+            DRAFT_PROP_ADD,
+            DRAFT_SAVE,
+            DRAFT_COUNTER,
+            DRAFT_GENERIC,
+            DRAFT_NOTICE,
+            DRAFT_NOTICE_CODE,
+            DRAFT_ERROR,
+            DRAFT_ERROR_CODE,
+            BROWSE_CREATE_PHOTO,
             HOME_VERIFY_BANNER,
             HOME_VERIFY_RESEND,
             HOME_VERIFY_NOTICE,

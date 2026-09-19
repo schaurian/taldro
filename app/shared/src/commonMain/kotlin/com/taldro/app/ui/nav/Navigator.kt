@@ -132,6 +132,10 @@ class Navigator(
         nav.navigate(PhotoRoute(itemId = itemId, capture = capture))
     }
 
+    fun openDraft(parentId: String?) {
+        nav.navigate(DraftRoute(parentId))
+    }
+
     fun openInventories() {
         nav.navigate(InventoriesRoute)
     }

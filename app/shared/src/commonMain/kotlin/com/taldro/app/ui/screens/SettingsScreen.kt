@@ -148,7 +148,9 @@ fun SettingsScreen(
             ) { AccountBlock(state, vm) }
             SettingsGroup(AuthCopy.TOKENS_HEADING) { TokensBlock(tokenState, tokenActions, clipboard) }
             if (state.aiDrafts) {
-                SettingsGroup("AI", modifier = Modifier.testTag(Tags.SETTINGS_AI_BLOCK)) { AiBlock(state, vm) }
+                SettingsGroup("AI", modifier = Modifier.testTag(Tags.SETTINGS_AI_BLOCK)) {
+                    SettingsAiBlock(state, vm::setAutoDraft)
+                }
             }
             SettingsGroup("Appearance") { AppearanceBlock(state, vm) }
             SettingsGroup("These cannot be undone", headingColor = MaterialTheme.colorScheme.error) {
@@ -507,11 +509,11 @@ private fun FieldError(
  * pushed the switch off a short screen's first fold.
  */
 @Composable
-private fun AiBlock(
+fun SettingsAiBlock(
     state: SettingsUiState,
-    vm: SettingsViewModel,
+    onAutoDraft: (Boolean) -> Unit,
 ) {
-    SwitchRow(AiCopy.SWITCH, state.autoDraft, Tags.SETTINGS_AI_AUTODRAFT, vm::setAutoDraft)
+    SwitchRow(AiCopy.SWITCH, state.autoDraft, Tags.SETTINGS_AI_AUTODRAFT, onAutoDraft)
     state.aiCounter?.let { counter ->
         Text(
             counter,

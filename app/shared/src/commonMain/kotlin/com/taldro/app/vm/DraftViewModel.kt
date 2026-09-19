@@ -1,0 +1,362 @@
+package com.taldro.app.vm
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.taldro.app.ai.AiCopy
+import com.taldro.app.ai.AiRepository
+import com.taldro.app.ai.autoDraftEnabled
+import com.taldro.app.api.generated.models.AiDraft
+import com.taldro.app.api.generated.models.CreateItem
+import com.taldro.app.api.generated.models.ImageWrite
+import com.taldro.app.auth.ActiveInventory
+import com.taldro.app.auth.canEdit
+import com.taldro.app.net.ApiResult
+import com.taldro.app.net.ServerCapabilities
+import com.taldro.app.net.TaldroError
+import com.taldro.app.platform.Feedback
+import com.taldro.app.platform.Haptics
+import com.taldro.app.platform.ScannerPreferences
+import com.taldro.app.platform.compressForUpload
+import com.taldro.app.repo.ItemRepository
+import com.taldro.app.scan.CodePayload
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+
+/**
+ * One row of the properties editor. [drafted] is the mark: a machine wrote this and nobody has touched it.
+ */
+data class DraftProperty(
+    val key: String,
+    val value: String,
+    val drafted: Boolean = false,
+)
+
+/** The screen is either taking the photograph or editing what the photograph produced. There is no third state. */
+enum class DraftStage { Capturing, Editing }
+
+@Suppress("LongParameterList")
+data class DraftUiState(
+    val parentId: String?,
+    val stage: DraftStage = DraftStage.Capturing,
+    /** The compressed JPEG. It is never dropped by anything but **Retake**: see [DraftViewModel.retake]. */
+    val photo: ByteArray? = null,
+    val name: String = "",
+    val nameDrafted: Boolean = false,
+    val description: String = "",
+    val descriptionDrafted: Boolean = false,
+    val properties: List<DraftProperty> = emptyList(),
+    /** What the person has accepted. Empty until they tap a suggestion; the create sends exactly this. */
+    val tags: List<String> = emptyList(),
+    /** What the draft proposed and nobody has decided about yet. */
+    val suggestedTags: List<String> = emptyList(),
+    val canDraft: Boolean = false,
+    val autoDraft: Boolean = false,
+    val generic: Boolean = false,
+    val drafting: Boolean = false,
+    /** The one line a failed or refused draft leaves behind; `null` while nothing has gone wrong. */
+    val notice: String? = null,
+    /** The API `code` beside [notice], so a flow asserts on a code and never on copy (global testTag rule). */
+    val noticeCode: String? = null,
+    val tasteRemaining: Long? = null,
+    val busy: Boolean = false,
+    val error: TaldroError? = null,
+) {
+    val canSave: Boolean get() = photo != null && name.isNotBlank() && !busy
+
+    /**
+     * A draft needs a server that has it, a photograph to send, no call already in flight, and an allowance
+     * that is not spent. Zero is checked explicitly rather than through null: `taste_remaining` null means
+     * "no counter applies to you", which is the unlimited case and the opposite of none left.
+     */
+    val canDraftNow: Boolean get() = canDraft && photo != null && !drafting && tasteRemaining != 0L
+
+    /** Null renders no line: `taste_remaining` null is "no counter applies to you", never "none left". */
+    val counter: String? get() = tasteRemaining?.let { AiCopy.counter(it) }
+
+    /** `ByteArray` has identity equality, so a `data class` holding one needs both of these written out. */
+    override fun equals(other: Any?): Boolean = this === other
+
+    override fun hashCode(): Int = parentId.hashCode()
+}
+
+sealed interface DraftEvent {
+    /** The create landed: the screen pops and the caller opens the item it made. */
+    data class Created(
+        val itemId: String,
+    ) : DraftEvent
+}
+
+/**
+ * The whole new-item-from-photo form: the photograph, the fields, the marks, the offered tags, the notice
+ * line and the counter.
+ *
+ * It is the only place that decides which of the API's answers becomes which sentence, and the only place
+ * that knows what a draft FILLS and what it merely OFFERS. Nothing here writes anything until [save]: a draft
+ * is not a write, no item exists yet, and "nothing is saved unsaid" is the rule the whole screen is built
+ * around.
+ */
+@Suppress("LongParameterList", "TooManyFunctions")
+class DraftViewModel(
+    parentId: String?,
+    private val items: ItemRepository,
+    private val ai: AiRepository,
+    private val capabilities: ServerCapabilities,
+    private val preferences: ScannerPreferences,
+    private val active: ActiveInventory,
+    private val haptics: Haptics,
+    private val compress: suspend (ByteArray, Int, Int) -> ByteArray = { bytes, edge, quality ->
+        compressForUpload(bytes, edge, quality)
+    },
+) : ViewModel() {
+    private val mutable = MutableStateFlow(DraftUiState(parentId = parentId))
+    val state: StateFlow<DraftUiState> = mutable.asStateFlow()
+
+    private val channel = MutableSharedFlow<DraftEvent>(extraBufferCapacity = 1)
+    val events: SharedFlow<DraftEvent> = channel.asSharedFlow()
+
+    init {
+        viewModelScope.launch {
+            capabilities.refresh()
+            val capability = capabilities.ai.value
+            mutable.update {
+                it.copy(
+                    // Editor or above, the same role gate the create panel that opened this screen uses, and
+                    // the same one the API enforces: drafting spends the instance's money.
+                    canDraft = capability.drafts && active.current.value.canEdit,
+                    autoDraft = autoDraftEnabled(preferences.autoDraftChoice.value, capability),
+                    generic = capability.generic,
+                )
+            }
+            refreshAllowance()
+        }
+    }
+
+    /**
+     * The shot, normalised at once -- the rule `PhotoViewModel.captured` established, for the same EXIF reason:
+     * a CameraX capture carries its rotation in EXIF and the common decoder ignores it, so a preview that was
+     * not normalised showed a sideways picture of what was uploaded upright. Here it buys a second thing: the
+     * provider is handed exactly the bytes the item will carry.
+     */
+    fun captured(bytes: ByteArray?) {
+        if (bytes == null) return
+        viewModelScope.launch {
+            mutable.update { it.copy(busy = true, notice = null, noticeCode = null) }
+            val jpeg = runCatching { compress(bytes, MAX_EDGE, QUALITY) }.getOrNull()
+            if (jpeg == null) {
+                captureFailed(IllegalArgumentException("the capture could not be decoded"))
+                return@launch
+            }
+            mutable.update { it.copy(photo = jpeg, stage = DraftStage.Editing, busy = false) }
+            if (mutable.value.autoDraft && mutable.value.canDraftNow) draftNow()
+        }
+    }
+
+    /** The camera or the picker refused. Nothing was sent, so nothing is retried; the form opens empty. */
+    @Suppress("UnusedParameter") // The seam hands the failure over; the screen never shows its text.
+    fun captureFailed(failure: Throwable) {
+        haptics.play(Feedback.ERROR)
+        mutable.update {
+            it.copy(
+                busy = false,
+                stage = DraftStage.Editing,
+                notice = PhotoViewModel.MESSAGE_CAPTURE_FAILED,
+                noticeCode = PhotoViewModel.ERROR_CODE_CAPTURE,
+            )
+        }
+    }
+
+    /**
+     * The manual **Draft from photo**, and what the switch runs by itself. One request, one answer, no write.
+     * A second press while one is in flight is inert rather than a second paid call.
+     */
+    fun draftNow() {
+        val photo = mutable.value.photo ?: return
+        if (mutable.value.drafting || !mutable.value.canDraft) return
+        mutable.update { it.copy(drafting = true, notice = null, noticeCode = null) }
+        viewModelScope.launch {
+            when (val result = ai.draft(photo)) {
+                is ApiResult.Ok -> apply(result.value)
+                is ApiResult.Err -> {
+                    haptics.play(Feedback.ERROR)
+                    mutable.update {
+                        it.copy(
+                            drafting = false,
+                            notice = AiCopy.noticeFor(result.error),
+                            noticeCode = result.error.code,
+                        )
+                    }
+                }
+            }
+            // After EVERY attempt, not only a good one: a refusal is the clearest moment to learn the
+            // allowance is spent, and a provider failure that consumed tokens still costs an action.
+            refreshAllowance()
+        }
+    }
+
+    /**
+     * What a draft FILLS, and what it only OFFERS.
+     *
+     * Name, description and properties are filled: they are free text on one item, nobody else's inventory
+     * sees them, and a wrong one is a tap to correct. `serial` joins the properties, because that is where
+     * text about the thing lives.
+     *
+     * Tags are offered. A tag is unique across the whole inventory and shares its namespace with item numbers
+     * (API section 9), so a guessed tag another live item holds answers 409 `tag_taken` and would refuse the
+     * WHOLE create -- and a tag is how a scan finds this thing later, which is not a guess to make on
+     * somebody's behalf. `barcode` is offered with them, because a code printed on the thing is exactly what
+     * that namespace is for. Each suggestion goes through `CodePayload.normalise` first, so a string the app
+     * could never store as a tag is dropped rather than offered and refused on save.
+     *
+     * Every field the draft filled carries the mark, not only the ones `from_image` names: `from_image` is the
+     * subset the model read off the picture rather than inferred, and a person correcting a form needs to know
+     * every word they did not type, however the model arrived at it.
+     */
+    private fun apply(draft: AiDraft) {
+        val fromDraft =
+            draft.properties
+                .map { (key, value) -> DraftProperty(key, value, drafted = true) }
+                .sortedBy { it.key }
+        val serial = draft.serial?.trim()?.takeIf { it.isNotEmpty() }
+        val properties =
+            (fromDraft + listOfNotNull(serial?.let { DraftProperty(SERIAL, it, true) }))
+                .distinctBy { it.key }
+        val suggested =
+            (draft.tags + listOfNotNull(draft.barcode?.trim()?.takeIf { it.isNotEmpty() }))
+                .mapNotNull { (CodePayload.normalise(it) as? CodePayload.Result.Tag)?.value }
+                .distinct()
+        mutable.update { st ->
+            st.copy(
+                drafting = false,
+                name = draft.name.ifBlank { st.name },
+                nameDrafted = draft.name.isNotBlank(),
+                description = draft.description.ifBlank { st.description },
+                descriptionDrafted = draft.description.isNotBlank(),
+                properties = properties,
+                suggestedTags = suggested.filterNot { it in st.tags },
+                notice = null,
+                noticeCode = null,
+            )
+        }
+        haptics.play(Feedback.ADDED)
+    }
+
+    // --- the form ---
+
+    fun setName(text: String) = mutable.update { it.copy(name = text, nameDrafted = false) }
+
+    fun setDescription(text: String) = mutable.update { it.copy(description = text, descriptionDrafted = false) }
+
+    fun addProperty() = mutable.update { it.copy(properties = it.properties + DraftProperty("", "")) }
+
+    fun setPropertyKey(
+        index: Int,
+        key: String,
+    ) = editRow(index) { it.copy(key = key, drafted = false) }
+
+    fun setPropertyValue(
+        index: Int,
+        value: String,
+    ) = editRow(index) { it.copy(value = value, drafted = false) }
+
+    fun removeProperty(index: Int) =
+        mutable.update { st -> st.copy(properties = st.properties.filterIndexed { i, _ -> i != index }) }
+
+    fun acceptTag(tag: String) =
+        mutable.update { it.copy(tags = it.tags + tag, suggestedTags = it.suggestedTags - tag) }
+
+    fun dismissTag(tag: String) = mutable.update { it.copy(suggestedTags = it.suggestedTags - tag) }
+
+    fun removeTag(tag: String) = mutable.update { it.copy(tags = it.tags - tag) }
+
+    fun clearError() = mutable.update { it.copy(error = null) }
+
+    /** A new photograph is a new item: everything the old one produced goes, the ambient facts stay. */
+    fun retake() =
+        mutable.update {
+            DraftUiState(
+                parentId = it.parentId,
+                canDraft = it.canDraft,
+                autoDraft = it.autoDraft,
+                generic = it.generic,
+                tasteRemaining = it.tasteRemaining,
+            )
+        }
+
+    /**
+     * The confirmation. One `POST …/items` with everything on screen, the photograph included. Nothing was
+     * written before this tap -- that is what "nothing is saved unsaid" means here -- and `busy` is raised
+     * before the launch so two taps in one frame cannot make two items.
+     */
+    @OptIn(ExperimentalEncodingApi::class)
+    fun save() {
+        val st = mutable.value
+        val photo = st.photo ?: return
+        if (!st.canSave) return
+        mutable.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            val body =
+                CreateItem(
+                    name = st.name.trim(),
+                    description = st.description,
+                    image = ImageWrite(base64 = Base64.Default.encode(photo), mime = JPEG),
+                    // Absent, never an explicit null: an `auto` inventory then gives the item the next number
+                    // from its counter, which is the owner's "every item added gets a number" (API section 9).
+                    // A custom number is typed on the item screen afterwards, where that editor already is.
+                    number = null,
+                    parentId = st.parentId,
+                    properties =
+                        st.properties
+                            .filter { it.key.isNotBlank() }
+                            .associate { it.key.trim() to it.value }
+                            .ifEmpty { null },
+                    tags = st.tags.ifEmpty { null },
+                )
+            when (val result = items.create(body)) {
+                is ApiResult.Ok -> {
+                    haptics.play(Feedback.ADDED)
+                    mutable.update { it.copy(busy = false) }
+                    channel.tryEmit(DraftEvent.Created(result.value.id))
+                }
+
+                is ApiResult.Err -> {
+                    haptics.play(Feedback.ERROR)
+                    mutable.update { it.copy(busy = false, error = result.error) }
+                }
+            }
+        }
+    }
+
+    private fun editRow(
+        index: Int,
+        change: (DraftProperty) -> DraftProperty,
+    ) = mutable.update { st ->
+        st.copy(properties = st.properties.mapIndexed { i, row -> if (i == index) change(row) else row })
+    }
+
+    /**
+     * The counter. A failed read leaves the last number alone rather than putting a wrong one on screen: it is
+     * decoration beside an action that works without it, and a stale number is less wrong than a zero.
+     */
+    private suspend fun refreshAllowance() {
+        when (val result = ai.allowance()) {
+            is ApiResult.Ok -> mutable.update { it.copy(tasteRemaining = result.value.tasteRemaining) }
+            is ApiResult.Err -> Unit
+        }
+    }
+
+    companion object {
+        /** The same JPEG the photo screen produces (spec 6.5), because the API takes the same `image` object. */
+        const val MAX_EDGE = 2048
+        const val QUALITY = 85
+        const val SERIAL = "serial"
+        private const val JPEG = "image/jpeg"
+    }
+}

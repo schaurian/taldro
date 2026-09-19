@@ -64,6 +64,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.taldro.app.ai.AiCopy
 import com.taldro.app.auth.SessionNotice
 import com.taldro.app.auth.VerificationState
 import com.taldro.app.platform.HomeLayout
@@ -130,6 +131,9 @@ fun HomeScreen(
     onDismissNotice: () -> Unit,
     onOpenItem: (String) -> Unit,
     onCamera: () -> Unit,
+    /** `GET /server`'s `ai.drafts`: false composes no camera control in the create panel at all. */
+    aiDrafts: Boolean,
+    onDraftFromPhoto: () -> Unit,
     verification: VerificationState,
     onResendVerification: () -> Unit,
     modifier: Modifier = Modifier,
@@ -277,7 +281,15 @@ fun HomeScreen(
                     }
                 }
             }
-            HomeBar(state = state, vm = vm, scan = scan, scanState = scanState, banner = banner)
+            HomeBar(
+                state = state,
+                vm = vm,
+                scan = scan,
+                scanState = scanState,
+                banner = banner,
+                aiDrafts = aiDrafts,
+                onDraftFromPhoto = onDraftFromPhoto,
+            )
         }
         // The owner's answer to 9.2. Painted over the content and under the resolve sheet, with no pointer
         // modifier at all, so every control stays tappable for the whole 800 ms.
@@ -757,6 +769,8 @@ private fun HomeBar(
     scan: ScanViewModel,
     scanState: ScanState,
     banner: TapeRow?,
+    aiDrafts: Boolean,
+    onDraftFromPhoto: () -> Unit,
 ) {
     // `state` is a delegated property upstream and never smart-cast, hence `as?` rather than `is`; a Resolved
     // resume draws its own chip on the sheet, and this screen must not draw a second (one node per tag).
@@ -825,6 +839,21 @@ private fun HomeBar(
                         hint = state.createNumberHint,
                         onValueChange = vm::setCreateNumber,
                     )
+                    // A photograph is the third way to start an item, beside a name and a number, so it is
+                    // the third control on the same line rather than a fourth stacked one: `ThumbBar` caps at
+                    // 45 % of the screen and this panel already stacks Cancel, this row and the 56 dp primary
+                    // -- a full-width fourth pushed **Add** off the bottom edge the last time one was added
+                    // here. Icon-only, with the fixed copy as its accessible name, so the words and the
+                    // action agree.
+                    if (aiDrafts) {
+                        IconButton(
+                            onClick = onDraftFromPhoto,
+                            modifier =
+                                Modifier
+                                    .size(SECONDARY_TARGET_DP.dp)
+                                    .testTag(Tags.BROWSE_CREATE_PHOTO),
+                        ) { Icon(TaldroIcons.Camera, contentDescription = AiCopy.ACTION) }
+                    }
                 }
                 Button(
                     onClick = vm::create,

@@ -27,6 +27,7 @@ import com.taldro.app.platform.LastBaseUrl
 import com.taldro.app.platform.ScannerPreferences
 import com.taldro.app.platform.ThemePreference
 import com.taldro.app.platform.appVersion
+import com.taldro.app.platform.compressForUpload
 import com.taldro.app.platform.deviceModel
 import com.taldro.app.repo.AccountRepository
 import com.taldro.app.repo.ExportRepository
@@ -47,6 +48,7 @@ import com.taldro.app.tape.TapeUndo
 import com.taldro.app.ui.nav.BrowseRoute
 import com.taldro.app.ui.nav.Navigator
 import com.taldro.app.vm.BrowseViewModel
+import com.taldro.app.vm.DraftViewModel
 import com.taldro.app.vm.HomeViewModel
 import com.taldro.app.vm.HubViewModel
 import com.taldro.app.vm.InventoriesViewModel
@@ -311,6 +313,27 @@ class AppGraph(
             baseUrl = baseUrl,
             version = appVersion(),
             clock = clock,
+        )
+
+    /**
+     * One per `DraftRoute` entry. [compress] is the last parameter and defaulted so `commonTest` can pass an
+     * identity function and assert on the bytes it handed in.
+     */
+    fun draftViewModel(
+        parentId: String?,
+        compress: suspend (ByteArray, Int, Int) -> ByteArray = { bytes, edge, quality ->
+            compressForUpload(bytes, edge, quality)
+        },
+    ): DraftViewModel =
+        DraftViewModel(
+            parentId = parentId,
+            items = items,
+            ai = aiRepo,
+            capabilities = capabilities,
+            preferences = preferences,
+            active = activeInventory,
+            haptics = haptics,
+            compress = compress,
         )
 
     /** Members (4.9). */

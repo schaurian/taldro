@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -47,6 +48,7 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
+import com.taldro.app.ai.AiCopy
 import com.taldro.app.images.thumbRef
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.BackTarget
@@ -108,6 +110,9 @@ fun BrowseScreen(
     modifier: Modifier = Modifier,
     images: ImageLoader? = null,
     onOpenItem: (String) -> Unit = {},
+    /** `GET /server`'s `ai.drafts`: false composes no camera control in the create panel at all. */
+    aiDrafts: Boolean = false,
+    onDraftFromPhoto: () -> Unit = {},
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     NavigateOnEvent(vm, navigator, onOpenItem)
@@ -140,7 +145,9 @@ fun BrowseScreen(
             Contents(state, vm, images, Modifier.weight(1f).fillMaxWidth())
             // A viewer outside a pick has nothing to put in the bar now that search lives above the list, and an
             // empty 88 dp band is the "void" the content-height bar was built to remove.
-            if (state.error != null || state.pickMode != null || state.canShowCreate) BrowseBar(state, vm)
+            if (state.error != null || state.pickMode != null || state.canShowCreate) {
+                BrowseBar(state, vm, aiDrafts, onDraftFromPhoto)
+            }
         }
     }
 }
@@ -654,6 +661,8 @@ private fun TopLevelRow(
 private fun BrowseBar(
     state: BrowseUiState,
     vm: BrowseViewModel,
+    aiDrafts: Boolean,
+    onDraftFromPhoto: () -> Unit,
 ) {
     ThumbBar {
         state.error?.let { error ->
@@ -668,7 +677,7 @@ private fun BrowseBar(
         when {
             // The pick arm keeps precedence, so a pick never shows the create control.
             state.pickMode != null -> BrowsePickBar(state, vm::pickHere, vm::cancelPick)
-            state.creating -> CreatePanel(state, vm)
+            state.creating -> CreatePanel(state, vm, aiDrafts, onDraftFromPhoto)
             state.canShowCreate -> {
                 // The strongest workflow in the app, and before this it was reachable only from a text button
                 // near the bottom of Item's scroll. Only a real box can be stowed into.
@@ -709,6 +718,8 @@ private fun BrowseBar(
 private fun CreatePanel(
     state: BrowseUiState,
     vm: BrowseViewModel,
+    aiDrafts: Boolean,
+    onDraftFromPhoto: () -> Unit,
 ) {
     TextButton(
         onClick = { vm.toggleCreate() },
@@ -734,6 +745,15 @@ private fun CreatePanel(
             hint = state.createNumberHint,
             onValueChange = { vm.setCreateNumber(it) },
         )
+        // The third way to start an item, on the same line as the other two and for the same reason Home
+        // gives: this panel lives in a `ThumbBar` that caps at 45 % of the screen. Icon-only, with the
+        // fixed copy as its accessible name, so the words and the action agree.
+        if (aiDrafts) {
+            IconButton(
+                onClick = onDraftFromPhoto,
+                modifier = Modifier.size(SECONDARY_DP).testTag(Tags.BROWSE_CREATE_PHOTO),
+            ) { Icon(TaldroIcons.Camera, contentDescription = AiCopy.ACTION) }
+        }
     }
     Button(
         onClick = { vm.create() },

@@ -17,6 +17,7 @@ import androidx.navigation.toRoute
 import com.taldro.app.di.AppGraph
 import com.taldro.app.platform.rememberImageSource
 import com.taldro.app.ui.screens.BrowseScreen
+import com.taldro.app.ui.screens.DraftScreen
 import com.taldro.app.ui.screens.HubScreen
 import com.taldro.app.ui.screens.InventoriesScreen
 import com.taldro.app.ui.screens.ItemScreen
@@ -82,6 +83,9 @@ fun MainNavHost(
     val mustPick by graph.session.mustPickInventory.collectAsStateWithLifecycle()
     val keepAwake by graph.preferences.keepAwake.collectAsStateWithLifecycle()
     val verification by graph.verification.state.collectAsStateWithLifecycle()
+    // One anonymous `GET /server` per signed-in session. This host is composed only once `session.current`
+    // is non-null (`TaldroApp`), so "a boot with no session asks nothing" still holds.
+    val ai by graph.capabilities.ai.collectAsStateWithLifecycle()
     // The one ask a signed-in app makes of `GET /server`: whether this instance sends mail decides whether
     // the banner can appear at all, and nothing else on this path would have asked.
     LaunchedEffect(graph) { graph.capabilities.refresh() }
@@ -120,6 +124,8 @@ fun MainNavHost(
                     keepAwake = keepAwake,
                     verification = verification,
                     onResendVerification = graph.verification::resend,
+                    aiDrafts = ai.drafts,
+                    onDraftFromPhoto = { navigator.openDraft(null) },
                 )
             }
             composable<BrowseRoute> { entry ->
@@ -133,6 +139,8 @@ fun MainNavHost(
                     navigator = navigator,
                     images = graph.images,
                     onOpenItem = navigator::pushItem,
+                    aiDrafts = ai.drafts,
+                    onDraftFromPhoto = { navigator.openDraft(route.parentId) },
                 )
             }
             composable<ItemRoute> { entry ->
@@ -170,6 +178,23 @@ fun MainNavHost(
                     codeScanner = graph.codeScanner,
                     imageLoader = graph.images,
                     onClose = { navigator.back() },
+                )
+            }
+            composable<DraftRoute> { entry ->
+                val route = entry.toRoute<DraftRoute>()
+                val vm = viewModel(key = "draft:${route.parentId}") { graph.draftViewModel(route.parentId) }
+                DraftScreen(
+                    vm = vm,
+                    imageSource = rememberImageSource(),
+                    codeScanner = graph.codeScanner,
+                    onClose = { navigator.back() },
+                    // Back first, then the item: the draft entry must not stay under the item it made, or
+                    // Back from the item would return to a camera holding a photograph of something that
+                    // already exists.
+                    onCreated = { id ->
+                        navigator.back()
+                        navigator.pushItem(id)
+                    },
                 )
             }
             composable<InventoriesRoute> {

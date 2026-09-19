@@ -382,4 +382,46 @@ class TagsTest {
             ),
         )
     }
+
+    /** AI slice 1: the draft destination's own surface, and the way into it from the create panel. */
+    @Test
+    fun theDraftScreenIsInTheCatalogue() {
+        assertEquals("draft.root", Tags.DRAFT_ROOT)
+        assertEquals("draft.action", Tags.DRAFT_ACTION)
+        assertEquals("draft.progress", Tags.DRAFT_PROGRESS)
+        assertEquals("draft.markName", Tags.DRAFT_MARK_NAME)
+        assertEquals("draft.notice", Tags.DRAFT_NOTICE)
+        assertEquals("draft.noticeCode", Tags.DRAFT_NOTICE_CODE)
+        assertEquals("draft.save", Tags.DRAFT_SAVE)
+        assertEquals("browse.createPhoto", Tags.BROWSE_CREATE_PHOTO)
+        assertEquals("draft.prop.0", Tags.draftProp(0))
+        assertEquals("draft.propMark.2", Tags.draftPropMark(2))
+        assertTrue(
+            Tags.all.containsAll(
+                listOf(
+                    Tags.DRAFT_ROOT,
+                    Tags.DRAFT_BACK,
+                    Tags.DRAFT_PREVIEW,
+                    Tags.DRAFT_SHUTTER,
+                    Tags.DRAFT_PICK,
+                    Tags.DRAFT_RETAKE,
+                    Tags.DRAFT_ACTION,
+                    Tags.DRAFT_PROGRESS,
+                    Tags.DRAFT_NAME,
+                    Tags.DRAFT_MARK_NAME,
+                    Tags.DRAFT_DESCRIPTION,
+                    Tags.DRAFT_MARK_DESCRIPTION,
+                    Tags.DRAFT_PROP_ADD,
+                    Tags.DRAFT_SAVE,
+                    Tags.DRAFT_COUNTER,
+                    Tags.DRAFT_GENERIC,
+                    Tags.DRAFT_NOTICE,
+                    Tags.DRAFT_NOTICE_CODE,
+                    Tags.DRAFT_ERROR,
+                    Tags.DRAFT_ERROR_CODE,
+                    Tags.BROWSE_CREATE_PHOTO,
+                ),
+            ),
+        )
+    }
 }
