@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into item_embeddings (item_id, inventory_id, text_vec, model, text_hash, updated_at)\n                 values ($1, $2, $3::text::vector, $4, $5, now())\n                 on conflict (item_id) do update\n                    set inventory_id = excluded.inventory_id,\n                        text_vec     = excluded.text_vec,\n                        model        = excluded.model,\n                        text_hash    = excluded.text_hash,\n                        updated_at   = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "52d2a00f4e56787e5622186b793b9b862f513f7f95519710bee72e0372332abc"
+}

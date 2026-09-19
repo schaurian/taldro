@@ -11,6 +11,8 @@ use common::*;
 use http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use taldro::ai::ledger::Kind;
+use taldro::ai::provider::Usage;
 use taldro::config::{AiAccess, Config};
 use uuid::Uuid;
 
@@ -273,4 +275,117 @@ async fn a_priced_instance_writes_the_cost_of_every_call(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(cost, Some(3338));
+}
+
+/// **MUST-RUN mutation M2.** One AI action is one question or one photograph, however many
+/// provider calls it takes. Every call keeps its own row with its own tokens and its own cost --
+/// that is what the price list is built from -- and the two allowance counters count ACTIONS, by
+/// counting the reservation rows that name themselves.
+/// Mutation: drop `and id = action_id` from both counters in `reserve` -> the second `reserve`
+/// below is refused with ai_allowance_used and `assert!(second.is_ok())` fails.
+#[sqlx::test]
+async fn two_provider_calls_are_one_action_against_the_allowance(pool: PgPool) {
+    let app = App::with_ai_config(pool.clone(), taste(2, 100, &[]));
+    let s = bootstrap(&app).await;
+
+    // One action that took three provider calls.
+    let first = taldro::ai::ledger::reserve(&app.state, s.user_id, Some(s.inventory_id), Kind::Ask)
+        .await
+        .expect("the first action");
+    for _ in 0..2 {
+        taldro::ai::ledger::attach(
+            &pool,
+            &first,
+            app.ai(),
+            Usage {
+                input_tokens: 10,
+                output_tokens: 5,
+            },
+            app.ai_config(),
+        )
+        .await
+        .expect("a further call of the same action");
+    }
+    let rows: i64 = sqlx::query_scalar("select count(*) from ai_usage")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 3, "three calls, three rows: the bill is per call");
+
+    let remaining =
+        taldro::ai::ledger::taste_remaining(&pool, app.ai_config(), s.user_id, &s.email)
+            .await
+            .unwrap();
+    assert_eq!(remaining, Some(1), "and one action, so one of two is left");
+
+    // The second action still fits, which it would not if rows were being counted.
+    let second =
+        taldro::ai::ledger::reserve(&app.state, s.user_id, Some(s.inventory_id), Kind::Ask).await;
+    assert!(second.is_ok(), "two actions is two actions");
+    let third =
+        taldro::ai::ledger::reserve(&app.state, s.user_id, Some(s.inventory_id), Kind::Ask).await;
+    assert!(
+        matches!(third, Err(taldro::error::AppError::AiAllowanceUsed)),
+        "and the third is refused"
+    );
+}
+
+/// Every row of one action carries the same `action_id`, and only the first names itself. That is
+/// what lets a ledger read say what one question really cost without a join table.
+/// Mutation: give each attached row a fresh `action_id` -> the `distinct` assertion fails.
+#[sqlx::test]
+async fn the_rows_of_one_action_name_the_same_action(pool: PgPool) {
+    let app = App::with_ai(pool.clone());
+    let s = bootstrap(&app).await;
+    let r = taldro::ai::ledger::reserve(&app.state, s.user_id, Some(s.inventory_id), Kind::Ask)
+        .await
+        .unwrap();
+    taldro::ai::ledger::attach(
+        &pool,
+        &r,
+        app.ai(),
+        Usage {
+            input_tokens: 7,
+            output_tokens: 3,
+        },
+        app.ai_config(),
+    )
+    .await
+    .unwrap();
+    let actions: i64 = sqlx::query_scalar("select count(distinct action_id) from ai_usage")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let firsts: i64 = sqlx::query_scalar("select count(*) from ai_usage where id = action_id")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!((actions, firsts), (1, 1));
+    assert_eq!(r.id, r.action_id, "the reservation is the action");
+}
+
+/// The instance's daily cap counts actions too, for the same reason and with the same predicate.
+/// Mutation: drop `and id = action_id` from the daily count -> the second reserve below answers
+/// 503 ai_busy and `assert!(second.is_ok())` fails.
+#[sqlx::test]
+async fn the_daily_cap_counts_actions_not_calls(pool: PgPool) {
+    let app = App::with_ai_config(pool.clone(), taste(10, 2, &[]));
+    let s = bootstrap(&app).await;
+    let first = taldro::ai::ledger::reserve(&app.state, s.user_id, Some(s.inventory_id), Kind::Ask)
+        .await
+        .unwrap();
+    for _ in 0..3 {
+        taldro::ai::ledger::attach(&pool, &first, app.ai(), Usage::default(), app.ai_config())
+            .await
+            .unwrap();
+    }
+    let second =
+        taldro::ai::ledger::reserve(&app.state, s.user_id, Some(s.inventory_id), Kind::Ask).await;
+    assert!(
+        second.is_ok(),
+        "four rows, one action, and the cap of two is not reached"
+    );
+    let third =
+        taldro::ai::ledger::reserve(&app.state, s.user_id, Some(s.inventory_id), Kind::Ask).await;
+    assert!(matches!(third, Err(taldro::error::AppError::AiBusy)));
 }

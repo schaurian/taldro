@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 pub mod bert;
 pub mod fake;
+pub mod store;
 
 /// The width of every vector here: the output of intfloat/multilingual-e5-small, and the
 /// `vector(384)` the schema declares. A model of another width is a migration.

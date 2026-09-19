@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select i.id as \"id!\", i.inventory_id as \"inventory_id!\", i.name as \"name!\",\n                      i.description as \"description!\",\n                      i.properties as \"properties!: SqlJson<BTreeMap<String, String>>\",\n                      i.tags as \"tags!\", e.text_hash, e.model\n                 from items_view i\n                 left join item_embeddings e on e.item_id = i.id\n                where i.id = any($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "inventory_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "description!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "properties!: SqlJson<BTreeMap<String, String>>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 5,
+        "name": "tags!",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 6,
+        "name": "text_hash",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 7,
+        "name": "model",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "a0ebf71fd19259510b2b412406fb01aa62ff0b363c137a335e2b395b4ebe999f"
+}

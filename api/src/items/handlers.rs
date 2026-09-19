@@ -115,6 +115,13 @@ pub async fn create_item(
     }
     let item = queries::get_item(&mut *tx, m.inventory_id, id, false).await?;
     tx.commit().await?;
+    // After the commit, and not awaited: the forward pass belongs to a background worker, because
+    // a person saving an item must not wait on one and a search that is a second stale is a
+    // difference nobody can perceive. A server with `TALDRO_EMBEDDINGS=off` has no store and
+    // writes items exactly as it always did.
+    if let Some(embeddings) = &state.embeddings {
+        embeddings.enqueue(item.id);
+    }
     Ok((StatusCode::CREATED, Json(item)))
 }
 
@@ -421,6 +428,14 @@ pub async fn update_item(
     }
     let item = queries::get_item(&mut *tx, m.inventory_id, p.id, false).await?;
     tx.commit().await?;
+    // Enqueued on every update, not only on the ones that touched the text: what an item IS spans
+    // its name, description, tags and properties, and deciding here which of them a PATCH changed
+    // would be the same comparison `refresh` already makes against the hash it stored -- in a
+    // second place, where it could disagree. A move or a photograph therefore reaches the worker
+    // and costs no forward pass, which is what `an_item_write_keeps_its_embedding_current` proves.
+    if let Some(embeddings) = &state.embeddings {
+        embeddings.enqueue(item.id);
+    }
     Ok(Json(item))
 }
 

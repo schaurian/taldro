@@ -62,6 +62,16 @@ async fn serve() -> anyhow::Result<()> {
     let bind = config.bind;
     let housekeeping = taldro::tasks::spawn_hourly(pool.clone(), config.trash_retention_days);
     let state = AppState::new(pool, config)?;
+    // Resumable and bounded, so it is safe to start on every boot: it finds whatever has no row
+    // and stops. A fresh instance does nothing; an instance upgrading into this release catches
+    // up its whole inventory over a few minutes at 64 items a batch.
+    if let Some(embeddings) = state.embeddings.clone() {
+        tokio::spawn(async move {
+            if let Err(e) = embeddings.backfill().await {
+                tracing::error!(error = %e, "the embedding backfill failed");
+            }
+        });
+    }
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!(%bind, "listening");
     // Shutdown in two halves, from one signal. The server stops accepting and waits for the
@@ -153,10 +163,14 @@ async fn healthcheck() -> anyhow::Result<()> {
 /// lets CI regenerate the document without a server. `Config::for_tests` is the one ready-made
 /// configuration that needs no environment at all -- the document does not depend on any of its
 /// values.
+///
+/// `without_embeddings`, because that configuration has embeddings ON and the model lives only in
+/// the container image: loading half a gigabyte of weights to print a JSON document would make
+/// `mise run api:openapi` fail on every developer machine.
 async fn openapi() -> anyhow::Result<()> {
     let config = Config::for_tests();
     let pool = sqlx::PgPool::connect_lazy(&config.database_url)?;
-    let (_, doc) = taldro::build(AppState::new(pool, config)?);
+    let (_, doc) = taldro::build(AppState::without_embeddings(pool, config)?);
     println!("{}", doc.to_pretty_json()?);
     Ok(())
 }

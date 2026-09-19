@@ -56,6 +56,13 @@ pub fn cost_micro_usd(usage: Usage, ai: &AiConfig) -> Option<i64> {
 #[derive(Clone, Copy, Debug)]
 pub struct Reservation {
     pub id: Uuid,
+    /// The ACTION this row belongs to. For a reservation it is the row's own id; every further
+    /// provider call of the same action carries this value and an id of its own.
+    ///
+    /// This is what makes "one question is one action" arithmetic rather than a convention: both
+    /// allowance counters read `where taste and id = action_id`, so they count actions with no
+    /// `distinct` anywhere, and a partial index on that predicate is exactly the rows they read.
+    pub action_id: Uuid,
     /// Whether this row counted against a taste allowance. `settle` and `release` do not care;
     /// the field is here so a handler can say so in a log line.
     pub taste: bool,
@@ -107,7 +114,11 @@ pub async fn reserve(
         )
         .execute(&state.pool)
         .await?;
-        return Ok(Reservation { id, taste: false });
+        return Ok(Reservation {
+            id,
+            action_id: id,
+            taste: false,
+        });
     }
 
     let mut tx = state.pool.begin().await?;
@@ -133,7 +144,8 @@ pub async fn reserve(
     let taste = !ai.is_unlimited(&account.email);
     if taste {
         let used = sqlx::query_scalar!(
-            r#"select count(*) as "n!" from ai_usage where user_id = $1 and taste"#,
+            r#"select count(*) as "n!" from ai_usage
+                where user_id = $1 and taste and id = action_id"#,
             user_id
         )
         .fetch_one(&mut *tx)
@@ -146,7 +158,7 @@ pub async fn reserve(
         // explanation.
         let today = sqlx::query_scalar!(
             r#"select count(*) as "n!" from ai_usage
-               where taste
+               where taste and id = action_id
                  and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'"#
         )
         .fetch_one(&mut *tx)
@@ -170,7 +182,11 @@ pub async fn reserve(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Reservation { id, taste })
+    Ok(Reservation {
+        id,
+        action_id: id,
+        taste,
+    })
 }
 
 /// How many AI actions this account has left, or `None` when no allowance applies to it: an `all`
@@ -186,7 +202,8 @@ pub async fn taste_remaining(
         return Ok(None);
     }
     let used = sqlx::query_scalar!(
-        r#"select count(*) as "n!" from ai_usage where user_id = $1 and taste"#,
+        r#"select count(*) as "n!" from ai_usage
+            where user_id = $1 and taste and id = action_id"#,
         user_id
     )
     .fetch_one(pool)
@@ -224,6 +241,49 @@ pub async fn release(pool: &PgPool, id: Uuid) -> AppResult<()> {
         .execute(pool)
         .await?;
     Ok(())
+}
+
+/// Records a FURTHER provider call of an action that is already reserved.
+///
+/// It is not a second reservation: the access check ran once, when the action began, and a person
+/// who was allowed to ask a question is allowed to have that question answered however many round
+/// trips it took. The row is written after the call rather than before it, because the thing a
+/// reservation protects -- the allowance -- is already spent, and what is left to record is the
+/// bill.
+///
+/// This release makes exactly one provider call per action. The function exists, and is tested,
+/// because the accounting has to be right before the second call is added rather than after.
+///
+/// The action's own `user_id`, `inventory_id`, `kind` and `taste` are COPIED from the reservation
+/// row rather than taken as arguments, deliberately: an attached row that disagreed with its
+/// action about whether it counted against the allowance would be a row that quietly changed what
+/// somebody spent.
+pub async fn attach(
+    pool: &PgPool,
+    reservation: &Reservation,
+    provider: &dyn crate::ai::provider::AiProvider,
+    usage: Usage,
+    ai: &AiConfig,
+) -> AppResult<Uuid> {
+    let id = Uuid::now_v7();
+    sqlx::query!(
+        "insert into ai_usage (id, action_id, user_id, inventory_id, kind, provider, model,
+                               input_tokens, output_tokens, cost_micro_usd, taste)
+         select $1, a.action_id, a.user_id, a.inventory_id, a.kind, $3, $4, $5, $6, $7, a.taste
+           from ai_usage a where a.id = $2",
+        id,
+        reservation.id,
+        provider.name(),
+        provider.model(),
+        i32::try_from(usage.input_tokens).unwrap_or(i32::MAX).max(0),
+        i32::try_from(usage.output_tokens)
+            .unwrap_or(i32::MAX)
+            .max(0),
+        cost_micro_usd(usage, ai),
+    )
+    .execute(pool)
+    .await?;
+    Ok(id)
 }
 
 #[cfg(test)]

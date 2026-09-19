@@ -63,17 +63,59 @@ pub struct AppState {
     pub ai: Option<Arc<dyn ai::provider::AiProvider>>,
     /// One per process, shared by every clone of the state: the per-user brake on AI actions.
     pub ai_limiter: Arc<ai::limit::UserLimiter>,
+    /// What keeps `item_embeddings` current, or `None` when `TALDRO_EMBEDDINGS=off` and this
+    /// server neither computes nor uses vectors. Unlike `ai`, it is not paired with a
+    /// configuration field: `config.embeddings` says whether an operator asked for embeddings and
+    /// this says whether a model was loaded, and only the second decides whether an item write
+    /// enqueues anything.
+    pub embeddings: Option<Arc<ai::embed::store::Embeddings>>,
     /// The mail a handler started without waiting for it -- `POST /auth/forgot` and nothing else
     /// today. Shared by every clone of the state, so a test holds the one list the server fills.
     pub mail_tasks: mail::Background,
 }
 
 impl AppState {
-    /// The state a real process runs on: SMTP when the configuration says so.
+    /// The state a real process runs on: SMTP when the configuration says so, and the embedding
+    /// model when `TALDRO_EMBEDDINGS=on`.
     ///
     /// Fallible, because a configuration that names a relay whose transport cannot be built is a
-    /// process that would boot, look healthy, and answer 503 to every password reset.
+    /// process that would boot, look healthy, and answer 503 to every password reset — and because
+    /// a server that started without the model it was told to load and answered every search from
+    /// word matches alone would be a server that silently lost a feature.
     pub fn new(pool: sqlx::PgPool, config: config::Config) -> anyhow::Result<AppState> {
+        let embeddings = if config.embeddings {
+            let embedder = Arc::new(ai::embed::bert::BertEmbedder::load(&config.embeddings_dir)?)
+                as Arc<dyn ai::embed::Embedder>;
+            Some(ai::embed::store::Embeddings::new(pool.clone(), embedder))
+        } else {
+            tracing::info!("TALDRO_EMBEDDINGS=off: search by meaning is disabled");
+            None
+        };
+        AppState::assemble(pool, config, embeddings)
+    }
+
+    /// [`AppState::new`] without the embedding model: what `taldro openapi` and every integration
+    /// test build.
+    ///
+    /// The 467 MB of weights exist only inside the container image, so a state that loaded them
+    /// here would make the document generator and the whole test suite depend on a file neither
+    /// has — and `Config::for_tests` has embeddings ON, because the flag is what a search handler
+    /// reads. A test that wants the store hands in a fake embedder itself, through
+    /// [`AppState::with_parts`].
+    pub fn without_embeddings(
+        pool: sqlx::PgPool,
+        config: config::Config,
+    ) -> anyhow::Result<AppState> {
+        AppState::assemble(pool, config, None)
+    }
+
+    /// The mailer and the provider the configuration names, plus an embedding store the caller has
+    /// already decided about.
+    fn assemble(
+        pool: sqlx::PgPool,
+        config: config::Config,
+        embeddings: Option<Arc<ai::embed::store::Embeddings>>,
+    ) -> anyhow::Result<AppState> {
         let mailer = match &config.mail {
             Some(mail) => {
                 Some(Arc::new(mail::smtp::SmtpMailer::new(mail)?) as Arc<dyn mail::Mailer>)
@@ -84,7 +126,7 @@ impl AppState {
             Some(cfg) => Some(ai::provider::build(cfg)?),
             None => None,
         };
-        Ok(AppState::with_parts(pool, config, mailer, ai))
+        Ok(AppState::with_parts(pool, config, mailer, ai, embeddings))
     }
 
     /// The state with a mailer of the caller's choosing and no AI: what the mail tests build.
@@ -93,17 +135,19 @@ impl AppState {
         config: config::Config,
         mailer: Option<Arc<dyn mail::Mailer>>,
     ) -> AppState {
-        AppState::with_parts(pool, config, mailer, None)
+        AppState::with_parts(pool, config, mailer, None, None)
     }
 
-    /// Every optional part, chosen by the caller. One constructor with four arguments rather than
-    /// four constructors with two: the tests need mail without AI, AI without mail, and neither,
-    /// and a constructor per combination is a combinatorial pile nobody keeps in step.
+    /// Every optional part, chosen by the caller. One constructor with five arguments rather than
+    /// eight constructors with two: the tests need mail without AI, AI without mail, AI with an
+    /// embedding store, and none of the three, and a constructor per combination is a
+    /// combinatorial pile nobody keeps in step.
     pub fn with_parts(
         pool: sqlx::PgPool,
         config: config::Config,
         mailer: Option<Arc<dyn mail::Mailer>>,
         ai: Option<Arc<dyn ai::provider::AiProvider>>,
+        embeddings: Option<Arc<ai::embed::store::Embeddings>>,
     ) -> AppState {
         let budget = capacity::Budget::new(capacity::BLOCKING_BUDGET_MIB, config.blocking_wait);
         let ip_limiter = mail::limit::IpLimiter::new(
@@ -126,6 +170,7 @@ impl AppState {
             ip_limiter,
             ai,
             ai_limiter,
+            embeddings,
             mail_tasks: mail::Background::default(),
         }
     }

@@ -789,7 +789,13 @@ impl Config {
             db_max_connections: 5,
             max_image_bytes: 1024 * 1024,
             trash_retention_days: 30,
-            embeddings: true,
+            // OFF, although the production default is `on`. `AppState::new` loads the real model
+            // at boot and refuses to start without it -- which is the right behaviour for a server
+            // and the wrong one for 459 tests, none of which should mmap 449 MiB of weights. A test
+            // that wants embeddings injects `FakeEmbedder` through `AppState::with_parts`, which is
+            // what `App::with_ai_and_embeddings` does; a test that does not care gets no store and
+            // no model, exactly as `TALDRO_EMBEDDINGS=off` gives a self-hoster.
+            embeddings: false,
             embeddings_dir: std::path::PathBuf::from("api/models/multilingual-e5-small"),
             ai_thread_retention_days: 30,
             docs: true,

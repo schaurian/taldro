@@ -12,6 +12,9 @@ use sqlx::PgPool;
 use sqlx::Postgres;
 use sqlx::pool::PoolConnection;
 use std::sync::{Arc, LazyLock};
+use taldro::ai::embed::Embedder;
+use taldro::ai::embed::fake::FakeEmbedder;
+use taldro::ai::embed::store::Embeddings;
 use taldro::ai::fake::FakeProvider;
 use taldro::ai::provider::AiProvider;
 use taldro::config::Config;
@@ -48,8 +51,12 @@ impl App {
 
     /// The app on exactly this pool, for the capacity tests: they build the pool whose behaviour
     /// they are about, and it must reach the handlers unchanged.
+    /// `without_embeddings`, because `Config::for_tests` has embeddings on and the real model is a
+    /// 467 MB file that lives only in the container image. A test that wants the store builds it
+    /// with a fake embedder: `App::with_ai_and_embeddings`.
     pub fn on_pool(pool: PgPool, config: Config) -> App {
-        let state = AppState::new(pool, config).expect("the test configuration builds a state");
+        let state = AppState::without_embeddings(pool, config)
+            .expect("the test configuration builds a state");
         App {
             router: router(state.clone()),
             state,
@@ -115,6 +122,7 @@ impl App {
             config,
             None,
             Some(provider.clone() as Arc<dyn AiProvider>),
+            None,
         );
         App {
             router: router(state.clone()),
@@ -124,10 +132,86 @@ impl App {
         }
     }
 
+    /// AI on and embeddings on, both fake: the provider answers a canned draft or answer, and the
+    /// embedder hashes words into vectors.
+    ///
+    /// The embedder comes back beside the app rather than through a method on it, because a field
+    /// on `App` would have to be written out in the four places a test builds one literally — two
+    /// of which are about the capacity budget and have nothing to do with this.
+    /// `App::embeddings()` reads the store off the state, and `settle_embeddings` is how a test
+    /// waits for the queue.
+    pub fn with_ai_and_embeddings(pool: PgPool) -> (App, Arc<FakeEmbedder>) {
+        App::with_ai_and_embeddings_config(pool, Config::for_tests_with_ai(), FakeEmbedder::new())
+    }
+
+    /// `with_ai_and_embeddings` with the configuration or the embedder chosen by the caller: a
+    /// synonym table, or an allowance the test is about.
+    pub fn with_ai_and_embeddings_config(
+        pool: PgPool,
+        config: Config,
+        embedder: FakeEmbedder,
+    ) -> (App, Arc<FakeEmbedder>) {
+        let ai_config = config
+            .ai
+            .clone()
+            .expect("with_ai_and_embeddings needs AI on");
+        let provider = Arc::new(FakeProvider::new(&ai_config.model));
+        let embedder = Arc::new(embedder);
+        let app_pool = app_pool(&pool, &config);
+        let embeddings = Embeddings::new(app_pool.clone(), embedder.clone() as Arc<dyn Embedder>);
+        let state = AppState::with_parts(
+            app_pool,
+            config,
+            None,
+            Some(provider.clone() as Arc<dyn AiProvider>),
+            Some(embeddings),
+        );
+        let app = App {
+            router: router(state.clone()),
+            state,
+            mail: None,
+            ai: Some(provider),
+        };
+        (app, embedder)
+    }
+
     /// The fake this app drafts with. Panics on an app built without AI, which is a test
     /// asserting about drafts on a server that has none.
     pub fn ai(&self) -> &FakeProvider {
         self.ai.as_deref().expect("built with App::with_ai")
+    }
+
+    /// The AI configuration this app was built with. Panics on an app built without AI.
+    pub fn ai_config(&self) -> &taldro::config::AiConfig {
+        self.state
+            .config
+            .ai
+            .as_ref()
+            .expect("built with App::with_ai")
+    }
+
+    /// The embedding store this app writes through. Panics on an app built without one, which is a
+    /// test asserting about vectors on a server that computes none.
+    pub fn embeddings(&self) -> &Arc<Embeddings> {
+        self.state
+            .embeddings
+            .as_ref()
+            .expect("built with App::with_ai_and_embeddings")
+    }
+
+    /// Waits until the embedding worker has taken everything this test enqueued.
+    ///
+    /// Deterministic, and idempotent: it compares two counters the store keeps — ids accepted by
+    /// the queue against ids the worker has drained — rather than waiting for "one more than I
+    /// last saw", which after a settled queue would wait for a write nobody made. A test with
+    /// embeddings off may call it; it does nothing.
+    pub async fn settle_embeddings(&self) {
+        if let Some(e) = &self.state.embeddings {
+            let want = e.enqueued();
+            tokio::time::timeout(std::time::Duration::from_secs(30), e.wait_for(want))
+                .await
+                .expect("the embedding worker drained the queue");
+        }
     }
 
     pub async fn req(
@@ -391,6 +475,9 @@ pub struct Session {
     pub token: String,
     pub user_id: Uuid,
     pub inventory_id: Uuid,
+    /// The address this session's account registered with. `ledger::taste_remaining` takes it,
+    /// because the unlimited list is a list of addresses.
+    pub email: String,
 }
 
 /// Registers the first user. The instance must be empty; the user becomes owner of `Home`.
@@ -412,6 +499,7 @@ pub async fn bootstrap(app: &App) -> Session {
         token: body["token"].as_str().unwrap().to_owned(),
         user_id: Uuid::parse_str(body["user"]["id"].as_str().unwrap()).unwrap(),
         inventory_id: Uuid::parse_str(body["inventory"]["id"].as_str().unwrap()).unwrap(),
+        email: "owner@example.com".to_owned(),
     }
 }
 
@@ -492,6 +580,7 @@ pub async fn direct_member(pool: &PgPool, inventory_id: Uuid, email: &str, role:
         token: t.plain,
         user_id,
         inventory_id,
+        email: email.to_owned(),
     }
 }
 
@@ -537,6 +626,7 @@ pub async fn register_with_invite(app: &App, code: &str, email: &str) -> Session
         token: body["token"].as_str().unwrap().to_owned(),
         user_id: Uuid::parse_str(body["user"]["id"].as_str().unwrap()).unwrap(),
         inventory_id: Uuid::parse_str(body["inventory"]["id"].as_str().unwrap()).unwrap(),
+        email: email.to_owned(),
     }
 }
 

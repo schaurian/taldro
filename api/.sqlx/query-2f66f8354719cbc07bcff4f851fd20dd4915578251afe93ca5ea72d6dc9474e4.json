@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select i.id as \"id!\" from items i\n                     left join item_embeddings e on e.item_id = i.id\n                    where e.item_id is null or e.model is distinct from $1\n                    order by i.id\n                    limit $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2f66f8354719cbc07bcff4f851fd20dd4915578251afe93ca5ea72d6dc9474e4"
+}

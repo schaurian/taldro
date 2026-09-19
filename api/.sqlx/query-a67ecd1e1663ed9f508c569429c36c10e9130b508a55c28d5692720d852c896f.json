@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select count(*) as \"n!\" from ai_usage where user_id = $1 and taste",
+  "query": "select count(*) as \"n!\" from ai_usage\n            where user_id = $1 and taste and id = action_id",
   "describe": {
     "columns": [
       {
@@ -18,5 +18,5 @@
       null
     ]
   },
-  "hash": "933e75858c287858fb3ad3913e2e2d2a47cf4184aea58664ea5da9b03821c16a"
+  "hash": "a67ecd1e1663ed9f508c569429c36c10e9130b508a55c28d5692720d852c896f"
 }
