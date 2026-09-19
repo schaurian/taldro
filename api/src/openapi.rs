@@ -27,7 +27,11 @@ use utoipa::{Modify, OpenApi};
             failed or did not answer, whose cause is logged and never echoed; and `403 forbidden` \
             with `ai_allowance_used` when the account has spent its free AI actions or \
             `email_unverified` when this server grants AI to confirmed addresses only. \
-            `GET /api/v1/me/ai` is where a client reads how many actions are left."
+            `GET /api/v1/me/ai` is where a client reads how many actions are left.\n\n\
+            An answer from `POST /inventories/{inv}/ai/ask` cites the items it rests on by id, \
+            and every id it cites is an item of that inventory that the caller may read; the \
+            server drops any other. `GET /inventories/{inv}/search` is not an AI route: it dials \
+            no provider, sends nothing anywhere and is billed to nobody."
     ),
     servers((url = "/", description = "The host this document was served from")),
     modifiers(&BearerScheme),

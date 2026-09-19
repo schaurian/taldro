@@ -16,9 +16,13 @@
 package com.taldro.app.api.generated.apis
 
 import com.taldro.app.api.generated.models.AiDraft
+import com.taldro.app.api.generated.models.AskAnswer
+import com.taldro.app.api.generated.models.AskRequest
 import com.taldro.app.api.generated.models.DraftRequest
 import com.taldro.app.api.generated.models.ErrorBody
 import com.taldro.app.api.generated.models.MyAi
+import com.taldro.app.api.generated.models.Thread
+import com.taldro.app.api.generated.models.Threads
 
 import com.taldro.app.api.generated.infrastructure.*
 import io.ktor.client.HttpClient
@@ -44,6 +48,105 @@ open class AiApi : ApiClient {
         baseUrl: String,
         httpClient: HttpClient
     ): super(baseUrl = baseUrl, httpClient = httpClient)
+
+    /**
+     * Ask a question about this inventory.
+     * 
+     * @param inv 
+     * @param askRequest 
+     * @return AskAnswer
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun ask(inv: kotlin.String, askRequest: AskRequest): HttpResponse<AskAnswer> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = askRequest
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.POST,
+            "/api/v1/inventories/{inv}/ai/ask".replace("{" + "inv" + "}", "$inv"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return jsonRequest(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
+
+    /**
+     * Delete one of the caller&#39;s threads.
+     * 
+     * @param inv 
+     * @param id 
+     * @return void
+     */
+    open suspend fun deleteThread(inv: kotlin.String, id: kotlin.String): HttpResponse<Unit> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.DELETE,
+            "/api/v1/inventories/{inv}/ai/threads/{id}".replace("{" + "inv" + "}", "$inv").replace("{" + "id" + "}", "$id"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
+    /**
+     * Delete every thread the caller has in this inventory.
+     * 
+     * @param inv 
+     * @return void
+     */
+    open suspend fun deleteThreads(inv: kotlin.String): HttpResponse<Unit> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.DELETE,
+            "/api/v1/inventories/{inv}/ai/threads".replace("{" + "inv" + "}", "$inv"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
 
     /**
      * Draft an item from a photograph.
@@ -77,6 +180,73 @@ open class AiApi : ApiClient {
         ).wrap()
     }
 
+
+
+    /**
+     * One thread of the caller&#39;s, with its turns.
+     * 
+     * @param inv 
+     * @param id 
+     * @return Thread
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun getThread(inv: kotlin.String, id: kotlin.String): HttpResponse<Thread> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.GET,
+            "/api/v1/inventories/{inv}/ai/threads/{id}".replace("{" + "inv" + "}", "$inv").replace("{" + "id" + "}", "$id"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
+    /**
+     * The caller&#39;s ask threads in this inventory, most recently touched first.
+     * 
+     * @param inv 
+     * @return Threads
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun listThreads(inv: kotlin.String): HttpResponse<Threads> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.GET,
+            "/api/v1/inventories/{inv}/ai/threads".replace("{" + "inv" + "}", "$inv"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
 
 
     /**

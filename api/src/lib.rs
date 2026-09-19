@@ -12,6 +12,7 @@ pub mod mail;
 pub mod metrics;
 pub mod openapi;
 pub mod plan;
+pub mod search;
 pub mod tasks;
 pub mod validate;
 
@@ -430,6 +431,7 @@ fn api_routes(image_body_limit: usize) -> OpenApiRouter<AppState> {
         .merge(images::routes())
         .merge(items::user_routes())
         .merge(ai::routes(image_body_limit))
+        .merge(ai::text_routes())
         .merge(ai::user_routes())
 }
 

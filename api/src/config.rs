@@ -254,6 +254,20 @@ pub struct Config {
     pub db_max_connections: u32,
     pub max_image_bytes: usize,
     pub trash_retention_days: u32,
+    /// Whether this server computes and uses text embeddings. `false` leaves ask and search
+    /// working on word matches alone -- a narrower retrieval, not a missing feature.
+    ///
+    /// Top level rather than inside [`AiConfig`], deliberately: embeddings need no provider, no
+    /// key and no network, so `GET /inventories/{inv}/search` searches by meaning on a server
+    /// that has no AI configured at all.
+    pub embeddings: bool,
+    /// Where the embedding model's `model.safetensors` and `tokenizer.json` live. A path rather
+    /// than a baked-in constant so a developer can point at `api/models/...` and the image can
+    /// put it where a read-only root filesystem allows.
+    pub embeddings_dir: std::path::PathBuf,
+    /// Threads untouched for this many days are swept by the hourly job. `0` keeps them for ever,
+    /// the same convention `trash_retention_days` uses.
+    pub ai_thread_retention_days: u32,
     pub docs: bool,
     pub log_format: LogFormat,
     /// How long a request may take before the timeout layer answers 408. Not configurable: it is
@@ -682,6 +696,22 @@ impl Config {
                 format!("must be at most {MAX_TRASH_RETENTION_DAYS}"),
             ));
         }
+        let embeddings = match get("TALDRO_EMBEDDINGS").as_deref().map(str::trim) {
+            None | Some("on") => true,
+            Some("off") => false,
+            Some(other) => {
+                return Err(ConfigError::Invalid(
+                    "TALDRO_EMBEDDINGS",
+                    format!("expected `on` or `off`, got `{other}`"),
+                ));
+            }
+        };
+        let embeddings_dir = get("TALDRO_EMBEDDINGS_DIR")
+            .map(|v| std::path::PathBuf::from(v.trim()))
+            .unwrap_or_else(|| {
+                std::path::PathBuf::from("/usr/share/taldro/models/multilingual-e5-small")
+            });
+        let ai_thread_retention_days = parse(&get, "TALDRO_AI_THREAD_RETENTION_DAYS", 30u32)?;
         let registration = match get("TALDRO_REGISTRATION").as_deref().map(str::trim) {
             None | Some("open") => Registration::Open,
             Some("invite") => Registration::Invite,
@@ -719,6 +749,9 @@ impl Config {
             db_max_connections: parse(&get, "TALDRO_DB_MAX_CONNECTIONS", 10)?,
             max_image_bytes,
             trash_retention_days,
+            embeddings,
+            embeddings_dir,
+            ai_thread_retention_days,
             docs: parse(&get, "TALDRO_DOCS", true)?,
             log_format,
             request_timeout: REQUEST_TIMEOUT,
@@ -756,6 +789,9 @@ impl Config {
             db_max_connections: 5,
             max_image_bytes: 1024 * 1024,
             trash_retention_days: 30,
+            embeddings: true,
+            embeddings_dir: std::path::PathBuf::from("api/models/multilingual-e5-small"),
+            ai_thread_retention_days: 30,
             docs: true,
             log_format: LogFormat::Text,
             // An hour, and absurd on purpose: under tests this layer must never fire by
@@ -1455,5 +1491,67 @@ mod tests {
         assert!(bad("TALDRO_AI_TASTE_ACTIONS", "0"));
         assert!(bad("TALDRO_AI_TASTE_DAILY_CAP", "0"));
         assert!(bad("TALDRO_AI_UNLIMITED_EMAILS", "owner@localhost"));
+    }
+
+    /// Embeddings are a local feature and are ON by default: a server that has items can search
+    /// them by meaning whether or not anybody configured a provider. The switch is top level and
+    /// not part of the AI block for exactly that reason -- see the plan's decided question 4.
+    /// Mutation: read `TALDRO_EMBEDDINGS` inside `ai_config` -> the third assertion fails,
+    /// because a config with no provider has no AI block to read it from.
+    #[test]
+    fn embeddings_are_on_by_default_and_are_not_part_of_the_ai_block() {
+        let c = Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x")])).unwrap();
+        assert!(c.embeddings, "on unless the operator says otherwise");
+        assert_eq!(
+            c.embeddings_dir,
+            std::path::PathBuf::from("/usr/share/taldro/models/multilingual-e5-small")
+        );
+        assert!(c.ai.is_none(), "and none of this needed a provider");
+
+        let off = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_EMBEDDINGS", "off"),
+        ]))
+        .unwrap();
+        assert!(!off.embeddings);
+
+        let moved = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_EMBEDDINGS_DIR", "/srv/model"),
+        ]))
+        .unwrap();
+        assert_eq!(moved.embeddings_dir, std::path::PathBuf::from("/srv/model"));
+
+        assert!(
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_EMBEDDINGS", "yes"),
+            ]))
+            .is_err(),
+            "`on` or `off`, and nothing that looks like either"
+        );
+    }
+
+    /// Threads are the person's words kept on this server, so how long they are kept is the
+    /// operator's to set, and `0` means for ever -- the same shape `TALDRO_TRASH_RETENTION_DAYS`
+    /// already has, so an operator learns the convention once.
+    /// Mutation: default to `0` -> the first assertion reads 0 and fails.
+    #[test]
+    fn thread_retention_is_thirty_days_and_zero_means_for_ever() {
+        let c = Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x")])).unwrap();
+        assert_eq!(c.ai_thread_retention_days, 30);
+        let forever = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_AI_THREAD_RETENTION_DAYS", "0"),
+        ]))
+        .unwrap();
+        assert_eq!(forever.ai_thread_retention_days, 0);
+        assert!(
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_AI_THREAD_RETENTION_DAYS", "a month"),
+            ]))
+            .is_err()
+        );
     }
 }

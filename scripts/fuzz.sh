@@ -125,8 +125,15 @@ python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_P
 
 # Operations that would invalidate the fuzzing token or the account are excluded. Their ids come
 # from the document itself (utoipa uses the handler name), and each exclusion must match something.
+#
+# The six operations of the ask-and-search contract join them while they answer 501: Schemathesis's
+# `not_a_server_error` check fails on any status at or above 500, and a documented 501 is still a
+# 5xx. Each implementation PR takes its own name off this list, and the `operationId not found`
+# guard below makes that a forced move rather than an optional one -- a name left here after the
+# route works is a name that no longer resolves, and the run goes red.
 EXCLUDE=()
-for op in logout change_password delete_me revoke_token; do
+for op in logout change_password delete_me revoke_token \
+          search ask list_threads get_thread delete_thread delete_threads; do
   if ! python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids={o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}; sys.exit(0 if sys.argv[2] in ids else 1)' "$SCHEMA" "$op"; then
     echo "operationId '$op' not found in /openapi.json; refusing to fuzz with a token that could be revoked" >&2
     python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sorted({o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}))' "$SCHEMA" >&2

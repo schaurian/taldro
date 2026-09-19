@@ -25,7 +25,7 @@ import kotlinx.serialization.encoding.*
 /**
  * What a client needs before it has an account: which actions to offer at all.
  *
- * @param ai Which AI features this server has. All three false means no provider is configured, which is the mode a client shows no AI at all in.
+ * @param ai Which AI features this server has. `drafts`, `ask` and `generic` all false means no provider is configured, which is the mode a client shows no AI at all in; `smart_search` is independent of a provider and may be true beside them.
  * @param email Whether this server sends mail. \"Forgot password?\", \"Resend verification\" and \"Change email\" exist only when it does.  The configuration, not the relay's reachability: a client asking this is deciding whether to draw a button, and whether the relay happens to be up is what the request that button makes finds out. Probing it here would put an SMTP dial on an anonymous route.
  * @param registration `invite`: registration needs an invite code, so a client shows the invite flow rather than a \"Register\" link.
  * @param version The version the binary reports; the same string as this document's `info.version`.
@@ -34,7 +34,7 @@ import kotlinx.serialization.encoding.*
 
 data class ServerInfo (
 
-    /* Which AI features this server has. All three false means no provider is configured, which is the mode a client shows no AI at all in. */
+    /* Which AI features this server has. `drafts`, `ask` and `generic` all false means no provider is configured, which is the mode a client shows no AI at all in; `smart_search` is independent of a provider and may be true beside them. */
     @SerialName(value = "ai") @Required val ai: AiInfo,
 
     /* Whether this server sends mail. \"Forgot password?\", \"Resend verification\" and \"Change email\" exist only when it does.  The configuration, not the relay's reachability: a client asking this is deciding whether to draw a button, and whether the relay happens to be up is what the request that button makes finds out. Probing it here would put an SMTP dial on an anonymous route. */

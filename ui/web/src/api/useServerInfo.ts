@@ -60,7 +60,12 @@ export function useRegistrationMode(): Registration | null {
  * Frozen because it is handed out by reference: a caller that mutated it would turn AI on for
  * every other caller in the same tab.
  */
-export const NO_AI: AiInfo = Object.freeze({ drafts: false, ask: false, generic: false })
+export const NO_AI: AiInfo = Object.freeze({
+  drafts: false,
+  ask: false,
+  smart_search: false,
+  generic: false,
+})
 
 /**
  * The one place the app decides whether AI exists.

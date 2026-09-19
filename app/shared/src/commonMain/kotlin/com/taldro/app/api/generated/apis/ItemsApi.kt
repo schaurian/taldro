@@ -21,6 +21,7 @@ import com.taldro.app.api.generated.models.GeneratedTag
 import com.taldro.app.api.generated.models.ItemDetail
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.ItemsPage
+import com.taldro.app.api.generated.models.SearchResults
 import com.taldro.app.api.generated.models.UpdateItem
 
 import com.taldro.app.api.generated.infrastructure.*
@@ -282,6 +283,43 @@ open class ItemsApi : ApiClient {
         val localVariableConfig = RequestConfig<kotlin.Any?>(
             RequestMethod.POST,
             "/api/v1/inventories/{inv}/items/{id}/restore".replace("{" + "inv" + "}", "$inv").replace("{" + "id" + "}", "$id"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return request(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
+    /**
+     * Search an inventory by word and, when this server computes embeddings, by meaning.
+     * Not an AI route: no provider is dialled, nothing leaves this server and nothing is billed. &#x60;GET /server&#x60;&#39;s &#x60;ai.smart_search&#x60; says whether the &#x60;meaning&#x60; half exists here.
+     * @param inv 
+     * @param q What to look for. Trimmed; empty is &#x60;422&#x60;.
+     * @param limit At most 50, 20 by default. (optional)
+     * @return SearchResults
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun search(inv: kotlin.String, q: kotlin.String, limit: kotlin.Long? = null): HttpResponse<SearchResults> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = 
+            io.ktor.client.utils.EmptyContent
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        q?.apply { localVariableQuery["q"] = listOf("$q") }
+        limit?.apply { localVariableQuery["limit"] = listOf("$limit") }
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.GET,
+            "/api/v1/inventories/{inv}/search".replace("{" + "inv" + "}", "$inv"),
             query = localVariableQuery,
             headers = localVariableHeaders,
             requiresAuthentication = true,

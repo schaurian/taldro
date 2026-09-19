@@ -226,7 +226,7 @@ export function serverInfo(over: Partial<ServerInfo> = {}): ServerInfo {
     email: true,
     // No provider: the default server this suite exercises has AI off, which is the mode every
     // screen must still render. A test about a server with AI says so -- `serverInfo({ ai: ... })`.
-    ai: { drafts: false, ask: false, generic: false },
+    ai: { drafts: false, ask: false, smart_search: false, generic: false },
     ...over,
   }
 }
@@ -259,7 +259,9 @@ export function createdToken(over: Partial<CreatedTokenDto> = {}): CreatedTokenD
  * "nothing about AI is visible" rule is what the whole suite asserts rather than one test.
  */
 export function serverWithAi(over: Partial<AiInfo> = {}): ServerInfo {
-  return serverInfo({ ai: { drafts: true, ask: false, generic: false, ...over } })
+  return serverInfo({
+    ai: { drafts: true, ask: false, smart_search: false, generic: false, ...over },
+  })
 }
 
 /**

@@ -8,6 +8,7 @@ use utoipa_axum::routes;
 use crate::AppState;
 
 pub mod anthropic;
+pub mod ask;
 pub mod draft;
 pub mod fake;
 pub mod handlers;
@@ -16,6 +17,7 @@ pub mod limit;
 pub mod openai;
 pub mod prompt;
 pub mod provider;
+pub mod threads;
 
 /// `image_body_limit` is `Config::body_limit()`, the same limit item create and update carry: a
 /// draft is sent the same compressed JPEG an item is, so it needs the same room and nothing else
@@ -29,4 +31,14 @@ pub fn routes(image_body_limit: usize) -> OpenApiRouter<AppState> {
 /// The routes that are not scoped to one inventory, which keep the small default body limit.
 pub fn user_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new().routes(routes!(handlers::my_ai))
+}
+
+/// The AI routes that carry no image and keep the small default body limit. `ask` is here and
+/// `draft` is not, deliberately: a question is a sentence, and a route that would accept a
+/// megabyte of it is a route that pays to have a megabyte of it tokenised.
+pub fn text_routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(ask::ask))
+        .routes(routes!(threads::list_threads, threads::delete_threads))
+        .routes(routes!(threads::get_thread, threads::delete_thread))
 }

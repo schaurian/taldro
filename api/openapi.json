@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "taldro",
-    "description": "Home inventory with NFC and QR tags.\n\nEvery failure answers the `ErrorBody` shape, and each operation lists the statuses it can produce. Two are exceptions, possible on any operation and not repeated on each: `500 internal`, an unexpected failure, and `503 unavailable`, the database at capacity (no pooled connection free, or a lock or statement past its timeout). Operations that hash a password or decode an image list their 503 because they can also meet the server's memory budget. Every 503 carries `Retry-After`.\n\nThe operational routes — `/healthz`, `/readyz`, `/metrics`, `/docs` and `/openapi.json` — are deliberately outside this document.\n\nTwo more answers are possible on every operation that takes a bearer, and are stated here rather than on each: `401 unauthorized` with `details.reason` `token_expired` when the token is past its `expires_at` (it is deleted on that request), and `403 forbidden` with `details.reason` `token_read_only` on any method but GET and HEAD when the token is read-only. `GET /api/v1/server` says which of the optional features — invite-only registration, mail, AI — this server has.\n\nAI, when this server has a provider configured (`GET /api/v1/server` says so in `ai.drafts`), answers three failures with a reason in `details`: `503 unavailable` with `ai_disabled` when no provider is configured and `ai_busy` when the server's AI budget for the day is used up; `502 bad_gateway` with `ai_provider` when the provider failed or did not answer, whose cause is logged and never echoed; and `403 forbidden` with `ai_allowance_used` when the account has spent its free AI actions or `email_unverified` when this server grants AI to confirmed addresses only. `GET /api/v1/me/ai` is where a client reads how many actions are left.",
+    "description": "Home inventory with NFC and QR tags.\n\nEvery failure answers the `ErrorBody` shape, and each operation lists the statuses it can produce. Two are exceptions, possible on any operation and not repeated on each: `500 internal`, an unexpected failure, and `503 unavailable`, the database at capacity (no pooled connection free, or a lock or statement past its timeout). Operations that hash a password or decode an image list their 503 because they can also meet the server's memory budget. Every 503 carries `Retry-After`.\n\nThe operational routes — `/healthz`, `/readyz`, `/metrics`, `/docs` and `/openapi.json` — are deliberately outside this document.\n\nTwo more answers are possible on every operation that takes a bearer, and are stated here rather than on each: `401 unauthorized` with `details.reason` `token_expired` when the token is past its `expires_at` (it is deleted on that request), and `403 forbidden` with `details.reason` `token_read_only` on any method but GET and HEAD when the token is read-only. `GET /api/v1/server` says which of the optional features — invite-only registration, mail, AI — this server has.\n\nAI, when this server has a provider configured (`GET /api/v1/server` says so in `ai.drafts`), answers three failures with a reason in `details`: `503 unavailable` with `ai_disabled` when no provider is configured and `ai_busy` when the server's AI budget for the day is used up; `502 bad_gateway` with `ai_provider` when the provider failed or did not answer, whose cause is logged and never echoed; and `403 forbidden` with `ai_allowance_used` when the account has spent its free AI actions or `email_unverified` when this server grants AI to confirmed addresses only. `GET /api/v1/me/ai` is where a client reads how many actions are left.\n\nAn answer from `POST /inventories/{inv}/ai/ask` cites the items it rests on by id, and every id it cites is an item of that inventory that the caller may read; the server drops any other. `GET /inventories/{inv}/search` is not an AI route: it dials no provider, sends nothing anywhere and is billed to nobody.",
     "version": "0.0.0"
   },
   "servers": [
@@ -890,6 +890,173 @@
         ]
       }
     },
+    "/api/v1/inventories/{inv}/ai/ask": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Ask a question about this inventory.",
+        "operationId": "ask",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The answer and the items it rests on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: the inventory id is not a UUID, or the body is not valid JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden. With details.reason ai_allowance_used the account has spent its free AI actions; with email_unverified the address is not confirmed and this server grants AI to confirmed accounts only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, the caller is not a member, or thread_id names no thread of theirs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large: the body exceeds the byte limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed: the question is empty or longer than 2000 characters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: more questions per minute than TALDRO_AI_ASKS_PER_MIN; details.retry_after_seconds says how long is left",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: this server publishes the route and does not answer it yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "bad_gateway with details.reason ai_provider: the provider failed or did not answer; the reason is logged, never echoed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable: with details.reason ai_disabled no provider is configured on this server; with ai_busy the server's AI budget for today is used up; or the database is at capacity",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/inventories/{inv}/ai/draft": {
       "post": {
         "tags": [
@@ -1032,6 +1199,314 @@
                 "description": "Seconds to wait before retrying"
               }
             },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventories/{inv}/ai/threads": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "The caller's ask threads in this inventory, most recently touched first.",
+        "operationId": "list_threads",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's threads in this inventory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Threads"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: the inventory id is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, or the caller is not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: this server publishes the route and does not answer it yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Delete every thread the caller has in this inventory.",
+        "operationId": "delete_threads",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "400": {
+            "description": "bad_request: the inventory id is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, or the caller is not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: this server publishes the route and does not answer it yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventories/{inv}/ai/threads/{id}": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "One thread of the caller's, with its turns.",
+        "operationId": "get_thread",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The thread and its messages, oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: an id is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, the caller is not a member, or the thread is not theirs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: this server publishes the route and does not answer it yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Delete one of the caller's threads.",
+        "operationId": "delete_thread",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "400": {
+            "description": "bad_request: an id is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, the caller is not a member, or the thread is not theirs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: this server publishes the route and does not answer it yet",
             "content": {
               "application/json": {
                 "schema": {
@@ -2597,6 +3072,113 @@
         ]
       }
     },
+    "/api/v1/inventories/{inv}/search": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "Search an inventory by word and, when this server computes embeddings, by meaning.",
+        "description": "Not an AI route: no provider is dialled, nothing leaves this server and nothing is billed.\n`GET /server`'s `ai.smart_search` says whether the `meaning` half exists here.",
+        "operationId": "search",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "What to look for. Trimmed; empty is `422`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most 50, 20 by default.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Word matches and, when this server computes embeddings, matches by meaning beneath them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResults"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: the inventory id is not a UUID, or the query is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, or the caller is not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed: q is empty or longer than 200 characters, or limit is out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: this server publishes the route and does not answer it yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/inventories/{inv}/trash": {
       "get": {
         "tags": [
@@ -3859,16 +4441,17 @@
       },
       "AiInfo": {
         "type": "object",
-        "description": "Which AI features this server has. Three booleans and nothing else: a client draws a button or\nit does not, and nothing here says which provider or which model -- that is the operator's\nbusiness, and `generic` is the only part of it anyone needs.",
+        "description": "Which AI features this server has. Four booleans and nothing else: a client draws a button or\nit does not, and nothing here says which provider or which model -- that is the operator's\nbusiness, and `generic` is the only part of it anyone needs.",
         "required": [
           "drafts",
           "ask",
+          "smart_search",
           "generic"
         ],
         "properties": {
           "ask": {
             "type": "boolean",
-            "description": "Whether \"ask taldro\" exists. Always false in this release: the endpoint is not built, and\na client that drew a chat would draw one that answers 404."
+            "description": "Whether \"ask taldro\" exists. Still false here: the route is published and answers 501\nuntil the implementation lands, and a client that drew a chat would draw a broken one."
           },
           "drafts": {
             "type": "boolean",
@@ -3877,6 +4460,80 @@
           "generic": {
             "type": "boolean",
             "description": "Whether the apps should show the \"generic model\" label beside AI results."
+          },
+          "smart_search": {
+            "type": "boolean",
+            "description": "Whether this server searches by meaning, so a client knows whether to draw the \"by\nmeaning\" section beneath the word matches at all. Independent of `drafts` and `ask` once\nit is real: embeddings need no provider and nothing leaves the server.\n\nStill false here, for the same reason `ask` is: `GET /inventories/{inv}/search` is\npublished and answers 501 until its implementation lands. A capability flag says the\nroute WORKS, not that the code means to, and a client that drew the section against this\ndocument would draw a broken one. It becomes `config.embeddings` in the PR that makes the\nroute real, and `ask` becomes `state.ai.is_some()` in the PR that makes that one real."
+          }
+        }
+      },
+      "AskAnswer": {
+        "type": "object",
+        "required": [
+          "thread_id",
+          "answer",
+          "items"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string",
+            "description": "The answer, in the language of the question. Never an instruction and never a promise to\nchange anything: this release answers questions and performs no actions."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskItem"
+            },
+            "description": "The items the answer rests on, in the order the answer mentions them. Always items of this\ninventory that the caller may read."
+          },
+          "thread_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The thread this turn belongs to; pass it back to ask a follow-up."
+          }
+        }
+      },
+      "AskItem": {
+        "type": "object",
+        "description": "An item the answer rests on. The clients render these as chips that open the item.",
+        "required": [
+          "id",
+          "name",
+          "path"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PathEntry"
+            },
+            "description": "Ancestors, root first, parent last."
+          }
+        }
+      },
+      "AskRequest": {
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "thread_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Continue an existing thread. Omit it to start one; the answer says which."
           }
         }
       },
@@ -4132,7 +4789,7 @@
             "example": "not_found"
           },
           "details": {
-            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden`\n(`registration_closed`, `token_read_only`, `session_required`, `ai_allowance_used`,\n`email_unverified`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`, `ai_disabled`, `ai_busy`), a `bad_gateway` (`ai_provider`) and a\n`token_name_taken`; and `retry_after_seconds` for\n`rate_limited`. Free-form\non purpose -- a schema that pinned it to an object would make the 422 body invalid."
+            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden`\n(`registration_closed`, `token_read_only`, `session_required`, `ai_allowance_used`,\n`email_unverified`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`, `ai_disabled`, `ai_busy`), a `bad_gateway` (`ai_provider`) and a\n`token_name_taken`; nothing at all for a `not_implemented`; and `retry_after_seconds` for\n`rate_limited`. Free-form\non purpose -- a schema that pinned it to an object would make the 422 body invalid."
           },
           "message": {
             "type": "string"
@@ -4791,6 +5448,60 @@
           }
         }
       },
+      "SearchHit": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ItemDto"
+          },
+          {
+            "type": "object",
+            "required": [
+              "path",
+              "score",
+              "matched"
+            ],
+            "properties": {
+              "matched": {
+                "$ref": "#/components/schemas/SearchMatch"
+              },
+              "path": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PathEntry"
+                },
+                "description": "Ancestors, root first, parent last -- the same shape `GET /items/{id}` returns."
+              },
+              "score": {
+                "type": "number",
+                "format": "float",
+                "description": "Ranking only. Comparable within one answer and meaningless between two, because it is a\nreciprocal-rank score over two lists and not a similarity."
+              }
+            }
+          }
+        ]
+      },
+      "SearchMatch": {
+        "type": "string",
+        "description": "How this item was found. `word` when the term occurs in its name, description or a tag;\n`meaning` when only the embedding brought it. An item found both ways is `word`, because that\nis the stronger statement to the person reading the list.",
+        "enum": [
+          "word",
+          "meaning"
+        ]
+      },
+      "SearchResults": {
+        "type": "object",
+        "required": [
+          "hits"
+        ],
+        "properties": {
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchHit"
+            }
+          }
+        }
+      },
       "ServerInfo": {
         "type": "object",
         "description": "What a client needs before it has an account: which actions to offer at all.",
@@ -4803,7 +5514,7 @@
         "properties": {
           "ai": {
             "$ref": "#/components/schemas/AiInfo",
-            "description": "Which AI features this server has. All three false means no provider is configured, which\nis the mode a client shows no AI at all in."
+            "description": "Which AI features this server has. `drafts`, `ask` and `generic` all false means no\nprovider is configured, which is the mode a client shows no AI at all in; `smart_search`\nis independent of a provider and may be true beside them."
           },
           "email": {
             "type": "boolean",
@@ -4816,6 +5527,123 @@
           "version": {
             "type": "string",
             "description": "The version the binary reports; the same string as this document's `info.version`."
+          }
+        }
+      },
+      "Thread": {
+        "type": "object",
+        "description": "One thread with its turns, oldest first.",
+        "required": [
+          "id",
+          "title",
+          "created_at",
+          "updated_at",
+          "messages"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThreadMessage"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ThreadMessage": {
+        "type": "object",
+        "description": "One turn. `role` is `user` or `assistant`; `body` is what was typed or what came back, never\nthe prompt built around it.",
+        "required": [
+          "id",
+          "role",
+          "body",
+          "items",
+          "created_at"
+        ],
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskItem"
+            },
+            "description": "For an assistant turn, the items that answer rested on; empty for a question.\n\nThe same shape a fresh answer carries, and hydrated the same way: `ai_messages` stores\nids, because a thread holds references and not copies, and the name and path are read\nback at the moment the thread is read. So a conversation reopened a month later draws\nlinks to where things are NOW, and an item that has since been deleted, trashed, or put\nsomewhere this caller cannot read is simply absent -- the hydration runs under the\ncaller's membership and cannot reach across an inventory."
+          },
+          "role": {
+            "type": "string",
+            "description": "`user` or `assistant`."
+          }
+        }
+      },
+      "ThreadSummary": {
+        "type": "object",
+        "description": "One conversation about one inventory, belonging to one person. Another member of the same\ninventory cannot see it: a thread is what somebody asked, not what the inventory knows.",
+        "required": [
+          "id",
+          "title",
+          "message_count",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "message_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string",
+            "description": "The first question, cut to 60 characters. Taken from the person's own words rather than\nasked of a model: a title is not worth a provider call."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Threads": {
+        "type": "object",
+        "description": "The caller's threads in this inventory, most recently touched first.",
+        "required": [
+          "threads"
+        ],
+        "properties": {
+          "threads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThreadSummary"
+            }
           }
         }
       },

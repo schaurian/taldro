@@ -28,7 +28,7 @@ describe('useServerInfo', () => {
       version: '0.0.0-test',
       registration: 'invite',
       email: true,
-      ai: { drafts: false, ask: false, generic: false },
+      ai: { drafts: false, ask: false, smart_search: false, generic: false },
     })
   })
 })
@@ -79,7 +79,12 @@ describe('useAi', () => {
     server.use(http.get(`${base}/server`, () => HttpResponse.json(serverWithAi())))
     const { result } = renderHook(() => useServerInfo(), { wrapper })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(result.current.data?.ai).toEqual({ drafts: true, ask: false, generic: false })
+    expect(result.current.data?.ai).toEqual({
+      drafts: true,
+      ask: false,
+      smart_search: false,
+      generic: false,
+    })
   })
 
   /**
@@ -92,7 +97,12 @@ describe('useAi', () => {
   it('says there is no AI until the server says there is', async () => {
     server.use(http.get(`${base}/server`, () => HttpResponse.json(serverWithAi())))
     const { result } = renderHook(() => useAi(), { wrapper })
-    expect(result.current).toEqual({ drafts: false, ask: false, generic: false })
+    expect(result.current).toEqual({
+      drafts: false,
+      ask: false,
+      smart_search: false,
+      generic: false,
+    })
     await waitFor(() => expect(result.current.drafts).toBe(true))
   })
 
@@ -109,6 +119,11 @@ describe('useAi', () => {
     )
     const { result } = renderHook(() => useAi(), { wrapper })
     await waitFor(() => expect(result.current.drafts).toBe(false), { timeout: 10_000 })
-    expect(result.current).toEqual({ drafts: false, ask: false, generic: false })
+    expect(result.current).toEqual({
+      drafts: false,
+      ask: false,
+      smart_search: false,
+      generic: false,
+    })
   }, 15_000)
 })

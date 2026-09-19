@@ -21,7 +21,7 @@ async fn without_a_provider_the_server_offers_no_ai(pool: PgPool) {
         .json();
     assert_eq!(
         info["ai"],
-        json!({ "drafts": false, "ask": false, "generic": false })
+        json!({ "drafts": false, "ask": false, "smart_search": false, "generic": false })
     );
     let s = bootstrap(&app).await;
     let mine = app
@@ -45,7 +45,7 @@ async fn with_a_provider_drafts_are_on_and_ask_is_not(pool: PgPool) {
         .json();
     assert_eq!(
         info["ai"],
-        json!({ "drafts": true, "ask": false, "generic": true })
+        json!({ "drafts": true, "ask": false, "smart_search": false, "generic": true })
     );
     let mut config = Config::for_tests_with_ai();
     config.ai.as_mut().expect("ai on").generic = false;

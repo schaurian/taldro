@@ -161,6 +161,23 @@ export interface paths {
         patch: operations["update_inventory"];
         trace?: never;
     };
+    "/api/v1/inventories/{inv}/ai/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask a question about this inventory. */
+        post: operations["ask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventories/{inv}/ai/draft": {
         parameters: {
             query?: never;
@@ -179,6 +196,42 @@ export interface paths {
          */
         post: operations["draft"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventories/{inv}/ai/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's ask threads in this inventory, most recently touched first. */
+        get: operations["list_threads"];
+        put?: never;
+        post?: never;
+        /** Delete every thread the caller has in this inventory. */
+        delete: operations["delete_threads"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventories/{inv}/ai/threads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One thread of the caller's, with its turns. */
+        get: operations["get_thread"];
+        put?: never;
+        post?: never;
+        /** Delete one of the caller's threads. */
+        delete: operations["delete_thread"];
         options?: never;
         head?: never;
         patch?: never;
@@ -375,6 +428,27 @@ export interface paths {
         head?: never;
         /** Change a member's role. */
         patch: operations["update_member"];
+        trace?: never;
+    };
+    "/api/v1/inventories/{inv}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search an inventory by word and, when this server computes embeddings, by meaning.
+         * @description Not an AI route: no provider is dialled, nothing leaves this server and nothing is billed.
+         *     `GET /server`'s `ai.smart_search` says whether the `meaning` half exists here.
+         */
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/inventories/{inv}/trash": {
@@ -655,17 +729,56 @@ export interface components {
             /** @description At most three, lowercase. */
             tags: string[];
         };
-        /** @description Which AI features this server has. Three booleans and nothing else: a client draws a button or
+        /** @description Which AI features this server has. Four booleans and nothing else: a client draws a button or
          *     it does not, and nothing here says which provider or which model -- that is the operator's
          *     business, and `generic` is the only part of it anyone needs. */
         AiInfo: {
-            /** @description Whether "ask taldro" exists. Always false in this release: the endpoint is not built, and
-             *     a client that drew a chat would draw one that answers 404. */
+            /** @description Whether "ask taldro" exists. Still false here: the route is published and answers 501
+             *     until the implementation lands, and a client that drew a chat would draw a broken one. */
             ask: boolean;
             /** @description Whether `POST /inventories/{inv}/ai/draft` exists on this server. */
             drafts: boolean;
             /** @description Whether the apps should show the "generic model" label beside AI results. */
             generic: boolean;
+            /** @description Whether this server searches by meaning, so a client knows whether to draw the "by
+             *     meaning" section beneath the word matches at all. Independent of `drafts` and `ask` once
+             *     it is real: embeddings need no provider and nothing leaves the server.
+             *
+             *     Still false here, for the same reason `ask` is: `GET /inventories/{inv}/search` is
+             *     published and answers 501 until its implementation lands. A capability flag says the
+             *     route WORKS, not that the code means to, and a client that drew the section against this
+             *     document would draw a broken one. It becomes `config.embeddings` in the PR that makes the
+             *     route real, and `ask` becomes `state.ai.is_some()` in the PR that makes that one real. */
+            smart_search: boolean;
+        };
+        AskAnswer: {
+            /** @description The answer, in the language of the question. Never an instruction and never a promise to
+             *     change anything: this release answers questions and performs no actions. */
+            answer: string;
+            /** @description The items the answer rests on, in the order the answer mentions them. Always items of this
+             *     inventory that the caller may read. */
+            items: components["schemas"]["AskItem"][];
+            /**
+             * Format: uuid
+             * @description The thread this turn belongs to; pass it back to ask a follow-up.
+             */
+            thread_id: string;
+        };
+        /** @description An item the answer rests on. The clients render these as chips that open the item. */
+        AskItem: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Ancestors, root first, parent last. */
+            path: components["schemas"]["PathEntry"][];
+        };
+        AskRequest: {
+            question: string;
+            /**
+             * Format: uuid
+             * @description Continue an existing thread. Omit it to start one; the answer says which.
+             */
+            thread_id?: string | null;
         };
         AuthResponse: {
             token: string;
@@ -789,7 +902,7 @@ export interface components {
              *     `email_unverified`), an `unauthorized`
              *     (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
              *     (`email_disabled`, `ai_disabled`, `ai_busy`), a `bad_gateway` (`ai_provider`) and a
-             *     `token_name_taken`; and `retry_after_seconds` for
+             *     `token_name_taken`; nothing at all for a `not_implemented`; and `retry_after_seconds` for
              *     `rate_limited`. Free-form
              *     on purpose -- a schema that pinned it to an object would make the 422 body invalid. */
             details: unknown;
@@ -1041,10 +1154,32 @@ export interface components {
         RoleWrite: {
             role: components["schemas"]["Role"];
         };
+        SearchHit: components["schemas"]["ItemDto"] & {
+            matched: components["schemas"]["SearchMatch"];
+            /** @description Ancestors, root first, parent last -- the same shape `GET /items/{id}` returns. */
+            path: components["schemas"]["PathEntry"][];
+            /**
+             * Format: float
+             * @description Ranking only. Comparable within one answer and meaningless between two, because it is a
+             *     reciprocal-rank score over two lists and not a similarity.
+             */
+            score: number;
+        };
+        /**
+         * @description How this item was found. `word` when the term occurs in its name, description or a tag;
+         *     `meaning` when only the embedding brought it. An item found both ways is `word`, because that
+         *     is the stronger statement to the person reading the list.
+         * @enum {string}
+         */
+        SearchMatch: "word" | "meaning";
+        SearchResults: {
+            hits: components["schemas"]["SearchHit"][];
+        };
         /** @description What a client needs before it has an account: which actions to offer at all. */
         ServerInfo: {
-            /** @description Which AI features this server has. All three false means no provider is configured, which
-             *     is the mode a client shows no AI at all in. */
+            /** @description Which AI features this server has. `drafts`, `ask` and `generic` all false means no
+             *     provider is configured, which is the mode a client shows no AI at all in; `smart_search`
+             *     is independent of a provider and may be true beside them. */
             ai: components["schemas"]["AiInfo"];
             /** @description Whether this server sends mail. "Forgot password?", "Resend verification" and "Change
              *     email" exist only when it does.
@@ -1058,6 +1193,56 @@ export interface components {
             registration: components["schemas"]["Registration"];
             /** @description The version the binary reports; the same string as this document's `info.version`. */
             version: string;
+        };
+        /** @description One thread with its turns, oldest first. */
+        Thread: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            messages: components["schemas"]["ThreadMessage"][];
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description One turn. `role` is `user` or `assistant`; `body` is what was typed or what came back, never
+         *     the prompt built around it. */
+        ThreadMessage: {
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** @description For an assistant turn, the items that answer rested on; empty for a question.
+             *
+             *     The same shape a fresh answer carries, and hydrated the same way: `ai_messages` stores
+             *     ids, because a thread holds references and not copies, and the name and path are read
+             *     back at the moment the thread is read. So a conversation reopened a month later draws
+             *     links to where things are NOW, and an item that has since been deleted, trashed, or put
+             *     somewhere this caller cannot read is simply absent -- the hydration runs under the
+             *     caller's membership and cannot reach across an inventory. */
+            items: components["schemas"]["AskItem"][];
+            /** @description `user` or `assistant`. */
+            role: string;
+        };
+        /** @description One conversation about one inventory, belonging to one person. Another member of the same
+         *     inventory cannot see it: a thread is what somebody asked, not what the inventory knows. */
+        ThreadSummary: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            message_count: number;
+            /** @description The first question, cut to 60 characters. Taken from the person's own words rather than
+             *     asked of a model: a title is not worth a provider call. */
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description The caller's threads in this inventory, most recently touched first. */
+        Threads: {
+            threads: components["schemas"]["ThreadSummary"][];
         };
         TokenDto: {
             /** Format: date-time */
@@ -1155,6 +1340,9 @@ export interface components {
 export type SchemaAiAccess = components['schemas']['AiAccess'];
 export type SchemaAiDraft = components['schemas']['AiDraft'];
 export type SchemaAiInfo = components['schemas']['AiInfo'];
+export type SchemaAskAnswer = components['schemas']['AskAnswer'];
+export type SchemaAskItem = components['schemas']['AskItem'];
+export type SchemaAskRequest = components['schemas']['AskRequest'];
 export type SchemaAuthResponse = components['schemas']['AuthResponse'];
 export type SchemaChangeEmailRequest = components['schemas']['ChangeEmailRequest'];
 export type SchemaChangePasswordRequest = components['schemas']['ChangePasswordRequest'];
@@ -1191,7 +1379,14 @@ export type SchemaRegistration = components['schemas']['Registration'];
 export type SchemaResetRequest = components['schemas']['ResetRequest'];
 export type SchemaRole = components['schemas']['Role'];
 export type SchemaRoleWrite = components['schemas']['RoleWrite'];
+export type SchemaSearchHit = components['schemas']['SearchHit'];
+export type SchemaSearchMatch = components['schemas']['SearchMatch'];
+export type SchemaSearchResults = components['schemas']['SearchResults'];
 export type SchemaServerInfo = components['schemas']['ServerInfo'];
+export type SchemaThread = components['schemas']['Thread'];
+export type SchemaThreadMessage = components['schemas']['ThreadMessage'];
+export type SchemaThreadSummary = components['schemas']['ThreadSummary'];
+export type SchemaThreads = components['schemas']['Threads'];
 export type SchemaTokenDto = components['schemas']['TokenDto'];
 export type SchemaTokenKind = components['schemas']['TokenKind'];
 export type SchemaTrashEntry = components['schemas']['TrashEntry'];
@@ -1898,6 +2093,126 @@ export interface operations {
             };
         };
     };
+    ask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description The answer and the items it rests on */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskAnswer"];
+                };
+            };
+            /** @description bad_request: the inventory id is not a UUID, or the body is not valid JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden. With details.reason ai_allowance_used the account has spent its free AI actions; with email_unverified the address is not confirmed and this server grants AI to confirmed accounts only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, the caller is not a member, or thread_id names no thread of theirs */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large: the body exceeds the byte limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed: the question is empty or longer than 2000 characters */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description rate_limited: more questions per minute than TALDRO_AI_ASKS_PER_MIN; details.retry_after_seconds says how long is left */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: this server publishes the route and does not answer it yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description bad_gateway with details.reason ai_provider: the provider failed or did not answer; the reason is logged, never echoed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unavailable: with details.reason ai_disabled no provider is configured on this server; with ai_busy the server's AI budget for today is used up; or the database is at capacity */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     draft: {
         parameters: {
             query?: never;
@@ -2001,6 +2316,236 @@ export interface operations {
                 headers: {
                     /** @description Seconds to wait before retrying */
                     "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_threads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's threads in this inventory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Threads"];
+                };
+            };
+            /** @description bad_request: the inventory id is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, or the caller is not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: this server publishes the route and does not answer it yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_threads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description bad_request: the inventory id is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, or the caller is not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: this server publishes the route and does not answer it yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_thread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The thread and its messages, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+            /** @description bad_request: an id is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, the caller is not a member, or the thread is not theirs */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: this server publishes the route and does not answer it yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_thread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description bad_request: an id is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, the caller is not a member, or the thread is not theirs */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: this server publishes the route and does not answer it yet */
+            501: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {
@@ -3099,6 +3644,78 @@ export interface operations {
             };
             /** @description payload_too_large */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    search: {
+        parameters: {
+            query: {
+                /** @description What to look for. Trimmed; empty is `422`. */
+                q: string;
+                /** @description At most 50, 20 by default. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                inv: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Word matches and, when this server computes embeddings, matches by meaning beneath them */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResults"];
+                };
+            };
+            /** @description bad_request: the inventory id is not a UUID, or the query is malformed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, or the caller is not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed: q is empty or longer than 200 characters, or limit is out of range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: this server publishes the route and does not answer it yet */
+            501: {
                 headers: {
                     [name: string]: unknown;
                 };

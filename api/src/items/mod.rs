@@ -35,6 +35,7 @@ pub fn routes(image_body_limit: usize) -> OpenApiRouter<AppState> {
         .routes(routes!(trash::list_trash, trash::purge_all))
         .routes(routes!(trash::purge_item))
         .routes(routes!(lookup::lookup_in_inventory))
+        .routes(routes!(crate::search::search))
 }
 
 /// Routes that are not scoped to one inventory.

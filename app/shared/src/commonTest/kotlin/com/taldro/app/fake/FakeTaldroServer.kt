@@ -234,6 +234,9 @@ class FakeTaldroServer(
             putJsonObject("ai") {
                 put("drafts", false)
                 put("ask", false)
+                // Published and answering 501 until the search PR lands, so the fake says what a
+                // real server of this version says: the flag follows the route, not the intent.
+                put("smart_search", false)
                 put("generic", false)
             }
         }

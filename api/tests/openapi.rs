@@ -45,6 +45,10 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
         "/api/v1/inventories/{inv}/items/{id}/restore",
         "/api/v1/inventories/{inv}/items/{id}/image",
         "/api/v1/inventories/{inv}/ai/draft",
+        "/api/v1/inventories/{inv}/search",
+        "/api/v1/inventories/{inv}/ai/ask",
+        "/api/v1/inventories/{inv}/ai/threads",
+        "/api/v1/inventories/{inv}/ai/threads/{id}",
         "/api/v1/inventories/{inv}/trash",
         "/api/v1/inventories/{inv}/trash/{id}",
         "/api/v1/inventories/{inv}/lookup/{tag}",
@@ -74,12 +78,13 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
 
 /// Spec section 11's code table, each code with the status it is sent with: the set a generated
 /// client branches on, so every one of them has to be readable from the document alone.
-const ERROR_CODES: [(&str, &str); 23] = [
+const ERROR_CODES: [(&str, &str); 24] = [
     ("bad_request", "400"),
     ("unauthorized", "401"),
     ("invalid_credentials", "401"),
     ("forbidden", "403"),
     ("bad_gateway", "502"),
+    ("not_implemented", "501"),
     ("not_found", "404"),
     ("timeout", "408"),
     ("email_taken", "409"),
@@ -114,7 +119,7 @@ const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
 /// extractor rejects before the handler runs. That is the "unparsable path value" row of spec
 /// section 11 and it is now on their rows;
 /// `a_path_segment_that_is_not_utf8_is_a_documented_400` holds the behaviour to it.
-const RETURNS: [&str; 45] = [
+const RETURNS: [&str; 51] = [
     "GET    /server                               ",
     "POST   /auth/register                        bad_request forbidden not_found email_taken invite_expired payload_too_large validation_failed rate_limited",
     "POST   /auth/login                           bad_request invalid_credentials payload_too_large validation_failed",
@@ -155,6 +160,12 @@ const RETURNS: [&str; 45] = [
     "POST   /inventories/{inv}/items/{id}/restore bad_request unauthorized forbidden not_found not_trashed",
     "GET    /inventories/{inv}/items/{id}/image   bad_request unauthorized not_found",
     "POST   /inventories/{inv}/ai/draft           bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type rate_limited bad_gateway",
+    "GET    /inventories/{inv}/search             bad_request unauthorized not_found validation_failed not_implemented",
+    "POST   /inventories/{inv}/ai/ask             bad_request unauthorized forbidden not_found payload_too_large validation_failed rate_limited bad_gateway not_implemented",
+    "GET    /inventories/{inv}/ai/threads         bad_request unauthorized not_found not_implemented",
+    "DELETE /inventories/{inv}/ai/threads         bad_request unauthorized not_found not_implemented",
+    "GET    /inventories/{inv}/ai/threads/{id}    bad_request unauthorized not_found not_implemented",
+    "DELETE /inventories/{inv}/ai/threads/{id}    bad_request unauthorized not_found not_implemented",
     "GET    /inventories/{inv}/trash              bad_request unauthorized not_found",
     "DELETE /inventories/{inv}/trash              bad_request unauthorized forbidden not_found",
     "DELETE /inventories/{inv}/trash/{id}         bad_request unauthorized forbidden not_found not_trashed",
@@ -356,6 +367,7 @@ async fn capacity_statuses_are_documented_where_they_are_reachable(pool: PgPool)
         ("delete", "/api/v1/me"),
         ("post", "/api/v1/auth/reset"),
         ("post", "/api/v1/me/email"),
+        ("post", "/api/v1/inventories/{inv}/ai/ask"),
         ("post", "/api/v1/inventories/{inv}/items"),
         ("patch", "/api/v1/inventories/{inv}/items/{id}"),
         ("post", "/api/v1/inventories/{inv}/ai/draft"),
@@ -374,7 +386,7 @@ async fn capacity_statuses_are_documented_where_they_are_reachable(pool: PgPool)
             "{method} {path}: the 503 must document Retry-After"
         );
     }
-    for (method, path) in &budgeted[6..] {
+    for (method, path) in &budgeted[7..] {
         let too_large = doc["paths"][path][method]["responses"]["413"]["description"]
             .as_str()
             .unwrap_or_default();
@@ -588,6 +600,57 @@ async fn the_extractor_wide_answers_are_stated_on_the_document(pool: PgPool) {
         assert!(
             names(description, reason),
             "info.description does not mention {reason}"
+        );
+    }
+}
+
+/// A capability flag says the route WORKS, not that the code means to. `ask` and `smart_search`
+/// are both false in this document, because both of their routes answer 501 -- a client that read
+/// `smart_search: true` here would draw a "by meaning" section against an endpoint that cannot
+/// answer, which is worse than drawing none. Each flag flips in the PR that makes its own route
+/// real, and this test is what makes that a forced move: it asserts the flag and the route
+/// together, so they cannot drift apart in either direction.
+/// Mutation: report `smart_search: state.config.embeddings` -> the second assertion fails, while
+/// the route below still answers 501.
+#[sqlx::test]
+async fn a_capability_is_false_while_its_route_answers_501(pool: PgPool) {
+    let app = App::with_ai(pool);
+    let ai = app
+        .req("GET", "/api/v1/server", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json()["ai"]
+        .clone();
+    assert_eq!(ai["drafts"], true, "slice 1 shipped this one");
+    assert_eq!(ai["ask"], false, "the route answers 501");
+    assert_eq!(
+        ai["smart_search"], false,
+        "embeddings are configured on, and the route still answers 501"
+    );
+
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    for path in [
+        format!("/api/v1/inventories/{inv}/search?q=drill"),
+        format!("/api/v1/inventories/{inv}/ai/ask"),
+    ] {
+        let method = if path.contains("search") {
+            "GET"
+        } else {
+            "POST"
+        };
+        let res = app
+            .req(
+                method,
+                &path,
+                Some(&s.token),
+                Some(serde_json::json!({"question": "where is the drill?"})),
+            )
+            .await;
+        assert_eq!(
+            res.status,
+            StatusCode::NOT_IMPLEMENTED,
+            "{path} answers, so its flag should have been flipped"
         );
     }
 }
