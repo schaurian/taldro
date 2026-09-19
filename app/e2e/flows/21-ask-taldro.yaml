@@ -55,7 +55,7 @@ appId: ${APP_ID}
     id: "ask.notice"
 - assertVisible:
     id: "ask.log"
-- takeScreenshot: ask-answer
+- takeScreenshot: app/e2e/out/${RUN_ID}/ask-answer
 
 # The question box is empty again, which only a successful answer does (a failure keeps the words).
 - assertVisible:
@@ -76,4 +76,4 @@ appId: ${APP_ID}
     visible:
       id: "item.root"
     timeout: 15000
-- takeScreenshot: ask-cited-item
+- takeScreenshot: app/e2e/out/${RUN_ID}/ask-cited-item
