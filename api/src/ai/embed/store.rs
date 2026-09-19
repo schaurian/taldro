@@ -94,6 +94,12 @@ impl Embeddings {
         self.embedder.as_ref()
     }
 
+    /// The embedder as a handle that outlives this borrow. `spawn_blocking` needs an owned value,
+    /// and a forward pass must not hold a reference to the store across a task boundary.
+    pub fn embedder_arc(&self) -> Arc<dyn Embedder> {
+        self.embedder.clone()
+    }
+
     /// Asks for `item_id` to be embedded soon. Never blocks and never fails the write that called
     /// it: a full queue drops the id, and the backfill is what picks it up.
     ///

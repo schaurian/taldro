@@ -137,7 +137,7 @@ python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_P
 # a name left here after the route works is a name that no longer resolves, and the run goes red.
 EXCLUDE=()
 for op in logout change_password delete_me revoke_token \
-          search ask list_threads get_thread delete_thread delete_threads \
+          ask list_threads get_thread delete_thread delete_threads \
           import_inventory; do
   if ! python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids={o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}; sys.exit(0 if sys.argv[2] in ids else 1)' "$SCHEMA" "$op"; then
     echo "operationId '$op' not found in /openapi.json; refusing to fuzz with a token that could be revoked" >&2

@@ -162,7 +162,7 @@ const RETURNS: [&str; 52] = [
     "POST   /inventories/{inv}/items/{id}/restore bad_request unauthorized forbidden not_found not_trashed",
     "GET    /inventories/{inv}/items/{id}/image   bad_request unauthorized not_found",
     "POST   /inventories/{inv}/ai/draft           bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type rate_limited bad_gateway",
-    "GET    /inventories/{inv}/search             bad_request unauthorized not_found validation_failed not_implemented",
+    "GET    /inventories/{inv}/search             bad_request unauthorized not_found validation_failed",
     "POST   /inventories/{inv}/ai/ask             bad_request unauthorized forbidden not_found payload_too_large validation_failed rate_limited bad_gateway not_implemented",
     "GET    /inventories/{inv}/ai/threads         bad_request unauthorized not_found not_implemented",
     "DELETE /inventories/{inv}/ai/threads         bad_request unauthorized not_found not_implemented",
@@ -607,17 +607,19 @@ async fn the_extractor_wide_answers_are_stated_on_the_document(pool: PgPool) {
     }
 }
 
-/// A capability flag says the route WORKS, not that the code means to. `ask` and `smart_search`
-/// are both false in this document, because both of their routes answer 501 -- a client that read
-/// `smart_search: true` here would draw a "by meaning" section against an endpoint that cannot
-/// answer, which is worse than drawing none. Each flag flips in the PR that makes its own route
-/// real, and this test is what makes that a forced move: it asserts the flag and the route
-/// together, so they cannot drift apart in either direction.
-/// Mutation: report `smart_search: state.config.embeddings` -> the second assertion fails, while
-/// the route below still answers 501.
+/// A capability flag says the route WORKS, not that the code means to. This is the test that
+/// makes each flip a forced move: it asserts the flag and its route TOGETHER, so they cannot drift
+/// apart in either direction.
+///
+/// `smart_search` has flipped: it is `TALDRO_EMBEDDINGS` now, because `GET /search` answers for
+/// real, and it is independent of the provider -- a server with no AI at all still searches by
+/// meaning, because embeddings are computed here and never leave. `ask` has not flipped: its route
+/// still answers 501, so a client that drew a chat against this document would draw a broken one.
+/// Mutation: report `ask: state.ai.is_some()` -> the `ask` assertion fails while its route still
+/// answers 501.
 #[sqlx::test]
 async fn a_capability_is_false_while_its_route_answers_501(pool: PgPool) {
-    let app = App::with_ai(pool);
+    let app = App::with_ai(pool.clone());
     let ai = app
         .req("GET", "/api/v1/server", None, None)
         .await
@@ -625,35 +627,60 @@ async fn a_capability_is_false_while_its_route_answers_501(pool: PgPool) {
         .json()["ai"]
         .clone();
     assert_eq!(ai["drafts"], true, "slice 1 shipped this one");
-    assert_eq!(ai["ask"], false, "the route answers 501");
+    assert_eq!(ai["ask"], false, "the route still answers 501");
     assert_eq!(
         ai["smart_search"], false,
-        "embeddings are configured on, and the route still answers 501"
+        "Config::for_tests has embeddings off, and the flag follows the configuration"
     );
 
     let s = bootstrap(&app).await;
     let inv = s.inventory_id;
-    for path in [
-        format!("/api/v1/inventories/{inv}/search?q=drill"),
-        format!("/api/v1/inventories/{inv}/ai/ask"),
-    ] {
-        let method = if path.contains("search") {
-            "GET"
-        } else {
-            "POST"
-        };
-        let res = app
-            .req(
-                method,
-                &path,
-                Some(&s.token),
-                Some(serde_json::json!({"question": "where is the drill?"})),
-            )
-            .await;
-        assert_eq!(
-            res.status,
-            StatusCode::NOT_IMPLEMENTED,
-            "{path} answers, so its flag should have been flipped"
-        );
-    }
+    let res = app
+        .req(
+            "POST",
+            &format!("/api/v1/inventories/{inv}/ai/ask"),
+            Some(&s.token),
+            Some(serde_json::json!({"question": "where is the drill?"})),
+        )
+        .await;
+    assert_eq!(
+        res.status,
+        StatusCode::NOT_IMPLEMENTED,
+        "ask answers, so its flag should have been flipped"
+    );
+}
+
+/// The other half of the rule, and the one that proves a flip really happened: with embeddings on,
+/// `smart_search` is true AND `GET /search` answers 200. Its own test because it needs its own
+/// database — two `bootstrap`s against one pool register the same address twice.
+/// Mutation: pin `smart_search` back to a literal `false` -> the flag assertion fails while the
+/// route below still answers 200, which is the drift this pair exists to catch.
+#[sqlx::test]
+async fn smart_search_is_true_where_the_route_answers(pool: PgPool) {
+    let (app, _e) = App::with_ai_and_embeddings_config(
+        pool,
+        Config {
+            embeddings: true,
+            ..Config::for_tests_with_ai()
+        },
+        taldro::ai::embed::fake::FakeEmbedder::new(),
+    );
+    let ai = app
+        .req("GET", "/api/v1/server", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json()["ai"]
+        .clone();
+    assert_eq!(
+        ai["smart_search"], true,
+        "embeddings on, and the route answers"
+    );
+    let s = bootstrap(&app).await;
+    let res = app
+        .get(
+            &format!("/inventories/{}/search?q=drill", s.inventory_id),
+            &s.token,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "and it really answers");
 }

@@ -18,6 +18,7 @@ pub mod limit;
 pub mod openai;
 pub mod prompt;
 pub mod provider;
+pub mod retrieve;
 pub mod threads;
 
 /// `image_body_limit` is `Config::body_limit()`, the same limit item create and update carry: a

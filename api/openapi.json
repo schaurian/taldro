@@ -3298,16 +3298,6 @@
                 }
               }
             }
-          },
-          "501": {
-            "description": "not_implemented: this server publishes the route and does not answer it yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
           }
         },
         "security": [
@@ -4601,7 +4591,7 @@
           },
           "smart_search": {
             "type": "boolean",
-            "description": "Whether this server searches by meaning, so a client knows whether to draw the \"by\nmeaning\" section beneath the word matches at all. Independent of `drafts` and `ask` once\nit is real: embeddings need no provider and nothing leaves the server.\n\nStill false here, for the same reason `ask` is: `GET /inventories/{inv}/search` is\npublished and answers 501 until its implementation lands. A capability flag says the\nroute WORKS, not that the code means to, and a client that drew the section against this\ndocument would draw a broken one. It becomes `config.embeddings` in the PR that makes the\nroute real, and `ask` becomes `state.ai.is_some()` in the PR that makes that one real."
+            "description": "Whether this server searches by meaning, so a client knows whether to draw the \"by\nmeaning\" section beneath the word matches at all. Independent of `drafts` and `ask` once\nit is real: embeddings need no provider and nothing leaves the server.\n\nTrue from the PR that made `GET /inventories/{inv}/search` answer for real. It is\n`TALDRO_EMBEDDINGS` and nothing else: a server with no provider at all still searches by\nmeaning, because embeddings are computed here and never leave. `ask` is still a literal\n`false` and flips in the PR that makes its own route real."
           }
         }
       },

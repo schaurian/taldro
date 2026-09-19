@@ -766,11 +766,10 @@ export interface components {
              *     meaning" section beneath the word matches at all. Independent of `drafts` and `ask` once
              *     it is real: embeddings need no provider and nothing leaves the server.
              *
-             *     Still false here, for the same reason `ask` is: `GET /inventories/{inv}/search` is
-             *     published and answers 501 until its implementation lands. A capability flag says the
-             *     route WORKS, not that the code means to, and a client that drew the section against this
-             *     document would draw a broken one. It becomes `config.embeddings` in the PR that makes the
-             *     route real, and `ask` becomes `state.ai.is_some()` in the PR that makes that one real. */
+             *     True from the PR that made `GET /inventories/{inv}/search` answer for real. It is
+             *     `TALDRO_EMBEDDINGS` and nothing else: a server with no provider at all still searches by
+             *     meaning, because embeddings are computed here and never leave. `ask` is still a literal
+             *     `false` and flips in the PR that makes its own route real. */
             smart_search: boolean;
         };
         AskAnswer: {
@@ -3856,15 +3855,6 @@ export interface operations {
             };
             /** @description validation_failed: q is empty or longer than 200 characters, or limit is out of range */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description not_implemented: this server publishes the route and does not answer it yet */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };

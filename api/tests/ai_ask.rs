@@ -4,10 +4,12 @@ use common::*;
 use http::StatusCode;
 use sqlx::PgPool;
 
-/// Between the contract and the implementation every new route answers 501 and nothing else --
+/// Between the contract and the implementation every route still waiting answers 501 and nothing
+/// else --
 /// not 404, which would tell a client lane the path is wrong, and not 200 with an empty body,
 /// which would let a client ship against an answer the server never made.
-/// Mutation: let one of the six answer 404 -> that row of this test fails.
+/// `search` has left this list: it answers for real now, and its own file proves it.
+/// Mutation: let one of the five answer 404 -> that row of this test fails.
 #[sqlx::test]
 async fn the_new_routes_are_a_contract_and_answer_501(pool: PgPool) {
     let app = App::with_ai(pool);
@@ -15,11 +17,6 @@ async fn the_new_routes_are_a_contract_and_answer_501(pool: PgPool) {
     let inv = s.inventory_id;
     let tid = uuid::Uuid::now_v7();
     for (method, path, body) in [
-        (
-            "GET",
-            format!("/api/v1/inventories/{inv}/search?q=drill"),
-            None,
-        ),
         (
             "POST",
             format!("/api/v1/inventories/{inv}/ai/ask"),

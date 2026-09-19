@@ -40,11 +40,10 @@ pub struct AiInfo {
     /// meaning" section beneath the word matches at all. Independent of `drafts` and `ask` once
     /// it is real: embeddings need no provider and nothing leaves the server.
     ///
-    /// Still false here, for the same reason `ask` is: `GET /inventories/{inv}/search` is
-    /// published and answers 501 until its implementation lands. A capability flag says the
-    /// route WORKS, not that the code means to, and a client that drew the section against this
-    /// document would draw a broken one. It becomes `config.embeddings` in the PR that makes the
-    /// route real, and `ask` becomes `state.ai.is_some()` in the PR that makes that one real.
+    /// True from the PR that made `GET /inventories/{inv}/search` answer for real. It is
+    /// `TALDRO_EMBEDDINGS` and nothing else: a server with no provider at all still searches by
+    /// meaning, because embeddings are computed here and never leave. `ask` is still a literal
+    /// `false` and flips in the PR that makes its own route real.
     pub smart_search: bool,
     /// Whether the apps should show the "generic model" label beside AI results.
     pub generic: bool,
@@ -64,7 +63,7 @@ pub async fn server_info(State(state): State<AppState>) -> Json<ServerInfo> {
             // Not in this release; a literal, not a setting, so nothing can switch it on by
             // accident before the endpoint exists.
             ask: false,
-            smart_search: false,
+            smart_search: state.config.embeddings,
             generic: state.config.ai.as_ref().is_some_and(|ai| ai.generic),
         },
     })

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select e.item_id as \"id!\"\n             from item_embeddings e\n             join items i on i.id = e.item_id\n            where e.inventory_id = $1\n              and i.inventory_id = $1\n              and i.deleted_at is null\n              and e.text_vec is not null\n            order by e.text_vec <=> $2::text::vector\n            limit $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "46215e82c13c748473eaa4eb8fd4213502f3776d79c6fd9b9f1ef0ee5ab97065"
+}

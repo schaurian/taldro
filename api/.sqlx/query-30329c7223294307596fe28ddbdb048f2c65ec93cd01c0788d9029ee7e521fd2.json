@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select id as \"id!\" from items_view\n            where inventory_id = $1 and deleted_at is null\n            order by updated_at desc limit $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "30329c7223294307596fe28ddbdb048f2c65ec93cd01c0788d9029ee7e521fd2"
+}
