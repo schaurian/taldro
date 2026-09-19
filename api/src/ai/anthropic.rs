@@ -71,7 +71,9 @@ struct OutputConfig {
 struct Format {
     #[serde(rename = "type")]
     kind: &'static str,
-    schema: serde_json::Value,
+    /// A `RawValue`, not a `Value`: the schema's KEY ORDER is part of the contract with the model
+    /// (see `prompt::FIELD_ORDER`) and a `Value` would sort it away when this struct is serialised.
+    schema: Box<serde_json::value::RawValue>,
 }
 
 #[derive(Serialize)]
@@ -263,7 +265,7 @@ mod tests {
         assert_eq!(v["output_config"]["format"]["type"], "json_schema");
         assert_eq!(
             v["output_config"]["format"]["schema"],
-            crate::ai::prompt::schema()
+            crate::ai::prompt::schema_value()
         );
         let content = &v["messages"][0]["content"];
         assert_eq!(v["messages"][0]["role"], "user");

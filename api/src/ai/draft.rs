@@ -247,7 +247,7 @@ mod tests {
             }
         }
         let mut open = Vec::new();
-        walk(&crate::ai::prompt::schema(), "", &mut open);
+        walk(&crate::ai::prompt::schema_value(), "", &mut open);
         assert!(open.is_empty(), "the provider would answer 400: {open:?}");
     }
 
@@ -370,6 +370,34 @@ mod tests {
     /// A name is the one field a draft cannot be without: the form has nothing to show and the
     /// person has nothing to correct, so this is the provider having failed, not a thin draft.
     /// Mutation: return `Ok` with an empty name -> the `is_err` assertion fails.
+    /// The schema now REQUIRES description, properties, tags, confidence and from_image, and a
+    /// hosted model honours that. A local model told only by the prompt does not, reliably, so
+    /// `normalise` keeps REPAIRING rather than refusing: a field the provider left out becomes its
+    /// empty value and the draft is still a draft. The only field whose absence is fatal is `name`,
+    /// because there is nothing to repair it to and nothing useful to show a person.
+    ///
+    /// The choice, stated plainly: **required in the schema, defaulted in the reader.** The schema
+    /// is how we ask a capable model for a full answer; the reader is how we stay usable with an
+    /// incapable one. Making the reader strict would turn a sloppy local model from "a thin draft
+    /// the person can finish" into "a 502 they can do nothing about".
+    /// Mutation: remove `#[serde(default)]` from `RawDraft::description` -> this test fails at the
+    /// `from_str` with `missing field `description``.
+    #[test]
+    fn a_provider_that_omits_a_required_field_still_produces_a_draft() {
+        // Every required field but `name` left out, the way a small local model answers.
+        let raw: RawDraft = serde_json::from_str(r#"{"name":"Moka pot"}"#)
+            .expect("a sloppy answer is repaired, not refused");
+        let d = normalise(raw, "local-vision", true).expect("still a draft");
+        assert_eq!(d.name, "Moka pot");
+        assert_eq!(d.description, "");
+        assert!(d.properties.is_empty());
+        assert!(d.tags.is_empty());
+        assert_eq!(d.confidence, 0.0);
+        assert!(d.from_image.is_empty());
+        assert_eq!(d.serial, None);
+        assert_eq!(d.barcode, None);
+    }
+
     #[test]
     fn a_draft_without_a_name_is_not_a_draft() {
         assert!(normalise(raw(json!({ "name": "   " })), "m", false).is_err());
