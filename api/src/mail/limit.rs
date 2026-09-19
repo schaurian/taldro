@@ -12,9 +12,16 @@ use axum::http::request::Parts;
 use crate::config::IpLimit;
 use crate::error::AppError;
 
-/// Above this many keys the whole map is swept on the next hit, so a flood of made-up addresses
-/// cannot grow it without bound. Every key that still has a hit inside the window survives.
-const SWEEP_AT: usize = 10_000;
+/// The most keys this map ever holds. A hard ceiling, not a sweep threshold: a sweep alone only
+/// bounds a map whose keys go quiet, and the keys of a flood do not -- an attacker who keeps
+/// arriving from ten thousand addresses inside the window has every one of them survive a
+/// `retain`, so the map grew without bound exactly in the case it was meant to bound.
+const CAP: usize = 10_000;
+
+/// What a full map is cut back to. The gap is what makes the cost amortized: one O(n) pass buys
+/// `CAP - TARGET` insertions before the next one, so a hit costs about ten comparisons on average
+/// rather than a full scan under a std `Mutex` on a tokio worker.
+const TARGET: usize = CAP * 9 / 10;
 
 /// A sliding-window counter per client address, in memory. One API replica today; if that
 /// changes the limit becomes per replica, which the design accepts for a nuisance limiter.
@@ -43,11 +50,20 @@ impl IpLimiter {
     pub fn hit_at(&self, key: &str, now: Instant) -> Result<(), AppError> {
         let window = self.limit.window;
         let mut map = self.hits.lock().expect("the limiter map");
-        if map.len() > SWEEP_AT {
+        // Only when a key that is not there yet would push the map past the ceiling: a hot key
+        // arriving again costs one extra hash lookup, never a scan.
+        if map.len() >= CAP && !map.contains_key(key) {
+            // The cheap half first -- every key whose hits have all aged out goes for nothing.
             map.retain(|_, hits| {
                 prune(hits, now, window);
                 !hits.is_empty()
             });
+            // Then, if a flood is still holding the map at the ceiling, the ceiling wins: the
+            // least recently active keys are dropped until there is room. Dropping a key only
+            // forgets hits, so the worst it can do is give one address its allowance back -- and
+            // the address that loses its entry is by construction the one that has been quiet
+            // longest.
+            evict_oldest(&mut map, TARGET);
         }
         let hits = map.entry(key.to_owned()).or_default();
         prune(hits, now, window);
@@ -61,6 +77,26 @@ impl IpLimiter {
         }
         hits.push_back(now);
         Ok(())
+    }
+}
+
+/// Drops keys until at most `target` are left, oldest last hit first.
+///
+/// One pass and one `select_nth_unstable`, not a sort: the order of the keys that stay does not
+/// matter, only which ones they are. A key with no hits at all sorts first (`None < Some`), so it
+/// goes before any key that still has one.
+fn evict_oldest(map: &mut HashMap<String, VecDeque<Instant>>, target: usize) {
+    if map.len() <= target {
+        return;
+    }
+    let excess = map.len() - target;
+    let mut newest: Vec<(Option<Instant>, String)> = map
+        .iter()
+        .map(|(key, hits)| (hits.back().copied(), key.clone()))
+        .collect();
+    newest.select_nth_unstable(excess - 1);
+    for (_, key) in &newest[..excess] {
+        map.remove(key);
     }
 }
 
@@ -174,15 +210,51 @@ mod tests {
     fn a_full_map_is_swept_of_keys_outside_the_window() {
         let l = limiter(1, 60);
         let t0 = Instant::now();
-        for i in 0..=SWEEP_AT {
+        for i in 0..CAP {
             l.hit_at(&i.to_string(), t0).unwrap();
         }
-        assert_eq!(l.hits.lock().unwrap().len(), SWEEP_AT + 1);
+        assert_eq!(l.hits.lock().unwrap().len(), CAP);
         l.hit_at("late", t0 + Duration::from_secs(61)).unwrap();
         assert_eq!(
             l.hits.lock().unwrap().len(),
             1,
             "only the fresh key survives the sweep"
         );
+    }
+
+    /// The probe the review used, and the case a sweep alone does not cover: every key keeps
+    /// arriving inside the window, so nothing ages out and `retain` frees nothing.
+    /// Mutation: drop the `evict_oldest` call -> the map ends at 15 001 keys, not at the cap.
+    #[test]
+    fn a_map_of_keys_that_never_go_quiet_is_still_bounded() {
+        let l = limiter(5, 3_600);
+        let t0 = Instant::now();
+        for i in 0..=CAP {
+            l.hit_at(&format!("a{i}"), t0).unwrap();
+        }
+        for i in 0..5_000 {
+            l.hit_at(&format!("b{i}"), t0 + Duration::from_secs(1))
+                .unwrap();
+        }
+        let len = l.hits.lock().unwrap().len();
+        assert!(len <= CAP, "the map holds {len} keys, above the cap {CAP}");
+    }
+
+    /// What eviction costs a legitimate caller: the key it drops is the one that has been quiet
+    /// longest, never the one that just arrived.
+    /// Mutation: evict the *newest* keys instead -> the fresh key is gone and this reads `false`.
+    #[test]
+    fn eviction_drops_the_least_recently_active_key() {
+        let l = limiter(5, 3_600);
+        let t0 = Instant::now();
+        l.hit_at("quiet", t0).unwrap();
+        for i in 0..CAP - 1 {
+            l.hit_at(&format!("k{i}"), t0 + Duration::from_secs(1))
+                .unwrap();
+        }
+        l.hit_at("fresh", t0 + Duration::from_secs(2)).unwrap();
+        let map = l.hits.lock().unwrap();
+        assert!(!map.contains_key("quiet"), "the quiet key was evicted");
+        assert!(map.contains_key("fresh"), "the arriving key is kept");
     }
 }

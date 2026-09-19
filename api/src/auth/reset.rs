@@ -47,7 +47,26 @@ pub async fn forgot(
     ip: mail::limit::ClientIp,
     AppJson(req): AppJson<ForgotRequest>,
 ) -> AppResult<StatusCode> {
+    // Time is part of the answer, so the request path is the same length whatever the address.
+    // The cooldown query and the send are the work only a *known* address used to pay for -- one
+    // extra statement and a whole SMTP conversation, seconds of it against a slow relay -- and an
+    // answer that took seconds said "this address has a verified account" as plainly as a 404
+    // would. Both happen in `mail::Background` below, after the answer, so whatever the address
+    // this handler hits the limiter, normalises, runs one `select` and returns. A malformed
+    // address returns one statement earlier, which tells the caller only what they already typed.
+    //
+    // Nothing is lost by detaching: every failure was already swallowed and answered "as if
+    // sent", the send's own `SEND_TIMEOUT` still bounds it, and a token is stored only for a mail
+    // that left, so **Resend** still recovers one that did not. The per-IP limit and the
+    // per-account cooldown are what bound how many of these can be in flight at once.
+    //
+    // NOT a doc comment, deliberately: the rustdoc above this handler is `description` in
+    // `api/openapi.json` and, from there, a JSDoc line in the generated web client. Its last
+    // sentence still says the send is on the request path, which this change makes untrue --
+    // correcting it regenerates the contract and both clients, which belongs in the contract PR
+    // that already does that, not here.
     let (config, _) = state.mail().ok_or(AppError::EmailDisabled)?;
+    let cooldown = config.resend_cooldown;
     state.ip_limiter.hit(&ip.0)?;
     let Ok(email) = normalize_email(&req.email) else {
         return Ok(StatusCode::ACCEPTED);
@@ -61,23 +80,34 @@ pub async fn forgot(
     else {
         return Ok(StatusCode::ACCEPTED);
     };
-    if mail::cooldown_remaining(&state.pool, user.id, config.resend_cooldown)
-        .await?
-        .is_some()
-    {
-        return Ok(StatusCode::ACCEPTED);
-    }
-    mail::send_link(
-        &state,
-        Outgoing {
-            user_id: user.id,
-            to: &email,
-            display_name: &user.display_name,
-            kind: Kind::Reset,
-            new_email: None,
-        },
-    )
-    .await?;
+    let sender = state.clone();
+    let (user_id, display_name) = (user.id, user.display_name);
+    state.mail_tasks.spawn(async move {
+        match mail::cooldown_remaining(&sender.pool, user_id, cooldown).await {
+            Ok(None) => {}
+            // Within the cooldown: the caller was already told 202, and nothing more is owed.
+            Ok(Some(_)) => return,
+            Err(e) => {
+                tracing::error!(error = %e, "forgot: the cooldown could not be read; sending nothing");
+                return;
+            }
+        }
+        if let Err(e) = mail::send_link(
+            &sender,
+            Outgoing {
+                user_id,
+                to: &email,
+                display_name: &display_name,
+                kind: Kind::Reset,
+                new_email: None,
+            },
+        )
+        .await
+        {
+            // `send_link` swallows a failed send itself; this is the token insert behind it.
+            tracing::error!(error = %e, "forgot: the reset token could not be stored");
+        }
+    });
     Ok(StatusCode::ACCEPTED)
 }
 

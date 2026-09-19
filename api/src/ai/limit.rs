@@ -16,10 +16,15 @@ use uuid::Uuid;
 /// The window the configuration is expressed in.
 pub const WINDOW: Duration = Duration::from_secs(60);
 
-/// Entries above which a `take` also sweeps every user whose window has passed. High enough that
-/// no ordinary instance ever reaches it, low enough that a flood of accounts cannot grow this map
-/// without bound.
-const SWEEP_AT: usize = 10_000;
+/// The most users this map ever holds. A hard ceiling, not a sweep threshold: a sweep only bounds
+/// a map whose users go quiet, and the users of a flood do not -- ten thousand accounts that keep
+/// calling inside the window all survive a `retain`, and the map grew without bound in exactly
+/// the case it was meant to bound. High enough that no ordinary instance reaches it.
+const CAP: usize = 10_000;
+
+/// What a full map is cut back to. The gap makes the cost amortized: one O(n) pass buys
+/// `CAP - TARGET` new users before the next one.
+const TARGET: usize = CAP * 9 / 10;
 
 pub struct UserLimiter {
     per_window: u32,
@@ -46,12 +51,19 @@ impl UserLimiter {
     pub fn take(&self, user: Uuid) -> Result<(), u64> {
         let now = Instant::now();
         let mut seen = self.seen.lock().expect("the AI limiter");
-        if seen.len() > SWEEP_AT {
+        // Only when a user who is not in the map would push it past the ceiling: a user calling
+        // again costs one extra hash lookup, never a scan.
+        if seen.len() >= CAP && !seen.contains_key(&user) {
+            // The cheap half first -- every user whose window has passed goes for nothing.
             seen.retain(|_, attempts| {
                 attempts
                     .iter()
                     .any(|at| now.duration_since(*at) < self.window)
             });
+            // Then the ceiling wins over a flood that never goes quiet. Dropping a user only
+            // forgets attempts, so the worst it can do is give one account its minute back, and
+            // the account that loses its entry is the one that has been quiet longest.
+            evict_oldest(&mut seen, TARGET);
         }
         let attempts = seen.entry(user).or_default();
         while attempts
@@ -86,6 +98,24 @@ impl UserLimiter {
     /// How many users this limiter is holding. For the test above and nothing else.
     pub fn tracked(&self) -> usize {
         self.seen.lock().expect("the AI limiter").len()
+    }
+}
+
+/// Drops users until at most `target` are left, oldest last attempt first. One pass and one
+/// `select_nth_unstable`, not a sort: which users stay matters, their order does not. A user with
+/// no attempts at all sorts first (`None < Some`).
+fn evict_oldest(seen: &mut HashMap<Uuid, VecDeque<Instant>>, target: usize) {
+    if seen.len() <= target {
+        return;
+    }
+    let excess = seen.len() - target;
+    let mut newest: Vec<(Option<Instant>, Uuid)> = seen
+        .iter()
+        .map(|(user, attempts)| (attempts.back().copied(), *user))
+        .collect();
+    newest.select_nth_unstable(excess - 1);
+    for (_, user) in &newest[..excess] {
+        seen.remove(user);
     }
 }
 
@@ -125,5 +155,21 @@ mod tests {
         std::thread::sleep(Duration::from_millis(5));
         limiter.forget_stale();
         assert_eq!(limiter.tracked(), 0);
+    }
+
+    /// The case a sweep alone does not cover, the same probe the mail limiter gets: every user
+    /// keeps calling inside the window, so nothing ages out and `retain` frees nothing.
+    /// Mutation: drop the `evict_oldest` call -> the map ends at 15 001 users, not at the cap.
+    #[test]
+    fn a_map_of_users_who_never_go_quiet_is_still_bounded() {
+        let limiter = UserLimiter::with_window(1, Duration::from_secs(3_600));
+        for _ in 0..CAP + 5_001 {
+            assert!(limiter.take(Uuid::now_v7()).is_ok());
+        }
+        let tracked = limiter.tracked();
+        assert!(
+            tracked <= CAP,
+            "the map holds {tracked} users, above the cap {CAP}"
+        );
     }
 }

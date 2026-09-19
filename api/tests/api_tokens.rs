@@ -370,6 +370,7 @@ async fn a_password_reset_revokes_api_tokens_as_well(pool: PgPool) {
     app.post_anon("/auth/forgot", json!({ "email": "owner@example.com" }))
         .await
         .expect(StatusCode::ACCEPTED);
+    app.settle().await;
     let token = link_token(&app.mail().last_to("owner@example.com").unwrap());
     app.post_anon(
         "/auth/reset",

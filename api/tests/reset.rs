@@ -9,9 +9,14 @@ use sqlx::PgPool;
 
 const RESET_SUBJECT: &str = "[taldro] Reset your password";
 
+/// `POST /auth/forgot`, then a wait for the send it started in the background: every test below
+/// asserts about a mail or a token, and both are written after the answer now.
 async fn forgot(app: &App, email: &str) -> Resp {
-    app.post_anon("/auth/forgot", json!({ "email": email }))
-        .await
+    let res = app
+        .post_anon("/auth/forgot", json!({ "email": email }))
+        .await;
+    app.settle().await;
+    res
 }
 
 fn reset_mails(app: &App, to: &str) -> usize {
@@ -241,4 +246,38 @@ async fn reset_links_are_single_use_expire_and_are_reset_links_only(pool: PgPool
         .await;
     assert_eq!(res.status, StatusCode::NOT_FOUND);
     assert_eq!(res.json()["error"]["details"]["resource"], "token");
+}
+
+/// The send is off the request path, which is what makes the two branches cost the same awaited
+/// work: whatever the address, `forgot` hits the limiter, runs one `select` and answers.
+///
+/// No sleeps and no stopwatch. The sink is held shut, so the mail cannot have gone out at the
+/// moment the answer arrives; releasing it and waiting for the background task is what delivers
+/// it -- which only works because something other than the request is carrying the send.
+///
+/// Mutation: await `mail::send_link` in the handler instead of handing it to `mail_tasks` -> the
+/// handler blocks on the shut gate for the whole `SEND_TIMEOUT`, the send is abandoned as failed,
+/// no token is stored, and the last assertion reads `left: 0, right: 1`.
+#[sqlx::test]
+async fn forgot_answers_without_waiting_for_the_mailer(pool: PgPool) {
+    let app = App::with_mail_no_cooldown(pool);
+    bootstrap_verified(&app).await;
+    app.mail().hold();
+
+    app.post_anon("/auth/forgot", json!({ "email": "owner@example.com" }))
+        .await
+        .expect(StatusCode::ACCEPTED);
+    assert_eq!(
+        reset_mails(&app, "owner@example.com"),
+        0,
+        "the gate is still shut, so the answer did not wait for the mailer"
+    );
+
+    app.mail().release();
+    app.settle().await;
+    assert_eq!(
+        reset_mails(&app, "owner@example.com"),
+        1,
+        "the send outlived the request and finished once the relay let it"
+    );
 }

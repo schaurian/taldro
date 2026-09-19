@@ -8,6 +8,7 @@ pub mod template;
 
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sqlx::PgExecutor;
@@ -18,8 +19,54 @@ use crate::error::{AppError, AppResult};
 pub use link::Kind;
 
 /// How long one send may take, connect and handshake included, before it is given up on and
-/// counted as failed. On the request path, so bounded well inside the 30 s request timeout.
+/// counted as failed. Bounded well inside the 30 s request timeout, which is what it has to be
+/// for the routes that still await a send (`register`, `resend`, `change_email`); `forgot` sends
+/// through [`Background`] and is not waiting on it.
 pub const SEND_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The mail a handler started and did not wait for.
+///
+/// `POST /auth/forgot` sends from here. It is the one mail route an anonymous caller reaches, and
+/// awaiting the send on the request path made its answer a clock: an address with no verified
+/// account came back after one `select`, a known one after a cooldown query and a whole SMTP
+/// conversation. Detached, both branches do the same awaited work and the answer says nothing.
+///
+/// The list is not a queue and nothing schedules it: it holds the handles of the tasks still in
+/// flight, pruned whenever another is started, so it is as large as the sends running at once --
+/// which the per-IP limit and the per-account cooldown are what bound. A send that outlives the
+/// process is lost, exactly as a send interrupted mid-conversation would be; nothing is stored for
+/// it, so **Resend** still recovers it.
+#[derive(Clone, Default)]
+pub struct Background {
+    tasks: Arc<Mutex<Vec<tokio::task::JoinHandle<()>>>>,
+}
+
+impl Background {
+    /// Starts `task` and forgets about it, beyond keeping its handle so a test can wait for it.
+    pub fn spawn(&self, task: impl Future<Output = ()> + Send + 'static) {
+        let handle = tokio::spawn(task);
+        let mut tasks = self.tasks.lock().expect("the background list");
+        tasks.retain(|t| !t.is_finished());
+        tasks.push(handle);
+    }
+
+    /// Waits for every task started so far.
+    ///
+    /// For the tests, which must not race a detached send: a test that asserts about a mail calls
+    /// `App::settle` and gets the same determinism awaiting the send used to give it, without a
+    /// sleep. Nothing in the server calls this.
+    pub async fn join(&self) {
+        loop {
+            let next = self.tasks.lock().expect("the background list").pop();
+            match next {
+                Some(handle) => {
+                    let _ = handle.await;
+                }
+                None => return,
+            }
+        }
+    }
+}
 
 /// One message. `text/plain` only; the design has no HTML.
 #[derive(Clone, Debug, PartialEq, Eq)]

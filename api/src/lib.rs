@@ -62,6 +62,9 @@ pub struct AppState {
     pub ai: Option<Arc<dyn ai::provider::AiProvider>>,
     /// One per process, shared by every clone of the state: the per-user brake on AI actions.
     pub ai_limiter: Arc<ai::limit::UserLimiter>,
+    /// The mail a handler started without waiting for it -- `POST /auth/forgot` and nothing else
+    /// today. Shared by every clone of the state, so a test holds the one list the server fills.
+    pub mail_tasks: mail::Background,
 }
 
 impl AppState {
@@ -122,6 +125,7 @@ impl AppState {
             ip_limiter,
             ai,
             ai_limiter,
+            mail_tasks: mail::Background::default(),
         }
     }
 

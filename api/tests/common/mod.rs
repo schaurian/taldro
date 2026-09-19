@@ -89,6 +89,16 @@ impl App {
         self.mail.as_deref().expect("built with App::with_mail")
     }
 
+    /// Waits for every mail a handler started in the background.
+    ///
+    /// `POST /auth/forgot` sends off the request path (it is the one anonymous mail route, and an
+    /// awaited send made its answer a clock that told the caller whether the address had an
+    /// account). A test that asserts about that mail waits here first: exact, and the only
+    /// alternative to sleeping a guessed number of milliseconds.
+    pub async fn settle(&self) {
+        self.state.mail_tasks.join().await;
+    }
+
     /// The app with AI on, answered by a fake this returns through `ai()`.
     pub fn with_ai(pool: PgPool) -> App {
         App::with_ai_config(pool, Config::for_tests_with_ai())

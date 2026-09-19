@@ -2,8 +2,10 @@
 //! In the crate rather than under `tests/` because the integration tests are a separate crate and
 //! hand it to `AppState::with_mailer`.
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use tokio::sync::Semaphore;
 
 use crate::mail::{Mail, MailError, Mailer, SendFuture};
 
@@ -11,6 +13,8 @@ use crate::mail::{Mail, MailError, Mailer, SendFuture};
 pub struct MailSink {
     sent: Mutex<Vec<Mail>>,
     failing: AtomicBool,
+    /// Shut, every send waits here until [`MailSink::release`].
+    gate: Mutex<Option<Arc<Semaphore>>>,
 }
 
 impl MailSink {
@@ -27,11 +31,31 @@ impl MailSink {
     pub fn set_failing(&self, failing: bool) {
         self.failing.store(failing, Ordering::SeqCst);
     }
+
+    /// Holds every send from now on at the door until [`MailSink::release`].
+    ///
+    /// What proves a handler answered without waiting for the mailer: while the gate is shut, a
+    /// send the request path awaited cannot have finished, so a mail that turns up only after the
+    /// gate opens was sent by something the request did not wait for.
+    pub fn hold(&self) {
+        *self.gate.lock().expect("the sink") = Some(Arc::new(Semaphore::new(0)));
+    }
+
+    /// Lets everyone waiting through, and everyone after them.
+    pub fn release(&self) {
+        if let Some(gate) = self.gate.lock().expect("the sink").take() {
+            gate.add_permits(Semaphore::MAX_PERMITS);
+        }
+    }
 }
 
 impl Mailer for MailSink {
     fn send<'a>(&'a self, mail: Mail) -> SendFuture<'a> {
         Box::pin(async move {
+            let gate = self.gate.lock().expect("the sink").clone();
+            if let Some(gate) = gate {
+                let _permit = gate.acquire().await;
+            }
             if self.failing.load(Ordering::SeqCst) {
                 return Err(MailError::Smtp("the sink was told to fail".to_owned()));
             }

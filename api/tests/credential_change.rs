@@ -22,9 +22,13 @@ async fn change_email(app: &App, token: &str, new_email: &str) -> Resp {
     .await
 }
 
+/// `POST /auth/forgot` and the wait for the reset mail it starts in the background.
 async fn forgot(app: &App, email: &str) -> Resp {
-    app.post_anon("/auth/forgot", json!({ "email": email }))
-        .await
+    let res = app
+        .post_anon("/auth/forgot", json!({ "email": email }))
+        .await;
+    app.settle().await;
+    res
 }
 
 async fn login(app: &App, email: &str, password: &str) -> Resp {

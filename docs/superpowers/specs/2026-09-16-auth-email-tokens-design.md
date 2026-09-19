@@ -71,10 +71,19 @@ Clients use it to show or hide "Register", "Forgot password?", "Resend verificat
 - Sent with `lettre` (SMTP, async), `text/plain` only, subject prefixed `[taldro]`, one link per mail, TTL stated
   in the text. Templates live in `api/src/mail/templates/` as plain files with `{{link}}`, `{{ttl}}`,
   `{{display_name}}` placeholders; no HTML.
-- Sending happens on the request path with a 10 s timeout. A send failure is logged with the request id and
-  counted (`taldro_mail_failures_total`), and the endpoint still answers as if sent — the caller must not learn
-  whether an address exists or whether the mail server is up. The link token is only stored if the send succeeded,
-  so a lost mail is recoverable by **Resend**.
+- A send has a 10 s timeout. A send failure is logged with the request id and counted
+  (`taldro_mail_failures_total`), and the endpoint still answers as if sent — the caller must not learn whether an
+  address exists or whether the mail server is up. The link token is only stored if the send succeeded, so a lost
+  mail is recoverable by **Resend**.
+- `POST /auth/forgot` sends **off the request path**, everything else (register, resend, change email) on it.
+  **Decision (security):** answering "as if sent" hides the outcome but not the clock — an unknown address came back
+  after one `select`, a known one after a cooldown query and a whole SMTP conversation, which against a slow relay is
+  seconds. Detached, the handler does the same awaited work whatever the address: limiter, normalise, one `select`,
+  answer. The other three routes stay on the request path deliberately: all three are authenticated or already
+  answer `409 email_taken`, so the caller learns nothing about an account that is not their own, and every refusal
+  they can give (`503 email_disabled`, the `429` cooldown, `401`, `422`) is decided before any send, so their timing
+  carries nothing either. Awaiting also keeps the request timeout as the bound on a stuck relay, instead of leaving
+  detached work behind on the one path an anonymous caller can flood.
 - Tokens: 32 random bytes, base64url in the link, SHA-256 in the database. Single use. Using one invalidates every
   other open token of the same kind for that user — and **any credential change invalidates every open token of that
   user, of every kind**, in the transaction that changes the credential: a completed password reset, `POST /me/password`,
@@ -137,6 +146,10 @@ Three mails:
 - Per IP: `TALDRO_MAIL_IP_LIMIT` on register, forgot, resend and email change, in-memory (one API replica today; if
   that changes the limit becomes per replica, which is acceptable for a nuisance limiter). The client IP comes from
   the existing forwarded-header handling of the UI server / ingress.
+- Both in-memory limiter maps (this one and the AI limiter's) are **capped**, not merely swept: dropping keys whose
+  hits have aged out bounds a map whose keys go quiet, and a flood's keys do not. Above the cap the least recently
+  active keys are evicted until there is room, in one pass per cap/10 new keys, so a hit never pays a full scan.
+  Evicting a key only forgets hits, so the worst case is one address getting its allowance back early.
 - Login brute force is out of scope here (the existing password-hash capacity limit stays).
 
 ## Data model
@@ -192,7 +205,7 @@ link to.
 ## Security notes
 
 - No account enumeration: forgot, resend and register-in-invite-mode answer identically for existing and unknown
-  addresses. `register` still answers `409 email_taken`, as today — accepted for a private instance and unchanged.
+  addresses — identically in *timing* too for `forgot`, which is why its send is detached (see *Mail*). `register` still answers `409 email_taken`, as today — accepted for a private instance and unchanged.
   Note what that costs honestly: the 409 comes *before* the invite code is consumed, so one valid code probes
   **an unlimited number of addresses** for as long as it stays unspent. On a private instance whose codes go to
   people the owner already knows, that is the accepted trade; a public instance would have to spend the code first
