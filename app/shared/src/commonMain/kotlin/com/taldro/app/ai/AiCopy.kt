@@ -114,7 +114,7 @@ object AiCopy {
      * server setting it cannot read and being wrong on the first self-hosted instance that changed it.
      */
     const val THREAD_PRIVACY: String =
-        "Only you can see these conversations. Your questions and taldro's answers are kept on this server " +
+        "Only you can see these conversations. Your questions and taldro’s answers are kept on this server " +
             "so you can pick one up again, and are deleted after a while without use. You can delete one, " +
             "or all of them, at any time."
 

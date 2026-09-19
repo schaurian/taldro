@@ -4,7 +4,9 @@
 #   seed.sh pass2      e2e-<RUN_ID>-p2 with the same fixtures for the FORCE_NO_INDEX pass, env.pass2
 #   seed.sh teardown   deletes what the run created, including user b from flow 02
 # Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN, RUN_ID, OUT_DIR (run.sh exports all four), and
-# optionally TALDRO_E2E_OWNER_EMAIL / TALDRO_E2E_OWNER_PASSWORD for flow 22 (see below).
+# optionally TALDRO_E2E_OWNER_EMAIL / TALDRO_E2E_OWNER_PASSWORD for flows 21 and 22 (see below). Neither
+# needs anything seeded of its own: the owner owns every e2e-<RUN_ID> inventory this script creates, so the
+# box flow 21 asks about is already there.
 set -euo pipefail
 
 E2E_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

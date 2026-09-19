@@ -31,6 +31,16 @@ server ever issued.
 allowance and the paragraph that names the provider. Both are composed from fixed state, so they need no
 account, no server with AI and no provider call.
 
+`screenshots/android-ask-{light,dark}.png`, `android-threads-{light,dark}.png` and
+`android-meaning-{light,dark}.png` come from `AskShotsTest` on the emulator (AI lane, 2026-09-19): one
+conversation with its cited items, the free-allowance line and the microphone in the question field; the
+conversations list with its retention paragraph and the press-and-hold that removes every one; and Home
+mid-search, with "Also matching by meaning" and the word `matched by meaning` on each row of that section.
+All three are composed from fixed state, so they need no account, no server with AI and no provider call --
+the one AI surface that does call a provider is the Maestro flow `21-ask-taldro`, and it is not a capture.
+They are pulled the same way the auth ones are: AFTER the instrumented suite, and re-run before the pull if a
+Maestro pass has run in between, because `launchApp` clears app state and `files/brand-screenshots` with it.
+
 Reproduce web captures with `npm run build`, `npm run preview -- --port 5174`, then `node scripts/brand-screenshots.mjs` from `ui/web` with Playwright available. For Android, run `BrandMarkTest` and `LabelPdfTest`; screenshots are written to the debug app's `files/brand-screenshots` directory.
 
 iOS icon and launch assets are included. iOS runtime/visual verification is deferred at the owner's request; it requires a Mac or iPhone and is not claimed by the Linux checks above.

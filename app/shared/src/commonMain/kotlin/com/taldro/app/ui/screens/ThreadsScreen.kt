@@ -191,7 +191,13 @@ private fun ThreadRowView(
     }
 }
 
-/** How wide a row's hold control may get, so the title beside it always has room (see [ThreadRowView]). */
-private const val ROW_ACTION_MAX_DP = 132
+/**
+ * How wide a row's hold control may get, so the title beside it always has room (see [ThreadRowView]).
+ *
+ * Wider than the tokens block's 132: this label is "Delete this conversation", and at 132 dp the word
+ * "conversation" is itself too wide for the box, so it broke as "conversatio / n" in the capture. The clamp
+ * has to be at least as wide as the longest WORD in the label it holds, or the wrap lands inside a word.
+ */
+private const val ROW_ACTION_MAX_DP = 168
 
 private const val GUTTER_DP = 16

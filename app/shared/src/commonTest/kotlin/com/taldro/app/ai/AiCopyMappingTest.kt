@@ -61,7 +61,7 @@ class AiCopyMappingTest {
         )
         assertEquals("Delete them all", AiCopy.THREADS_DELETE_ALL_CONFIRM)
         assertEquals(
-            "Only you can see these conversations. Your questions and taldro's answers are kept on this " +
+            "Only you can see these conversations. Your questions and taldro’s answers are kept on this " +
                 "server so you can pick one up again, and are deleted after a while without use. You can " +
                 "delete one, or all of them, at any time.",
             AiCopy.THREAD_PRIVACY,

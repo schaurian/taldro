@@ -1,0 +1,79 @@
+appId: ${APP_ID}
+---
+# "Ask taldro" end to end, against staging, with the REAL provider. A run costs about one cent.
+#
+# It TYPES the question and does not talk. The AVD has no on-device recognition service, so
+# `SpeechRecogniser.android.kt` reports unavailable and the microphone is not composed at all -- which is a
+# branch `AskVoiceSurfacesTest` asserts on the same emulator, and is exactly why there is nothing here to tap.
+# Voice is verified by hand on a device before a release.
+#
+# IT ASSERTS STRUCTURE AND NEVER WORDING. An answer is a model's sentence and is different on every run;
+# asserting one would make this flow fail for a reason that is not a defect. What it asserts instead:
+#   - the pending line is GONE, which is what "the request came back" looks like;
+#   - `ask.notice` does NOT exist, which is what "it came back as an answer and not as a refusal" looks like;
+#   - the conversation is on screen, and the question box is empty again -- only a success clears it;
+#   - at least one cited item is a real control, and tapping it opens that item.
+#
+# It signs in as the STAGING OWNER, whose address is in TALDRO_AI_UNLIMITED_EMAILS and is therefore exempt
+# from the taste allowance and from the instance-wide daily cap -- see subflows/sign-in-owner.yaml for why the
+# throwaway user cannot be used. Without the owner credentials the default selection leaves this flow out, and
+# says so in one loud line.
+#
+# Android only (IOS_SKIP_FLOWS in app/e2e/lib.ios.sh): iOS is parked, its `SpeechRecogniser`/`Speaker` actuals
+# are stubs and no simulator is booted in this lane at all.
+- runFlow: subflows/sign-in-owner.yaml
+
+# The way in: the second control in the place bar, composed only when `GET /server` said `ai.ask`. If this tap
+# fails, staging has no AI configured or the ask route is not deployed -- which is the other thing this flow
+# is a gate for.
+- tapOn:
+    id: "home.ask"
+- extendedWaitUntil:
+    visible:
+      id: "ask.root"
+    timeout: 15000
+- assertVisible:
+    id: "ask.empty"
+
+- tapOn:
+    id: "ask.field"
+# A question about the seeded inventory that any retrieval can answer, phrased as a person would. The ANSWER
+# is not asserted; that it came back, and cites something openable, is.
+- inputText: "where is the e2e box?"
+- hideKeyboard
+- tapOn:
+    id: "ask.send"
+
+# 90 s. `TALDRO_AI_TIMEOUT` is 25 s per provider call, retrieval and the embedding of the question are the
+# server's own work either side of it, and a hierarchy dump on this AVD under load has measured 12-20 s.
+- extendedWaitUntil:
+    notVisible:
+      id: "ask.pending"
+    timeout: 90000
+# It came back as an ANSWER, not as a refusal: `ask.notice` is the one node every failure composes.
+- assertNotVisible:
+    id: "ask.notice"
+- assertVisible:
+    id: "ask.log"
+- takeScreenshot: ask-answer
+
+# The question box is empty again, which only a successful answer does (a failure keeps the words).
+- assertVisible:
+    id: "ask.field"
+
+# At least one cited item, and it opens. The id is the SERVER's, so this flow cannot name the node: it taps
+# the first `ask.item.*` there is, which is what a regex selector with `index` is for. The conversation is a
+# LazyColumn, so the chip is scrolled to first -- `tapOn` does not scroll, as flow 17 learned.
+- scrollUntilVisible:
+    element:
+      id: "ask\\.item\\..*"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "ask\\.item\\..*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "item.root"
+    timeout: 15000
+- takeScreenshot: ask-cited-item
