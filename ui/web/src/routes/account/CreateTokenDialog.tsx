@@ -9,6 +9,7 @@ import {
   Text,
   TextInput,
 } from '@mantine/core'
+import { useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 
@@ -40,7 +41,7 @@ import { codeError, fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { useToast } from '@/components/Toasts'
 import { copyToClipboard } from '@/lib/clipboard'
 
-import { useCreateToken } from './useAccount'
+import { CREATE_TOKEN_MUTATION, useCreateToken } from './useAccount'
 
 /** `never` is the ABSENCE of the field, not a value of it. See `useCreateToken`. */
 type Expiry = 'never' | '30' | '90' | '365'
@@ -62,10 +63,36 @@ export function CreateTokenDialog({
   open: boolean
   onClose: () => void
 }): ReactNode {
+  // The mutation is held HERE, not in `Body`, so that every way out of the dialog can forget it.
+  const create = useCreateToken()
+  const qc = useQueryClient()
+
+  /**
+   * The one exit. A dialog has five: Done, Cancel, the header's X, Escape, and a click on the
+   * overlay -- and Mantine drives the last three itself by calling `onClose`. Wired straight to
+   * the caller's `onClose`, those three skipped the forgetting entirely.
+   *
+   * It takes both halves. `reset` drops the mutation's data and error from THIS component, so a
+   * reopened dialog starts from an empty form rather than from the last token -- but it only
+   * detaches the observer: the mutation stays in the `MutationCache`, `state.data` and the secret
+   * in it, until garbage collection five minutes later, reachable from anything holding the
+   * QueryClient. So the mutation is taken out of the cache as well, by its key, which is the only
+   * thing that makes "the dialog forgot the secret" true of the process and not just of the
+   * screen.
+   */
+  const close = () => {
+    create.reset()
+    const cache = qc.getMutationCache()
+    for (const mutation of cache.findAll({ mutationKey: CREATE_TOKEN_MUTATION })) {
+      cache.remove(mutation)
+    }
+    onClose()
+  }
+
   return (
     <Modal
       opened={open}
-      onClose={onClose}
+      onClose={close}
       title={CREATE_TOKEN_TITLE}
       centered
       radius="lg"
@@ -76,15 +103,21 @@ export function CreateTokenDialog({
       transitionProps={{ duration: 0 }}
       closeButtonProps={{ 'aria-label': 'Close' }}
     >
-      {/* Mounted only while open, so the typed name, the chosen expiry and -- above all -- the
-          secret reset with the dialog itself, and no effect has to reach back into state. */}
-      {open ? <Body onClose={onClose} /> : null}
+      {/* Mounted only while open, so the typed name and the chosen expiry reset with the dialog
+          itself, and no effect has to reach back into state. The secret is not among them: the
+          mutation that holds it outlives this unmount, and `close` is what forgets it. */}
+      {open ? <Body create={create} onClose={close} /> : null}
     </Modal>
   )
 }
 
-function Body({ onClose }: { onClose: () => void }) {
-  const create = useCreateToken()
+function Body({
+  create,
+  onClose,
+}: {
+  create: ReturnType<typeof useCreateToken>
+  onClose: () => void
+}) {
   const toast = useToast()
   const [name, setName] = useState('')
   const [expiry, setExpiry] = useState<Expiry>('never')
@@ -95,13 +128,6 @@ function Body({ onClose }: { onClose: () => void }) {
   const ours = err === null ? null : tokenFailure(err)
   const nameTaken = ours === TOKEN_NAME_TAKEN
   const banner = err !== null && ours === null && errors.size === 0 ? err : null
-
-  const close = () => {
-    // The secret must not survive the dialog. `reset` drops the mutation's data as well as its
-    // error, so reopening starts from an empty form rather than from the last token.
-    create.reset()
-    onClose()
-  }
 
   const made = create.data
   if (made !== undefined) {
@@ -130,7 +156,7 @@ function Body({ onClose }: { onClose: () => void }) {
           >
             {COPY}
           </Button>
-          <Button type="button" onClick={close}>
+          <Button type="button" onClick={onClose}>
             {TOKEN_DONE}
           </Button>
         </Group>
@@ -199,7 +225,7 @@ function Body({ onClose }: { onClose: () => void }) {
         </div>
 
         <Group justify="flex-end" gap="sm">
-          <Button type="button" variant="default" onClick={close}>
+          <Button type="button" variant="default" onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" disabled={create.isPending} loading={create.isPending}>

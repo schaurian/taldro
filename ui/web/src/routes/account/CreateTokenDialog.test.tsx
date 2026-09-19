@@ -1,9 +1,11 @@
+import type { QueryClient } from '@tanstack/react-query'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
+import { makeQueryClient } from '@/api/client'
 import { CreateTokenDialog } from '@/routes/account/CreateTokenDialog'
 
 import { createdToken, envelope } from '../../../test/fixtures'
@@ -41,6 +43,19 @@ function Harness({ onClose }: { onClose: () => void }) {
       />
     </>
   )
+}
+
+/**
+ * Every token secret TanStack is still holding. `getMutationCache().getAll()` is the whole store:
+ * a mutation stays there after its component unmounts, until `reset` removes it or garbage
+ * collection does -- minutes later, by default.
+ */
+function secretsInCache(qc: QueryClient): (string | undefined)[] {
+  return qc
+    .getMutationCache()
+    .getAll()
+    .map((m) => (m.state.data as { token?: string } | undefined)?.token)
+    .filter((t) => t !== undefined)
 }
 
 async function create(name = 'Backup script') {
@@ -120,14 +135,12 @@ describe('CreateTokenDialog', () => {
    * that handed the last one back on reopening would be a store of exactly that kind with extra
    * steps.
    *
-   * THREE mechanisms hold this up, and the test is deliberately about the observable property
-   * rather than any one of them -- measured, each on its own leaves the test green: Mantine's
-   * `Modal` unmounts its children when closed; `{open ? <Body /> : null}` unmounts the body
-   * again, so the mutation holding the secret dies with it; and `close` calls `create.reset()`.
-   * Mutation (all three, which is the single conceptual change "keep the dialog mounted so the
-   * form remembers what was typed"): `keepMounted` on the `Modal`, `<Body />` unguarded, and no
-   * `create.reset()` -> `expect(screen.queryByText(SECRET)).not.toBeInTheDocument()` fails after
-   * reopening, finding `<code>tal_EXAMPLE_ONLY_not_a_real_token</code>` still on screen.
+   * The mutation that holds the secret now lives in `CreateTokenDialog` itself, above the body
+   * the `Modal` unmounts, so unmounting is no longer one of the things keeping the secret out of
+   * the reopened dialog: `create.reset()` is the only one.
+   * Mutation: drop `create.reset()` from `close` ->
+   * `expect(screen.queryByText(SECRET)).not.toBeInTheDocument()` fails after reopening, finding
+   * `<code>tal_EXAMPLE_ONLY_not_a_real_token</code>` still on screen.
    */
   it('forgets the secret when it closes', async () => {
     const onClose = vi.fn()
@@ -141,6 +154,39 @@ describe('CreateTokenDialog', () => {
 
     expect(screen.queryByText(SECRET)).not.toBeInTheDocument()
     expect(await screen.findByLabelText(/^name$/i)).toHaveValue('')
+  })
+
+  /**
+   * The header's X, Escape and a click on the overlay are exits Mantine drives itself, and it
+   * drives them by calling the `Modal`'s `onClose`. Wired straight to the caller's `onClose`, all
+   * three skipped the reset, and the secret stayed in TanStack's mutation cache until garbage
+   * collection -- reachable from the devtools and from any code holding the QueryClient, for
+   * minutes, after a reader pressed Escape to get rid of it.
+   *
+   * The cache, not the screen, is the assertion: the screen is empty either way, because the
+   * `Modal` unmounts its children. And `reset` alone does not empty it -- it detaches this
+   * component and leaves the mutation behind -- which is why `close` removes the mutation by key.
+   * Mutation: drop the `cache.remove` loop from `close` ->
+   * `expect(secretsInCache(qc)).toEqual([])` fails with
+   * `[ 'tal_EXAMPLE_ONLY_not_a_real_token' ]`.
+   */
+  it('forgets the secret when Escape or the X closes it', async () => {
+    const qc = makeQueryClient()
+    const onClose = vi.fn()
+    await renderWithRouter(<Harness onClose={onClose} />, qc)
+    await create()
+    await screen.findByText(SECRET)
+    expect(secretsInCache(qc)).toEqual([SECRET])
+
+    await userEvent.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalled()
+    expect(secretsInCache(qc)).toEqual([])
+
+    await userEvent.click(screen.getByRole('button', { name: 'reopen' }))
+    await create('Second script')
+    await screen.findByText(SECRET)
+    await userEvent.click(within(dialog()).getByRole('button', { name: 'Close' }))
+    expect(secretsInCache(qc)).toEqual([])
   })
 
   /**

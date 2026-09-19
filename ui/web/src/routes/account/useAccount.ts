@@ -102,10 +102,18 @@ export interface CreateTokenInput {
  * `InvitesPage::writeOf` makes with `expires_in_hours`: omission is what the schema documents and
  * the shape that survives the day the range validation stops accepting null. `read_only` is always
  * sent, because it is a boolean the person chose rather than a field they left blank.
+ *
+ * It carries a [`CREATE_TOKEN_MUTATION`] key for one reason: so the dialog can find this mutation
+ * in the cache and remove it. `UseMutationResult.reset` does not -- it detaches the component and
+ * leaves the mutation, `state.data` and the secret in it, sitting in the `MutationCache` until
+ * garbage collection, five minutes later by default.
  */
+export const CREATE_TOKEN_MUTATION = ['me', 'tokens', 'create'] as const
+
 export function useCreateToken(): UseMutationResult<CreatedTokenDto, ApiError, CreateTokenInput> {
   const qc = useQueryClient()
   return useMutation<CreatedTokenDto, ApiError, CreateTokenInput>({
+    mutationKey: CREATE_TOKEN_MUTATION,
     mutationFn: ({ name, expiresInDays, readOnly }) =>
       unwrap(
         api.POST('/api/v1/me/tokens', {
