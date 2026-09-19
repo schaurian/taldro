@@ -32,6 +32,12 @@ export const ERROR_CODES = [
   // code and `fromResponse` guessed `unavailable` -- which `isRetryable` says to retry, and a
   // provider that just broke is not a moment that a retry fixes on its own.
   'bad_gateway',
+  // The 501 a route answers between the contract that publishes it and the PR that implements
+  // it. Without it here `isApiErrorCode` rejects the code, `fallbackCode(501)` returns
+  // `internal`, and `isRetryable` says yes -- so a client would retry a route that will answer
+  // 501 every time. It is deliberately absent from `isRetryable`: nothing about a 501 is a
+  // moment that passes.
+  'not_implemented',
   // A 409 of its own, because "you already have a token called that" belongs on the name field
   // and `email_taken` and `tag_taken` are the same status about entirely different things.
   'token_name_taken',

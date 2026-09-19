@@ -8,7 +8,7 @@ import {
   DRAFTING,
   DRAFT_ACTION,
   GENERIC_MODEL,
-  draftsLeft,
+  aiActionsLeft,
   failureLine,
 } from './copy'
 
@@ -63,7 +63,7 @@ export function PhotoDraft({
         ) : null}
         {remaining === null ? null : (
           <Text size="sm" c="dimmed">
-            {draftsLeft(remaining)}
+            {aiActionsLeft(remaining)}
           </Text>
         )}
       </Group>

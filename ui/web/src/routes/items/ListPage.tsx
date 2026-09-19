@@ -17,6 +17,10 @@ import { qk } from '@/api/queryKeys'
 import { inventoryLine, useInventory } from '@/api/roles'
 import type { ItemDetail, ItemDto } from '@/api/types'
 import { Breadcrumbs } from '@/components/Breadcrumbs'
+import { MeaningResults, meaningHits } from '@/ai/MeaningResults'
+import { NOTHING_BY_MEANING } from '@/ai/copy'
+import { useSmartSearch } from '@/ai/useAi'
+import { useAi } from '@/api/useServerInfo'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { ItemCard } from '@/components/ItemCard'
@@ -255,6 +259,15 @@ export function ItemsView({
   const items = sorted(list.items, search.sort ?? 'server')
   const term = search.q ?? ''
   const searching = term !== ''
+  const ai = useAi()
+  // ONE request per settled term, and only where the server computes embeddings. `term` is the
+  // settled one from the URL, not `typed`, so this rides the same 250 ms debounce the word list
+  // already has and does not fire per keystroke.
+  const smart = useSmartSearch(inv, term, ai.smart_search && term !== '')
+  const meaning = meaningHits(
+    smart.data,
+    items.map((i) => i.id),
+  )
   /**
    * The offer under an empty search, or nothing. Offered, not followed: the term settles on a
    * debounce, and a box that navigated away the moment three digits, a dash and three digits had
@@ -382,21 +395,31 @@ export function ItemsView({
         />
       ) : list.status === 'success' && items.length === 0 ? (
         searching ? (
-          <EmptyState
-            title={`Nothing matches “${term}”`}
-            body={
-              inLevel
-                ? 'Search looks at names and descriptions — not tags, and not the details in a property.'
-                : 'Search looks at names and descriptions — not tags, and not property values.'
-            }
-            action={
-              offer === null ? null : (
-                <AnchorLink to="/inv/$inv/lookup" params={{ inv }} search={{ tag: term }}>
-                  {offer}
-                </AnchorLink>
-              )
-            }
-          />
+          // The case this feature exists for: "something to make holes in a wall" has no word
+          // match and a full meaning list, and "Nothing matches" over a section of answers is a
+          // screen contradicting itself. So the empty state gives way whenever the section below
+          // has something -- and when neither has anything, the old sentence is replaced,
+          // because "not tags, and not property values" is false on a server that also looks at
+          // meaning.
+          meaning.length > 0 ? null : (
+            <EmptyState
+              title={`Nothing matches “${term}”`}
+              body={
+                ai.smart_search
+                  ? NOTHING_BY_MEANING
+                  : inLevel
+                    ? 'Search looks at names and descriptions — not tags, and not the details in a property.'
+                    : 'Search looks at names and descriptions — not tags, and not property values.'
+              }
+              action={
+                offer === null ? null : (
+                  <AnchorLink to="/inv/$inv/lookup" params={{ inv }} search={{ tag: term }}>
+                    {offer}
+                  </AnchorLink>
+                )
+              }
+            />
+          )
         ) : parent === 'root' ? (
           <EmptyState
             title="Nothing at the top level"
@@ -470,6 +493,8 @@ export function ItemsView({
           />
         ))}
       </SimpleGrid>
+
+      {searching ? <MeaningResults inv={inv} hits={meaning} failed={smart.isError} /> : null}
 
       <div ref={sentinel} />
       {/* Three states, never two. An infinite query with no data has `hasNextPage === false`,

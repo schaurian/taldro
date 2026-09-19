@@ -1,4 +1,5 @@
 import type { ApiError } from '@/api/errors'
+import { formatRelative } from '@/lib/format'
 
 /**
  * Every user-visible word this slice puts on screen, in one module.
@@ -7,6 +8,9 @@ import type { ApiError } from '@/api/errors'
  * strings in the same release, and "the same" has to be checkable. One file per platform means
  * a reviewer can put them side by side; a string typed into the component that happened to need
  * it means nobody ever can. The taldro localisation work will take this file as its input.
+ *
+ * Slice 2's table in `docs/superpowers/plans/2026-09-18-ai-slice2-web.md` is the REFERENCE for
+ * both clients: the Android plan maps onto it rather than writing its own.
  */
 
 /** The account-page switch. */
@@ -19,16 +23,28 @@ export const DRAFTING = 'Drafting from the photo…'
 export const DRAFTED = 'drafted'
 /** Every failure that is not one of the two below. `role="alert"`. */
 export const DRAFT_FAILED = 'No draft this time'
-/** `403 forbidden`, `details.reason = "ai_allowance_used"`. */
-export const ALLOWANCE_USED = 'Your free AI drafts are used up.'
-/** `403 forbidden`, `details.reason = "email_unverified"`. */
-export const EMAIL_UNVERIFIED = 'Confirm your email address to use AI drafts.'
+/**
+ * `403 forbidden`, `details.reason = "ai_allowance_used"`. One allowance covers drafts AND
+ * questions -- one question is one AI action -- so the sentence names neither.
+ */
+export const ALLOWANCE_USED = 'Your free AI actions are used up.'
+/** `403 forbidden`, `details.reason = "email_unverified"`. Same reason: one address, all of AI. */
+export const EMAIL_UNVERIFIED = 'Confirm your email address to use AI.'
+/**
+ * The account card's heading. It covers everything about AI that belongs to the account, which
+ * since slice 2 includes the allowance a question spends.
+ */
+export const AI_CARD_TITLE = 'AI'
 /** Beside an AI result when the server is pointed at something other than Anthropic. */
 export const GENERIC_MODEL = 'generic model'
 
-/** `MyAi.taste_remaining`, as a sentence. Singular and plural are two sentences, not a suffix. */
-export function draftsLeft(n: number): string {
-  return n === 1 ? '1 free AI draft left' : `${n} free AI drafts left`
+/**
+ * `MyAi.taste_remaining`, as a sentence. ACTIONS, not drafts: a draft is one and a question is
+ * one, against the same lifetime counter, and `GET /me/ai` counts down by one for either.
+ * Singular and plural are two sentences, not a suffix.
+ */
+export function aiActionsLeft(n: number): string {
+  return n === 1 ? '1 free AI action left' : `${n} free AI actions left`
 }
 
 /**
@@ -44,21 +60,120 @@ export function privacyCopy(generic: boolean): string {
   )
 }
 
+// --- AI slice 2: ask taldro ---
+
+/** The inventory nav item, and the page's own heading. */
+export const ASK_NAV = 'Ask taldro'
+/** The question box's label. */
+export const ASK_LABEL = 'Your question'
+/** Its placeholder: an example, so the first thing a person sees is the shape of a question. */
+export const ASK_PLACEHOLDER = 'Where is the cordless drill?'
+/** The send button. */
+export const ASK_SEND = 'Ask'
+/** The send button while a question is in flight. */
+export const ASK_SENDING = 'Asking…'
+/** The pending turn, INSIDE the conversation log -- not a second live region. */
+export const ASK_THINKING = 'Looking through this inventory…'
+/** An empty conversation. It names the kinds of question the API actually answers. */
+export const ASK_EMPTY =
+  'Ask about anything in this inventory — where something is, what is in a box, how many you have.'
+/** Every failure that is not one of the two answerable refusals. `role="alert"`. */
+export const ASK_FAILED = 'No answer this time'
+/** The label on a question turn. */
+export const TURN_YOU = 'You'
+/** The label on an answer turn. */
+export const TURN_TALDRO = 'taldro'
+/** The accessible name of the cited-item group. Not drawn as a heading: the links say it. */
+export const ANSWER_ITEMS_LABEL = 'Items this answer is about'
+/** Back to a fresh conversation, from an open one. */
+export const NEW_CONVERSATION = 'New conversation'
+
+// --- AI slice 2: the conversations kept on the server ---
+
+export const THREADS_HEADING = 'Earlier conversations'
+export const THREADS_EMPTY = 'No conversations yet.'
+export const THREAD_DELETE = 'Delete this conversation'
+export const THREADS_DELETE_ALL = 'Delete all conversations'
+export const THREADS_DELETE_ALL_TITLE = 'Delete all conversations?'
+export const THREADS_DELETE_ALL_BODY =
+  'Every conversation you have had about this inventory is removed from the server. This cannot be undone.'
+export const THREADS_DELETE_ALL_CONFIRM = 'Delete them all'
+
 /**
- * One line per failure, branching on the CODE and then on `details.reason` -- never on the
- * status, which is the rule everywhere in this app (`api/errors.ts`).
+ * What is kept, who can see it, and what you can do about it -- in one paragraph beside the list.
  *
- * Only two failures get a sentence of their own, and both because there is something the
- * person can go and do: spend no more, or confirm an address. A 502, a busy server, a 429, a
- * timeout and an offline browser are all the same to somebody standing in a garage holding a
- * drill, and each of them means "try again or type it in" -- so they get one line, and it does
- * not make anybody read a number.
+ * It states NO number of days on purpose. The retention is `TALDRO_AI_THREAD_RETENTION_DAYS` on
+ * the server (30 by default, `0` meaning for ever) and NO endpoint publishes it: `GET /server`
+ * carries the version, the registration mode, whether mail works and four AI booleans, and
+ * nothing else. A screen that printed "kept for 30 days" would be stating a setting it cannot
+ * read and would be wrong on the first self-hosted instance that changed it. What this says is
+ * true on every instance, and the two actions it names are buttons on the same screen.
+ *
+ * The facts behind it: a thread belongs to one person and one inventory, another member of that
+ * inventory gets a 404 for it, the stored body is the question as typed and the answer as
+ * returned and never the assembled prompt, and deleting the account or the inventory takes the
+ * threads with them.
  */
-export function failureLine(error: ApiError): string {
+export const THREAD_PRIVACY =
+  'Only you can see these conversations. Your questions and taldro’s answers are kept on ' +
+  'this server so you can pick one up again, and are deleted after a while without use. ' +
+  'You can delete one, or all of them, at any time.'
+
+/** A row's second line. Every screen in this app prepends its own word to the relative phrase. */
+export function threadWhen(iso: string, now: Date = new Date()): string {
+  return `Last used ${formatRelative(iso, now)}`
+}
+
+// --- AI slice 2: search by meaning ---
+
+/** Above the second section of the item list. */
+export const MEANING_HEADING = 'Also matching by meaning'
+/** On every row of it. A WORD, never a tint: status is never carried by colour alone. */
+export const MEANING_MARK = 'matched by meaning'
+/** In the section's place when the search route fails. Quiet: the word list above still works. */
+export const MEANING_FAILED = 'Could not look by meaning this time'
+/**
+ * The item list's empty state, on a server that searches by meaning. The old sentence --
+ * "Search looks at names and descriptions — not tags, and not property values." -- is FALSE
+ * there, and stays exactly as it is on a server that does not.
+ */
+export const NOTHING_BY_MEANING =
+  'Nothing matches those words, and nothing in here is close in meaning either.'
+
+// --- reading a refusal ---
+
+/**
+ * The refusal both features share, or `null` when this failure is not one of the two.
+ *
+ * Only two failures get a sentence of their own, and both because there is something the person
+ * can go and do: spend no more, or confirm an address.
+ */
+function answerableRefusal(error: ApiError): string | null {
   if (error.code === 'forbidden') {
     const reason = error.objectDetail()?.['reason']
     if (reason === 'ai_allowance_used') return ALLOWANCE_USED
     if (reason === 'email_unverified') return EMAIL_UNVERIFIED
   }
-  return DRAFT_FAILED
+  return null
+}
+
+/**
+ * The draft's line. Branches on the CODE and then on `details.reason`, never on the status.
+ *
+ * A 502, a busy server, a 429, a timeout and an offline browser are all the same to somebody
+ * standing in a garage holding a drill, and each of them means "try again or type it in" -- so
+ * they get one line, and it does not make anybody read a number.
+ */
+export function failureLine(error: ApiError): string {
+  return answerableRefusal(error) ?? DRAFT_FAILED
+}
+
+/**
+ * The question's line. The same two refusals, and one sentence for everything else: a provider
+ * that broke, a busy server, a rate limit, a timeout, an offline browser and a route that is
+ * still only a contract are all the same to somebody holding a phone in a garage, and each of
+ * them means "ask again in a moment". None of them makes anybody read a number.
+ */
+export function askFailureLine(error: ApiError): string {
+  return answerableRefusal(error) ?? ASK_FAILED
 }

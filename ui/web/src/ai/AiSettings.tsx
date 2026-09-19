@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 
 import { useAi } from '@/api/useServerInfo'
 
-import { AUTO_DRAFT_LABEL, GENERIC_MODEL, draftsLeft, privacyCopy } from './copy'
+import { AI_CARD_TITLE, AUTO_DRAFT_LABEL, GENERIC_MODEL, aiActionsLeft, privacyCopy } from './copy'
 import { useAutoDraft } from './prefs'
 import { useMyAi } from './useAi'
 
@@ -20,9 +20,12 @@ import { useMyAi } from './useAi'
 export function AiSettings(): ReactNode {
   const ai = useAi()
   const [autoDraft, setAutoDraft] = useAutoDraft()
-  const mine = useMyAi(ai.drafts)
+  const mine = useMyAi(ai.drafts || ai.ask)
 
-  if (!ai.drafts) return null
+  // The card is about AI on this account, and since slice 2 its counter is the allowance a
+  // QUESTION spends too. A server that answers questions and drafts nothing still has an
+  // allowance to show and a provider to name.
+  if (!ai.drafts && !ai.ask) return null
 
   const remaining = mine.data?.taste_remaining ?? null
 
@@ -31,7 +34,7 @@ export function AiSettings(): ReactNode {
       <Stack gap="sm">
         <Group gap="sm" align="center" wrap="wrap">
           <Title order={2} fz="lg">
-            AI drafts
+            {AI_CARD_TITLE}
           </Title>
           {/* Not colour, not an icon: the word, beside the heading it qualifies. `generic` comes
               from the SERVER's capability document and never from a draft body -- one source,
@@ -43,18 +46,22 @@ export function AiSettings(): ReactNode {
           ) : null}
         </Group>
 
-        <Switch
-          checked={autoDraft}
-          onChange={(e) => setAutoDraft(e.currentTarget.checked)}
-          label={AUTO_DRAFT_LABEL}
-        />
+        {/* The switch is about photographs and only about photographs, so it belongs to
+            `drafts` alone -- an ask-only server has nothing for it to turn on. */}
+        {ai.drafts ? (
+          <Switch
+            checked={autoDraft}
+            onChange={(e) => setAutoDraft(e.currentTarget.checked)}
+            label={AUTO_DRAFT_LABEL}
+          />
+        ) : null}
 
         {/* `null` is "no counter" -- an `all` server, or an address the operator exempted -- and
-            is not zero. A line reading "0 free AI drafts left" to somebody with unlimited use
+            is not zero. A line reading "0 free AI actions left" to somebody with unlimited use
             would be worse than no line. */}
         {remaining === null ? null : (
           <Text size="sm" c="dimmed">
-            {draftsLeft(remaining)}
+            {aiActionsLeft(remaining)}
           </Text>
         )}
 

@@ -3,6 +3,7 @@ import { HttpResponse, http } from 'msw'
 import type { Role } from '@/api/types'
 import {
   aiDraft,
+  askAnswer,
   createdToken,
   envelope,
   imageInfo,
@@ -17,7 +18,10 @@ import {
   member,
   myAi,
   page,
+  searchResults,
   serverInfo,
+  thread,
+  threadSummary,
   token,
   trashEntry,
   user,
@@ -225,6 +229,23 @@ export const handlers = [
   // `server.use(http.get(`${base}/server`, () => HttpResponse.json(serverWithAi())))`.
   http.get(`${base}/me/ai`, () => HttpResponse.json(myAi())),
   http.post(`${base}/inventories/:inv/ai/draft`, () => HttpResponse.json(aiDraft)),
+
+  // --- AI slice 2 ---
+  // Like slice 1: everything AI is OFF in `serverInfo()`, `smart_search` included, so every
+  // screen renders exactly what it rendered before this slice, and a test that wants ask or
+  // meaning says so with
+  // `server.use(http.get(`${base}/server`, () => HttpResponse.json(serverWithAi({ ask: true }))))`.
+  http.get(`${base}/inventories/:inv/search`, () => HttpResponse.json(searchResults())),
+  http.post(`${base}/inventories/:inv/ai/ask`, () => HttpResponse.json(askAnswer())),
+  http.get(`${base}/inventories/:inv/ai/threads`, () =>
+    HttpResponse.json({ threads: [threadSummary()] }),
+  ),
+  http.delete(`${base}/inventories/:inv/ai/threads`, () => new HttpResponse(null, { status: 204 })),
+  http.get(`${base}/inventories/:inv/ai/threads/:id`, () => HttpResponse.json(thread())),
+  http.delete(
+    `${base}/inventories/:inv/ai/threads/:id`,
+    () => new HttpResponse(null, { status: 204 }),
+  ),
 ]
 
 export { base }

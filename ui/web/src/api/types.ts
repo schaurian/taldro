@@ -51,3 +51,30 @@ export type RegisterResponseNoToken = Omit<RegisterResponse, 'token'>
 
 /** `list_items` query, exactly as the document declares it. */
 export type ListItemsQuery = NonNullable<operations['list_items']['parameters']['query']>
+
+// --- AI slice 2: ask taldro, and the search by meaning under it ---
+
+/**
+ * `word` when the term occurs in the text; `meaning` when only the embedding brought it. An item
+ * found both ways is `word`, because that is the stronger statement to a reader.
+ */
+export type SearchMatch = S['SearchMatch']
+/**
+ * An `ItemDto` plus `path`, `score` and `matched`. `score` ranks within ONE answer and is
+ * meaningless between two, so nothing renders it.
+ */
+export type SearchHit = S['SearchHit']
+export type SearchResults = S['SearchResults']
+export type AskRequest = S['AskRequest']
+/** An item an answer rests on: always an item of this inventory the caller may read. */
+export type AskItem = S['AskItem']
+export type AskAnswer = S['AskAnswer']
+export type ThreadSummary = S['ThreadSummary']
+/**
+ * A turn read back from the server. It carries `items: AskItem[]` -- the SAME shape a fresh
+ * answer carries, hydrated under the caller's membership at read time -- so a reopened
+ * conversation draws the same links a new one does. See `ai/turns.ts`.
+ */
+export type ThreadMessage = S['ThreadMessage']
+export type Thread = S['Thread']
+export type Threads = S['Threads']

@@ -1,10 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query'
 
-import { api, unwrap } from '@/api/client'
+import { api, unwrap, unwrapVoid } from '@/api/client'
 import type { ApiError } from '@/api/errors'
 import { qk } from '@/api/queryKeys'
-import type { AiDraft, ImageWrite, MyAi } from '@/api/types'
+import type {
+  AiDraft,
+  AskAnswer,
+  AskRequest,
+  ImageWrite,
+  MyAi,
+  SearchResults,
+  Thread,
+  Threads,
+} from '@/api/types'
 
 /**
  * This account's AI allowance: `all` with no counter on a self-hosted server, `taste` with a
@@ -52,5 +61,124 @@ export function useDraftFromPhoto(inv: string): UseMutationResult<AiDraft, ApiEr
     // Settled, not success: a draft that failed may still have been charged for, and a counter
     // that is too high beside a button that just failed is the worst of both answers.
     onSettled: async () => qc.invalidateQueries({ queryKey: qk.myAi() }),
+  })
+}
+
+// --- AI slice 2: ask taldro, and the search by meaning under it ---
+
+/**
+ * `GET /inventories/{inv}/search`: word matches and, where this server computes embeddings,
+ * matches by meaning beneath them.
+ *
+ * NOT an AI call. No provider is dialled, nothing leaves the server and nobody is billed -- which
+ * is why `enabled` is `ai.smart_search` and not `ai.ask`, and why this hook lives beside the AI
+ * calls only because the section it feeds is labelled by meaning.
+ *
+ * `enabled` carries BOTH the capability and "there is a term", passed in rather than read here so
+ * the hook has one job. `limit` is fixed at 20: the contract's default, the spec's "top 20", and
+ * a number a person scrolls rather than pages.
+ */
+export function useSmartSearch(
+  inv: string,
+  q: string,
+  enabled: boolean,
+): UseQueryResult<SearchResults, ApiError> {
+  return useQuery<SearchResults, ApiError>({
+    queryKey: qk.search(inv, q),
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/inventories/{inv}/search', {
+          params: { path: { inv }, query: { q, limit: 20 } },
+        }),
+      ),
+    enabled,
+  })
+}
+
+/** This person's conversations about this inventory, newest use first (the API orders them). */
+export function useThreads(inv: string, enabled: boolean): UseQueryResult<Threads, ApiError> {
+  return useQuery<Threads, ApiError>({
+    queryKey: qk.threads(inv),
+    queryFn: () =>
+      unwrap(api.GET('/api/v1/inventories/{inv}/ai/threads', { params: { path: { inv } } })),
+    enabled,
+  })
+}
+
+/**
+ * One conversation. `null` is "there is no open conversation" -- a fresh page -- and is not a
+ * request for one, so the hook is disabled rather than being handed an empty id.
+ */
+export function useThread(inv: string, threadId: string | null): UseQueryResult<Thread, ApiError> {
+  return useQuery<Thread, ApiError>({
+    queryKey: qk.thread(inv, threadId ?? ''),
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/inventories/{inv}/ai/threads/{id}', {
+          params: { path: { inv, id: threadId ?? '' } },
+        }),
+      ),
+    enabled: threadId !== null,
+  })
+}
+
+/**
+ * `POST /inventories/{inv}/ai/ask`. One question is ONE AI action against the same ledger and the
+ * same lifetime allowance a draft spends, however many provider calls the API makes for it.
+ *
+ * Mutations are never retried (`makeQueryClient`), which is right twice over: a replayed question
+ * spends a second action, and every failure this can produce is one the person is told about in
+ * a line and can send again by hand -- with the question still in the box.
+ */
+export function useAskTaldro(inv: string): UseMutationResult<AskAnswer, ApiError, AskRequest> {
+  const qc = useQueryClient()
+  return useMutation<AskAnswer, ApiError, AskRequest>({
+    mutationFn: (body) =>
+      unwrap(api.POST('/api/v1/inventories/{inv}/ai/ask', { params: { path: { inv } }, body })),
+    onError: async (e) => {
+      // Exactly `useDraftFromPhoto`'s rule: the one answer that proves `GET /server` is stale.
+      const reason = e.code === 'unavailable' ? e.objectDetail()?.['reason'] : undefined
+      if (reason === 'ai_disabled') await qc.invalidateQueries({ queryKey: qk.server() })
+    },
+    onSettled: async () => {
+      // Settled, not success: a question that failed may still have been charged for. The thread
+      // list is re-read too -- a first question creates a conversation and every question moves
+      // one to the top of the list.
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: qk.myAi() }),
+        qc.invalidateQueries({ queryKey: qk.threads(inv) }),
+      ])
+    },
+  })
+}
+
+/** `DELETE /inventories/{inv}/ai/threads/{id}`: one conversation, gone from the server. */
+export function useDeleteThread(inv: string): UseMutationResult<void, ApiError, string> {
+  const qc = useQueryClient()
+  return useMutation<void, ApiError, string>({
+    mutationFn: (id) =>
+      unwrapVoid(
+        api.DELETE('/api/v1/inventories/{inv}/ai/threads/{id}', { params: { path: { inv, id } } }),
+      ),
+    onSuccess: async (_v, id) => {
+      // Removed, not invalidated: the conversation is gone, and a refetch of it is a guaranteed
+      // 404 banner over a screen that is already on its way out. This is `forgetInventory`'s rule
+      // applied to one row.
+      qc.removeQueries({ queryKey: qk.thread(inv, id) })
+      await qc.invalidateQueries({ queryKey: qk.threads(inv) })
+    },
+  })
+}
+
+/** `DELETE /inventories/{inv}/ai/threads`: every conversation this person has here. */
+export function useDeleteThreads(inv: string): UseMutationResult<void, ApiError, void> {
+  const qc = useQueryClient()
+  return useMutation<void, ApiError, void>({
+    mutationFn: () =>
+      unwrapVoid(api.DELETE('/api/v1/inventories/{inv}/ai/threads', { params: { path: { inv } } })),
+    onSuccess: async () => {
+      qc.removeQueries({ queryKey: ['askThread', inv] })
+      await qc.invalidateQueries({ queryKey: qk.threads(inv) })
+    },
   })
 }

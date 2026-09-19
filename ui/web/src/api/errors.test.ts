@@ -184,3 +184,25 @@ describe('isRetryable', () => {
     }
   })
 })
+
+describe('a 501 from a route that is only a contract', () => {
+  /**
+   * The API publishes `search`, `ask` and the thread routes before it answers them, and a
+   * documented `501 not_implemented` is what they answer in between. Without the code in
+   * `ERROR_CODES`, `isApiErrorCode` rejects it, `fallbackCode(501)` returns `internal`, and
+   * `isRetryable('internal')` is TRUE -- so react-query would retry a route that will answer 501
+   * every time, three requests per settled keystroke. This is the same fix, for the same reason,
+   * that slice 1 made for `bad_gateway`.
+   * Mutation: remove `'not_implemented'` from `ERROR_CODES` -> the first assertion reads
+   * `'internal'` and the third reads `true`.
+   */
+  it('keeps its own code and is never retried', () => {
+    const body = {
+      error: { code: 'not_implemented', message: 'not answered yet', request_id: 'r1' },
+    }
+    const e = fromResponse(body, new Response(JSON.stringify(body), { status: 501 }))
+    expect(e.code).toBe('not_implemented')
+    expect(e.status).toBe(501)
+    expect(isRetryable(e)).toBe(false)
+  })
+})

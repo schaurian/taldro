@@ -1,6 +1,7 @@
 import type {
   AiDraft,
   AiInfo,
+  AskAnswer,
   CreatedTokenDto,
   ErrorBody,
   ImageInfo,
@@ -14,8 +15,12 @@ import type {
   LookupResponse,
   MemberDto,
   MyAi,
+  SearchHit,
+  SearchResults,
   Role,
   ServerInfo,
+  Thread,
+  ThreadSummary,
   TokenDto,
   TrashEntry,
   UserDto,
@@ -284,4 +289,80 @@ export const aiDraft: AiDraft = {
 /** `all` with no counter is the self-hosted default; a test that wants a counter passes one. */
 export function myAi(over: Partial<MyAi> = {}): MyAi {
   return { access: 'all', taste_remaining: null, ...over }
+}
+
+// --- AI slice 2 ---
+
+export const DRILL_ID = '33333333-3333-7333-8333-333333333333'
+export const THREAD_ID = '44444444-4444-7444-8444-444444444444'
+
+/** One word hit and one meaning hit, which is the only shape the section has to tell apart. */
+export function searchResults(hits: SearchHit[] | null = null): SearchResults {
+  if (hits !== null) return { hits }
+  return {
+    hits: [
+      {
+        ...item(1, { id: DRILL_ID, name: 'Cordless drill' }),
+        path: [],
+        score: 0.9,
+        matched: 'word',
+      },
+      {
+        ...item(2, { id: '55555555-5555-7555-8555-555555555555', name: 'Masonry bit set' }),
+        path: [{ id: 'g', name: 'Garage' }],
+        score: 0.5,
+        matched: 'meaning',
+      },
+    ] as SearchHit[],
+  }
+}
+
+export function askAnswer(over: Partial<AskAnswer> = {}): AskAnswer {
+  return {
+    thread_id: THREAD_ID,
+    answer: 'The cordless drill is in the Garage, on the second shelf.',
+    items: [{ id: DRILL_ID, name: 'Cordless drill', path: [{ id: 'g', name: 'Garage' }] }],
+    ...over,
+  }
+}
+
+export function threadSummary(over: Partial<ThreadSummary> = {}): ThreadSummary {
+  return {
+    id: THREAD_ID,
+    title: 'where is the drill?',
+    message_count: 2,
+    created_at: '2026-09-18T09:00:00Z',
+    updated_at: '2026-09-18T09:00:05Z',
+    ...over,
+  }
+}
+
+/**
+ * A conversation read back. Its assistant turn carries `items` -- the same shape a fresh answer
+ * carries -- because the API hydrates the stored ids at read time. See `src/ai/turns.ts`.
+ */
+export function thread(over: Partial<Thread> = {}): Thread {
+  return {
+    id: THREAD_ID,
+    title: 'where is the drill?',
+    created_at: '2026-09-18T09:00:00Z',
+    updated_at: '2026-09-18T09:00:05Z',
+    messages: [
+      {
+        id: 'm1',
+        role: 'user',
+        body: 'where is the drill?',
+        items: [],
+        created_at: '2026-09-18T09:00:00Z',
+      },
+      {
+        id: 'm2',
+        role: 'assistant',
+        body: 'The cordless drill is in the Garage, on the second shelf.',
+        items: [{ id: DRILL_ID, name: 'Cordless drill', path: [{ id: 'g', name: 'Garage' }] }],
+        created_at: '2026-09-18T09:00:05Z',
+      },
+    ],
+    ...over,
+  }
 }

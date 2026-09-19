@@ -60,8 +60,8 @@ describe('PhotoDraft', () => {
       [new ApiError({ status: 429, code: 'rate_limited', message: 'x' }), 'No draft this time'],
       [new ApiError({ status: 504, code: 'timeout', message: 'x' }), 'No draft this time'],
       [new ApiError({ status: 0, code: 'network', message: 'x' }), 'No draft this time'],
-      [forbidden('ai_allowance_used'), 'Your free AI drafts are used up.'],
-      [forbidden('email_unverified'), 'Confirm your email address to use AI drafts.'],
+      [forbidden('ai_allowance_used'), 'Your free AI actions are used up.'],
+      [forbidden('email_unverified'), 'Confirm your email address to use AI.'],
     ]
     for (const [error, line] of cases) {
       const { unmount } = render(<PhotoDraft {...IDLE} error={error} onDraft={vi.fn()} />)
@@ -78,15 +78,15 @@ describe('PhotoDraft', () => {
    */
   it('counts down beside the action and stops offering it at zero', () => {
     const { rerender } = render(<PhotoDraft {...IDLE} remaining={2} onDraft={vi.fn()} />)
-    expect(screen.getByText('2 free AI drafts left')).toBeInTheDocument()
+    expect(screen.getByText('2 free AI actions left')).toBeInTheDocument()
 
     rerender(<PhotoDraft {...IDLE} remaining={1} onDraft={vi.fn()} />)
-    expect(screen.getByText('1 free AI draft left')).toBeInTheDocument()
+    expect(screen.getByText('1 free AI action left')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Draft from photo' })).toBeEnabled()
 
     rerender(<PhotoDraft {...IDLE} remaining={0} onDraft={vi.fn()} />)
     expect(screen.getByRole('button', { name: 'Draft from photo' })).toBeDisabled()
-    expect(screen.getByRole('alert')).toHaveTextContent('Your free AI drafts are used up.')
+    expect(screen.getByRole('alert')).toHaveTextContent('Your free AI actions are used up.')
   })
 
   it('labels a generic model beside the action', () => {

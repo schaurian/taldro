@@ -7,7 +7,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { InventoryContext, caps } from '@/api/roles'
 import { ItemsView } from '@/routes/items/ListPage'
 import type { ItemsSearch, SortKey } from '@/routes/items/ListPage'
-import { envelope, inventory, item, page } from '../../../test/fixtures'
+import {
+  envelope,
+  inventory,
+  item,
+  page,
+  searchResults,
+  serverWithAi,
+} from '../../../test/fixtures'
 import { base, manyItems } from '../../../test/handlers'
 import { renderWithRouter } from '../../../test/renderWithRouter'
 import { server } from '../../../test/server'
@@ -338,6 +345,93 @@ describe('ItemsView', () => {
     await userEvent.type(box, 'x')
     await waitFor(() => expect(changes).toHaveLength(2), { timeout: 5_000 })
     expect(changes[1]).toEqual({ parent: 'root', q: 'x' })
+  })
+
+  // --- AI slice 2: search by meaning ---
+
+  /**
+   * **MUST-RUN mutation MW2.** A server that does not compute embeddings gets no "by meaning"
+   * section, no mark, and -- the part that matters -- no request. Not "asked and ignored": the
+   * round trip itself is what must not happen, and a client that made it would also be drawing
+   * a section the moment somebody flipped a flag it never read.
+   * Mutation: drop `ai.smart_search &&` from the `enabled` expression in `ListPage` -> `calls`
+   * is 1 and this fails on `expect(calls).toBe(0)`.
+   */
+  it('draws no by-meaning section and makes no search request on a server without it', async () => {
+    let calls = 0
+    server.use(
+      http.get(`${base}/inventories/:inv/search`, () => {
+        calls += 1
+        return HttpResponse.json(searchResults())
+      }),
+    )
+    await view({ parent: 'root', q: 'drill' })
+    await screen.findByRole('list', { name: 'Items' })
+    await new Promise((r) => setTimeout(r, 300))
+    expect(calls).toBe(0)
+    expect(screen.queryByText('Also matching by meaning')).not.toBeInTheDocument()
+    expect(screen.queryByText('matched by meaning')).not.toBeInTheDocument()
+  })
+
+  /**
+   * With the capability, the section appears BENEATH the word matches and the word list is
+   * untouched: same call, same pagination, same level filter. The two are separate queries on
+   * purpose -- `GET /search` has no cursor, no parent and no sort, and trading working
+   * pagination for a ranked top-20 is not a trade this feature is worth.
+   * Mutation: replace `useInfiniteItems` with the search hits -> the word list disappears and
+   * this fails on the `getByRole('list', { name: 'Items' })`.
+   */
+  it('puts the meaning matches under the word matches, and leaves the word list alone', async () => {
+    server.use(
+      http.get(`${base}/server`, () => HttpResponse.json(serverWithAi({ smart_search: true }))),
+    )
+    await view({ parent: 'root', q: 'hole maker' })
+    expect(
+      await screen.findByRole('heading', { name: 'Also matching by meaning' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('matched by meaning')).toBeInTheDocument()
+    // The word list above still came from `GET /items`, not from the search route.
+    expect(screen.getByRole('list', { name: 'Items' })).toBeInTheDocument()
+  })
+
+  /**
+   * The empty state is the case this feature exists for. "something to make holes in a wall"
+   * has NO word match and a full meaning list, so "Nothing matches" over a section full of
+   * answers would be a screen contradicting itself. And when both are empty, the old sentence --
+   * "Search looks at names and descriptions — not tags, and not property values." -- is false on
+   * a server that also looks at meaning, so it is replaced.
+   * Mutation: keep the empty state unconditional -> the first `queryByText` finds "Nothing
+   * matches" and fails.
+   */
+  it('gives way to the meaning section, and changes its sentence when both are empty', async () => {
+    server.use(
+      http.get(`${base}/server`, () => HttpResponse.json(serverWithAi({ smart_search: true }))),
+      http.get(`${base}/inventories/:inv/items`, () =>
+        HttpResponse.json({ items: [], next_cursor: null }),
+      ),
+    )
+    const first = await view({ parent: 'root', q: 'hole maker' })
+    await screen.findByRole('heading', { name: 'Also matching by meaning' })
+    // By role: the replacement BODY sentence also begins "Nothing matches", so a bare text
+    // query would match two nodes in the second half of this test.
+    expect(screen.queryByRole('heading', { name: /Nothing matches/ })).not.toBeInTheDocument()
+    first.unmount()
+
+    server.use(
+      http.get(`${base}/server`, () => HttpResponse.json(serverWithAi({ smart_search: true }))),
+      http.get(`${base}/inventories/:inv/items`, () =>
+        HttpResponse.json({ items: [], next_cursor: null }),
+      ),
+      http.get(`${base}/inventories/:inv/search`, () => HttpResponse.json({ hits: [] })),
+    )
+    await view({ parent: 'root', q: 'zzzz' })
+    expect(await screen.findByRole('heading', { name: /Nothing matches/ })).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Nothing matches those words, and nothing in here is close in meaning either.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/not tags, and not property values/)).not.toBeInTheDocument()
   })
 })
 

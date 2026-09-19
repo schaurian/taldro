@@ -33,7 +33,7 @@ describe('AiSettings', () => {
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     expect(screen.queryByText(/draft items from photos/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/configured AI provider/i)).not.toBeInTheDocument()
-    expect(screen.queryByText(/free AI draft/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/free AI action/i)).not.toBeInTheDocument()
   })
 
   it('offers the switch, on, on a server that has AI', async () => {
@@ -66,8 +66,8 @@ describe('AiSettings', () => {
    * The counter, and the plural rule, on the page where somebody goes to find out how many they
    * have left. `null` is no counter -- an `all` server or an exempted address -- and the line
    * must be absent rather than showing a zero.
-   * Mutation: render `draftsLeft(mine.taste_remaining ?? 0)` -> the `queryByText` in the second
-   * half fails on "0 free AI drafts left" being present.
+   * Mutation: render `aiActionsLeft(mine.taste_remaining ?? 0)` -> the `queryByText` in the second
+   * half fails on "0 free AI actions left" being present.
    */
   it('shows the remaining count when there is one, and no line when there is not', async () => {
     withAi()
@@ -77,13 +77,13 @@ describe('AiSettings', () => {
       ),
     )
     const first = await renderWithRouter(<AiSettings />)
-    expect(await screen.findByText('1 free AI draft left')).toBeInTheDocument()
+    expect(await screen.findByText('1 free AI action left')).toBeInTheDocument()
     first.unmount()
 
     server.use(http.get(`${base}/me/ai`, () => HttpResponse.json(myAi())))
     await renderWithRouter(<AiSettings />)
     await screen.findByRole('switch', { name: 'Draft items from photos automatically' })
-    expect(screen.queryByText(/free AI draft/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/free AI action/i)).not.toBeInTheDocument()
   })
 
   /**
@@ -103,5 +103,24 @@ describe('AiSettings', () => {
     await renderWithRouter(<AiSettings />)
     expect(await screen.findByText(/Provider: your own endpoint\./)).toBeInTheDocument()
     expect(screen.getByText('generic model')).toBeInTheDocument()
+  })
+  /**
+   * The card is about AI, not about drafts: its counter is the allowance a question spends too,
+   * and its privacy paragraph already covers both. So a server that answers questions and drafts
+   * nothing still shows the card -- with the counter and the paragraph, and without the switch,
+   * which is about photographs and only about photographs.
+   * Mutation: keep `if (!ai.drafts) return null` -> the heading assertion fails.
+   */
+  it('appears on a server that answers questions and drafts nothing', async () => {
+    withAi({ drafts: false, ask: true })
+    server.use(
+      http.get(`${base}/me/ai`, () =>
+        HttpResponse.json(myAi({ access: 'taste', taste_remaining: 4 })),
+      ),
+    )
+    await renderWithRouter(<AiSettings />)
+    expect(await screen.findByRole('heading', { name: 'AI' })).toBeInTheDocument()
+    expect(await screen.findByText('4 free AI actions left')).toBeInTheDocument()
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
   })
 })

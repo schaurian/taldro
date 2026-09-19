@@ -9,6 +9,12 @@ export const qk = {
   server: () => ['server'] as const,
   /** This account's AI allowance. Re-read after every AI action; see `useDraftFromPhoto`. */
   myAi: () => ['myAi'] as const,
+  /** One inventory's hits for one term. Inventory-scoped, so it is in `contentKeys` below. */
+  search: (inv: string, q: string) => ['search', inv, q] as const,
+  /** This person's conversations about one inventory. */
+  threads: (inv: string) => ['askThreads', inv] as const,
+  /** One conversation, with its turns. */
+  thread: (inv: string, id: string) => ['askThread', inv, id] as const,
   tokens: () => ['tokens'] as const,
   inventories: () => ['inventories'] as const,
   inventory: (inv: string) => ['inventory', inv] as const,
@@ -45,7 +51,15 @@ function contentKeys(inv: string): QueryKey[] {
   // `invalidateInventory` rather than listed here -- see `lookupKeys` for why it must not be
   // something `forgetInventory` removes.
   const lookup: QueryKey = ['lookup', inv]
-  return [items, item, lookup, qk.trash(inv), qk.inventory(inv)]
+  // A write changes what a search returns, so `search` needs the invalidation outright. The two
+  // thread keys are here for the REMOVAL half: `forgetInventory` walks this same list, and a
+  // conversation left in the cache would name an inventory the API now answers 404 for. The
+  // invalidation they also get is one refetch of a small list, and only while the ask screen is
+  // mounted -- react-query refetches active queries and no others.
+  const search: QueryKey = ['search', inv]
+  const askThreads: QueryKey = ['askThreads', inv]
+  const askThread: QueryKey = ['askThread', inv]
+  return [items, item, lookup, search, askThreads, askThread, qk.trash(inv), qk.inventory(inv)]
 }
 
 /**

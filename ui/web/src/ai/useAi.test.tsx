@@ -1,14 +1,22 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import type { ReactNode } from 'react'
 import { describe, expect, it } from 'vitest'
 
-import { useDraftFromPhoto, useMyAi } from '@/ai/useAi'
+import { useAskTaldro, useDraftFromPhoto, useMyAi, useSmartSearch } from '@/ai/useAi'
 import { makeQueryClient } from '@/api/client'
 import type { ImageWrite } from '@/api/types'
+import { useServerInfo } from '@/api/useServerInfo'
 
-import { aiDraft, inventory, myAi } from '../../test/fixtures'
+import {
+  aiDraft,
+  askAnswer,
+  inventory,
+  myAi,
+  searchResults,
+  serverWithAi,
+} from '../../test/fixtures'
 import { base } from '../../test/handlers'
 import { server } from '../../test/server'
 
@@ -114,5 +122,145 @@ describe('useDraftFromPhoto', () => {
     await waitFor(() => expect(result.current.draft.isError).toBe(true))
     await waitFor(() => expect(counts).toBe(2))
     expect(result.current.draft.error?.code).toBe('bad_gateway')
+  })
+})
+
+describe('ask taldro', () => {
+  /**
+   * The body is the contract's `AskRequest` and nothing else: `thread_id` is omitted on a first
+   * question rather than sent as null, because `exactOptionalPropertyTypes` is on here and the
+   * API's `Option<Uuid>` is "absent", not "null".
+   * Mutation: always send `thread_id` -> the first body assertion fails on the extra key.
+   */
+  it('sends the question, and the thread only when there is one', async () => {
+    const bodies: unknown[] = []
+    server.use(
+      http.post(`${base}/inventories/:inv/ai/ask`, async ({ request }) => {
+        bodies.push(await request.json())
+        return HttpResponse.json(askAnswer())
+      }),
+    )
+    const { result } = renderHook(() => useAskTaldro(inventory.id), { wrapper })
+    await act(async () => {
+      await result.current.mutateAsync({ question: 'where is the drill?' })
+    })
+    await act(async () => {
+      await result.current.mutateAsync({ question: 'and the bits?', thread_id: 'T1' })
+    })
+    expect(bodies[0]).toEqual({ question: 'where is the drill?' })
+    expect(bodies[1]).toEqual({ question: 'and the bits?', thread_id: 'T1' })
+  })
+
+  /**
+   * One question is one AI action against the same counter a draft spends, so the allowance is
+   * re-read after EVERY ask -- settled, not success, because a question that failed may still
+   * have been charged for.
+   * Mutation: `onSuccess` instead of `onSettled` -> the second count assertion reads 1.
+   */
+  it('re-reads the allowance after a question, answered or not', async () => {
+    let allowance = 0
+    server.use(
+      http.get(`${base}/me/ai`, () => {
+        allowance += 1
+        return HttpResponse.json(myAi({ access: 'taste', taste_remaining: 5 }))
+      }),
+      http.post(`${base}/inventories/:inv/ai/ask`, () =>
+        HttpResponse.json(
+          { error: { code: 'bad_gateway', message: 'x', details: { reason: 'ai_provider' } } },
+          { status: 502 },
+        ),
+      ),
+    )
+    const qc = makeQueryClient()
+    const wrap = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    )
+    const { result } = renderHook(
+      () => ({ mine: useMyAi(true), ask: useAskTaldro(inventory.id) }),
+      {
+        wrapper: wrap,
+      },
+    )
+    await waitFor(() => expect(allowance).toBe(1))
+    await act(async () => {
+      await result.current.ask.mutateAsync({ question: 'q' }).catch(() => undefined)
+    })
+    await waitFor(() => expect(allowance).toBe(2))
+  })
+
+  /**
+   * `503 ai_disabled` is the one answer that proves `GET /server` is stale: the capability
+   * document said ask exists and the route says no provider is configured. Re-reading it is what
+   * makes the nav item and the whole page disappear on the next paint.
+   * Mutation: drop the `onError` handler -> `servers` stays at 1.
+   */
+  it('re-reads the capability document when the route says AI is off', async () => {
+    let servers = 0
+    server.use(
+      http.get(`${base}/server`, () => {
+        servers += 1
+        return HttpResponse.json(serverWithAi({ ask: true }))
+      }),
+      http.post(`${base}/inventories/:inv/ai/ask`, () =>
+        HttpResponse.json(
+          { error: { code: 'unavailable', message: 'x', details: { reason: 'ai_disabled' } } },
+          { status: 503 },
+        ),
+      ),
+    )
+    const qc = makeQueryClient()
+    const wrap = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    )
+    const { result } = renderHook(
+      () => ({ info: useServerInfo(), ask: useAskTaldro(inventory.id) }),
+      { wrapper: wrap },
+    )
+    await waitFor(() => expect(servers).toBe(1))
+    await act(async () => {
+      await result.current.ask.mutateAsync({ question: 'q' }).catch(() => undefined)
+    })
+    await waitFor(() => expect(servers).toBe(2))
+  })
+})
+
+describe('the smart search', () => {
+  /**
+   * **MUST-RUN mutation MW2 (the hook half).** A server that computes no embeddings is never
+   * asked. Not "asked and ignored": the request itself is what must not happen, because
+   * `GET /search` on such a server is a round trip for a list the screen will not draw.
+   * Mutation: drop `enabled` from `useSmartSearch` -> `calls` is 1.
+   */
+  it('asks nothing when the server does not search by meaning', async () => {
+    let calls = 0
+    server.use(
+      http.get(`${base}/inventories/:inv/search`, () => {
+        calls += 1
+        return HttpResponse.json(searchResults())
+      }),
+    )
+    const { result } = renderHook(() => useSmartSearch(inventory.id, 'drill', false), { wrapper })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(calls).toBe(0)
+    expect(result.current.data).toBeUndefined()
+  })
+
+  /** And it sends the term and a bounded limit when it is on. */
+  it('sends the term and a limit of 20', async () => {
+    const urls: string[] = []
+    server.use(
+      http.get(`${base}/inventories/:inv/search`, ({ request }) => {
+        urls.push(new URL(request.url).search)
+        return HttpResponse.json(searchResults())
+      }),
+    )
+    const { result } = renderHook(() => useSmartSearch(inventory.id, 'a hole maker', true), {
+      wrapper,
+    })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    // openapi-fetch percent-encodes a space rather than using `+`; either is a legal query
+    // encoding, and what matters is that the whole term survives it.
+    expect(urls[0]).toContain('q=a%20hole%20maker')
+    expect(urls[0]).toContain('limit=20')
   })
 })

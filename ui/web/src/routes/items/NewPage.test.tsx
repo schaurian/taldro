@@ -339,7 +339,7 @@ describe('NewPage', () => {
 
     expect(screen.queryByRole('button', { name: 'Draft from photo' })).not.toBeInTheDocument()
     expect(screen.queryByText('Drafting from the photo…')).not.toBeInTheDocument()
-    expect(screen.queryByText(/free AI draft/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/free AI action/i)).not.toBeInTheDocument()
     expect(drafts).toBe(0)
   })
 
@@ -472,7 +472,7 @@ describe('NewPage', () => {
     )
     const first = await mount(<NewPage />)
     await pickPhoto()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Your free AI drafts are used up.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your free AI actions are used up.')
     first.unmount()
 
     server.use(
@@ -485,15 +485,15 @@ describe('NewPage', () => {
     await mount(<NewPage />)
     await pickPhoto()
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Confirm your email address to use AI drafts.',
+      'Confirm your email address to use AI.',
     )
   })
 
   /**
    * The counter is beside the action and falls after the draft, because the mutation re-reads
    * it. This is the one assertion that proves the refetch reaches the screen.
-   * Mutation: drop `onSettled` from `useDraftFromPhoto` -> the "2 free AI drafts left"
-   * assertion times out on "3 free AI drafts left" still being shown.
+   * Mutation: drop `onSettled` from `useDraftFromPhoto` -> the "2 free AI actions left"
+   * assertion times out on "3 free AI actions left" still being shown.
    */
   it('counts the free drafts down beside the action', async () => {
     withAi()
@@ -508,9 +508,9 @@ describe('NewPage', () => {
       }),
     )
     await mount(<NewPage />)
-    expect(await screen.findByText('3 free AI drafts left')).toBeInTheDocument()
+    expect(await screen.findByText('3 free AI actions left')).toBeInTheDocument()
     await pickPhoto()
-    expect(await screen.findByText('2 free AI drafts left')).toBeInTheDocument()
+    expect(await screen.findByText('2 free AI actions left')).toBeInTheDocument()
   })
 
   /**

@@ -136,7 +136,7 @@ try {
       name: 'Draft items from photos automatically',
     })
     await toggle.waitFor()
-    await account.getByText('12 free AI drafts left').waitFor()
+    await account.getByText('12 free AI actions left').waitFor()
     // The AI card sits below the password card, so it is off-screen when the page first paints.
     // A `waitFor` proves it EXISTS; scrolling is what puts it in the frame.
     await toggle.scrollIntoViewIfNeeded()
