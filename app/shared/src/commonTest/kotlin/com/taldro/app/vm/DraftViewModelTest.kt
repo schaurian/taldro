@@ -280,7 +280,7 @@ class DraftViewModelTest {
     /**
      * The counter is asked again after EVERY attempt, good or bad: a refused call is the clearest moment to
      * learn the allowance is spent, and a provider failure that consumed tokens still costs an action.
-     * Mutation: refresh only in the `Ok` arm -> `assertEquals("1 free AI draft left", ...)` reads 3.
+     * Mutation: refresh only in the `Ok` arm -> `assertEquals("1 free AI action left", ...)` reads 3.
      */
     @Test
     fun the_counter_is_refreshed_after_every_attempt() =
@@ -288,12 +288,12 @@ class DraftViewModelTest {
             val sh = TestGraph(scheduler = testScheduler)
             val vm = ready(sh, remaining = 3)
             advanceUntilIdle()
-            assertEquals("3 free AI drafts left", vm.state.value.counter)
+            assertEquals("3 free AI actions left", vm.state.value.counter)
             sh.server.fail("POST", draftPath(sh), 502, "bad_gateway")
             sh.server.respond("GET", "/me/ai", 200, myAi(1))
             vm.captured(shot)
             advanceUntilIdle()
-            assertEquals("1 free AI draft left", vm.state.value.counter)
+            assertEquals("1 free AI action left", vm.state.value.counter)
             sh.close()
         }
 

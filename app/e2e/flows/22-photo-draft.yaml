@@ -1,0 +1,95 @@
+appId: ${APP_ID}
+# Android only (IOS_SKIP_FLOWS in app/e2e/lib.ios.sh): an iOS simulator has no camera at all, so the capture
+# this whole flow is about cannot happen there. The same surface is verified on a device before a TestFlight
+# build.
+#
+# THIS FLOW CALLS A REAL AI PROVIDER. The target is staging, the provider is the configured one, and a run
+# costs about one cent. It signs in as the STAGING OWNER, whose address is in TALDRO_AI_UNLIMITED_EMAILS and
+# is therefore exempt from the taste allowance and from the instance-wide daily cap -- see
+# subflows/sign-in-owner.yaml for why the throwaway user cannot be used.
+#
+# IT IS LEFT OUT OF THE DEFAULT SELECTION when .env.e2e carries no owner credentials, with one loud line in
+# the run summary (run.sh). That is deliberate: a provider outage or a spend limit must not turn every other
+# lane's full-suite run red for a reason that is nothing to do with their change.
+#
+# IT ASSERTS STRUCTURE AND NEVER WORDING. A draft's name is a model's words and is different on every run;
+# asserting one would make this flow fail for a reason that is not a defect. What it asserts instead:
+#   - `draft.markName` exists -- that node is composed only when a NON-EMPTY name came back from the draft
+#     (`DraftUiState.nameDrafted` is `draft.name.isNotBlank()`), so its presence IS the assertion that a name
+#     arrived and that it carries the mark;
+#   - `draft.preview` is still on screen -- the photograph is kept whatever the provider did;
+#   - **Add** makes an item and that item carries the photograph -- one POST, the text and the picture.
+env:
+  FORCE_NO_INDEX: "false"
+---
+- runFlow: subflows/sign-in-owner.yaml
+# The way in: **New item** opens the create panel, and the camera control inside it is composed only when
+# `GET /server` said `ai.drafts` is true. If this tap fails, staging has no AI configured -- which is the
+# other thing this flow is a gate for.
+- tapOn:
+    id: "browse.create"
+- extendedWaitUntil:
+    visible:
+      id: "browse.createPhoto"
+    timeout: 10000
+- tapOn:
+    id: "browse.createPhoto"
+# Wait for the create panel's control to be GONE rather than for the draft screen to be visible: the draft
+# screen asks for the camera permission the moment it opens, and while the system dialog is up the top
+# window is the permission controller's, so `draft.root` is not in the hierarchy Maestro sees. This is the
+# ordering flow 05 arrived at the hard way (05-photo.yaml).
+- extendedWaitUntil:
+    notVisible:
+      id: "browse.createPhoto"
+    timeout: 10000
+# The one system control the flows touch (spec 9.4): the camera permission dialog's allow button.
+- runFlow:
+    when:
+      visible:
+        id: "com.android.permissioncontroller:id/permission_allow_foreground_only_button"
+    commands:
+      - tapOn:
+          id: "com.android.permissioncontroller:id/permission_allow_foreground_only_button"
+- runFlow:
+    when:
+      visible:
+        id: "com.android.permissioncontroller:id/permission_allow_button"
+    commands:
+      - tapOn:
+          id: "com.android.permissioncontroller:id/permission_allow_button"
+- extendedWaitUntil:
+    visible:
+      id: "draft.root"
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: "draft.shutter"
+    timeout: 20000
+- tapOn:
+    id: "draft.shutter"
+# The switch defaults ON where the server has AI, and `clearState: true` left no stored choice, so the draft
+# starts by itself. 90 s: `TALDRO_AI_TIMEOUT` is 25 s per provider call, the emulator's own compression and
+# a hierarchy dump under load account for the rest.
+- extendedWaitUntil:
+    visible:
+      id: "draft.markName"
+    timeout: 90000
+- assertVisible:
+    id: "draft.preview"
+- takeScreenshot: app/e2e/out/${RUN_ID}/draft-filled
+- tapOn:
+    id: "draft.save"
+- extendedWaitUntil:
+    visible:
+      id: "item.root"
+    timeout: 30000
+# The photograph travelled with the create: `CreateItem.image` in the same POST, so the item renders it on
+# the first fetch rather than after a second write.
+- extendedWaitUntil:
+    visible:
+      id: "item.image"
+    timeout: 30000
+- takeScreenshot: app/e2e/out/${RUN_ID}/draft-saved
+- back
+- assertVisible:
+    id: "scan.root"

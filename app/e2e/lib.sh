@@ -49,6 +49,44 @@ ensure_sdk() {
   export ANDROID_HOME="$SDK"
 }
 
+# True when .env.e2e carries the staging owner's credentials, which is what flow 22 signs in as.
+owner_credentials_present() {
+  [ -n "${TALDRO_E2E_OWNER_EMAIL:-}" ] && [ -n "${TALDRO_E2E_OWNER_PASSWORD:-}" ]
+}
+
+# select_flows <csv|""> -> the pass 1 flow files, in file-name order.
+#
+# Here rather than in run.sh because `test-lib.sh` exercises the selection device-free, and sourcing run.sh
+# to reach one function would run a whole e2e pass.
+select_flows() {
+  local csv="$1" number matches
+  if [ -z "$csv" ]; then
+    # Flow 22 calls a real AI provider and costs money, so it is NOT in the default selection unless this
+    # host has the owner's credentials. A provider outage or a spend limit must not be able to turn every
+    # other lane's full-suite run red for a reason that is nothing to do with their change; the lane that
+    # owns the AI slice, and the release gate, set the two variables and get it.
+    if owner_credentials_present; then
+      printf '%s\n' "$E2E_DIR"/flows/[0-9]*.yaml
+    else
+      log "flow 22 SKIPPED: no owner credentials in .env.e2e (TALDRO_E2E_OWNER_EMAIL/PASSWORD)"
+      printf '%s\n' "$E2E_DIR"/flows/[0-9]*.yaml | grep -v '/22-'
+    fi
+    return 0
+  fi
+  local IFS=,
+  for number in $csv; do
+    number="$(printf '%s' "$number" | tr -d '[:space:]')"
+    # Asked for by name, it is an error rather than a skip: somebody who typed `--flows 22` wants the AI
+    # flow, and quietly running nothing would be a green run that never asked whether AI works.
+    if [ "$number" = "22" ] && ! owner_credentials_present; then
+      die "flow 22 needs TALDRO_E2E_OWNER_EMAIL and TALDRO_E2E_OWNER_PASSWORD in .env.e2e (Bitwarden: taldro staging seed owner)"
+    fi
+    matches=("$E2E_DIR"/flows/"$number"-*.yaml)
+    [ -e "${matches[0]}" ] || die "no flow file matches '$number' in $E2E_DIR/flows"
+    printf '%s\n' "${matches[@]}"
+  done
+}
+
 ensure_avd() {
   if "$AVDMANAGER" list avd 2>/dev/null | grep -q "Name: ${AVD_NAME}\$"; then
     return 0

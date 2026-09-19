@@ -1,0 +1,51 @@
+appId: ${APP_ID}
+---
+# The STAGING OWNER, not the throwaway user `subflows/sign-in.yaml` uses. Only flow 22 needs this, and it
+# needs it for one reason: the owner's address is in `TALDRO_AI_UNLIMITED_EMAILS`, so it is exempt from the
+# lifetime taste allowance and from the instance-wide daily cap. The throwaway user is registered by
+# `seed.sh` and never verifies its address, and a `taste` instance answers an unverified account
+# `403 forbidden` with `details.reason = "email_unverified"` -- which is a refusal this flow would then be
+# asserting instead of a draft.
+#
+# The owner owns every `e2e-<RUN_ID>` inventory (seed.sh creates them with SEED_TOKEN), so the picker below
+# needs no extra seeding. It DOES need a scroll: the owner has accumulated inventories and the seeded one is
+# rarely the first row, which the throwaway user's two-row picker never has to deal with.
+- launchApp:
+    clearState: true
+    arguments:
+      base_url: ${BASE_URL}
+      force_no_index: ${FORCE_NO_INDEX}
+- extendedWaitUntil:
+    visible:
+      id: "signin.root"
+    timeout: 15000
+- tapOn:
+    id: "signin.email"
+- inputText: ${E2E_OWNER_EMAIL}
+- tapOn:
+    id: "signin.password"
+- inputText: ${E2E_OWNER_PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: "signin.submit"
+# Two round trips before the picker, as `subflows/sign-in.yaml` explains at length: `Session.signIn`
+# publishes the session and only then calls `refreshInventories()`, and `mustPickInventory` is raised when
+# that answer lands. 40 s covers both plus one hierarchy dump on this AVD.
+- extendedWaitUntil:
+    visible:
+      id: "inventories.root"
+    timeout: 40000
+- scrollUntilVisible:
+    element:
+      id: "inventories.row.${E2E_INVENTORY_ID}"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "inventories.row.${E2E_INVENTORY_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 15000
+- assertVisible:
+    id: "scan.state"
+    text: "Idle"

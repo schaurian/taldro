@@ -19,8 +19,14 @@ object AiCopy {
 
     /** 502, 503 `ai_busy`, 429, a timeout and a phone with no signal all say this. See [noticeFor]. */
     const val FAILED: String = "No draft this time"
-    const val EXHAUSTED: String = "Your free AI drafts are used up."
-    const val UNVERIFIED: String = "Confirm your email address to use AI drafts."
+
+    /**
+     * "actions", not "drafts": ONE allowance covers drafting and asking, and the web generalised both
+     * sentences when slice 2's chat landed. A client that still said "drafts" would be telling somebody
+     * whose questions used the allowance up that their drafts had run out.
+     */
+    const val EXHAUSTED: String = "Your free AI actions are used up."
+    const val UNVERIFIED: String = "Confirm your email address to use AI."
 
     /** Shown wherever an AI result is, when the operator configured a provider that is not Anthropic. */
     const val GENERIC_MODEL: String = "generic model"
@@ -29,7 +35,8 @@ object AiCopy {
     const val REASON_ALLOWANCE_USED: String = "ai_allowance_used"
     const val REASON_EMAIL_UNVERIFIED: String = "email_unverified"
 
-    fun counter(left: Long): String = if (left == 1L) "1 free AI draft left" else "$left free AI drafts left"
+    /** Actions, for the same reason [EXHAUSTED] says so: the allowance is not the draft screen's alone. */
+    fun counter(left: Long): String = if (left == 1L) "1 free AI action left" else "$left free AI actions left"
 
     fun privacy(generic: Boolean): String =
         "Photos and questions are sent to the configured AI provider to draft items and answer questions. " +

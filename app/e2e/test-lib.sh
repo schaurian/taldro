@@ -136,6 +136,29 @@ every_runflow_reference_resolves() {
   [ "$missing" -eq 0 ]
 }
 
+# Flow 22 is in the default selection only where the owner's credentials are.
+#
+# It calls a REAL AI provider and costs money, so a provider outage or a spend limit must not be able to
+# turn every other lane's full-suite run red for a reason that is nothing to do with their change
+# (coordinator ruling, 2026-09-18). Without the two variables the default selection leaves 22 out and says
+# so in one loud line; asked for BY NAME it is an error instead, because somebody who typed `--flows 22`
+# wants the AI flow and a silent skip would be a green run that never asked whether AI works.
+#
+# Device-free: this sources run.sh's selection only. `E2E_DIR` is what `select_flows` reads, and nothing
+# below boots, installs or dials anything.
+the_ai_flow_is_opt_in() {
+  E2E_DIR="$PWD"
+
+  TALDRO_E2E_OWNER_EMAIL="" TALDRO_E2E_OWNER_PASSWORD="" \
+    select_flows "" | grep -q '/22-' && return 1
+  TALDRO_E2E_OWNER_EMAIL=owner@taldro.test TALDRO_E2E_OWNER_PASSWORD=secret \
+    select_flows "" | grep -q '/22-' || return 1
+
+  local status=0
+  ( TALDRO_E2E_OWNER_EMAIL="" TALDRO_E2E_OWNER_PASSWORD="" select_flows "22" >/dev/null 2>&1 ) || status=$?
+  [ "$status" -ne 0 ]
+}
+
 run_case bounded_adb
 run_case wedged_qemu_recovers
 run_case surviving_qemu_never_reboots
@@ -144,3 +167,4 @@ run_case exited_qemu_cold_boots
 run_case shutdown_escalates_when_adb_times_out
 run_case probe_time_counts_toward_boot_deadline
 run_case every_runflow_reference_resolves
+run_case the_ai_flow_is_opt_in

@@ -96,13 +96,18 @@ usage: app/e2e/run.sh [--platform android|ios] [--flows LIST] [--skip-build]
   --platform P   android (default) or ios; ios needs macOS, Xcode and a simulator runtime
   --flows LIST   comma-separated flow numbers for pass 1 (e.g. 04,07); default: every flow
   --skip-build   reuse the installed debug app: skip the build, the install and the instrumented tests
-Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN (from .env.e2e; required from task 3),
+Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN, and optionally TALDRO_E2E_OWNER_EMAIL /
+             TALDRO_E2E_OWNER_PASSWORD (the staging owner, which flow 22 signs in as because that
+             account is exempt from the AI taste allowance). Without them flow 22 is left out of the
+             DEFAULT selection with one loud line, and an explicit --flows 22 fails.
+             Flow 22 calls the CONFIGURED AI PROVIDER against the target instance and costs about one
+             cent per run. (from .env.e2e; required from task 3),
              RUN_ID (default: UTC timestamp). Output: app/e2e/out/<RUN_ID>/
              TALDRO_E2E_LOCK (default /tmp/taldro-e2e.lock), TALDRO_E2E_LOCK_WAIT_S (default 3600),
              TALDRO_E2E_LOCKED=1 if the caller already holds the lock,
              TALDRO_E2E_QEMU_EXIT_TIMEOUT_S (default 120) to wait for a dying emulator to free the AVD,
              IOS_SIM_NAME (default taldro-e2e), IOS_SIM_DEVICE (default "iPhone 17"),
-             IOS_SKIP_FLOWS (default 05,09,18,19 -- no camera, no document picker, and no
+             IOS_SKIP_FLOWS (default 05,09,18,19,22 -- no camera, no document picker, and no
 #                       printing on iOS yet).
 Flow 16 asks the target instance for a password-reset mail for an address under the reserved TLD
 `.invalid`, so no account can exist and no relay can deliver. It still spends ONE of the instance's
@@ -157,20 +162,8 @@ read_lines() {
 }
 
 # select_flows <csv|""> -> the pass 1 flow files, in file-name order
-select_flows() {
-  local csv="$1" number matches
-  if [ -z "$csv" ]; then
-    printf '%s\n' "$E2E_DIR"/flows/[0-9]*.yaml
-    return 0
-  fi
-  local IFS=,
-  for number in $csv; do
-    number="$(printf '%s' "$number" | tr -d '[:space:]')"
-    matches=("$E2E_DIR"/flows/"$number"-*.yaml)
-    [ -e "${matches[0]}" ] || die "no flow file matches '$number' in $E2E_DIR/flows"
-    printf '%s\n' "${matches[@]}"
-  done
-}
+# `owner_credentials_present` and `select_flows` live in lib.sh: `test-lib.sh` exercises the selection
+# device-free, and sourcing run.sh to reach a function would run a whole e2e pass.
 
 # run_maestro <label> <env file> <flow files...>: Maestro reads no shell environment, so every variable
 # of the env file becomes a -e flag; MAESTRO_EXTRA_ENV adds the pass 2 override.

@@ -39,7 +39,7 @@ class SettingsAiBlockTest {
         show(withAi())
         compose.onNodeWithText("Draft items from photos automatically").assertIsDisplayed()
         compose.onNodeWithTag(Tags.SETTINGS_AI_AUTODRAFT).assertIsOn()
-        compose.onNodeWithText("12 free AI drafts left").assertIsDisplayed()
+        compose.onNodeWithText("12 free AI actions left").assertIsDisplayed()
         compose
             .onNodeWithText(
                 "Photos and questions are sent to the configured AI provider to draft items and answer " +

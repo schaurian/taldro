@@ -5,11 +5,13 @@
 SIM_NAME="${IOS_SIM_NAME:-taldro-e2e}"
 SIM_DEVICE="${IOS_SIM_DEVICE:-iPhone 17}"
 IOS_APP_ID="com.taldro.app.debug"
-# 05 and 09 need a camera, which no simulator has; 18 needs a document picker, and iOS's
-# `rememberFileExporter` is still the stub that answers "cancelled" (FileExport.ios.kt). All three
-# stay Android-only, and the surfaces they stand in for are verified by hand on a device before a
-# TestFlight build.
-IOS_SKIP_FLOWS="${IOS_SKIP_FLOWS:-05,09,18,19}"
+# 05, 09 and 22 need a camera, which no simulator has; 18 needs a document picker, and iOS's
+# `rememberFileExporter` is still the stub that answers "cancelled" (FileExport.ios.kt). 22 is the
+# photo-draft flow and its whole subject is a capture, so there is nothing of it left on a simulator.
+# They stay Android-only, and the surfaces they stand in for are verified by hand on a device before a
+# TestFlight build. iOS is parked at the owner's request; nothing in the AI slice is iOS-specific, and
+# `:shared:compileKotlinIosArm64` is what proves the shared code still builds there.
+IOS_SKIP_FLOWS="${IOS_SKIP_FLOWS:-05,09,18,19,22}"
 
 # NOT skipped, and deliberately not added to the list above: seven flows still FAIL on the simulator
 # and the run is red because of them. They are left failing, and named here with what each one is

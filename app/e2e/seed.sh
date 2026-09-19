@@ -3,7 +3,8 @@
 #   seed.sh pass1      e2e-<RUN_ID> and e2e-<RUN_ID>-other, two invites, throwaway user a, the fixtures, env.pass1
 #   seed.sh pass2      e2e-<RUN_ID>-p2 with the same fixtures for the FORCE_NO_INDEX pass, env.pass2
 #   seed.sh teardown   deletes what the run created, including user b from flow 02
-# Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN, RUN_ID, OUT_DIR (run.sh exports all four).
+# Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN, RUN_ID, OUT_DIR (run.sh exports all four), and
+# optionally TALDRO_E2E_OWNER_EMAIL / TALDRO_E2E_OWNER_PASSWORD for flow 22 (see below).
 set -euo pipefail
 
 E2E_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,6 +16,18 @@ SEED_TOKEN="${TALDRO_E2E_SEED_TOKEN:?set TALDRO_E2E_SEED_TOKEN}"
 RUN_ID="${RUN_ID:?RUN_ID is set by run.sh}"
 OUT_DIR="${OUT_DIR:-$E2E_DIR/out/$RUN_ID}"
 E2E_PASSWORD="${E2E_PASSWORD:-e2e-correct-horse}"
+
+# The staging OWNER, for flow 22 only. Its address is in TALDRO_AI_UNLIMITED_EMAILS, so it is exempt from the
+# taste allowance and from the instance-wide daily cap; the throwaway user `pass1` registers never verifies
+# its address, and a `taste` instance refuses that with `email_unverified`. Bitwarden: "taldro staging seed
+# owner".
+#
+# OPTIONAL, and that is a coordinator ruling rather than a convenience: flow 22 calls a real provider and
+# costs money, so a provider outage or a spend limit must not be able to turn every other lane's full-suite
+# run red. Without these two, run.sh leaves 22 out of the DEFAULT selection and says so in one loud line; an
+# explicit `--flows 22` still fails, loudly, on the check in that flow's own selection.
+OWNER_EMAIL="${TALDRO_E2E_OWNER_EMAIL:-}"
+OWNER_PASSWORD="${TALDRO_E2E_OWNER_PASSWORD:-}"
 # The `e2e qr` fixture's tag, and the payload of the poster flow 09 scans (task 12 renders it from this variable).
 E2E_TAG_QR="TALDRO/e2e?run=$RUN_ID"
 # The product barcode flow 20 injects: a real EAN-13 (Ritter Sport). NOT run-scoped, and deliberately: a
@@ -217,6 +230,10 @@ pass1() {
     echo "RUN_ID=$RUN_ID"
     echo "E2E_EMAIL=$email"
     echo "E2E_PASSWORD=$E2E_PASSWORD"
+    # Written only when set: an empty `-e E2E_OWNER_EMAIL=` would have Maestro type nothing into the field
+    # and fail flow 22 twenty seconds later on a picker that never appears, instead of at its selection.
+    [ -z "$OWNER_EMAIL" ] || echo "E2E_OWNER_EMAIL=$OWNER_EMAIL"
+    [ -z "$OWNER_PASSWORD" ] || echo "E2E_OWNER_PASSWORD=$OWNER_PASSWORD"
     echo "E2E_EMAIL_B=e2e-$RUN_ID-b@taldro.test"
     echo "E2E_INVITE_CODE=$invite_a"
     echo "E2E_INVITE_CODE_B=$invite_b"

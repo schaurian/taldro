@@ -119,7 +119,7 @@ class DraftFormTest {
     fun theCounterSitsBesideTheAction() {
         show(drafted().copy(tasteRemaining = 1))
         compose.onNodeWithTag(Tags.DRAFT_COUNTER).assertIsDisplayed()
-        compose.onNodeWithText("1 free AI draft left").assertIsDisplayed()
+        compose.onNodeWithText("1 free AI action left").assertIsDisplayed()
     }
 
     /** Dark is the same screen, not a second one: the marks and the lines are all still there. */
