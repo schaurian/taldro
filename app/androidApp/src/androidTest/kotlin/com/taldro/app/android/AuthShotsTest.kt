@@ -52,7 +52,7 @@ class AuthShotsTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun noActions() = SignInActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    private fun noActions() = SignInActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
 
     @Test
     fun the_forgot_mode_is_captured_light_and_dark() {

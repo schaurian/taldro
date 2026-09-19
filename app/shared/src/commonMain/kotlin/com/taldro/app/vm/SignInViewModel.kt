@@ -11,6 +11,7 @@ import com.taldro.app.auth.SessionNotice
 import com.taldro.app.auth.SignInLanding
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.BaseUrl
+import com.taldro.app.net.OriginKind
 import com.taldro.app.net.ServerCapabilities
 import com.taldro.app.net.TaldroError
 import com.taldro.app.repo.AccountRepository
@@ -27,6 +28,9 @@ const val PREVIEW_DEBOUNCE_MS = 400L
 
 /** The error line for everything 6.7 gives no wording of its own. */
 private const val GENERIC = "Something went wrong"
+
+/** An origin `BaseUrl.normalize` refuses outright: a path, no scheme, an empty field. */
+private const val BAD_BASE_URL = "That server address isn't valid"
 
 private const val HTTP_INTERNAL = 500
 
@@ -55,12 +59,21 @@ data class SignInUiState(
     val capability: AuthCapability = AuthCapability.UNKNOWN,
     /** A `POST /auth/forgot` came back 202. Only ever true in [SignInMode.Forgot]. */
     val forgotSent: Boolean = false,
+    /** The person has said they mean to use a server on their own network without encryption. */
+    val plainHttpAccepted: Boolean = false,
 ) {
     /** Kept as a derived value so every existing reader of the old boolean is unchanged. */
     val registering: Boolean get() = mode == SignInMode.Register
 
-    /** `invite` and a blank code: the API would refuse, and the button says so by being off. */
-    val registerBlocked: Boolean get() = capability.inviteRequired && inviteCode.isBlank()
+    /**
+     * What the typed Server address is, or null while it does not parse at all. There is no `registerBlocked`
+     * beside it any more: an `invite` server with an empty code was the one state this screen refused to
+     * submit, and it is exactly the first account of a fresh self-hosted instance, which the API accepts
+     * (`api/src/auth/handlers.rs`). The web never blocked it either (`RegisterPage.tsx`: `noValidate`, and the
+     * submit button is disabled on nothing but the request in flight), and the 403 answers every later one.
+     */
+    val originKind: OriginKind?
+        get() = BaseUrl.normalize(baseUrl).getOrNull()?.let { BaseUrl.kindOf(it) }
 }
 
 /**
@@ -108,12 +121,27 @@ class SignInViewModel(
     }
 
     /**
+     * The switch under the Server field. It clears the error line, so a refused **Sign in** does not keep
+     * saying "turn this on" once it has been turned on.
+     */
+    fun setPlainHttpAccepted(value: Boolean) {
+        _state.update { it.copy(plainHttpAccepted = value, error = null, errorMessage = null) }
+    }
+
+    /**
      * Writes the typed origin into [BaseUrl] and asks. SILENTLY: [applyBaseUrl] raises "That server address
      * isn't valid" on the screen, which is right for a tapped **Sign in** and wrong for a pause halfway
      * through typing "https://". An origin that does not parse simply is not asked about.
      */
     private suspend fun askServer(force: Boolean = false) {
-        if (baseUrl.set(_state.value.baseUrl.trim()).isFailure) return
+        val origin = BaseUrl.normalize(_state.value.baseUrl.trim()).getOrNull() ?: return
+        // The anonymous probe carries nothing worth protecting, so a private address is asked about before the
+        // switch is touched -- a Server field that said nothing about the server until you agreed to something
+        // would be a worse screen. An unencrypted host on the INTERNET is a different matter: that one is
+        // refused outright (see [applyBaseUrl]), so there is nothing to ask it about, and this app does not put
+        // cleartext on the wire towards a host it has already decided never to use.
+        if (BaseUrl.kindOf(origin) == OriginKind.PlainOnThePublicInternet) return
+        if (baseUrl.set(origin).isFailure) return
         capabilities.refresh(force = force)
         _state.update { it.copy(capability = capabilities.auth.value) }
     }
@@ -288,12 +316,30 @@ class SignInViewModel(
         }
     }
 
-    /** Writes the origin into [BaseUrl] before any call; an unusable origin renders as `bad_request` (6.7). */
+    /**
+     * Writes the origin into [BaseUrl] before any call; an unusable origin renders as `bad_request` (6.7), and
+     * an unencrypted one is judged here rather than by the platform (see [OriginKind]).
+     *
+     * Every credentialed call goes through this. The anonymous `GET /server` probe in [askServer] does not,
+     * because it carries nothing worth protecting on a private network.
+     */
     private fun applyBaseUrl(): Boolean {
         val origin = _state.value.baseUrl.trim()
+        val normalized = BaseUrl.normalize(origin).getOrElse { return refuseBaseUrl(BAD_BASE_URL) }
+        when (BaseUrl.kindOf(normalized)) {
+            OriginKind.Encrypted -> Unit
+            OriginKind.PlainOnThePublicInternet -> return refuseBaseUrl(AuthCopy.PLAIN_HTTP_REFUSED)
+            OriginKind.PlainOnAPrivateNetwork ->
+                if (!_state.value.plainHttpAccepted) return refuseBaseUrl(AuthCopy.PLAIN_HTTP_NOT_CONFIRMED)
+        }
         if (baseUrl.set(origin).isSuccess) return true
+        return refuseBaseUrl(BAD_BASE_URL)
+    }
+
+    /** One refusal shape for all three: `bad_request` in the code line, the reason in the error line. */
+    private fun refuseBaseUrl(message: String): Boolean {
         val error = TaldroError.BadRequest(status = null, message = "invalid base url", requestId = null)
-        _state.update { it.copy(busy = false, error = error, errorMessage = "That server address isn't valid") }
+        _state.update { it.copy(busy = false, error = error, errorMessage = message) }
         return false
     }
 

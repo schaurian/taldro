@@ -35,6 +35,10 @@ object Tags {
     const val SIGNIN_REGISTER = "signin.register"
     const val SIGNIN_ERROR = "signin.error"
 
+    /** The switch that agrees to plain `http` on a private network, and the warning above it. */
+    const val SIGNIN_PLAIN_HTTP = "signin.plainHttp"
+    const val SIGNIN_PLAIN_HTTP_WARNING = "signin.plainHttpWarning"
+
     /** Sibling of [SIGNIN_ERROR]: the API `code`, so flows assert on codes and not on copy (9.3). */
     const val SIGNIN_ERROR_CODE = "signin.errorCode"
     const val SIGNIN_PROGRESS = "signin.progress"
@@ -713,6 +717,8 @@ object Tags {
             SIGNIN_REGISTER,
             SIGNIN_ERROR,
             SIGNIN_ERROR_CODE,
+            SIGNIN_PLAIN_HTTP,
+            SIGNIN_PLAIN_HTTP_WARNING,
             SIGNIN_PROGRESS,
             SIGNIN_FORGOT,
             SIGNIN_FORGOT_SUBMIT,

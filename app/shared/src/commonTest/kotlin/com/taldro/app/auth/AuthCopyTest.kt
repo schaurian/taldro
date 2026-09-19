@@ -4,6 +4,7 @@ import com.taldro.app.net.FieldError
 import com.taldro.app.net.TaldroError
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Every string an auth surface can show, pinned character for character against the web's `copy.ts`.
@@ -46,6 +47,42 @@ class AuthCopyTest {
         assertEquals(
             "A code is required here. Ask somebody already on this taldro for one.",
             AuthCopy.REGISTRATION_CLOSED,
+        )
+    }
+
+    /**
+     * MUST-RUN mutation: soften the warning to "This connection is not private." -> the first assertion fails
+     * with "expected:<This address is not encrypted. Your password and your photos cross this network...>".
+     *
+     * These four sentences are the whole of the confirmation the app asks for before it will speak plain
+     * `http`, so the wording is load-bearing rather than decorative: the person is agreeing to a password
+     * crossing a network in the clear, and the sentence has to say that in those words -- who can read it, and
+     * what "it" is. [AuthCopy.PLAIN_HTTP_REFUSED] is the other half: the one case with no switch at all, which
+     * has to say why rather than just refuse. Neither string has a web counterpart -- a browser cannot hold a
+     * `__Host-` session cookie over plain http at all, so the web never offers this choice.
+     */
+    @Test
+    fun the_unencrypted_server_strings_say_who_can_read_your_password() {
+        assertEquals(
+            "This address is not encrypted. Your password and your photos cross this network in the clear, " +
+                "where anything on it can read them. Only do this on a network you trust.",
+            AuthCopy.PLAIN_HTTP_WARNING,
+        )
+        assertEquals("Connect without encryption", AuthCopy.PLAIN_HTTP_CONFIRM)
+        assertEquals(
+            "This server is not encrypted. Turn on \"Connect without encryption\" if you mean to.",
+            AuthCopy.PLAIN_HTTP_NOT_CONFIRMED,
+        )
+        assertEquals(
+            "That server is on the internet and is not encrypted, so taldro will not send your password to " +
+                "it. Use an https:// address.",
+            AuthCopy.PLAIN_HTTP_REFUSED,
+        )
+        // The switch and the sentence that refers to it are one string apart; a rename of one without the
+        // other leaves a person hunting for a control that is no longer called that.
+        assertTrue(
+            AuthCopy.PLAIN_HTTP_CONFIRM in AuthCopy.PLAIN_HTTP_NOT_CONFIRMED,
+            "the refusal must name the switch it asks for",
         )
     }
 

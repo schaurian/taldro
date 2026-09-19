@@ -1,4 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cleartext is permitted here, and refused in the app instead.
+
+  taldro is self-hostable, and a self-hosted server on a home network has no certificate and no
+  public name: it is reached at http://192.168.x.y:8081 or not at all. A static policy cannot
+  express "a private address, yes; the internet, never" - <domain-config> takes names and literals,
+  not ranges - so the choice was between forbidding every home server and moving the rule into
+  code. It is in code: com.taldro.app.net.BaseUrl.kindOf, with the assertions that hold it in
+  app/shared/src/commonTest/kotlin/com/taldro/app/net/BaseUrlKindTest.kt.
+
+  What that rule does: https always; plain http to loopback, 10/8, 172.16/12, 192.168/16, 169.254/16
+  or a .local / .lan / .home.arpa / .internal name only after the person turns on a switch that says
+  what they are agreeing to; plain http to anything else refused outright, switch or no switch.
+
+  Do not narrow this file back to `false` without deleting that rule, and do not widen the rule
+  without changing the test above.
+-->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

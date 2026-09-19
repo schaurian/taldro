@@ -19,6 +19,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.api.generated.models.Registration
 import com.taldro.app.auth.AuthCopy
 import com.taldro.app.auth.SessionNotice
+import com.taldro.app.net.OriginKind
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.TaldroMark
 import com.taldro.app.vm.SignInMode
@@ -51,6 +53,7 @@ import com.taldro.app.vm.SignInViewModel
 @Suppress("LongParameterList") // One lambda per control; a data class of lambdas is the same list with a name.
 class SignInActions(
     val setBaseUrl: (String) -> Unit,
+    val setPlainHttpAccepted: (Boolean) -> Unit,
     val setEmail: (String) -> Unit,
     val setPassword: (String) -> Unit,
     val setDisplayName: (String) -> Unit,
@@ -81,6 +84,7 @@ fun SignInScreen(
         actions =
             SignInActions(
                 setBaseUrl = viewModel::setBaseUrl,
+                setPlainHttpAccepted = viewModel::setPlainHttpAccepted,
                 setEmail = viewModel::setEmail,
                 setPassword = viewModel::setPassword,
                 setDisplayName = viewModel::setDisplayName,
@@ -161,6 +165,7 @@ fun SignInScreen(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_BASE_URL),
         )
+        PlainHttpNotice(state, actions)
         if (state.mode == SignInMode.Forgot) {
             Text(text = AuthCopy.FORGOT_TITLE, style = MaterialTheme.typography.titleMedium)
             Text(text = AuthCopy.FORGOT_BODY, style = MaterialTheme.typography.bodyMedium)
@@ -182,6 +187,49 @@ fun SignInScreen(
         if (state.busy) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_PROGRESS))
         }
+    }
+}
+
+/**
+ * What the Server field's own address is, where that is worth saying out loud.
+ *
+ * The Android manifest permits cleartext (`network_security_config.xml` says why), so a plain `http` address
+ * is the app's decision now rather than the platform's: on a private network it is offered behind this switch,
+ * and anywhere else it is refused with no switch to find. Nothing is drawn for `https`, which is the ordinary
+ * case and needs no commentary, and nothing is drawn while the field does not parse -- half of "http://" is
+ * not an opinion about anything.
+ */
+@Composable
+private fun PlainHttpNotice(
+    state: SignInUiState,
+    actions: SignInActions,
+) {
+    when (state.originKind) {
+        OriginKind.PlainOnAPrivateNetwork -> {
+            Text(
+                text = AuthCopy.PLAIN_HTTP_WARNING,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.testTag(Tags.SIGNIN_PLAIN_HTTP_WARNING),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(
+                    checked = state.plainHttpAccepted,
+                    onCheckedChange = actions.setPlainHttpAccepted,
+                    modifier = Modifier.testTag(Tags.SIGNIN_PLAIN_HTTP),
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(text = AuthCopy.PLAIN_HTTP_CONFIRM)
+            }
+        }
+        // No switch, on purpose: there is no version of this the app will do, so offering a control would be
+        // offering something that does not exist.
+        OriginKind.PlainOnThePublicInternet ->
+            Text(
+                text = AuthCopy.PLAIN_HTTP_REFUSED,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.testTag(Tags.SIGNIN_PLAIN_HTTP_WARNING),
+            )
+        OriginKind.Encrypted, null -> Unit
     }
 }
 
@@ -285,10 +333,11 @@ private fun RegisterFields(
     state.fieldErrors["display_name"]?.let { Text(text = it, style = MaterialTheme.typography.labelSmall) }
     Button(
         onClick = actions.register,
-        // Off only where the server SAID `invite` and the field is empty: the API refuses that
-        // combination for every account but the very first on an empty instance, and that one still
-        // gets through -- it is the 403 that answers, not this button.
-        enabled = !state.busy && !state.registerBlocked,
+        // Never off for a missing code. An `invite` server refuses one with 403 for every account but the
+        // very first on an empty instance -- and that first one is exactly the account a freshly self-hosted
+        // server exists to take, so the button that would have blocked it is gone and the 403 answers, as the
+        // copy under the code field already says it does.
+        enabled = !state.busy,
         modifier = Modifier.fillMaxWidth().testTag(Tags.SIGNIN_REGISTER),
     ) {
         Text(AuthCopy.REGISTER_SUBMIT)

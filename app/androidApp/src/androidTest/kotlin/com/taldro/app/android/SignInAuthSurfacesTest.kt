@@ -2,7 +2,6 @@ package com.taldro.app.android
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -37,6 +36,7 @@ class SignInAuthSurfacesTest {
     private fun actions() =
         SignInActions(
             setBaseUrl = {},
+            setPlainHttpAccepted = { taps += "setPlainHttpAccepted($it)" },
             setEmail = {},
             setPassword = {},
             setDisplayName = {},
@@ -123,11 +123,17 @@ class SignInAuthSurfacesTest {
     }
 
     /**
-     * An invite-only server says so and turns Register off until a code is typed.
-     * Mutation: use `INVITE_OPTIONAL_NOTE` for both -> the `INVITE_REQUIRED_NOTE` assertion fails.
+     * An invite-only server says so in a sentence -- and leaves Register ON with the field empty, which is the
+     * whole of the fix. The API admits the very first account of an empty instance without a code, which is
+     * exactly the account a freshly self-hosted server exists to take; the button used to be disabled in that
+     * one state, so that account could not be asked for from a phone at all. Every later one is refused by the
+     * 403 the note already describes, which is a sentence rather than a dead control.
+     *
+     * MUST-RUN mutation: restore `enabled = !state.busy && !state.registerBlocked` -> `assertIsEnabled` fails
+     * with "Failed to assert the following: (is enabled)".
      */
     @Test
-    fun theInviteFieldIsRequiredWhereTheServerSaidInvite() {
+    fun theInviteFieldIsRequiredWhereTheServerSaidInviteAndRegisterStaysOn() {
         show(
             SignInUiState(
                 mode = SignInMode.Register,
@@ -136,7 +142,42 @@ class SignInAuthSurfacesTest {
         )
         compose.onNodeWithTag(Tags.SIGNIN_INVITE_NOTE).assertIsDisplayed()
         compose.onNodeWithText(AuthCopy.INVITE_REQUIRED_NOTE).assertIsDisplayed()
-        compose.onNodeWithTag(Tags.SIGNIN_REGISTER).assertIsNotEnabled()
+        compose.onNodeWithTag(Tags.SIGNIN_REGISTER).assertIsEnabled()
+    }
+
+    /**
+     * A plain `http` address on a private network: the warning and the switch are there, and the switch is the
+     * only way past `SignInViewModel.applyBaseUrl`. The manifest no longer refuses cleartext, so this control
+     * is what a person meets instead of a connection that silently never happens.
+     * Mutation: drop the `PlainOnAPrivateNetwork` arm of `PlainHttpNotice` -> `assertIsDisplayed` fails with
+     * "Failed: assertIsDisplayed... signin.plainHttp".
+     */
+    @Test
+    fun aPlainHttpAddressOnYourOwnNetworkOffersTheSwitch() {
+        show(SignInUiState(baseUrl = "http://192.168.1.50:8081"))
+        compose.onNodeWithText(AuthCopy.PLAIN_HTTP_WARNING).assertIsDisplayed()
+        compose.onNodeWithTag(Tags.SIGNIN_PLAIN_HTTP).assertIsDisplayed().performClick()
+        assertEquals(listOf("setPlainHttpAccepted(true)"), taps)
+    }
+
+    /**
+     * The same address on the open internet: the refusal, and NO switch. There is no version of this the app
+     * will do, so a control that implied otherwise would be the lie.
+     * Mutation: give the public arm the same switch -> `assertDoesNotExist` fails.
+     */
+    @Test
+    fun aPlainHttpAddressOnTheInternetOffersNothingToTurnOn() {
+        show(SignInUiState(baseUrl = "http://taldro.example.com"))
+        compose.onNodeWithText(AuthCopy.PLAIN_HTTP_REFUSED).assertIsDisplayed()
+        compose.onNodeWithTag(Tags.SIGNIN_PLAIN_HTTP).assertDoesNotExist()
+    }
+
+    /** An `https` address is the ordinary case and says nothing at all. */
+    @Test
+    fun anEncryptedAddressSaysNothing() {
+        show(SignInUiState(baseUrl = "https://api.taldro.com"))
+        compose.onNodeWithTag(Tags.SIGNIN_PLAIN_HTTP).assertDoesNotExist()
+        compose.onNodeWithTag(Tags.SIGNIN_PLAIN_HTTP_WARNING).assertDoesNotExist()
     }
 
     /** An open server says the other thing and leaves Register on with the field empty. */

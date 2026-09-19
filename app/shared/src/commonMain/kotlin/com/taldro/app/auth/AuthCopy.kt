@@ -58,6 +58,25 @@ object AuthCopy {
     const val INVITE_OPTIONAL_NOTE: String = "Leave this empty unless somebody sent you a code."
     const val REGISTRATION_CLOSED: String = "A code is required here. Ask somebody already on this taldro for one."
 
+    // --- an unencrypted server (see com.taldro.app.net.OriginKind) ---
+
+    /** Under the Server field, whenever the address is plain http on a private network. */
+    const val PLAIN_HTTP_WARNING: String =
+        "This address is not encrypted. Your password and your photos cross this network in the clear, where " +
+            "anything on it can read them. Only do this on a network you trust."
+
+    /** The switch beside that warning. */
+    const val PLAIN_HTTP_CONFIRM: String = "Connect without encryption"
+
+    /** Sign in or register attempted on such an address with the switch off. */
+    const val PLAIN_HTTP_NOT_CONFIRMED: String =
+        "This server is not encrypted. Turn on \"Connect without encryption\" if you mean to."
+
+    /** Plain http to a host that is not on a private network. There is no switch for this one. */
+    const val PLAIN_HTTP_REFUSED: String =
+        "That server is on the internet and is not encrypted, so taldro will not send your password to it. " +
+            "Use an https:// address."
+
     // --- verification ---
     const val EMAIL_VERIFIED: String = "Confirmed"
     const val EMAIL_UNVERIFIED: String = "Not confirmed yet"

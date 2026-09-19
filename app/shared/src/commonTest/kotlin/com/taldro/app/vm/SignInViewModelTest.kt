@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.taldro.app.auth.AuthCopy
 import com.taldro.app.fake.TestGraph
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -463,6 +464,125 @@ class SignInViewModelTest {
                     ?.id,
             )
             assertEquals("inv-a", g.tokenStore.stored?.activeInventoryId)
+            g.close()
+        }
+
+    /**
+     * The first account on a fresh self-hosted server. `GET /server` says `invite`, the person has no code,
+     * and the API accepts them anyway because the instance is empty. Until this test the Register button was
+     * disabled in exactly that state, so the one account the server would take could not be asked for from the
+     * phone.
+     *
+     * MUST-RUN mutation: put the old block back where it can be reached from here -- an early
+     * `if (entered.capability.inviteRequired && entered.inviteCode.isBlank()) return` at the top of
+     * `register()`, which is what `registerBlocked` did to the button -> this fails with
+     * "expected:<[/server, /auth/register]> but was:<[/server]>". The screen half of the same rule is
+     * `SignInAuthSurfacesTest.theInviteFieldIsRequiredWhereTheServerSaidInviteAndRegisterStaysOn`.
+     */
+    @Test
+    fun registerOnAFreshInviteOnlyServerWithNoCodeStillAsksTheApi() =
+        runTest(dispatcher) {
+            val g = TestGraph(scheduler = testScheduler)
+            g.server.setServer(registration = "invite", email = false)
+            val registered = """{"token":"tal_new","user":${userJson()},"inventory":${inventoryJson(
+                "inv-first",
+                "Home",
+            )}}"""
+            g.server.respond("POST", "/auth/register", 200, json(registered))
+            val vm = viewModel(g)
+            vm.setBaseUrl(base)
+            vm.toggleRegister()
+            vm.setEmail("b@example.com")
+            vm.setPassword("correct horse")
+            vm.setDisplayName("B")
+            // No invite code, and the server said `invite`: the state the old `registerBlocked` refused.
+            awaitState(vm) { it.capability.inviteRequired }
+
+            vm.register()
+            awaitState(vm) { !it.busy }
+
+            // The request list leads, so the mutation above reads as a missing request rather than as a
+            // NoSuchElementException out of `bodyOf`.
+            assertEquals(listOf("/server", "/auth/register"), g.server.requests.map { it.path })
+            // Sent as no code at all, not as an empty string -- an empty `invite_code` is a 422 on the field.
+            assertNull(g.bodyOf("/auth/register")?.get("invite_code"))
+            assertEquals(
+                "inv-first",
+                g.session.active.value
+                    ?.id,
+            )
+            g.close()
+        }
+
+    /**
+     * An address on the open internet with no encryption never reaches the network, whatever the switch says.
+     * The refusal happens in the view model, before any credential is put on a wire -- and the anonymous
+     * capability probe does not go either, because the app has already decided it will never use this server.
+     *
+     * MUST-RUN mutation: drop the `PlainOnThePublicInternet` arm from `applyBaseUrl` -> the first assertion
+     * fails with "expected:<[]> but was:<[/auth/login, /inventories]>".
+     *
+     * It asserts after `advanceUntilIdle` rather than waiting for an error to appear: a test that waited on
+     * `errorMessage != null` would, under that mutation, sit in `first {}` until `runTest` gave up after a
+     * minute -- red, but red as a timeout, which says nothing about what went wrong.
+     */
+    @Test
+    fun aPlainHttpServerOnTheInternetIsNeverDialled() =
+        runTest(dispatcher) {
+            val g = TestGraph(scheduler = testScheduler)
+            g.server.respond("POST", "/auth/login", 200, authJson())
+            val vm = viewModel(g)
+            vm.setBaseUrl("http://taldro.example.com")
+            vm.setEmail("a@example.com")
+            vm.setPassword("correct horse")
+            vm.setPlainHttpAccepted(true)
+
+            vm.submit()
+            advanceUntilIdle()
+
+            assertEquals(emptyList(), g.server.requests.map { it.path })
+            assertEquals(AuthCopy.PLAIN_HTTP_REFUSED, vm.state.value.errorMessage)
+            assertNull(g.session.current.value)
+            g.close()
+        }
+
+    /**
+     * A private address is offered rather than assumed: without the confirmation nothing with a password in it
+     * is sent. The anonymous `GET /server` is, so the screen can say what kind of server this is before the
+     * person decides -- the asymmetry is the point, and it is what the two request lists below record.
+     *
+     * MUST-RUN mutation: drop the `plainHttpAccepted` guard from `applyBaseUrl` -> the first assertion fails
+     * with "expected:<[/server]> but was:<[/auth/login, /inventories, /server]>" -- the debounced probe
+     * lands last there. As in the test above, the assertion
+     * comes after `advanceUntilIdle` rather than after a wait on an error that the mutation never produces.
+     */
+    @Test
+    fun aPlainHttpServerOnYourOwnNetworkWaitsForTheConfirmation() =
+        runTest(dispatcher) {
+            val g = TestGraph(scheduler = testScheduler)
+            g.server.respond("POST", "/auth/login", 200, authJson())
+            g.server.respond("GET", "/inventories", 200, inventoriesJson("inv-a" to "A"))
+            val vm = viewModel(g)
+            vm.setBaseUrl("http://192.168.1.50:8081")
+            vm.setEmail("a@example.com")
+            vm.setPassword("correct horse")
+
+            vm.submit()
+            advanceUntilIdle()
+
+            assertEquals(listOf("/server"), g.server.requests.map { it.path })
+            assertEquals(AuthCopy.PLAIN_HTTP_NOT_CONFIRMED, vm.state.value.errorMessage)
+
+            vm.setPlainHttpAccepted(true)
+            vm.submit()
+            awaitState(vm) { !it.busy && it.errorMessage == null }
+
+            assertTrue("/auth/login" in g.server.requests.map { it.path }, "the confirmation dials it")
+            assertEquals(
+                "http://192.168.1.50:8081",
+                g.session.current.value
+                    ?.baseUrl,
+            )
             g.close()
         }
 }
