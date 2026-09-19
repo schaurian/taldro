@@ -73,7 +73,15 @@ class SessionTest {
         updatedAt = Instant.parse(t),
     )
 
-    private val user = UserDto(id = "u1", email = "a@example.com", displayName = "A", createdAt = Instant.parse(t))
+    private val user =
+        UserDto(
+            id = "u1",
+            email = "a@example.com",
+            displayName = "A",
+            createdAt = Instant.parse(t),
+            // Always sent, `null` while the address is unconfirmed.
+            emailVerifiedAt = null,
+        )
 
     /** The recorded order of every part call and store call, for the wiping-order assertions. */
     private class Recorder {

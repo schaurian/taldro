@@ -49,6 +49,13 @@ fun tokenBody(
         put("created_at", ACCOUNT_TS)
         put("last_used_at", if (lastUsedAt == null) JsonNull else JsonPrimitive(lastUsedAt))
         put("current", current)
+        // The API sends all three on every token; they are required keys of the document, so a
+        // body without them is one no real server sends. Constants rather than parameters: every
+        // token these tests describe is a full-access login session, and a seventh parameter
+        // trips detekt's LongParameterList. Add one back when a test needs an api token.
+        put("kind", "session")
+        put("expires_at", JsonNull)
+        put("read_only", false)
     }
 
 fun memberBody(

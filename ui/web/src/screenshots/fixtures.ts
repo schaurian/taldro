@@ -22,6 +22,8 @@ export const user: UserDto = {
   email: 'flo@taldro.test',
   display_name: 'Florian',
   created_at: '2026-01-01T00:00:00Z',
+  // Always sent; `null` while the address is unconfirmed.
+  email_verified_at: null,
 }
 
 export const inventory: InventorySummary = {
@@ -249,6 +251,9 @@ export const devices: TokenDto[] = [
     created_at: '2026-03-14T08:00:00Z',
     last_used_at: new Date(Date.now() - 2 * 60_000 - 5_000).toISOString(),
     current: true,
+    kind: 'session',
+    read_only: false,
+    expires_at: null,
   },
   {
     id: 'tok-2',
@@ -256,5 +261,8 @@ export const devices: TokenDto[] = [
     created_at: '2026-01-20T19:30:00Z',
     last_used_at: new Date(Date.now() - 3 * 86_400_000).toISOString(),
     current: false,
+    kind: 'session',
+    read_only: false,
+    expires_at: null,
   },
 ]

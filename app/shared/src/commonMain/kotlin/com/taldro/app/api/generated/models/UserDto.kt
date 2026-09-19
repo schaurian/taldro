@@ -26,8 +26,8 @@ import kotlinx.serialization.encoding.*
  * @param createdAt 
  * @param displayName 
  * @param email 
+ * @param emailVerifiedAt When the address was confirmed; `null` until the verification link is used. Always set on a server without mail, where every account counts as verified.  Required: the key is on every `UserDto` this API sends, with `null` as its value when the address is unconfirmed. It was declared optional only so the committed clients' own test fixtures kept compiling; those now carry it, so the document says what the API does.
  * @param id 
- * @param emailVerifiedAt When the address was confirmed; `null` until the verification link is used. Always set on a server without mail, where every account counts as verified.
  */
 @Serializable
 
@@ -39,10 +39,10 @@ data class UserDto (
 
     @SerialName(value = "email") @Required val email: kotlin.String,
 
-    @SerialName(value = "id") @Required val id: kotlin.String,
+    /* When the address was confirmed; `null` until the verification link is used. Always set on a server without mail, where every account counts as verified.  Required: the key is on every `UserDto` this API sends, with `null` as its value when the address is unconfirmed. It was declared optional only so the committed clients' own test fixtures kept compiling; those now carry it, so the document says what the API does. */
+    @SerialName(value = "email_verified_at") @Required val emailVerifiedAt: kotlinx.datetime.Instant?,
 
-    /* When the address was confirmed; `null` until the verification link is used. Always set on a server without mail, where every account counts as verified. */
-    @SerialName(value = "email_verified_at") val emailVerifiedAt: kotlinx.datetime.Instant? = null
+    @SerialName(value = "id") @Required val id: kotlin.String
 
 ) {
 

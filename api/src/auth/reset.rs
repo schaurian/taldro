@@ -32,8 +32,8 @@ pub struct ResetRequest {
 /// account, whether that account is verified, the cooldown, and the send itself all decide in
 /// silence. An unverified address never gets a reset link -- a typo at registration would
 /// otherwise hand the account to a stranger -- and a cooldown that answered 429 here would say
-/// the address exists. What this cannot hide is time: a send takes longer than a lookup, and the
-/// design puts the send on the request path knowingly.
+/// the address exists. Time says nothing either: the answer takes the same time for every address,
+/// because the cooldown query and the send happen in the background after it.
 #[utoipa::path(post, path = "/auth/forgot", tag = "auth", request_body = ForgotRequest,
     responses((status = 202, description = "Answered alike whether or not the address has an account; if it has a verified one, a mail is on its way"),
               (status = 400, description = "bad_request: the body is not valid JSON", body = ErrorBody),
@@ -59,12 +59,6 @@ pub async fn forgot(
     // sent", the send's own `SEND_TIMEOUT` still bounds it, and a token is stored only for a mail
     // that left, so **Resend** still recovers one that did not. The per-IP limit and the
     // per-account cooldown are what bound how many of these can be in flight at once.
-    //
-    // NOT a doc comment, deliberately: the rustdoc above this handler is `description` in
-    // `api/openapi.json` and, from there, a JSDoc line in the generated web client. Its last
-    // sentence still says the send is on the request path, which this change makes untrue --
-    // correcting it regenerates the contract and both clients, which belongs in the contract PR
-    // that already does that, not here.
     let (config, _) = state.mail().ok_or(AppError::EmailDisabled)?;
     let cooldown = config.resend_cooldown;
     state.ip_limiter.hit(&ip.0)?;

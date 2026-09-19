@@ -51,7 +51,7 @@ open class AuthApi : ApiClient {
 
     /**
      * Ask for a password-reset mail.
-     * Everything after the mail check answers 202: the shape of the address, whether it has an account, whether that account is verified, the cooldown, and the send itself all decide in silence. An unverified address never gets a reset link -- a typo at registration would otherwise hand the account to a stranger -- and a cooldown that answered 429 here would say the address exists. What this cannot hide is time: a send takes longer than a lookup, and the design puts the send on the request path knowingly.
+     * Everything after the mail check answers 202: the shape of the address, whether it has an account, whether that account is verified, the cooldown, and the send itself all decide in silence. An unverified address never gets a reset link -- a typo at registration would otherwise hand the account to a stranger -- and a cooldown that answered 429 here would say the address exists. Time says nothing either: the answer takes the same time for every address, because the cooldown query and the send happen in the background after it.
      * @param forgotRequest 
      * @return void
      */

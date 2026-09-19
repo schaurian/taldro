@@ -19,8 +19,8 @@ export interface paths {
          *     account, whether that account is verified, the cooldown, and the send itself all decide in
          *     silence. An unverified address never gets a reset link -- a typo at registration would
          *     otherwise hand the account to a stranger -- and a cooldown that answered 429 here would say
-         *     the address exists. What this cannot hide is time: a send takes longer than a lookup, and the
-         *     design puts the send on the request path knowingly.
+         *     the address exists. Time says nothing either: the answer takes the same time for every address,
+         *     because the cooldown query and the send happen in the background after it.
          */
         post: operations["forgot"];
         delete?: never;
@@ -1252,16 +1252,16 @@ export interface components {
              * Format: date-time
              * @description When the token stops working; `null` for one that never does. A token past it is not listed.
              */
-            expires_at?: string | null;
+            expires_at: string | null;
             /** Format: uuid */
             id: string;
             /** @description `session`: a login; `api`: a named token created with `POST /me/tokens`. */
-            kind?: components["schemas"]["TokenKind"];
+            kind: components["schemas"]["TokenKind"];
             /** Format: date-time */
             last_used_at?: string | null;
             name: string;
             /** @description A read-only token may only GET and HEAD. */
-            read_only?: boolean;
+            read_only: boolean;
         };
         /**
          * @description What a row of `api_tokens` is: a login session, or a named token a person created to act as
@@ -1321,8 +1321,12 @@ export interface components {
              * Format: date-time
              * @description When the address was confirmed; `null` until the verification link is used. Always set
              *     on a server without mail, where every account counts as verified.
+             *
+             *     Required: the key is on every `UserDto` this API sends, with `null` as its value when the
+             *     address is unconfirmed. It was declared optional only so the committed clients' own test
+             *     fixtures kept compiling; those now carry it, so the document says what the API does.
              */
-            email_verified_at?: string | null;
+            email_verified_at: string | null;
             /** Format: uuid */
             id: string;
         };

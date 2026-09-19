@@ -26,12 +26,12 @@ import kotlinx.serialization.encoding.*
  *
  * @param createdAt 
  * @param current 
- * @param id 
- * @param name 
  * @param expiresAt When the token stops working; `null` for one that never does. A token past it is not listed.
+ * @param id 
  * @param kind `session`: a login; `api`: a named token created with `POST /me/tokens`.
- * @param lastUsedAt 
+ * @param name 
  * @param readOnly A read-only token may only GET and HEAD.
+ * @param lastUsedAt 
  */
 @Serializable
 
@@ -41,20 +41,20 @@ data class TokenDto (
 
     @SerialName(value = "current") @Required val current: kotlin.Boolean,
 
+    /* When the token stops working; `null` for one that never does. A token past it is not listed. */
+    @SerialName(value = "expires_at") @Required val expiresAt: kotlinx.datetime.Instant?,
+
     @SerialName(value = "id") @Required val id: kotlin.String,
+
+    /* `session`: a login; `api`: a named token created with `POST /me/tokens`. */
+    @SerialName(value = "kind") @Required val kind: TokenKind,
 
     @SerialName(value = "name") @Required val name: kotlin.String,
 
-    /* When the token stops working; `null` for one that never does. A token past it is not listed. */
-    @SerialName(value = "expires_at") val expiresAt: kotlinx.datetime.Instant? = null,
-
-    /* `session`: a login; `api`: a named token created with `POST /me/tokens`. */
-    @SerialName(value = "kind") val kind: TokenKind? = null,
-
-    @SerialName(value = "last_used_at") val lastUsedAt: kotlinx.datetime.Instant? = null,
-
     /* A read-only token may only GET and HEAD. */
-    @SerialName(value = "read_only") val readOnly: kotlin.Boolean? = null
+    @SerialName(value = "read_only") @Required val readOnly: kotlin.Boolean,
+
+    @SerialName(value = "last_used_at") val lastUsedAt: kotlinx.datetime.Instant? = null
 
 ) {
 

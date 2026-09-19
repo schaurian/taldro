@@ -51,12 +51,14 @@ pub struct UserDto {
     pub created_at: OffsetDateTime,
     /// When the address was confirmed; `null` until the verification link is used. Always set
     /// on a server without mail, where every account counts as verified.
-    // On every response, and still declared optional in the document for the reason the
-    // numbering fields on `InventorySummary` are: the committed app and web clients build
-    // `UserDto` values in their tests, and a required field would stop those compiling until
-    // the web and Android plans rewrite them. Then `required = false` can go.
+    ///
+    /// Required: the key is on every `UserDto` this API sends, with `null` as its value when the
+    /// address is unconfirmed. It was declared optional only so the committed clients' own test
+    /// fixtures kept compiling; those now carry it, so the document says what the API does.
+    // `required = true` explicitly: utoipa makes every `Option<T>` optional by default, and the
+    // key is always present here -- the VALUE is what is null for an unconfirmed address.
     #[serde(with = "time::serde::rfc3339::option")]
-    #[schema(required = false)]
+    #[schema(required = true)]
     pub email_verified_at: Option<OffsetDateTime>,
 }
 
@@ -82,18 +84,18 @@ pub struct TokenDto {
     #[serde(with = "time::serde::rfc3339::option")]
     pub last_used_at: Option<OffsetDateTime>,
     pub current: bool,
-    // The three below are on every response and still declared optional in the document, for
-    // the reason `UserDto::email_verified_at` is: the committed clients build `TokenDto` values
-    // in their tests. The web and Android plans drop `required = false` once they carry them.
+    // The three below are on every response this API sends. They were declared optional only so
+    // the committed clients' own test fixtures kept compiling; those now carry them, so the
+    // document says what the API does.
     /// `session`: a login; `api`: a named token created with `POST /me/tokens`.
-    #[schema(required = false)]
     pub kind: TokenKind,
     /// When the token stops working; `null` for one that never does. A token past it is not listed.
+    // `required = true` for the same reason as `UserDto::email_verified_at`: the key is always
+    // sent, and `null` is its value for a token that never expires.
     #[serde(with = "time::serde::rfc3339::option")]
-    #[schema(required = false)]
+    #[schema(required = true)]
     pub expires_at: Option<OffsetDateTime>,
     /// A read-only token may only GET and HEAD.
-    #[schema(required = false)]
     pub read_only: bool,
 }
 

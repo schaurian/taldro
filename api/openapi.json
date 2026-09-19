@@ -18,7 +18,7 @@
           "auth"
         ],
         "summary": "Ask for a password-reset mail.",
-        "description": "Everything after the mail check answers 202: the shape of the address, whether it has an\naccount, whether that account is verified, the cooldown, and the send itself all decide in\nsilence. An unverified address never gets a reset link -- a typo at registration would\notherwise hand the account to a stranger -- and a cooldown that answered 429 here would say\nthe address exists. What this cannot hide is time: a send takes longer than a lookup, and the\ndesign puts the send on the request path knowingly.",
+        "description": "Everything after the mail check answers 202: the shape of the address, whether it has an\naccount, whether that account is verified, the cooldown, and the send itself all decide in\nsilence. An unverified address never gets a reset link -- a typo at registration would\notherwise hand the account to a stranger -- and a cooldown that answered 429 here would say\nthe address exists. Time says nothing either: the answer takes the same time for every address,\nbecause the cooldown query and the send happen in the background after it.",
         "operationId": "forgot",
         "requestBody": {
           "content": {
@@ -5653,7 +5653,10 @@
           "id",
           "name",
           "created_at",
-          "current"
+          "current",
+          "kind",
+          "expires_at",
+          "read_only"
         ],
         "properties": {
           "created_at": {
@@ -5815,7 +5818,8 @@
           "id",
           "email",
           "display_name",
-          "created_at"
+          "created_at",
+          "email_verified_at"
         ],
         "properties": {
           "created_at": {
@@ -5834,7 +5838,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "When the address was confirmed; `null` until the verification link is used. Always set\non a server without mail, where every account counts as verified."
+            "description": "When the address was confirmed; `null` until the verification link is used. Always set\non a server without mail, where every account counts as verified.\n\nRequired: the key is on every `UserDto` this API sends, with `null` as its value when the\naddress is unconfirmed. It was declared optional only so the committed clients' own test\nfixtures kept compiling; those now carry it, so the document says what the API does."
           },
           "id": {
             "type": "string",
