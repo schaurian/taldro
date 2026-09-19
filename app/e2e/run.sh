@@ -104,6 +104,12 @@ Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN (from .env.e2e; required
              IOS_SIM_NAME (default taldro-e2e), IOS_SIM_DEVICE (default "iPhone 17"),
              IOS_SKIP_FLOWS (default 05,09,18,19 -- no camera, no document picker, and no
 #                       printing on iOS yet).
+Flow 16 asks the target instance for a password-reset mail for an address under the reserved TLD
+`.invalid`, so no account can exist and no relay can deliver. It still spends ONE of the instance's
+per-IP mail slots (TALDRO_MAIL_IP_LIMIT, default 10/1h): more than ten full-suite runs from the same
+egress IP inside an hour will make it fail with `rate_limited`, which is an answer, not a flake.
+It is skipped, with one loud line, on an instance whose GET /server reports "email": false.
+
 This script takes the emulator lock itself. Do NOT run it under `flock` -- that deadlocks, silently,
 for the whole timeout. One run at a time on the device is what the lock is for; just invoke it.
 EOF

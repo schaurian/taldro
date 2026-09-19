@@ -54,6 +54,7 @@ import com.taldro.app.vm.MembersViewModel
 import com.taldro.app.vm.ScanViewModel
 import com.taldro.app.vm.SettingsViewModel
 import com.taldro.app.vm.SignInViewModel
+import com.taldro.app.vm.TokensViewModel
 import com.taldro.app.vm.TrashViewModel
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineDispatcher
@@ -283,6 +284,9 @@ class AppGraph(
 
     /** One per `LabelsRoute` entry; the ids are the whole input (spec "Printing"). */
     fun labelsViewModel(ids: List<String>): LabelsViewModel = LabelsViewModel(ids = ids, items = items)
+
+    /** Settings › *Devices and tokens*, in its own view model (see [TokensViewModel]'s own KDoc). */
+    fun tokensViewModel(): TokensViewModel = TokensViewModel(account = account, session = session)
 
     /** Settings (4.8). The version is read here, so the view model itself stays buildable in `commonTest`. */
     fun settingsViewModel(): SettingsViewModel =

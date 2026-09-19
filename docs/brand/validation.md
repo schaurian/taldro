@@ -20,6 +20,11 @@ a flow's `launchApp` clears app state, and with it the `files/brand-screenshots`
 2026-09-18): the unverified-address banner over Settings' email block, with the state in words and the
 sentence that says why the password is asked for.
 
+`screenshots/android-tokens-{light,dark}.png` and `android-token-secret-{light,dark}.png` come from the
+same `AuthShotsTest` (auth lane, 2026-09-18): the device-and-token list with one row of each kind, and the
+panel that shows a freshly created API token once. The secret in them is a fixture string, not a token any
+server ever issued.
+
 Reproduce web captures with `npm run build`, `npm run preview -- --port 5174`, then `node scripts/brand-screenshots.mjs` from `ui/web` with Playwright available. For Android, run `BrandMarkTest` and `LabelPdfTest`; screenshots are written to the debug app's `files/brand-screenshots` directory.
 
 iOS icon and launch assets are included. iOS runtime/visual verification is deferred at the owner's request; it requires a Mac or iPhone and is not claimed by the Linux checks above.

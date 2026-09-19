@@ -142,7 +142,7 @@ class NumberingFallbackTest {
                     scope = g.scope,
                 )
             advanceUntilIdle()
-            vm.state.first { !it.tokensLoading }
+            vm.state.first { !it.busy }
             advanceUntilIdle()
 
             assertEquals(true, vm.state.value.numberingAuto)

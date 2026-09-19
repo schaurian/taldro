@@ -3,7 +3,6 @@ package com.taldro.app.vm
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.taldro.app.api.generated.models.Numbering
-import com.taldro.app.api.generated.models.TokenDto
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.AuthCopy
 import com.taldro.app.auth.Role
@@ -61,9 +60,6 @@ data class SettingsUiState(
     val newPassword: String = "",
     val passwordBusy: Boolean = false,
     val passwordChanged: Boolean = false,
-    val tokens: List<TokenDto> = emptyList(),
-    val tokensLoading: Boolean = false,
-    val busyTokenId: String? = null,
     val leaveBusy: Boolean = false,
     val signOutBusy: Boolean = false,
     /** 4.8: the inventory name is an inline edit for an owner, with its own Save in the ThumbBar. */
@@ -160,14 +156,22 @@ data class SettingsUiState(
 
     val busy: Boolean
         get() =
-            displayNameBusy || passwordBusy || tokensLoading || leaveBusy || signOutBusy ||
+            displayNameBusy || passwordBusy || leaveBusy || signOutBusy ||
                 inventoryNameBusy || deleteInventoryBusy || deleteAccountBusy || numberingBusy ||
-                exportBusy || emailBusy || busyTokenId != null
+                exportBusy || emailBusy
 }
 
 sealed interface SettingsEvent {
     /** The leave call succeeded; the screen pops to Scan and 6.8 takes over from there. */
     data object Left : SettingsEvent
+
+    /**
+     * `POST /me/password` revoked every other token, so the list on the screen below is stale. An EVENT and
+     * not a call: the list lives in `TokensViewModel` now (`SettingsViewModel` was 677 lines and detekt's
+     * `LargeClass` threshold is 600), and one screen forwarding one event is a visible seam where a
+     * cross-view-model call would have been an invisible one.
+     */
+    data object TokensStale : SettingsEvent
 }
 
 /** Spec 4.8. Every mutating control is hidden for a role that may not use it; the view model refuses anyway. */
@@ -275,7 +279,6 @@ class SettingsViewModel(
         // that renders both halves of the capability. `refresh()` is a no-op for an origin already asked.
         work.launch { capabilities.refresh() }
         work.launch { verification.state.collect { v -> mutable.update { it.copy(verification = v) } } }
-        refreshTokens()
         // The numbering block reads `next_number`, which every create moves, and `ActiveInventory`'s summary is
         // only ever rewritten by `Session.refreshInventories()` — which nothing on the way to this screen calls.
         // The block therefore opened on the counter as it stood when the inventory was SELECTED, and saving it
@@ -357,16 +360,6 @@ class SettingsViewModel(
         } else {
             // A 429 or a 503 is about the server, not about either box; it goes on the block's own line.
             copy(emailBusy = false, error = error, emailNotice = sentence)
-        }
-    }
-
-    fun refreshTokens() {
-        work.launch {
-            mutable.update { it.copy(tokensLoading = true) }
-            when (val result = account.tokens()) {
-                is ApiResult.Ok -> mutable.update { it.copy(tokens = result.value, tokensLoading = false) }
-                is ApiResult.Err -> mutable.update { it.copy(tokensLoading = false).withError(result.error) }
-            }
         }
     }
 
@@ -455,32 +448,12 @@ class SettingsViewModel(
                     mutable.update {
                         it.copy(passwordBusy = false, passwordChanged = true, currentPassword = "", newPassword = "")
                     }
-                    // The server revoked every other token, so the list on screen is stale (4.8).
-                    refreshTokens()
+                    // The server revoked every other token, so the list on screen is stale (4.8). The list
+                    // is `TokensViewModel`'s now, so this says so instead of reaching across.
+                    eventChannel.emit(SettingsEvent.TokensStale)
                 }
 
                 is ApiResult.Err -> mutable.update { it.copy(passwordBusy = false).withError(result.error) }
-            }
-        }
-    }
-
-    /** The row marked `current` is labelled Sign out and behaves as the sign-out below (4.8). */
-    fun revokeToken(id: String) {
-        val token = mutable.value.tokens.firstOrNull { it.id == id } ?: return
-        if (token.current) {
-            signOut()
-            return
-        }
-        if (mutable.value.busyTokenId != null) return
-        work.launch {
-            mutable.update { it.copy(busyTokenId = id, error = null, errorMessage = null) }
-            when (val result = account.revokeToken(id)) {
-                is ApiResult.Ok -> {
-                    mutable.update { it.copy(busyTokenId = null) }
-                    refreshTokens()
-                }
-
-                is ApiResult.Err -> mutable.update { it.copy(busyTokenId = null).withError(result.error) }
             }
         }
     }

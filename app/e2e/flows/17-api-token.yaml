@@ -1,0 +1,107 @@
+appId: ${APP_ID}
+env:
+  FORCE_NO_INDEX: "false"
+---
+# An API token, created against the real API and revoked again.
+#
+# WHAT THIS PROVES: a token is created with a name, an expiry and the read-only flag; its secret is shown
+# EXACTLY ONCE and is gone the moment the panel is dismissed; the new row carries the badges that say what it
+# is and what it may do; and it can be revoked.
+#
+# WHAT IT DOES NOT DO: revoke the token it made. A revoke control is tagged `settings.tokenRevoke.<id>` with
+# the SERVER's uuid, which a flow cannot know, and the tag convention forbids keying it by the name instead
+# ("a qualifier is a server id or a zero-based position, never a tag value or a name"). Selecting it by
+# position would make this flow depend on an ordering `GET /me/tokens` does not promise. Nothing leaks:
+# `seed.sh teardown` deletes user a's account, and an account takes every token it holds with it, and the
+# name carries RUN_ID so two runs can never collide on it anyway. The revoke path itself is covered by
+# `TokensViewModelTest.revoking_the_current_row_signs_out_and_revoking_another_refetches`, and its
+# current-row half is what flow 12 signs out with.
+- runFlow: subflows/sign-in.yaml
+- tapOn:
+    id: "home.hub"
+- extendedWaitUntil:
+    visible:
+      id: "hub.root"
+    timeout: 10000
+- tapOn:
+    id: "hub.settings"
+- extendedWaitUntil:
+    visible:
+      id: "settings.root"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "settings.tokenCreate"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "settings.tokenCreate"
+- extendedWaitUntil:
+    visible:
+      id: "settings.tokenName"
+    timeout: 10000
+- tapOn:
+    id: "settings.tokenName"
+- inputText: "e2e-${RUN_ID}"
+- hideKeyboard
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
+# The create panel is taller than the viewport -- name, help, four expiry presets, the read-only switch and
+# its help, then the two buttons -- and `tapOn` does not scroll. Each control is scrolled to before it is
+# tapped; without the last one the run failed with "Element not found: settings.tokenSubmit" on a panel that
+# was open and working, which reads like a missing control and is a missing scroll.
+- scrollUntilVisible:
+    element:
+      id: "settings.tokenExpiry.days30"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "settings.tokenExpiry.days30"
+- scrollUntilVisible:
+    element:
+      id: "settings.tokenReadOnly"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "settings.tokenReadOnly"
+- scrollUntilVisible:
+    element:
+      id: "settings.tokenSubmit"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "settings.tokenSubmit"
+# The one moment a live bearer is on screen anywhere in this app.
+- extendedWaitUntil:
+    visible:
+      id: "settings.tokenSecret"
+    timeout: 40000
+- assertVisible:
+    text: "Copy it now. This is the only time it is shown."
+- scrollUntilVisible:
+    element:
+      id: "settings.tokenSecretCopy"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "settings.tokenSecretCopy"
+- tapOn:
+    id: "settings.tokenSecretDone"
+# Shown once means gone: no listing carries the secret and the API stores only its hash, so nothing can
+# bring this node back.
+- assertNotVisible:
+    id: "settings.tokenSecret"
+# UP, not DOWN: the rows are ABOVE the panel that made this one, and the last scroll of this flow left the
+# viewport at the bottom of it. Scrolling down from there walks away from the row and finds nothing.
+- scrollUntilVisible:
+    element:
+      text: "e2e-${RUN_ID}"
+    direction: UP
+    timeout: 20000
+- assertVisible:
+    text: "API token"
+- assertVisible:
+    text: "Read-only"

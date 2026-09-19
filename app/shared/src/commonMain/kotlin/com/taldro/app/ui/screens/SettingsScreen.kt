@@ -37,13 +37,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.taldro.app.api.generated.models.TokenDto
 import com.taldro.app.auth.AuthCopy
 import com.taldro.app.auth.Role
 import com.taldro.app.platform.ThemeChoice
@@ -56,8 +56,6 @@ import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.components.ThumbBar
 import com.taldro.app.ui.nav.Sections
 import com.taldro.app.ui.text.COUNTER_EXHAUSTED
-import com.taldro.app.ui.text.formatDate
-import com.taldro.app.ui.text.formatRelative
 import com.taldro.app.ui.theme.body
 import com.taldro.app.vm.NEXT_NUMBER_FIELD
 import com.taldro.app.vm.NUMBERING_FIELD
@@ -65,6 +63,7 @@ import com.taldro.app.vm.REUSE_NUMBERS_FIELD
 import com.taldro.app.vm.SettingsEvent
 import com.taldro.app.vm.SettingsUiState
 import com.taldro.app.vm.SettingsViewModel
+import com.taldro.app.vm.TokensViewModel
 
 /**
  * Spec 4.8, rebuilt to redesign spec 3.7: four grouped blocks on `surfaceContainer` at the `md` radius, each
@@ -74,7 +73,7 @@ import com.taldro.app.vm.SettingsViewModel
  *
  * The two rows that both read "Revoke" are fixed here and not by renaming them: a device row now carries its own
  * name at 18/600, a "This device" badge for `current`, and "last used 2 minutes ago · added 14 Mar" from
- * `TokenDto.last_used_at` / `created_at` — both of which were already in `SettingsUiState.tokens` and rendered
+ * a token's `last_used_at` / `created_at` — both of which were already in `SettingsUiState.tokens` and rendered
  * nowhere at all.
  *
  * The window is edge-to-edge (`MainActivity` sets no `decorFitsSystemWindows`), so the screen keeps itself off
@@ -83,6 +82,7 @@ import com.taldro.app.vm.SettingsViewModel
 @Composable
 fun SettingsScreen(
     vm: SettingsViewModel,
+    tokens: TokensViewModel,
     onBack: () -> Unit,
     onHub: () -> Unit,
     onMembers: () -> Unit,
@@ -92,8 +92,29 @@ fun SettingsScreen(
     section: String? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    LaunchedEffect(vm) {
-        vm.events.collect { event -> if (event is SettingsEvent.Left) onLeft() }
+    val tokenState by tokens.state.collectAsStateWithLifecycle()
+    val clipboard = LocalClipboardManager.current
+    val tokenActions =
+        TokensActions(
+            revoke = tokens::revoke,
+            openCreate = tokens::openCreate,
+            cancelCreate = tokens::cancelCreate,
+            setName = tokens::setName,
+            setExpiry = tokens::setExpiry,
+            setReadOnly = tokens::setReadOnly,
+            create = tokens::create,
+            markCopied = tokens::markCopied,
+            dismissSecret = tokens::dismissSecret,
+        )
+    LaunchedEffect(vm, tokens) {
+        vm.events.collect { event ->
+            when (event) {
+                is SettingsEvent.Left -> onLeft()
+                // The password change revoked every other token; the list below is a screenshot of a moment
+                // that has passed.
+                is SettingsEvent.TokensStale -> tokens.refresh()
+            }
+        }
     }
     val scroll = rememberScrollState()
     // Where "Your account" starts inside the scrolling content, measured rather than guessed: the blocks above
@@ -124,7 +145,7 @@ fun SettingsScreen(
                         .onGloballyPositioned { accountTop = it.positionInParent().y.toInt() }
                         .testTag(Tags.SETTINGS_ACCOUNT_BLOCK),
             ) { AccountBlock(state, vm) }
-            SettingsGroup("Devices") { DeviceBlock(state, vm) }
+            SettingsGroup(AuthCopy.TOKENS_HEADING) { TokensBlock(tokenState, tokenActions, clipboard) }
             SettingsGroup("Appearance") { AppearanceBlock(state, vm) }
             SettingsGroup("These cannot be undone", headingColor = MaterialTheme.colorScheme.error) {
                 DangerBlock(state, vm)
@@ -176,7 +197,7 @@ private fun SettingsGroup(
 
 /** An `outlineVariant` rule between two rows of one block (3.7); never between two blocks — those are 24 dp apart. */
 @Composable
-private fun BlockDivider() {
+internal fun BlockDivider() {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
@@ -471,80 +492,6 @@ private fun FieldError(
         style = MaterialTheme.typography.bodySmall,
     )
 }
-
-@Composable
-private fun DeviceBlock(
-    state: SettingsUiState,
-    vm: SettingsViewModel,
-) {
-    state.tokens.forEachIndexed { index, token ->
-        if (index > 0) BlockDivider()
-        TokenRow(token, busy = state.busyTokenId == token.id, vm = vm)
-    }
-}
-
-/**
- * One device. The name is the row's identity — "Pixel 7 (taldro)" — the badge says which one you are holding,
- * and the dimmed line dates it. THAT is the fix for "two rows both labelled Revoke": the label was never the
- * problem, the absence of anything else on the row was.
- */
-@Composable
-private fun TokenRow(
-    token: TokenDto,
-    busy: Boolean,
-    vm: SettingsViewModel,
-) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.settingsToken(token.id)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    token.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (token.current) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        shape = MaterialTheme.shapes.small,
-                    ) {
-                        Text(
-                            "This device",
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-            }
-            Text(
-                tokenSubtitle(token),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        HoldToConfirm(
-            label = if (token.current) "Sign out" else "Revoke",
-            onConfirm = { vm.revokeToken(token.id) },
-            modifier = Modifier.testTag(Tags.settingsTokenRevoke(token.id)),
-            enabled = !busy,
-            destructive = true,
-            dense = true,
-        )
-    }
-}
-
-/** "last used 2 minutes ago · added 14 Mar" — both fields were in the state and on no screen (3.7). */
-private fun tokenSubtitle(token: TokenDto): String =
-    listOfNotNull(
-        token.lastUsedAt?.let { "last used ${formatRelative(it)}" },
-        "added ${formatDate(token.createdAt)}",
-    ).joinToString(" · ")
 
 @Composable
 private fun AppearanceBlock(

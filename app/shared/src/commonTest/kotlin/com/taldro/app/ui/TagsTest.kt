@@ -1,5 +1,6 @@
 package com.taldro.app.ui
 
+import com.taldro.app.vm.TokenExpiry
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -325,5 +326,39 @@ class TagsTest {
                 ),
             ),
         )
+    }
+
+    /** The auth lane, tokens half: the create panel, the secret and the two per-row builders. */
+    @Test
+    fun theAuthLaneComposesTheCreatePanelAndTheSecret() {
+        assertEquals("settings.tokenCreate", Tags.SETTINGS_TOKEN_CREATE)
+        assertEquals("settings.tokenName", Tags.SETTINGS_TOKEN_NAME)
+        assertEquals("settings.tokenReadOnly", Tags.SETTINGS_TOKEN_READ_ONLY)
+        assertEquals("settings.tokenSubmit", Tags.SETTINGS_TOKEN_SUBMIT)
+        assertEquals("settings.tokenCancel", Tags.SETTINGS_TOKEN_CANCEL)
+        assertEquals("settings.tokenSecret", Tags.SETTINGS_TOKEN_SECRET)
+        assertEquals("settings.tokenSecretCopy", Tags.SETTINGS_TOKEN_SECRET_COPY)
+        assertEquals("settings.tokenSecretDone", Tags.SETTINGS_TOKEN_SECRET_DONE)
+        assertEquals("settings.tokenError", Tags.SETTINGS_TOKEN_ERROR)
+        assertTrue(
+            Tags.all.containsAll(
+                listOf(
+                    Tags.SETTINGS_TOKEN_CREATE,
+                    Tags.SETTINGS_TOKEN_NAME,
+                    Tags.SETTINGS_TOKEN_READ_ONLY,
+                    Tags.SETTINGS_TOKEN_SUBMIT,
+                    Tags.SETTINGS_TOKEN_CANCEL,
+                    Tags.SETTINGS_TOKEN_SECRET,
+                    Tags.SETTINGS_TOKEN_SECRET_COPY,
+                    Tags.SETTINGS_TOKEN_SECRET_DONE,
+                    Tags.SETTINGS_TOKEN_ERROR,
+                ),
+            ),
+        )
+        // Qualified builders stay OUT of `all`, like every other one (see the convention at the top).
+        assertEquals("settings.tokenBadges.t-1", Tags.settingsTokenBadges("t-1"))
+        assertEquals("settings.tokenExpiry.days90", Tags.settingsTokenExpiry(TokenExpiry.Days90))
+        assertFalse(Tags.all.contains(Tags.settingsTokenBadges("t-1")))
+        assertFalse(Tags.all.contains(Tags.settingsTokenExpiry(TokenExpiry.Days90)))
     }
 }

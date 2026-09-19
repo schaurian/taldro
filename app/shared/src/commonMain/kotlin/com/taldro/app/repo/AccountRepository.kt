@@ -3,6 +3,8 @@ package com.taldro.app.repo
 import com.taldro.app.api.generated.models.AuthResponse
 import com.taldro.app.api.generated.models.ChangeEmailRequest
 import com.taldro.app.api.generated.models.ChangePasswordRequest
+import com.taldro.app.api.generated.models.CreateTokenRequest
+import com.taldro.app.api.generated.models.CreatedTokenDto
 import com.taldro.app.api.generated.models.DeleteMeRequest
 import com.taldro.app.api.generated.models.ForgotRequest
 import com.taldro.app.api.generated.models.InvitePreview
@@ -82,6 +84,22 @@ class AccountRepository(
     ): ApiResult<Unit> =
         client.call {
             account.changeEmail(ChangeEmailRequest(currentPassword = currentPassword, newEmail = newEmail))
+        }
+
+    /**
+     * `POST /me/tokens`. The 201 carries the secret and nothing else ever will -- `GET /me/tokens` has no such
+     * field and the API stores only a hash. Only a SESSION may call this (403 `session_required` otherwise):
+     * a token that could mint tokens would be a token that cannot be revoked.
+     */
+    suspend fun createToken(
+        name: String,
+        expiresInDays: Long?,
+        readOnly: Boolean,
+    ): ApiResult<CreatedTokenDto> =
+        client.call {
+            account.createToken(
+                CreateTokenRequest(name = name, expiresInDays = expiresInDays, readOnly = readOnly),
+            )
         }
 
     /** Best effort: the caller wipes whatever this answers (11.4). */

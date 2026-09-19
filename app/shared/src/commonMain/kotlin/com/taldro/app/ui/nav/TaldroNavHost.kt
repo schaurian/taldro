@@ -178,8 +178,10 @@ fun MainNavHost(
             }
             composable<SettingsRoute> { entry ->
                 val settings = viewModel { graph.settingsViewModel() }
+                val tokens = viewModel { graph.tokensViewModel() }
                 SettingsScreen(
                     vm = settings,
+                    tokens = tokens,
                     section = entry.toRoute<SettingsRoute>().section,
                     onBack = { navigator.back() },
                     onHub = { navigator.openHub() },

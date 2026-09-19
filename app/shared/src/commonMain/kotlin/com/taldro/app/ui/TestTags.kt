@@ -3,13 +3,20 @@
 package com.taldro.app.ui
 
 import com.taldro.app.platform.ThemeChoice
+import com.taldro.app.vm.TokenExpiry
 
 /**
  * Every testTag the app composes (spec section 4; plan "testTag catalogue"). Screens never write a tag string
  * inline: the audit (task 14) and the Maestro flows read the same names. Convention `<screen>.<element>[.<qualifier>]`,
  * lower camel after the dot, ASCII; a qualifier is a server id or a zero-based position, never a tag value or a name.
  * Each task adds its constants (and builders for qualified tags) here and appends the constants to [all].
+ *
+ * It is one flat registry ON PURPOSE, which is why `LargeClass` is suppressed rather than obeyed: [all] is a
+ * single list, and `TagsTest` and the Maestro tag audit both read it to prove that every tag follows the
+ * convention and that no two tags collide. Splitting this object would split that list, and a tag that lives
+ * in a piece nobody remembered to concatenate is a tag neither check would ever see.
  */
+@Suppress("LargeClass")
 object Tags {
     const val SCAN_ROOT = "scan.root"
 
@@ -424,6 +431,21 @@ object Tags {
     const val SETTINGS_NEW_EMAIL = "settings.newEmail"
     const val SETTINGS_EMAIL_PASSWORD = "settings.emailPassword"
     const val SETTINGS_EMAIL_SAVE = "settings.emailSave"
+
+    const val SETTINGS_TOKEN_CREATE = "settings.tokenCreate"
+    const val SETTINGS_TOKEN_NAME = "settings.tokenName"
+    const val SETTINGS_TOKEN_READ_ONLY = "settings.tokenReadOnly"
+    const val SETTINGS_TOKEN_SUBMIT = "settings.tokenSubmit"
+    const val SETTINGS_TOKEN_CANCEL = "settings.tokenCancel"
+
+    /**
+     * The secret itself, shown once. The node exists only while the panel does, and the panel is the only
+     * surface in this app that carries `FLAG_SECURE`.
+     */
+    const val SETTINGS_TOKEN_SECRET = "settings.tokenSecret"
+    const val SETTINGS_TOKEN_SECRET_COPY = "settings.tokenSecretCopy"
+    const val SETTINGS_TOKEN_SECRET_DONE = "settings.tokenSecretDone"
+    const val SETTINGS_TOKEN_ERROR = "settings.tokenError"
     const val SETTINGS_INVENTORY_NAME = "settings.inventoryName"
     const val SETTINGS_INVENTORY_NAME_FIELD = "settings.inventoryNameField"
     const val SETTINGS_INVENTORY_NAME_SAVE = "settings.inventoryNameSave"
@@ -486,6 +508,12 @@ object Tags {
     fun settingsToken(tokenId: String): String = "settings.token.$tokenId"
 
     fun settingsTokenRevoke(tokenId: String): String = "settings.tokenRevoke.$tokenId"
+
+    /** The row's badge line, so a flow can read "API token · Read-only" without matching the whole row. */
+    fun settingsTokenBadges(tokenId: String): String = "settings.tokenBadges.$tokenId"
+
+    /** One node per expiry preset. Qualified, so it stays out of [all] like every other builder. */
+    fun settingsTokenExpiry(expiry: TokenExpiry): String = "settings.tokenExpiry.${expiry.wire}"
 
     /** `settings.fieldError.<field>` — the qualifier is the API field name of `details[].field`. */
     fun settingsFieldError(field: String): String = "settings.fieldError.$field"
@@ -784,6 +812,15 @@ object Tags {
             SETTINGS_NEW_EMAIL,
             SETTINGS_EMAIL_PASSWORD,
             SETTINGS_EMAIL_SAVE,
+            SETTINGS_TOKEN_CREATE,
+            SETTINGS_TOKEN_NAME,
+            SETTINGS_TOKEN_READ_ONLY,
+            SETTINGS_TOKEN_SUBMIT,
+            SETTINGS_TOKEN_CANCEL,
+            SETTINGS_TOKEN_SECRET,
+            SETTINGS_TOKEN_SECRET_COPY,
+            SETTINGS_TOKEN_SECRET_DONE,
+            SETTINGS_TOKEN_ERROR,
             HOME_VERIFY_BANNER,
             HOME_VERIFY_RESEND,
             HOME_VERIFY_NOTICE,

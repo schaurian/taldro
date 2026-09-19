@@ -37,11 +37,15 @@ fun userBody(
         put("email_verified_at", if (emailVerifiedAt == null) JsonNull else JsonPrimitive(emailVerifiedAt))
     }
 
+@Suppress("LongParameterList")
 fun tokenBody(
     id: String,
     name: String,
     current: Boolean,
     lastUsedAt: String? = null,
+    kind: String = "session",
+    expiresAt: String? = null,
+    readOnly: Boolean = false,
 ): JsonObject =
     buildJsonObject {
         put("id", id)
@@ -49,13 +53,31 @@ fun tokenBody(
         put("created_at", ACCOUNT_TS)
         put("last_used_at", if (lastUsedAt == null) JsonNull else JsonPrimitive(lastUsedAt))
         put("current", current)
-        // The API sends all three on every token; they are required keys of the document, so a
-        // body without them is one no real server sends. Constants rather than parameters: every
-        // token these tests describe is a full-access login session, and a seventh parameter
-        // trips detekt's LongParameterList. Add one back when a test needs an api token.
-        put("kind", "session")
-        put("expires_at", JsonNull)
-        put("read_only", false)
+        // The API sends all three on every token; they are required keys of the document, so a body
+        // without them is one no real server sends. Parameters rather than constants, and defaulted to
+        // what a full-access login session is: the token lane needs an `api` row with an expiry and the
+        // read-only flag set, and every caller that predates it reads exactly as it did.
+        put("kind", kind)
+        put("expires_at", if (expiresAt == null) JsonNull else JsonPrimitive(expiresAt))
+        put("read_only", readOnly)
+    }
+
+/** `POST /me/tokens`'s 201. The only body in the whole API that carries a bearer in plain text. */
+fun createdTokenBody(
+    id: String,
+    name: String,
+    token: String,
+    expiresAt: String? = null,
+    readOnly: Boolean = false,
+): JsonObject =
+    buildJsonObject {
+        put("id", id)
+        put("name", name)
+        put("token", token)
+        put("kind", "api")
+        put("created_at", ACCOUNT_TS)
+        put("expires_at", if (expiresAt == null) JsonNull else JsonPrimitive(expiresAt))
+        put("read_only", readOnly)
     }
 
 fun memberBody(

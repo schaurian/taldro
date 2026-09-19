@@ -55,14 +55,14 @@ class SettingsViewModelTest {
         advanceUntilIdle()
     }
 
-    /** Every case starts signed in with a token list on screen; this is that setup, in one place. */
-    private suspend fun TestScope.settingsWithTokens(
-        g: TestGraph,
-        tokens: JsonArray = bodies(),
-    ): SettingsViewModel {
-        g.server.respond("GET", "/me/tokens", 200, tokens)
+    /**
+     * Builds the view model and lets its opening work settle. It no longer cans `GET /me/tokens`: the list
+     * moved to `TokensViewModel` (`SettingsViewModel` was 677 lines against detekt's 600-line `LargeClass`
+     * threshold), and this screen neither fetches nor holds it.
+     */
+    private suspend fun TestScope.settled(g: TestGraph): SettingsViewModel {
         val vm = settings(g)
-        awaitState(vm.state) { !it.tokensLoading }
+        awaitState(vm.state) { !it.busy }
         return vm
     }
 
@@ -81,29 +81,28 @@ class SettingsViewModelTest {
             val owner = g.server.addUser("owner@taldro.test")
             val home = g.server.addInventory("Home", owner)
             g.signedIn(owner, home.id)
-            val vm = settingsWithTokens(g)
+            val vm = settled(g)
 
             assertEquals("owner@taldro.test", vm.state.value.email)
             assertEquals("owner", vm.state.value.savedDisplayName, "the display name is still its own field")
         }
 
+    /**
+     * The 204 revoked every other token, so the list on the screen below is stale -- and this view model no
+     * longer holds it. It says so with an EVENT, which the screen forwards to `TokensViewModel`; the two
+     * assertions on `state.tokens` this case used to carry now live in `TokensViewModelTest`.
+     */
     @Test
-    fun a_password_change_reports_its_field_error_and_a_success_refetches_the_token_list() =
+    fun a_password_change_reports_its_field_error_and_says_the_token_list_is_stale() =
         runTest {
             val g = TestGraph(scheduler = testScheduler)
             val owner = g.server.addUser("owner@taldro.test")
             val home = g.server.addInventory("Home", owner)
             g.signedIn(owner, home.id)
-            val vm =
-                settingsWithTokens(
-                    g,
-                    bodies(tokenBody("t-1", "phone", current = true), tokenBody("t-2", "tablet", current = false)),
-                )
-            assertEquals(
-                listOf("t-1", "t-2"),
-                vm.state.value.tokens
-                    .map { it.id },
-            )
+            val vm = settled(g)
+            val events = mutableListOf<SettingsEvent>()
+            val collector = g.scope.launch { vm.events.collect { events += it } }
+            advanceUntilIdle()
 
             g.server.clearRequests()
             g.server.fail(
@@ -126,13 +125,13 @@ class SettingsViewModelTest {
             )
             assertEquals("short", vm.state.value.newPassword, "a rejected change keeps what was typed")
             assertEquals(listOf("/me/password"), g.server.requests.map { it.path }, "no refetch after a failure")
+            assertTrue(events.isEmpty(), "a refusal revoked nothing, so nothing is stale")
 
             g.server.clearRequests()
             g.server.respond("POST", "/me/password", 204, null)
-            g.server.respond("GET", "/me/tokens", 200, bodies(tokenBody("t-1", "phone", current = true)))
             vm.setNewPassword("a longer password")
             vm.savePassword()
-            awaitState(vm.state) { it.tokens.size == 1 }
+            awaitState(vm.state) { it.passwordChanged }
 
             assertTrue(vm.state.value.passwordChanged)
             assertEquals("", vm.state.value.newPassword)
@@ -142,12 +141,12 @@ class SettingsViewModelTest {
                     .isEmpty(),
             )
             assertEquals(
-                listOf("t-1"),
-                vm.state.value.tokens
-                    .map { it.id },
+                listOf<SettingsEvent>(SettingsEvent.TokensStale),
+                events,
                 "the server revoked every other token",
             )
-            assertEquals(listOf("/me/password", "/me/tokens"), g.server.requests.map { it.path })
+            assertEquals(listOf("/me/password"), g.server.requests.map { it.path })
+            collector.cancel()
             g.close()
         }
 
@@ -160,7 +159,7 @@ class SettingsViewModelTest {
             g.signedIn(owner, home.id)
             g.server.respond("GET", "/me/tokens", 200, bodies(tokenBody("t-1", "phone", current = true)))
             val vm = settings(g)
-            awaitState(vm.state) { !it.tokensLoading }
+            awaitState(vm.state) { !it.busy }
 
             g.server.fail("POST", "/me/password", 401, "invalid_credentials")
             vm.setCurrentPassword("wrong")
@@ -188,7 +187,7 @@ class SettingsViewModelTest {
             g.signedIn(owner, home.id)
             g.server.respond("GET", "/me/tokens", 200, bodies())
             val vm = settings(g)
-            awaitState(vm.state) { !it.tokensLoading }
+            awaitState(vm.state) { !it.busy }
 
             g.server.clearRequests()
             g.server.fail(
@@ -224,61 +223,6 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun revoking_another_token_removes_its_row() =
-        runTest {
-            val g = TestGraph(scheduler = testScheduler)
-            val owner = g.server.addUser("owner@taldro.test")
-            val home = g.server.addInventory("Home", owner)
-            g.signedIn(owner, home.id)
-            g.server.respond(
-                "GET",
-                "/me/tokens",
-                200,
-                bodies(tokenBody("t-1", "phone", current = true), tokenBody("t-2", "tablet", current = false)),
-            )
-            val vm = settings(g)
-            awaitState(vm.state) { !it.tokensLoading }
-
-            g.server.clearRequests()
-            g.server.respond("DELETE", "/me/tokens/t-2", 204, null)
-            g.server.respond("GET", "/me/tokens", 200, bodies(tokenBody("t-1", "phone", current = true)))
-            vm.revokeToken("t-2")
-            awaitState(vm.state) { it.tokens.size == 1 }
-
-            assertEquals(
-                listOf("t-1"),
-                vm.state.value.tokens
-                    .map { it.id },
-            )
-            assertNull(vm.state.value.busyTokenId)
-            assertEquals(listOf("/me/tokens/t-2", "/me/tokens"), g.server.requests.map { it.path })
-            assertEquals(listOf("DELETE", "GET"), g.server.requests.map { it.method })
-            g.close()
-        }
-
-    @Test
-    fun revoking_the_current_token_signs_out_instead_of_deleting_it() =
-        runTest {
-            val g = TestGraph(scheduler = testScheduler)
-            val owner = g.server.addUser("owner@taldro.test")
-            val home = g.server.addInventory("Home", owner)
-            g.signedIn(owner, home.id)
-            g.server.respond("GET", "/me/tokens", 200, bodies(tokenBody("t-1", "phone", current = true)))
-            val vm = settings(g)
-            awaitState(vm.state) { !it.tokensLoading }
-
-            g.server.clearRequests()
-            g.server.respond("POST", "/auth/logout", 204, null)
-            vm.revokeToken("t-1")
-            awaitState(g.session.current) { it == null }
-
-            assertEquals(listOf("/auth/logout"), g.server.requests.map { it.path })
-            assertNull(g.session.current.value)
-            assertNull(g.tokenStore.stored)
-            g.close()
-        }
-
-    @Test
     fun sign_out_wipes_the_session_even_when_logout_fails() =
         runTest {
             val g = TestGraph(scheduler = testScheduler)
@@ -287,7 +231,7 @@ class SettingsViewModelTest {
             g.signedIn(owner, home.id)
             g.server.respond("GET", "/me/tokens", 200, bodies())
             val vm = settings(g)
-            awaitState(vm.state) { !it.tokensLoading }
+            awaitState(vm.state) { !it.busy }
 
             g.server.clearRequests()
             g.server.fail("POST", "/auth/logout", 500, "internal")
@@ -310,7 +254,7 @@ class SettingsViewModelTest {
             g.signedIn(owner, home.id)
             g.server.respond("GET", "/me/tokens", 200, bodies())
             val vm = settings(g)
-            awaitState(vm.state) { !it.tokensLoading }
+            awaitState(vm.state) { !it.busy }
 
             g.server.fail(
                 "DELETE",
@@ -346,7 +290,7 @@ class SettingsViewModelTest {
             val vm = settings(g)
             val events = mutableListOf<SettingsEvent>()
             g.scope.launch { vm.events.collect { events += it } }
-            awaitState(vm.state) { !it.tokensLoading }
+            awaitState(vm.state) { !it.busy }
 
             g.server.respond("DELETE", "/inventories/${home.id}/members/${owner.id}", 204, null)
             g.server.respond("GET", "/inventories", 200, summaries(garage))
@@ -369,7 +313,7 @@ class SettingsViewModelTest {
             g.signedIn(owner, home.id)
             g.server.respond("GET", "/me/tokens", 200, bodies())
             val vm = settings(g)
-            awaitState(vm.state) { !it.tokensLoading }
+            awaitState(vm.state) { !it.busy }
 
             assertTrue(vm.state.value.hapticsEnabled)
             assertTrue(vm.state.value.keepAwake)
@@ -396,7 +340,7 @@ class SettingsViewModelTest {
             g.signedIn(owner, home.id)
             g.server.respond("GET", "/me/tokens", 200, bodies())
             val vm = settings(g)
-            awaitState(vm.state) { !it.tokensLoading }
+            awaitState(vm.state) { !it.busy }
 
             assertEquals(ThemeChoice.SYSTEM, vm.state.value.theme, "System is the default (it follows the phone)")
 
@@ -434,7 +378,7 @@ class SettingsViewModelTest {
             g.signedIn(owner, home.id)
             g.server.respond("GET", "/me/tokens", 200, bodies())
             val vm = settings(g)
-            awaitState(vm.state) { !it.tokensLoading }
+            awaitState(vm.state) { !it.busy }
             g.server.clearRequests()
             // The in-memory model has no PATCH /inventories/{inv}, so the route is canned (plan defects, 2).
             g.server.respond("PATCH", "/inventories/${home.id}", 200, summary(home.copy(name = "Garage")))
@@ -465,7 +409,7 @@ class SettingsViewModelTest {
             val vm = settings(g)
             val events = mutableListOf<SettingsEvent>()
             g.scope.launch { vm.events.collect { events += it } }
-            awaitState(vm.state) { !it.tokensLoading }
+            awaitState(vm.state) { !it.busy }
 
             g.server.respond("DELETE", "/inventories/${home.id}", 204, null)
             g.server.respond("GET", "/inventories", 200, summaries(garage))
@@ -493,7 +437,7 @@ class SettingsViewModelTest {
             val owner = g.server.addUser("owner@taldro.test")
             val home = g.server.addInventory("Home", owner)
             g.signedIn(owner, home.id)
-            val vm = settingsWithTokens(g)
+            val vm = settled(g)
             val events = mutableListOf<SettingsEvent>()
             g.scope.launch { vm.events.collect { events += it } }
             advanceUntilIdle()
@@ -537,7 +481,7 @@ class SettingsViewModelTest {
             val owner = g.server.addUser("owner@taldro.test")
             val home = g.server.addInventory("Home", owner)
             g.signedIn(owner, home.id)
-            val vm = settingsWithTokens(g)
+            val vm = settled(g)
             val events = mutableListOf<SettingsEvent>()
             g.scope.launch { vm.events.collect { events += it } }
             advanceUntilIdle()
@@ -570,7 +514,7 @@ class SettingsViewModelTest {
             g.signedIn(editor, home.id)
             g.server.respond("GET", "/me/tokens", 200, bodies())
             val vm = settings(g)
-            awaitState(vm.state) { !it.tokensLoading }
+            awaitState(vm.state) { !it.busy }
             g.server.clearRequests()
 
             assertFalse(vm.state.value.isOwner, "the screen hides both controls")
@@ -595,7 +539,7 @@ class SettingsViewModelTest {
             g.signedIn(owner, home.id)
             g.server.respond("GET", "/me/tokens", 200, bodies())
             val vm = settings(g)
-            awaitState(vm.state) { !it.tokensLoading }
+            awaitState(vm.state) { !it.busy }
             g.server.clearRequests()
             g.server.respond("DELETE", "/me", 204, null)
 
@@ -618,7 +562,7 @@ class SettingsViewModelTest {
             g.signedIn(owner, home.id)
             g.server.respond("GET", "/me/tokens", 200, bodies())
             val vm = settings(g)
-            awaitState(vm.state) { !it.tokensLoading }
+            awaitState(vm.state) { !it.busy }
 
             g.server.fail("DELETE", "/me", 401, "invalid_credentials")
             vm.setDeleteAccountPassword("wrong")

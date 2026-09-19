@@ -64,7 +64,7 @@ class NumberingSettingsTest {
             g.signedIn(owner, home.id)
             g.server.respond("GET", "/me/tokens", 200, bodies())
             val vm = settings(g)
-            awaitState(vm.state) { !it.tokensLoading }
+            awaitState(vm.state) { !it.busy }
 
             assertFalse(vm.state.value.numberingAuto)
             assertEquals("42", vm.state.value.nextNumberDraft)
@@ -87,7 +87,7 @@ class NumberingSettingsTest {
             g.signedIn(owner, home.id)
             g.server.respond("GET", "/me/tokens", 200, bodies())
             val vm = settings(g)
-            awaitState(vm.state) { !it.tokensLoading }
+            awaitState(vm.state) { !it.busy }
             g.server.clearRequests()
 
             vm.setNumberingAuto(false)
@@ -128,7 +128,7 @@ class NumberingSettingsTest {
             g.signedIn(owner, home.id)
             g.server.respond("GET", "/me/tokens", 200, bodies())
             val vm = settings(g)
-            awaitState(vm.state) { !it.tokensLoading }
+            awaitState(vm.state) { !it.busy }
             g.server.clearRequests()
 
             assertFalse(vm.state.value.canSaveNumbering, "nothing has changed yet, so there is nothing to save")
@@ -165,7 +165,7 @@ class NumberingSettingsTest {
             g.server.clearRequests()
 
             val vm = settings(g)
-            awaitState(vm.state) { !it.tokensLoading && it.nextNumberDraft != "0" }
+            awaitState(vm.state) { !it.busy && it.nextNumberDraft != "0" }
 
             assertTrue(g.server.requests.any { it.method == "GET" && it.path == "/inventories" })
             assertEquals("12", vm.state.value.nextNumberDraft)
@@ -187,7 +187,7 @@ class NumberingSettingsTest {
             g.signedIn(owner, home.id)
             g.server.respond("GET", "/me/tokens", 200, bodies())
             val vm = settings(g)
-            awaitState(vm.state) { !it.tokensLoading }
+            awaitState(vm.state) { !it.busy }
             g.server.clearRequests()
 
             for (bad in listOf("twelve", "-1", "1000001", "")) {
@@ -223,7 +223,7 @@ class NumberingSettingsTest {
             g.signedIn(editor, home.id)
             g.server.respond("GET", "/me/tokens", 200, bodies())
             val vm = settings(g)
-            awaitState(vm.state) { !it.tokensLoading }
+            awaitState(vm.state) { !it.busy }
             g.server.clearRequests()
 
             assertFalse(vm.state.value.isOwner)

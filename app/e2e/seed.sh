@@ -195,7 +195,11 @@ prune_old() {
 
 pass1() {
   prune_old
-  local name="e2e-$RUN_ID" inv other invite_a invite_b invite_other email registered token other_tag
+  local name="e2e-$RUN_ID" inv other invite_a invite_b invite_other email registered token other_tag server
+  # Anonymous, and the only thing the harness asks about the INSTANCE rather than about its own fixtures.
+  # Flow 16 reads `email` to decide whether it has anything to assert at all; `registration` is written
+  # beside it for the register flows to gate on next.
+  server="$(api GET /server -)"
   inv="$(new_inventory "$name")"
   other="$(new_inventory "$name-other")"
   invite_a="$(new_invite "$inv")"          # user a registers with this one
@@ -221,6 +225,8 @@ pass1() {
     echo "E2E_OTHER_INVENTORY_ID=$other"
     echo "E2E_TAG_OTHER=e2e-item-other"
     echo "E2E_OTHER_ITEM_ID=$other_tag"
+    echo "E2E_SERVER_EMAIL=$(printf '%s' "$server" | jq -r .email)"
+    echo "E2E_REGISTRATION=$(printf '%s' "$server" | jq -r .registration)"
     seed_fixtures "$token" "$inv"
   } >"$OUT_DIR/env.pass1"
   # The poster flow 09 scans (spec 9.5 step 3): the payload is the `e2e qr` fixture's tag, verbatim.
