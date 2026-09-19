@@ -420,6 +420,10 @@ metadata:
     app.kubernetes.io/component: api
     app.kubernetes.io/version: "0.0.0"
     app.kubernetes.io/managed-by: Helm
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 100m
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "620"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "620"
 spec:
   ingressClassName: nginx
   tls:
@@ -448,6 +452,10 @@ metadata:
     app.kubernetes.io/component: ui
     app.kubernetes.io/version: "0.0.0"
     app.kubernetes.io/managed-by: Helm
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 100m
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "620"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "620"
 spec:
   ingressClassName: nginx
   tls:

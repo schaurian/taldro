@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update users set last_import_at = now()\n           where id = $1\n             and (last_import_at is null\n                  or last_import_at <= now() - make_interval(secs => $2::double precision))\n           returning id as \"id!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "914b1289dfcd61f735254fc08f28bcfa69c38cca360f4ed17e8a6bb1f695f595"
+}

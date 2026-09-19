@@ -1,0 +1,39 @@
+//! The item limit an import has to respect.
+//!
+//! docs/strategy/2026-09-18-pricing-and-licence.md, "Switching": a plan has an item limit, above
+//! it an inventory becomes read-only, export always works, and nothing is deleted. An import is
+//! the one operation that can cross that line in a single request, so the check belongs in front
+//! of the first insert -- not after, where a refusal would be a rollback of work already done,
+//! and not in the client, where it would be advice.
+//!
+//! No instance sets a limit today: `TALDRO_IMPORT_ITEM_LIMIT` is unset, no chart value names it,
+//! and `check_items` therefore admits everything. When plans exist, `Option<u32>` stops coming
+//! from the environment and starts coming from the customer account, and this function and its
+//! call site do not move.
+
+use crate::error::{AppError, AppResult};
+
+/// Inclusive: a limit of 2 000 admits an archive of exactly 2 000 items.
+pub fn check_items(items: u32, limit: Option<u32>) -> AppResult<()> {
+    match limit {
+        Some(limit) if items > limit => Err(AppError::PlanItemLimit { limit, items }),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The hook, pure. `None` is every instance today.
+    #[test]
+    fn the_item_limit_admits_everything_when_no_limit_is_set() {
+        assert!(check_items(50_000, None).is_ok());
+        assert!(check_items(2, Some(2)).is_ok(), "the limit is inclusive");
+        let err = check_items(3, Some(2)).expect_err("over the limit is refused");
+        assert!(matches!(
+            err,
+            AppError::PlanItemLimit { limit: 2, items: 3 }
+        ));
+    }
+}

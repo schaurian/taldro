@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select greatest(1, ceil(extract(epoch from\n               (last_import_at + make_interval(secs => $2::double precision) - now()))))::int\n             as \"retry_after!\"\n           from users where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "retry_after!",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0eba376e010e8a5ca487c3ee9b455b7fb8a409fecd3c804668a07f89affdcdc4"
+}

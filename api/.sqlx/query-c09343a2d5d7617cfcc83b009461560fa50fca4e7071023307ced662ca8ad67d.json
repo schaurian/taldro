@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into item_tags (inventory_id, tag, item_id, kind)\n             values ($1, $2, null, 'number')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c09343a2d5d7617cfcc83b009461560fa50fca4e7071023307ced662ca8ad67d"
+}

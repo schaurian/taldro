@@ -650,6 +650,36 @@ fn red_4x2() -> RgbImage {
 }
 
 /// 4x2 red PNG.
+/// A second account in the same inventory, for a test that has spent a per-user cooldown.
+pub async fn fresh_user(app: &App, s: &Session) -> Session {
+    let code = invite(app, s, s.inventory_id, "editor").await;
+    let n = uuid::Uuid::now_v7();
+    register_with_invite(app, &code, &format!("u{n}@example.com")).await
+}
+
+/// A read-only API token for this session's user.
+pub async fn read_only_token(app: &App, s: &Session) -> String {
+    app.post(
+        "/me/tokens",
+        &s.token,
+        serde_json::json!({ "name": format!("ro-{}", uuid::Uuid::now_v7()), "read_only": true }),
+    )
+    .await
+    .expect(http::StatusCode::CREATED)
+    .json()["token"]
+        .as_str()
+        .expect("a minted token")
+        .to_owned()
+}
+
+/// A 4x2 red PNG as bytes, the same image `png_base64` encodes.
+pub fn png_bytes() -> Vec<u8> {
+    use base64::Engine as _;
+    base64::engine::general_purpose::STANDARD
+        .decode(png_base64())
+        .expect("the fixture is valid base64")
+}
+
 pub fn png_base64() -> String {
     let mut buf = std::io::Cursor::new(Vec::new());
     red_4x2()

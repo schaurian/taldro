@@ -920,6 +920,7 @@ export interface components {
              *     `tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for
              *     `validation_failed`. It also carries `reason` for a `forbidden`
              *     (`registration_closed`, `token_read_only`, `session_required`, `ai_allowance_used`,
+             *     `plan_item_limit`,
              *     `email_unverified`), an `unauthorized`
              *     (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
              *     (`email_disabled`, `ai_disabled`, `ai_busy`), a `bad_gateway` (`ai_provider`) and a
@@ -2027,15 +2028,6 @@ export interface operations {
             };
             /** @description rate_limited: one import per user per 60 seconds; details.retry_after_seconds says how long is left */
             429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description not_implemented: this server publishes the route and does not answer it yet */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };

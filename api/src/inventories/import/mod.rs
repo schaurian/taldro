@@ -6,16 +6,146 @@
 //! them, the document's own version -- so every failure in this module is a 4xx that names what
 //! was wrong, and `AppError::Internal` here is a bug the fuzz job will find.
 
+pub mod archive;
+pub mod document;
+pub mod entry;
+pub mod plan;
+pub mod replay;
+pub mod spool;
+
+use std::sync::Arc;
+use std::time::Duration;
+
 use axum::Json;
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use serde::Serialize;
+use sqlx::PgPool;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use uuid::Uuid;
 
 use crate::AppState;
 use crate::auth::extract::CurrentUser;
+use crate::capacity::{BLOCKING_WAIT, RETRY_AFTER_SECS};
 use crate::error::{AppError, AppResult, ErrorBody};
 use crate::inventories::model::InventorySummary;
+
+/// One import per user per minute (issue #207; the shape is the export's cooldown).
+pub const COOLDOWN_SECONDS: f64 = 60.0;
+
+/// The body ceiling, 100 MiB. Not configurable, for the reason [`crate::config::SMALL_BODY_LIMIT`]
+/// and [`crate::capacity::BLOCKING_BUDGET_MIB`] are not: it is a property of the pod this binary
+/// is built for. The arithmetic behind it: `/tmp` is an `emptyDir` with `sizeLimit: 256Mi`, one
+/// import runs at a time, and 100 MiB inside [`IMPORT_TIMEOUT`] needs 1.4 Mbit/s sustained, which
+/// any connection that could have downloaded the export has. An archive larger than this is
+/// refused with a sentence; the export itself stays uncapped, so nothing is ever locked in --
+/// only the restore path is bounded, and a chunked import is the follow-up that unbounds it.
+pub const MAX_IMPORT_BYTES: usize = 104_857_600;
+
+/// Entries the census admits: fifty thousand photographs and the manifest. It is not an item
+/// limit -- that is [`plan::check_items`] -- it is what stops a hundred thousand empty entries
+/// from costing a hundred thousand central-directory reads and a hundred thousand allocations.
+pub const MAX_IMPORT_ENTRIES: usize = 50_001;
+
+/// `inventory.json` may declare, and may decompress to, at most 64 MiB. Fifty thousand items of
+/// the largest shape this API stores are well under it, and it is the one entry in the archive
+/// that is deflated, so it is the one entry a ratio bomb can hide in.
+pub const MAX_MANIFEST_BYTES: u64 = 67_108_864;
+
+/// Every entry's declared uncompressed size, summed, must stay under this. Photographs are
+/// `Stored` and cannot inflate, so a real archive's sum is close to its compressed size and four
+/// times the body is generous; a bomb's sum is astronomical and is refused from the central
+/// directory, before a byte is extracted.
+pub const MAX_TOTAL_UNCOMPRESSED: u64 = MAX_IMPORT_BYTES as u64 * 4;
+
+/// The one route whose deadline is not [`crate::config::REQUEST_TIMEOUT`]. Ten minutes: the
+/// upload of up to [`MAX_IMPORT_BYTES`] plus the rebuild behind it. It is deliberately the
+/// *innermost* of the three deadlines on this path -- the UI proxy waits 620 s and the app waits
+/// 660 s -- so that a slow import is answered by this API's own 408 document, with its request
+/// id and its code, rather than by a bare gateway timeout that says nothing.
+pub const IMPORT_TIMEOUT: Duration = Duration::from_secs(600);
+
+/// How many imports may run in this process at once. One. Two 100 MiB spools plus everything else
+/// the pod holds is a `/tmp` volume filling where no metric watches, and an import is not a thing
+/// people do concurrently: the per-user cooldown already says once a minute.
+pub const SLOTS: usize = 1;
+
+/// The one-at-a-time gate. A waiter that does not get in inside [`BLOCKING_WAIT`] is told to come
+/// back, exactly as [`crate::capacity::Budget`] tells a decode to -- 503 with `Retry-After`,
+/// rather than a queue that grows without bound while each waiter holds an open socket.
+#[derive(Clone, Debug)]
+pub struct Slots {
+    permits: Arc<Semaphore>,
+}
+
+impl Default for Slots {
+    fn default() -> Self {
+        Slots::new()
+    }
+}
+
+impl Slots {
+    pub fn new() -> Slots {
+        Slots {
+            permits: Arc::new(Semaphore::new(SLOTS)),
+        }
+    }
+
+    pub async fn take(&self) -> AppResult<OwnedSemaphorePermit> {
+        match tokio::time::timeout(BLOCKING_WAIT, self.permits.clone().acquire_owned()).await {
+            Ok(Ok(permit)) => Ok(permit),
+            // The semaphore is never closed; this arm exists because `acquire_owned` can say so.
+            Ok(Err(_)) => Err(AppError::Internal(anyhow::anyhow!(
+                "the import slot semaphore was closed"
+            ))),
+            Err(_) => {
+                tracing::info!(
+                    wait_secs = BLOCKING_WAIT.as_secs(),
+                    retry_after_secs = RETRY_AFTER_SECS,
+                    "an import waited for the slot and was refused"
+                );
+                Err(AppError::Unavailable)
+            }
+        }
+    }
+}
+
+/// Takes this user's import slot, or says how long is left. `export::claim`'s statement pair,
+/// against `users` rather than `inventories`: the `update` takes the user's row lock, so two
+/// imports starting together do not both pass, and only the refused caller pays the second read.
+pub async fn claim(pool: &PgPool, user_id: Uuid, cooldown_seconds: f64) -> AppResult<()> {
+    let taken = sqlx::query_scalar!(
+        r#"update users set last_import_at = now()
+           where id = $1
+             and (last_import_at is null
+                  or last_import_at <= now() - make_interval(secs => $2::double precision))
+           returning id as "id!""#,
+        user_id,
+        cooldown_seconds
+    )
+    .fetch_optional(pool)
+    .await?;
+    if taken.is_some() {
+        return Ok(());
+    }
+    let retry_after_seconds = sqlx::query_scalar!(
+        r#"select greatest(1, ceil(extract(epoch from
+               (last_import_at + make_interval(secs => $2::double precision) - now()))))::int
+             as "retry_after!"
+           from users where id = $1"#,
+        user_id,
+        cooldown_seconds
+    )
+    .fetch_optional(pool)
+    .await?
+    // The account was deleted between the two statements. It authenticated a moment ago, so this
+    // is a race, not a caller error, and 401 is the honest answer to "who are you" now.
+    .ok_or(AppError::Unauthorized)?;
+    Err(AppError::RateLimited {
+        retry_after_seconds: u64::try_from(retry_after_seconds).unwrap_or(1),
+    })
+}
 
 /// The full path, under the `/api/v1` nest, because `lib.rs`'s timeout layer runs *above* the
 /// router and sees the whole URI. Exported so that the layer, the document test and the fuzz
@@ -62,18 +192,83 @@ pub struct ImportArchive(pub Vec<u8>);
               (status = 415, description = "unsupported_media_type: the body is not declared as a zip, or a photograph in it is a format this server does not store", body = ErrorBody),
               (status = 422, description = "validation_failed: the archive is not a taldro export, is damaged, or contradicts itself; details names the entry, or `format`, or `version`", body = ErrorBody),
               (status = 429, description = "rate_limited: one import per user per 60 seconds; details.retry_after_seconds says how long is left", body = ErrorBody),
-              (status = 501, description = "not_implemented: this server publishes the route and does not answer it yet", body = ErrorBody),
               (status = 503, description = "unavailable: another import is running, or the memory budget is spent; Retry-After says when to come back", body = ErrorBody,
                   headers(("Retry-After" = String, description = "Seconds to wait")))))]
 pub async fn import_inventory(
-    State(_state): State<AppState>,
-    _current: CurrentUser,
-    _headers: HeaderMap,
-    _body: Body,
+    State(state): State<AppState>,
+    current: CurrentUser,
+    headers: HeaderMap,
+    body: Body,
 ) -> AppResult<(StatusCode, Json<ImportSummary>)> {
-    // The contract PR. The document is final apart from this row and both clients are generated
-    // from it; the importer itself lands in the next PR, and until then this is the honest
-    // answer, and the same one `search` and `ai/ask` gave while they were published and unbuilt:
-    // the route is there and this server does not answer it yet.
-    Err(AppError::NotImplemented)
+    // Before anything is read. A content type is free to check and it is the one refusal a
+    // client can act on without the archive ever leaving their disk.
+    let content_type = headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.split(';').next().unwrap_or(v).trim().to_ascii_lowercase())
+        .unwrap_or_default();
+    if content_type != "application/zip" && content_type != "application/octet-stream" {
+        return Err(AppError::UnsupportedMediaType);
+    }
+
+    // The slot before the cooldown, and the cooldown before the body: a caller who is refused for
+    // either reason should not first have uploaded a hundred megabytes, and a caller refused by
+    // the slot must not have spent their minute on it.
+    let _slot = state.import_slots.take().await?;
+    claim(&state.pool, current.id, COOLDOWN_SECONDS).await?;
+
+    let file = spool::to_temp_file(body, MAX_IMPORT_BYTES).await?;
+    let max_image_bytes = state.config.max_image_bytes;
+    let (mut archive, census) = archive::open(file, max_image_bytes as u64).await?;
+
+    let manifest = archive
+        .read(
+            0,
+            census.manifest_size.min(MAX_MANIFEST_BYTES),
+            entry::MANIFEST,
+        )
+        .await?;
+    let doc = document::parse(&manifest)?;
+
+    // Before the first insert, and on the document's own count rather than on rows already
+    // written: a limit enforced after the work is a rollback, not a limit.
+    let items = u32::try_from(doc.items.len()).unwrap_or(u32::MAX);
+    plan::check_items(items, state.config.import_item_limit)?;
+
+    let mut tx = state.pool.begin().await?;
+    let built = replay::inventory_and_items(&mut tx, current.id, &doc).await?;
+    let photos = replay::photos(
+        &mut tx,
+        &mut archive,
+        &census,
+        &doc,
+        &built.ids,
+        &state.budget,
+        max_image_bytes,
+    )
+    .await?;
+    replay::trash(&mut tx, &doc, &built.ids).await?;
+    let inventory =
+        crate::inventories::model::summary(&mut *tx, built.inventory_id, current.id).await?;
+    // The one commit. Every `?` above drops `tx`, which rolls back -- which is what makes the
+    // promise the clients repeat ("nothing was created") true by construction rather than by
+    // cleanup code somebody has to remember to write.
+    tx.commit().await?;
+
+    tracing::info!(
+        inventory_id = %built.inventory_id,
+        items = built.items,
+        trashed = built.trashed,
+        photos,
+        "an inventory was imported"
+    );
+    Ok((
+        StatusCode::CREATED,
+        Json(ImportSummary {
+            inventory,
+            items: built.items,
+            photos,
+            trashed: built.trashed,
+        }),
+    ))
 }

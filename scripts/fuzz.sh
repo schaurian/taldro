@@ -128,13 +128,21 @@ python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_P
 #
 # The operations that are published and not yet answered join them: Schemathesis's
 # `not_a_server_error` check fails on any status at or above 500, and a documented 501 is still a
-# 5xx. That is the six of the ask-and-search contract, and `import_inventory` while its handler is
-# the contract stub -- its implementation PR moves it from here into the stateful-phase holdouts
-# below, where it belongs for good (its body is `format: binary`, so every generated case is a
-# malformed archive, which is the phase worth having; chaining import after import is only the
-# per-user cooldown's wall of 429s). Each implementation PR takes its own name off this list, and
-# the `operationId not found` guard below makes that a forced move rather than an optional one --
-# a name left here after the route works is a name that no longer resolves, and the run goes red.
+# 5xx. That is the six of the ask-and-search contract. Each implementation PR takes its own name
+# off this list, and the `operationId not found` guard below makes that a forced move rather than
+# an optional one -- a name left here after the route works is a name that no longer resolves,
+# and the run goes red.
+#
+# `import_inventory` is here for a different reason, and permanently: **Schemathesis cannot send
+# its body at all.** The operation consumes `application/zip`, and the runner has no serializer
+# for that media type -- it answers "Serialization not possible: No supported serializers for
+# media types: application/zip" and errors the operation instead of generating a case (measured
+# on the PR that built the importer; the plan had assumed `format: binary` would generate raw
+# bytes). A custom serializer would be a Python extension loaded into this uvx invocation for one
+# operation. The property that was wanted from it -- thousands of malformed archives, not one of
+# them a 5xx -- is instead
+# `inventories::import::archive::tests::a_thousand_malformed_archives_are_all_sentences_and_none_is_a_crash`,
+# which is seeded, reproducible and runs in the ordinary test suite.
 EXCLUDE=()
 for op in logout change_password delete_me revoke_token \
           ask list_threads get_thread delete_thread delete_threads \

@@ -2,13 +2,12 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use serde::Deserialize;
-use uuid::Uuid;
 
 use crate::AppState;
 use crate::auth::extract::CurrentUser;
 use crate::error::{AppJson, AppResult, ErrorBody};
 use crate::inventories::extract::{Member, Owner, Viewer};
-use crate::inventories::model::{InventorySummary, Numbering, Role, summaries, summary};
+use crate::inventories::model::{InventorySummary, Numbering, create_owned, summaries, summary};
 use crate::items::model::Patch;
 use crate::items::numbers::NUMBER_SPACE;
 use crate::items::queries::lock_inventory;
@@ -84,25 +83,15 @@ pub async fn create_inventory(
     let name = v.text("name", &req.name, 1, 100);
     let settings = validate_numbering(&mut v, req);
     v.finish()?;
-    let id = Uuid::now_v7();
     let mut tx = state.pool.begin().await?;
-    sqlx::query!(
-        "insert into inventories (id, name, numbering, next_number, reuse_numbers) values ($1, $2, $3, $4, $5)",
-        id,
-        name,
-        settings.numbering.unwrap_or(Numbering::Auto).as_str(),
-        settings.next_number.unwrap_or(0),
-        settings.reuse_numbers.unwrap_or(false)
-    )
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query!(
-        "insert into memberships (inventory_id, user_id, role) values ($1, $2, $3)",
-        id,
+    let id = create_owned(
+        &mut tx,
         current.id,
-        Role::Owner.as_str()
+        &name,
+        settings.numbering.unwrap_or(Numbering::Auto),
+        settings.next_number.unwrap_or(0),
+        settings.reuse_numbers.unwrap_or(false),
     )
-    .execute(&mut *tx)
     .await?;
     let out = summary(&mut *tx, id, current.id).await?;
     tx.commit().await?;

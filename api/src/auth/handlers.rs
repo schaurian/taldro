@@ -13,7 +13,7 @@ use crate::auth::{password, token};
 use crate::config::Registration;
 use crate::error::{AppError, AppJson, AppPath, AppResult, ErrorBody};
 use crate::inventories::invites;
-use crate::inventories::model::{InventorySummary, Role, summary};
+use crate::inventories::model::{InventorySummary, summary};
 use crate::mail;
 use crate::validate::{Validator, normalize_email};
 
@@ -56,20 +56,14 @@ async fn issue_token(tx: &mut PgTransaction<'_>, user_id: Uuid, name: &str) -> A
 }
 
 async fn create_home(tx: &mut PgTransaction<'_>, user_id: Uuid) -> AppResult<InventorySummary> {
-    let inventory_id = Uuid::now_v7();
-    sqlx::query!(
-        "insert into inventories (id, name) values ($1, 'Home')",
-        inventory_id
-    )
-    .execute(&mut **tx)
-    .await?;
-    sqlx::query!(
-        "insert into memberships (inventory_id, user_id, role) values ($1, $2, $3)",
-        inventory_id,
+    let inventory_id = crate::inventories::model::create_owned(
+        tx,
         user_id,
-        Role::Owner.as_str()
+        "Home",
+        crate::inventories::model::Numbering::Auto,
+        0,
+        false,
     )
-    .execute(&mut **tx)
     .await?;
     summary(&mut **tx, inventory_id, user_id).await
 }

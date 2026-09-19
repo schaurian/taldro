@@ -1,0 +1,389 @@
+//! Archives nobody would write by accident.
+//!
+//! Every test here feeds the route something an attacker would send and asserts two things: a
+//! 4xx that names what was wrong, and no inventory afterwards. A 500 on this route is a bug --
+//! the fuzz job feeds it thousands of random bodies for exactly that reason -- and so is a 4xx
+//! that leaves a row behind.
+
+mod common;
+
+use common::*;
+use http::StatusCode;
+use std::io::Write;
+
+/// A zip built to order, with the `zip` crate rather than the `async_zip` the export writes with,
+/// so a fixture cannot accidentally inherit a bug from the code under test.
+fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    {
+        let mut w = zip::ZipWriter::new(&mut out);
+        for (name, bytes) in entries {
+            w.start_file::<_, ()>(
+                *name,
+                zip::write::SimpleFileOptions::default()
+                    .compression_method(zip::CompressionMethod::Deflated),
+            )
+            .expect("the fixture writes");
+            w.write_all(bytes).expect("the fixture writes");
+        }
+        w.finish().expect("the fixture closes");
+    }
+    out.into_inner()
+}
+
+/// Every occurrence of `from` replaced by `to`, which must be the same length -- a zip is full
+/// of byte offsets and a rename that moved them would produce a different kind of broken.
+fn replace_all(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    assert_eq!(from.len(), to.len(), "a rename may not move an offset");
+    let mut out = bytes.to_vec();
+    for i in 0..out.len().saturating_sub(from.len() - 1) {
+        if &out[i..i + from.len()] == from {
+            out[i..i + to.len()].copy_from_slice(to);
+        }
+    }
+    out
+}
+
+fn manifest(items: &str) -> String {
+    format!(
+        r#"{{"format":"taldro-export","version":1,
+            "exported_at":"2026-09-18T10:00:00Z","exported_by":"Owner",
+            "inventory":{{"id":"018f4b2c-0000-7000-8000-000000000001","name":"Home",
+              "numbering":"auto","next_number":0,"reuse_numbers":false,
+              "created_at":"2026-09-01T10:00:00Z"}},
+            "members":[{{"display_name":"Owner","role":"owner"}}],
+            "retired_numbers":[],"items":[{items}]}}"#
+    )
+}
+
+/// One item with a photograph, for the tests about the manifest and the archive disagreeing.
+fn item_with_image(id: &str, image: &str) -> String {
+    format!(
+        r#"{{"id":"{id}","parent_id":null,"name":"Pic","description":"","quantity":1,
+            "number":null,"tags":[],"properties":{{}},
+            "created_at":"2026-09-01T10:00:00Z","updated_at":"2026-09-01T10:00:00Z",
+            "deleted_at":null,"image":"{image}"}}"#
+    )
+}
+
+/// Every hostile archive answers the same way: a 4xx, a code, and an inventory list that did not
+/// move. Asserting both on every case is the point -- a 422 that left half an inventory behind
+/// would pass a status assertion on its own.
+async fn refused(app: &App, s: &Session, body: Vec<u8>, status: StatusCode, code: &str) -> Resp {
+    let before = app.get("/inventories", &s.token).await.json();
+    let res = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", body)
+        .await
+        .expect(status);
+    assert_eq!(res.code(), code);
+    assert_eq!(
+        app.get("/inventories", &s.token).await.json(),
+        before,
+        "a refused import must leave nothing behind"
+    );
+    res
+}
+
+#[sqlx::test]
+async fn a_body_that_is_not_a_zip_at_all_is_a_422_that_says_so(pool: sqlx::PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    for body in [
+        b"not a zip at all".to_vec(),
+        vec![],
+        b"PK\x03\x04truncated".to_vec(),
+        vec![0xff; 4096],
+    ] {
+        // The cooldown is 60 s, so each case needs its own account rather than its own retry.
+        let s = fresh_user(&app, &s).await;
+        refused(
+            &app,
+            &s,
+            body,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validation_failed",
+        )
+        .await;
+    }
+}
+
+#[sqlx::test]
+async fn an_entry_that_names_a_path_is_refused_and_the_message_names_the_entry(pool: sqlx::PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let body = zip_of(&[
+        ("inventory.json", manifest("").as_bytes()),
+        ("images/../../etc/passwd.jpg", b"whatever"),
+    ]);
+    let res = refused(
+        &app,
+        &s,
+        body,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "validation_failed",
+    )
+    .await;
+    assert!(
+        field_messages(&res)
+            .iter()
+            .any(|(field, _)| field == "images/../../etc/passwd.jpg"),
+        "the failure has to name the entry, not just say the archive is bad: {:?}",
+        field_messages(&res)
+    );
+}
+
+#[sqlx::test]
+async fn the_manifest_must_be_the_first_entry(pool: sqlx::PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let id = "018f4b2c-0000-7000-8000-000000000002";
+    let body = zip_of(&[
+        (&format!("images/{id}.png"), &png_bytes()),
+        ("inventory.json", manifest("").as_bytes()),
+    ]);
+    refused(
+        &app,
+        &s,
+        body,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "validation_failed",
+    )
+    .await;
+}
+
+#[sqlx::test]
+async fn an_archive_with_no_manifest_is_refused(pool: sqlx::PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let body = zip_of(&[("readme.txt", b"hello")]);
+    refused(
+        &app,
+        &s,
+        body,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "validation_failed",
+    )
+    .await;
+}
+
+#[sqlx::test]
+async fn a_duplicated_entry_name_is_refused(pool: sqlx::PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    // The `zip` crate refuses to *write* two entries of one name, which is the writer being
+    // sensible and no help at all here -- an attacker's zip is not written by this crate. So the
+    // second entry is written under a name of exactly the same length and renamed in the bytes
+    // afterwards: every local header and central-directory offset stays valid, and the archive
+    // that arrives is the one a hostile client would send.
+    let body = zip_of(&[
+        ("inventory.json", manifest("").as_bytes()),
+        ("inventory.jso1", manifest("").as_bytes()),
+    ]);
+    let body = replace_all(&body, b"inventory.jso1", b"inventory.json");
+    refused(
+        &app,
+        &s,
+        body,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "validation_failed",
+    )
+    .await;
+}
+
+/// MUST-RUN mutation target. One entry of zeros that deflates to almost nothing and declares
+/// gigabytes. The assertion that matters is not only the status: it is that the answer arrives
+/// without the process ever allocating what the archive declared.
+#[sqlx::test]
+async fn a_ratio_bomb_is_refused_before_a_byte_is_extracted(pool: sqlx::PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    // 500 MiB of zeros deflates to a few hundred kilobytes. That is over
+    // MAX_TOTAL_UNCOMPRESSED (400 MiB) on its own, and far over MAX_MANIFEST_BYTES.
+    let zeros = vec![0u8; 500 * 1024 * 1024];
+    let body = zip_of(&[("inventory.json", &zeros)]);
+    assert!(
+        body.len() < 1024 * 1024,
+        "the fixture is the bomb, not the payload"
+    );
+
+    let started = std::time::Instant::now();
+    let res = refused(
+        &app,
+        &s,
+        body,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "validation_failed",
+    )
+    .await;
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(2),
+        "the census reads the central directory; it must not decompress the bomb to find out"
+    );
+    assert!(!field_messages(&res).is_empty());
+}
+
+#[sqlx::test]
+async fn too_many_entries_is_refused_from_the_central_directory(pool: sqlx::PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let mut entries: Vec<(String, Vec<u8>)> = vec![("inventory.json".into(), manifest("").into())];
+    for n in 0..50_001u32 {
+        entries.push((
+            format!("images/018f4b2c-0000-7000-8000-{n:012}.png"),
+            vec![],
+        ));
+    }
+    let refs: Vec<(&str, &[u8])> = entries.iter().map(|(n, b)| (n.as_str(), &b[..])).collect();
+    refused(
+        &app,
+        &s,
+        zip_of(&refs),
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "validation_failed",
+    )
+    .await;
+}
+
+#[sqlx::test]
+async fn a_content_type_that_is_not_a_zip_is_a_415(pool: sqlx::PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let before = app.get("/inventories", &s.token).await.json();
+    let res = app
+        .post_bytes(
+            "/inventories/import",
+            &s.token,
+            "application/json",
+            vec![1, 2, 3],
+        )
+        .await
+        .expect(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert_eq!(res.code(), "unsupported_media_type");
+    assert_eq!(app.get("/inventories", &s.token).await.json(), before);
+
+    // Liberal on purpose: a client that sends the generic byte-stream type is not a client bug
+    // worth a support round trip.
+    let s2 = fresh_user(&app, &s).await;
+    let res = app
+        .post_bytes(
+            "/inventories/import",
+            &s2.token,
+            "application/octet-stream",
+            b"not a zip".to_vec(),
+        )
+        .await;
+    assert_eq!(
+        res.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "octet-stream gets as far as the archive reader"
+    );
+}
+
+#[sqlx::test]
+async fn a_body_over_the_cap_is_a_413_and_the_rest_of_it_is_never_read(pool: sqlx::PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let body = vec![0u8; taldro::inventories::import::MAX_IMPORT_BYTES + 1];
+    let before = app.get("/inventories", &s.token).await.json();
+    let res = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", body)
+        .await
+        .expect(StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(res.code(), "payload_too_large");
+    assert_eq!(app.get("/inventories", &s.token).await.json(), before);
+}
+
+#[sqlx::test]
+async fn a_read_only_token_cannot_import(pool: sqlx::PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let token = read_only_token(&app, &s).await;
+    let res = app
+        .post_bytes("/inventories/import", &token, "application/zip", vec![])
+        .await
+        .expect(StatusCode::FORBIDDEN);
+    assert_eq!(res.code(), "forbidden");
+    assert_eq!(res.json()["error"]["details"]["reason"], "token_read_only");
+}
+
+#[sqlx::test]
+async fn a_photograph_entry_that_is_not_a_photograph_is_refused_and_named(pool: sqlx::PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let id = "018f4b2c-0000-7000-8000-000000000002";
+    let items = item_with_image(id, &format!("images/{id}.png"));
+    let body = zip_of(&[
+        ("inventory.json", manifest(&items).as_bytes()),
+        (&format!("images/{id}.png"), b"<?php echo 'hi'; ?>"),
+    ]);
+    refused(
+        &app,
+        &s,
+        body,
+        StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        "unsupported_media_type",
+    )
+    .await;
+}
+
+/// Strict both ways. An archive that half matches its own manifest is corrupted, and saying so is
+/// more use than silently importing three quarters of it.
+#[sqlx::test]
+async fn a_manifest_that_promises_a_photo_the_archive_does_not_carry_is_refused(
+    pool: sqlx::PgPool,
+) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let id = "018f4b2c-0000-7000-8000-000000000002";
+    let items = item_with_image(id, &format!("images/{id}.png"));
+    let body = zip_of(&[("inventory.json", manifest(&items).as_bytes())]);
+    refused(
+        &app,
+        &s,
+        body,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "validation_failed",
+    )
+    .await;
+}
+
+#[sqlx::test]
+async fn a_photo_no_item_claims_is_refused(pool: sqlx::PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let id = "018f4b2c-0000-7000-8000-000000000002";
+    let body = zip_of(&[
+        ("inventory.json", manifest("").as_bytes()),
+        (&format!("images/{id}.png"), &png_bytes()),
+    ]);
+    refused(
+        &app,
+        &s,
+        body,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "validation_failed",
+    )
+    .await;
+}
+
+/// The manifest may name `images/x.png` while the archive carries `images/x.jpg`. That is the
+/// manifest and the archive disagreeing about a name, and the census is where the two meet.
+#[sqlx::test]
+async fn a_manifest_that_names_the_wrong_extension_is_refused(pool: sqlx::PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let id = "018f4b2c-0000-7000-8000-000000000002";
+    let items = item_with_image(id, &format!("images/{id}.jpg"));
+    let body = zip_of(&[
+        ("inventory.json", manifest(&items).as_bytes()),
+        (&format!("images/{id}.png"), &png_bytes()),
+    ]);
+    refused(
+        &app,
+        &s,
+        body,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "validation_failed",
+    )
+    .await;
+}

@@ -254,6 +254,10 @@ pub struct Config {
     pub db_max_connections: u32,
     pub max_image_bytes: usize,
     pub trash_retention_days: u32,
+    /// At most this many items in one imported archive, or no limit at all. Unset everywhere
+    /// today -- no chart value names it and no environment sets it -- and read by
+    /// `inventories::import::plan::check_items` before an import writes anything.
+    pub import_item_limit: Option<u32>,
     /// Whether this server computes and uses text embeddings. `false` leaves ask and search
     /// working on word matches alone -- a narrower retrieval, not a missing feature.
     ///
@@ -696,6 +700,15 @@ impl Config {
                 format!("must be at most {MAX_TRASH_RETENTION_DAYS}"),
             ));
         }
+        let import_item_limit = match get("TALDRO_IMPORT_ITEM_LIMIT") {
+            None => None,
+            Some(raw) => Some(raw.trim().parse::<u32>().map_err(|_| {
+                ConfigError::Invalid(
+                    "TALDRO_IMPORT_ITEM_LIMIT",
+                    format!("{raw:?} is not a count"),
+                )
+            })?),
+        };
         let embeddings = match get("TALDRO_EMBEDDINGS").as_deref().map(str::trim) {
             None | Some("on") => true,
             Some("off") => false,
@@ -749,6 +762,7 @@ impl Config {
             db_max_connections: parse(&get, "TALDRO_DB_MAX_CONNECTIONS", 10)?,
             max_image_bytes,
             trash_retention_days,
+            import_item_limit,
             embeddings,
             embeddings_dir,
             ai_thread_retention_days,
@@ -789,6 +803,7 @@ impl Config {
             db_max_connections: 5,
             max_image_bytes: 1024 * 1024,
             trash_retention_days: 30,
+            import_item_limit: None,
             // OFF, although the production default is `on`. `AppState::new` loads the real model
             // at boot and refuses to start without it -- which is the right behaviour for a server
             // and the wrong one for 459 tests, none of which should mmap 449 MiB of weights. A test
@@ -843,6 +858,15 @@ impl Config {
         Config {
             public_ui_url: Some(MailConfig::for_tests().public_ui_url),
             mail: Some(MailConfig::for_tests()),
+            ..Config::for_tests()
+        }
+    }
+
+    /// `for_tests` with the import item limit set, so a test can drive the whole handler through
+    /// the plan hook rather than calling the pure check and hoping the handler calls it.
+    pub fn for_tests_with_import_limit(limit: u32) -> Config {
+        Config {
+            import_item_limit: Some(limit),
             ..Config::for_tests()
         }
     }

@@ -145,7 +145,7 @@ const RETURNS: [&str; 52] = [
     "PATCH  /inventories/{inv}                    bad_request unauthorized forbidden not_found payload_too_large validation_failed",
     "DELETE /inventories/{inv}                    bad_request unauthorized forbidden not_found",
     "GET    /inventories/{inv}/export             bad_request unauthorized not_found rate_limited",
-    "POST   /inventories/import                   bad_request unauthorized forbidden payload_too_large unsupported_media_type validation_failed rate_limited not_implemented",
+    "POST   /inventories/import                   bad_request unauthorized forbidden payload_too_large unsupported_media_type validation_failed rate_limited",
     "GET    /inventories/{inv}/members            bad_request unauthorized not_found",
     "PATCH  /inventories/{inv}/members/{user}     bad_request unauthorized forbidden not_found last_owner payload_too_large",
     "DELETE /inventories/{inv}/members/{user}     bad_request unauthorized forbidden not_found last_owner",

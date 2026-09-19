@@ -22,7 +22,7 @@ pub use image;
 
 use axum::body::{Body, Bytes, HttpBody};
 use axum::extract::{DefaultBodyLimit, Request, State};
-use axum::http::header;
+use axum::http::{Method, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -69,6 +69,9 @@ pub struct AppState {
     /// this says whether a model was loaded, and only the second decides whether an item write
     /// enqueues anything.
     pub embeddings: Option<Arc<ai::embed::store::Embeddings>>,
+    /// One import at a time in this process. Not a limiter but a gate: the spool is up to
+    /// 100 MiB of the pod's `/tmp`, and two at once is a volume filling where no metric watches.
+    pub import_slots: inventories::import::Slots,
     /// The mail a handler started without waiting for it -- `POST /auth/forgot` and nothing else
     /// today. Shared by every clone of the state, so a test holds the one list the server fills.
     pub mail_tasks: mail::Background,
@@ -171,6 +174,7 @@ impl AppState {
             ai,
             ai_limiter,
             embeddings,
+            import_slots: inventories::import::Slots::new(),
             mail_tasks: mail::Background::default(),
         }
     }
@@ -427,8 +431,24 @@ impl HttpBody for WatchedBody {
 /// enabled) because that layer takes its `Duration` when the router is built and answers a bare
 /// 408 with no body: this one reads the duration from `AppState`, so a test can vary it, and it
 /// sets the `Connection: close` header above, which a `Layer` cannot do.
+/// How long this request may take. Every route gets the configured deadline; the one import route
+/// gets its own, because it uploads up to 100 MiB and rebuilds an inventory behind it.
+///
+/// Keyed on the method and the exact path rather than on a matched route, because this layer runs
+/// above the router and there is no match yet. `inventories::import::IMPORT_PATH` is the one
+/// string that says so, and `the_import_path_constant_is_the_route_the_document_publishes` ties
+/// it to what the router serves and the document publishes.
+pub fn deadline_for(method: &Method, path: &str, configured: Duration) -> Duration {
+    if method == Method::POST && path == crate::inventories::import::IMPORT_PATH {
+        crate::inventories::import::IMPORT_TIMEOUT
+    } else {
+        configured
+    }
+}
+
 async fn timeout_layer(State(state): State<AppState>, req: Request, next: Next) -> Response {
-    match tokio::time::timeout(state.config.request_timeout, next.run(req)).await {
+    let deadline = deadline_for(req.method(), req.uri().path(), state.config.request_timeout);
+    match tokio::time::timeout(deadline, next.run(req)).await {
         Ok(res) => res,
         Err(_) => {
             // The only line that says a request was cut off. `AppError::into_response` logs the
@@ -438,7 +458,7 @@ async fn timeout_layer(State(state): State<AppState>, req: Request, next: Next) 
             // route hung. Route, method and request id are already fields of the surrounding
             // span, so only the deadline is added here.
             tracing::warn!(
-                timeout_ms = state.config.request_timeout.as_millis(),
+                timeout_ms = deadline.as_millis(),
                 "request timed out; the handler was dropped"
             );
             let mut res = AppError::Timeout.into_response();

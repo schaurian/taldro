@@ -163,21 +163,6 @@ phases.stateful.enabled = false
 include-operation-id = "draft"
 phases.stateful.enabled = false
 
-# The six operations that are published and not yet answered. Schemathesis's `not_a_server_error`
-# check fails on any status at or above 500, and a documented 501 is still a 5xx, so between the
-# contract and the implementation these are excluded outright rather than held out of one phase.
-# scripts/fuzz.sh names them and fails the run if one of them ever goes missing from the document,
-# so this section cannot quietly become inert when the implementation lands -- the run goes red and
-# whoever implemented the route removes the name there. There is no [[operations]] block for them
-# here: an --exclude-operation-id removes an operation from every phase, which is what "not yet
-# answered" means.
-
-# The three operations that send a mail. Each answers 429 once the per-address cooldown is
-# reached -- 60 s between two mails to one account, and the stateful phase chains hundreds of
-# requests through the one fuzzing account -- so in that phase they are a wall of 429s that is
-# the API working as designed, and a scenario that expects a 202 after a 202 fails. Held out of
-# the stateful phase only; the other phases still reach them, where the 429 is documented and the
-# per-IP limit is raised by compose.test.yml so it does not bite from one address.
 [[operations]]
 include-operation-id = "forgot"
 phases.stateful.enabled = false

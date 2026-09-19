@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "insert into inventories (id, name, numbering, next_number, reuse_numbers) values ($1, $2, $3, $4, $5)",
+  "query": "insert into inventories (id, name, numbering, next_number, reuse_numbers)\n         values ($1, $2, $3, $4, $5)",
   "describe": {
     "columns": [],
     "parameters": {
@@ -14,5 +14,5 @@
     },
     "nullable": []
   },
-  "hash": "2c6a9f376ca59b9fd656faae5429b2c1b75285f0d10d63e3d2cf3e42182d1708"
+  "hash": "f5db15d019154d0b699ad80855d0239ac1921d7aed949a454cc92851ac870c36"
 }

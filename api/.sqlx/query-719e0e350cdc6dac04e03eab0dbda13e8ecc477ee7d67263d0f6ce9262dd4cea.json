@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update items set deleted_at = $2, deletion_id = $3 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "719e0e350cdc6dac04e03eab0dbda13e8ecc477ee7d67263d0f6ce9262dd4cea"
+}

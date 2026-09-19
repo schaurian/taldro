@@ -8,7 +8,92 @@ mod common;
 
 use common::*;
 use http::StatusCode;
+use serde_json::json;
 use sqlx::PgPool;
+use taldro::inventories::import;
+
+/// The archive this API would hand a person, as bytes. Every import test starts here: an
+/// importer that only accepts archives a test hand-rolled is an importer that does not accept
+/// exports.
+async fn export_archive(app: &App, s: &Session, inventory_id: uuid::Uuid) -> Vec<u8> {
+    let pool = app.state.pool.clone();
+    let head = taldro::inventories::export::model::head(&pool, inventory_id, s.user_id)
+        .await
+        .expect("the head reads");
+    let mut buffer: Vec<u8> = Vec::new();
+    taldro::inventories::export::archive::write(&mut buffer, pool, inventory_id, head)
+        .await
+        .expect("the archive writes");
+    buffer
+}
+
+/// Rewrites `inventory.json` inside an archive and repacks it, so a test can produce the archives
+/// only a hand edit could: a duplicated tag, a dangling parent, a future version. The photographs
+/// are copied across byte for byte.
+fn rewrite_manifest(archive: &[u8], edit: impl FnOnce(&mut serde_json::Value)) -> Vec<u8> {
+    // The repack visits every entry, so the edit has to survive an `FnMut` call site while being
+    // spent exactly once -- on the one manifest.
+    let mut edit = Some(edit);
+    repack(archive, move |name, bytes| {
+        if name == "inventory.json" {
+            let mut doc: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            (edit.take().expect("an archive has one manifest"))(&mut doc);
+            serde_json::to_vec(&doc).unwrap()
+        } else {
+            bytes
+        }
+    })
+}
+
+/// Replaces one entry's bytes and repacks, manifest first. For the archive that is good until its
+/// very last entry.
+fn replace_entry(archive: &[u8], name: &str, bytes: &[u8]) -> Vec<u8> {
+    repack(
+        archive,
+        |entry, body| {
+            if entry == name { bytes.to_vec() } else { body }
+        },
+    )
+}
+
+/// Unpacks with the `zip` crate -- a different implementation from the `async_zip` that wrote the
+/// archive -- runs every entry through `f`, and writes it back with the manifest first, which is
+/// what the census requires.
+fn repack(archive: &[u8], mut f: impl FnMut(&str, Vec<u8>) -> Vec<u8>) -> Vec<u8> {
+    use std::io::{Read, Write};
+    let mut src = zip::ZipArchive::new(std::io::Cursor::new(archive.to_vec())).expect("a zip");
+    let mut names: Vec<String> = (0..src.len())
+        .map(|i| src.by_index(i).unwrap().name().to_owned())
+        .collect();
+    names.sort_by_key(|n| (n != "inventory.json", n.clone()));
+    let mut out = std::io::Cursor::new(Vec::new());
+    {
+        let mut w = zip::ZipWriter::new(&mut out);
+        for name in names {
+            let mut body = Vec::new();
+            src.by_name(&name).unwrap().read_to_end(&mut body).unwrap();
+            let body = f(&name, body);
+            w.start_file::<_, ()>(&name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            w.write_all(&body).unwrap();
+        }
+        w.finish().unwrap();
+    }
+    out.into_inner()
+}
+
+/// Every entry of an archive, read back with an independent zip implementation.
+fn entries(archive: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(archive.to_vec())).expect("a zip");
+    let mut out = std::collections::BTreeMap::new();
+    for i in 0..zip.len() {
+        let mut file = zip.by_index(i).unwrap();
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut file, &mut bytes).unwrap();
+        out.insert(file.name().to_owned(), bytes);
+    }
+    out
+}
 
 /// The path the timeout layer keys its long deadline on has to be the path the router serves and
 /// the document publishes. Three statements, one string: a rename that moves two of them and not
@@ -64,25 +149,6 @@ async fn the_literal_import_segment_does_not_shadow_an_inventory_id(pool: PgPool
     res.expect(StatusCode::OK);
 }
 
-/// Until the importer lands, the published route answers the same 501 `search` and `ai/ask`
-/// answered while they were published and unbuilt -- one behaviour for the three, so a client's
-/// "this server does not do that yet" branch needs no special case for import.
-#[sqlx::test]
-async fn the_published_route_answers_not_implemented_until_the_importer_lands(pool: PgPool) {
-    let app = App::new(pool);
-    let s = bootstrap(&app).await;
-    let res = app
-        .post_bytes(
-            "/inventories/import",
-            &s.token,
-            "application/zip",
-            b"PK\x05\x06".to_vec(),
-        )
-        .await
-        .expect(StatusCode::NOT_IMPLEMENTED);
-    assert_eq!(res.json()["error"]["code"], "not_implemented");
-}
-
 /// The body is bytes, and the document has to say so. `format: binary` is what openapi-typescript
 /// and openapi-generator read as "a file, not a document", and what makes the fuzzer send
 /// arbitrary bytes at this operation rather than a JSON array of numbers -- which is exactly the
@@ -109,4 +175,670 @@ async fn the_request_body_is_declared_as_binary_zip(pool: PgPool) {
         schema["format"], "binary",
         "a client generated from this must send bytes, not a JSON array of numbers"
     );
+}
+
+/// One import per user per minute, and per *user* rather than per inventory, because the
+/// inventory an import targets does not exist when the rule has to be applied. The shape is
+/// `export::claim`'s, statement for statement; what differs is the row it locks.
+#[sqlx::test]
+async fn the_cooldown_admits_one_claim_per_user_and_then_says_how_long_is_left(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+
+    import::claim(&app.state.pool, s.user_id, import::COOLDOWN_SECONDS)
+        .await
+        .expect("the first claim is always free");
+
+    let err = import::claim(&app.state.pool, s.user_id, import::COOLDOWN_SECONDS)
+        .await
+        .expect_err("the second claim inside the cooldown is refused");
+    match err {
+        taldro::error::AppError::RateLimited {
+            retry_after_seconds,
+        } => assert!(
+            (1..=60).contains(&retry_after_seconds),
+            "retry_after_seconds was {retry_after_seconds}"
+        ),
+        other => panic!("expected RateLimited, got {other:?}"),
+    }
+
+    // Another user is another cooldown: one person importing does not stop anyone else.
+    let other = fresh_user(&app, &s).await;
+    import::claim(&app.state.pool, other.user_id, import::COOLDOWN_SECONDS)
+        .await
+        .expect("a different user has their own slot");
+
+    import::claim(&app.state.pool, s.user_id, 0.0)
+        .await
+        .expect("a zero cooldown never refuses");
+}
+
+/// One import at a time per replica. The spool is up to 100 MiB of the pod's 256 MiB `/tmp`
+/// volume, so two at once is a disk the operator cannot see filling; a third request waits
+/// `BLOCKING_WAIT` and is then told to come back, with a header saying when.
+#[tokio::test]
+async fn only_one_import_runs_at_a_time_and_the_next_is_told_to_come_back() {
+    let slots = import::Slots::new();
+    let held = slots.take().await.expect("the first slot is free");
+    let err = slots
+        .take()
+        .await
+        .expect_err("the second waits and is then refused");
+    assert!(
+        matches!(err, taldro::error::AppError::Unavailable),
+        "a busy slot is 503, not 429: it is the server that is busy, not the caller that is fast"
+    );
+    drop(held);
+    let _back = slots.take().await.expect("the slot comes back");
+}
+
+/// The one route with a deadline of its own. Keyed on the method and the exact path, because the
+/// layer runs above the router and has no matched route to read.
+#[test]
+fn only_a_post_to_the_import_path_gets_the_long_deadline() {
+    use http::Method;
+    use std::time::Duration;
+    let configured = Duration::from_secs(30);
+
+    assert_eq!(
+        taldro::deadline_for(&Method::POST, import::IMPORT_PATH, configured),
+        import::IMPORT_TIMEOUT
+    );
+    // Every other request keeps the configured one.
+    assert_eq!(
+        taldro::deadline_for(&Method::GET, import::IMPORT_PATH, configured),
+        configured,
+        "a GET of that path is not an import"
+    );
+    assert_eq!(
+        taldro::deadline_for(&Method::POST, "/api/v1/inventories", configured),
+        configured
+    );
+    assert_eq!(
+        taldro::deadline_for(&Method::POST, "/api/v1/inventories/import/x", configured),
+        configured,
+        "a prefix is not the path"
+    );
+    // The nesting the plan depends on: the API's deadline is the innermost one, so a slow import
+    // is the API's own 408 document and not a bare gateway timeout from the proxy.
+    assert!(import::IMPORT_TIMEOUT > configured);
+    assert_eq!(import::IMPORT_TIMEOUT, Duration::from_secs(600));
+}
+
+/// The four numbers the whole hostile-input design rests on. A test, not a comment, because each
+/// one is load-bearing somewhere a reader cannot see from the constant: `MAX_IMPORT_BYTES`
+/// against the pod's 256 Mi `/tmp` volume, and `MAX_TOTAL_UNCOMPRESSED` as the ratio ceiling.
+#[test]
+// Constants are what this test is about: clippy's "assertion has a constant value" is right in
+// general and exactly wrong here, where the value being constant is the property under test.
+#[allow(clippy::assertions_on_constants)]
+fn the_size_limits_are_the_numbers_the_pod_was_sized_for() {
+    assert_eq!(import::MAX_IMPORT_BYTES, 104_857_600, "100 MiB");
+    assert_eq!(
+        import::MAX_IMPORT_ENTRIES,
+        50_001,
+        "50 000 photos plus the manifest"
+    );
+    assert_eq!(import::MAX_MANIFEST_BYTES, 67_108_864, "64 MiB");
+    assert_eq!(
+        import::MAX_TOTAL_UNCOMPRESSED as usize,
+        import::MAX_IMPORT_BYTES * 4,
+        "the ratio ceiling is four, because photographs are Stored and only the manifest deflates"
+    );
+    // Two imports must fit the 256 Mi /tmp volume even if the slot ever grows to two.
+    assert!(import::MAX_IMPORT_BYTES * 2 < 256 * 1024 * 1024);
+}
+
+/// The hook the pricing model needs, driven through the whole handler rather than as a pure
+/// function, so the check is proved to run *before* anything is written.
+#[sqlx::test]
+async fn an_archive_over_the_item_limit_is_refused_and_writes_nothing(pool: PgPool) {
+    let app = App::with_config(
+        pool.clone(),
+        taldro::config::Config::for_tests_with_import_limit(2),
+    );
+    let s = bootstrap(&app).await;
+    for n in 0..3 {
+        create_item(
+            &app,
+            &s,
+            s.inventory_id,
+            json!({ "name": format!("Thing {n}") }),
+        )
+        .await;
+    }
+    let archive = export_archive(&app, &s, s.inventory_id).await;
+    let before = app.get("/inventories", &s.token).await.json();
+
+    let res = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", archive)
+        .await
+        .expect(StatusCode::FORBIDDEN);
+    assert_eq!(res.code(), "forbidden");
+    assert_eq!(res.json()["error"]["details"]["reason"], "plan_item_limit");
+    assert_eq!(res.json()["error"]["details"]["limit"], 2);
+    assert_eq!(res.json()["error"]["details"]["items"], 3);
+
+    assert_eq!(
+        app.get("/inventories", &s.token).await.json(),
+        before,
+        "a refused import leaves the caller's inventories exactly as they were"
+    );
+}
+
+/// MUST-RUN mutation target. Whoever imports owns what the import made -- not an editor seat in
+/// an inventory nobody owns, which is an inventory nobody can delete or share.
+#[sqlx::test]
+async fn the_importer_owns_what_the_import_made(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    create_item(&app, &s, s.inventory_id, json!({ "name": "Box A" })).await;
+    let archive = export_archive(&app, &s, s.inventory_id).await;
+
+    let made = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", archive)
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    let new_id = made["inventory"]["id"].as_str().expect("an id").to_owned();
+
+    let body = app
+        .get(&format!("/inventories/{new_id}"), &s.token)
+        .await
+        .json();
+    assert_eq!(body["role"], "owner");
+    assert_ne!(new_id, s.inventory_id.to_string(), "an import never merges");
+
+    // And the two other ways an owned inventory is made still make one.
+    let by_hand = create_inventory(&app, &s, "By hand").await;
+    assert_eq!(
+        app.get(&format!("/inventories/{by_hand}"), &s.token)
+            .await
+            .json()["role"],
+        "owner"
+    );
+}
+
+/// Everything about an item that is not its id or its inventory survives: the tree, the
+/// properties, the tags, the number, the quantity, the description and both timestamps.
+#[sqlx::test]
+async fn an_item_arrives_with_everything_the_archive_said_about_it(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let box_a = create_item(&app, &s, inv, json!({ "name": "Box A" })).await;
+    create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Inside A", "parent_id": box_a, "tags": ["blue", "loud"],
+                "description": "a long one", "quantity": 7,
+                "properties": { "colour": "blue", "size": "M" } }),
+    )
+    .await;
+    let archive = export_archive(&app, &s, inv).await;
+
+    let made = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", archive)
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    let new_inv = made["inventory"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(made["items"], 2);
+    assert_eq!(made["trashed"], 0);
+    assert_eq!(made["photos"], 0);
+
+    let items = app
+        .get(&format!("/inventories/{new_inv}/items?limit=100"), &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let items = items["items"].as_array().expect("an items array");
+    let inside = items
+        .iter()
+        .find(|i| i["name"] == "Inside A")
+        .expect("the child arrived");
+    let outer = items
+        .iter()
+        .find(|i| i["name"] == "Box A")
+        .expect("the box arrived");
+    assert_eq!(inside["parent_id"], outer["id"], "the tree survives");
+    assert_eq!(inside["quantity"], 7);
+    assert_eq!(inside["description"], "a long one");
+    assert_eq!(inside["properties"]["colour"], "blue");
+    assert_eq!(inside["properties"]["size"], "M");
+    let mut tags: Vec<&str> = inside["tags"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t.as_str().unwrap())
+        .collect();
+    tags.sort_unstable();
+    assert_eq!(tags, vec!["blue", "loud"]);
+    assert!(inside["number"].is_string(), "the number came across");
+}
+
+/// Two servers importing each other's archives must never collide on a primary key, so nothing
+/// the archive calls an id is ever written as one.
+#[sqlx::test]
+async fn an_import_never_reuses_the_archives_ids(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let old_item = create_item(&app, &s, s.inventory_id, json!({ "name": "Box A" })).await;
+    let archive = export_archive(&app, &s, s.inventory_id).await;
+
+    let made = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", archive)
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    let new_inv = made["inventory"]["id"].as_str().unwrap().to_owned();
+    assert_ne!(new_inv, s.inventory_id.to_string());
+    let items = app
+        .get(&format!("/inventories/{new_inv}/items?limit=100"), &s.token)
+        .await
+        .json();
+    let new_item = items["items"][0]["id"].as_str().unwrap();
+    assert_ne!(
+        new_item,
+        old_item.to_string(),
+        "an item gets a fresh id too"
+    );
+}
+
+/// The trash travels, with its own timestamps, and it arrives *in the trash* rather than as live
+/// items nobody asked for. The consequence -- an old `deleted_at` may be purged by the next
+/// sweep -- is the retention policy working, not a bug.
+#[sqlx::test]
+async fn trashed_items_arrive_trashed(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    create_item(&app, &s, inv, json!({ "name": "Live" })).await;
+    let gone = create_item(&app, &s, inv, json!({ "name": "Trashed" })).await;
+    app.delete(&format!("/inventories/{inv}/items/{gone}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    let archive = export_archive(&app, &s, inv).await;
+
+    let made = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", archive)
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    assert_eq!(made["items"], 1, "one live item");
+    assert_eq!(made["trashed"], 1);
+    let new_inv = made["inventory"]["id"].as_str().unwrap().to_owned();
+
+    let live = app
+        .get(&format!("/inventories/{new_inv}/items?limit=100"), &s.token)
+        .await
+        .json();
+    assert_eq!(live["items"].as_array().unwrap().len(), 1);
+    assert_eq!(live["items"][0]["name"], "Live");
+
+    let trash = app
+        .get(&format!("/inventories/{new_inv}/trash"), &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let entries = trash.as_array().expect("a trash listing");
+    assert_eq!(entries.len(), 1, "one deletion, one root");
+    assert_eq!(entries[0]["item"]["name"], "Trashed");
+    // Restoring it works, which is what a `deletion_id` is for.
+    let id = entries[0]["item"]["id"].as_str().unwrap();
+    app.post(
+        &format!("/inventories/{new_inv}/items/{id}/restore"),
+        &s.token,
+        json!({}),
+    )
+    .await
+    .expect(StatusCode::OK);
+}
+
+/// The whole numbering state, not just the numbers in use: the mode, the counter and the numbers
+/// that belong to nobody because their item was purged.
+#[sqlx::test]
+async fn the_numbering_state_survives_whole(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let doomed = create_item(&app, &s, inv, json!({ "name": "Doomed" })).await;
+    let retired = app
+        .get(&format!("/inventories/{inv}/items/{doomed}"), &s.token)
+        .await
+        .json()["number"]
+        .as_str()
+        .expect("a number")
+        .to_owned();
+    app.delete(&format!("/inventories/{inv}/items/{doomed}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    app.delete(&format!("/inventories/{inv}/trash/{doomed}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    create_item(&app, &s, inv, json!({ "name": "Keeper" })).await;
+    let before = app
+        .get(&format!("/inventories/{inv}"), &s.token)
+        .await
+        .json();
+    let archive = export_archive(&app, &s, inv).await;
+
+    let made = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", archive)
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    let new_inv = made["inventory"]["id"].as_str().unwrap().to_owned();
+    let after = app
+        .get(&format!("/inventories/{new_inv}"), &s.token)
+        .await
+        .json();
+    assert_eq!(after["numbering"], before["numbering"]);
+    assert_eq!(after["next_number"], before["next_number"]);
+    assert_eq!(after["reuse_numbers"], before["reuse_numbers"]);
+
+    // The retired number is still taken: a new item may not be given it.
+    let res = app
+        .post(
+            &format!("/inventories/{new_inv}/items"),
+            &s.token,
+            json!({ "name": "Cheeky", "number": retired }),
+        )
+        .await;
+    assert_eq!(
+        res.status,
+        StatusCode::CONFLICT,
+        "a retired number came across as retired, not as free"
+    );
+    assert_eq!(res.code(), "number_retired");
+}
+
+/// An archive that collides with *itself* is a malformed archive, not a conflict with the world:
+/// the target inventory is new, so nothing of anyone else's can be in its way. A 409 here would
+/// send a client to look at an item that does not exist.
+#[sqlx::test]
+async fn an_archive_that_claims_one_string_twice_is_a_422_that_names_it(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    create_item(&app, &s, inv, json!({ "name": "A", "tags": ["shelf-3"] })).await;
+    create_item(&app, &s, inv, json!({ "name": "B" })).await;
+    let archive = export_archive(&app, &s, inv).await;
+    // Give B the same tag by rewriting the manifest: only a hand-edited archive can do this.
+    let archive = rewrite_manifest(&archive, |doc| {
+        let items = doc["items"].as_array_mut().unwrap();
+        items[1]["tags"] = json!(["shelf-3"]);
+    });
+
+    let before = app.get("/inventories", &s.token).await.json();
+    let res = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", archive)
+        .await
+        .expect(StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(res.code(), "validation_failed");
+    assert!(
+        field_messages(&res)
+            .iter()
+            .any(|(_, m)| m.contains("shelf-3")),
+        "the failure names the string, got {:?}",
+        field_messages(&res)
+    );
+    assert_eq!(app.get("/inventories", &s.token).await.json(), before);
+}
+
+/// The photograph itself, byte for byte, and a thumbnail this server made rather than one it was
+/// handed. An archive is not a trustworthy source of a thumbnail.
+#[sqlx::test]
+async fn a_photograph_arrives_byte_for_byte_with_a_fresh_thumbnail(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Pic", "image": { "base64": png_base64(), "mime": "image/png" } }),
+    )
+    .await;
+    let archive = export_archive(&app, &s, inv).await;
+
+    let made = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", archive)
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    assert_eq!(made["photos"], 1);
+    let new_inv = made["inventory"]["id"].as_str().unwrap().to_owned();
+    let items = app
+        .get(&format!("/inventories/{new_inv}/items?limit=10"), &s.token)
+        .await
+        .json();
+    let id = items["items"][0]["id"].as_str().unwrap().to_owned();
+
+    let full = app
+        .get(
+            &format!("/inventories/{new_inv}/items/{id}/image"),
+            &s.token,
+        )
+        .await
+        .expect(StatusCode::OK);
+    assert_eq!(
+        full.body.to_vec(),
+        png_bytes(),
+        "the stored bytes are the archive's"
+    );
+    assert_eq!(
+        full.headers.get("content-type").unwrap().to_str().unwrap(),
+        "image/png"
+    );
+    let thumb = app
+        .get(
+            &format!("/inventories/{new_inv}/items/{id}/image?size=thumb"),
+            &s.token,
+        )
+        .await
+        .expect(StatusCode::OK);
+    assert!(
+        !thumb.body.is_empty(),
+        "the thumbnail was made here, not carried"
+    );
+    assert_ne!(thumb.body.to_vec(), png_bytes());
+}
+
+/// MUST-RUN mutation target, and the promise the clients repeat to a person in one sentence:
+/// "nothing was created -- an import is all or nothing".
+///
+/// The archive is fifty good items and one bad photograph at the very end, so the failure lands
+/// after every insert has already happened. If the transaction were committed anywhere earlier,
+/// this is the test that finds it.
+#[sqlx::test]
+async fn an_archive_that_fails_on_the_last_entry_leaves_nothing_behind(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    for n in 0..50 {
+        create_item(
+            &app,
+            &s,
+            inv,
+            json!({ "name": format!("Thing {n}"), "tags": [format!("t{n}")] }),
+        )
+        .await;
+    }
+    let last = create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Pic", "image": { "base64": png_base64(), "mime": "image/png" } }),
+    )
+    .await;
+    let archive = export_archive(&app, &s, inv).await;
+    let broken = replace_entry(&archive, &format!("images/{last}.png"), b"not a photograph");
+
+    let before = app.get("/inventories", &s.token).await.json();
+    let before_items: i64 = sqlx::query_scalar("select count(*) from items")
+        .fetch_one(&app.state.pool)
+        .await
+        .unwrap();
+
+    let res = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", broken)
+        .await;
+    assert!(
+        res.status.is_client_error(),
+        "a bad photograph is a 4xx, got {}",
+        res.status
+    );
+
+    let after = app.get("/inventories", &s.token).await.json();
+    assert_eq!(
+        after, before,
+        "a failed import must leave the caller's inventories untouched"
+    );
+    let after_items: i64 = sqlx::query_scalar("select count(*) from items")
+        .fetch_one(&app.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        after_items, before_items,
+        "not one item row survives a failed import"
+    );
+    let orphan_tags: i64 = sqlx::query_scalar(
+        "select count(*) from item_tags where inventory_id not in (select id from inventories)",
+    )
+    .fetch_one(&app.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(orphan_tags, 0);
+}
+
+/// MUST-RUN mutation target, and issue #207's own acceptance test: export, import, export again,
+/// and the two documents are equal apart from the ids and the envelope.
+#[sqlx::test]
+async fn a_seeded_inventory_survives_export_import_export(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+
+    // A box, a child in it, a trashed item, an item with a photograph, a retired number, a
+    // custom number, properties and tags. Everything the format can carry.
+    let box_a = create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Box A", "tags": ["shelf-3"] }),
+    )
+    .await;
+    create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Inside A", "parent_id": box_a, "description": "long",
+                "quantity": 4, "properties": { "colour": "blue" } }),
+    )
+    .await;
+    create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Numbered", "number": "shelf-9" }),
+    )
+    .await;
+    let trashed = create_item(&app, &s, inv, json!({ "name": "Trashed" })).await;
+    app.delete(&format!("/inventories/{inv}/items/{trashed}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Pic", "image": { "base64": png_base64(), "mime": "image/png" } }),
+    )
+    .await;
+    let doomed = create_item(&app, &s, inv, json!({ "name": "Doomed" })).await;
+    app.delete(&format!("/inventories/{inv}/items/{doomed}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    app.delete(&format!("/inventories/{inv}/trash/{doomed}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+
+    let first = export_archive(&app, &s, inv).await;
+    let made = app
+        .post_bytes(
+            "/inventories/import",
+            &s.token,
+            "application/zip",
+            first.clone(),
+        )
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    let new_inv: uuid::Uuid = made["inventory"]["id"].as_str().unwrap().parse().unwrap();
+    let second = export_archive(&app, &s, new_inv).await;
+
+    let a = entries(&first);
+    let b = entries(&second);
+
+    // The photographs, byte for byte. Their entry names carry item ids, which change, so they are
+    // compared as a multiset of bodies.
+    let mut photos_a: Vec<Vec<u8>> = a
+        .iter()
+        .filter(|(k, _)| *k != "inventory.json")
+        .map(|(_, v)| v.clone())
+        .collect();
+    let mut photos_b: Vec<Vec<u8>> = b
+        .iter()
+        .filter(|(k, _)| *k != "inventory.json")
+        .map(|(_, v)| v.clone())
+        .collect();
+    photos_a.sort();
+    photos_b.sort();
+    assert_eq!(
+        photos_a, photos_b,
+        "every photograph survives byte for byte"
+    );
+
+    let mut first: serde_json::Value = serde_json::from_slice(&a["inventory.json"]).unwrap();
+    let mut second: serde_json::Value = serde_json::from_slice(&b["inventory.json"]).unwrap();
+    assert_eq!(
+        first["retired_numbers"], second["retired_numbers"],
+        "the numbers nobody holds came across"
+    );
+    normalise(&mut first);
+    normalise(&mut second);
+    assert_eq!(
+        first, second,
+        "the two documents differ by more than ids and the export envelope"
+    );
+}
+
+/// What "equal apart from ids" means, made explicit, in two passes. First every `parent_id` is
+/// replaced by the parent's *name*, because which item is the parent is data even though the id
+/// is not; only then are the ids erased. Erasing them first would let a flattened tree pass,
+/// which is exactly what this comparison exists to catch. The envelope's `exported_at` and the
+/// `image` entry name (which carries an id) go too; everything else -- names, descriptions,
+/// quantities, properties, tags, numbers, retired numbers, `created_at`, `updated_at`,
+/// `deleted_at`, the numbering settings -- is compared exactly.
+fn normalise(doc: &mut serde_json::Value) {
+    doc["exported_at"] = json!(null);
+    doc["inventory"]["id"] = json!(null);
+    let items = doc["items"].as_array_mut().expect("items");
+    let names: std::collections::BTreeMap<String, String> = items
+        .iter()
+        .map(|i| {
+            (
+                i["id"].as_str().unwrap_or_default().to_owned(),
+                i["name"].as_str().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect();
+    for item in items.iter_mut() {
+        let parent = item["parent_id"].as_str().unwrap_or_default().to_owned();
+        item["parent_id"] = json!(names.get(&parent));
+        item["id"] = json!(null);
+        item["image"] = json!(!item["image"].is_null());
+    }
+    items.sort_by(|x, y| x["name"].as_str().cmp(&y["name"].as_str()));
 }

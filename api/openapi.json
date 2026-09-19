@@ -752,16 +752,6 @@
               }
             }
           },
-          "501": {
-            "description": "not_implemented: this server publishes the route and does not answer it yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "503": {
             "description": "unavailable: another import is running, or the memory budget is spent; Retry-After says when to come back",
             "headers": {
@@ -4917,7 +4907,7 @@
             "example": "not_found"
           },
           "details": {
-            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden`\n(`registration_closed`, `token_read_only`, `session_required`, `ai_allowance_used`,\n`email_unverified`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`, `ai_disabled`, `ai_busy`), a `bad_gateway` (`ai_provider`) and a\n`token_name_taken`; nothing at all for a `not_implemented`; and `retry_after_seconds` for\n`rate_limited`. Free-form\non purpose -- a schema that pinned it to an object would make the 422 body invalid."
+            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden`\n(`registration_closed`, `token_read_only`, `session_required`, `ai_allowance_used`,\n`plan_item_limit`,\n`email_unverified`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`, `ai_disabled`, `ai_busy`), a `bad_gateway` (`ai_provider`) and a\n`token_name_taken`; nothing at all for a `not_implemented`; and `retry_after_seconds` for\n`rate_limited`. Free-form\non purpose -- a schema that pinned it to an object would make the 422 body invalid."
           },
           "message": {
             "type": "string"

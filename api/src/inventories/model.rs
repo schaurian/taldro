@@ -122,6 +122,43 @@ pub async fn summaries(
 ///
 /// `memberships` is keyed on `(inventory_id, user_id)`, so narrowing by id yields at most one row;
 /// the empty result — not `RowNotFound` — is what becomes the 404.
+/// A new inventory with its owner, inside someone else's transaction.
+///
+/// Three callers need exactly this pair of inserts -- `POST /inventories`, the free inventory a
+/// registration makes, and an import -- and they had three copies of it. One copy is the point:
+/// "whoever made it owns it" is a rule, and a rule with three implementations is a rule with two
+/// places to get it wrong.
+pub async fn create_owned(
+    tx: &mut sqlx::PgTransaction<'_>,
+    owner: Uuid,
+    name: &str,
+    numbering: Numbering,
+    next_number: i32,
+    reuse_numbers: bool,
+) -> AppResult<Uuid> {
+    let id = Uuid::now_v7();
+    sqlx::query!(
+        "insert into inventories (id, name, numbering, next_number, reuse_numbers)
+         values ($1, $2, $3, $4, $5)",
+        id,
+        name,
+        numbering.as_str(),
+        next_number,
+        reuse_numbers
+    )
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query!(
+        "insert into memberships (inventory_id, user_id, role) values ($1, $2, $3)",
+        id,
+        owner,
+        Role::Owner.as_str()
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(id)
+}
+
 pub async fn summary(
     exec: impl PgExecutor<'_>,
     inventory_id: Uuid,

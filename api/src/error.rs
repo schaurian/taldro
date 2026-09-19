@@ -114,6 +114,14 @@ pub enum AppError {
     RateLimited { retry_after_seconds: u64 },
     #[error("request timed out")]
     Timeout,
+    /// The archive holds more items than this instance allows in one inventory. The hook the
+    /// pricing model needs (docs/strategy/2026-09-18-pricing-and-licence.md, "Switching": above a
+    /// plan's item limit an inventory is read-only and export always works). No instance sets a
+    /// limit today; when plans exist this stops being an environment variable and becomes a
+    /// lookup against the customer account, and the place it is checked does not move.
+    #[error("this archive holds {items} items and at most {limit} are allowed")]
+    PlanItemLimit { limit: u32, items: u32 },
+
     #[error("service unavailable")]
     Unavailable,
     /// A route the document promises and the code does not answer yet. It exists between the
@@ -152,6 +160,7 @@ pub struct ErrorDetail {
     /// `tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for
     /// `validation_failed`. It also carries `reason` for a `forbidden`
     /// (`registration_closed`, `token_read_only`, `session_required`, `ai_allowance_used`,
+    /// `plan_item_limit`,
     /// `email_unverified`), an `unauthorized`
     /// (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
     /// (`email_disabled`, `ai_disabled`, `ai_busy`), a `bad_gateway` (`ai_provider`) and a
@@ -195,6 +204,7 @@ impl AppError {
             Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
             RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
             Timeout => StatusCode::REQUEST_TIMEOUT,
+            PlanItemLimit { .. } => StatusCode::FORBIDDEN,
             Unavailable | EmailDisabled | AiDisabled | AiBusy => StatusCode::SERVICE_UNAVAILABLE,
             AiUpstream => StatusCode::BAD_GATEWAY,
             NotImplemented => StatusCode::NOT_IMPLEMENTED,
@@ -226,6 +236,7 @@ impl AppError {
             Validation(_) => "validation_failed",
             RateLimited { .. } => "rate_limited",
             Timeout => "timeout",
+            PlanItemLimit { .. } => "forbidden",
             Unavailable | EmailDisabled | AiDisabled | AiBusy => "unavailable",
             AiUpstream => "bad_gateway",
             NotImplemented => "not_implemented",
@@ -255,6 +266,9 @@ impl AppError {
             AppError::AiAllowanceUsed => json!({ "reason": "ai_allowance_used" }),
             AppError::AiBusy => json!({ "reason": "ai_busy" }),
             AppError::EmailUnverified => json!({ "reason": "email_unverified" }),
+            AppError::PlanItemLimit { limit, items } => {
+                json!({ "reason": "plan_item_limit", "limit": limit, "items": items })
+            }
             AppError::Validation(errors) => json!(errors),
             _ => Value::Null,
         }

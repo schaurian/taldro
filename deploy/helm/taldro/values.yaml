@@ -120,7 +120,22 @@ service:
 ingress:
   enabled: false
   className: ""
-  annotations: {}
+  # An import is up to 100 MiB of upload and up to ten minutes of work behind it, and
+  # ingress-nginx defaults to a 1 MiB body and 60 s proxy timeouts -- so on an nginx ingress an
+  # import dies at the edge before the proxy or the API sees a byte. These three defaults are for
+  # that case, and an environment's own annotations merge over them.
+  #
+  # They do NOTHING on the cluster taldro.com runs on, which is Traefik v3: Traefik takes no body
+  # limit from an nginx annotation, and its read timeout is STATIC configuration on the
+  # entrypoint, not something a route can set. There it is
+  # `--entryPoints.websecure.transport.respondingTimeouts.readTimeout`, set to 660 s in the
+  # cluster repository, outside the proxy's 620 s and the API's own 600 s so that the innermost
+  # deadline is still the one that fires. They are kept here for the self-hosters who do run
+  # ingress-nginx, which is what the chart's own quickstart assumes.
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 100m
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "620"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "620"
   hosts: []
   tls: []
 
@@ -274,7 +289,13 @@ ui:
   ingress:
     enabled: false
     className: ""
-    annotations: {}
+    # The same three, for the same reason, on the host the web UI is served from: the browser's
+    # import request goes through this ingress and then through the UI proxy. See the API
+    # ingress's annotations above for why they are inert on Traefik.
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-body-size: 100m
+      nginx.ingress.kubernetes.io/proxy-read-timeout: "620"
+      nginx.ingress.kubernetes.io/proxy-send-timeout: "620"
     hosts: []
     tls: []
   podAnnotations: {}
