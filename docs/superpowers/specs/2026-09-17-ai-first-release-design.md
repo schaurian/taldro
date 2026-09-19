@@ -22,10 +22,17 @@ a marketplace; the self-hosted taldro AI key (issue #186). Server-side speech of
 | `TALDRO_AI_ENDPOINT` | URL | provider default | Required for `openai-compatible` (Ollama, any host). |
 | `TALDRO_AI_API_KEY` | | unset | From the SOPS secret. Optional for a local Ollama. |
 | `TALDRO_AI_MODEL` | model id | `claude-sonnet-5` / required for openai-compatible | The vision-capable chat model. |
-| `TALDRO_AI_TIMEOUT` | duration | `30s` | Per provider call. |
+| `TALDRO_AI_TIMEOUT` | duration | `25s` | Per provider call; at least `1s`, and refused at boot unless it is strictly below the API's own 30 s request timeout. |
 | `TALDRO_AI_GENERIC` | bool | `false` for anthropic, `true` otherwise | The apps show a "generic model" label when true. |
 | `TALDRO_AI_DRAFTS_PER_MIN`, `TALDRO_AI_ASKS_PER_MIN` | int | `20`, `10` | Per user; `429 rate_limited`. |
 | `TALDRO_EMBEDDINGS` | `on`, `off` | `on` | In-process embeddings for smart search; needs pgvector. |
+
+Why `TALDRO_AI_TIMEOUT` is `25s` and not the request timeout itself: at 30 s the outer request
+deadline fires first, the handler is dropped mid-call, and a hung provider becomes a timeout with
+no reason instead of the `502 bad_gateway` this design promises -- and the ledger row is settled
+by the hourly sweep rather than by the handler that knows what happened. The provider deadline has
+to be strictly inside the request deadline for that 502 to be reachable at all, so the binary
+refuses anything at or above 30 s at boot. The chart ships `25s`.
 
 `GET /api/v1/server` gains `"ai": { "drafts": bool, "ask": bool, "generic": bool }`.
 

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update ai_usage set input_tokens = 0, output_tokens = 0, cost_micro_usd = null,\n                             outcome = $2\n         where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6190ae1db38f8b0b559a53802e2d8c2eeaa81823bc7b35ce952e028d51ac7457"
+}

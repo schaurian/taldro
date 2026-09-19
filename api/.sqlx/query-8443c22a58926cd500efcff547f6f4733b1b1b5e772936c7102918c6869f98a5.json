@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update ai_usage set outcome = 'abandoned'\n          where outcome = 'reserved'\n            and created_at < now() - make_interval(mins => $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8443c22a58926cd500efcff547f6f4733b1b1b5e772936c7102918c6869f98a5"
+}

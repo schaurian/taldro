@@ -219,9 +219,19 @@ pub struct AiConfig {
 }
 
 impl AiConfig {
+    /// Is this address exempt from both counters?
+    ///
+    /// Case-insensitive on BOTH sides and deliberately explicit about it. Both sides are already
+    /// normalised -- `validate::normalize_email` lowercases at registration and again when
+    /// `TALDRO_AI_UNLIMITED_EMAILS` is parsed at boot -- so this is belt and braces for the day
+    /// one of those two changes: an exemption that silently stopped matching would quietly start
+    /// charging the operator's own address against the taste allowance, and an exemption that
+    /// matched more than it should would hand out a free key.
     pub fn is_unlimited(&self, email: &str) -> bool {
         let email = email.trim().to_lowercase();
-        self.unlimited_emails.contains(&email)
+        self.unlimited_emails
+            .iter()
+            .any(|allowed| allowed.trim().to_lowercase() == email)
     }
 
     /// AI as the tests run it. The endpoint is one nothing dials: every test that uses this hands
@@ -939,6 +949,36 @@ mod tests {
             ]))
             .is_err(),
             "an origin with no scheme is a configuration mistake, not a link"
+        );
+    }
+
+    /// The exemption is case-insensitive on both sides. Addresses are normalised to lowercase at
+    /// registration and `TALDRO_AI_UNLIMITED_EMAILS` is normalised at boot -- this pins that the
+    /// comparison survives either of those ever stopping, in the safe direction and in the unsafe
+    /// one.
+    /// Mutation: compare the raw strings (`self.unlimited_emails.contains(&email.to_owned())`)
+    /// -> the mixed-case assertions fail.
+    #[test]
+    fn the_unlimited_exemption_ignores_case_on_both_sides() {
+        let ai = AiConfig {
+            unlimited_emails: vec!["owner@example.com".to_owned()],
+            ..AiConfig::for_tests()
+        };
+        assert!(ai.is_unlimited("owner@example.com"));
+        assert!(ai.is_unlimited("Owner@Example.COM"), "the account's side");
+        assert!(
+            ai.is_unlimited("  owner@example.com  "),
+            "and it is trimmed"
+        );
+        assert!(!ai.is_unlimited("owner@example.com.evil.test"));
+        assert!(!ai.is_unlimited(""));
+        let shouting = AiConfig {
+            unlimited_emails: vec!["OWNER@EXAMPLE.COM".to_owned()],
+            ..AiConfig::for_tests()
+        };
+        assert!(
+            shouting.is_unlimited("owner@example.com"),
+            "the configured side is lowercased too, not just assumed to be"
         );
     }
 

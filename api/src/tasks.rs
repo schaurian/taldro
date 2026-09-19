@@ -2,6 +2,7 @@ use sqlx::PgPool;
 use std::time::Duration;
 use tokio::task::JoinHandle;
 
+use crate::ai::ledger;
 use crate::auth::tokens;
 use crate::error::AppResult;
 use crate::items::trash;
@@ -19,8 +20,8 @@ pub async fn purge_stale_threads(pool: &PgPool, days: u32) -> AppResult<u64> {
     Ok(rows.rows_affected())
 }
 
-/// The hourly housekeeping: trash older than `retention_days`, expired tokens, and ask threads
-/// nobody has touched for `thread_retention_days`.
+/// The hourly housekeeping: trash older than `retention_days`, expired tokens, ask threads
+/// nobody has touched for `thread_retention_days`, and AI reservations nobody settled.
 ///
 /// One loop for all three, because the trash half can be switched off (`0`, which the fuzz stack
 /// does) and expired tokens have to go regardless -- the design's hope that the token sweep could
@@ -69,6 +70,24 @@ pub fn spawn_hourly(
                         metrics::counter!("taldro_ai_thread_purge_failures_total").increment(1);
                         tracing::error!(error = %e, "the ask thread purge failed");
                     }
+                }
+            }
+            // AI reservations whose handler never came back. Unconditional, like the token
+            // sweep: there is no configuration that makes a `reserved` row of zeroes correct,
+            // and an instance with AI switched off simply has none.
+            match ledger::sweep_abandoned(&pool).await {
+                Ok(rows) => {
+                    metrics::counter!("taldro_ai_abandoned_rows_total").increment(rows);
+                    if rows > 0 {
+                        // At info, and worth reading: a steady trickle here is clients being cut
+                        // off mid-draft, and every one of those rows is an action somebody spent
+                        // without being told what it bought them.
+                        tracing::info!(rows, "named AI reservations nobody settled as abandoned");
+                    }
+                }
+                Err(e) => {
+                    metrics::counter!("taldro_ai_abandoned_failures_total").increment(1);
+                    tracing::error!(error = %e, "the AI reservation sweep failed");
                 }
             }
             match tokens::purge_expired(&pool).await {

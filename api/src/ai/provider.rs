@@ -22,28 +22,68 @@ pub struct Photo {
     pub bytes: Vec<u8>,
 }
 
+/// What went wrong with one provider call, told apart by the only question the ledger has to
+/// answer: **did the provider accept the request?**
+///
+/// A request the provider accepted has usually been generated, and generated tokens are billed
+/// whatever this API then made of the answer -- a client that gave up after 25 seconds does not
+/// make a model stop writing. So only [`AiError::Refused`] hands the action back; everything else
+/// is kept and counted. [`crate::ai::ledger::settle_failure`] is the one place that decides it.
 #[derive(Debug, thiserror::Error)]
 pub enum AiError {
-    /// The provider answered and it was not a draft: a non-2xx status, a body that did not parse,
-    /// a refusal, or content that is not the JSON the schema asked for. `message` is for the log
-    /// and never for the caller. `usage` is `Some` exactly when the call was billed -- a 200 that
-    /// produced no draft still cost tokens, and the ledger has to say so.
+    /// The provider demonstrably never accepted the request: a connect, DNS or TLS failure before
+    /// any response, or a status it refused the request with (4xx, 5xx and 429 are not billed).
+    /// Nothing can have been generated, so the reservation is released.
+    #[error("{message}")]
+    Refused { message: String },
+    /// The provider accepted the request, answered, and the answer was not a draft: a body that
+    /// did not parse, a refusal, content that is not the JSON the schema asked for, or a
+    /// connection dropped mid-response. `message` is for the log and never for the caller.
+    /// `usage` is `Some` exactly when the provider itself reported what it billed; `None` means
+    /// the cost is UNKNOWN, which is not the same statement as free.
     #[error("{message}")]
     Upstream {
         message: String,
         usage: Option<Usage>,
     },
-    /// Nothing came back inside `TALDRO_AI_TIMEOUT`. Nothing is billed for a request whose answer
-    /// never arrived, so it carries no usage and the allowance is handed back.
+    /// The request was sent and nothing came back inside `TALDRO_AI_TIMEOUT`. The silence says
+    /// nothing about whether an answer was generated, so the action stays spent.
     #[error("the provider did not answer within {0:?}")]
     Timeout(Duration),
 }
 
 impl AiError {
+    /// What the provider said it billed, when it said anything at all. For every variant but
+    /// [`AiError::Refused`] a `None` means "unknown"; there it means "nothing".
     pub fn usage(&self) -> Option<Usage> {
         match self {
             AiError::Upstream { usage, .. } => *usage,
-            AiError::Timeout(_) => None,
+            AiError::Refused { .. } | AiError::Timeout(_) => None,
+        }
+    }
+}
+
+/// What a failure of `send()` means for the ledger, shared by both clients so they cannot drift.
+///
+/// `send()` returns once the response head has arrived, so every error here happened before there
+/// was a response -- but not all of them happened before there was a REQUEST. `is_connect()` is
+/// the one that says so: no connection was established, so no byte of the request reached the
+/// provider. A read timeout is the opposite case, and anything this code cannot name falls to the
+/// rule: when in doubt, KEEP.
+///
+/// The order matters. A CONNECT timeout is both `is_connect()` and `is_timeout()`, and it is the
+/// release case -- the request never went out.
+pub(crate) fn classify_send(e: &reqwest::Error, timeout: Duration) -> AiError {
+    if e.is_connect() {
+        AiError::Refused {
+            message: format!("the provider was not reachable: {e}"),
+        }
+    } else if e.is_timeout() {
+        AiError::Timeout(timeout)
+    } else {
+        AiError::Upstream {
+            message: format!("the request failed: {e}"),
+            usage: None,
         }
     }
 }

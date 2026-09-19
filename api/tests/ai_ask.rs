@@ -585,6 +585,43 @@ async fn a_provider_failure_is_502_and_leaves_no_half_thread(pool: PgPool) {
     assert!(settled >= 1, "the billed call kept its row");
 }
 
+/// The release rule holds for a question exactly as it does for a photograph, because both go
+/// through `ledger::settle_failure`: a refused request leaves no row, a timeout leaves a counted
+/// one whose cost is unknown.
+/// Mutation: `AiError::Timeout(_) => release(...)` in `ledger::settle_failure` -> the second
+/// `assert_eq!(rows(&pool).await, 1, ...)` reads 0. Mutation: settle the `Refused` arm -> the
+/// first assertion reads 1.
+#[sqlx::test]
+async fn a_refused_ask_leaves_no_row_and_a_timed_out_one_is_counted(pool: PgPool) {
+    let app = App::with_ai(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    named(&app, &s, inv, "Cordless drill").await;
+
+    async fn rows(pool: &PgPool) -> i64 {
+        sqlx::query_scalar::<_, i64>("select count(*) from ai_usage")
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    app.ai().fail_refused("the provider answered 429");
+    let res = ask(&app, &s, inv, "where is the drill?").await;
+    assert_eq!(res.status, StatusCode::BAD_GATEWAY, "{}", res.text());
+    assert_eq!(rows(&pool).await, 0, "never accepted, never charged");
+
+    app.ai().fail_timeout();
+    let res = ask(&app, &s, inv, "where is the drill?").await;
+    assert_eq!(res.status, StatusCode::BAD_GATEWAY, "{}", res.text());
+    assert_eq!(rows(&pool).await, 1, "accepted, so the action is spent");
+    let (outcome, cost) =
+        sqlx::query_as::<_, (String, Option<i64>)>("select outcome, cost_micro_usd from ai_usage")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((outcome.as_str(), cost), ("timeout", None));
+}
+
 /// Ask is reading, so a viewer may ask. Draft needs an editor because it exists to create an item;
 /// asking where something is, is not writing.
 /// Mutation: take `Member<Editor>` -> the viewer's 200 fails.

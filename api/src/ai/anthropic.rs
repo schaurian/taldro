@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 use crate::ai::provider::{
-    AiError, AiProvider, CompleteFuture, Completion, Usage, for_the_log, http_client,
+    AiError, AiProvider, CompleteFuture, Completion, Usage, classify_send, for_the_log, http_client,
 };
 use crate::config::AiConfig;
 
@@ -214,24 +214,17 @@ impl AiProvider for AnthropicProvider {
                 .json(&request_body(&self.model, &req))
                 .send()
                 .await
-                .map_err(|e| {
-                    if e.is_timeout() {
-                        AiError::Timeout(self.timeout)
-                    } else {
-                        AiError::Upstream {
-                            message: format!("the request failed: {e}"),
-                            usage: None,
-                        }
-                    }
-                })?;
+                .map_err(|e| classify_send(&e, self.timeout))?;
             let status = response.status();
+            // An empty body here is a connection that dropped mid-response. Under a 2xx that is
+            // an accepted request whose answer never arrived whole, which `parse_response` turns
+            // into `Upstream { usage: None }` -- unknown, and kept.
             let body = response.text().await.unwrap_or_default();
             if !status.is_success() {
-                // A non-2xx is not a billed call: no tokens were spent, so the allowance goes
-                // back and the row is released.
-                return Err(AiError::Upstream {
+                // A status the provider refused the request with is not a billed call: no answer
+                // was generated, so the allowance goes back and the row is deleted.
+                return Err(AiError::Refused {
                     message: format!("the provider answered {status}: {}", for_the_log(&body)),
-                    usage: None,
                 });
             }
             parse_response(&body)

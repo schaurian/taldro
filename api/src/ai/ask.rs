@@ -370,10 +370,10 @@ pub async fn ask(
             // to the log and nowhere near the response.
             tracing::warn!(error = %e, provider = provider.name(), model = provider.model(), "the AI provider failed");
             metrics::counter!("taldro_ai_failures_total").increment(1);
-            match e.usage() {
-                Some(usage) => ledger::settle(&state.pool, reservation.id, usage, ai).await?,
-                None => ledger::release(&state.pool, reservation.id).await?,
-            }
+            // The same rule as a draft's, out of the same function: released only when the
+            // provider never accepted the request, kept and counted whenever it may have been
+            // billed. See `ledger::settle_failure`.
+            ledger::settle_failure(&state.pool, reservation.id, &e, ai).await?;
             return Err(AppError::AiUpstream);
         }
     };

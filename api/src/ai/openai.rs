@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 use crate::ai::provider::{
-    AiError, AiProvider, CompleteFuture, Completion, Usage, for_the_log, http_client,
+    AiError, AiProvider, CompleteFuture, Completion, Usage, classify_send, for_the_log, http_client,
 };
 use crate::config::AiConfig;
 
@@ -205,22 +205,18 @@ impl AiProvider for OpenAiProvider {
             if let Some(key) = &self.api_key {
                 request = request.bearer_auth(key);
             }
-            let response = request.send().await.map_err(|e| {
-                if e.is_timeout() {
-                    AiError::Timeout(self.timeout)
-                } else {
-                    AiError::Upstream {
-                        message: format!("the request failed: {e}"),
-                        usage: None,
-                    }
-                }
-            })?;
+            let response = request
+                .send()
+                .await
+                .map_err(|e| classify_send(&e, self.timeout))?;
             let status = response.status();
+            // An empty body here is a connection that dropped mid-response; under a 2xx that is
+            // an accepted request whose cost nobody knows, which is kept rather than released.
             let body = response.text().await.unwrap_or_default();
             if !status.is_success() {
-                return Err(AiError::Upstream {
+                // Refused, not billed: the allowance goes back. See `AiError::Refused`.
+                return Err(AiError::Refused {
                     message: format!("the provider answered {status}: {}", for_the_log(&body)),
-                    usage: None,
                 });
             }
             parse_response(&body)

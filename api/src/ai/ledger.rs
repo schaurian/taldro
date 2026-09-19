@@ -4,12 +4,29 @@
 //! whole design: it is what makes "every provider call writes a row" true even for a call that
 //! failed halfway, and it is what makes the taste allowance race-safe -- the reservation exists
 //! before anything slow happens, so a second request counting the allowance sees it.
+//!
+//! **What a failed call does to its row** (hardening review before 0.12.0, and the money rules of
+//! `docs/strategy/2026-09-18-pricing-and-licence.md`: every AI call is covered by a payment
+//! already received):
+//!
+//! - The row is **released** -- deleted -- only when the provider demonstrably never accepted the
+//!   request: a connect, DNS or TLS failure before any response, or a status it refused the
+//!   request with. Nothing was generated, so nothing is charged.
+//! - The row is **kept**, and the action is spent against both counters, whenever the request was
+//!   accepted and the outcome is unknown: a timeout after the request went out, a 2xx that does
+//!   not parse, a connection dropped mid-response, a handler dropped before it could settle. A
+//!   non-streaming request a client gave up on at 25 seconds has usually been generated and
+//!   billed; the provider does not stop writing because nobody is reading.
+//!
+//! [`Outcome`] is the ledger's honest word for which of those happened. Both allowance counters
+//! read EVERY row that was not deleted, whatever its outcome -- filtering them by `outcome = 'ok'`
+//! would put the release's costliest case back where this review found it.
 
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::ai::provider::Usage;
+use crate::ai::provider::{AiError, Usage};
 use crate::config::{AiAccess, AiConfig};
 use crate::error::{AppError, AppResult};
 
@@ -30,6 +47,46 @@ impl Kind {
         }
     }
 }
+
+/// What became of the provider call a row reserved. The column's check constraint admits exactly
+/// these six words, spelled here and in migration 0009 the same way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// Written; the provider has not answered yet. A row that stays this way for ten minutes is
+    /// a handler that never came back, and the hourly sweep names it [`Outcome::Abandoned`].
+    Reserved,
+    /// Answered, and settled with the tokens the provider reported.
+    Ok,
+    /// Answered and billed, and what came back was not usable: a refusal, a truncation, content
+    /// that is not the JSON the schema asked for. The tokens are the provider's own.
+    ProviderError,
+    /// The request was sent and nothing came back in time. Tokens 0 and cost NULL: unknown.
+    Timeout,
+    /// A 2xx whose body is not an answer, or a connection dropped mid-response. Also unknown.
+    Unparsed,
+    /// A reservation whose handler was dropped between `reserve` and `settle` -- a client that
+    /// hung up, or the outer request deadline. Kept and counted: a dropped handler is exactly the
+    /// case where a provider may have answered into a socket nobody was reading.
+    Abandoned,
+}
+
+impl Outcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Outcome::Reserved => "reserved",
+            Outcome::Ok => "ok",
+            Outcome::ProviderError => "provider_error",
+            Outcome::Timeout => "timeout",
+            Outcome::Unparsed => "unparsed",
+            Outcome::Abandoned => "abandoned",
+        }
+    }
+}
+
+/// How long a reservation may stay `reserved` before the hourly sweep calls it abandoned. Well
+/// above the API's own 30 s request timeout, which is the longest a live handler can hold one, so
+/// the sweep can never overtake a call that is still running.
+pub const ABANDONED_AFTER_MINUTES: i32 = 10;
 
 /// What one call cost, in micro-USD, or `None` when the instance configured no price list.
 ///
@@ -103,8 +160,9 @@ pub async fn reserve(
             // NULL, so it is written here from the first day the column exists -- the counters
             // that read it, and `attach` for a second provider call of the same action, arrive
             // with the rest of the accounting.
-            "insert into ai_usage (id, action_id, user_id, inventory_id, kind, provider, model, taste)
-             values ($1, $1, $2, $3, $4, $5, $6, false)",
+            "insert into ai_usage (id, action_id, user_id, inventory_id, kind, provider, model,
+                                   taste, outcome)
+             values ($1, $1, $2, $3, $4, $5, $6, false, 'reserved')",
             id,
             user_id,
             inventory_id,
@@ -138,11 +196,21 @@ pub async fn reserve(
     // The account was deleted between the extractor and here. There is no session any more, which
     // is what every other route says when a bearer names nobody.
     .ok_or(AppError::Unauthorized)?;
+    // BEFORE the exemption, and the order is the rule: an exempt address is an address the
+    // operator trusts to spend their own key, and an unverified address is not that address yet.
+    // `an_unlimited_address_spends_neither_counter` asserts it: move this check inside the
+    // `if taste` below -- the shape an exemption "optimisation" would take -- and it goes red.
     if !account.verified {
         return Err(AppError::EmailUnverified);
     }
+    // Case-insensitive on both sides, asserted in `config::tests`: addresses are normalised to
+    // lowercase at registration and `TALDRO_AI_UNLIMITED_EMAILS` is normalised at boot, so the
+    // comparison can only differ if one of those two ever stops.
     let taste = !ai.is_unlimited(&account.email);
     if taste {
+        // EVERY row that was not deleted counts, whatever its `outcome`: a timeout the provider
+        // may have billed is an action spent, and a counter that read `outcome = 'ok'` would hand
+        // an unlimited number of them out for free. See the module header.
         let used = sqlx::query_scalar!(
             r#"select count(*) as "n!" from ai_usage
                 where user_id = $1 and taste and id = action_id"#,
@@ -156,6 +224,8 @@ pub async fn reserve(
         // A UTC day, not a rolling window: an operator reading the ledger and the API counting it
         // have to mean the same day, and "since midnight UTC" is the only boundary that needs no
         // explanation.
+        // Every row again, for the same reason: the cap bounds what the instance may SPEND, and
+        // a call whose cost is unknown is the one it can least afford to ignore.
         let today = sqlx::query_scalar!(
             r#"select count(*) as "n!" from ai_usage
                where taste and id = action_id
@@ -169,8 +239,9 @@ pub async fn reserve(
     }
     sqlx::query!(
         // The reservation row names itself as its own action; see the comment above.
-        "insert into ai_usage (id, action_id, user_id, inventory_id, kind, provider, model, taste)
-         values ($1, $1, $2, $3, $4, $5, $6, $7)",
+        "insert into ai_usage (id, action_id, user_id, inventory_id, kind, provider, model,
+                               taste, outcome)
+         values ($1, $1, $2, $3, $4, $5, $6, $7, 'reserved')",
         id,
         user_id,
         inventory_id,
@@ -211,15 +282,26 @@ pub async fn taste_remaining(
     Ok(Some((i64::from(ai.taste_actions) - used).max(0)))
 }
 
-/// Writes what the call actually cost onto its row.
+/// Writes what the call actually cost onto its row, and marks it answered.
 ///
 /// The two counts are clamped into the `integer` columns they land in: a provider reporting more
 /// tokens than an i32 can hold is a provider bug, and a failed insert would lose the whole row
 /// rather than record an implausible number.
 pub async fn settle(pool: &PgPool, id: Uuid, usage: Usage, ai: &AiConfig) -> AppResult<()> {
+    settle_as(pool, id, Outcome::Ok, usage, ai).await
+}
+
+async fn settle_as(
+    pool: &PgPool,
+    id: Uuid,
+    outcome: Outcome,
+    usage: Usage,
+    ai: &AiConfig,
+) -> AppResult<()> {
     let cost = cost_micro_usd(usage, ai);
     sqlx::query!(
-        "update ai_usage set input_tokens = $2, output_tokens = $3, cost_micro_usd = $4
+        "update ai_usage set input_tokens = $2, output_tokens = $3, cost_micro_usd = $4,
+                             outcome = $5
          where id = $1",
         id,
         i32::try_from(usage.input_tokens).unwrap_or(i32::MAX).max(0),
@@ -227,20 +309,84 @@ pub async fn settle(pool: &PgPool, id: Uuid, usage: Usage, ai: &AiConfig) -> App
             .unwrap_or(i32::MAX)
             .max(0),
         cost,
+        outcome.as_str(),
     )
     .execute(pool)
     .await?;
     Ok(())
 }
 
-/// Hands the action back: the call cost nothing, so it charges nothing. The row is deleted rather
-/// than zeroed, because a row of zeroes reads as a call that was free and this was a call that
-/// never happened.
-pub async fn release(pool: &PgPool, id: Uuid) -> AppResult<()> {
+/// What a FAILED provider call does to its reservation -- the whole rule, in one function, so the
+/// draft handler and the ask handler cannot drift apart about somebody's money.
+///
+/// Released only for [`AiError::Refused`], where the provider never accepted the request. Every
+/// other failure is a request that was accepted, and an accepted request has usually been
+/// generated and billed: the row stays, the action is spent, and the outcome says what is known.
+pub async fn settle_failure(
+    pool: &PgPool,
+    id: Uuid,
+    error: &AiError,
+    ai: &AiConfig,
+) -> AppResult<()> {
+    match error {
+        AiError::Refused { .. } => release(pool, id).await,
+        AiError::Upstream {
+            usage: Some(usage), ..
+        } => settle_as(pool, id, Outcome::ProviderError, *usage, ai).await,
+        AiError::Upstream { usage: None, .. } => keep_unknown(pool, id, Outcome::Unparsed).await,
+        AiError::Timeout(_) => keep_unknown(pool, id, Outcome::Timeout).await,
+    }
+}
+
+/// Keeps a row whose cost nobody can know: zero tokens and a NULL cost.
+///
+/// NULL and not zero, deliberately, and it is the same statement migration 0006 makes about an
+/// instance with no price list: zero says the call was free, and this call may well have been the
+/// most expensive one of the day.
+async fn keep_unknown(pool: &PgPool, id: Uuid, outcome: Outcome) -> AppResult<()> {
+    sqlx::query!(
+        "update ai_usage set input_tokens = 0, output_tokens = 0, cost_micro_usd = null,
+                             outcome = $2
+         where id = $1",
+        id,
+        outcome.as_str(),
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Hands the action back: the provider never accepted the request, so it charges nothing. The row
+/// is deleted rather than zeroed, because a row of zeroes reads as a call that was free and this
+/// was a call that never happened.
+///
+/// Private: the decision of WHEN to release is [`settle_failure`]'s alone, and a handler that
+/// could reach past it is a handler that could give an unbilled answer away for nothing.
+async fn release(pool: &PgPool, id: Uuid) -> AppResult<()> {
     sqlx::query!("delete from ai_usage where id = $1", id)
         .execute(pool)
         .await?;
     Ok(())
+}
+
+/// Names the reservations nobody settled.
+///
+/// A handler dropped between [`reserve`] and [`settle`] -- a client that hung up, the outer 30 s
+/// request deadline, a pod that went away -- leaves a `reserved` row of zeroes for ever. Keeping
+/// it is the right answer (the provider may have answered into a socket nobody was reading) but
+/// leaving it called `reserved` is not: the word would stop meaning "in flight".
+///
+/// Returns how many it renamed, for the metric.
+pub async fn sweep_abandoned(pool: &PgPool) -> AppResult<u64> {
+    let rows = sqlx::query!(
+        "update ai_usage set outcome = 'abandoned'
+          where outcome = 'reserved'
+            and created_at < now() - make_interval(mins => $1)",
+        ABANDONED_AFTER_MINUTES
+    )
+    .execute(pool)
+    .await?;
+    Ok(rows.rows_affected())
 }
 
 /// Records a FURTHER provider call of an action that is already reserved.
@@ -267,9 +413,12 @@ pub async fn attach(
 ) -> AppResult<Uuid> {
     let id = Uuid::now_v7();
     sqlx::query!(
+        // `outcome` is written explicitly rather than left to the column default: this row is
+        // inserted AFTER its call, so it is settled the moment it exists.
         "insert into ai_usage (id, action_id, user_id, inventory_id, kind, provider, model,
-                               input_tokens, output_tokens, cost_micro_usd, taste)
-         select $1, a.action_id, a.user_id, a.inventory_id, a.kind, $3, $4, $5, $6, $7, a.taste
+                               input_tokens, output_tokens, cost_micro_usd, taste, outcome)
+         select $1, a.action_id, a.user_id, a.inventory_id, a.kind, $3, $4, $5, $6, $7, a.taste,
+                'ok'
            from ai_usage a where a.id = $2",
         id,
         reservation.id,
@@ -420,6 +569,33 @@ mod tests {
         // u64::MAX pico-USD is where the saturating multiply lands, and that divided by 1e6 is
         // this. A number, not i64::MAX: the point is that it is large and positive, never wrapped.
         assert_eq!(absurd, 18_446_744_073_709);
+    }
+
+    /// The six outcomes are the six the table's check constraint admits, spelled the same way
+    /// here and in migration 0009.
+    /// Mutation: rename `Timeout`'s string to "timed_out" -> `keep_unknown` violates the check
+    /// constraint and every timeout test fails; this assertion fails first.
+    #[test]
+    fn the_outcomes_are_the_six_the_table_admits() {
+        assert_eq!(
+            [
+                Outcome::Reserved,
+                Outcome::Ok,
+                Outcome::ProviderError,
+                Outcome::Timeout,
+                Outcome::Unparsed,
+                Outcome::Abandoned,
+            ]
+            .map(Outcome::as_str),
+            [
+                "reserved",
+                "ok",
+                "provider_error",
+                "timeout",
+                "unparsed",
+                "abandoned"
+            ]
+        );
     }
 
     /// The two kinds are the two the table's check constraint admits, spelled the same way here

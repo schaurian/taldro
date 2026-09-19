@@ -234,27 +234,69 @@ async fn a_billed_upstream_failure_is_502_and_still_costs_a_row(pool: PgPool) {
     );
 }
 
-/// A failure that cost nothing costs nothing: a timeout and a non-2xx both leave no row at all,
-/// so nobody's allowance pays for a provider that was down.
-/// Mutation: settle instead of release -> `assert_eq!(rows(&pool).await, 0)` fails.
+/// A request the provider never accepted costs nothing: a status it refused with leaves no row
+/// at all, so nobody's allowance pays for a provider that was down.
+/// Mutation: settle the `AiError::Refused` arm of `ledger::settle_failure` instead of releasing
+/// it -> `assert_eq!(rows(&pool).await, 0, ...)` reads 1.
 #[sqlx::test]
-async fn an_unbilled_failure_leaves_no_row(pool: PgPool) {
+async fn a_refused_request_leaves_no_row(pool: PgPool) {
     let app = App::with_ai(pool.clone());
     let s = bootstrap(&app).await;
-    for prepare in [0, 1] {
-        if prepare == 0 {
-            app.ai().fail_timeout();
-        } else {
-            app.ai().fail_upstream("the provider answered 503", None);
-        }
-        let res = app.post(&path(s.inventory_id), &s.token, body()).await;
-        assert_eq!(res.status, StatusCode::BAD_GATEWAY, "{}", res.text());
-        assert_eq!(
-            rows(&pool).await,
-            0,
-            "nothing was billed, so nothing is charged"
-        );
-    }
+    app.ai().fail_refused("the provider answered 503");
+    let res = app.post(&path(s.inventory_id), &s.token, body()).await;
+    assert_eq!(res.status, StatusCode::BAD_GATEWAY, "{}", res.text());
+    assert_eq!(
+        rows(&pool).await,
+        0,
+        "the request was never accepted, so nothing is charged"
+    );
+}
+
+/// **MUST-RUN mutation.** A timeout is NOT a free call. The request went out; a non-streaming
+/// request the client gave up on at 25 s has usually been generated, and generated tokens are
+/// billed whether or not anyone read them. So the row stays -- counted against both allowances --
+/// and says the cost is UNKNOWN rather than zero.
+/// Mutation: `AiError::Timeout(_) => release(pool, id).await` in `ledger::settle_failure` ->
+/// `assert_eq!(rows(&pool).await, 1, ...)` reads 0.
+#[sqlx::test]
+async fn a_timeout_keeps_a_counted_row_whose_cost_is_unknown(pool: PgPool) {
+    let app = App::with_ai(pool.clone());
+    let s = bootstrap(&app).await;
+    app.ai().fail_timeout();
+    let res = app.post(&path(s.inventory_id), &s.token, body()).await;
+    assert_eq!(res.status, StatusCode::BAD_GATEWAY, "{}", res.text());
+    assert_eq!(
+        rows(&pool).await,
+        1,
+        "the provider had the request; the action is spent"
+    );
+    let (outcome, input, output, cost) = sqlx::query_as::<_, (String, i32, i32, Option<i64>)>(
+        "select outcome, input_tokens, output_tokens, cost_micro_usd from ai_usage",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(outcome, "timeout", "and the ledger says what is known");
+    assert_eq!((input, output), (0, 0));
+    assert_eq!(cost, None, "unknown is not the same statement as free");
+}
+
+/// A 2xx whose body is not an answer is the same case as a timeout: the provider accepted the
+/// request and produced something, and what it charged for that is unknown.
+/// Mutation: release on `Upstream { usage: None }` -> the row count reads 0.
+#[sqlx::test]
+async fn a_2xx_that_does_not_parse_keeps_a_row_marked_unparsed(pool: PgPool) {
+    let app = App::with_ai(pool.clone());
+    let s = bootstrap(&app).await;
+    app.ai()
+        .fail_upstream("the answer is not a Messages response", None);
+    let res = app.post(&path(s.inventory_id), &s.token, body()).await;
+    assert_eq!(res.status, StatusCode::BAD_GATEWAY, "{}", res.text());
+    let outcome = sqlx::query_scalar::<_, String>("select outcome from ai_usage")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(outcome, "unparsed");
 }
 
 /// A draft with no name is a provider failure, not a form: there would be nothing to show and

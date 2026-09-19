@@ -30,6 +30,14 @@ fn taste(actions: u32, daily_cap: u32, unlimited: &[&str]) -> Config {
     config
 }
 
+async fn outcome_of(pool: &PgPool, id: Uuid) -> String {
+    sqlx::query_scalar::<_, String>("select outcome from ai_usage where id = $1")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
 async fn taste_rows(pool: &PgPool) -> i64 {
     sqlx::query_scalar::<_, i64>("select count(*) from ai_usage where taste")
         .fetch_one(pool)
@@ -159,6 +167,183 @@ async fn an_unlimited_address_spends_neither_counter(pool: PgPool) {
     )
     .await
     .expect(StatusCode::OK);
+
+    // **Finding 5.** An exempt address must still be a VERIFIED address. The rule is held by the
+    // order of two statements in `ledger::reserve` and by nothing else, so it is asserted here:
+    // exemption is "spend the operator's key freely", and an unconfirmed address has not yet
+    // shown it belongs to anybody.
+    // Mutation: swap the verified check and the `is_unlimited` line in `reserve` (so the exempt
+    // branch returns before the check) -> this 403 reads 200 and `calls()` reads 5.
+    let calls_before = app.ai().calls();
+    unverify(&pool, s.user_id).await;
+    let res = app
+        .post(
+            &format!("/inventories/{}/ai/draft", s.inventory_id),
+            &s.token,
+            body(),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.text());
+    assert_eq!(res.json()["error"]["details"]["reason"], "email_unverified");
+    assert_eq!(
+        app.ai().calls(),
+        calls_before,
+        "and the provider was never dialled"
+    );
+}
+
+/// **MUST-RUN mutation.** An action the provider may have billed is an action spent: after two
+/// timeouts a two-action allowance is gone, and the refusal happens BEFORE the provider is
+/// dialled -- the fake's call counter is what proves that, because a refusal that still dialled
+/// would be the money rule broken twice over.
+/// Mutation: add `and outcome = 'ok'` to the lifetime counter in `ledger::reserve` -> the third
+/// draft is a 502 and `assert_eq!(res.status, StatusCode::FORBIDDEN, ...)` fails.
+/// Mutation: `AiError::Timeout(_) => release(...)` in `settle_failure` -> the same assertion
+/// fails, because the two rows were never written.
+#[sqlx::test]
+async fn timeouts_exhaust_the_allowance_like_any_other_action(pool: PgPool) {
+    let app = App::with_ai_config(pool.clone(), taste(2, 500, &[]));
+    let s = bootstrap(&app).await;
+    app.ai().fail_timeout();
+    for _ in 0..2 {
+        let res = app
+            .post(
+                &format!("/inventories/{}/ai/draft", s.inventory_id),
+                &s.token,
+                body(),
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::BAD_GATEWAY, "{}", res.text());
+    }
+    assert_eq!(taste_rows(&pool).await, 2, "two actions, both spent");
+    let res = app
+        .post(
+            &format!("/inventories/{}/ai/draft", s.inventory_id),
+            &s.token,
+            body(),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.text());
+    assert_eq!(
+        res.json()["error"]["details"]["reason"],
+        "ai_allowance_used"
+    );
+    assert_eq!(
+        app.ai().calls(),
+        2,
+        "the third request never reached the provider"
+    );
+    // And the counter a client reads says the same thing the refusal does.
+    let remaining =
+        taldro::ai::ledger::taste_remaining(&pool, app.ai_config(), s.user_id, &s.email)
+            .await
+            .unwrap();
+    assert_eq!(remaining, Some(0));
+}
+
+/// The instance's daily cap counts them too, and for the same reason: the cap bounds what the
+/// operator's key may SPEND in a day, and a call whose cost is unknown is the one it can least
+/// afford to leave out.
+/// Mutation: add `and outcome = 'ok'` to the daily counter in `ledger::reserve` -> the second
+/// account's draft is a 502 instead of a 503 and the status assertion fails.
+#[sqlx::test]
+async fn timeouts_count_against_the_daily_cap_too(pool: PgPool) {
+    let app = App::with_ai_config(pool.clone(), taste(25, 2, &[]));
+    let s = bootstrap(&app).await;
+    let other = direct_member(&pool, s.inventory_id, "editor@example.com", "editor").await;
+    app.ai().fail_timeout();
+    for _ in 0..2 {
+        let res = app
+            .post(
+                &format!("/inventories/{}/ai/draft", s.inventory_id),
+                &s.token,
+                body(),
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::BAD_GATEWAY, "{}", res.text());
+    }
+    let res = app
+        .post(
+            &format!("/inventories/{}/ai/draft", s.inventory_id),
+            &other.token,
+            body(),
+        )
+        .await;
+    assert_eq!(
+        res.status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "{}",
+        res.text()
+    );
+    assert_eq!(res.json()["error"]["details"]["reason"], "ai_busy");
+    assert_eq!(app.ai().calls(), 2, "the capped request was never dialled");
+}
+
+/// **MUST-RUN mutation.** The dropped request: a handler dropped between `reserve` and `settle`
+/// -- a client that hung up, or the outer 30 s deadline -- leaves a `reserved` row of zeroes that
+/// nobody will ever settle. The hourly sweep names it `abandoned` after ten minutes. It is KEPT
+/// and it stays counted, because a dropped handler is exactly the case where the provider may
+/// have answered into a socket nobody was reading.
+/// Mutation: skip `ledger::sweep_abandoned` in the hourly task, or make it a `delete` -> the
+/// `abandoned` assertion fails, or the row count does.
+#[sqlx::test]
+async fn a_reservation_nobody_settled_becomes_abandoned_and_stays_counted(pool: PgPool) {
+    let app = App::with_ai_config(pool.clone(), taste(2, 500, &[]));
+    let s = bootstrap(&app).await;
+
+    // A handler that never came back: `reserve` ran, `settle` never did.
+    let dropped =
+        taldro::ai::ledger::reserve(&app.state, s.user_id, Some(s.inventory_id), Kind::Draft)
+            .await
+            .expect("the reservation");
+    let fresh = taldro::ai::ledger::reserve(&app.state, s.user_id, Some(s.inventory_id), Kind::Ask)
+        .await
+        .expect("a call that is still running");
+    assert_eq!(outcome_of(&pool, dropped.id).await, "reserved");
+
+    // Eleven minutes ago, which is past `ABANDONED_AFTER_MINUTES`.
+    sqlx::query("update ai_usage set created_at = now() - interval '11 minutes' where id = $1")
+        .bind(dropped.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Through the hourly task and not by calling the sweep directly: the wiring is half the
+    // rule, and a sweep nobody runs is the bug this test exists for. The first `interval` tick
+    // fires at once, so one pass happens immediately.
+    let hourly = taldro::tasks::spawn_hourly(pool.clone(), 0, 0);
+    let mut outcome = outcome_of(&pool, dropped.id).await;
+    for _ in 0..100 {
+        if outcome == "abandoned" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        outcome = outcome_of(&pool, dropped.id).await;
+    }
+    hourly.abort();
+    assert_eq!(
+        outcome, "abandoned",
+        "the hourly task never named the dropped reservation"
+    );
+    assert_eq!(
+        outcome_of(&pool, fresh.id).await,
+        "reserved",
+        "a call that is still running is not abandoned"
+    );
+    assert_eq!(taste_rows(&pool).await, 2, "and neither row was deleted");
+
+    // Which is the point: the allowance moved, so the account is out.
+    let res = app
+        .post(
+            &format!("/inventories/{}/ai/draft", s.inventory_id),
+            &s.token,
+            body(),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.text());
+    assert_eq!(
+        res.json()["error"]["details"]["reason"],
+        "ai_allowance_used"
+    );
 }
 
 /// A `taste` instance grants AI to confirmed addresses only: verification is what stops one
@@ -249,6 +434,22 @@ async fn two_calls_cannot_both_spend_the_last_action(pool: PgPool) {
         "ai_allowance_used"
     );
     assert_eq!(taste_rows(&pool).await, 1, "one action, spent once");
+}
+
+/// A call that worked says so: `reserved` before the provider answers, `ok` once it has.
+/// Mutation: drop `outcome = $5` from `settle_as` -> the second assertion reads "reserved".
+#[sqlx::test]
+async fn a_settled_row_says_ok_and_an_unsettled_one_says_reserved(pool: PgPool) {
+    let app = App::with_ai(pool.clone());
+    let s = bootstrap(&app).await;
+    let r = taldro::ai::ledger::reserve(&app.state, s.user_id, Some(s.inventory_id), Kind::Draft)
+        .await
+        .unwrap();
+    assert_eq!(outcome_of(&pool, r.id).await, "reserved");
+    taldro::ai::ledger::settle(&pool, r.id, Usage::default(), app.ai_config())
+        .await
+        .unwrap();
+    assert_eq!(outcome_of(&pool, r.id).await, "ok");
 }
 
 /// The cost arithmetic, through the whole path: the fake reports 1234 input and 87 output tokens,

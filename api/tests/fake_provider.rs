@@ -192,10 +192,12 @@ async fn the_openai_client_sends_a_data_url_and_no_bearer_without_a_key() {
     );
 }
 
-/// A provider that answers 500 is an upstream failure with nothing billed, so nothing of its body
-/// reaches the caller and the allowance is not spent.
-/// Mutation: set `usage: Some(Usage::default())` on the non-2xx arm -> `assert!(e.usage().is_none())`
-/// fails.
+/// A provider that answers a non-2xx never accepted the request: nothing of its body reaches the
+/// caller, nothing was billed, and the allowance goes back. `AiError::Refused` is what says so --
+/// the variant `ledger::settle_failure` releases on, and the only one it does.
+/// Mutation: build an `AiError::Upstream { usage: None }` on the non-2xx arm instead ->
+/// `assert!(matches!(e, AiError::Refused { .. }))` fails, and with it the money rule that a 429
+/// or a 503 costs the person nothing.
 #[tokio::test]
 async fn a_provider_error_status_is_an_unbilled_upstream_failure() {
     let (base, _seen) = serve("/v1/chat/completions", json!({"error": "out of capacity"})).await;
@@ -213,5 +215,8 @@ async fn a_provider_error_status_is_an_unbilled_upstream_failure() {
         .await
         .expect_err("not a draft");
     assert!(e.usage().is_none(), "a non-2xx was never billed");
-    assert!(matches!(e, AiError::Upstream { .. }));
+    assert!(
+        matches!(e, AiError::Refused { .. }),
+        "a refused status is the one failure that hands the action back"
+    );
 }

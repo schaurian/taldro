@@ -39,6 +39,8 @@ enum Outcome {
     /// The raw JSON text the fake "returned", whatever shape the caller asked for.
     Body(String, Usage),
     Upstream(String, Option<Usage>),
+    /// The provider never accepted the request: a connect failure, or a status it refused with.
+    Refused(String),
     Timeout,
 }
 
@@ -98,9 +100,16 @@ impl FakeProvider {
         *self.outcome.lock().expect("the fake") = Outcome::Body(body, usage);
     }
 
-    /// A provider that answered and did not draft. `usage` is `Some` when the call was billed.
+    /// A provider that ANSWERED and did not draft. `usage` is `Some` when the provider reported
+    /// what it billed and `None` when the cost is unknown -- and unknown keeps the row.
     pub fn fail_upstream(&self, message: &str, usage: Option<Usage>) {
         *self.outcome.lock().expect("the fake") = Outcome::Upstream(message.to_owned(), usage);
+    }
+
+    /// A provider that never accepted the request: a non-2xx status, or a socket that never
+    /// opened. This is the ONLY failure that hands the action back.
+    pub fn fail_refused(&self, message: &str) {
+        *self.outcome.lock().expect("the fake") = Outcome::Refused(message.to_owned());
     }
 
     pub fn fail_timeout(&self) {
@@ -174,6 +183,9 @@ impl AiProvider for FakeProvider {
                 Outcome::Upstream(message, usage) => Err(AiError::Upstream {
                     message: message.clone(),
                     usage: *usage,
+                }),
+                Outcome::Refused(message) => Err(AiError::Refused {
+                    message: message.clone(),
                 }),
                 Outcome::Timeout => Err(AiError::Timeout(Duration::from_secs(25))),
             }
