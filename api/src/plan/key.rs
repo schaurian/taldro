@@ -190,13 +190,15 @@ pub fn status(claims: &Claims, now: OffsetDateTime) -> Status {
 /// The public keys this build trusts, in the same `kid:base64url[,kid:base64url…]` syntax as
 /// `TALDRO_PLAN_PUBKEYS` -- one syntax, one parser, and one line for `keygen` to print.
 ///
-/// EMPTY until the owner's first `plan_key keygen` (see the plan's last task). Nothing reads this
-/// list yet; a test key committed here would be trusted by every release, so there is none.
+/// `2026a` signs today's keys; `2026b` is the rotation rehearsal -- compiled in and trusted, with
+/// nothing issued under it until `2026a` is retired. Both private halves exist only in Bitwarden
+/// ("AI Access", Lobster) and have never been in this repository, in CI, in an image or on the
+/// build host. No TEST key is ever added here: a key committed here is trusted by every release.
 ///
 /// Rotation, in order: generate the new kid with the tool; add it here and RELEASE; only then issue
 /// keys signed with it; keep the old kid here until every key it signed has passed `exp +
 /// grace_days`; remove it in a later release.
-const BUILTIN: &str = "";
+const BUILTIN: &str = "2026a:8dhJKn6boS3mVQbQLg-2Qp0FRoBHcfaTt10A0SZvpIM,2026b:KOVYqrPHRxWe4N4rN2ZxhtLmMjmfsq6XM_YZQcKbf9Y";
 
 /// One Ed25519 public key and the id keys name it by.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -718,6 +720,23 @@ mod tests {
             assert_eq!(builtin.get(&key.kid).map(|k| k.bytes), Some(key.bytes));
         }
         assert!(builtin.get("nobody").is_none());
+    }
+
+    /// The production key ids this build trusts. A release may only ADD one: removing a kid while
+    /// keys it signed are still inside `exp + grace_days` would refuse a paying customer's key, and
+    /// this assertion is what makes that a deliberate edit rather than a merge accident.
+    /// Mutation: empty `BUILTIN` -> this test fails on the kid list.
+    #[test]
+    fn this_build_trusts_the_production_key_ids() {
+        let builtin = Verifier::builtin();
+        assert_eq!(builtin.kids().collect::<Vec<_>>(), vec!["2026a", "2026b"]);
+        assert!(builtin.get("2026a").is_some_and(|k| k.bytes != [0u8; 32]));
+        assert!(builtin.get("2026b").is_some_and(|k| k.bytes != [0u8; 32]));
+        assert_ne!(
+            builtin.get("2026a").expect("2026a is trusted").bytes,
+            builtin.get("2026b").expect("2026b is trusted").bytes,
+            "two ids, two pairs"
+        );
     }
 
     /// `TALDRO_PLAN_PUBKEYS` adds keys; it never replaces one. An operator who could swap the
