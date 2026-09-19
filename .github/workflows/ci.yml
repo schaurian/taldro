@@ -34,6 +34,7 @@ jobs:
       chart: ${{ steps.filter.outputs.chart }}
       ui: ${{ steps.filter.outputs.ui }}
       ios: ${{ steps.filter.outputs.ios }}
+      selfhost: ${{ steps.filter.outputs.selfhost }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -60,7 +61,7 @@ jobs:
           # `app` on w0 (compileKotlinIosArm64 and compileKotlinIosSimulatorArm64 type-check every
           # iosMain actual), and nightly.yml runs the real Mac build against main every night, so
           # the conservative fallbacks below cost a night at worst and never a silent gap.
-          everything() { on api; on app; on chart; on ui; off ios; }
+          everything() { on api; on app; on chart; on ui; on selfhost; off ios; }
 
           # On a push there is no pull-request base, but there is the tip the ref moved from.
           # Without this a push to main fell through to "run everything", so an app-only merge ran
@@ -106,7 +107,9 @@ jobs:
           fi
 
           # api: the crate, its offline query cache, the fuzz driver and the compose files it uses.
-          if echo "$files" | grep -Eq '^(api/|scripts/|compose)'; then on api; else off api; fi
+          # `^selfhost/` is here for api/tests/selfhost_config.rs, which reads selfhost/compose.yml
+          # and boots Config::from_lookup on what compose would hand the container.
+          if echo "$files" | grep -Eq '^(api/|scripts/|compose|selfhost/)'; then on api; else off api; fi
           # app: the Kotlin Multiplatform client, plus api/openapi.json -- the `app` job runs
           # scripts/app-client.sh check, which is the only gate proving the committed Kotlin client
           # still matches the document. Filtering on ^app/ alone let an api-only change edit
@@ -124,10 +127,16 @@ jobs:
           # conservative filter. deploy/Dockerfile.ui likewise matches `^deploy/` and so also runs
           # chart; the chart's own ui-*.yaml templates and the render golden are gated there and
           # are deliberately NOT on this line, because no Rust or npm test can fail on a YAML edit.
-          if echo "$files" | grep -Eq '^(ui/|api/openapi\.json$|scripts/ui-client\.sh$|deploy/Dockerfile\.ui$)'; then on ui; else off ui; fi
+          # `^selfhost/` is here for ui/server/tests/selfhost_config.rs, the proxy's half of the
+          # same pair.
+          if echo "$files" | grep -Eq '^(ui/|api/openapi\.json$|scripts/ui-client\.sh$|deploy/Dockerfile\.ui$|selfhost/)'; then on ui; else off ui; fi
           # ios: the SwiftUI host app and its build scripts only -- see the comment on
           # `everything` above for why this one line is the whole pull-request path to the Mac.
           if echo "$files" | grep -Eq '^app/iosApp/'; then on ios; else off ios; fi
+          # selfhost: the stack a stranger runs, the two Dockerfiles the images come out of, and
+          # the two documents that tell them what to type. A broken quickstart is invisible to
+          # every other job in this file.
+          if echo "$files" | grep -Eq '^(selfhost/|deploy/Dockerfile|README\.md$|docs/self-hosting\.md$)'; then on selfhost; else off selfhost; fi
 
   pr-title:
     if: github.event_name == 'pull_request'
@@ -549,3 +558,47 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/ios.yml
+
+  # The five-minute promise of README.md, on every change that could break it. Nothing else in this
+  # file runs `selfhost/compose.yml`: the api job builds no image, api-fuzz builds a different
+  # stack, and a compose file that no longer starts is invisible to all of them.
+  #
+  # Its own project name and its own ports, because two CI jobs share this host: `api` and
+  # `mutants-nightly` own 5432/1025/8025, `api-fuzz` owns 8090/8035, and a developer's stack owns
+  # 8090/8091/8095. `docker compose down -v` inside a shared project would delete somebody else's
+  # database, which is why COMPOSE_PROJECT_NAME is set rather than left to the file's `name:`.
+  selfhost:
+    needs: changes
+    if: needs.changes.outputs.selfhost == 'true'
+    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
+    # Two Rust images from scratch on a cold cache, the same shape api-fuzz measured; the smoke
+    # itself is under a minute.
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      COMPOSE_FILE: compose.yml:compose.ci.yml
+      COMPOSE_PROJECT_NAME: taldro-smoke
+      COMPOSE_DOCKER_CLI_BUILD: "1"
+      DOCKER_BUILDKIT: "1"
+      TALDRO_UI_PORT: "8092"
+      TALDRO_API_PORT: "8093"
+      TALDRO_PUBLIC_URL: http://localhost:8092
+      TALDRO_SMOKE_UI: http://localhost:8092
+      TALDRO_SMOKE_API: http://localhost:8093
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      # The ARC runner image ships the docker CLI and buildx but no compose plugin; api-fuzz needs
+      # this action for the same reason and its comment has the detail.
+      - uses: docker/setup-compose-action@4eb059ff7f16592f9c84d5ca339c53cb7c5064e2 # v2.3.0
+      # Re-exports ACTIONS_* so buildx's `gha` cache backend is actually used rather than silently
+      # dropped.
+      - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
+      - name: setup.sh writes a usable .env
+        run: selfhost/tests.sh
+      - name: The quickstart, end to end
+        working-directory: selfhost
+        run: ./smoke.sh

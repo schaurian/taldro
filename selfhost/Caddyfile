@@ -1,0 +1,21 @@
+# Two names, two certificates, fetched and renewed automatically. This is the only supported way to
+# reach a self-hosted taldro from a phone that is not on your own network.
+#
+# Both names must already point at this machine, and ports 80 and 443 must reach it from the
+# internet - that is how the certificate authority proves you own them. Caddy fails loudly and says
+# which of the two it could not get a certificate for.
+#
+# Why two names and not one: the browser talks to the web UI, which holds the session and refuses
+# anything whose Origin is not its own; the phone app talks to the API directly with a token of its
+# own. They are two different servers and they need two different names.
+{
+	email {$TALDRO_ACME_EMAIL}
+}
+
+{$TALDRO_UI_HOST} {
+	reverse_proxy ui:8080
+}
+
+{$TALDRO_API_HOST} {
+	reverse_proxy api:8080
+}

@@ -1,0 +1,189 @@
+# taldro, self-hosted: the API, the web UI and their database, from one file.
+#
+# Start here: the "Run taldro yourself" section of ../README.md. Everything this file needs is in
+# the `.env` beside it, which `./setup.sh` writes once with two secrets generated on your machine.
+#
+#   docker compose up -d --wait      start it, and wait until every container reports healthy
+#   docker compose ps                what is running, and whether it is healthy
+#   docker compose logs -f api       why it is not
+#   docker compose down              stop it, keeping the data
+#   docker compose down -v           stop it and DELETE the database volume
+#
+# Two optional profiles, neither on by default:
+#   --profile tls   Caddy in front, fetching certificates for TALDRO_UI_HOST and TALDRO_API_HOST.
+#                   The supported way to reach this from a phone that is not on your network.
+#   --profile ai    Ollama beside the API, so photo drafts run on your own hardware and no image
+#                   leaves your machine.
+#
+# Its own project name. Without it the project is the directory name, `selfhost`, and a second
+# checkout would silently share this one's containers and volume.
+name: taldro
+
+services:
+  postgres:
+    image: postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: taldro
+      POSTGRES_DB: taldro
+      # A `:?message` interpolation is how a secret can be absent from a committed file and still
+      # be impossible to forget: compose refuses to start and prints the message.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./setup.sh first - it writes .env with a generated password}
+    # No `ports:`, deliberately. Nothing outside this file talks to the database, and a Postgres
+    # reachable from the network is how a self-hosted anything is found and emptied.
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taldro -d taldro"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  api:
+    image: ghcr.io/schaurian/taldro-api:${TALDRO_IMAGE_TAG:?set TALDRO_IMAGE_TAG in .env - use local to build from this checkout}
+    # Present so `local` works: compose builds an image it cannot find, and `docker compose pull`
+    # on a release tag fetches it instead and never reaches this.
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://taldro:${POSTGRES_PASSWORD:?run ./setup.sh first}@postgres:5432/taldro
+      TALDRO_BIND: 0.0.0.0:8080
+      TALDRO_LOG_FORMAT: ${TALDRO_LOG_FORMAT:-json}
+      RUST_LOG: ${RUST_LOG:-info}
+      # The first account on an empty instance is always allowed, in both modes; everybody after
+      # it needs a code. See ../docs/self-hosting.md, "Who may make an account".
+      TALDRO_REGISTRATION: ${TALDRO_REGISTRATION:-invite}
+      # One variable, two readers. This is the base of every link in a mail and of every printed
+      # label's QR here, and the proxy's Origin check below. They cannot drift apart.
+      TALDRO_PUBLIC_UI_URL: ${TALDRO_PUBLIC_URL:-http://localhost:8080}
+      # Mail is off until a host is set, which is the API's own rule. Empty reaches the API as
+      # "absent" for all four of these.
+      TALDRO_SMTP_HOST: ${TALDRO_SMTP_HOST:-}
+      TALDRO_SMTP_FROM: ${TALDRO_SMTP_FROM:-}
+      TALDRO_SMTP_USER: ${TALDRO_SMTP_USER:-}
+      TALDRO_SMTP_PASSWORD: ${TALDRO_SMTP_PASSWORD:-}
+      # These two are NOT in that group. Both are parsed, and an empty value is a startup failure
+      # rather than a default. api/tests/selfhost_config.rs is what keeps the defaults here.
+      TALDRO_SMTP_PORT: ${TALDRO_SMTP_PORT:-587}
+      TALDRO_SMTP_TLS: ${TALDRO_SMTP_TLS:-starttls}
+      # AI is off until a provider is set. With `--profile ai` these come from .env and point at
+      # the Ollama beside this container.
+      TALDRO_AI_PROVIDER: ${TALDRO_AI_PROVIDER:-}
+      TALDRO_AI_ENDPOINT: ${TALDRO_AI_ENDPOINT:-}
+      TALDRO_AI_MODEL: ${TALDRO_AI_MODEL:-}
+      TALDRO_AI_API_KEY: ${TALDRO_AI_API_KEY:-}
+      # Matched exhaustively, so an empty value is refused at startup and it carries a default.
+      TALDRO_AI_ACCESS: ${TALDRO_AI_ACCESS:-all}
+    ports:
+      # The apps talk to this port. The browser does not - it talks to the UI below, which is the
+      # only thing that holds a session.
+      - "${TALDRO_BIND_ADDR:-0.0.0.0}:${TALDRO_API_PORT:-8081}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # The image is distroless, with no shell and no curl. The binary probes its own listener.
+      test: ["CMD", "/usr/local/bin/taldro", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      # Migrations run before the listener opens, on a database that may be empty.
+      start_period: 30s
+
+  ui:
+    image: ghcr.io/schaurian/taldro-ui:${TALDRO_IMAGE_TAG:?set TALDRO_IMAGE_TAG in .env - use local to build from this checkout}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.ui
+    restart: unless-stopped
+    environment:
+      TALDRO_UI_BIND: 0.0.0.0:8080
+      TALDRO_UI_API_URL: http://api:8080
+      # The exact origin your browser shows, scheme, host and port. Every mutating request whose
+      # Origin is not this string is answered 403 - which is what a mistake here looks like.
+      TALDRO_UI_PUBLIC_ORIGIN: ${TALDRO_PUBLIC_URL:-http://localhost:8080}
+      TALDRO_UI_COOKIE_KEY: ${TALDRO_UI_COOKIE_KEY:?run ./setup.sh first - it writes .env with a generated key}
+      TALDRO_UI_COOKIE_TTL_DAYS: ${TALDRO_UI_COOKIE_TTL_DAYS:-30}
+      TALDRO_UI_LOG_FORMAT: ${TALDRO_LOG_FORMAT:-json}
+      RUST_LOG: ${RUST_LOG:-info}
+    ports:
+      - "${TALDRO_BIND_ADDR:-0.0.0.0}:${TALDRO_UI_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/taldro-ui", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+  # --profile tls. Certificates for TALDRO_UI_HOST and TALDRO_API_HOST, fetched and renewed with no
+  # work from you. Set TALDRO_BIND_ADDR=127.0.0.1 in .env when you use this, so the two plain-HTTP
+  # ports above are reachable from this machine only and everything else comes through here.
+  #
+  # The three variables below are deliberately NOT required interpolations: compose substitutes the
+  # whole file before it looks at profiles, so a required variable here would stop
+  # `docker compose up` for everyone who does not want TLS. Left empty, Caddy refuses to start with
+  # "empty site address", which only happens when this profile is actually on.
+  caddy:
+    profiles: [tls]
+    image: caddy:2.10-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    restart: unless-stopped
+    environment:
+      TALDRO_UI_HOST: ${TALDRO_UI_HOST}
+      TALDRO_API_HOST: ${TALDRO_API_HOST}
+      TALDRO_ACME_EMAIL: ${TALDRO_ACME_EMAIL}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificates and the account key. Losing this volume means asking the certificate
+      # authority for everything again, which is rate-limited.
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      ui:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "caddy", "version"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # --profile ai. Your own model, on your own hardware: no key, no bill, and no photograph leaves
+  # this machine. Start it, pull a vision model once, then uncomment the four TALDRO_AI_* lines in
+  # .env and restart the API:
+  #
+  #   docker compose --profile ai up -d --wait
+  #   docker compose exec ollama ollama pull <a vision model>
+  #   docker compose up -d api
+  #
+  # CPU only as written, which is slow but works everywhere. For an NVIDIA card add:
+  #   deploy: {resources: {reservations: {devices: [{capabilities: [gpu]}]}}}
+  # For an AMD card use the `-rocm` image tag and add:
+  #   devices: ["/dev/kfd", "/dev/dri"]
+  # Published nowhere: only the API talks to it, over the compose network.
+  ollama:
+    profiles: [ai]
+    image: ollama/ollama:0.12.11@sha256:3d8a05e3432d50ea57594fabe971e46cc8fe963a0f9f8c40400bd56cd5388e47
+    restart: unless-stopped
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list > /dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 20s
+
+volumes:
+  pgdata:
+  # Only created when the profile that uses it runs; declaring them costs nothing otherwise.
+  caddy_data:
+  caddy_config:
+  ollama:

@@ -180,6 +180,16 @@ run = "scripts/chart-lint.sh"
 [tasks."workflows:lint"]
 run = ["actionlint", "zizmor --min-severity medium .github/workflows"]
 
+[tasks."selfhost:test"]
+description = "What setup.sh has to be true about (no Docker)"
+run = "selfhost/tests.sh"
+
+# Deliberately NOT in `check`.depends: it builds two images and tears a database down, and
+# `mise run check` is what a person runs before pushing. CI runs it in the `selfhost` job.
+[tasks."selfhost:smoke"]
+description = "Bring the self-hosted stack up and run the quickstart end to end (Docker, ~15 min)"
+run = "selfhost/smoke.sh"
+
 [tasks.check]
 description = "Everything CI runs, except the emulator"
 depends = [

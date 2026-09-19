@@ -1,0 +1,16 @@
+# Build cache for the self-hosting smoke job, and nothing else. Kept out of selfhost/compose.yml
+# because `type=gha` means nothing outside GitHub Actions and would confuse a reader of the file
+# people are meant to copy.
+services:
+  api:
+    build:
+      cache_from:
+        - type=gha,scope=taldro-api
+      cache_to:
+        - type=gha,scope=taldro-api,mode=max
+  ui:
+    build:
+      cache_from:
+        - type=gha,scope=taldro-ui
+      cache_to:
+        - type=gha,scope=taldro-ui,mode=max
