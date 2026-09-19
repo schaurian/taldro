@@ -33,6 +33,7 @@ class NumberingSettingsTest {
             exports = g.graph.exports,
             active = g.active,
             preferences = g.graph.preferences,
+            ai = g.graph.aiRepo,
             verification = g.graph.verification,
             capabilities = g.graph.capabilities,
             baseUrl = g.graph.baseUrl,

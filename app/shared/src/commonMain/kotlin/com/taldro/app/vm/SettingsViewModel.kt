@@ -2,6 +2,9 @@ package com.taldro.app.vm
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.taldro.app.ai.AiCopy
+import com.taldro.app.ai.AiRepository
+import com.taldro.app.ai.autoDraftEnabled
 import com.taldro.app.api.generated.models.Numbering
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.AuthCopy
@@ -115,6 +118,14 @@ data class SettingsUiState(
     val emailNotice: String? = null,
     /** The shared banner state, so the block and Home cannot disagree (see `Verification`). */
     val verification: VerificationState = VerificationState.HIDDEN,
+    /** `GET /server`'s `ai.drafts`. False composes NOTHING of the AI block -- not even its heading. */
+    val aiDrafts: Boolean = false,
+    /** `ai.generic`: the operator configured something other than Anthropic, and the copy has to say so. */
+    val aiGeneric: Boolean = false,
+    /** The switch, already resolved against the capability by `autoDraftEnabled`. */
+    val autoDraft: Boolean = false,
+    /** `GET /me/ai`'s `taste_remaining`; null is "no counter applies to you", never "none left". */
+    val tasteRemaining: Long? = null,
     val fieldErrors: Map<String, String> = emptyMap(),
     val error: TaldroError? = null,
     val errorMessage: String? = null,
@@ -123,6 +134,11 @@ data class SettingsUiState(
 
     /** Both boxes filled: the API needs the password on every change, so one without the other sends nothing. */
     val emailDirty: Boolean get() = newEmail.isNotBlank() && emailPassword.isNotEmpty()
+
+    /** Null renders no line at all: see [tasteRemaining]. */
+    val aiCounter: String? get() = tasteRemaining?.let { AiCopy.counter(it) }
+
+    val aiPrivacy: String get() = AiCopy.privacy(aiGeneric)
     val passwordDirty: Boolean get() = currentPassword.isNotEmpty() || newPassword.isNotEmpty()
 
     /** 4.8: renaming and deleting the inventory are owner-only, hidden — not disabled — for anyone else (3.2). */
@@ -183,6 +199,7 @@ class SettingsViewModel(
     private val exports: ExportRepository,
     private val active: ActiveInventory,
     private val preferences: ScannerPreferences,
+    private val ai: AiRepository,
     private val verification: Verification,
     capabilities: ServerCapabilities,
     baseUrl: BaseUrl,
@@ -277,13 +294,43 @@ class SettingsViewModel(
         }
         // Settings is where a person goes after the operator has changed something, and it is the one screen
         // that renders both halves of the capability. `refresh()` is a no-op for an origin already asked.
-        work.launch { capabilities.refresh() }
+        // Its OWN collector rather than a sixth flow in the ambient `combine`: `combine` tops out at five
+        // typed arguments, and folding these two in would cost the whole block its types for nothing.
+        work.launch {
+            combine(capabilities.ai, preferences.autoDraftChoice) { capability, choice ->
+                capability to autoDraftEnabled(choice, capability)
+            }.collect { (capability, on) ->
+                mutable.update {
+                    it.copy(aiDrafts = capability.drafts, aiGeneric = capability.generic, autoDraft = on)
+                }
+            }
+        }
+        // `force`: Settings is exactly where a person goes after the operator has turned something on, and a
+        // cached "this server has no AI" from the moment the app started would make that trip pointless.
+        work.launch {
+            capabilities.refresh(force = true)
+            refreshAllowance()
+        }
         work.launch { verification.state.collect { v -> mutable.update { it.copy(verification = v) } } }
         // The numbering block reads `next_number`, which every create moves, and `ActiveInventory`'s summary is
         // only ever rewritten by `Session.refreshInventories()` — which nothing on the way to this screen calls.
         // The block therefore opened on the counter as it stood when the inventory was SELECTED, and saving it
         // wound the real counter back to that. `HubViewModel.refresh` refreshes for the same reason.
         work.launch { session.refreshInventories() }
+    }
+
+    fun setAutoDraft(on: Boolean) = preferences.setAutoDraft(on)
+
+    /**
+     * `GET /me/ai`. A failure is SILENT on purpose: the counter is a nicety beside the switch, and a screen
+     * that raised an error banner because it could not learn how many free drafts were left would make a
+     * failure of something the person did not ask for.
+     */
+    private suspend fun refreshAllowance() {
+        when (val result = ai.allowance()) {
+            is ApiResult.Ok -> mutable.update { it.copy(tasteRemaining = result.value.tasteRemaining) }
+            is ApiResult.Err -> Unit
+        }
     }
 
     fun setNewEmail(value: String) {

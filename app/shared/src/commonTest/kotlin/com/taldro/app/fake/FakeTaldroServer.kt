@@ -210,6 +210,8 @@ class FakeTaldroServer(
 
     private var serverRegistration = "open"
     private var serverEmail = true
+    private var serverDrafts = false
+    private var serverGeneric = false
 
     /**
      * What `GET /server` answers. The default is the local compose stack: open registration with the mail sink
@@ -218,9 +220,13 @@ class FakeTaldroServer(
     fun setServer(
         registration: String = serverRegistration,
         email: Boolean = serverEmail,
+        drafts: Boolean = serverDrafts,
+        generic: Boolean = serverGeneric,
     ) {
         serverRegistration = registration
         serverEmail = email
+        serverDrafts = drafts
+        serverGeneric = generic
     }
 
     private fun serverJson(): JsonObject =
@@ -229,15 +235,16 @@ class FakeTaldroServer(
             put("registration", serverRegistration)
             put("email", serverEmail)
             // `ai` is a required field of ServerInfo, so a fake that left it out would be a
-            // document no real server sends. All three false is the shape of a server with no
-            // provider configured, which is what this fake is.
+            // document no real server sends. All four false is the shape of a server with no
+            // provider configured, which is what this fake is by default; a test that wants one
+            // with drafts says so through [setServer].
             putJsonObject("ai") {
-                put("drafts", false)
+                put("drafts", serverDrafts)
                 put("ask", false)
                 // Published and answering 501 until the search PR lands, so the fake says what a
                 // real server of this version says: the flag follows the route, not the intent.
                 put("smart_search", false)
-                put("generic", false)
+                put("generic", serverGeneric)
             }
         }
 

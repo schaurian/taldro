@@ -10,6 +10,7 @@ import com.taldro.app.di.AppGraph
 import com.taldro.app.images.imageLoader
 import com.taldro.app.platform.PlatformContext
 import com.taldro.app.platform.SystemClock
+import com.taldro.app.platform.aiPreference
 import com.taldro.app.platform.haptics
 import com.taldro.app.platform.homePreference
 import com.taldro.app.platform.lastBaseUrl
@@ -100,6 +101,7 @@ class TaldroApplication : Application() {
                 lastBaseUrl = lastBaseUrl(),
                 themePreference = themePreference(),
                 homePreference = homePreference(),
+                aiPreference = aiPreference(),
             ).also { graph ->
                 built = graph
                 builtFrom = extras

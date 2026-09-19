@@ -215,7 +215,28 @@ class ErrorParserTest {
         val readOnly =
             ErrorParser.parse(403, envelope("forbidden", "no", """{"reason":"token_read_only"}"""), null)
         assertEquals("token_read_only", assertIs<TaldroError.Forbidden>(readOnly).reason)
+        // The two the AI routes send. Both are ANSWERS rather than faults, and `details.reason` is the only
+        // thing that tells them apart -- which makes them the one 403 in this app a person can act on.
+        val used = ErrorParser.parse(403, envelope("forbidden", "no", """{"reason":"ai_allowance_used"}"""), null)
+        assertEquals("ai_allowance_used", assertIs<TaldroError.Forbidden>(used).reason)
+        val unverified =
+            ErrorParser.parse(403, envelope("forbidden", "no", """{"reason":"email_unverified"}"""), null)
+        assertEquals("email_unverified", assertIs<TaldroError.Forbidden>(unverified).reason)
         assertNull(assertIs<TaldroError.Forbidden>(ErrorParser.parse(403, envelope("forbidden", "no"), null)).reason)
+    }
+
+    /**
+     * 502 is the PROVIDER being down, and every `*.errorCode` node in the app renders `TaldroError.code`.
+     * "server" there says nothing at all; "bad_gateway" is the API's own code for it and is what a flow and
+     * a bug report can be written against.
+     * Mutation: remove the `502 -> "bad_gateway"` arm -> `assertEquals("bad_gateway", ...)` reads "server".
+     */
+    @Test
+    fun a_502_is_named_bad_gateway() {
+        val gateway = ErrorParser.parse(502, envelope("bad_gateway", "upstream"), null)
+        assertIs<TaldroError.Server>(gateway)
+        assertEquals("bad_gateway", gateway.code)
+        assertEquals("unavailable", ErrorParser.parse(503, envelope("unavailable", "busy"), null).code)
     }
 
     /**

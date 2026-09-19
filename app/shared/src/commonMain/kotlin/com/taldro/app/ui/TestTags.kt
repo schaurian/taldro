@@ -446,6 +446,15 @@ object Tags {
     const val SETTINGS_TOKEN_SECRET_COPY = "settings.tokenSecretCopy"
     const val SETTINGS_TOKEN_SECRET_DONE = "settings.tokenSecretDone"
     const val SETTINGS_TOKEN_ERROR = "settings.tokenError"
+
+    /** The whole AI group. Composed only where `GET /server` said this server drafts. */
+    const val SETTINGS_AI_BLOCK = "settings.aiBlock"
+    const val SETTINGS_AI_AUTODRAFT = "settings.aiAutodraft"
+
+    /** The free-allowance line. Absent when no allowance applies -- never a zero. */
+    const val SETTINGS_AI_COUNTER = "settings.aiCounter"
+    const val SETTINGS_AI_PRIVACY = "settings.aiPrivacy"
+    const val SETTINGS_AI_GENERIC = "settings.aiGeneric"
     const val SETTINGS_INVENTORY_NAME = "settings.inventoryName"
     const val SETTINGS_INVENTORY_NAME_FIELD = "settings.inventoryNameField"
     const val SETTINGS_INVENTORY_NAME_SAVE = "settings.inventoryNameSave"
@@ -821,6 +830,11 @@ object Tags {
             SETTINGS_TOKEN_SECRET_COPY,
             SETTINGS_TOKEN_SECRET_DONE,
             SETTINGS_TOKEN_ERROR,
+            SETTINGS_AI_BLOCK,
+            SETTINGS_AI_AUTODRAFT,
+            SETTINGS_AI_COUNTER,
+            SETTINGS_AI_PRIVACY,
+            SETTINGS_AI_GENERIC,
             HOME_VERIFY_BANNER,
             HOME_VERIFY_RESEND,
             HOME_VERIFY_NOTICE,

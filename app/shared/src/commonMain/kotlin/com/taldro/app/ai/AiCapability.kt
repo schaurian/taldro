@@ -1,0 +1,35 @@
+package com.taldro.app.ai
+
+import com.taldro.app.api.generated.models.AiInfo
+
+/**
+ * What `GET /api/v1/server` says this server's AI can do, as the app uses it. Two booleans out of the
+ * document's four: `ask` and `smart_search` are false in this release -- both routes answer 501 until their
+ * implementations land -- and nothing here reads either, so carrying them would be fields that only ever say
+ * no, and the day one says yes somebody would read it as a promise this app cannot keep.
+ *
+ * [NONE] is what the app holds before it has asked and after an ask that failed. A server that cannot be
+ * reached is indistinguishable from one with no provider, and both mean the same thing on screen: nothing.
+ */
+data class AiCapability(
+    val drafts: Boolean,
+    val generic: Boolean,
+) {
+    companion object {
+        val NONE: AiCapability = AiCapability(drafts = false, generic = false)
+    }
+}
+
+fun AiInfo.toCapability(): AiCapability = AiCapability(drafts = drafts, generic = generic)
+
+/**
+ * The Settings switch, resolved against the server.
+ *
+ * The stored choice is a tri-state on purpose: `null` is "never chosen", and the spec's default is ON. But it
+ * is ON only where there is AI to turn on, or a self-hosted instance with no provider would show a switch,
+ * already lit, promising to do something every request would answer 503 to.
+ */
+fun autoDraftEnabled(
+    choice: Boolean?,
+    capability: AiCapability,
+): Boolean = capability.drafts && (choice ?: true)

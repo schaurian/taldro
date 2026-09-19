@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.taldro.app.ai.AiCopy
 import com.taldro.app.auth.AuthCopy
 import com.taldro.app.auth.Role
 import com.taldro.app.platform.ThemeChoice
@@ -146,6 +147,9 @@ fun SettingsScreen(
                         .testTag(Tags.SETTINGS_ACCOUNT_BLOCK),
             ) { AccountBlock(state, vm) }
             SettingsGroup(AuthCopy.TOKENS_HEADING) { TokensBlock(tokenState, tokenActions, clipboard) }
+            if (state.aiDrafts) {
+                SettingsGroup("AI", modifier = Modifier.testTag(Tags.SETTINGS_AI_BLOCK)) { AiBlock(state, vm) }
+            }
             SettingsGroup("Appearance") { AppearanceBlock(state, vm) }
             SettingsGroup("These cannot be undone", headingColor = MaterialTheme.colorScheme.error) {
                 DangerBlock(state, vm)
@@ -490,6 +494,46 @@ private fun FieldError(
         Modifier.testTag(Tags.settingsFieldError(field)),
         color = MaterialTheme.colorScheme.error,
         style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+/**
+ * The AI block (spec "Privacy copy"). Composed only where the server has AI, so a self-hosted instance without
+ * a provider has no heading, no switch and no paragraph about sending photographs anywhere -- because it does
+ * not send them anywhere.
+ *
+ * The order is the order of the questions: what will happen automatically, how much of it is left, where the
+ * photographs go. The paragraph is last because it is the longest and the least often read, and first it
+ * pushed the switch off a short screen's first fold.
+ */
+@Composable
+private fun AiBlock(
+    state: SettingsUiState,
+    vm: SettingsViewModel,
+) {
+    SwitchRow(AiCopy.SWITCH, state.autoDraft, Tags.SETTINGS_AI_AUTODRAFT, vm::setAutoDraft)
+    state.aiCounter?.let { counter ->
+        Text(
+            counter,
+            Modifier.testTag(Tags.SETTINGS_AI_COUNTER),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (state.aiGeneric) {
+        Text(
+            AiCopy.GENERIC_MODEL,
+            Modifier.testTag(Tags.SETTINGS_AI_GENERIC),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    BlockDivider()
+    Text(
+        state.aiPrivacy,
+        Modifier.testTag(Tags.SETTINGS_AI_PRIVACY),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 

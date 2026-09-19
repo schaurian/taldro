@@ -1,6 +1,7 @@
 package com.taldro.app.net
 
 import com.taldro.app.api.generated.apis.AccountApi
+import com.taldro.app.api.generated.apis.AiApi
 import com.taldro.app.api.generated.apis.AuthApi
 import com.taldro.app.api.generated.apis.InventoriesApi
 import com.taldro.app.api.generated.apis.InvitesApi
@@ -263,6 +264,9 @@ class GeneratedApis(
 
     /** `GET /api/v1/server`, anonymous: `ServerCapabilities` is its only caller (`auth = false`). */
     val server: ServerApi get() = ServerApi(baseUrl(), http)
+
+    /** `POST …/ai/draft` and `GET /me/ai`; `AiRepository` is its only caller. */
+    val ai: AiApi get() = AiApi(baseUrl(), http)
 
     /**
      * **Do not use for a scanned payload.** `LookupApi` substitutes the tag into `"/api/v1/lookup/{tag}"` with a

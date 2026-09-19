@@ -17,6 +17,7 @@ class ScannerPreferences(
     private val haptics: Haptics,
     private val themeStore: ThemePreference = ThemePreference.InMemory(),
     private val homeStore: HomePreference = HomePreference.InMemory(),
+    private val aiStore: AiPreference = AiPreference.InMemory(),
 ) {
     private val hapticsState = MutableStateFlow(haptics.enabled)
     val hapticsEnabled: StateFlow<Boolean> = hapticsState.asStateFlow()
@@ -27,6 +28,19 @@ class ScannerPreferences(
     /** Read once, at construction: the store is synchronous and this runs before the first composition. */
     private val themeState = MutableStateFlow(themeStore.read())
     val theme: StateFlow<ThemeChoice> = themeState.asStateFlow()
+
+    /**
+     * Read once, at construction, like [theme]: Settings composes from it on its first frame. It stays a
+     * NULLABLE boolean all the way to the screen -- `com.taldro.app.ai.autoDraftEnabled` is the one place
+     * that resolves "never chosen" against what the server can actually do.
+     */
+    private val autoDraftState = MutableStateFlow(aiStore.read())
+    val autoDraftChoice: StateFlow<Boolean?> = autoDraftState.asStateFlow()
+
+    fun setAutoDraft(on: Boolean) {
+        aiStore.write(on)
+        autoDraftState.value = on
+    }
 
     fun setHaptics(on: Boolean) {
         haptics.enabled = on

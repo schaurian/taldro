@@ -4,6 +4,7 @@ import coil3.SingletonImageLoader
 import com.taldro.app.auth.tokenStore
 import com.taldro.app.images.imageLoader
 import com.taldro.app.platform.SystemClock
+import com.taldro.app.platform.aiPreference
 import com.taldro.app.platform.haptics
 import com.taldro.app.platform.homePreference
 import com.taldro.app.platform.httpEngine
@@ -85,6 +86,7 @@ object IosAppHost {
             lastBaseUrl = lastBaseUrl(),
             themePreference = themePreference(),
             homePreference = homePreference(),
+            aiPreference = aiPreference(),
         ).also { built -> built.images?.let { loader -> SingletonImageLoader.setSafe { loader } } }
     }
 

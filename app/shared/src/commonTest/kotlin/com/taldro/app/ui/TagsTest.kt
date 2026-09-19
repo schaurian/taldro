@@ -361,4 +361,25 @@ class TagsTest {
         assertFalse(Tags.all.contains(Tags.settingsTokenBadges("t-1")))
         assertFalse(Tags.all.contains(Tags.settingsTokenExpiry(TokenExpiry.Days90)))
     }
+
+    /** AI slice 1: the Settings block. */
+    @Test
+    fun theAiSurfacesAreInTheCatalogue() {
+        assertEquals("settings.aiBlock", Tags.SETTINGS_AI_BLOCK)
+        assertEquals("settings.aiAutodraft", Tags.SETTINGS_AI_AUTODRAFT)
+        assertEquals("settings.aiCounter", Tags.SETTINGS_AI_COUNTER)
+        assertEquals("settings.aiPrivacy", Tags.SETTINGS_AI_PRIVACY)
+        assertEquals("settings.aiGeneric", Tags.SETTINGS_AI_GENERIC)
+        assertTrue(
+            Tags.all.containsAll(
+                listOf(
+                    Tags.SETTINGS_AI_BLOCK,
+                    Tags.SETTINGS_AI_AUTODRAFT,
+                    Tags.SETTINGS_AI_COUNTER,
+                    Tags.SETTINGS_AI_PRIVACY,
+                    Tags.SETTINGS_AI_GENERIC,
+                ),
+            ),
+        )
+    }
 }

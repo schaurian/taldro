@@ -2,6 +2,7 @@ package com.taldro.app.di
 
 import androidx.navigation.NavHostController
 import coil3.ImageLoader
+import com.taldro.app.ai.AiRepository
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.ImageCachePart
 import com.taldro.app.auth.RestoreResult
@@ -18,6 +19,7 @@ import com.taldro.app.job.ControllerFactory
 import com.taldro.app.net.BaseUrl
 import com.taldro.app.net.ServerCapabilities
 import com.taldro.app.net.TaldroClient
+import com.taldro.app.platform.AiPreference
 import com.taldro.app.platform.AppClock
 import com.taldro.app.platform.Haptics
 import com.taldro.app.platform.HomePreference
@@ -94,6 +96,8 @@ class AppGraph(
     /** System / Light / Dark, remembered across restarts; `TaldroApp` resolves it (spec 4.8). */
     themePreference: ThemePreference = ThemePreference.InMemory(),
     homePreference: HomePreference = HomePreference.InMemory(),
+    /** The tri-state AI switch (see [AiPreference]); the app shell passes the platform store. */
+    aiPreference: AiPreference = AiPreference.InMemory(),
 ) {
     /** Built first: the send side goes to ScanPipeline (task 7), the receive side into Session. */
     val sessionCommands: Channel<SessionCommand> = Channel(Channel.UNLIMITED)
@@ -117,10 +121,14 @@ class AppGraph(
      */
     val capabilities: ServerCapabilities = ServerCapabilities(client, baseUrl.value)
 
+    /** `POST …/ai/draft` and `GET /me/ai`; shared by Settings and the draft screen. */
+    val aiRepo: AiRepository = AiRepository(client, activeInventory)
+
     val itemCache: ItemCache = ItemCache(stateDispatcher)
 
     /** Scanner and appearance preferences (task 13); built over the haptics seam and the theme store. */
-    val preferences: ScannerPreferences = ScannerPreferences(haptics, themePreference, homePreference)
+    val preferences: ScannerPreferences =
+        ScannerPreferences(haptics, themePreference, homePreference, aiPreference)
 
     val listCache: ListCache = ListCache(stateDispatcher, clock = clock)
 
@@ -297,6 +305,7 @@ class AppGraph(
             exports = exports,
             active = activeInventory,
             preferences = preferences,
+            ai = aiRepo,
             verification = verification,
             capabilities = capabilities,
             baseUrl = baseUrl,

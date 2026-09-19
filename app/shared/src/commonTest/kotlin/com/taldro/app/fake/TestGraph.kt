@@ -1,6 +1,7 @@
 package com.taldro.app.fake
 
 import com.taldro.app.di.AppGraph
+import com.taldro.app.platform.AiPreference
 import com.taldro.app.platform.HomePreference
 import com.taldro.app.platform.LastBaseUrl
 import com.taldro.app.platform.ThemePreference
@@ -35,6 +36,7 @@ class TestGraph(
     val lastBaseUrl: LastBaseUrl = LastBaseUrl.InMemory(),
     val themePreference: ThemePreference = ThemePreference.InMemory(),
     val homePreference: HomePreference = HomePreference.InMemory(),
+    val aiPreference: AiPreference = AiPreference.InMemory(),
 ) {
     val dispatcher: TestDispatcher = StandardTestDispatcher(scheduler)
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -54,6 +56,7 @@ class TestGraph(
             lastBaseUrl = lastBaseUrl,
             themePreference = themePreference,
             homePreference = homePreference,
+            aiPreference = aiPreference,
         )
 
     val session get() = graph.session

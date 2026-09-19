@@ -1,5 +1,7 @@
 package com.taldro.app.net
 
+import com.taldro.app.ai.AiCapability
+import com.taldro.app.ai.autoDraftEnabled
 import com.taldro.app.api.generated.models.Registration
 import com.taldro.app.auth.AuthCapability
 import com.taldro.app.fake.TestGraph
@@ -12,9 +14,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * `GET /api/v1/server` is the route that decides which auth controls exist at all. These tests are about
- * the seam, not about a screen: what it publishes before anybody asks, when it asks again, and what it
- * does when it cannot ask.
+ * `GET /api/v1/server` is the route that decides which auth controls and which AI controls exist at all.
+ * These tests are about the seam, not about a screen: what it publishes before anybody asks, when it asks
+ * again, and what it does when it cannot ask.
+ *
+ * Both halves live here because both come out of the one document. The AI lane's plan names a second file
+ * under `ai/`; its own ruling 3 puts the seam in `net/`, and a second test class of the same name in a
+ * second package would describe the same object twice.
  */
 class ServerCapabilitiesTest {
     private lateinit var sh: TestGraph
@@ -122,4 +128,71 @@ class ServerCapabilitiesTest {
             advanceUntilIdle()
             assertEquals(AuthCapability.UNKNOWN, sh.graph.capabilities.auth.value)
         }
+
+    /**
+     * Before anything is asked the app holds [AiCapability.NONE], and that is not a placeholder: it is the
+     * state in which no AI control is composed anywhere. A default of `drafts = true` would draw a button
+     * against a server that answers 503.
+     * Mutation: start `mutableAi` at `AiCapability(drafts = true, generic = false)` -> the assertion fails.
+     */
+    @Test
+    fun no_ai_is_offered_before_the_server_has_been_asked() =
+        runTest {
+            sh = TestGraph(scheduler = testScheduler)
+            assertEquals(AiCapability.NONE, sh.graph.capabilities.ai.value)
+            assertTrue(sh.server.calls().isEmpty(), "asking is explicit; construction asks nothing")
+        }
+
+    /**
+     * The document's `ai` object becomes the two booleans the app uses. `ask` and `smart_search` are
+     * deliberately dropped: both are false in this release, and a field that only ever says no is a field
+     * somebody will one day read as a promise.
+     * Mutation: read `generic = false` in `toCapability` -> the `generic` assertion fails.
+     */
+    @Test
+    fun the_ai_object_becomes_the_capability() =
+        runTest {
+            sh = TestGraph(scheduler = testScheduler)
+            sh.server.setServer(drafts = true, generic = true)
+            sh.graph.baseUrl.set("https://api.example")
+            sh.graph.capabilities.refresh()
+            advanceUntilIdle()
+            assertEquals(AiCapability(drafts = true, generic = true), sh.graph.capabilities.ai.value)
+        }
+
+    /**
+     * A server that cannot be asked offers no AI either. The safe half of "AI is invisible when no provider
+     * is configured" is the half that has to hold when the network is the thing that is missing.
+     * Mutation: leave `mutableAi.value` alone in the `Err` arm -> the last assertion still reads
+     * `drafts = true`.
+     */
+    @Test
+    fun a_server_that_cannot_be_asked_offers_no_ai() =
+        runTest {
+            sh = TestGraph(scheduler = testScheduler)
+            sh.server.setServer(drafts = true, generic = false)
+            sh.graph.baseUrl.set("https://api.example")
+            sh.graph.capabilities.refresh()
+            advanceUntilIdle()
+            assertTrue(sh.graph.capabilities.ai.value.drafts)
+            // Twice: the client retries a GET that threw exactly once (see the KDoc above).
+            sh.server.failNetwork("GET", "/server", times = 2)
+            sh.graph.capabilities.refresh(force = true)
+            advanceUntilIdle()
+            assertEquals(AiCapability.NONE, sh.graph.capabilities.ai.value)
+        }
+
+    /**
+     * The Settings switch resolved. Never chosen means ON, but only where there is AI to turn on: a server
+     * without it must not be left showing a switch that promises something it cannot do.
+     * Mutation: return `choice ?: true` without the `capability.drafts &&` -> the first assertion fails.
+     */
+    @Test
+    fun the_switch_defaults_on_only_where_the_server_has_ai() {
+        assertEquals(false, autoDraftEnabled(choice = null, capability = AiCapability.NONE))
+        assertEquals(true, autoDraftEnabled(choice = null, capability = AiCapability(true, false)))
+        assertEquals(false, autoDraftEnabled(choice = false, capability = AiCapability(true, false)))
+        assertEquals(true, autoDraftEnabled(choice = true, capability = AiCapability(true, false)))
+        assertEquals(false, autoDraftEnabled(choice = true, capability = AiCapability.NONE))
+    }
 }

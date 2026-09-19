@@ -1,0 +1,77 @@
+package com.taldro.app.ai
+
+import com.taldro.app.net.TaldroError
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/**
+ * Every word an AI surface can show, pinned character for character. The spec fixes these verbatim and the
+ * web client ships the same strings from its own copy file; a test that merely asserted "some message
+ * appears" would let the two drift into two products, invisibly on either one alone.
+ */
+class AiCopyTest {
+    @Test
+    fun the_fixed_strings_are_exactly_the_spec_s() {
+        assertEquals("Draft items from photos automatically", AiCopy.SWITCH)
+        assertEquals("Draft from photo", AiCopy.ACTION)
+        assertEquals("Drafting from the photo…", AiCopy.PROGRESS)
+        assertEquals("drafted", AiCopy.MARK)
+        assertEquals("No draft this time", AiCopy.FAILED)
+        assertEquals("Your free AI drafts are used up.", AiCopy.EXHAUSTED)
+        assertEquals("Confirm your email address to use AI drafts.", AiCopy.UNVERIFIED)
+        assertEquals("generic model", AiCopy.GENERIC_MODEL)
+    }
+
+    /**
+     * One draft, not drafts. The last of a lifetime allowance is exactly the number somebody is looking at.
+     * Mutation: drop the `left == 1L` branch -> the first assertion reads "1 free AI drafts left".
+     */
+    @Test
+    fun the_counter_says_one_draft_in_the_singular() {
+        assertEquals("1 free AI draft left", AiCopy.counter(1))
+        assertEquals("0 free AI drafts left", AiCopy.counter(0))
+        assertEquals("12 free AI drafts left", AiCopy.counter(12))
+    }
+
+    /**
+     * The privacy paragraph names the provider the operator actually configured. On a self-hosted instance
+     * pointed at its own endpoint, "Provider: Anthropic" would be false -- and this is the one paragraph in
+     * the app whose whole job is to be true about where a photograph goes.
+     * Mutation: return the Anthropic form unconditionally -> the second assertion fails.
+     */
+    @Test
+    fun the_privacy_paragraph_names_the_provider_it_actually_is() {
+        assertEquals(
+            "Photos and questions are sent to the configured AI provider to draft items and answer " +
+                "questions. Nothing is stored there. Provider: Anthropic.",
+            AiCopy.privacy(generic = false),
+        )
+        assertEquals(
+            "Photos and questions are sent to the configured AI provider to draft items and answer " +
+                "questions. Nothing is stored there. Provider: your own endpoint.",
+            AiCopy.privacy(generic = true),
+        )
+    }
+
+    /**
+     * Two of the failures tell a person something they can do; the rest are one fact with one sentence.
+     * Mutation: collapse `noticeFor` to `= FAILED` -> the EXHAUSTED assertion fails.
+     */
+    @Test
+    fun every_failure_gets_its_line() {
+        val used = TaldroError.Forbidden(403, "no", null, reason = AiCopy.REASON_ALLOWANCE_USED)
+        val unverified = TaldroError.Forbidden(403, "no", null, reason = AiCopy.REASON_EMAIL_UNVERIFIED)
+        assertEquals(AiCopy.EXHAUSTED, AiCopy.noticeFor(used))
+        assertEquals(AiCopy.UNVERIFIED, AiCopy.noticeFor(unverified))
+        val failures =
+            listOf(
+                TaldroError.Server(502, "upstream", null),
+                TaldroError.Server(503, "busy", null),
+                TaldroError.RateLimited(41, 429, "slow down", null),
+                TaldroError.Timeout(null, "took too long", null),
+                TaldroError.Network(IllegalStateException("no route")),
+                TaldroError.Forbidden(403, "viewer", null),
+            )
+        failures.forEach { assertEquals(AiCopy.FAILED, AiCopy.noticeFor(it), it.code) }
+    }
+}

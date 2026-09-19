@@ -1,5 +1,7 @@
 package com.taldro.app.net
 
+import com.taldro.app.ai.AiCapability
+import com.taldro.app.ai.toCapability
 import com.taldro.app.auth.AuthCapability
 import com.taldro.app.auth.toAuthCapability
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,9 +26,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * a host embedding the shared code, a future boot path that defers the stored origin -- hands over an empty
  * flow and gets silence rather than a request to a relative URL.
  *
- * This class is shared with the AI Android lane, which adds `ai: StateFlow<AiCapability>` beside [auth] and
- * one line to [refresh]. Whichever lane lands first owns the file and the second extends it in place; it is
- * never moved, because moving it would rewrite the other lane's plan text for no gain.
+ * One seam, two halves. The auth lane landed first and created the file here in `net/`; the AI lane's own
+ * ruling 3 sends it to the same neutral package rather than to `ai/`, so neither plan has to move it. Both
+ * halves come out of ONE `GET /server`: a second seam would be a second anonymous round trip per origin for
+ * a document the first one already holds.
  */
 class ServerCapabilities(
     private val client: TaldroClient,
@@ -34,6 +37,9 @@ class ServerCapabilities(
 ) {
     private val mutableAuth = MutableStateFlow(AuthCapability.UNKNOWN)
     val auth: StateFlow<AuthCapability> = mutableAuth.asStateFlow()
+
+    private val mutableAi = MutableStateFlow(AiCapability.NONE)
+    val ai: StateFlow<AiCapability> = mutableAi.asStateFlow()
 
     private var asked: String? = null
 
@@ -47,12 +53,14 @@ class ServerCapabilities(
         when (val result = client.call(auth = false) { server.serverInfo() }) {
             is ApiResult.Ok -> {
                 mutableAuth.value = result.value.toAuthCapability()
+                mutableAi.value = result.value.ai.toCapability()
                 asked = current
             }
             // Nothing drawn, nothing reported, nothing remembered. There is no screen for "the server did not
             // say whether it sends mail", and the honest rendering of not knowing is the rendering of no.
             is ApiResult.Err -> {
                 mutableAuth.value = AuthCapability.UNKNOWN
+                mutableAi.value = AiCapability.NONE
                 asked = null
             }
         }
