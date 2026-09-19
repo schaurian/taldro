@@ -325,6 +325,41 @@ fn every_image_is_pinned_and_none_is_latest_or_bitnami() {
     }
 }
 
+/// Migration 0007 runs `create extension vector`, so a Postgres without pgvector fails to migrate
+/// and the API never opens its listener — a self-hoster would see `dependency failed to start` and
+/// nothing else. The developer stack moved to a pgvector image for the same reason; this is the
+/// assertion that stops the self-hosted one being left behind next time.
+///
+/// Mutation: put `postgres:18-alpine@sha256:…` back -> this fails with "the self-hosted database
+/// image is not a pgvector build".
+#[test]
+fn the_self_hosted_database_carries_the_extension_the_schema_requires() {
+    let compose = repo_file("selfhost/compose.yml");
+    let postgres = compose
+        .lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .filter_map(|l| l.trim().strip_prefix("image: "))
+        .find(|i| i.contains("postgres") || i.contains("pgvector"))
+        .expect("selfhost/compose.yml names no database image");
+    assert!(
+        postgres.contains("pgvector"),
+        "the self-hosted database image is not a pgvector build: {postgres}"
+    );
+    // The developer stack is the reference: one pgvector version across compose, CI and the
+    // cluster, so an index behaves here the way it behaves there.
+    let developer = repo_file("compose.yml");
+    let reference = developer
+        .lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .filter_map(|l| l.trim().strip_prefix("image: "))
+        .find(|i| i.contains("pgvector"))
+        .expect("compose.yml names no pgvector image");
+    assert_eq!(
+        postgres, reference,
+        "the self-hosted and developer stacks must run the same database image"
+    );
+}
+
 /// A database on a published port is how a self-hosted anything is found and emptied. Nothing
 /// outside this file talks to it.
 ///

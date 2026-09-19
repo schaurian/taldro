@@ -301,4 +301,57 @@ for env in staging prod; do
     || { echo "chart-lint: with ui.enabled=false the $env render is no longer the committed API-only golden" >&2; exit 1; }
 done
 
+# ---- the self-hosting mode: the bundled database and the web UI, together, which no environment
+# renders and which is therefore the one mode with no other cover. deploy/helm/examples/selfhost.yaml
+# is what docs/self-hosting.md tells a reader to copy, so it is rendered here and diffed against its
+# own golden, exactly as the bundled mode is.
+#
+# Both secrets are supplied on the command line rather than in the example file: a committed values
+# file must never carry a password or an AEAD key, and this is the same shape the development
+# render above uses for postgresql.auth.password.
+selfhost() {
+  helm template taldro "$CHART" -f deploy/helm/examples/selfhost.yaml --namespace taldro \
+    --set postgresql.auth.password=devpw --set ui.config.cookieKey=devkey "$@"
+}
+selfhost > "$tmp/selfhost.yaml"
+kubeconform -strict -summary -kubernetes-version "$KUBE_VERSION" \
+  -schema-location default -schema-location "$CRDS" "$tmp/selfhost.yaml"
+for t in deployment ui-deployment secret ingress ui-ingress postgresql-deployment; do
+  selfhost --show-only "templates/$t.yaml" > "$tmp/selfhost.$t.yaml"
+done
+# The key the chart used to forget. Without it the UI pod sits in CreateContainerConfigError and
+# nothing in the render says why.
+grep -qE '^  TALDRO_UI_COOKIE_KEY: "devkey"$' "$tmp/selfhost.secret.yaml" \
+  || { echo "chart-lint: the self-hosted Secret does not carry TALDRO_UI_COOKIE_KEY" >&2; exit 1; }
+block=$(grep -E -A4 '^ {12}- name: TALDRO_UI_COOKIE_KEY$' "$tmp/selfhost.ui-deployment.yaml") || true
+grep -qE '^ {18}name: taldro$' <<<"$block" && grep -qE '^ {18}key: TALDRO_UI_COOKIE_KEY$' <<<"$block" \
+  || { echo "chart-lint: the self-hosted UI Deployment does not read the key from the chart's own Secret" >&2; exit 1; }
+# The bundled database is on in this mode, and the API reads its URL from the same Secret.
+grep -qE '^  name: taldro-postgresql$' "$tmp/selfhost.postgresql-deployment.yaml" \
+  || { echo "chart-lint: the self-hosted render has no bundled Postgres" >&2; exit 1; }
+# Two Ingress hosts, one per workload: ingress.yaml hardcodes the API as every backend, so a self
+# hoster who added the UI host to that list would route the browser at the API and see JSON.
+grep -qE '^ {16}name: taldro$' "$tmp/selfhost.ingress.yaml" \
+  || { echo "chart-lint: the self-hosted API Ingress does not point at the API Service" >&2; exit 1; }
+grep -qE '^ {16}name: taldro-ui$' "$tmp/selfhost.ui-ingress.yaml" \
+  || { echo "chart-lint: the self-hosted UI Ingress does not point at the UI Service" >&2; exit 1; }
+
+# `ui.enabled` with no key anywhere must be refused at render time, by name. The alternative is a
+# Deployment that applies cleanly and a pod that never starts.
+if err=$(helm template taldro "$CHART" -f deploy/helm/examples/selfhost.yaml \
+  --set postgresql.auth.password=devpw 2>&1); then
+  echo "chart-lint: ui.enabled with no cookie key must fail the render" >&2
+  exit 1
+fi
+grep -q 'ui.config.cookieKey is required' <<<"$err" \
+  || { echo "chart-lint: the missing cookie key failed for the wrong reason: $err" >&2; exit 1; }
+
+# Regenerate deliberately, never to make this pass:
+#   helm template taldro deploy/helm/taldro -f deploy/helm/examples/selfhost.yaml --namespace taldro \
+#     --set postgresql.auth.password=devpw --set ui.config.cookieKey=devkey \
+#     | grep -vE '^# Source: |^ *(helm\.sh/chart|checksum/config):' > deploy/helm/goldens/selfhost.yaml
+without_chart_name < "$tmp/selfhost.yaml" > "$tmp/selfhost.stripped.yaml"
+diff deploy/helm/goldens/selfhost.yaml "$tmp/selfhost.stripped.yaml" \
+  || { echo "chart-lint: the self-hosted render is no longer the committed golden" >&2; exit 1; }
+
 echo "chart ok (staging and prod assertions pass; taldro and taldro-staging render identically apart from helm.sh/chart)"

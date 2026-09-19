@@ -1,0 +1,84 @@
+# taldro on your own Kubernetes: the chart's bundled PostgreSQL, the web UI, and one Ingress per
+# workload. Copy this, change the four marked lines, and install:
+#
+#   helm install taldro oci://ghcr.io/schaurian/charts/taldro --version <x.y.z> \
+#     -f selfhost.yaml \
+#     --set postgresql.auth.password="$(openssl rand -hex 24)" \
+#     --set ui.config.cookieKey="$(openssl rand -base64 64 | tr -d '\n')"
+#
+# The two secrets are passed on the command line and are deliberately NOT in this file: a values
+# file lands in git, in a backup and in `helm get values`. For anything you keep, put them in a
+# Secret of your own and set `existingSecret` to its name, with the keys POSTGRES_PASSWORD,
+# DATABASE_URL and TALDRO_UI_COOKIE_KEY.
+#
+# The images are private today, so a pull needs a secret (`imagePullSecrets`) until they are not.
+# docs/self-hosting.md says what to do in the meantime.
+
+# CHANGE ME: a released tag, e.g. v0.12.0. It names both images and both must exist.
+image:
+  tag: ""
+
+postgresql:
+  enabled: true
+  persistence:
+    # A household's photographs live in this volume with everything else. 5Gi is the chart's
+    # default and is small for a catalogued garage.
+    size: 20Gi
+
+config:
+  # After the first account, everybody needs a code. `open` lets anyone who can reach the server
+  # make an account and an inventory of their own.
+  registration: invite
+  # CHANGE ME when you set smtp.host below: the base of every link in every mail, and of every
+  # printed label's QR code. Exactly the address the browser shows.
+  publicUiUrl: ""
+  smtp:
+    # Empty means taldro sends no mail at all: accounts are confirmed on creation and there is no
+    # password reset. Set this up before you rely on the instance.
+    host: ""
+    # With a relay that takes credentials, put them in your existingSecret under the keys
+    # `smtp-user` and `smtp-password`. Without one, set auth: false.
+    auth: false
+
+ingress:
+  enabled: true
+  # CHANGE ME: whatever your cluster runs.
+  className: nginx
+  hosts:
+    # CHANGE ME. This is the name the PHONE APP is pointed at.
+    - host: api.taldro.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: taldro-api-tls
+      hosts:
+        - api.taldro.example.com
+
+ui:
+  enabled: true
+  config:
+    # CHANGE ME. This is the name the BROWSER uses, and the web UI refuses every request whose
+    # Origin is not exactly this string.
+    publicOrigin: https://taldro.example.com
+    # Left empty on purpose: pass it with --set, or carry it in your existingSecret.
+    cookieKey: ""
+  ingress:
+    enabled: true
+    className: nginx
+    hosts:
+      - host: taldro.example.com
+        paths:
+          - path: /
+            pathType: Prefix
+    tls:
+      - secretName: taldro-ui-tls
+        hosts:
+          - taldro.example.com
+
+networkPolicy:
+  # The chart's policies are written for a cluster with a CNI that enforces them and with the
+  # ingress controller in the `traefik` namespace. On a cluster where either is untrue they would
+  # deny traffic that should flow, so this mode leaves them off and lets your cluster's own rules
+  # apply. Turn it on and set ingressNamespace once you know which namespace yours is in.
+  enabled: false

@@ -1,0 +1,233 @@
+# Running taldro yourself
+
+The five-minute version is in [README.md](../README.md), under *Run taldro yourself*. This is
+everything that did not fit in five steps: reaching it from a phone, what needs TLS and what does
+not, your own model, backups, upgrades, and the Helm chart.
+
+taldro self-hosted is the same code that runs the hosted service. There is no key, no licence check
+and no crippled free path: a household running it at home gets every feature the code has, and if
+you plug in your own model you get the AI features too.
+
+## The two addresses
+
+A taldro install answers on two ports, and they are not interchangeable.
+
+| | What it is | Who talks to it | Default |
+|---|---|---|---|
+| **web UI** | the pages, plus a proxy that holds your session | your browser | `8080` |
+| **API** | the JSON API | the Android and iOS apps, and scripts | `8081` |
+
+The browser never talks to the API port. It talks to the web UI, which keeps your token in a
+sealed, `HttpOnly` cookie the page itself cannot read, and refuses any request that did not come
+from its own address. The apps never talk to the web UI: they carry a token of their own and send
+no `Origin` header, which that refusal would reject.
+
+This is why `TALDRO_PUBLIC_URL` in `.env` must be **exactly** what your browser shows — scheme,
+host and port, no trailing slash. Get it wrong and every button answers *403, request origin not
+allowed*, including the one that signs you in.
+
+## Who may make an account
+
+`TALDRO_REGISTRATION=invite` is the default, and it means: **the first account on an empty instance
+is always allowed, and it is the only one that is.** Everybody after you needs a code, which you
+make from *Members → Invite*. Nothing needs to be flipped after you register — the rule is "is this
+instance empty", not a setting you have to remember to change.
+
+`TALDRO_REGISTRATION=open` lets anyone who can reach the server make an account and an inventory of
+their own. That is the right setting for a server on a network only you can reach, and the wrong
+one for a server on the internet.
+
+## Email
+
+Until `TALDRO_SMTP_HOST` is set, taldro sends nothing at all. That is a supported way to run it, and
+it has one consequence worth knowing **before** you need it:
+
+> With email off there is no password reset. New accounts are confirmed on creation, "Forgot
+> password?" is not offered, and an account whose password is lost cannot be recovered from inside
+> taldro.
+
+If more than one person will use the instance, or if you would mind losing access to it, set the
+`TALDRO_SMTP_*` block in `.env` and restart. Any relay will do — your provider's, a free
+transactional account, or a box of your own — as long as it will accept mail from the address in
+`TALDRO_SMTP_FROM`.
+
+## Reaching it from a phone
+
+The apps talk to the API port directly. Whether that works over your network, and whether it should,
+is the one part of self-hosting that genuinely needs a decision.
+
+### The recommended path: a real name and a real certificate
+
+Two DNS names pointing at the machine, ports 80 and 443 reachable from the internet, and Caddy in
+front. Certificates are fetched and renewed with no further work.
+
+```sh
+# in .env
+TALDRO_UI_HOST=taldro.example.com
+TALDRO_API_HOST=api.taldro.example.com
+TALDRO_ACME_EMAIL=you@example.com
+TALDRO_PUBLIC_URL=https://taldro.example.com
+# only Caddy should be reachable from outside
+TALDRO_BIND_ADDR=127.0.0.1
+```
+
+```sh
+docker compose --profile tls up -d --wait
+```
+
+Then the browser goes to `https://taldro.example.com` and the app's **Server** field is
+`https://api.taldro.example.com`. Everything works from anywhere, nothing is in the clear, and the
+app raises no warning. Two names rather than one because they are two different servers; a single
+name cannot serve both without the browser and the app fighting over the same path.
+
+### The honest path: your own network, no certificate
+
+No domain, no open ports: taldro on a machine at home, reached over plain `http`.
+
+**The browser.** It works at `http://localhost:8080` **on the machine running Docker** and nowhere
+else. From another computer, at `http://192.168.1.50:8080`, you will sign in, be sent back to the
+sign-in page, and get no error at all. The reason is not taldro being clever: the session cookie is
+`Secure` and carries the `__Host-` prefix (`ui/server/src/session.rs`), and browsers store such a
+cookie only over `https` or on a loopback address. On an `http://` LAN address the browser accepts
+the response, drops the cookie, and the next request arrives signed out. taldro will not weaken that
+cookie — it is what stops a page script, or a neighbouring host, taking your session — so the
+browser on another machine needs TLS, and there is no way around it.
+
+**The phone — from app version 0.12.** Point the app's **Server** field at
+`http://192.168.1.50:8081` — the API port, not the web UI's. The app carries a token rather than a
+cookie, so none of the browser's cookie rules apply to it. It asks you to confirm once that you mean
+to connect without encryption, and it refuses a plain `http://` address that is not on a private
+network, because a password sent in the clear across the internet is not a trade-off anyone should
+be offered.
+
+> Before version 0.12 the Android release build refuses plain `http` outright, at the platform
+> level, so a home server on a LAN address cannot be reached from the app at all. Until you are on
+> 0.12 or later, use the TLS path above.
+
+Everything on that network can read what passes between the phone and the server: your password when
+you sign in, and every photograph after that. On a home network that is your own it is a reasonable
+trade; on a café's it is not.
+
+## Your own model
+
+The AI features — a draft from a photograph, and asking taldro where something is — run in the API
+against whatever endpoint you point it at. A model on your own hardware costs nothing and sends
+nothing anywhere.
+
+```sh
+docker compose --profile ai up -d --wait
+docker compose exec ollama ollama pull <a vision model>
+```
+
+then, in `.env`:
+
+```sh
+TALDRO_AI_PROVIDER=openai-compatible
+TALDRO_AI_ENDPOINT=http://ollama:11434/v1/chat/completions
+TALDRO_AI_MODEL=<the model you pulled>
+```
+
+and `docker compose up -d api`. The apps label this a *generic model*, which is what it is: for any
+provider but Anthropic the API defaults `TALDRO_AI_GENERIC` to true (`api/src/config.rs`). Ollama
+runs on the processor as configured — slow but working on any machine; the comments beside the
+`ollama` service in `selfhost/compose.yml` say what to add for an NVIDIA or an AMD card.
+
+A hosted provider instead: `TALDRO_AI_PROVIDER=anthropic` and `TALDRO_AI_API_KEY=<your key>`. Only
+the photograph and the question travel; the inventory stays on your server.
+
+## Backups
+
+The whole of taldro is in the database — items, inventories, members, tags and the photographs
+themselves. There is no image directory to forget.
+
+```sh
+# a backup, on the machine running taldro
+docker compose exec -T postgres pg_dump -U taldro -Fc taldro > taldro-$(date +%F).dump
+```
+
+Keep `selfhost/.env` with it: the dump is useless without the database password, and every signed-in
+browser is signed out if the cookie key is lost. Restore into an empty instance:
+
+```sh
+docker compose up -d postgres --wait
+docker compose exec -T postgres pg_restore -U taldro -d taldro --clean --if-exists < taldro-2026-09-18.dump
+docker compose up -d --wait
+```
+
+Test a restore once, into a throwaway copy, before you need one. A backup nobody has restored is a
+file, not a backup.
+
+## Upgrades
+
+```sh
+git pull                              # or: edit TALDRO_IMAGE_TAG in .env to the new release
+docker compose build                  # or: docker compose pull
+docker compose up -d --wait
+```
+
+The API applies its own migrations at startup, before it opens the listener (`api/src/main.rs`), so
+there is no separate step and no window where a new binary reads an old schema. Migrations are
+additive by rule — a column is added, never dropped in the release that stops using it — which is
+what makes the next section possible. Take a backup first anyway; it costs seconds.
+
+## Rolling back
+
+Put the previous `TALDRO_IMAGE_TAG` back and `docker compose up -d --wait`. The old binary runs
+against the newer schema, which is why migrations stay additive. **The database is not rolled back**:
+anything written by the newer version stays written, and a restore from a dump is the only way to
+undo data. Roll the code back first, then decide about the data.
+
+## On Kubernetes
+
+The chart ships both workloads and its own PostgreSQL:
+
+```sh
+helm install taldro oci://ghcr.io/schaurian/charts/taldro --version <x.y.z> \
+  -f deploy/helm/examples/selfhost.yaml \
+  --set postgresql.auth.password="$(openssl rand -hex 24)" \
+  --set ui.config.cookieKey="$(openssl rand -base64 64 | tr -d '\n')"
+```
+
+`deploy/helm/examples/selfhost.yaml` is a working values file with four lines marked *CHANGE ME*:
+the release tag, the two Ingress hostnames and `ui.config.publicOrigin`, which must equal the UI's
+hostname exactly for the same reason `TALDRO_PUBLIC_URL` must in compose. The render is covered by a
+committed golden (`deploy/helm/goldens/selfhost.yaml`), so this mode cannot quietly rot.
+
+For anything you keep, put the secrets in a Secret of your own and set `existingSecret` to its name,
+with the keys `POSTGRES_PASSWORD`, `DATABASE_URL`, `TALDRO_UI_COOKIE_KEY` and — if your relay needs
+them — `smtp-user` and `smtp-password`. A values file with a password in it lands in git, in a
+backup and in `helm get values`.
+
+`postgresql.enabled: false` together with `externalDatabase.secretName` points the API at a database
+you already run; the chart refuses to render both at once rather than leaving you with two
+(`deploy/helm/taldro/templates/_helpers.tpl`).
+
+## The images are private for now
+
+`ghcr.io/schaurian/taldro-api` and `ghcr.io/schaurian/taldro-ui` are not public yet, so a plain
+`docker pull` will not find them. `TALDRO_IMAGE_TAG=local` — the default in `.env.example` — builds
+both from this checkout instead, which is why the quickstart clones the repository. Once the images
+are published, set `TALDRO_IMAGE_TAG` to a release, run `docker compose pull`, and nothing else
+changes. On Kubernetes the same is true with `imagePullSecrets` until then.
+
+## When it does not work
+
+Three failures account for nearly all of them; the README has the short version.
+
+**Everything answers 403, including sign-in.** `TALDRO_PUBLIC_URL` is not what the browser shows.
+Compare the two character by character — `http` against `https`, a port that is there against one
+that is not, a trailing slash. Fix `.env`, then `docker compose up -d ui`.
+
+**Sign-in seems to work and lands you back on sign-in.** You are on plain `http` at something other
+than `localhost`. See *The honest path* above: the cookie is being dropped by the browser, not by
+taldro. Use the machine itself, or set up TLS.
+
+**The phone cannot reach the server.** Check, in order: the app is version 0.12 or later, or the
+server is on `https`; the **Server** field is the API port (`8081`), not the web UI's; the phone is
+on the same network; and the address is `http://` with a private address or `https://` with a name.
+`curl http://<address>:8081/api/v1/server` from another machine on that network answers a small JSON
+document when the server is reachable, and hangs or refuses when it is not.
+
+**Anything else:** `docker compose ps` says which container is not healthy and
+`docker compose logs api` says why. A container that will not start almost always prints one line
+naming the setting it refused.

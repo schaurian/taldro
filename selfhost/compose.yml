@@ -21,7 +21,11 @@ name: taldro
 
 services:
   postgres:
-    image: postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
+    # pgvector, not plain Postgres: migration 0007 runs `create extension vector`, so a database
+    # without the extension fails to migrate and the API never opens its listener. The same image
+    # and the same pgvector version the developer stack uses (../compose.yml), which is in turn the
+    # pgvector of the CloudNativePG image staging and prod run. There is no alpine pgvector build.
+    image: pgvector/pgvector:pg18-trixie@sha256:78bf48b801e792f99e3ac62b5036fd3876e9be48afda16c1e331af1c75ceb2ff
     restart: unless-stopped
     environment:
       POSTGRES_USER: taldro
@@ -76,6 +80,11 @@ services:
       TALDRO_AI_API_KEY: ${TALDRO_AI_API_KEY:-}
       # Matched exhaustively, so an empty value is refused at startup and it carries a default.
       TALDRO_AI_ACCESS: ${TALDRO_AI_ACCESS:-all}
+      # Smart search. `on` is the default and needs nothing: the model is baked into the image at
+      # TALDRO_EMBEDDINGS_DIR's default path (deploy/Dockerfile). `off` leaves ask and search
+      # working on word matches alone, which is what a small machine may want. Matched
+      # exhaustively, so it carries a default here too.
+      TALDRO_EMBEDDINGS: ${TALDRO_EMBEDDINGS:-on}
     ports:
       # The apps talk to this port. The browser does not - it talks to the UI below, which is the
       # only thing that holds a session.

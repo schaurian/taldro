@@ -259,6 +259,13 @@ ui:
     # TALDRO_MAX_IMAGE_BYTES * 4 / 3 + 65536 for the API's default. Keep the two in step.
     maxBodyBytes: 14046549
     cookieTtlDays: 30
+    # The AEAD key for the session cookie: 64 random bytes, base64. Generate one with
+    #   openssl rand -base64 64 | tr -d "\n"
+    # Empty and required only when ui.enabled is true and existingSecret is empty, which is the
+    # development and self-hosted path; the cluster environments carry the same key under the same
+    # name in their SOPS Secret and never set this. Rotating it signs every browser out and revokes
+    # nothing - see the comment on TALDRO_UI_COOKIE_KEY in templates/ui-deployment.yaml.
+    cookieKey: ""
     logFormat: json
     rustLog: info
   service:
