@@ -12,10 +12,6 @@ env:
 # 1. A box: a label for everything inside it. `e2e box A` holds `e2e box B` and `e2e item C`, so the sheet
 #    has exactly two labels and their positions are the geometry `LabelLayoutTest` pins.
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_BOX_A}&delay_ms=2000"
-- runFlow:
-    file: subflows/confirm-open-link.yaml
-    when:
-      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.variant"
@@ -91,10 +87,6 @@ env:
       id: "scan.root"
     timeout: 15000
 - openLink: "taldro-debug://scan?tag=${E2E_TAG_ITEM_C}&delay_ms=2000"
-- runFlow:
-    file: subflows/confirm-open-link.yaml
-    when:
-      platform: iOS
 - extendedWaitUntil:
     visible:
       id: "resolve.parent"

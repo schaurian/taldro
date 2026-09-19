@@ -110,6 +110,32 @@ probe_time_counts_toward_boot_deadline() {
   [ "$probes" -eq 1 ]
 }
 
+# Every `runFlow` in every flow points at a file that is there.
+#
+# This exists because nothing else notices until a device is booked. Maestro resolves a flow's references
+# when it loads the SUITE, so one dangling path refuses the whole run -- every flow, not just the one that
+# holds it -- with "Flow file does not exist", after the emulator has booted, the app has been built and
+# installed and the instrumented suite has run. On 2026-09-17 `fix: restore what the squash of #204
+# reverted` (a92dd3f) brought back 19-print-labels.yaml and 20-scan-barcode.yaml from a revision that still
+# called `subflows/confirm-open-link.yaml`, which #201 had deleted along with its other four call sites, and
+# a full-suite run could not start for two days before the nightly job caught it (issue #257).
+#
+# Both spellings are checked: `- runFlow: path.yaml` and the block form's `file: path.yaml`. The path is
+# resolved against the REFERRING file's own directory, which is what Maestro does.
+every_runflow_reference_resolves() {
+  local flow ref dir missing=0
+  while IFS= read -r flow; do
+    dir="$(dirname "$flow")"
+    while IFS= read -r ref; do
+      [ -n "$ref" ] || continue
+      [ -f "$dir/$ref" ] && continue
+      printf 'dangling flow reference: %s -> %s\n' "$flow" "$ref" >&2
+      missing=$((missing + 1))
+    done < <(sed -nE 's/^[[:space:]]*-?[[:space:]]*(runFlow|file):[[:space:]]*"?([^"#[:space:]]+\.yaml)"?[[:space:]]*$/\2/p' "$flow")
+  done < <(find flows -name '*.yaml' -type f | sort)
+  [ "$missing" -eq 0 ]
+}
+
 run_case bounded_adb
 run_case wedged_qemu_recovers
 run_case surviving_qemu_never_reboots
@@ -117,3 +143,4 @@ run_case booting_qemu_is_reused
 run_case exited_qemu_cold_boots
 run_case shutdown_escalates_when_adb_times_out
 run_case probe_time_counts_toward_boot_deadline
+run_case every_runflow_reference_resolves
