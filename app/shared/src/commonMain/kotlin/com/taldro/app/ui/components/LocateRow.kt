@@ -61,6 +61,18 @@ sealed interface LocateLine {
 const val PATH_SEPARATOR: String = " › "
 
 /**
+ * The locate line of an item whose ancestry the SERVER sent -- a search hit's `path`, root first. It is never
+ * [LocateLine.Building] and never [LocateLine.Unknown]: there is nothing to wait for and nothing to guess, so
+ * the "by meaning" section is readable the moment it is drawn, while the tag index is still paging.
+ */
+fun locateLineOfPath(path: List<PathEntry>): LocateLine =
+    if (path.isEmpty()) {
+        LocateLine.TopLevel
+    } else {
+        LocateLine.Chain(path.joinToString(PATH_SEPARATOR) { it.name })
+    }
+
+/**
  * The one decision of which of [LocateLine]'s four states a row is in, kept out of composition so it can be
  * tested directly.
  *
@@ -69,6 +81,7 @@ const val PATH_SEPARATOR: String = " › "
  * `force_no_index` the index answers nothing for anybody, so every row is [LocateLine.Unknown] rather than a
  * screen full of skeletons that will never fill in.
  */
+
 fun locateLineOf(
     state: IndexState,
     indexed: Boolean,

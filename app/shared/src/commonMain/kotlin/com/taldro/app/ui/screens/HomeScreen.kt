@@ -17,8 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -82,6 +85,7 @@ import com.taldro.app.ui.components.EmptyStateAction
 import com.taldro.app.ui.components.ErrorBanner
 import com.taldro.app.ui.components.ItemCard
 import com.taldro.app.ui.components.LocateRow
+import com.taldro.app.ui.components.MeaningRow
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.ProgressHairline
 import com.taldro.app.ui.components.QueuedChip
@@ -605,7 +609,9 @@ fun HomeList(
     // Both idioms end [bottomInset] above the bottom of the box, because the tape strip is drawn over them
     // there. The gutter is added on top so the last row never sits flush against the strip's edge.
     val contentPadding = PaddingValues(bottom = bottomInset + GUTTER_DP.dp)
-    if (state.rows.isEmpty()) {
+    // An empty WORD list is not an empty screen when the meaning section has something to say: the most
+    // valuable search there is -- "something to make holes in a wall" -- has exactly that shape.
+    if (state.rows.isEmpty() && state.meaningRows.isEmpty() && !state.meaningFailed) {
         Box(modifier = modifier.fillMaxSize().padding(GUTTER_DP.dp), contentAlignment = Alignment.TopCenter) {
             if (state.loading) {
                 // A first page in flight had no sign at all: the screen was blank until the rows landed, which
@@ -631,6 +637,7 @@ fun HomeList(
                         modifier = Modifier.padding(horizontal = GUTTER_DP.dp),
                     )
                 }
+                meaningSection(state, onOpen, onEnter)
                 item(key = FOOTER_KEY) { ListFooter(state, onLoadMore) }
             }
         HomeLayout.CARDS ->
@@ -656,11 +663,80 @@ fun HomeList(
                         onEnter = if (row.item.childCount > 0) ({ onEnter(row.item.id) }) else null,
                     )
                 }
+                // ROWS in either layout, on purpose: an `ItemCard` has no locate line, and where a meaning
+                // hit IS is the whole point of the section.
+                meaningSection(state, onOpen, onEnter, span = { GridItemSpan(2) })
                 item(key = FOOTER_KEY, span = { GridItemSpan(2) }) {
                     ListFooter(state, onLoadMore)
                 }
             }
     }
+}
+
+/**
+ * "Also matching by meaning": the heading, or the one failure line in its place, and the marked rows. Written
+ * as a `LazyListScope` extension so the same three blocks serve the list and the grid, where the only
+ * difference is the span.
+ */
+private fun LazyListScope.meaningSection(
+    state: HomeUiState,
+    onOpen: (String) -> Unit,
+    onEnter: (String) -> Unit,
+) {
+    if (!state.showsMeaning) return
+    item(key = MEANING_HEADER_KEY) { MeaningHeader(state) }
+    items(state.meaningRows, key = { "meaning:" + it.item.id }) { row ->
+        MeaningRow(
+            item = row.item,
+            locate = row.locate,
+            rowTag = Tags.browseRow(row.item.id),
+            markTag = Tags.meaningMark(row.item.id),
+            enterTag = Tags.browseEnter(row.item.id),
+            onOpen = { onOpen(row.item.id) },
+            onEnter = if (row.item.childCount > 0) ({ onEnter(row.item.id) }) else null,
+            modifier = Modifier.padding(horizontal = GUTTER_DP.dp),
+        )
+    }
+}
+
+private fun LazyGridScope.meaningSection(
+    state: HomeUiState,
+    onOpen: (String) -> Unit,
+    onEnter: (String) -> Unit,
+    span: (LazyGridItemSpanScope.() -> GridItemSpan),
+) {
+    if (!state.showsMeaning) return
+    item(key = MEANING_HEADER_KEY, span = span) { MeaningHeader(state) }
+    items(state.meaningRows, key = { "meaning:" + it.item.id }, span = { span() }) { row ->
+        MeaningRow(
+            item = row.item,
+            locate = row.locate,
+            rowTag = Tags.browseRow(row.item.id),
+            markTag = Tags.meaningMark(row.item.id),
+            enterTag = Tags.browseEnter(row.item.id),
+            onOpen = { onOpen(row.item.id) },
+            onEnter = if (row.item.childCount > 0) ({ onEnter(row.item.id) }) else null,
+        )
+    }
+}
+
+@Composable
+private fun MeaningHeader(state: HomeUiState) {
+    if (state.meaningFailed) {
+        Text(
+            AiCopy.MEANING_FAILED,
+            Modifier.padding(GUTTER_DP.dp).testTag(Tags.HOME_MEANING_FAILED),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    Text(
+        AiCopy.MEANING_HEADING,
+        Modifier.padding(horizontal = GUTTER_DP.dp, vertical = 8.dp).testTag(Tags.HOME_MEANING),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -731,7 +807,14 @@ fun HomeEmptyState(
         state.searching ->
             EmptyState(
                 title = "Nothing matches “$query”",
-                body = "Search looks at names and descriptions — not tags, and not property values.",
+                // The old sentence is true only where this server does NOT search by meaning. Where it
+                // does, it is a statement about a search that is no longer the search being run.
+                body =
+                    if (state.smartSearch) {
+                        AiCopy.NOTHING_BY_MEANING
+                    } else {
+                        "Search looks at names and descriptions — not tags, and not property values."
+                    },
                 action =
                     lookupOfferFor(query)?.let { label ->
                         EmptyStateAction(label, Tags.HOME_EMPTY_LOOKUP, onLookup)
@@ -1024,3 +1107,6 @@ private const val GUTTER_DP = 16
 private const val MIN_TAG_LENGTH = 3
 
 private const val FOOTER_KEY = "home.footer"
+
+/** The "Also matching by meaning" heading's key: one per list, whichever layout is drawing it. */
+private const val MEANING_HEADER_KEY = "home.meaningHeader"

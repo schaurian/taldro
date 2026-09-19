@@ -427,6 +427,17 @@ class TagsTest {
         assertFalse(Tags.all.contains(Tags.threadDelete("t-1")))
     }
 
+    /** AI slice 2: search by meaning, the second section under Home's word matches. */
+    @Test
+    fun theMeaningSectionIsInTheCatalogue() {
+        assertEquals("home.meaning", Tags.HOME_MEANING)
+        assertEquals("home.meaningFailed", Tags.HOME_MEANING_FAILED)
+        assertTrue(Tags.all.containsAll(listOf(Tags.HOME_MEANING, Tags.HOME_MEANING_FAILED)))
+        // A qualified builder, so out of `all` like every other one.
+        assertEquals("home.meaningMark.i-9", Tags.meaningMark("i-9"))
+        assertFalse(Tags.all.contains(Tags.meaningMark("i-9")))
+    }
+
     /** AI slice 1: the Settings block, plus slice 2's second switch. */
     @Test
     fun theAiSurfacesAreInTheCatalogue() {

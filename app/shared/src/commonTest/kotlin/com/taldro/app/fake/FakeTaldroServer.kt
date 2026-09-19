@@ -198,6 +198,15 @@ class FakeTaldroServer(
     private val revokedTokens = mutableSetOf<String>()
     private val canned = mutableMapOf<String, Pair<Int, JsonElement?>>()
 
+    /**
+     * One-shot canned answers, in arrival order per route. Popped when the request ARRIVES -- before the gate,
+     * the delay and the faults -- so that a test can hold one request open, let a later one overtake it, and
+     * still have each answer the body it was given. Deciding at answer time instead would hand both requests
+     * whatever was registered last, which is how the staleness case in `HomeMeaningTest` passed against a view
+     * model with no generation guard at all.
+     */
+    private val cannedOnce = mutableMapOf<String, MutableList<Pair<Int, JsonElement?>>>()
+
     /** Canned answers that are BYTES rather than a document: see [respondBytes]. */
     private val cannedBytes = mutableMapOf<String, Triple<Int, ByteArray, String>>()
     private val faults = mutableListOf<Fault>()
@@ -464,6 +473,19 @@ class FakeTaldroServer(
     }
 
     /**
+     * A canned answer for the NEXT request to this route, consumed in arrival order. See [cannedOnce]; use it
+     * when two requests to one path must answer differently, which [respond] alone cannot express.
+     */
+    fun respondOnce(
+        method: String,
+        path: String,
+        status: Int,
+        body: JsonElement?,
+    ) {
+        cannedOnce.getOrPut(key(method, path)) { mutableListOf() } += status to body
+    }
+
+    /**
      * A canned answer that is a body of bytes, for the one route whose success is not a document:
      * `GET /inventories/{inv}/export` streams an archive. Registered separately from [respond] so
      * that neither answer has to pretend to be the other, and checked first for the same reason.
@@ -726,6 +748,8 @@ class FakeTaldroServer(
         sequence += 1
         val requestId = "fake-req-$sequence"
         recorded += Recorded(method, path, query, body, bearer, requestId)
+        // Popped HERE, on arrival, not below with the sticky answers: see [cannedOnce].
+        val once = cannedOnce[key(method, path)]?.removeFirstOrNull()
 
         gates.firstOrNull { it.matches(method, path) }?.let { gate ->
             gates -= gate
@@ -759,6 +783,7 @@ class FakeTaldroServer(
                     },
             )
         }
+        once?.let { (status, answer) -> return json(HttpStatusCode.fromValue(status), answer, requestId) }
         canned[key(method, path)]?.let { (status, answer) ->
             return json(HttpStatusCode.fromValue(status), answer, requestId)
         }

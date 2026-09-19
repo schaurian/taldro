@@ -2,6 +2,7 @@ package com.taldro.app.vm
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.taldro.app.ai.meaningHitsOf
 import com.taldro.app.api.generated.models.CreateItem
 import com.taldro.app.api.generated.models.InventorySummary
 import com.taldro.app.api.generated.models.ItemDto
@@ -20,6 +21,7 @@ import com.taldro.app.platform.ScannerPreferences
 import com.taldro.app.repo.ItemRepository
 import com.taldro.app.ui.components.LocateLine
 import com.taldro.app.ui.components.locateLineOf
+import com.taldro.app.ui.components.locateLineOfPath
 import com.taldro.app.ui.nav.BrowseRoute
 import com.taldro.app.ui.screens.numberHint
 import kotlinx.coroutines.FlowPreview
@@ -50,6 +52,12 @@ data class HomeUiState(
     val query: String = "",
     /** `GET /server`'s `ai.ask`. False composes no way in to the chat at all (must-run MA1). */
     val canAsk: Boolean = false,
+    /** `GET /server`'s `ai.smart_search`. False draws no section and makes no request (must-run MA2). */
+    val smartSearch: Boolean = false,
+    /** The hits the words did not find, already de-duplicated against [rows]. */
+    val meaningRows: List<HomeRow> = emptyList(),
+    /** `GET …/search` failed. One line where the section would be; the word matches are untouched. */
+    val meaningFailed: Boolean = false,
     val scope: HomeScope = HomeScope.EVERYTHING,
     val sort: HomeSort = HomeSort.ADDED,
     val layout: HomeLayout = HomeLayout.ROWS,
@@ -77,6 +85,13 @@ data class HomeUiState(
     val busy: Boolean = false,
 ) {
     val searching: Boolean get() = query.isNotBlank()
+
+    /**
+     * Whether the second section exists at all. It is drawn under BOTH scopes: `GET …/search` takes no
+     * `parent`, so its hits can come from anywhere in the inventory -- and every row of the section carries a
+     * locate line saying exactly where, which is what makes that honest rather than confusing.
+     */
+    val showsMeaning: Boolean get() = smartSearch && searching && (meaningRows.isNotEmpty() || meaningFailed)
 
     val loaded: Int get() = rows.size
 
@@ -182,7 +197,9 @@ class HomeViewModel(
         // published. No request is made here: a screen that asked for itself would ask again on every
         // inventory switch as well.
         viewModelScope.launch {
-            capabilities.ai.collect { capability -> _state.update { it.copy(canAsk = capability.ask) } }
+            capabilities.ai.collect { capability ->
+                _state.update { it.copy(canAsk = capability.ask, smartSearch = capability.smartSearch) }
+            }
         }
         viewModelScope.launch {
             // `drop(1)`: the query's initial "" is not a search. No `distinctUntilChanged` after the debounce,
@@ -302,7 +319,50 @@ class HomeViewModel(
             if (builtFor == generation) {
                 _state.update { it.copy(loading = false, loadingMore = false) }
                 render()
+                if (reset) searchByMeaning(builtFor)
             }
+        }
+    }
+
+    /**
+     * The second half of a search: `GET …/search`, kept to the hits the word listing did not find.
+     *
+     * Fired only on a RESET -- a new term or a new scope -- and never on **Load more**: the route has no
+     * cursor and answers the same ranked top twenty however many pages of word matches are on screen, so a
+     * second call would cost a round trip to replace a list with itself.
+     *
+     * [builtFor] is Home's own generation. A slow answer for "dri" must not land under a list for "drill",
+     * and this reads exactly the counter the word listing reads.
+     */
+    private suspend fun searchByMeaning(builtFor: Int) {
+        val capability = capabilities.ai.value
+        if (!capability.smartSearch) return
+        val q = _state.value.query.trim()
+        if (q.isEmpty()) {
+            _state.update { it.copy(meaningRows = emptyList(), meaningFailed = false) }
+            return
+        }
+        when (val result = items.searchByMeaning(q)) {
+            is ApiResult.Ok -> {
+                if (builtFor != generation) return
+                val shown = loaded.map { it.id }.toSet()
+                _state.update { state ->
+                    state.copy(
+                        meaningFailed = false,
+                        meaningRows =
+                            meaningHitsOf(result.value, shown).map { hit ->
+                                HomeRow(item = hit.item, locate = locateLineOfPath(hit.path))
+                            },
+                    )
+                }
+            }
+
+            // NOT `HomeUiState.error`: that is the word listing's, and a banner over the rows would take the
+            // screen down for a second request that failed. One line where the section would be.
+            is ApiResult.Err ->
+                if (builtFor == generation) {
+                    _state.update { it.copy(meaningRows = emptyList(), meaningFailed = true) }
+                }
         }
     }
 

@@ -279,6 +279,9 @@ object Tags {
     /** One chip under an answer. The qualifier is the item's server id, as [browseRow]'s is. */
     fun askItem(id: String): String = "ask.item.$id"
 
+    /** The word under one row of the meaning section. Qualified by the item's server id, as the rows are. */
+    fun meaningMark(id: String): String = "home.meaningMark.$id"
+
     fun threadRow(id: String): String = "threads.row.$id"
 
     fun threadDelete(id: String): String = "threads.delete.$id"
@@ -462,6 +465,10 @@ object Tags {
 
     /** Home's second place-bar control, beside `home.hub`. Composed only where `GET /server` said `ai.ask`. */
     const val HOME_ASK = "home.ask"
+
+    /** The "Also matching by meaning" heading, and the one line that replaces it when the search fails. */
+    const val HOME_MEANING = "home.meaning"
+    const val HOME_MEANING_FAILED = "home.meaningFailed"
     const val ASK_ROOT = "ask.root"
     const val ASK_BACK = "ask.back"
 
@@ -936,6 +943,8 @@ object Tags {
             SETTINGS_TOKEN_SECRET_DONE,
             SETTINGS_TOKEN_ERROR,
             HOME_ASK,
+            HOME_MEANING,
+            HOME_MEANING_FAILED,
             ASK_ROOT,
             ASK_BACK,
             ASK_LOG,
