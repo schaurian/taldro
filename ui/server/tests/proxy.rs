@@ -6,7 +6,7 @@ use std::task::{Context, Poll};
 use axum::body::{Body, Bytes};
 use axum::http::{Request, StatusCode, header};
 use axum::response::IntoResponse;
-use common::{ORIGIN, get, harness, harness_with, send};
+use common::{ORIGIN, get, harness, harness_with, send, test_config};
 use http_body_util::BodyExt;
 // The `http_body::Body` trait and its frame type, re-exported by hyper. Aliased because
 // `axum::body::Body` above already owns the name.
@@ -595,4 +595,213 @@ async fn a_configured_timeout_still_turns_a_wedged_upstream_into_a_504() {
     );
     let text = String::from_utf8_lossy(&body);
     assert!(text.contains(r#""code":"timeout""#), "{text}");
+}
+
+// --- the import route: one path, one exception ---------------------------------------------
+
+/// One path, and only one, gets the import's ceiling and the import's deadline. A pure function,
+/// because the alternative is asserting a ten-minute timeout by waiting for it.
+///
+/// Mutation: drop the `method == Method::POST` clause in `limits_for` -> fails on the
+/// `(Method::GET, IMPORT_PATH)` row. Mutation: return `IMPORT_UPSTREAM_TIMEOUT` for every path ->
+/// fails on the `wait` assertion of the first other row.
+#[test]
+fn only_a_post_to_the_import_path_gets_the_import_limits() {
+    use axum::http::Method;
+    let cfg = test_config();
+    let (bytes, wait) =
+        taldro_ui::proxy::limits_for(&Method::POST, taldro_ui::proxy::IMPORT_PATH, &cfg);
+    assert_eq!(bytes, cfg.max_import_bytes);
+    assert_eq!(wait, taldro_ui::proxy::IMPORT_UPSTREAM_TIMEOUT);
+
+    for (method, path) in [
+        (Method::GET, taldro_ui::proxy::IMPORT_PATH),
+        (Method::POST, "/api/v1/inventories"),
+        (Method::POST, "/api/v1/inventories/import/extra"),
+        (Method::POST, "/api/v1/inventories/import/"),
+        (Method::PATCH, "/api/v1/inventories/import"),
+    ] {
+        let (bytes, wait) = taldro_ui::proxy::limits_for(&method, path, &cfg);
+        assert_eq!(bytes, cfg.max_body_bytes, "{method} {path}");
+        assert_eq!(wait, cfg.upstream_timeout, "{method} {path}");
+    }
+}
+
+/// The three deadlines on this path nest outward, so the innermost one -- the API's own 600 s --
+/// is the one that fires, and a slow import is answered with the API's `408 timeout` document
+/// rather than a bare gateway timeout that carries no code and no request id.
+///
+/// Mutation: set `IMPORT_UPSTREAM_TIMEOUT` to 600 s or below -> the first assertion fails.
+#[test]
+fn the_import_deadline_is_outside_the_apis_own() {
+    assert!(
+        taldro_ui::proxy::IMPORT_UPSTREAM_TIMEOUT > std::time::Duration::from_secs(600),
+        "the API's own import deadline is 600s; this one must be outside it, not inside"
+    );
+    assert!(
+        taldro_ui::proxy::IMPORT_UPSTREAM_TIMEOUT > taldro_ui::config::DEFAULT_UPSTREAM_TIMEOUT,
+        "an exception that is not longer than the rule is not an exception"
+    );
+}
+
+/// The ceiling is the number the API's own `MAX_IMPORT_BYTES` is, written out in the other crate.
+/// The two ship as two containers and neither can read the other's constant, so the literal is
+/// asserted on both sides: a change made to one and not the other goes red here.
+///
+/// Mutation: change `DEFAULT_MAX_IMPORT_BYTES` to `10_485_760` -> this fails on the literal.
+#[test]
+fn the_import_ceiling_is_the_hundred_mebibytes_the_api_accepts() {
+    assert_eq!(taldro_ui::config::DEFAULT_MAX_IMPORT_BYTES, 104_857_600);
+    // A const block, because clippy is right that two constants compare at compile time -- and
+    // that is the stronger assertion anyway: this one cannot be built, not merely cannot pass.
+    const {
+        assert!(
+            taldro_ui::config::DEFAULT_MAX_IMPORT_BYTES > taldro_ui::config::DEFAULT_MAX_BODY_BYTES
+        )
+    };
+}
+
+/// The ceiling still exists on the import path; it is only higher. A body over it is refused
+/// before the upstream connection opens, exactly as every other oversized body is -- and a body
+/// BETWEEN the two ceilings, which every other route refuses, goes through.
+///
+/// Mutation: keep `state.cfg.max_body_bytes` in `Limited::new` and in the pre-flight comparison
+/// -> the 128-byte half fails, because a body the import route accepts is refused.
+#[tokio::test]
+async fn an_import_body_over_the_import_ceiling_is_refused_before_upstream_sees_it() {
+    let h = harness_with(|mut c| {
+        c.max_body_bytes = 64;
+        c.max_import_bytes = 256;
+        c
+    })
+    .await;
+    Mock::given(method("POST"))
+        .and(path("/api/v1/inventories/import"))
+        .respond_with(ResponseTemplate::new(201).set_body_string("{}"))
+        .mount(&h.upstream)
+        .await;
+
+    // Between the two ceilings: over the global limit, under the import's. It goes through.
+    let (status, _, body) = send(&h.app, import_post(vec![b'z'; 128])).await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&body)
+    );
+    assert_eq!(
+        h.upstream
+            .received_requests()
+            .await
+            .expect("requests")
+            .len(),
+        1,
+        "a body the import route accepts must reach the API"
+    );
+
+    // Over the import's own ceiling: refused here, and the upstream count does not move.
+    let (status, _, body) = send(&h.app, import_post(vec![b'z'; 512])).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert!(String::from_utf8_lossy(&body).contains(r#""code":"payload_too_large""#));
+    assert_eq!(
+        h.upstream
+            .received_requests()
+            .await
+            .expect("requests")
+            .len(),
+        1,
+        "the oversized archive reached upstream"
+    );
+}
+
+/// And the ordinary ceiling still governs everything else: the exception is keyed on one method
+/// and one path, so a 128-byte POST to the route next door is still a 413 from this container.
+///
+/// Mutation: make `limits_for` return the import pair for every path -> this fails on the 413.
+#[tokio::test]
+async fn the_ordinary_ceiling_still_governs_every_other_route() {
+    let h = harness_with(|mut c| {
+        c.max_body_bytes = 64;
+        c.max_import_bytes = 256;
+        c
+    })
+    .await;
+    Mock::given(method("POST"))
+        .and(path("/api/v1/inventories"))
+        .respond_with(ResponseTemplate::new(201).set_body_string("{}"))
+        .mount(&h.upstream)
+        .await;
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/inventories")
+        .header(header::ORIGIN, ORIGIN)
+        .header("content-type", "application/json")
+        .body(Body::from(vec![b'z'; 128]))
+        .expect("request");
+    let (status, _, body) = send(&h.app, req).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert!(String::from_utf8_lossy(&body).contains(r#""code":"payload_too_large""#));
+    assert!(
+        h.upstream
+            .received_requests()
+            .await
+            .expect("requests")
+            .is_empty(),
+        "the oversized body reached upstream"
+    );
+}
+
+/// The deadline half, in both directions, against one wedged upstream. The configured timeout is
+/// 150 ms and the upstream takes 400 ms: the import path waits and gets its answer, and the route
+/// next door is a 504. This is the measured staging failure in miniature -- a slow import through
+/// this proxy died at the global timeout with a gateway 504 that carried no import in it.
+///
+/// Mutation: drop the `wait` binding and time out on `state.cfg.upstream_timeout` again -> the
+/// import half fails with 504 instead of 201.
+#[tokio::test]
+async fn the_import_path_waits_past_the_timeout_that_still_bites_every_other_path() {
+    let h = harness_with(|mut c| {
+        c.upstream_timeout = std::time::Duration::from_millis(150);
+        c
+    })
+    .await;
+    let slow = std::time::Duration::from_millis(400);
+    Mock::given(method("POST"))
+        .and(path("/api/v1/inventories/import"))
+        .respond_with(
+            ResponseTemplate::new(201)
+                .set_body_string("{}")
+                .set_delay(slow),
+        )
+        .mount(&h.upstream)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/v1/me"))
+        .respond_with(ResponseTemplate::new(200).set_delay(slow))
+        .mount(&h.upstream)
+        .await;
+
+    let (status, _, body) = send(&h.app, import_post(b"PK\x03\x04".to_vec())).await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "the import must be allowed to outlast the global timeout: {}",
+        String::from_utf8_lossy(&body)
+    );
+
+    let (status, _, body) = send(&h.app, get("/api/v1/me")).await;
+    assert_eq!(status, StatusCode::GATEWAY_TIMEOUT, "{:?}", body);
+    assert!(String::from_utf8_lossy(&body).contains(r#""code":"timeout""#));
+}
+
+/// `POST /api/v1/inventories/import` with a zip body and the one `Origin` the CSRF layer accepts.
+fn import_post(body: Vec<u8>) -> Request<Body> {
+    Request::builder()
+        .method("POST")
+        .uri("/api/v1/inventories/import")
+        .header(header::ORIGIN, ORIGIN)
+        .header("content-type", "application/zip")
+        .body(Body::from(body))
+        .expect("request")
 }

@@ -375,6 +375,8 @@ spec:
               value: "https://taldro.example.com"
             - name: TALDRO_UI_MAX_BODY_BYTES
               value: "14046549"
+            - name: TALDRO_UI_MAX_IMPORT_BYTES
+              value: "104857600"
             - name: TALDRO_UI_LOG_FORMAT
               value: "json"
             - name: RUST_LOG

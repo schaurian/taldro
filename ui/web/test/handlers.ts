@@ -89,6 +89,21 @@ export const handlers = [
 
   // --- task 04 ---
   http.post(`${base}/inventories`, () => HttpResponse.json(inventory, { status: 201 })),
+
+  // --- import ---
+  // `onUnhandledRequest: 'error'` means every endpoint a rendered screen can reach has to be
+  // here, and `/inventories` renders the import panel.
+  http.post(`${base}/inventories/import`, () =>
+    HttpResponse.json(
+      {
+        inventory: { ...inventory, id: 'inv-imported', name: 'Home' },
+        items: 0,
+        photos: 0,
+        trashed: 0,
+      },
+      { status: 201 },
+    ),
+  ),
   http.get(`${base}/inventories/:inv`, () => HttpResponse.json(inventory)),
   http.patch(`${base}/inventories/:inv`, () => HttpResponse.json(inventory)),
   http.delete(`${base}/inventories/:inv`, () => new HttpResponse(null, { status: 204 })),

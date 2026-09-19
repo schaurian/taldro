@@ -273,6 +273,10 @@ ui:
     appleAppId: ""
     # TALDRO_MAX_IMAGE_BYTES * 4 / 3 + 65536 for the API's default. Keep the two in step.
     maxBodyBytes: 14046549
+    # POST /inventories/import only. Every other route keeps maxBodyBytes: raising the global
+    # ceiling would let a 100 MiB body reach the API on every route, where it is refused only
+    # after the proxy has streamed it. Keep it equal to the API's own MAX_IMPORT_BYTES.
+    maxImportBytes: 104857600
     cookieTtlDays: 30
     # The AEAD key for the session cookie: 64 random bytes, base64. Generate one with
     #   openssl rand -base64 64 | tr -d "\n"

@@ -40,6 +40,19 @@ describe('IndexPage', () => {
     expect(made[0]).toEqual({ name: 'Shed' })
   })
 
+  it('offers importing beside creating, because both make an inventory', async () => {
+    await renderWithRouter(<IndexPage />)
+    expect(await screen.findByRole('heading', { name: 'Import' })).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Restore a zip made by Export inventory, from this server or another one. It becomes a new inventory that only you are in.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Other members are not brought across; you become the owner.'),
+    ).toBeInTheDocument()
+  })
+
   it('offers an empty state rather than a blank page', async () => {
     server.use(http.get(`${base}/inventories`, () => HttpResponse.json([])))
     await renderWithRouter(<IndexPage />)

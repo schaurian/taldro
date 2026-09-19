@@ -13,7 +13,7 @@ use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, Request, StatusCode};
 use http_body_util::BodyExt;
-use taldro_ui::config::{Config, DEFAULT_MAX_BODY_BYTES, LogFormat};
+use taldro_ui::config::{Config, DEFAULT_MAX_BODY_BYTES, DEFAULT_MAX_IMPORT_BYTES, LogFormat};
 use taldro_ui::{AppState, proxy};
 use tower::ServiceExt;
 use wiremock::MockServer;
@@ -32,19 +32,30 @@ pub async fn harness() -> Harness {
     harness_with(|c| c).await
 }
 
-pub async fn harness_with(f: impl FnOnce(Config) -> Config) -> Harness {
-    let upstream = MockServer::start().await;
-    let cfg = f(Config {
+/// The production defaults, with an api_url nothing listens on. `harness_with` points it at
+/// wiremock; a pure test that only needs the numbers (`proxy::limits_for`) uses it as it stands,
+/// so there is one Config literal in the test suite rather than one per test that wants a field.
+pub fn test_config() -> Config {
+    Config {
         bind: "127.0.0.1:0".parse().expect("bind"),
-        // wiremock's uri() carries a trailing slash on some versions; the proxy requires none.
-        api_url: upstream.uri().trim_end_matches('/').to_string(),
+        api_url: "http://127.0.0.1:1".to_string(),
         public_origin: ORIGIN.to_string(),
         apple_app_id: None,
         max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+        max_import_bytes: DEFAULT_MAX_IMPORT_BYTES,
         upstream_timeout: taldro_ui::config::DEFAULT_UPSTREAM_TIMEOUT,
         log_format: LogFormat::Text,
         cookie_key: vec![7u8; 64],
         cookie_ttl_days: 30,
+    }
+}
+
+pub async fn harness_with(f: impl FnOnce(Config) -> Config) -> Harness {
+    let upstream = MockServer::start().await;
+    let cfg = f(Config {
+        // wiremock's uri() carries a trailing slash on some versions; the proxy requires none.
+        api_url: upstream.uri().trim_end_matches('/').to_string(),
+        ..test_config()
     });
     let key = axum_extra::extract::cookie::Key::from(&cfg.cookie_key);
     let state = AppState {

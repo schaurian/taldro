@@ -14,7 +14,7 @@
 
 use axum::body::Body;
 use axum::extract::{Request, State};
-use axum::http::{HeaderValue, Uri, header};
+use axum::http::{HeaderValue, Method, Uri, header};
 use axum::response::Response;
 use http_body_util::{BodyExt, Limited};
 // The `http_body::Body` trait, re-exported by hyper, for `size_hint()`. Aliased because
@@ -25,6 +25,7 @@ use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
 
 use crate::AppState;
+use crate::config::Config;
 use crate::error::UiError;
 
 pub type HttpClient = Client<HttpConnector, Body>;
@@ -91,6 +92,32 @@ fn length_limit_hit(err: &(dyn std::error::Error + 'static)) -> bool {
     false
 }
 
+/// The API's import route, spelled out. `ui/server` has no router for `/api/v1/**` -- everything
+/// under it is one wildcard -- so this string is the only handle on "which request is this".
+pub const IMPORT_PATH: &str = "/api/v1/inventories/import";
+
+/// How long the import may take, upstream. Deliberately *outside* the API's own 600 s import
+/// deadline, so a slow import is answered by the API's own `408 timeout` document, with its code
+/// and its request id, rather than by this proxy's bare 504. The edge sits outside both
+/// (Traefik's `websecure` `readTimeout`, 660 s), so the innermost deadline is the one that fires.
+pub const IMPORT_UPSTREAM_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(620);
+
+/// The body ceiling and the upstream deadline for one request.
+///
+/// Keyed on the exact method and path, and deliberately not by raising the defaults twice over:
+/// the pre-flight refusal in [`forward`] is what keeps an oversized upload off the API entirely,
+/// and a global 100 MiB would hand every route a hundred megabytes to stream before anything
+/// refused it. The deadline is the same argument in time: 620 s on every route would let one
+/// wedged upstream hold a browser connection for ten minutes, which is the thing the configured
+/// timeout exists to stop.
+pub fn limits_for(method: &Method, path: &str, cfg: &Config) -> (usize, std::time::Duration) {
+    if method == Method::POST && path == IMPORT_PATH {
+        (cfg.max_import_bytes, IMPORT_UPSTREAM_TIMEOUT)
+    } else {
+        (cfg.max_body_bytes, cfg.upstream_timeout)
+    }
+}
+
 /// `api_url` + the request's path and query, concatenated. Never parsed apart, never re-encoded.
 pub fn upstream_uri(api_url: &str, req_uri: &Uri) -> Result<Uri, UiError> {
     let pq = req_uri.path_and_query().map(|p| p.as_str()).unwrap_or("/");
@@ -107,6 +134,10 @@ pub async fn forward(
 ) -> Result<Response, UiError> {
     let (mut parts, body) = req.into_parts();
     let uri = upstream_uri(&state.cfg.api_url, &parts.uri)?;
+    // Read off the INBOUND method and path, before `parts.uri` is replaced with the upstream one.
+    // One import route carries an archive and gets its own ceiling and its own deadline; every
+    // other path keeps the global pair, unchanged.
+    let (max_bytes, wait) = limits_for(&parts.method, parts.uri.path(), &state.cfg);
 
     // A length known before a byte is read is refused right here, which is what keeps an
     // oversized upload from reaching the API at all. Two sources say so and either is enough:
@@ -120,7 +151,7 @@ pub async fn forward(
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.parse::<u64>().ok())
         .unwrap_or(0);
-    if declared.max(body.size_hint().lower()) > state.cfg.max_body_bytes as u64 {
+    if declared.max(body.size_hint().lower()) > max_bytes as u64 {
         return Err(UiError::payload_too_large());
     }
 
@@ -149,31 +180,33 @@ pub async fn forward(
     parts.headers.remove("x-request-id");
 
     parts.uri = uri;
-    let limited = Limited::new(body, state.cfg.max_body_bytes);
+    let limited = Limited::new(body, max_bytes);
     let out = Request::from_parts(parts, Body::new(limited));
 
-    let res =
-        match tokio::time::timeout(state.cfg.upstream_timeout, state.client.request(out)).await {
-            Err(_elapsed) => {
-                tracing::warn!(
-                    timeout_secs = state.cfg.upstream_timeout.as_secs(),
-                    "upstream did not answer within the timeout"
+    let res = match tokio::time::timeout(wait, state.client.request(out)).await {
+        Err(_elapsed) => {
+            tracing::warn!(
+                timeout_secs = wait.as_secs(),
+                "upstream did not answer within the timeout"
+            );
+            return Err(UiError::gateway_timeout());
+        }
+        Ok(r) => r.map_err(|e| {
+            if length_limit_hit(&e) {
+                // Our limit, not the upstream's failure. Answering 503 here would blame the API,
+                // send an operator to read the NetworkPolicy, and -- through `Retry-After: 1` --
+                // tell the SPA to retry in a second a request that can never succeed.
+                tracing::info!(
+                    limit = max_bytes,
+                    "request body exceeded the limit mid-stream"
                 );
-                return Err(UiError::gateway_timeout());
+                UiError::payload_too_large()
+            } else {
+                tracing::warn!(error = %e, "upstream request failed");
+                UiError::bad_gateway()
             }
-            Ok(r) => r.map_err(|e| {
-                if length_limit_hit(&e) {
-                    // Our limit, not the upstream's failure. Answering 503 here would blame the API,
-                    // send an operator to read the NetworkPolicy, and -- through `Retry-After: 1` --
-                    // tell the SPA to retry in a second a request that can never succeed.
-                    tracing::info!("request body exceeded max_body_bytes mid-stream");
-                    UiError::payload_too_large()
-                } else {
-                    tracing::warn!(error = %e, "upstream request failed");
-                    UiError::bad_gateway()
-                }
-            })?,
-        };
+        })?,
+    };
 
     let (mut rparts, rbody) = res.into_parts();
     strip_hop_by_hop(&mut rparts.headers);

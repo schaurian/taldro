@@ -9,6 +9,16 @@ use std::net::SocketAddr;
 /// proxy refuses only what the API would have refused.
 pub const DEFAULT_MAX_BODY_BYTES: usize = 14_046_549;
 
+/// The one route that carries an archive rather than a document: 100 MiB, the same number
+/// `api/src/inventories/import/mod.rs` calls `MAX_IMPORT_BYTES`. Held in two crates on purpose --
+/// they ship as two containers and neither can read the other's constant -- and each has a test
+/// asserting the literal, so a change to one that is not made to the other goes red.
+///
+/// It is deliberately NOT the global ceiling. The pre-flight refusal in `proxy::forward` is what
+/// keeps an oversized upload off the API entirely; a global 100 MiB would hand every route a
+/// hundred megabytes to stream before the API's own 16 KiB limit refused it.
+pub const DEFAULT_MAX_IMPORT_BYTES: usize = 104_857_600;
+
 pub const DEFAULT_BIND: &str = "0.0.0.0:8080";
 pub const DEFAULT_COOKIE_TTL_DAYS: i64 = 30;
 
@@ -55,6 +65,9 @@ pub struct Config {
     /// The exact origin the browser sees. The CSRF layer compares `Origin` against it.
     pub public_origin: String,
     pub max_body_bytes: usize,
+    /// `TALDRO_UI_MAX_IMPORT_BYTES`, default [`DEFAULT_MAX_IMPORT_BYTES`]. Applies to
+    /// `POST /api/v1/inventories/import` and to nothing else -- see [`crate::proxy::limits_for`].
+    pub max_import_bytes: usize,
     /// `TALDRO_UI_UPSTREAM_TIMEOUT_SECS`, 1 to 120, default [`DEFAULT_UPSTREAM_TIMEOUT`]. The
     /// only reason to set it is an API configured with an unusually long `TALDRO_AI_TIMEOUT`;
     /// the default is correct for both taldro environments, which is why no chart value sets it.
@@ -92,6 +105,7 @@ impl std::fmt::Debug for Config {
             .field("public_origin", &self.public_origin)
             .field("apple_app_id", &self.apple_app_id)
             .field("max_body_bytes", &self.max_body_bytes)
+            .field("max_import_bytes", &self.max_import_bytes)
             .field("upstream_timeout", &self.upstream_timeout)
             .field("log_format", &self.log_format)
             .field("cookie_key", &"<redacted>")
@@ -136,6 +150,14 @@ impl Config {
             None => DEFAULT_MAX_BODY_BYTES,
             Some(raw) => raw.parse::<usize>().map_err(|e| ConfigError::Invalid {
                 var: "TALDRO_UI_MAX_BODY_BYTES",
+                why: format!("{raw:?} is not a byte count: {e}"),
+            })?,
+        };
+
+        let max_import_bytes = match get("TALDRO_UI_MAX_IMPORT_BYTES") {
+            None => DEFAULT_MAX_IMPORT_BYTES,
+            Some(raw) => raw.parse::<usize>().map_err(|e| ConfigError::Invalid {
+                var: "TALDRO_UI_MAX_IMPORT_BYTES",
                 why: format!("{raw:?} is not a byte count: {e}"),
             })?,
         };
@@ -214,6 +236,7 @@ impl Config {
             public_origin,
             apple_app_id,
             max_body_bytes,
+            max_import_bytes,
             upstream_timeout,
             log_format,
             cookie_key,

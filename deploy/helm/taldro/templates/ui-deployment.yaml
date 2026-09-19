@@ -61,6 +61,8 @@ spec:
             scientific notation, which the usize parse rejects at startup. */}}
             - name: TALDRO_UI_MAX_BODY_BYTES
               value: {{ .Values.ui.config.maxBodyBytes | int64 | quote }}
+            - name: TALDRO_UI_MAX_IMPORT_BYTES
+              value: {{ .Values.ui.config.maxImportBytes | int64 | quote }}
             - name: TALDRO_UI_LOG_FORMAT
               value: {{ .Values.ui.config.logFormat | quote }}
             - name: RUST_LOG

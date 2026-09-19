@@ -17,6 +17,7 @@ import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { AnchorLink } from '@/components/links'
 
+import { ImportPanel } from './ImportPanel'
 import { useCreateInventory, useInventories } from './useInventories'
 
 export function IndexPage() {
@@ -108,6 +109,11 @@ export function IndexPage() {
           </Stack>
         </form>
       </Paper>
+
+      {/* Beside creating, because both make an inventory and a restore is the first-run case.
+          `/inv/$inv/settings` is where Export lives and is deliberately NOT where this goes:
+          an import makes a DIFFERENT inventory than the one that screen is titled for. */}
+      <ImportPanel />
     </Stack>
   )
 }
