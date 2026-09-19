@@ -1,0 +1,154 @@
+import { Button, Group, Stack, Text, Textarea, Title } from '@mantine/core'
+import { useNavigate } from '@tanstack/react-router'
+import { useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+
+import { useAi } from '@/api/useServerInfo'
+import { AnchorLink } from '@/components/links'
+
+import { Conversation } from './Conversation'
+import { ThreadList } from './ThreadList'
+import {
+  ASK_LABEL,
+  ASK_NAV,
+  ASK_PLACEHOLDER,
+  ASK_SEND,
+  ASK_SENDING,
+  NEW_CONVERSATION,
+  aiActionsLeft,
+  askFailureLine,
+} from './copy'
+import { questionTurn, turnOfAnswer, turnsOfThread } from './turns'
+import type { Turn } from './turns'
+import { useAskTaldro, useMyAi, useThread } from './useAi'
+
+/**
+ * "Ask taldro": a typed question about one inventory, answered from the things in it.
+ *
+ * **Typing only.** There is no microphone and no spoken answer on the web in this release, and
+ * no string on this screen mentions either. The browser's speech recognition sends audio to a
+ * third-party service in one browser and does not exist in another, under a privacy sentence
+ * that tells the person nothing leaves their machine; Android gets voice because it can genuinely
+ * keep the audio on the device, and this client makes no promise it cannot keep.
+ *
+ * **Nothing of a conversation is written to page storage.** A thread is server state. It lives in
+ * the URL and in react-query's in-memory cache, and nowhere else.
+ *
+ * **Viewer is enough.** Asking where something is, is reading, so there is no `caps` gate here --
+ * `ai.ask` is the only guard, exactly as `AiSettings` guards on `ai.drafts`.
+ */
+export function AskPage({ inv, threadId }: { inv: string; threadId: string | null }): ReactNode {
+  const ai = useAi()
+  const navigate = useNavigate()
+  const box = useRef<HTMLTextAreaElement>(null)
+
+  const [typed, setTyped] = useState('')
+  const [turns, setTurns] = useState<Turn[]>([])
+  const [seq, setSeq] = useState(0)
+  // Which conversation the turns on screen belong to. It is set BOTH when one is read back and
+  // when one is created by an answer, which is what stops the fetch that follows the navigation
+  // from replacing the turns already on screen.
+  const [shown, setShown] = useState<string | null>(null)
+
+  const stored = useThread(inv, threadId)
+  const mine = useMyAi(ai.ask)
+  const asking = useAskTaldro(inv)
+
+  // Adjusting state while rendering, the way `ListPage` already syncs its search box with the
+  // URL: cheaper than an effect and impossible to observe half-applied.
+  if (stored.data !== undefined && stored.data.id !== shown) {
+    setShown(stored.data.id)
+    setTurns(turnsOfThread(stored.data))
+  }
+
+  if (!ai.ask) return null
+
+  const question = typed.trim()
+
+  const send = () => {
+    if (question === '' || asking.isPending) return
+    const n = seq + 1
+    setSeq(n)
+    setTurns((t) => [...t, questionTurn(n, question)])
+    asking.mutate(threadId === null ? { question } : { question, thread_id: threadId }, {
+      onSuccess: (answer) => {
+        setTurns((t) => [...t, turnOfAnswer(n, answer)])
+        setTyped('')
+        // This conversation is already on screen, so the fetch the navigation triggers must not
+        // overwrite it.
+        setShown(answer.thread_id)
+        if (threadId === null) {
+          void navigate({
+            to: '/inv/$inv/ask/$threadId',
+            params: { inv, threadId: answer.thread_id },
+            replace: true,
+          })
+        }
+      },
+      // The question is NOT cleared on failure: the words stay in the box so trying again is
+      // one click and not one retyping.
+      onSettled: () => box.current?.focus(),
+    })
+  }
+
+  const remaining = mine.data?.taste_remaining ?? null
+
+  return (
+    <Stack gap="md">
+      <Group justify="space-between" align="center" wrap="wrap">
+        <Title order={1} tabIndex={-1}>
+          {ASK_NAV}
+        </Title>
+        {threadId === null ? null : (
+          <AnchorLink to="/inv/$inv/ask" params={{ inv }}>
+            {NEW_CONVERSATION}
+          </AnchorLink>
+        )}
+      </Group>
+
+      <Conversation inv={inv} turns={turns} pending={asking.isPending} generic={ai.generic} />
+
+      <Textarea
+        ref={box}
+        label={ASK_LABEL}
+        placeholder={ASK_PLACEHOLDER}
+        value={typed}
+        onChange={(e) => setTyped(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          // Enter sends, Shift+Enter is a new line: the convention of every chat anybody has
+          // used, and the textarea is still a textarea for the paragraph somebody pastes in.
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault()
+            send()
+          }
+        }}
+        autosize
+        minRows={2}
+        maxRows={8}
+        autoFocus
+      />
+
+      {asking.isError ? (
+        <Text c="danger" role="alert">
+          {askFailureLine(asking.error)}
+        </Text>
+      ) : null}
+
+      <Group gap="md" align="center" wrap="wrap">
+        <Button type="button" onClick={send} disabled={question === '' || asking.isPending}>
+          {asking.isPending ? ASK_SENDING : ASK_SEND}
+        </Button>
+        {/* `null` is "no counter" -- an `all` server, or an address the operator exempted -- and
+            is not zero. A line reading "0 free AI actions left" to somebody with unlimited use
+            would be worse than no line. */}
+        {remaining === null ? null : (
+          <Text size="sm" c="dimmed">
+            {aiActionsLeft(remaining)}
+          </Text>
+        )}
+      </Group>
+
+      <ThreadList inv={inv} openId={threadId} />
+    </Stack>
+  )
+}

@@ -1,12 +1,16 @@
 import { screen, within } from '@testing-library/react'
+import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 
 import { InventoryContext, caps } from '@/api/roles'
 import type { Role } from '@/api/types'
 import { AppShell } from '@/components/AppShell'
 
-import { inventory } from '../../test/fixtures'
+import { inventory, serverWithAi } from '../../test/fixtures'
+import { base } from '../../test/handlers'
+import { mountAt } from '../../test/mountAt'
 import { renderWithRouter } from '../../test/renderWithRouter'
+import { server } from '../../test/server'
 
 /**
  * The nav is a permission boundary as much as a convenience: a link a viewer cannot use is a
@@ -81,5 +85,26 @@ describe('AppShell', () => {
   it('renders no inventory nav outside an inventory', async () => {
     await mountShell(null)
     expect(screen.queryByRole('navigation', { name: 'Inventory' })).not.toBeInTheDocument()
+  })
+  /**
+   * **MUST-RUN mutation MW1 (the nav half).** The way into the chat exists only where the server
+   * answers questions. `useAi()` reads as `NO_AI` while the capability query is loading and after
+   * it fails, so a nav item that appears and then vanishes is impossible by construction -- and a
+   * nav item that appears on a self-hosted server with no provider would be a link to a page that
+   * can only 503.
+   * Mutation: delete the `ai.ask ?` guard -> the first `queryByRole` finds the link and fails.
+   */
+  it('offers Ask taldro only on a server that answers questions', async () => {
+    const off = await mountAt(`/inv/${inventory.id}`)
+    await screen.findByRole('navigation', { name: 'Inventory' })
+    expect(screen.queryByRole('link', { name: 'Ask taldro' })).not.toBeInTheDocument()
+    off.unmount()
+
+    server.use(http.get(`${base}/server`, () => HttpResponse.json(serverWithAi({ ask: true }))))
+    await mountAt(`/inv/${inventory.id}`)
+    expect(await screen.findByRole('link', { name: 'Ask taldro' })).toHaveAttribute(
+      'href',
+      `/inv/${inventory.id}/ask`,
+    )
   })
 })

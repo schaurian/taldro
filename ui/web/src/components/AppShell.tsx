@@ -4,7 +4,9 @@ import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useContext, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 
+import { ASK_NAV } from '@/ai/copy'
 import { InventoryContext } from '@/api/roles'
+import { useAi } from '@/api/useServerInfo'
 import { useSession, useSignOut } from '@/auth/useSession'
 import { AnchorLink, NavLinkLink } from '@/components/links'
 
@@ -16,6 +18,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const signOut = useSignOut()
   const navigate = useNavigate()
   const scoped = useContext(InventoryContext)
+  const ai = useAi()
   const inv = scoped?.inventory.id
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const main = useRef<HTMLElement>(null)
@@ -192,6 +195,18 @@ export function AppShell({ children }: { children: ReactNode }) {
               active={isSection('/trash')}
               onClick={close}
             />
+            {/* Only where the server answers questions. `useAi()` reads as NO_AI while the
+                capability query is loading and after it fails, so this cannot flash in and out,
+                and it is never a link to a page that can only 503. */}
+            {ai.ask ? (
+              <NavLinkLink
+                to="/inv/$inv/ask"
+                params={{ inv }}
+                label={ASK_NAV}
+                active={isSection('/ask')}
+                onClick={close}
+              />
+            ) : null}
             <NavLinkLink
               to="/inv/$inv/settings"
               params={{ inv }}

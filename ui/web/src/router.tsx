@@ -3,6 +3,7 @@ import { createRouter } from '@tanstack/react-router'
 
 import { BootError, BootPending } from '@/components/BootFallback'
 import { accountRoutes } from '@/routes/account/routes'
+import { askRoutes } from '@/routes/ask/routes'
 import {
   forgotRoute,
   inviteRoute,
@@ -80,6 +81,7 @@ export const routeTree = rootRoute.addChildren([
       ...trashRoutes(inventoryRoute),
       ...lookupRoutes(inventoryRoute),
       ...labelRoutes(inventoryRoute),
+      ...askRoutes(inventoryRoute),
       // Screens inside one inventory attach here.
     ]),
   ]),

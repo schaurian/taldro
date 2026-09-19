@@ -1,0 +1,133 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { HttpResponse, http } from 'msw'
+import { describe, expect, it } from 'vitest'
+
+import { ThreadList } from '@/ai/ThreadList'
+
+import { inventory, serverWithAi, threadSummary } from '../../test/fixtures'
+import { base } from '../../test/handlers'
+import { renderWithRouter } from '../../test/renderWithRouter'
+import { server } from '../../test/server'
+
+const inv = inventory.id
+
+/** The list only asks when the server answers questions, so every test here says so. */
+function withAsk() {
+  server.use(http.get(`${base}/server`, () => HttpResponse.json(serverWithAi({ ask: true }))))
+}
+
+describe('ThreadList', () => {
+  /**
+   * The sentence beside the list is the whole privacy story of this feature, and it states NO
+   * number of days: the retention is a server setting no endpoint publishes, and a page that
+   * printed "30 days" would be stating something it cannot read. It says who can see them, why
+   * they are kept, that they go away, and what you can do now -- and the two actions it names
+   * are buttons on this very screen.
+   * Mutation: drop the paragraph -> the `getByText` fails.
+   */
+  it('says in one plain sentence what is kept and what you can do about it', async () => {
+    withAsk()
+    await renderWithRouter(<ThreadList inv={inv} openId={null} />)
+    const sentence = await screen.findByText(/Only you can see these conversations\./)
+    expect(sentence).toHaveTextContent('deleted after a while without use')
+    expect(sentence.textContent ?? '').not.toMatch(/\d/)
+    expect(
+      await screen.findByRole('button', { name: 'Delete all conversations' }),
+    ).toBeInTheDocument()
+  })
+
+  /** Each row opens its conversation; the row is a link, so it is a middle-click and a bookmark. */
+  it('lists the conversations, newest use first, each one a link', async () => {
+    withAsk()
+    server.use(
+      http.get(`${base}/inventories/:inv/ai/threads`, () =>
+        HttpResponse.json({
+          threads: [
+            threadSummary({
+              id: 'T1',
+              title: 'where is the drill?',
+              updated_at: '2026-09-18T09:59:00Z',
+            }),
+            threadSummary({
+              id: 'T2',
+              title: 'how many hammers?',
+              updated_at: '2026-09-11T09:00:00Z',
+            }),
+          ],
+        }),
+      ),
+    )
+    await renderWithRouter(<ThreadList inv={inv} openId={null} />)
+    const list = await screen.findByRole('list', { name: 'Earlier conversations' })
+    // `findAllBy*`: the `<ul>` is rendered before its data arrives, so waiting for the container
+    // proves nothing -- the rows are what this test is about.
+    const links = await within(list).findAllByRole('link')
+    expect(links[0]).toHaveTextContent('where is the drill?')
+    expect(links[0]).toHaveAttribute('href', `/inv/${inv}/ask/T1`)
+    expect(links[1]).toHaveTextContent('how many hammers?')
+    expect(within(list).getAllByText(/^Last used /)).toHaveLength(2)
+  })
+
+  /** Nothing yet is a sentence, not an empty list with a heading over it. */
+  it('says so when there are none', async () => {
+    withAsk()
+    server.use(
+      http.get(`${base}/inventories/:inv/ai/threads`, () => HttpResponse.json({ threads: [] })),
+    )
+    await renderWithRouter(<ThreadList inv={inv} openId={null} />)
+    expect(await screen.findByText('No conversations yet.')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Delete all conversations' }),
+    ).not.toBeInTheDocument()
+  })
+
+  /**
+   * One conversation, gone, with no confirmation: it is one row, it is the person's own words,
+   * and the app confirms what is destructive and irreversible for OTHERS -- an inventory, a
+   * member, the trash -- not every delete.
+   * Mutation: drop the mutation call -> `deleted` stays null.
+   */
+  it('deletes one conversation', async () => {
+    withAsk()
+    let deleted: string | null = null
+    server.use(
+      http.get(`${base}/inventories/:inv/ai/threads`, () =>
+        HttpResponse.json({ threads: [threadSummary({ id: 'T1' })] }),
+      ),
+      http.delete(`${base}/inventories/:inv/ai/threads/:id`, ({ params }) => {
+        deleted = String(params['id'])
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    await renderWithRouter(<ThreadList inv={inv} openId={null} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete this conversation' }))
+    await waitFor(() => expect(deleted).toBe('T1'))
+  })
+
+  /**
+   * All of them IS confirmed, because it is the one action here that cannot be undone and cannot
+   * be judged from one row. It uses the app's own `ConfirmDialog`, which is the only modal this
+   * app opens.
+   * Mutation: call the mutation straight from the button -> `calls` is 1 before the confirm and
+   * the first assertion fails.
+   */
+  it('confirms before deleting all of them', async () => {
+    withAsk()
+    let calls = 0
+    server.use(
+      http.delete(`${base}/inventories/:inv/ai/threads`, () => {
+        calls += 1
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    await renderWithRouter(<ThreadList inv={inv} openId={null} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete all conversations' }))
+    expect(calls).toBe(0)
+    expect(
+      await screen.findByText(/Every conversation you have had about this inventory/),
+    ).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Delete them all' }))
+    await waitFor(() => expect(calls).toBe(1))
+  })
+})
