@@ -6,3 +6,4 @@
 //! the tool that issues a key and the server that reads one can never disagree about what it means.
 
 pub mod key;
+pub mod period;
