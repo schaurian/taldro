@@ -117,6 +117,8 @@ data:
   TALDRO_AI_PROVIDER: "anthropic"
   TALDRO_AI_TIMEOUT: "25s"
   TALDRO_AI_DRAFTS_PER_MIN: "20"
+  TALDRO_AI_ASKS_PER_MIN: "10"
+  TALDRO_AI_THREAD_RETENTION_DAYS: "30"
   TALDRO_AI_ACCESS: "taste"
   TALDRO_AI_TASTE_ACTIONS: "25"
   TALDRO_AI_TASTE_DAILY_CAP: "500"
@@ -124,6 +126,7 @@ data:
   TALDRO_AI_PRICE_INPUT_PER_MTOK: "2"
   TALDRO_AI_PRICE_OUTPUT_PER_MTOK: "10"
   TMPDIR: /tmp
+  TALDRO_EMBEDDINGS: "on"
 ---
 apiVersion: v1
 kind: Service
@@ -251,11 +254,11 @@ spec:
             timeoutSeconds: 3
           resources:
             limits:
-              cpu: 500m
-              memory: 256Mi
+              cpu: 1000m
+              memory: 1Gi
             requests:
-              cpu: 50m
-              memory: 64Mi
+              cpu: 100m
+              memory: 128Mi
       volumes:
         - name: tmp
           emptyDir:

@@ -109,6 +109,7 @@ data:
   TALDRO_MAIL_RESEND_COOLDOWN: "60s"
   TALDRO_MAIL_IP_LIMIT: "10/1h"
   TMPDIR: /tmp
+  TALDRO_EMBEDDINGS: "off"
 ---
 apiVersion: v1
 kind: Service

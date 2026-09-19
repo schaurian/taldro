@@ -135,6 +135,38 @@ runs on the processor as configured — slow but working on any machine; the com
 A hosted provider instead: `TALDRO_AI_PROVIDER=anthropic` and `TALDRO_AI_API_KEY=<your key>`. Only
 the photograph and the question travel; the inventory stays on your server.
 
+Saved conversations are kept for 30 days after their last turn and then swept;
+`TALDRO_AI_THREAD_RETENTION_DAYS=0` keeps them for ever.
+
+## Smart search, and the memory it costs
+
+Searching by meaning — typing "drill" and finding the *Bohrmaschine*, and the retrieval behind "ask
+taldro" — needs no provider, no key and no network. The model is baked into the API image and runs
+in the API process, so nothing leaves your machine and there is nothing to set up. It is **on by
+default**.
+
+What it costs is memory: the weights are about 449 MB on the heap, so the API container is about
+**600 MB resident** with it against about 60 MB without. On a small machine, or in the Helm chart
+whose default limit is 256Mi, that is the difference between a container that runs and one that is
+OOM-killed at boot — the symptom is the API restarting immediately after `migrations applied`.
+
+To hand the memory back, in `.env`:
+
+```sh
+TALDRO_EMBEDDINGS=off
+```
+
+and `docker compose up -d api`. Search and ask keep working on word matches alone: narrower, never
+broken, and `GET /api/v1/server` reports `"smart_search": false` so the apps stop drawing the "by
+meaning" section. The Helm chart has the same switch as `config.embeddings`, and there it defaults
+to **false**, because a chart default that OOM-killed every existing install on upgrade would be
+the wrong kind of surprise; an environment that turns it on raises `resources.limits.memory` to 1Gi
+and `limits.cpu` to 1000m with it (see `deploy/helm/examples/staging.yaml`).
+
+Either way the database needs **pgvector** from migration `0007` on — the bundled Postgres image
+ships it, and a Postgres without it fails that migration at boot rather than quietly serving a
+schema it cannot hold.
+
 ## Backups
 
 The whole of taldro is in the database — items, inventories, members, tags and the photographs

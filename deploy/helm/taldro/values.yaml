@@ -88,6 +88,28 @@ config:
     # that takes no key -- with it on and no such key in the Secret, the pod sits in
     # CreateContainerConfigError and nothing in the render says why.
     apiKeySecret: true
+    # Per user, in memory, per replica, on POST /inventories/{inv}/ai/ask. Its own counter and not
+    # draftsPerMin's, so a chat window cannot lock the camera button.
+    asksPerMin: 10
+  # Smart search: in-process text embeddings over pgvector. Local, free and private -- no provider,
+  # no key, nothing leaves the pod -- so this is NOT part of `ai` above and works on an instance
+  # that has no AI configured at all. `GET /api/v1/server` reports it as `ai.smart_search`, and
+  # with it off search and ask fall back to word matches alone rather than failing.
+  #
+  # OFF BY DEFAULT IN THIS CHART, and on in the environments that want it. The model is 449 MB of
+  # weights on the heap once loaded -- about 600 MB resident against about 60 MB without it -- which
+  # does not fit the 256Mi limit below; an environment that sets `embeddings: true` also raises
+  # `resources.limits.memory` to 1Gi and `limits.cpu` to 1000m (see examples/staging.yaml).
+  # Defaulting it on would turn every existing install into a CrashLoopBackOff on upgrade, which is
+  # exactly the kind of surprise a chart default must never be. scripts/chart-lint.sh asserts the
+  # default render has it off.
+  #
+  # This switches off COMPUTING and USING vectors, not the column that holds them: pgvector is a
+  # hard requirement of the schema from migration 0007 on either way.
+  embeddings: false
+  # How long a saved "ask taldro" conversation is kept after its last turn, swept by the hourly job.
+  # 0 keeps them for ever. Only threads: the ledger (`ai_usage`) is a cost record and is not swept.
+  aiThreadRetentionDays: 30
 
 serviceAccount:
   create: true

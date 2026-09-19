@@ -154,6 +154,8 @@ for env in staging prod; do
       want_in "$env" configmap '^  TALDRO_AI_TASTE_ACTIONS: "25"$' 'a literal TALDRO_AI_TASTE_ACTIONS'
       want_in "$env" configmap '^  TALDRO_AI_TASTE_DAILY_CAP: "500"$' 'a literal TALDRO_AI_TASTE_DAILY_CAP'
       want_in "$env" configmap '^  TALDRO_AI_DRAFTS_PER_MIN: "20"$' 'a literal TALDRO_AI_DRAFTS_PER_MIN'
+      want_in "$env" configmap '^  TALDRO_AI_ASKS_PER_MIN: "10"$' 'a literal TALDRO_AI_ASKS_PER_MIN'
+      want_in "$env" configmap '^  TALDRO_AI_THREAD_RETENTION_DAYS: "30"$' 'the ask thread retention'
       # The key comes from the same SOPS Secret as DATABASE_URL, under its own key. Without this
       # the pod sits in CreateContainerConfigError and ArgoCD reports Progressing for ever.
       block=$(grep -E -A4 '^ {12}- name: TALDRO_AI_API_KEY$' "$tmp/$env.deployment.yaml") || true
@@ -353,5 +355,16 @@ grep -q 'ui.config.cookieKey is required' <<<"$err" \
 without_chart_name < "$tmp/selfhost.yaml" > "$tmp/selfhost.stripped.yaml"
 diff deploy/helm/goldens/selfhost.yaml "$tmp/selfhost.stripped.yaml" \
   || { echo "chart-lint: the self-hosted render is no longer the committed golden" >&2; exit 1; }
+
+# ---- the chart's own defaults, with no example values at all. The one thing a default must never
+# do is break an existing install on upgrade, and `config.embeddings: true` would: the model is
+# 449 MB of weights on the heap and the default `resources.limits.memory` is 256Mi, so every install
+# that did not also raise its limits would go into an OOM loop at boot (staging did exactly that on
+# 2026-09-19, exit 137 right after "migrations applied"). An environment that wants smart search
+# sets `config.embeddings: true` AND raises its limits -- see deploy/helm/examples/staging.yaml.
+helm template taldro "$CHART" --set postgresql.auth.password=devpw \
+  --show-only templates/configmap.yaml > "$tmp/default.configmap.yaml"
+grep -q '^  TALDRO_EMBEDDINGS: "off"$' "$tmp/default.configmap.yaml" \
+  || { echo "chart-lint: the default render must have embeddings off (it does not fit the default memory limit)" >&2; exit 1; }
 
 echo "chart ok (staging and prod assertions pass; taldro and taldro-staging render identically apart from helm.sh/chart)"

@@ -21,6 +21,21 @@ config:
     access: taste
     priceInputPerMtok: "2"
     priceOutputPerMtok: "10"
+  # Smart search on. Local and free -- the model is baked into the image, needs no provider and
+  # nothing leaves the pod -- but it costs memory, which is why `resources` below moves with it.
+  embeddings: true
+  aiThreadRetentionDays: 30
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    # The embedding model is 449 MB of f32 weights on the heap once loaded, and the pod is about
+    # 600 MB resident with it. 1Gi is that with room to breathe for image decoding, which draws
+    # from the same process; 256Mi -- the chart default -- is an OOM kill at boot. 1000m because a
+    # forward pass is CPU-bound and runs on the blocking pool.
+    cpu: 1000m
+    memory: 1Gi
 ingress:
   enabled: true
   className: traefik

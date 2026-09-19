@@ -47,6 +47,7 @@ data:
   RUST_LOG: "info"
   TALDRO_REGISTRATION: "invite"
   TMPDIR: /tmp
+  TALDRO_EMBEDDINGS: "off"
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
