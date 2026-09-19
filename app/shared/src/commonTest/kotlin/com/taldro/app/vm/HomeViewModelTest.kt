@@ -4,6 +4,7 @@ import com.taldro.app.fake.FakeTaldroServer
 import com.taldro.app.fake.Seeded
 import com.taldro.app.fake.TestGraph
 import com.taldro.app.fake.seedInventory
+import com.taldro.app.fake.serverBody
 import com.taldro.app.platform.HomeLayout
 import com.taldro.app.platform.HomePreference
 import com.taldro.app.platform.HomeScope
@@ -58,7 +59,13 @@ class HomeViewModelTest {
         val inv: String get() = s.inventory.id
 
         fun home(): HomeViewModel =
-            HomeViewModel(items = g.items, index = g.index, active = g.active, preferences = g.preferences)
+            HomeViewModel(
+                items = g.items,
+                index = g.index,
+                active = g.active,
+                preferences = g.preferences,
+                capabilities = g.graph.capabilities,
+            )
 
         fun listings(): List<FakeTaldroServer.Recorded> =
             g.server.requests.filter { it.method == "GET" && it.path.endsWith("/items") }
@@ -483,7 +490,14 @@ class HomeViewModelTest {
             g.server.seedInventory(owner, "Home")
             g.session.signIn(g.graph.baseUrl.value.value, owner.token, g.server.userDto(owner))
             g.server.clearRequests()
-            val vm = HomeViewModel(items = g.items, index = g.index, active = g.active, preferences = g.preferences)
+            val vm =
+                HomeViewModel(
+                    items = g.items,
+                    index = g.index,
+                    active = g.active,
+                    preferences = g.preferences,
+                    capabilities = g.graph.capabilities,
+                )
             advanceUntilIdle()
 
             val state = vm.state.value
@@ -592,7 +606,14 @@ class HomeViewModelTest {
             g.server.addMember(seeded.inventory.id, viewer, "viewer")
             g.signedIn(viewer, seeded.inventory.id)
             g.server.clearRequests()
-            val vm = HomeViewModel(items = g.items, index = g.index, active = g.active, preferences = g.preferences)
+            val vm =
+                HomeViewModel(
+                    items = g.items,
+                    index = g.index,
+                    active = g.active,
+                    preferences = g.preferences,
+                    capabilities = g.graph.capabilities,
+                )
             settle(vm) { it.rows.isNotEmpty() }
 
             assertFalse(vm.state.value.canShowCreate)
@@ -667,4 +688,31 @@ class HomeViewModelTest {
             assertEquals(66, state.rows.size, "a refresh must not fall back to the first page")
             assertEquals("66", shelf.listings().single().query["limit"])
         }
+
+    /**
+     * Home draws the way in to the chat only where the server has one. `canAsk` is the single flag both the
+     * control and the destination read, so there is one guard and not two that can disagree.
+     * Mutation: hard-code `canAsk = true` in the capability collector -> the first assertion fails.
+     */
+    @Test
+    fun the_way_in_to_asking_is_drawn_only_where_the_server_has_it() =
+        runTest {
+            val off = homeRigWithServer(ask = false)
+            advanceUntilIdle()
+            assertFalse(off.second.state.value.canAsk)
+            off.first.g.close()
+            val on = homeRigWithServer(ask = true)
+            advanceUntilIdle()
+            assertTrue(on.second.state.value.canAsk)
+            on.first.g.close()
+        }
+
+    /** A shelf whose `GET /server` says whether this instance has ask, already asked for. */
+    private suspend fun TestScope.homeRigWithServer(ask: Boolean): Pair<Shelf, HomeViewModel> {
+        val shelf = shelf(forceNoIndex = true) { respond("GET", "/server", 200, serverBody(ask = ask)) }
+        val vm = shelf.home()
+        shelf.g.graph.capabilities
+            .refresh(force = true)
+        return shelf to vm
+    }
 }

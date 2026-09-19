@@ -11,6 +11,7 @@ import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.role
 import com.taldro.app.index.TagIndex
 import com.taldro.app.net.ApiResult
+import com.taldro.app.net.ServerCapabilities
 import com.taldro.app.net.TaldroError
 import com.taldro.app.platform.HomeLayout
 import com.taldro.app.platform.HomeScope
@@ -47,6 +48,8 @@ data class HomeUiState(
     /** "Owner · 247 items" — the role as a WORD, not the raw enum the chip printed before. */
     val inventoryLine: String = "",
     val query: String = "",
+    /** `GET /server`'s `ai.ask`. False composes no way in to the chat at all (must-run MA1). */
+    val canAsk: Boolean = false,
     val scope: HomeScope = HomeScope.EVERYTHING,
     val sort: HomeSort = HomeSort.ADDED,
     val layout: HomeLayout = HomeLayout.ROWS,
@@ -135,6 +138,7 @@ class HomeViewModel(
     private val index: TagIndex,
     private val active: ActiveInventory,
     private val preferences: ScannerPreferences,
+    private val capabilities: ServerCapabilities,
 ) : ViewModel() {
     private val _state =
         MutableStateFlow(
@@ -173,6 +177,12 @@ class HomeViewModel(
                 // A switched inventory is a different list AND a different index; nothing loaded survives it.
                 load(reset = true)
             }
+        }
+        // `GET /server` is asked once on the way in by the screens that need it; this collects what it
+        // published. No request is made here: a screen that asked for itself would ask again on every
+        // inventory switch as well.
+        viewModelScope.launch {
+            capabilities.ai.collect { capability -> _state.update { it.copy(canAsk = capability.ask) } }
         }
         viewModelScope.launch {
             // `drop(1)`: the query's initial "" is not a search. No `distinctUntilChanged` after the debounce,

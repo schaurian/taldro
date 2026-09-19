@@ -114,3 +114,13 @@ fun messageBody(
         putJsonArray("items") { items.forEach { add(it) } }
         put("created_at", JsonPrimitive(at))
     }
+
+/** `GET /me/ai`. `taste_remaining` absent is "no counter applies to you", never "none left". */
+fun myAiBody(
+    access: String = "taste",
+    tasteRemaining: Int? = null,
+): JsonObject =
+    buildJsonObject {
+        put("access", JsonPrimitive(access))
+        tasteRemaining?.let { put("taste_remaining", JsonPrimitive(it)) }
+    }

@@ -171,6 +171,15 @@ class Navigator(
         nav.navigate(TrashRoute)
     }
 
+    /** From Home's place bar, or from a row of the conversations list. */
+    fun openAsk(threadId: String? = null) {
+        nav.navigate(AskRoute(threadId))
+    }
+
+    fun openThreads() {
+        nav.navigate(ThreadsRoute)
+    }
+
     /** The label sheet for one item, a box's contents, or a pick (spec "Printing"). */
     fun openLabels(ids: List<String>) {
         if (ids.isEmpty()) return

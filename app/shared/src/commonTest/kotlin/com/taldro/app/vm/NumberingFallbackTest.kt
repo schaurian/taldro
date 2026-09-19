@@ -92,7 +92,14 @@ class NumberingFallbackTest {
     fun home_falls_back_to_auto_and_a_counter_at_zero() =
         runTest(dispatcher) {
             val g = graphWithABareSummary()
-            val vm = HomeViewModel(items = g.items, index = g.index, active = g.active, preferences = g.preferences)
+            val vm =
+                HomeViewModel(
+                    items = g.items,
+                    index = g.index,
+                    active = g.active,
+                    preferences = g.preferences,
+                    capabilities = g.graph.capabilities,
+                )
             advanceUntilIdle()
 
             assertEquals(Numbering.AUTO, vm.state.value.numbering)

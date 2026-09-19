@@ -196,7 +196,8 @@ internal fun scanContextOf(entry: NavBackStackEntry?): ScanContext {
             entry.toRoute<BrowseRoute>().let {
                 ScanContext(ScanHost.Browse, null, false, it.pickMoveOf, it.pickAttachTag)
             }
-        // Inventories, Settings, Members, Photo, Hub and Trash are scan-inert: a scan is dropped with NEUTRAL (4).
+        // Inventories, Settings, Members, Photo, Hub, Trash, Draft and both ask destinations are scan-inert:
+        // a scan is dropped with NEUTRAL (4). There is nothing on a chat screen for a tag to mean.
         else -> ScanContext(ScanHost.Inert, null, false, null, null)
     }
 }

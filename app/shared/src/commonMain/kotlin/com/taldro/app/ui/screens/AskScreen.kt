@@ -1,0 +1,338 @@
+package com.taldro.app.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.taldro.app.ai.AiCopy
+import com.taldro.app.ai.AskTurn
+import com.taldro.app.ai.TurnRole
+import com.taldro.app.ai.VoiceCopy
+import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.COMPACT_TARGET_DP
+import com.taldro.app.ui.components.EmptyState
+import com.taldro.app.ui.components.PRIMARY_TARGET_DP
+import com.taldro.app.ui.components.SECONDARY_TARGET_DP
+import com.taldro.app.ui.components.ScreenHeader
+import com.taldro.app.ui.components.ThumbBar
+import com.taldro.app.ui.theme.body
+import com.taldro.app.vm.AskUiState
+import com.taldro.app.vm.AskViewModel
+
+/**
+ * "Ask taldro" (spec "Ask taldro"): one conversation about one inventory.
+ *
+ * The layout is the one this app uses for every screen with a primary: a header with a 48 dp back target, the
+ * conversation filling the middle, and the question and its control in the thumb zone above the keyboard.
+ *
+ * `canAsk` false composes NOTHING but the header -- not the field, not the control, not the empty state --
+ * because a screen that invited somebody to ask a server that cannot answer would be the whole feature lying
+ * about itself. It is reachable in that state only by a deep link or by the capability going false while the
+ * screen is open, and both of those are exactly when it matters.
+ */
+@Composable
+fun AskScreen(
+    vm: AskViewModel,
+    onBack: () -> Unit,
+    onOpenItem: (String) -> Unit,
+    onThreads: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    AskScreen(
+        state = state,
+        actions =
+            AskActions(
+                onBack = onBack,
+                onTyped = vm::setTyped,
+                onSend = vm::send,
+                onNewConversation = vm::newConversation,
+                onThreads = onThreads,
+                onOpenItem = onOpenItem,
+            ),
+        modifier = modifier,
+    )
+}
+
+/** The lambdas the screen needs, as one parameter, so a test composes the screen without a view model. */
+data class AskActions(
+    val onBack: () -> Unit,
+    val onTyped: (String) -> Unit,
+    val onSend: () -> Unit,
+    val onNewConversation: () -> Unit,
+    val onThreads: () -> Unit,
+    val onOpenItem: (String) -> Unit,
+)
+
+/**
+ * Everything about the microphone and the spoken answer, in one parameter with inert defaults.
+ *
+ * It exists here, empty, so that voice fills it without changing a signature and without touching a single
+ * test written against this screen. Every field off is exactly what a phone with no on-device recogniser and
+ * the Speak-answers switch off renders, which is also what this task ships.
+ */
+data class VoiceState(
+    /** False composes no microphone at all -- not a disabled one, not one with a warning. */
+    val micAvailable: Boolean = false,
+    val listening: Boolean = false,
+    /** One plain sentence from `VoiceCopy`, in the question field's supporting line. */
+    val micNotice: String? = null,
+    /** The turn being read aloud, or null. The "Tap to stop" line is drawn on exactly that turn. */
+    val speakingTurnId: String? = null,
+    val onMic: () -> Unit = {},
+    val onStopSpeaking: () -> Unit = {},
+)
+
+@Composable
+fun AskScreen(
+    state: AskUiState,
+    actions: AskActions,
+    voice: VoiceState = VoiceState(),
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+            .testTag(Tags.ASK_ROOT),
+    ) {
+        ScreenHeader(title = AiCopy.ASK_NAV, backTag = Tags.ASK_BACK, onBack = actions.onBack)
+        if (!state.canAsk) return@Column
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (state.canStartNew) {
+                TextButton(
+                    onClick = actions.onNewConversation,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.ASK_NEW),
+                ) {
+                    Text(AiCopy.NEW_CONVERSATION)
+                }
+            }
+            TextButton(
+                onClick = actions.onThreads,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.ASK_THREADS),
+            ) {
+                Text(AiCopy.THREADS_HEADING)
+            }
+        }
+        Conversation(
+            turns = state.turns,
+            pending = state.pending,
+            empty = state.empty,
+            speakingTurnId = voice.speakingTurnId,
+            onOpenItem = actions.onOpenItem,
+            onStopSpeaking = voice.onStopSpeaking,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        )
+        QuestionBar(state, actions, voice)
+    }
+}
+
+/**
+ * The transcript. ONE polite live region and not a second status region: `liveRegion = Polite` is Compose's
+ * `role="log"`, the pending line lives INSIDE it as a turn rather than in a region of its own -- so "Looking
+ * through this inventory…" is replaced in place by the answer it becomes and nothing interleaves -- and
+ * `ScanStrip`'s live region is on a different destination, so there is never more than one on a screen.
+ *
+ * THE ONLY ITEMS IT EVER CHIPS ARE `turn.items` (must-run MA3). It does not read the answer text, it does not
+ * look for ids in it, and it has no way to reach an item the API did not cite: every id in that list is one
+ * the server hydrated from its own candidate set, which is one this caller may read. A chip built from a
+ * string found in prose would be a link to an item this person may not be allowed to open, with a raw uuid
+ * for a label.
+ *
+ * The body is a plain `Text`. Compose draws a `String` as characters, so an answer containing markup is those
+ * characters and there is nothing to escape; the surfaces test pins it anyway, because the day somebody
+ * reaches for an `AnnotatedString` parser to make item names bold is the day that stops being true.
+ */
+@Composable
+fun Conversation(
+    turns: List<AskTurn>,
+    pending: String?,
+    empty: Boolean,
+    speakingTurnId: String?,
+    onOpenItem: (String) -> Unit,
+    onStopSpeaking: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (empty) {
+        Box(modifier.padding(GUTTER_DP.dp), contentAlignment = Alignment.TopCenter) {
+            EmptyState(
+                title = AiCopy.ASK_NAV,
+                body = AiCopy.ASK_EMPTY,
+                modifier = Modifier.testTag(Tags.ASK_EMPTY),
+            )
+        }
+        return
+    }
+    LazyColumn(
+        modifier =
+            modifier
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .testTag(Tags.ASK_LOG),
+        contentPadding = PaddingValues(GUTTER_DP.dp),
+        verticalArrangement = Arrangement.spacedBy(GUTTER_DP.dp),
+    ) {
+        items(turns, key = { it.id }) { turn ->
+            TurnView(
+                turn = turn,
+                speaking = turn.id == speakingTurnId,
+                onOpenItem = onOpenItem,
+                onStopSpeaking = onStopSpeaking,
+            )
+        }
+        pending?.let { question ->
+            item(key = PENDING_KEY) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TurnLabel(AiCopy.TURN_YOU)
+                    Text(question, style = MaterialTheme.typography.body)
+                    TurnLabel(AiCopy.TURN_TALDRO)
+                    Text(
+                        AiCopy.ASK_THINKING,
+                        Modifier.testTag(Tags.ASK_PENDING),
+                        style = MaterialTheme.typography.body,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TurnView(
+    turn: AskTurn,
+    speaking: Boolean,
+    onOpenItem: (String) -> Unit,
+    onStopSpeaking: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        TurnLabel(if (turn.role == TurnRole.YOU) AiCopy.TURN_YOU else AiCopy.TURN_TALDRO)
+        Text(turn.body, style = MaterialTheme.typography.body)
+        if (speaking) {
+            TextButton(
+                onClick = onStopSpeaking,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).testTag(Tags.ASK_SPEAK_STOP),
+            ) {
+                Text(VoiceCopy.SPEAK_TAP_TO_STOP, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        if (turn.items.isNotEmpty()) {
+            FlowRow(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = AiCopy.ANSWER_ITEMS_LABEL },
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                turn.items.forEach { item ->
+                    // A chip is a real control with a word on it: the item's NAME, which the API sends
+                    // precisely so that no client ever has to render an id to a person.
+                    OutlinedButton(
+                        onClick = { onOpenItem(item.id) },
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).testTag(Tags.askItem(item.id)),
+                    ) {
+                        Text(item.name, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The dimmed word over a turn: who said it. */
+@Composable
+private fun TurnLabel(label: String) {
+    Text(
+        label,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun QuestionBar(
+    state: AskUiState,
+    actions: AskActions,
+    voice: VoiceState,
+) {
+    ThumbBar {
+        state.notice?.let { line ->
+            Text(line, Modifier.testTag(Tags.ASK_NOTICE), style = MaterialTheme.typography.body)
+            Text(
+                state.noticeCode.orEmpty(),
+                Modifier.testTag(Tags.ASK_NOTICE_CODE),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        state.counter?.let { counter ->
+            Text(
+                counter,
+                Modifier.testTag(Tags.ASK_COUNTER),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        OutlinedTextField(
+            value = state.typed,
+            onValueChange = actions.onTyped,
+            label = { Text(AiCopy.ASK_LABEL) },
+            placeholder = { Text(AiCopy.ASK_PLACEHOLDER) },
+            supportingText = voice.micNotice?.let { notice -> { Text(notice) } },
+            textStyle = MaterialTheme.typography.body,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().testTag(Tags.ASK_FIELD),
+        )
+        Button(
+            onClick = actions.onSend,
+            enabled = state.canSend,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.ASK_SEND),
+        ) {
+            Text(state.sendLabel)
+        }
+    }
+}
+
+/** The pending turn's `LazyColumn` key. A constant, because there is never more than one. */
+private const val PENDING_KEY = "ask.pending"
+
+private const val GUTTER_DP = 16

@@ -17,6 +17,7 @@ import com.taldro.app.scan.ScanMachine
 import com.taldro.app.scan.ScanSource
 import com.taldro.app.scan.ScanState
 import com.taldro.app.scan.ScannedTag
+import com.taldro.app.ui.nav.AskRoute
 import com.taldro.app.ui.nav.BrowseRoute
 import com.taldro.app.ui.nav.DraftRoute
 import com.taldro.app.ui.nav.HubRoute
@@ -25,6 +26,7 @@ import com.taldro.app.ui.nav.ItemRoute
 import com.taldro.app.ui.nav.MembersRoute
 import com.taldro.app.ui.nav.ScanRoute
 import com.taldro.app.ui.nav.SettingsRoute
+import com.taldro.app.ui.nav.ThreadsRoute
 import com.taldro.app.ui.nav.TrashRoute
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -63,6 +65,8 @@ class ScanContextOfTest {
                 composable<HubRoute> { }
                 composable<TrashRoute> { }
                 composable<DraftRoute> { }
+                composable<AskRoute> { }
+                composable<ThreadsRoute> { }
             }
     }
 
@@ -99,6 +103,20 @@ class ScanContextOfTest {
             assertEquals("$route drops with NEUTRAL", listOf(ScanEffect.Haptic(Feedback.NEUTRAL)), t.effects)
             nav.popBackStack()
         }
+    }
+
+    /**
+     * Both of slice 2's destinations are scan-inert, by FALLING THROUGH `scanContextOf`'s `else` -- which is
+     * silent, which is why it is pinned here beside the hub's and the trash's. A tag waved at the phone while
+     * a conversation is open is dropped with NEUTRAL: there is nothing on a chat screen for a tag to mean.
+     * Mutation: give `AskRoute` a branch of its own returning `ScanHost.Browse` -> this fails.
+     */
+    @Test
+    fun the_ask_screens_are_scan_inert() {
+        nav.navigate(AskRoute())
+        assertEquals(ScanHost.Inert, contextOnTop().host)
+        nav.navigate(ThreadsRoute)
+        assertEquals(ScanHost.Inert, contextOnTop().host)
     }
 
     /**

@@ -179,7 +179,14 @@ fun HomeScreen(
                     .navigationBarsPadding()
                     .imePadding(),
         ) {
-            PlaceBar(state = state, onInventories = navigator::openInventories, onHub = navigator::openHub)
+            PlaceBar(
+                state = state,
+                onInventories = navigator::openInventories,
+                onHub = navigator::openHub,
+                // Spelled as a lambda and not as `navigator::openAsk`: that method has a defaulted parameter,
+                // so a reference to it does not match `() -> Unit`.
+                onAsk = { navigator.openAsk() },
+            )
             ScanStrip(
                 state = scanState,
                 scanner = scanner,
@@ -325,6 +332,7 @@ private fun PlaceBar(
     state: HomeUiState,
     onInventories: () -> Unit,
     onHub: () -> Unit,
+    onAsk: () -> Unit,
 ) {
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column {
@@ -353,6 +361,18 @@ private fun PlaceBar(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                     )
+                }
+                // The way in to "ask taldro". It is here and not on the hub, which is a list of administration
+                // doors, and not in the thumb bar, which has exactly ONE primary by design. An icon with no
+                // word is the exception this row already makes twice -- the inventory chip and the hub mark --
+                // and the accessible name is the words themselves.
+                if (state.canAsk) {
+                    IconButton(
+                        onClick = onAsk,
+                        modifier = Modifier.size(SECONDARY_TARGET_DP.dp).testTag(Tags.HOME_ASK),
+                    ) {
+                        Icon(TaldroIcons.Question, contentDescription = AiCopy.ASK_NAV)
+                    }
                 }
                 IconButton(
                     onClick = onHub,

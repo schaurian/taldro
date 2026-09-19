@@ -16,6 +16,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.taldro.app.di.AppGraph
 import com.taldro.app.platform.rememberImageSource
+import com.taldro.app.ui.screens.AskScreen
 import com.taldro.app.ui.screens.BrowseScreen
 import com.taldro.app.ui.screens.DraftScreen
 import com.taldro.app.ui.screens.HubScreen
@@ -27,6 +28,7 @@ import com.taldro.app.ui.screens.PhotoScreen
 import com.taldro.app.ui.screens.ScanScreen
 import com.taldro.app.ui.screens.SettingsScreen
 import com.taldro.app.ui.screens.SignInScreen
+import com.taldro.app.ui.screens.ThreadsScreen
 import com.taldro.app.ui.screens.TrashScreen
 import com.taldro.app.vm.BrowseViewModel
 import com.taldro.app.vm.ItemViewModel
@@ -221,6 +223,27 @@ fun MainNavHost(
                     vm = members,
                     section = entry.toRoute<MembersRoute>().section,
                     onBack = { navigator.back() },
+                )
+            }
+            composable<AskRoute> { entry ->
+                val route: AskRoute = entry.toRoute()
+                // Keyed on the thread, so opening a second conversation from the list is a second view model
+                // and not the first one re-seeded -- the rule `BrowseRoute` and `ItemRoute` follow.
+                val ask =
+                    viewModel(key = "ask:${route.threadId.orEmpty()}") { graph.askViewModel(route.threadId) }
+                AskScreen(
+                    vm = ask,
+                    onBack = { navigator.back() },
+                    onOpenItem = navigator::pushItem,
+                    onThreads = { navigator.openThreads() },
+                )
+            }
+            composable<ThreadsRoute> {
+                val threads = viewModel { graph.threadsViewModel() }
+                ThreadsScreen(
+                    vm = threads,
+                    onBack = { navigator.back() },
+                    onOpen = { id -> navigator.openAsk(id) },
                 )
             }
             composable<HubRoute> {

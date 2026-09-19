@@ -276,6 +276,13 @@ object Tags {
      */
     const val BROWSE_EMPTY_CREATE = "browse.emptyCreate"
 
+    /** One chip under an answer. The qualifier is the item's server id, as [browseRow]'s is. */
+    fun askItem(id: String): String = "ask.item.$id"
+
+    fun threadRow(id: String): String = "threads.row.$id"
+
+    fun threadDelete(id: String): String = "threads.delete.$id"
+
     fun browseCrumb(itemId: String): String = "browse.crumb.$itemId"
 
     fun browseRow(itemId: String): String = "browse.row.$itemId"
@@ -450,6 +457,41 @@ object Tags {
     const val SETTINGS_TOKEN_SECRET_COPY = "settings.tokenSecretCopy"
     const val SETTINGS_TOKEN_SECRET_DONE = "settings.tokenSecretDone"
     const val SETTINGS_TOKEN_ERROR = "settings.tokenError"
+
+    // Ask taldro (slice 2)
+
+    /** Home's second place-bar control, beside `home.hub`. Composed only where `GET /server` said `ai.ask`. */
+    const val HOME_ASK = "home.ask"
+    const val ASK_ROOT = "ask.root"
+    const val ASK_BACK = "ask.back"
+
+    /** The conversation: one polite live region, with the pending turn inside it. */
+    const val ASK_LOG = "ask.log"
+    const val ASK_EMPTY = "ask.empty"
+
+    /** The "Looking through this inventory…" turn. Its presence IS "a question is in flight". */
+    const val ASK_PENDING = "ask.pending"
+    const val ASK_FIELD = "ask.field"
+    const val ASK_SEND = "ask.send"
+    const val ASK_COUNTER = "ask.counter"
+
+    /** The one plain sentence a failure gets, and the API `code` beside it (spec 6.7, 9.3). */
+    const val ASK_NOTICE = "ask.notice"
+    const val ASK_NOTICE_CODE = "ask.noticeCode"
+
+    /** The word under an answer while it is being read aloud. One at a time, so a constant, not a builder. */
+    const val ASK_SPEAK_STOP = "ask.speakStop"
+
+    const val ASK_NEW = "ask.new"
+    const val ASK_THREADS = "ask.threads"
+
+    const val THREADS_ROOT = "threads.root"
+    const val THREADS_BACK = "threads.back"
+    const val THREADS_EMPTY = "threads.empty"
+    const val THREADS_PRIVACY = "threads.privacy"
+    const val THREADS_DELETE_ALL = "threads.deleteAll"
+    const val THREADS_ERROR = "threads.error"
+    const val THREADS_ERROR_CODE = "threads.errorCode"
 
     /** The whole AI group. Composed only where `GET /server` said this server drafts. */
     const val SETTINGS_AI_BLOCK = "settings.aiBlock"
@@ -884,6 +926,27 @@ object Tags {
             SETTINGS_TOKEN_SECRET_COPY,
             SETTINGS_TOKEN_SECRET_DONE,
             SETTINGS_TOKEN_ERROR,
+            HOME_ASK,
+            ASK_ROOT,
+            ASK_BACK,
+            ASK_LOG,
+            ASK_EMPTY,
+            ASK_PENDING,
+            ASK_FIELD,
+            ASK_SEND,
+            ASK_COUNTER,
+            ASK_NOTICE,
+            ASK_NOTICE_CODE,
+            ASK_SPEAK_STOP,
+            ASK_NEW,
+            ASK_THREADS,
+            THREADS_ROOT,
+            THREADS_BACK,
+            THREADS_EMPTY,
+            THREADS_PRIVACY,
+            THREADS_DELETE_ALL,
+            THREADS_ERROR,
+            THREADS_ERROR_CODE,
             SETTINGS_AI_BLOCK,
             SETTINGS_AI_AUTODRAFT,
             SETTINGS_AI_SPEAK,

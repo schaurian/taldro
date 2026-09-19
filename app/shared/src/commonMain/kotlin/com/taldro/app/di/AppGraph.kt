@@ -48,6 +48,7 @@ import com.taldro.app.tape.Tape
 import com.taldro.app.tape.TapeUndo
 import com.taldro.app.ui.nav.BrowseRoute
 import com.taldro.app.ui.nav.Navigator
+import com.taldro.app.vm.AskViewModel
 import com.taldro.app.vm.BrowseViewModel
 import com.taldro.app.vm.DraftViewModel
 import com.taldro.app.vm.HomeViewModel
@@ -59,6 +60,7 @@ import com.taldro.app.vm.MembersViewModel
 import com.taldro.app.vm.ScanViewModel
 import com.taldro.app.vm.SettingsViewModel
 import com.taldro.app.vm.SignInViewModel
+import com.taldro.app.vm.ThreadsViewModel
 import com.taldro.app.vm.TokensViewModel
 import com.taldro.app.vm.TrashViewModel
 import io.ktor.client.engine.HttpClientEngine
@@ -263,7 +265,13 @@ class AppGraph(
      * over it. It reads `preferences` for the persisted scope, sort and rows/cards choice.
      */
     fun homeViewModel(): HomeViewModel =
-        HomeViewModel(items = items, index = index, active = activeInventory, preferences = preferences)
+        HomeViewModel(
+            items = items,
+            index = index,
+            active = activeInventory,
+            preferences = preferences,
+            capabilities = capabilities,
+        )
 
     /** One per `BrowseRoute` entry; the route is the picker's whole input (4.7). */
     fun browseViewModel(route: BrowseRoute): BrowseViewModel =
@@ -337,6 +345,12 @@ class AppGraph(
             haptics = haptics,
             compress = compress,
         )
+
+    /** [threadId] is `AskRoute`'s argument: a conversation to open, or null for a fresh one. */
+    fun askViewModel(threadId: String?): AskViewModel = AskViewModel(threadId, aiRepo, capabilities, preferences)
+
+    /** The conversations list (spec "Ask taldro"): per user AND per inventory. */
+    fun threadsViewModel(): ThreadsViewModel = ThreadsViewModel(aiRepo, clock)
 
     /** Members (4.9). */
     fun membersViewModel(): MembersViewModel =

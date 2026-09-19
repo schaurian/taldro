@@ -98,3 +98,26 @@ object HubRoute
  */
 @Serializable
 object TrashRoute
+
+/**
+ * One conversation (spec "Ask taldro"). [threadId] is a SEED and not a binding: null opens a fresh
+ * conversation, and once `AskViewModel` has read it the view model owns the thread -- learning a new id from
+ * the first answer, and forgetting it on **New conversation** without navigating anywhere. Pushing a second
+ * `AskRoute` for a new conversation would stack Ask on Ask and make Back walk out through conversations the
+ * person thought they had left.
+ *
+ * Scan-inert, by falling through `scanContextOf`'s `else` like [HubRoute] and [TrashRoute] (2.3): there is
+ * nothing on a chat screen for a scanned tag to mean.
+ */
+@Serializable
+data class AskRoute(
+    val threadId: String? = null,
+)
+
+/**
+ * The conversations list. Its own destination rather than a panel beside the chat: the web puts the two side
+ * by side because it has the width, and a phone does not. Reached from a word in the ask screen's header, and
+ * a row opens [AskRoute] over it, so Back walks the trail the person actually made.
+ */
+@Serializable
+object ThreadsRoute

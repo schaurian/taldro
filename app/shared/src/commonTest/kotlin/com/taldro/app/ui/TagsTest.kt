@@ -362,7 +362,66 @@ class TagsTest {
         assertFalse(Tags.all.contains(Tags.settingsTokenExpiry(TokenExpiry.Days90)))
     }
 
-    /** AI slice 1: the Settings block. */
+    /** AI slice 2: the way in, the conversation and the conversations list. */
+    @Test
+    fun theAskSurfacesAreInTheCatalogue() {
+        assertEquals("home.ask", Tags.HOME_ASK)
+        assertEquals("ask.root", Tags.ASK_ROOT)
+        assertEquals("ask.log", Tags.ASK_LOG)
+        assertEquals("ask.field", Tags.ASK_FIELD)
+        assertEquals("ask.send", Tags.ASK_SEND)
+        assertEquals("ask.pending", Tags.ASK_PENDING)
+        assertEquals("ask.notice", Tags.ASK_NOTICE)
+        assertEquals("ask.noticeCode", Tags.ASK_NOTICE_CODE)
+        assertEquals("ask.counter", Tags.ASK_COUNTER)
+        assertEquals("ask.speakStop", Tags.ASK_SPEAK_STOP)
+        assertEquals("ask.new", Tags.ASK_NEW)
+        assertEquals("ask.threads", Tags.ASK_THREADS)
+        assertEquals("ask.empty", Tags.ASK_EMPTY)
+        assertEquals("threads.root", Tags.THREADS_ROOT)
+        assertEquals("threads.empty", Tags.THREADS_EMPTY)
+        assertEquals("threads.privacy", Tags.THREADS_PRIVACY)
+        assertEquals("threads.deleteAll", Tags.THREADS_DELETE_ALL)
+        // Every plain constant is IN `all`, which is what `TestTagAuditTest` walks: a tag a screen composes
+        // and the catalogue does not list is a tag the audit cannot check, and one this test would still pass
+        // on -- the hole a mutation of exactly this kind found.
+        assertTrue(
+            Tags.all.containsAll(
+                listOf(
+                    Tags.HOME_ASK,
+                    Tags.ASK_ROOT,
+                    Tags.ASK_BACK,
+                    Tags.ASK_LOG,
+                    Tags.ASK_EMPTY,
+                    Tags.ASK_PENDING,
+                    Tags.ASK_FIELD,
+                    Tags.ASK_SEND,
+                    Tags.ASK_COUNTER,
+                    Tags.ASK_NOTICE,
+                    Tags.ASK_NOTICE_CODE,
+                    Tags.ASK_SPEAK_STOP,
+                    Tags.ASK_NEW,
+                    Tags.ASK_THREADS,
+                    Tags.THREADS_ROOT,
+                    Tags.THREADS_BACK,
+                    Tags.THREADS_EMPTY,
+                    Tags.THREADS_PRIVACY,
+                    Tags.THREADS_DELETE_ALL,
+                    Tags.THREADS_ERROR,
+                    Tags.THREADS_ERROR_CODE,
+                ),
+            ),
+        )
+        // Qualified builders stay OUT of `all`, like every other one.
+        assertEquals("ask.item.i-1", Tags.askItem("i-1"))
+        assertEquals("threads.row.t-1", Tags.threadRow("t-1"))
+        assertEquals("threads.delete.t-1", Tags.threadDelete("t-1"))
+        assertFalse(Tags.all.contains(Tags.askItem("i-1")))
+        assertFalse(Tags.all.contains(Tags.threadRow("t-1")))
+        assertFalse(Tags.all.contains(Tags.threadDelete("t-1")))
+    }
+
+    /** AI slice 1: the Settings block, plus slice 2's second switch. */
     @Test
     fun theAiSurfacesAreInTheCatalogue() {
         assertEquals("settings.aiBlock", Tags.SETTINGS_AI_BLOCK)
@@ -376,6 +435,7 @@ class TagsTest {
                 listOf(
                     Tags.SETTINGS_AI_BLOCK,
                     Tags.SETTINGS_AI_AUTODRAFT,
+                    Tags.SETTINGS_AI_SPEAK,
                     Tags.SETTINGS_AI_COUNTER,
                     Tags.SETTINGS_AI_PRIVACY,
                     Tags.SETTINGS_AI_GENERIC,
