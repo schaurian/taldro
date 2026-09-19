@@ -9,11 +9,13 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use serde::Serialize;
+use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::ai::ask::AskItem;
+use crate::ai::ask::{self, AskItem};
+use crate::ai::retrieve;
 use crate::error::{AppError, AppResult, ErrorBody};
 use crate::inventories::extract::{Member, Viewer};
 
@@ -71,19 +73,158 @@ pub struct Threads {
     pub threads: Vec<ThreadSummary>,
 }
 
+/// One turn on its way into the database: what was asked, what was answered, and what the answer
+/// rested on. A struct rather than seven arguments, and every field of it is written.
+pub struct Turn<'a> {
+    pub thread_id: Uuid,
+    pub user_id: Uuid,
+    pub inventory_id: Uuid,
+    /// Whether the thread row itself still has to be written. A thread that never got an answer
+    /// leaves nothing behind, so the row is written here and not when the id was minted.
+    pub is_new: bool,
+    pub question: &'a str,
+    pub answer: &'a str,
+    pub item_ids: &'a [Uuid],
+}
+
+/// The thread this question belongs to, and the turns already in it.
+///
+/// `Some(id)` is a follow-up: the thread must be this caller's AND in this inventory, or it is a
+/// `404` -- not a `403`, because a thread another member owns is not a thing this caller is
+/// allowed to know exists. `None` mints an id and returns an empty history; nothing is written
+/// until there is an answer to write.
+pub async fn open_or_load(
+    pool: &PgPool,
+    user_id: Uuid,
+    inventory_id: Uuid,
+    thread_id: Option<Uuid>,
+) -> AppResult<(Uuid, Vec<(String, String)>, bool)> {
+    let Some(id) = thread_id else {
+        return Ok((Uuid::now_v7(), Vec::new(), true));
+    };
+    let found = sqlx::query_scalar!(
+        "select id from ai_threads where id = $1 and user_id = $2 and inventory_id = $3",
+        id,
+        user_id,
+        inventory_id
+    )
+    .fetch_optional(pool)
+    .await?;
+    if found.is_none() {
+        return Err(AppError::NotFound("thread"));
+    }
+    // The last `2 * TURNS` rows, oldest first: a question and its answer are two rows, and the
+    // window the prompt carries is counted in turns.
+    let rows = sqlx::query!(
+        r#"select role as "role!", body as "body!" from (
+               select role, body, created_at, id from ai_messages
+                where thread_id = $1 order by created_at desc, id desc limit $2
+           ) recent order by created_at, id"#,
+        id,
+        (2 * ask::TURNS) as i64
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut history: Vec<(String, String)> = Vec::with_capacity(rows.len() / 2);
+    let mut pending: Option<String> = None;
+    for r in rows {
+        match r.role.as_str() {
+            "user" => pending = Some(r.body),
+            _ => {
+                // An assistant turn with no question before it cannot happen -- they are written
+                // in one transaction -- but a half pair must not shift every later turn by one.
+                if let Some(q) = pending.take() {
+                    history.push((q, r.body));
+                }
+            }
+        }
+    }
+    Ok((id, history, false))
+}
+
+/// One turn, written in one transaction: the thread row when it is new, the two messages, and the
+/// thread's `updated_at`.
+///
+/// `body` holds the question as typed and the answer as returned, and nothing else -- not the
+/// assembled prompt, not the candidate list, not the system turn. That is the sentence the
+/// clients' privacy copy makes about this server, and `api/tests/ai_ask.rs` reads it back out of
+/// the database to prove it.
+pub async fn record(pool: &PgPool, turn: Turn<'_>) -> AppResult<()> {
+    let mut tx = pool.begin().await?;
+    if turn.is_new {
+        sqlx::query!(
+            "insert into ai_threads (id, inventory_id, user_id, title) values ($1, $2, $3, $4)",
+            turn.thread_id,
+            turn.inventory_id,
+            turn.user_id,
+            ask::title_of(turn.question)
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
+    sqlx::query!(
+        "insert into ai_messages (id, thread_id, role, body) values ($1, $2, 'user', $3)",
+        Uuid::now_v7(),
+        turn.thread_id,
+        turn.question
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "insert into ai_messages (id, thread_id, role, body, item_ids)
+         values ($1, $2, 'assistant', $3, $4)",
+        Uuid::now_v7(),
+        turn.thread_id,
+        turn.answer,
+        turn.item_ids
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "update ai_threads set updated_at = now() where id = $1",
+        turn.thread_id
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 /// The caller's ask threads in this inventory, most recently touched first.
 #[utoipa::path(get, path = "/inventories/{inv}/ai/threads", tag = "ai", security(("bearer" = [])),
     params(("inv" = Uuid, Path)),
     responses((status = 200, description = "The caller's threads in this inventory", body = Threads),
               (status = 400, description = "bad_request: the inventory id is not a UUID", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
-              (status = 501, description = "not_implemented: this server publishes the route and does not answer it yet", body = ErrorBody)))]
+              (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody)))]
 pub async fn list_threads(
-    State(_state): State<AppState>,
-    _m: Member<Viewer>,
+    State(state): State<AppState>,
+    m: Member<Viewer>,
 ) -> AppResult<Json<Threads>> {
-    Err(AppError::NotImplemented)
+    let rows = sqlx::query!(
+        r#"select t.id as "id!", t.title as "title!",
+                  (select count(*) from ai_messages where thread_id = t.id) as "message_count!",
+                  t.created_at as "created_at!", t.updated_at as "updated_at!"
+             from ai_threads t
+            where t.user_id = $1 and t.inventory_id = $2
+            order by t.updated_at desc, t.id desc"#,
+        m.user.id,
+        m.inventory_id
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(Threads {
+        threads: rows
+            .into_iter()
+            .map(|r| ThreadSummary {
+                id: r.id,
+                title: r.title,
+                message_count: r.message_count,
+                created_at: r.created_at,
+                updated_at: r.updated_at,
+            })
+            .collect(),
+    }))
 }
 
 /// One thread of the caller's, with its turns.
@@ -92,14 +233,64 @@ pub async fn list_threads(
     responses((status = 200, description = "The thread and its messages, oldest first", body = Thread),
               (status = 400, description = "bad_request: an id is not a UUID", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 404, description = "not_found: no such inventory, the caller is not a member, or the thread is not theirs", body = ErrorBody),
-              (status = 501, description = "not_implemented: this server publishes the route and does not answer it yet", body = ErrorBody)))]
+              (status = 404, description = "not_found: no such inventory, the caller is not a member, or the thread is not theirs", body = ErrorBody)))]
 pub async fn get_thread(
-    State(_state): State<AppState>,
-    _m: Member<Viewer>,
-    Path((_inv, _id)): Path<(Uuid, Uuid)>,
+    State(state): State<AppState>,
+    m: Member<Viewer>,
+    Path((_inv, id)): Path<(Uuid, Uuid)>,
 ) -> AppResult<Json<Thread>> {
-    Err(AppError::NotImplemented)
+    let thread = sqlx::query!(
+        r#"select id as "id!", title as "title!", created_at as "created_at!",
+                  updated_at as "updated_at!"
+             from ai_threads where id = $1 and user_id = $2 and inventory_id = $3"#,
+        id,
+        m.user.id,
+        m.inventory_id
+    )
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(AppError::NotFound("thread"))?;
+    let rows = sqlx::query!(
+        r#"select id as "id!", role as "role!", body as "body!", item_ids as "item_ids!",
+                  created_at as "created_at!"
+             from ai_messages where thread_id = $1 order by created_at, id"#,
+        id
+    )
+    .fetch_all(&state.pool)
+    .await?;
+
+    // Hydrated at READ time, under this caller's membership, in one query for the whole thread.
+    // A thread holds references and not copies: a conversation reopened a month later draws links
+    // to where things are NOW, and an item that has since been trashed, purged or moved out of
+    // this inventory is simply absent -- it cannot come back as a chip that opens nothing.
+    let ids: Vec<Uuid> = rows.iter().flat_map(|r| r.item_ids.clone()).collect();
+    let by_id = retrieve::cited_items(&state.pool, m.inventory_id, &ids).await?;
+    let messages = rows
+        .into_iter()
+        .map(|r| ThreadMessage {
+            id: r.id,
+            role: r.role,
+            items: r
+                .item_ids
+                .iter()
+                .filter_map(|i| by_id.get(i))
+                .map(|a| AskItem {
+                    id: a.id,
+                    name: a.name.clone(),
+                    path: a.path.clone(),
+                })
+                .collect(),
+            body: r.body,
+            created_at: r.created_at,
+        })
+        .collect();
+    Ok(Json(Thread {
+        id: thread.id,
+        title: thread.title,
+        created_at: thread.created_at,
+        updated_at: thread.updated_at,
+        messages,
+    }))
 }
 
 /// Delete one of the caller's threads.
@@ -108,14 +299,26 @@ pub async fn get_thread(
     responses((status = 204, description = "Deleted"),
               (status = 400, description = "bad_request: an id is not a UUID", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 404, description = "not_found: no such inventory, the caller is not a member, or the thread is not theirs", body = ErrorBody),
-              (status = 501, description = "not_implemented: this server publishes the route and does not answer it yet", body = ErrorBody)))]
+              (status = 404, description = "not_found: no such inventory, the caller is not a member, or the thread is not theirs", body = ErrorBody)))]
 pub async fn delete_thread(
-    State(_state): State<AppState>,
-    _m: Member<Viewer>,
-    Path((_inv, _id)): Path<(Uuid, Uuid)>,
+    State(state): State<AppState>,
+    m: Member<Viewer>,
+    Path((_inv, id)): Path<(Uuid, Uuid)>,
 ) -> AppResult<StatusCode> {
-    Err(AppError::NotImplemented)
+    // The messages go by cascade. Scoped by owner and inventory in the statement itself, so
+    // another member's thread is zero rows deleted and a 404, not a silent success.
+    let done = sqlx::query!(
+        "delete from ai_threads where id = $1 and user_id = $2 and inventory_id = $3",
+        id,
+        m.user.id,
+        m.inventory_id
+    )
+    .execute(&state.pool)
+    .await?;
+    if done.rows_affected() == 0 {
+        return Err(AppError::NotFound("thread"));
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Delete every thread the caller has in this inventory.
@@ -124,11 +327,19 @@ pub async fn delete_thread(
     responses((status = 204, description = "Deleted"),
               (status = 400, description = "bad_request: the inventory id is not a UUID", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
-              (status = 501, description = "not_implemented: this server publishes the route and does not answer it yet", body = ErrorBody)))]
+              (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody)))]
 pub async fn delete_threads(
-    State(_state): State<AppState>,
-    _m: Member<Viewer>,
+    State(state): State<AppState>,
+    m: Member<Viewer>,
 ) -> AppResult<StatusCode> {
-    Err(AppError::NotImplemented)
+    // This inventory only. A person clearing their conversations about the garage has not asked
+    // to lose the ones about the office, and the button that calls this says so.
+    sqlx::query!(
+        "delete from ai_threads where user_id = $1 and inventory_id = $2",
+        m.user.id,
+        m.inventory_id
+    )
+    .execute(&state.pool)
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }

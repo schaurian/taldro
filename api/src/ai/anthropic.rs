@@ -9,10 +9,8 @@ use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-use crate::ai::draft::RawDraft;
-use crate::ai::prompt;
 use crate::ai::provider::{
-    AiError, AiProvider, DraftFuture, Photo, Usage, for_the_log, http_client,
+    AiError, AiProvider, CompleteFuture, Completion, Usage, for_the_log, http_client,
 };
 use crate::config::AiConfig;
 
@@ -53,7 +51,7 @@ struct Request<'a> {
     /// billed output tokens and seconds against a deadline that has to stay under 30 s, and there
     /// is nothing here to reason about that the schema does not already state.
     thinking: Thinking,
-    output_config: OutputConfig,
+    output_config: OutputConfig<'a>,
 }
 
 #[derive(Serialize)]
@@ -63,29 +61,32 @@ struct Thinking {
 }
 
 #[derive(Serialize)]
-struct OutputConfig {
-    format: Format,
+struct OutputConfig<'a> {
+    format: Format<'a>,
 }
 
 #[derive(Serialize)]
-struct Format {
+struct Format<'a> {
     #[serde(rename = "type")]
     kind: &'static str,
-    /// A `RawValue`, not a `Value`: the schema's KEY ORDER is part of the contract with the model
-    /// (see `prompt::FIELD_ORDER`) and a `Value` would sort it away when this struct is serialised.
-    schema: Box<serde_json::value::RawValue>,
+    /// Borrowed from the `Completion`, and a `RawValue` rather than a `Value`: the schema's KEY
+    /// ORDER is part of the contract with the model (see `prompt::FIELD_ORDER`) and a `Value`
+    /// would sort it away when this struct is serialised.
+    schema: &'a serde_json::value::RawValue,
 }
 
 #[derive(Serialize)]
 struct Message<'a> {
     role: &'static str,
-    content: [Content<'a>; 2],
+    /// A `Vec` and not an array of two, because a question carries one part and a draft two.
+    content: Vec<Content<'a>>,
 }
 
 #[derive(Serialize)]
 #[serde(tag = "type")]
 enum Content<'a> {
-    /// First, before the text: the reference puts the image ahead of the question it is about.
+    /// First, before the text, when there is one: the reference puts the image ahead of the
+    /// question it is about.
     #[serde(rename = "image")]
     Image { source: Source },
     #[serde(rename = "text")]
@@ -100,29 +101,31 @@ struct Source {
     data: String,
 }
 
-fn request_body<'a>(model: &'a str, system: &'a str, user: &'a str, photo: &Photo) -> Request<'a> {
+fn request_body<'a>(model: &'a str, req: &'a Completion<'a>) -> Request<'a> {
+    let mut content = Vec::with_capacity(2);
+    if let Some(photo) = req.photo {
+        content.push(Content::Image {
+            source: Source {
+                kind: "base64",
+                media_type: photo.mime,
+                data: STANDARD.encode(&photo.bytes),
+            },
+        });
+    }
+    content.push(Content::Text { text: req.user });
     Request {
         model,
-        max_tokens: prompt::MAX_TOKENS,
-        system,
+        max_tokens: req.max_tokens,
+        system: req.system,
         messages: [Message {
             role: "user",
-            content: [
-                Content::Image {
-                    source: Source {
-                        kind: "base64",
-                        media_type: photo.mime,
-                        data: STANDARD.encode(&photo.bytes),
-                    },
-                },
-                Content::Text { text: user },
-            ],
+            content,
         }],
         thinking: Thinking { kind: "disabled" },
         output_config: OutputConfig {
             format: Format {
                 kind: "json_schema",
-                schema: prompt::schema(),
+                schema: &req.schema,
             },
         },
     }
@@ -154,7 +157,10 @@ struct AnswerUsage {
     output_tokens: i64,
 }
 
-fn parse_response(body: &str) -> Result<(RawDraft, Usage), AiError> {
+/// The answer's text block and the two counts the API bills on. The text is NOT parsed here: what
+/// shape it should have is the caller's business, and this client speaks to a draft and to a
+/// question with the same code.
+fn parse_response(body: &str) -> Result<(String, Usage), AiError> {
     let answer: Answer = serde_json::from_str(body).map_err(|e| AiError::Upstream {
         message: format!(
             "the answer is not a Messages response ({e}): {}",
@@ -186,14 +192,7 @@ fn parse_response(body: &str) -> Result<(RawDraft, Usage), AiError> {
             message: "the answer has no text block".to_owned(),
             usage: Some(usage),
         })?;
-    let raw = serde_json::from_str::<RawDraft>(&text).map_err(|e| AiError::Upstream {
-        message: format!(
-            "the text block is not a draft ({e}): {}",
-            for_the_log(&text)
-        ),
-        usage: Some(usage),
-    })?;
-    Ok((raw, usage))
+    Ok((text, usage))
 }
 
 impl AiProvider for AnthropicProvider {
@@ -205,14 +204,14 @@ impl AiProvider for AnthropicProvider {
         &self.model
     }
 
-    fn draft<'a>(&'a self, system: &'a str, user: &'a str, photo: &'a Photo) -> DraftFuture<'a> {
+    fn complete<'a>(&'a self, req: Completion<'a>) -> CompleteFuture<'a> {
         Box::pin(async move {
             let response = self
                 .http
                 .post(&self.endpoint)
                 .header("x-api-key", &self.api_key)
                 .header("anthropic-version", API_VERSION)
-                .json(&request_body(&self.model, system, user, photo))
+                .json(&request_body(&self.model, &req))
                 .send()
                 .await
                 .map_err(|e| {
@@ -243,6 +242,18 @@ impl AiProvider for AnthropicProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ai::provider::Photo;
+
+    fn completion<'a>(photo: Option<&'a Photo>) -> Completion<'a> {
+        Completion {
+            system: "sys",
+            user: "usr",
+            photo,
+            schema: crate::ai::prompt::schema(),
+            schema_name: "draft",
+            max_tokens: crate::ai::prompt::MAX_TOKENS,
+        }
+    }
 
     /// The Messages API request, field by field, because every one of them is a 400 or a wrong
     /// answer when it is missing: the image block before the text block, the base64 source with
@@ -256,7 +267,8 @@ mod tests {
             mime: "image/jpeg",
             bytes: vec![1, 2, 3],
         };
-        let body = request_body("claude-sonnet-5", "sys", "usr", &photo);
+        let req = completion(Some(&photo));
+        let body = request_body("claude-sonnet-5", &req);
         let v = serde_json::to_value(&body).expect("serialises");
         assert_eq!(v["model"], "claude-sonnet-5");
         assert_eq!(v["max_tokens"], crate::ai::prompt::MAX_TOKENS);
@@ -275,19 +287,43 @@ mod tests {
         assert_eq!(content[0]["source"]["data"], "AQID");
         assert_eq!(content[1]["type"], "text");
         assert_eq!(content[1]["text"], "usr");
+        assert_eq!(content.as_array().unwrap().len(), 2);
     }
 
-    /// The response: the draft is the first text block's text, and the usage is the two counts
-    /// the API bills on. A `refusal` or a `max_tokens` stop is a call that cost tokens and
-    /// produced no draft -- the exact case the ledger has to keep a row for.
+    /// A question is the same request without the image block: one content part, the schema the
+    /// question asked for, and its own `max_tokens`. The whole reason there is one provider method.
+    /// Mutation: always push the image block -> the length assertion fails on `None`.
+    #[test]
+    fn a_question_is_the_same_request_with_no_image_block() {
+        let req = Completion {
+            user: "wo ist die Bohrmaschine",
+            schema_name: "answer",
+            max_tokens: 700,
+            ..completion(None)
+        };
+        let v = serde_json::to_value(request_body("claude-sonnet-5", &req)).expect("serialises");
+        let content = v["messages"][0]["content"].as_array().unwrap();
+        assert_eq!(
+            content.len(),
+            1,
+            "no photograph, no image block: {content:?}"
+        );
+        assert_eq!(content[0]["type"], "text");
+        assert_eq!(content[0]["text"], "wo ist die Bohrmaschine");
+        assert_eq!(v["max_tokens"], 700);
+    }
+
+    /// The response: the answer is the first text block's text, verbatim, and the usage is the two
+    /// counts the API bills on. A `refusal` or a `max_tokens` stop is a call that cost tokens and
+    /// produced nothing usable -- the exact case the ledger has to keep a row for.
     /// Mutation: return `usage: None` for a refusal -> the `Some(Usage ...)` assertion fails.
     #[test]
-    fn the_response_yields_a_draft_or_a_priced_failure() {
+    fn the_response_yields_the_text_or_a_priced_failure() {
         let ok = r#"{"id":"msg_1","model":"claude-sonnet-5","stop_reason":"end_turn",
             "content":[{"type":"text","text":"{\"name\":\"Cordless drill\"}"}],
             "usage":{"input_tokens":1200,"output_tokens":80}}"#;
-        let (raw, usage) = parse_response(ok).expect("a draft");
-        assert_eq!(raw.name, "Cordless drill");
+        let (text, usage) = parse_response(ok).expect("the text block");
+        assert_eq!(text, r#"{"name":"Cordless drill"}"#);
         assert_eq!(
             usage,
             Usage {
@@ -312,19 +348,21 @@ mod tests {
             "usage":{"input_tokens":1200,"output_tokens":1024}}"#;
         assert!(
             parse_response(cut).is_err(),
-            "half a JSON object is not a draft"
+            "a cut-off answer is a priced failure, whatever its text says"
         );
 
+        // Prose where JSON was asked for is NOT this function's failure any more: the text is
+        // handed back and the caller's own parse refuses it, because a question's answer and a
+        // draft are two different shapes and only the caller knows which it asked for.
         let prose = r#"{"id":"msg_4","model":"claude-sonnet-5","stop_reason":"end_turn",
             "content":[{"type":"text","text":"I am afraid I cannot."}],
             "usage":{"input_tokens":1200,"output_tokens":9}}"#;
-        let err = parse_response(prose).expect_err("not a draft");
-        assert_eq!(
-            err.usage(),
-            Some(Usage {
-                input_tokens: 1200,
-                output_tokens: 9
-            })
+        let (text, usage) = parse_response(prose).expect("a text block is a text block");
+        assert_eq!(text, "I am afraid I cannot.");
+        assert_eq!(usage.output_tokens, 9);
+        assert!(
+            crate::ai::draft::parse(&text, usage).is_err(),
+            "and the draft parse is what refuses it"
         );
     }
 }

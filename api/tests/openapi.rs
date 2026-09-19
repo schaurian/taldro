@@ -79,13 +79,12 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
 
 /// Spec section 11's code table, each code with the status it is sent with: the set a generated
 /// client branches on, so every one of them has to be readable from the document alone.
-const ERROR_CODES: [(&str, &str); 24] = [
+const ERROR_CODES: [(&str, &str); 23] = [
     ("bad_request", "400"),
     ("unauthorized", "401"),
     ("invalid_credentials", "401"),
     ("forbidden", "403"),
     ("bad_gateway", "502"),
-    ("not_implemented", "501"),
     ("not_found", "404"),
     ("timeout", "408"),
     ("email_taken", "409"),
@@ -163,11 +162,11 @@ const RETURNS: [&str; 52] = [
     "GET    /inventories/{inv}/items/{id}/image   bad_request unauthorized not_found",
     "POST   /inventories/{inv}/ai/draft           bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type rate_limited bad_gateway",
     "GET    /inventories/{inv}/search             bad_request unauthorized not_found validation_failed",
-    "POST   /inventories/{inv}/ai/ask             bad_request unauthorized forbidden not_found payload_too_large validation_failed rate_limited bad_gateway not_implemented",
-    "GET    /inventories/{inv}/ai/threads         bad_request unauthorized not_found not_implemented",
-    "DELETE /inventories/{inv}/ai/threads         bad_request unauthorized not_found not_implemented",
-    "GET    /inventories/{inv}/ai/threads/{id}    bad_request unauthorized not_found not_implemented",
-    "DELETE /inventories/{inv}/ai/threads/{id}    bad_request unauthorized not_found not_implemented",
+    "POST   /inventories/{inv}/ai/ask             bad_request unauthorized forbidden not_found payload_too_large validation_failed rate_limited bad_gateway",
+    "GET    /inventories/{inv}/ai/threads         bad_request unauthorized not_found",
+    "DELETE /inventories/{inv}/ai/threads         bad_request unauthorized not_found",
+    "GET    /inventories/{inv}/ai/threads/{id}    bad_request unauthorized not_found",
+    "DELETE /inventories/{inv}/ai/threads/{id}    bad_request unauthorized not_found",
     "GET    /inventories/{inv}/trash              bad_request unauthorized not_found",
     "DELETE /inventories/{inv}/trash              bad_request unauthorized forbidden not_found",
     "DELETE /inventories/{inv}/trash/{id}         bad_request unauthorized forbidden not_found not_trashed",
@@ -611,14 +610,16 @@ async fn the_extractor_wide_answers_are_stated_on_the_document(pool: PgPool) {
 /// makes each flip a forced move: it asserts the flag and its route TOGETHER, so they cannot drift
 /// apart in either direction.
 ///
-/// `smart_search` has flipped: it is `TALDRO_EMBEDDINGS` now, because `GET /search` answers for
-/// real, and it is independent of the provider -- a server with no AI at all still searches by
-/// meaning, because embeddings are computed here and never leave. `ask` has not flipped: its route
-/// still answers 501, so a client that drew a chat against this document would draw a broken one.
-/// Mutation: report `ask: state.ai.is_some()` -> the `ask` assertion fails while its route still
-/// answers 501.
+/// Both flags have flipped now. `smart_search` is `TALDRO_EMBEDDINGS`, because `GET /search`
+/// answers for real and needs no provider -- a server with no AI at all still searches by meaning,
+/// because embeddings are computed here and never leave. `ask` is `state.ai.is_some()`, because
+/// `POST /ai/ask` answers for real. Until it did, this test asserted the opposite pair and is what
+/// would have caught the flag being flipped a PR early, when a client drawing a chat against this
+/// document would have drawn a broken one.
+/// Mutation: pin `ask` back to a literal `false` -> the flag assertion fails while its route below
+/// still answers 200.
 #[sqlx::test]
-async fn a_capability_is_false_while_its_route_answers_501(pool: PgPool) {
+async fn ask_is_true_where_its_route_answers(pool: PgPool) {
     let app = App::with_ai(pool.clone());
     let ai = app
         .req("GET", "/api/v1/server", None, None)
@@ -627,7 +628,7 @@ async fn a_capability_is_false_while_its_route_answers_501(pool: PgPool) {
         .json()["ai"]
         .clone();
     assert_eq!(ai["drafts"], true, "slice 1 shipped this one");
-    assert_eq!(ai["ask"], false, "the route still answers 501");
+    assert_eq!(ai["ask"], true, "and the route below answers");
     assert_eq!(
         ai["smart_search"], false,
         "Config::for_tests has embeddings off, and the flag follows the configuration"
@@ -635,6 +636,15 @@ async fn a_capability_is_false_while_its_route_answers_501(pool: PgPool) {
 
     let s = bootstrap(&app).await;
     let inv = s.inventory_id;
+    create_item(
+        &app,
+        &s,
+        inv,
+        serde_json::json!({ "name": "Cordless drill", "quantity": 1 }),
+    )
+    .await;
+    app.ai()
+        .set_answer(r#"{"answer":"In the garage.","item_ids":[]}"#);
     let res = app
         .req(
             "POST",
@@ -645,9 +655,36 @@ async fn a_capability_is_false_while_its_route_answers_501(pool: PgPool) {
         .await;
     assert_eq!(
         res.status,
-        StatusCode::NOT_IMPLEMENTED,
-        "ask answers, so its flag should have been flipped"
+        StatusCode::OK,
+        "the flag is true, so the route must answer: {}",
+        res.text()
     );
+    assert_eq!(res.json()["answer"], "In the garage.");
+
+    // And the document no longer promises a 501 anywhere on the five routes that used to answer
+    // one. A flag that is true beside a documented 501 is the drift this pair exists to catch.
+    let doc = app
+        .req("GET", "/openapi.json", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    for (path, method) in [
+        ("/api/v1/inventories/{inv}/ai/ask", "post"),
+        ("/api/v1/inventories/{inv}/ai/threads", "get"),
+        ("/api/v1/inventories/{inv}/ai/threads", "delete"),
+        ("/api/v1/inventories/{inv}/ai/threads/{id}", "get"),
+        ("/api/v1/inventories/{inv}/ai/threads/{id}", "delete"),
+    ] {
+        let responses = &doc["paths"][path][method]["responses"];
+        assert!(
+            responses.is_object(),
+            "{method} {path} is not in the document at all"
+        );
+        assert!(
+            responses["501"].is_null(),
+            "{method} {path} still documents a 501"
+        );
+    }
 }
 
 /// The other half of the rule, and the one that proves a flip really happened: with embeddings on,

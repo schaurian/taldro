@@ -2,6 +2,8 @@
 //! inventory or their other items reaches the provider, so what leaves this server is one photo
 //! and these words -- which is exactly the sentence the clients' privacy copy makes.
 
+use crate::ai::schema::Node;
+
 /// The upper bound on a draft's output tokens. A draft is a name, a sentence and five short
 /// properties; 1024 leaves several times that and keeps a runaway response from becoming a bill.
 pub const MAX_TOKENS: u32 = 1024;
@@ -28,38 +30,6 @@ Rules:
 /// The user turn. Separate from the system turn because both providers put them in different
 /// places, and because a provider that ignores a system turn still gets the instruction.
 pub const USER: &str = "Draft the inventory item in this photograph.";
-
-/// A JSON object whose keys are serialised in the order they are written here.
-///
-/// `serde_json::json!` cannot do this. Without the `preserve_order` feature -- which this crate
-/// does not enable, because it would change the key order of `api/openapi.json` and of every
-/// exported `inventory.json`, and both are compared against committed goldens -- its `Map` is a
-/// `BTreeMap`, so every object it builds is serialised ALPHABETICALLY. For this schema that is
-/// not cosmetic; see [`schema`].
-enum Node {
-    Str(&'static str),
-    Bool(bool),
-    List(&'static [&'static str]),
-    Obj(&'static [(&'static str, Node)]),
-}
-
-impl serde::Serialize for Node {
-    fn serialize<S: serde::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
-        use serde::ser::SerializeMap;
-        match self {
-            Node::Str(v) => ser.serialize_str(v),
-            Node::Bool(v) => ser.serialize_bool(*v),
-            Node::List(v) => ser.collect_seq(v.iter()),
-            Node::Obj(pairs) => {
-                let mut m = ser.serialize_map(Some(pairs.len()))?;
-                for (k, v) in pairs.iter() {
-                    m.serialize_entry(k, v)?;
-                }
-                m.end()
-            }
-        }
-    }
-}
 
 /// The order the schema's fields are sent in, and the order a draft is judged in. Named so a test
 /// can pin it against the bytes that actually leave this process.
@@ -171,7 +141,7 @@ const SCHEMA: Node = Node::Obj(&[
 /// object and keeps the keys free. [`crate::ai::draft::RawDraft`] reads either shape, because a
 /// local model told only by the prompt usually answers with a map.
 pub fn schema() -> Box<serde_json::value::RawValue> {
-    serde_json::value::to_raw_value(&SCHEMA).expect("the schema is a constant and serialises")
+    crate::ai::schema::to_raw(&SCHEMA)
 }
 
 /// The schema as a `Value`, for tests and for `draft.rs`'s closed-object walk. Parsed from the

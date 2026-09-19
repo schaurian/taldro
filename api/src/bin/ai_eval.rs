@@ -19,7 +19,6 @@ use std::path::{Path, PathBuf};
 
 use taldro::ai::draft::normalise;
 use taldro::ai::ledger::cost_micro_usd;
-use taldro::ai::prompt;
 use taldro::ai::provider::Photo;
 use taldro::config::AiConfig;
 
@@ -232,8 +231,16 @@ async fn main() -> anyhow::Result<()> {
             mime: probe.mime,
             bytes,
         };
-        match provider.draft(prompt::SYSTEM, prompt::USER, &photo).await {
-            Ok((raw, usage)) => {
+        match provider.complete(taldro::ai::draft::request(&photo)).await {
+            Ok((text, usage)) => {
+                let raw = match taldro::ai::draft::parse(&text, usage) {
+                    Ok(r) => r,
+                    Err(e) => {
+                        eprintln!("{stem}: {e}");
+                        totals.failed += 1;
+                        continue;
+                    }
+                };
                 let draft = match normalise(raw, &ai.model, ai.generic) {
                     Ok(d) => d,
                     Err(reason) => {

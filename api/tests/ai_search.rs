@@ -300,3 +300,49 @@ async fn a_mismatched_embedding_row_leaks_in_neither_direction(pool: PgPool) {
         "and by word only, because the meaning list excluded the mismatched row"
     );
 }
+
+/// At most five hits found by MEANING alone, after however many word matches there are.
+///
+/// A nearest-neighbour query returns its k nearest whatever the distance -- `order by <=> limit k`
+/// has no notion of "too far" -- so without a cut a search in a small inventory lists the WHOLE
+/// inventory under "Also matching by meaning", which reads as nonsense to the person who typed one
+/// word. A distance threshold would be the honest fix and cannot be calibrated for this model
+/// (`api/tests/embed_model.rs` measures unrelated same-language items at 0.71-0.78 and a relevant
+/// cross-lingual pair at 0.75), so the list is cut by rank instead.
+/// **MUST-RUN mutation:** raise `search::MEANING_MAX` to 50 -> the "at most five" assertion fails.
+#[sqlx::test]
+async fn at_most_five_hits_are_by_meaning_alone(pool: PgPool) {
+    let (app, _e) = App::with_ai_and_embeddings(pool);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let drill = named(&app, &s, inv, "Cordless drill").await;
+    for other in [
+        "Kochtopf",
+        "Stapler",
+        "Garden hose",
+        "Bicycle pump",
+        "Reading lamp",
+        "Winter tyres",
+        "Sewing kit",
+        "Picture frame",
+    ] {
+        named(&app, &s, inv, other).await;
+    }
+    app.settle_embeddings().await;
+
+    let body = app
+        .get(&format!("/inventories/{inv}/search?q=drill"), &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let hits = body["hits"].as_array().unwrap();
+    assert_eq!(hits[0]["id"], drill, "the word match is still first");
+    assert_eq!(hits[0]["matched"], "word");
+    let by_meaning = hits.iter().filter(|h| h["matched"] == "meaning").count();
+    assert_eq!(
+        by_meaning, 5,
+        "the nine-item inventory must not all be 'also matching by meaning': {hits:?}"
+    );
+    // And the word half is not cut by it: the cap counts only what the embedding alone found.
+    assert_eq!(hits.len(), 6, "{hits:?}");
+}

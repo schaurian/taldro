@@ -51,7 +51,7 @@ open class AiApi : ApiClient {
 
     /**
      * Ask a question about this inventory.
-     * 
+     * The order of this handler is the whole rule set, and everything cheap and everything refusable happens before the expensive, billable one -- the same order the draft handler has, and for the same reason. A client bug (a thread_id that names nobody&#39;s thread) must not cost the person an AI action, so it is a 404 before anything is reserved.
      * @param inv 
      * @param askRequest 
      * @return AskAnswer

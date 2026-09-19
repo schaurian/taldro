@@ -3,9 +3,8 @@ use axum::extract::State;
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
-use crate::ai::draft::AiDraft;
+use crate::ai::draft::{self, AiDraft};
 use crate::ai::ledger::{self, Kind};
-use crate::ai::prompt;
 use crate::ai::provider::Photo;
 use crate::auth::extract::CurrentUser;
 use crate::config::AiAccess;
@@ -72,12 +71,17 @@ pub async fn draft(
     .map_err(|e| AppError::Internal(e.into()))??;
 
     let reservation = ledger::reserve(&state, m.user.id, Some(m.inventory_id), Kind::Draft).await?;
-    match provider.draft(prompt::SYSTEM, prompt::USER, &photo).await {
+    match provider.complete(draft::request(&photo)).await {
         Ok((raw, usage)) => {
-            // Settled before the draft is normalised: the tokens were spent whatever this API
+            // Settled before the answer is even read: the tokens were spent whatever this API
             // makes of what came back.
             ledger::settle(&state.pool, reservation.id, usage, ai).await?;
-            crate::ai::draft::normalise(raw, provider.model(), ai.generic)
+            let raw = draft::parse(&raw, usage).map_err(|e| {
+                tracing::warn!(error = %e, provider = provider.name(), "the provider drafted nothing usable");
+                metrics::counter!("taldro_ai_failures_total").increment(1);
+                AppError::AiUpstream
+            })?;
+            draft::normalise(raw, provider.model(), ai.generic)
                 .map(Json)
                 .map_err(|reason| {
                     tracing::warn!(

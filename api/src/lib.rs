@@ -61,8 +61,12 @@ pub struct AppState {
     /// What drafts from a photo, or `None` when `TALDRO_AI_PROVIDER` is unset and every AI
     /// feature is off. Always present together with `config.ai`; `ai()` hands out the pair.
     pub ai: Option<Arc<dyn ai::provider::AiProvider>>,
-    /// One per process, shared by every clone of the state: the per-user brake on AI actions.
+    /// One per process, shared by every clone of the state: the per-user brake on AI drafts.
     pub ai_limiter: Arc<ai::limit::UserLimiter>,
+    /// The same brake for questions, and deliberately its own: a person asking where the drill is
+    /// has not spent the photograph they are about to take, and one shared counter would let a
+    /// chat window lock the camera button.
+    pub ai_ask_limiter: Arc<ai::limit::UserLimiter>,
     /// What keeps `item_embeddings` current, or `None` when `TALDRO_EMBEDDINGS=off` and this
     /// server neither computes nor uses vectors. Unlike `ai`, it is not paired with a
     /// configuration field: `config.embeddings` says whether an operator asked for embeddings and
@@ -102,9 +106,8 @@ impl AppState {
     ///
     /// The 467 MB of weights exist only inside the container image, so a state that loaded them
     /// here would make the document generator and the whole test suite depend on a file neither
-    /// has — and `Config::for_tests` has embeddings ON, because the flag is what a search handler
-    /// reads. A test that wants the store hands in a fake embedder itself, through
-    /// [`AppState::with_parts`].
+    /// has. `Config::for_tests` has embeddings OFF for the same reason. A test that wants the
+    /// store hands in a fake embedder itself, through [`AppState::with_parts`].
     pub fn without_embeddings(
         pool: sqlx::PgPool,
         config: config::Config,
@@ -165,6 +168,9 @@ impl AppState {
         let ai_limiter = Arc::new(ai::limit::UserLimiter::new(
             config.ai.as_ref().map_or(1, |a| a.drafts_per_min),
         ));
+        let ai_ask_limiter = Arc::new(ai::limit::UserLimiter::new(
+            config.ai.as_ref().map_or(1, |a| a.asks_per_min),
+        ));
         AppState {
             pool,
             config: Arc::new(config),
@@ -173,6 +179,7 @@ impl AppState {
             ip_limiter,
             ai,
             ai_limiter,
+            ai_ask_limiter,
             embeddings,
             import_slots: inventories::import::Slots::new(),
             mail_tasks: mail::Background::default(),

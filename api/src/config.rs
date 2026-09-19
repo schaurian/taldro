@@ -204,8 +204,8 @@ pub struct AiConfig {
     pub timeout: Duration,
     pub generic: bool,
     pub drafts_per_min: u32,
-    /// Read and held, not used: `ask` is not in this slice. Parsed anyway, because the spec's
-    /// table has it and a deployment that sets it must not be refused later.
+    /// Per user, in memory, per replica, on `POST /inventories/{inv}/ai/ask`. Its own counter and
+    /// not the drafts', so a chat window cannot lock the camera button.
     pub asks_per_min: u32,
     pub access: AiAccess,
     pub taste_actions: u32,

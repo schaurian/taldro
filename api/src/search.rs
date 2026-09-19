@@ -20,6 +20,18 @@ pub const QUERY_MAX: usize = 200;
 /// The most hits one call returns. The clients page by refining the term, not by paging a ranking
 /// whose order is only meaningful within one answer.
 pub const LIMIT_MAX: i64 = 50;
+/// The most hits one call returns that were found by MEANING ALONE.
+///
+/// A nearest-neighbour query returns its k nearest whatever the distance -- `order by <=> limit k`
+/// has no notion of "too far" -- so in an inventory of eight items a search for "drill" lists all
+/// eight under "Also matching by meaning", which reads as nonsense. A distance threshold would be
+/// the honest fix and cannot be calibrated for this model: `api/tests/embed_model.rs` measures
+/// unrelated same-language items at 0.71-0.78 and a RELEVANT cross-lingual pair at 0.75, so no
+/// cut-off separates them. What is reliable is the ORDER, so the list is cut instead: five is a
+/// section a person reads, and the sixth-best guess at what they meant was never worth the line.
+/// The prompt behind `ask` is NOT cut here -- it works from `retrieve::TOP_K` candidates, because
+/// a model reading forty lines is not a person reading a list.
+pub const MEANING_MAX: usize = 5;
 
 /// How this item was found. `word` when the term occurs in its name, description or a tag;
 /// `meaning` when only the embedding brought it. An item found both ways is `word`, because that
@@ -106,8 +118,18 @@ pub async fn search(
     .await?;
     let candidates = retrieve::hydrate(&state.pool, m.inventory_id, &hits).await?;
 
+    // Word hits all the way, then at most MEANING_MAX found by meaning alone. `fuse` has already
+    // put word before meaning, so this is a cut and not a sort.
+    let mut by_meaning = 0usize;
     let hits = candidates
         .into_iter()
+        .filter(|c| match c.matched {
+            retrieve::Match::Word => true,
+            retrieve::Match::Meaning => {
+                by_meaning += 1;
+                by_meaning <= MEANING_MAX
+            }
+        })
         .map(|c| SearchHit {
             item: c.item,
             path: c.path,

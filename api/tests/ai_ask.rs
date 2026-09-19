@@ -1,55 +1,50 @@
+//! `POST /inventories/{inv}/ai/ask`: a question in, an answer and the items it rests on out.
+//!
+//! The four rules with teeth are asserted here and each names the mutation that breaks it:
+//! nothing of another inventory reaches the PROMPT (M1), one question is one taste action (M3),
+//! embeddings off still answers (M4), and a thread stores words and not prompts (M5).
+
 mod common;
 
 use common::*;
 use http::StatusCode;
+use serde_json::json;
 use sqlx::PgPool;
+use taldro::config::{AiAccess, Config};
+use uuid::Uuid;
 
-/// Between the contract and the implementation every route still waiting answers 501 and nothing
-/// else --
-/// not 404, which would tell a client lane the path is wrong, and not 200 with an empty body,
-/// which would let a client ship against an answer the server never made.
-/// `search` has left this list: it answers for real now, and its own file proves it.
-/// Mutation: let one of the five answer 404 -> that row of this test fails.
-#[sqlx::test]
-async fn the_new_routes_are_a_contract_and_answer_501(pool: PgPool) {
-    let app = App::with_ai(pool);
-    let s = bootstrap(&app).await;
-    let inv = s.inventory_id;
-    let tid = uuid::Uuid::now_v7();
-    for (method, path, body) in [
-        (
-            "POST",
-            format!("/api/v1/inventories/{inv}/ai/ask"),
-            Some(serde_json::json!({"question": "where is the drill?"})),
-        ),
-        ("GET", format!("/api/v1/inventories/{inv}/ai/threads"), None),
-        (
-            "DELETE",
-            format!("/api/v1/inventories/{inv}/ai/threads"),
-            None,
-        ),
-        (
-            "GET",
-            format!("/api/v1/inventories/{inv}/ai/threads/{tid}"),
-            None,
-        ),
-        (
-            "DELETE",
-            format!("/api/v1/inventories/{inv}/ai/threads/{tid}"),
-            None,
-        ),
-    ] {
-        let res = app.req(method, &path, Some(&s.token), body).await;
-        assert_eq!(res.status, StatusCode::NOT_IMPLEMENTED, "{method} {path}");
-        assert_eq!(
-            res.json()["error"]["code"],
-            "not_implemented",
-            "{method} {path}"
-        );
-    }
+async fn named(app: &App, s: &Session, inventory_id: Uuid, name: &str) -> String {
+    create_item(
+        app,
+        s,
+        inventory_id,
+        json!({ "name": name, "description": "", "quantity": 1 }),
+    )
+    .await
+    .to_string()
 }
 
-/// Every one of the six still needs a bearer, because a contract that is open is a contract that
+async fn under(app: &App, s: &Session, inventory_id: Uuid, parent: &str, name: &str) -> String {
+    create_item(
+        app,
+        s,
+        inventory_id,
+        json!({ "name": name, "description": "", "quantity": 1, "parent_id": parent }),
+    )
+    .await
+    .to_string()
+}
+
+async fn ask(app: &App, s: &Session, inventory_id: Uuid, question: &str) -> Resp {
+    app.post(
+        &format!("/inventories/{inventory_id}/ai/ask"),
+        &s.token,
+        json!({ "question": question }),
+    )
+    .await
+}
+
+/// Every one of the six routes needs a bearer, because a contract that is open is a contract that
 /// has to be closed later without anyone noticing it was ever open.
 /// Mutation: hang `search` on the public router -> the first row fails.
 #[sqlx::test]
@@ -62,9 +57,547 @@ async fn the_new_routes_need_a_bearer(pool: PgPool) {
         ("POST", format!("/api/v1/inventories/{inv}/ai/ask")),
         ("GET", format!("/api/v1/inventories/{inv}/ai/threads")),
     ] {
-        let res = app
-            .req(method, &path, None, Some(serde_json::json!({})))
-            .await;
+        let res = app.req(method, &path, None, Some(json!({}))).await;
         assert_eq!(res.status, StatusCode::UNAUTHORIZED, "{method} {path}");
     }
+}
+
+/// A question becomes an answer, the items it rests on, and a thread to follow up in.
+/// Mutation: return an empty `items` list from `Blocks::cited` -> the chips assertion fails.
+#[sqlx::test]
+async fn a_question_becomes_an_answer_with_the_items_it_rests_on(pool: PgPool) {
+    let (app, _e) = App::with_ai_and_embeddings(pool);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let garage = named(&app, &s, inv, "Garage").await;
+    let drill = under(&app, &s, inv, &garage, "Cordless drill").await;
+    app.settle_embeddings().await;
+    app.ai().set_answer(&format!(
+        r#"{{"answer":"The cordless drill is in the Garage.","item_ids":["{drill}"]}}"#
+    ));
+
+    let body = ask(&app, &s, inv, "where is the drill?")
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(body["answer"], "The cordless drill is in the Garage.");
+    let items = body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{body}");
+    assert_eq!(items[0]["id"], drill);
+    assert_eq!(items[0]["name"], "Cordless drill");
+    assert_eq!(
+        items[0]["path"][0]["name"], "Garage",
+        "the chip knows where it is"
+    );
+    assert!(body["thread_id"].is_string());
+
+    // The prompt the provider actually saw carried the item and its path.
+    let prompt = app.ai().last_prompt().expect("a prompt");
+    assert!(prompt.contains("Cordless drill"), "{prompt}");
+    assert!(prompt.contains(&drill), "the id it is told to cite");
+    assert!(prompt.contains("Garage"), "{prompt}");
+    assert_eq!(app.ai().last_schema_name(), Some("answer"));
+}
+
+/// The answer schema reaches the provider as the bytes it was authored as: closed objects, both
+/// safe fields required, and `answer` before `item_ids`.
+///
+/// Key order is not cosmetic. With one identical draft request, Sonnet 5 answered with 42-47
+/// output tokens and no properties when the schema's keys were serialised alphabetically and
+/// 198-211 tokens with them when they were in the authored order (`ai::schema`). This asserts the
+/// bytes that left the process, which is the only place a `Value` could not have sorted them.
+/// **MUST-RUN mutation:** build `ask::schema` with `serde_json::json!` -> the order assertion
+/// fails while every structural one stays green.
+#[sqlx::test]
+async fn the_answer_schema_reaches_the_provider_in_its_authored_key_order(pool: PgPool) {
+    let app = App::with_ai(pool);
+    let s = bootstrap(&app).await;
+    named(&app, &s, s.inventory_id, "Cordless drill").await;
+    app.ai()
+        .set_answer(r#"{"answer":"In the garage.","item_ids":[]}"#);
+    ask(&app, &s, s.inventory_id, "where is the drill?")
+        .await
+        .expect(StatusCode::OK);
+
+    let schema = app.ai().last_schema().expect("a schema");
+    let keys: Vec<usize> = ["type", "additionalProperties", "required", "properties"]
+        .iter()
+        .map(|k| {
+            schema
+                .find(&format!("\"{k}\":"))
+                .unwrap_or_else(|| panic!("{k} is missing from {schema}"))
+        })
+        .collect();
+    let mut sorted = keys.clone();
+    sorted.sort_unstable();
+    assert_eq!(
+        keys, sorted,
+        "the top-level keys are out of order: {schema}"
+    );
+    assert!(
+        schema.find("\"answer\":").unwrap() < schema.find("\"item_ids\":").unwrap(),
+        "the prose is what was asked for and comes first: {schema}"
+    );
+    assert!(
+        schema.contains(r#""additionalProperties":false"#),
+        "an open object is a 400 at the provider: {schema}"
+    );
+    assert!(
+        schema.contains(r#""required":["answer","item_ids"]"#),
+        "both safe fields are required: {schema}"
+    );
+}
+
+/// **MUST-RUN mutation M1 (the ask half).** A member of inventory A cannot get an item of
+/// inventory B into an answer -- not into the citation list, and not into the prompt. The prompt
+/// is asserted, not only the answer, because an item that reached the model already left this
+/// inventory even if the model said nothing about it.
+///
+/// The question deliberately does NOT contain the other item's words: "camera" finds the Contaflex
+/// through the MEANING half or not at all, and a nearest-neighbour query with no inventory scope
+/// returns its k nearest from the whole table whatever the words were.
+/// Mutation: delete `and e.inventory_id = $1` from `retrieve::meaning` -> the prompt assertion
+/// fails.
+#[sqlx::test]
+async fn a_member_of_one_inventory_cannot_pull_an_item_of_another_into_an_answer(pool: PgPool) {
+    let (app, _e) = App::with_ai_and_embeddings(pool);
+    let s = bootstrap(&app).await;
+    let other = create_inventory(&app, &s, "The workshop").await;
+    let secret = named(&app, &s, other, "Zeiss Ikon Contaflex").await;
+    named(&app, &s, s.inventory_id, "Cordless drill").await;
+    app.settle_embeddings().await;
+    app.ai().set_answer(&format!(
+        r#"{{"answer":"Here it is.","item_ids":["{secret}"]}}"#
+    ));
+
+    let body = ask(&app, &s, s.inventory_id, "where is the camera?")
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let prompt = app.ai().last_prompt().expect("a prompt");
+    assert!(
+        !prompt.contains("Contaflex"),
+        "another inventory reached the model: {prompt}"
+    );
+    assert!(!prompt.contains(&secret), "{prompt}");
+    assert!(
+        body["items"].as_array().unwrap().is_empty(),
+        "and an id the model invented is dropped: {body}"
+    );
+}
+
+/// **MUST-RUN mutation M3.** An ask spends exactly one taste action, the same counter a draft
+/// spends, and writes one ledger row with `kind = 'ask'` and its real tokens.
+/// Mutation: skip `ledger::reserve` in `ask` and dial the provider directly -> the
+/// `taste_remaining` assertion fails.
+#[sqlx::test]
+async fn an_ask_spends_one_taste_action_like_a_draft(pool: PgPool) {
+    let mut config = Config::for_tests_with_ai();
+    let ai = config.ai.as_mut().expect("ai on");
+    ai.access = AiAccess::Taste;
+    ai.taste_actions = 2;
+    let app = App::with_ai_config(pool.clone(), config);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    named(&app, &s, inv, "Cordless drill").await;
+    app.ai()
+        .set_answer(r#"{"answer":"In the garage.","item_ids":[]}"#);
+
+    let before = app
+        .get("/me/ai", &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(before["taste_remaining"], 2);
+
+    ask(&app, &s, inv, "where is the drill?")
+        .await
+        .expect(StatusCode::OK);
+
+    let after = app
+        .get("/me/ai", &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(
+        after["taste_remaining"], 1,
+        "a question costs what a photograph costs"
+    );
+
+    let (kind, input, taste, is_action): (String, i32, bool, bool) = sqlx::query_as(
+        "select kind, input_tokens, taste, id = action_id from ai_usage order by created_at desc limit 1",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(kind, "ask");
+    assert!(input > 0, "the real tokens the provider reported");
+    assert!(taste);
+    assert!(is_action, "and the row is its own action");
+
+    // And the allowance runs out on the right question.
+    ask(&app, &s, inv, "and the pot?")
+        .await
+        .expect(StatusCode::OK);
+    let refused = ask(&app, &s, inv, "and the ladder?").await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.text());
+    assert_eq!(
+        refused.json()["error"]["details"]["reason"],
+        "ai_allowance_used"
+    );
+}
+
+/// **MUST-RUN mutation M4 (the ask half).** With embeddings off, ask answers from word matches
+/// alone. There is no vector, no `item_embeddings` row and no error -- just a narrower prompt.
+///
+/// The assertion is on the MATCHED BLOCK of the prompt and not on the prompt as a whole, and that
+/// matters: a prompt carries three blocks, and an item created a moment ago is in "Recently
+/// changed" whatever the retrieval did. A whole-prompt assertion passed with `retrieve::hits`
+/// stubbed out to return nothing -- it was the recency block answering, not the word search -- so
+/// the rule this test is about was not held by it at all.
+/// Mutation: make `retrieve::hits` return `Ok(vec![])` when the embedder is `None` -> the matched
+/// block becomes `- (none)` and this fails.
+#[sqlx::test]
+async fn with_embeddings_off_ask_still_answers_from_word_matches(pool: PgPool) {
+    let mut config = Config::for_tests_with_ai();
+    config.embeddings = false;
+    let app = App::with_ai_config(pool.clone(), config);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let drill = named(&app, &s, inv, "Cordless drill").await;
+    app.ai().set_answer(&format!(
+        r#"{{"answer":"In the garage.","item_ids":["{drill}"]}}"#
+    ));
+
+    let body = ask(&app, &s, inv, "where is the Cordless drill?")
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(body["items"].as_array().unwrap().len(), 1, "{body}");
+    let prompt = app.ai().last_prompt().unwrap();
+    let matched = prompt
+        .split("Items that match the question:\n")
+        .nth(1)
+        .expect("the prompt has a matched block")
+        .split("\n\nRecently changed:")
+        .next()
+        .expect("the matched block ends");
+    assert!(
+        matched.contains("Cordless drill") && matched.contains(&drill),
+        "the WORD search carried it into the matched block: {prompt}"
+    );
+    let rows: i64 = sqlx::query_scalar("select count(*) from item_embeddings")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 0, "and nothing was embedded");
+}
+
+/// **MUST-RUN mutation M5.** A thread holds the question as typed and the answer as returned, and
+/// nothing else: not the assembled prompt, not the candidate list, not the system turn. That is
+/// the sentence the clients' privacy copy makes about this server.
+/// Mutation: store the assembled user turn in `ai_messages.body` -> the `no prompt` assertion
+/// fails.
+#[sqlx::test]
+async fn a_thread_stores_the_question_and_the_answer_and_not_the_prompt(pool: PgPool) {
+    let (app, _e) = App::with_ai_and_embeddings(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let drill = create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Cordless drill", "quantity": 1,
+                "description": "Serial SN-4711, bought in 2019, kept in the blue case." }),
+    )
+    .await
+    .to_string();
+    app.settle_embeddings().await;
+    app.ai().set_answer(&format!(
+        r#"{{"answer":"In the garage.","item_ids":["{drill}"]}}"#
+    ));
+
+    ask(&app, &s, inv, "where is the drill?")
+        .await
+        .expect(StatusCode::OK);
+
+    let bodies: Vec<(String, String)> =
+        sqlx::query_as("select role, body from ai_messages order by created_at, id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(bodies.len(), 2);
+    assert_eq!(
+        bodies[0],
+        ("user".to_owned(), "where is the drill?".to_owned())
+    );
+    assert_eq!(
+        bodies[1],
+        ("assistant".to_owned(), "In the garage.".to_owned())
+    );
+    for (_, body) in &bodies {
+        assert!(
+            !body.contains("Items that match"),
+            "the prompt is not stored: {body}"
+        );
+        assert!(
+            !body.contains("You answer questions"),
+            "nor the system turn: {body}"
+        );
+        assert!(!body.contains("SN-4711"), "nor the item's own text: {body}");
+    }
+    let title: String = sqlx::query_scalar("select title from ai_threads")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        title, "where is the drill?",
+        "the person's own words, cut to 60"
+    );
+    // The cited ids ARE stored: a thread holds references, which is what lets it be read back with
+    // the item's name and path as they are then.
+    let cited: Vec<Uuid> =
+        sqlx::query_scalar("select item_ids from ai_messages where role = 'assistant'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(cited, vec![Uuid::parse_str(&drill).unwrap()]);
+}
+
+/// A follow-up continues the thread, and the earlier turns reach the prompt so "and the other
+/// one?" means something.
+/// Mutation: never load the history -> the prompt assertion fails.
+#[sqlx::test]
+async fn a_follow_up_carries_the_thread(pool: PgPool) {
+    let app = App::with_ai(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    named(&app, &s, inv, "Cordless drill").await;
+    app.ai()
+        .set_answer(r#"{"answer":"In the garage.","item_ids":[]}"#);
+    let first = ask(&app, &s, inv, "where is the drill?")
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let tid = first["thread_id"].as_str().unwrap().to_owned();
+
+    let second = app
+        .post(
+            &format!("/inventories/{inv}/ai/ask"),
+            &s.token,
+            json!({ "thread_id": tid, "question": "and how many are there?" }),
+        )
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(second["thread_id"], tid, "the same thread");
+    let prompt = app.ai().last_prompt().expect("a prompt");
+    assert!(prompt.contains("Earlier in this conversation:"), "{prompt}");
+    assert!(prompt.contains("you: where is the drill?"), "{prompt}");
+    assert!(prompt.contains("taldro: In the garage."), "{prompt}");
+    let rows: i64 = sqlx::query_scalar("select count(*) from ai_threads")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 1, "a follow-up opens no second thread");
+}
+
+/// A thread_id that names nobody's thread, or somebody else's, is 404. Not 403: a thread another
+/// member owns is not a thing this caller is allowed to know exists. And it is refused BEFORE
+/// anything is reserved, so a client bug costs nothing.
+/// Mutation: look up the thread by id alone -> the other-member row answers 200.
+#[sqlx::test]
+async fn another_members_thread_is_not_found(pool: PgPool) {
+    let app = App::with_ai(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let other = direct_member(&pool, inv, "editor@example.com", "editor").await;
+    named(&app, &s, inv, "Cordless drill").await;
+    app.ai()
+        .set_answer(r#"{"answer":"In the garage.","item_ids":[]}"#);
+    let mine = ask(&app, &s, inv, "where is the drill?")
+        .await
+        .expect(StatusCode::OK)
+        .json()["thread_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let before: i64 = sqlx::query_scalar("select count(*) from ai_usage")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    for (token, tid) in [
+        (&other.token, mine.clone()),
+        (&s.token, Uuid::now_v7().to_string()),
+    ] {
+        let res = app
+            .post(
+                &format!("/inventories/{inv}/ai/ask"),
+                token,
+                json!({ "thread_id": tid, "question": "and the pot?" }),
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.text());
+        assert_eq!(res.code(), "not_found");
+    }
+    let after: i64 = sqlx::query_scalar("select count(*) from ai_usage")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(after, before, "a 404 spends nothing");
+}
+
+/// Without a provider, ask is 503 ai_disabled and not one row is written anywhere.
+/// Mutation: open the thread before the provider check -> the ai_threads count fails.
+#[sqlx::test]
+async fn without_a_provider_ask_is_503_and_writes_nothing(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let res = ask(&app, &s, s.inventory_id, "where is the drill?").await;
+    assert_eq!(
+        res.status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "{}",
+        res.text()
+    );
+    assert_eq!(res.json()["error"]["details"]["reason"], "ai_disabled");
+    for table in ["ai_threads", "ai_messages", "ai_usage"] {
+        let rows: i64 = sqlx::query_scalar(&format!("select count(*) from {table}"))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(rows, 0, "{table}");
+    }
+}
+
+/// The per-minute limit is TALDRO_AI_ASKS_PER_MIN, its own counter, and it does not eat the
+/// draft limiter's slots.
+/// Mutation: share one limiter -> the "drafts still work" assertion fails.
+#[sqlx::test]
+async fn asks_have_their_own_per_minute_limit(pool: PgPool) {
+    let mut config = Config::for_tests_with_ai();
+    config.ai.as_mut().expect("ai on").asks_per_min = 1;
+    let app = App::with_ai_config(pool, config);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    named(&app, &s, inv, "Cordless drill").await;
+    app.ai()
+        .set_answer(r#"{"answer":"In the garage.","item_ids":[]}"#);
+
+    ask(&app, &s, inv, "where is the drill?")
+        .await
+        .expect(StatusCode::OK);
+    let refused = ask(&app, &s, inv, "and the pot?").await;
+    assert_eq!(refused.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(refused.code(), "rate_limited");
+    assert!(refused.headers.contains_key("retry-after"));
+
+    // The drafts limiter is untouched: a chat window must not lock the camera button.
+    app.ai().succeed();
+    app.post(
+        &format!("/inventories/{inv}/ai/draft"),
+        &s.token,
+        json!({ "image": { "base64": png_base64() } }),
+    )
+    .await
+    .expect(StatusCode::OK);
+}
+
+/// The question is validated before anything is reserved: empty, whitespace, 2001 characters and
+/// a NUL are 422, and no ledger row and no thread exist afterwards.
+/// Mutation: validate after `reserve` -> the ai_usage count assertion fails.
+#[sqlx::test]
+async fn a_bad_question_costs_nothing(pool: PgPool) {
+    let app = App::with_ai(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    for question in [
+        String::new(),
+        "   ".to_owned(),
+        "x".repeat(2001),
+        "where is the \u{0} drill?".to_owned(),
+    ] {
+        let res = app
+            .post(
+                &format!("/inventories/{inv}/ai/ask"),
+                &s.token,
+                json!({ "question": question }),
+            )
+            .await;
+        res.expect_invalid("question");
+    }
+    for table in ["ai_usage", "ai_threads"] {
+        let rows: i64 = sqlx::query_scalar(&format!("select count(*) from {table}"))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(rows, 0, "{table}");
+    }
+    assert_eq!(app.ai().calls(), 0, "and no provider call was made");
+}
+
+/// A provider that fails is 502 ai_provider, its message is not echoed, and the thread is NOT
+/// written -- there is no answer to record. The action is settled or released exactly as a
+/// draft's is.
+/// Mutation: write the thread before the provider call -> the ai_messages count fails.
+#[sqlx::test]
+async fn a_provider_failure_is_502_and_leaves_no_half_thread(pool: PgPool) {
+    let app = App::with_ai(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    named(&app, &s, inv, "Cordless drill").await;
+
+    // Billed: the call cost tokens and produced nothing, so the row is settled and kept.
+    app.ai().fail_upstream(
+        "the model is overloaded, says upstream",
+        Some(taldro::ai::provider::Usage {
+            input_tokens: 1200,
+            output_tokens: 4,
+        }),
+    );
+    let res = ask(&app, &s, inv, "where is the drill?").await;
+    assert_eq!(res.status, StatusCode::BAD_GATEWAY, "{}", res.text());
+    assert_eq!(res.json()["error"]["details"]["reason"], "ai_provider");
+    assert!(
+        !res.text().contains("overloaded"),
+        "a third party's prose never reaches the caller: {}",
+        res.text()
+    );
+
+    // And an answer that is not the JSON the schema asked for is the same 502.
+    app.ai().set_answer("I am afraid I cannot.");
+    let res = ask(&app, &s, inv, "where is the drill?").await;
+    assert_eq!(res.status, StatusCode::BAD_GATEWAY, "{}", res.text());
+
+    for table in ["ai_threads", "ai_messages"] {
+        let rows: i64 = sqlx::query_scalar(&format!("select count(*) from {table}"))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(rows, 0, "{table}: no half thread");
+    }
+    let settled: i64 =
+        sqlx::query_scalar("select count(*) from ai_usage where input_tokens > 0 and kind = 'ask'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(settled >= 1, "the billed call kept its row");
+}
+
+/// Ask is reading, so a viewer may ask. Draft needs an editor because it exists to create an item;
+/// asking where something is, is not writing.
+/// Mutation: take `Member<Editor>` -> the viewer's 200 fails.
+#[sqlx::test]
+async fn a_viewer_may_ask(pool: PgPool) {
+    let app = App::with_ai(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    named(&app, &s, inv, "Cordless drill").await;
+    app.ai()
+        .set_answer(r#"{"answer":"In the garage.","item_ids":[]}"#);
+    let viewer = direct_member(&pool, inv, "viewer@example.com", "viewer").await;
+    ask(&app, &viewer, inv, "where is the drill?")
+        .await
+        .expect(StatusCode::OK);
 }

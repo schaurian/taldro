@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from ai_threads where id = $1 and user_id = $2 and inventory_id = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "38657114a0d9f9603c9cd43ca7f0eb2a939436149ca3fe552220db8a73125834"
+}

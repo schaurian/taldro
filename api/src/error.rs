@@ -124,12 +124,6 @@ pub enum AppError {
 
     #[error("service unavailable")]
     Unavailable,
-    /// A route the document promises and the code does not answer yet. It exists between the
-    /// contract PR of this slice and the PR that implements each route, and this variant is
-    /// deleted by the last of them -- a 501 that outlives its contract is a lie in the document.
-    #[error("not implemented")]
-    NotImplemented,
-
     #[error("internal error")]
     Internal(#[from] anyhow::Error),
 }
@@ -164,7 +158,7 @@ pub struct ErrorDetail {
     /// `email_unverified`), an `unauthorized`
     /// (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
     /// (`email_disabled`, `ai_disabled`, `ai_busy`), a `bad_gateway` (`ai_provider`) and a
-    /// `token_name_taken`; nothing at all for a `not_implemented`; and `retry_after_seconds` for
+    /// `token_name_taken`; and `retry_after_seconds` for
     /// `rate_limited`. Free-form
     /// on purpose -- a schema that pinned it to an object would make the 422 body invalid.
     pub details: Value,
@@ -207,7 +201,6 @@ impl AppError {
             PlanItemLimit { .. } => StatusCode::FORBIDDEN,
             Unavailable | EmailDisabled | AiDisabled | AiBusy => StatusCode::SERVICE_UNAVAILABLE,
             AiUpstream => StatusCode::BAD_GATEWAY,
-            NotImplemented => StatusCode::NOT_IMPLEMENTED,
             Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -239,7 +232,6 @@ impl AppError {
             PlanItemLimit { .. } => "forbidden",
             Unavailable | EmailDisabled | AiDisabled | AiBusy => "unavailable",
             AiUpstream => "bad_gateway",
-            NotImplemented => "not_implemented",
             Internal(_) => "internal",
         }
     }
@@ -905,23 +897,5 @@ mod tests {
             assert_eq!(error.code(), code, "{reason}");
             assert_eq!(error.details()["reason"], reason);
         }
-    }
-
-    /// A route that exists in the document and not yet in the code says so with a status of its
-    /// own. It is temporary by construction: Task 15 deletes this variant, and the OpenAPI test's
-    /// ERROR_CODES row goes with it, so a 501 cannot outlive the contract it was written for.
-    /// Mutation: map `NotImplemented` to 500 -> the status assertion fails.
-    #[test]
-    fn a_route_that_is_only_a_contract_answers_501() {
-        assert_eq!(
-            AppError::NotImplemented.status(),
-            StatusCode::NOT_IMPLEMENTED
-        );
-        assert_eq!(AppError::NotImplemented.code(), "not_implemented");
-        assert_eq!(
-            AppError::NotImplemented.details(),
-            Value::Null,
-            "there is no reason to give: the handler is not written yet"
-        );
     }
 }

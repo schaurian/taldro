@@ -37,6 +37,21 @@ a marketplace; the self-hosted taldro AI key (issue #186). Server-side speech of
   item create/update/photo change and by a one-off backfill on upgrade.
 - Retrieval = hybrid: vector nearest neighbours plus the existing word match, merged, top 20 with each item's path
   (root › box › …). The web's and app's search boxes gain "by meaning" results beneath the word matches.
+- The word half looks a QUESTION up by its longest words as well as whole, because `%where is the Cordless
+  drill?%` matches nothing: without that, ask on a server with `TALDRO_EMBEDDINGS=off` had no word matches at all
+  and answered from the recency block alone. Words of four characters or more, the four longest, whole-term matches
+  ranked above them — a length rule rather than a stop-word list, because the content word is the long one in all
+  thirteen languages and a stop-word list per language is thirteen lists to maintain.
+- **At most five of those hits are ones only the embedding found.** A nearest-neighbour query returns its k nearest
+  whatever the distance, so without a cut a search in a small inventory lists the whole inventory under "by
+  meaning". A distance threshold would be the honest fix and cannot be calibrated for this model: unrelated
+  same-language items measure 0.71–0.78 and a *relevant* cross-lingual pair 0.75, so no cut-off separates them.
+  The prompt behind `ask` is not cut this way — a model reading forty lines is not a person reading a list.
+- **A known limit, written down rather than fixed here: an inventory is searched well in the language it was
+  written in.** multilingual-e5-small does not put an English "drill" near "wo ist die Bohrmaschine"; ask taldro's
+  model may bridge languages in its answer, the retrieval does not. Bridging it would need a translation step,
+  which is a second provider call and a second billed row per question — so the honest answer for this release is
+  the sentence above, and a follow-up issue if real use asks for more.
 
 ## Ask taldro
 - `POST /inventories/{inv}/ai/ask { thread_id?, question }` → `{ thread_id, answer, items: [{id, name, path}] }`.

@@ -33,17 +33,16 @@ pub struct ServerInfo {
 pub struct AiInfo {
     /// Whether `POST /inventories/{inv}/ai/draft` exists on this server.
     pub drafts: bool,
-    /// Whether "ask taldro" exists. Still false here: the route is published and answers 501
-    /// until the implementation lands, and a client that drew a chat would draw a broken one.
+    /// Whether "ask taldro" exists on this server: true exactly when a provider is configured.
+    /// Not affected by `smart_search` -- ask with embeddings off is ask working, on a narrower
+    /// retrieval, and a client draws the same chat either way.
     pub ask: bool,
     /// Whether this server searches by meaning, so a client knows whether to draw the "by
     /// meaning" section beneath the word matches at all. Independent of `drafts` and `ask` once
     /// it is real: embeddings need no provider and nothing leaves the server.
     ///
-    /// True from the PR that made `GET /inventories/{inv}/search` answer for real. It is
-    /// `TALDRO_EMBEDDINGS` and nothing else: a server with no provider at all still searches by
-    /// meaning, because embeddings are computed here and never leave. `ask` is still a literal
-    /// `false` and flips in the PR that makes its own route real.
+    /// It is `TALDRO_EMBEDDINGS` and nothing else: a server with no provider at all still
+    /// searches by meaning, because embeddings are computed here and never leave.
     pub smart_search: bool,
     /// Whether the apps should show the "generic model" label beside AI results.
     pub generic: bool,
@@ -60,9 +59,7 @@ pub async fn server_info(State(state): State<AppState>) -> Json<ServerInfo> {
         email: state.config.mail.is_some(),
         ai: AiInfo {
             drafts: state.ai.is_some(),
-            // Not in this release; a literal, not a setting, so nothing can switch it on by
-            // accident before the endpoint exists.
-            ask: false,
+            ask: state.ai.is_some(),
             smart_search: state.config.embeddings,
             generic: state.config.ai.as_ref().is_some_and(|ai| ai.generic),
         },

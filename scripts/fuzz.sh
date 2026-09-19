@@ -128,10 +128,12 @@ python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_P
 #
 # The operations that are published and not yet answered join them: Schemathesis's
 # `not_a_server_error` check fails on any status at or above 500, and a documented 501 is still a
-# 5xx. That is the six of the ask-and-search contract. Each implementation PR takes its own name
-# off this list, and the `operationId not found` guard below makes that a forced move rather than
-# an optional one -- a name left here after the route works is a name that no longer resolves,
-# and the run goes red.
+# 5xx. The ask-and-search six came off this list when their handlers landed: `search`,
+# `list_threads`, `get_thread` and `delete_thread` are fuzzed in every phase now, and `ask` and
+# `delete_threads` are stateful-phase holdouts in scripts/schemathesis.toml. Each implementation PR
+# takes its own name off this list, and the `operationId not found` guard below makes that a forced
+# move rather than an optional one -- a name left here after the route works is a name that no
+# longer resolves, and the run goes red.
 #
 # `import_inventory` is here for a different reason, and permanently: **Schemathesis cannot send
 # its body at all.** The operation consumes `application/zip`, and the runner has no serializer
@@ -145,7 +147,6 @@ python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_P
 # which is seeded, reproducible and runs in the ordinary test suite.
 EXCLUDE=()
 for op in logout change_password delete_me revoke_token \
-          ask list_threads get_thread delete_thread delete_threads \
           import_inventory; do
   if ! python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids={o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}; sys.exit(0 if sys.argv[2] in ids else 1)' "$SCHEMA" "$op"; then
     echo "operationId '$op' not found in /openapi.json; refusing to fuzz with a token that could be revoked" >&2
@@ -163,7 +164,7 @@ done
 # shape of failure this whole guard exists to prevent: red on a commit that changed nothing, on a
 # job that only runs when `api/`, `scripts/` or a compose file moves. Checked here rather than
 # trusted, for the same reason the exclusions above are.
-for op in restore_item draft forgot resend_verification change_email; do
+for op in restore_item draft ask delete_threads forgot resend_verification change_email; do
   if ! python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids={o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}; sys.exit(0 if sys.argv[2] in ids else 1)' "$SCHEMA" "$op"; then
     echo "operationId '$op' not found in /openapi.json; scripts/schemathesis.toml holds it out of the stateful phase by that name and would now be inert" >&2
     python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sorted({o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}))' "$SCHEMA" >&2

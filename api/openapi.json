@@ -1024,6 +1024,7 @@
           "ai"
         ],
         "summary": "Ask a question about this inventory.",
+        "description": "The order of this handler is the whole rule set, and everything cheap and everything refusable\nhappens before the expensive, billable one -- the same order the draft handler has, and for the\nsame reason. A client bug (a thread_id that names nobody's thread) must not cost the person an\nAI action, so it is a 404 before anything is reserved.",
         "operationId": "ask",
         "parameters": [
           {
@@ -1129,16 +1130,6 @@
                 "description": "Seconds to wait before retrying"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "not_implemented: this server publishes the route and does not answer it yet",
             "content": {
               "application/json": {
                 "schema": {
@@ -1401,16 +1392,6 @@
                 }
               }
             }
-          },
-          "501": {
-            "description": "not_implemented: this server publishes the route and does not answer it yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
           }
         },
         "security": [
@@ -1462,16 +1443,6 @@
           },
           "404": {
             "description": "not_found: no such inventory, or the caller is not a member",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "not_implemented: this server publishes the route and does not answer it yet",
             "content": {
               "application/json": {
                 "schema": {
@@ -1555,16 +1526,6 @@
                 }
               }
             }
-          },
-          "501": {
-            "description": "not_implemented: this server publishes the route and does not answer it yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
           }
         },
         "security": [
@@ -1625,16 +1586,6 @@
           },
           "404": {
             "description": "not_found: no such inventory, the caller is not a member, or the thread is not theirs",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "not_implemented: this server publishes the route and does not answer it yet",
             "content": {
               "application/json": {
                 "schema": {
@@ -4569,7 +4520,7 @@
         "properties": {
           "ask": {
             "type": "boolean",
-            "description": "Whether \"ask taldro\" exists. Still false here: the route is published and answers 501\nuntil the implementation lands, and a client that drew a chat would draw a broken one."
+            "description": "Whether \"ask taldro\" exists on this server: true exactly when a provider is configured.\nNot affected by `smart_search` -- ask with embeddings off is ask working, on a narrower\nretrieval, and a client draws the same chat either way."
           },
           "drafts": {
             "type": "boolean",
@@ -4581,7 +4532,7 @@
           },
           "smart_search": {
             "type": "boolean",
-            "description": "Whether this server searches by meaning, so a client knows whether to draw the \"by\nmeaning\" section beneath the word matches at all. Independent of `drafts` and `ask` once\nit is real: embeddings need no provider and nothing leaves the server.\n\nTrue from the PR that made `GET /inventories/{inv}/search` answer for real. It is\n`TALDRO_EMBEDDINGS` and nothing else: a server with no provider at all still searches by\nmeaning, because embeddings are computed here and never leave. `ask` is still a literal\n`false` and flips in the PR that makes its own route real."
+            "description": "Whether this server searches by meaning, so a client knows whether to draw the \"by\nmeaning\" section beneath the word matches at all. Independent of `drafts` and `ask` once\nit is real: embeddings need no provider and nothing leaves the server.\n\nIt is `TALDRO_EMBEDDINGS` and nothing else: a server with no provider at all still\nsearches by meaning, because embeddings are computed here and never leave."
           }
         }
       },
@@ -4907,7 +4858,7 @@
             "example": "not_found"
           },
           "details": {
-            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden`\n(`registration_closed`, `token_read_only`, `session_required`, `ai_allowance_used`,\n`plan_item_limit`,\n`email_unverified`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`, `ai_disabled`, `ai_busy`), a `bad_gateway` (`ai_provider`) and a\n`token_name_taken`; nothing at all for a `not_implemented`; and `retry_after_seconds` for\n`rate_limited`. Free-form\non purpose -- a schema that pinned it to an object would make the 422 body invalid."
+            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden`\n(`registration_closed`, `token_read_only`, `session_required`, `ai_allowance_used`,\n`plan_item_limit`,\n`email_unverified`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`, `ai_disabled`, `ai_busy`), a `bad_gateway` (`ai_provider`) and a\n`token_name_taken`; and `retry_after_seconds` for\n`rate_limited`. Free-form\non purpose -- a schema that pinned it to an object would make the 422 body invalid."
           },
           "message": {
             "type": "string"

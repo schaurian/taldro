@@ -23,16 +23,16 @@ import kotlinx.serialization.encoding.*
 /**
  * Which AI features this server has. Four booleans and nothing else: a client draws a button or it does not, and nothing here says which provider or which model -- that is the operator's business, and `generic` is the only part of it anyone needs.
  *
- * @param ask Whether \"ask taldro\" exists. Still false here: the route is published and answers 501 until the implementation lands, and a client that drew a chat would draw a broken one.
+ * @param ask Whether \"ask taldro\" exists on this server: true exactly when a provider is configured. Not affected by `smart_search` -- ask with embeddings off is ask working, on a narrower retrieval, and a client draws the same chat either way.
  * @param drafts Whether `POST /inventories/{inv}/ai/draft` exists on this server.
  * @param generic Whether the apps should show the \"generic model\" label beside AI results.
- * @param smartSearch Whether this server searches by meaning, so a client knows whether to draw the \"by meaning\" section beneath the word matches at all. Independent of `drafts` and `ask` once it is real: embeddings need no provider and nothing leaves the server.  True from the PR that made `GET /inventories/{inv}/search` answer for real. It is `TALDRO_EMBEDDINGS` and nothing else: a server with no provider at all still searches by meaning, because embeddings are computed here and never leave. `ask` is still a literal `false` and flips in the PR that makes its own route real.
+ * @param smartSearch Whether this server searches by meaning, so a client knows whether to draw the \"by meaning\" section beneath the word matches at all. Independent of `drafts` and `ask` once it is real: embeddings need no provider and nothing leaves the server.  It is `TALDRO_EMBEDDINGS` and nothing else: a server with no provider at all still searches by meaning, because embeddings are computed here and never leave.
  */
 @Serializable
 
 data class AiInfo (
 
-    /* Whether \"ask taldro\" exists. Still false here: the route is published and answers 501 until the implementation lands, and a client that drew a chat would draw a broken one. */
+    /* Whether \"ask taldro\" exists on this server: true exactly when a provider is configured. Not affected by `smart_search` -- ask with embeddings off is ask working, on a narrower retrieval, and a client draws the same chat either way. */
     @SerialName(value = "ask") @Required val ask: kotlin.Boolean,
 
     /* Whether `POST /inventories/{inv}/ai/draft` exists on this server. */
@@ -41,7 +41,7 @@ data class AiInfo (
     /* Whether the apps should show the \"generic model\" label beside AI results. */
     @SerialName(value = "generic") @Required val generic: kotlin.Boolean,
 
-    /* Whether this server searches by meaning, so a client knows whether to draw the \"by meaning\" section beneath the word matches at all. Independent of `drafts` and `ask` once it is real: embeddings need no provider and nothing leaves the server.  True from the PR that made `GET /inventories/{inv}/search` answer for real. It is `TALDRO_EMBEDDINGS` and nothing else: a server with no provider at all still searches by meaning, because embeddings are computed here and never leave. `ask` is still a literal `false` and flips in the PR that makes its own route real. */
+    /* Whether this server searches by meaning, so a client knows whether to draw the \"by meaning\" section beneath the word matches at all. Independent of `drafts` and `ask` once it is real: embeddings need no provider and nothing leaves the server.  It is `TALDRO_EMBEDDINGS` and nothing else: a server with no provider at all still searches by meaning, because embeddings are computed here and never leave. */
     @SerialName(value = "smart_search") @Required val smartSearch: kotlin.Boolean
 
 ) {

@@ -8,8 +8,37 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+use crate::ai::prompt;
+use crate::ai::provider::{AiError, Completion, Photo, Usage};
 use crate::items::queries::{DESCRIPTION_MAX, NAME_MAX, PROPERTY_KEY_MAX, PROPERTY_VALUE_MAX};
 use crate::items::tags::TAG_MAX;
+
+/// The draft call, as a completion. Everything about what a draft ASKS FOR lives here, and the
+/// handler only decides whether to make the call.
+pub fn request(photo: &Photo) -> Completion<'_> {
+    Completion {
+        system: prompt::SYSTEM,
+        user: prompt::USER,
+        photo: Some(photo),
+        schema: prompt::schema(),
+        schema_name: "draft",
+        max_tokens: prompt::MAX_TOKENS,
+    }
+}
+
+/// What came back, as a draft. An answer that is not the JSON the schema asked for is an upstream
+/// failure and not a validation error: the caller sent a photograph, and what the provider did with
+/// it is nothing they can correct. The usage travels with the error because the call was billed
+/// whatever the caller got.
+pub fn parse(raw: &str, usage: Usage) -> Result<RawDraft, AiError> {
+    serde_json::from_str(raw).map_err(|e| AiError::Upstream {
+        message: format!(
+            "the provider's answer is not a draft ({e}): {}",
+            crate::ai::provider::for_the_log(raw)
+        ),
+        usage: Some(usage),
+    })
+}
 
 /// Owner ruling, 2026-09-18: at most five properties on a draft. The item endpoints take a
 /// hundred; a draft is a form somebody is about to read, and five is what fits on a phone before

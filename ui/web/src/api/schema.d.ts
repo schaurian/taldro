@@ -192,7 +192,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ask a question about this inventory. */
+        /**
+         * Ask a question about this inventory.
+         * @description The order of this handler is the whole rule set, and everything cheap and everything refusable
+         *     happens before the expensive, billable one -- the same order the draft handler has, and for the
+         *     same reason. A client bug (a thread_id that names nobody's thread) must not cost the person an
+         *     AI action, so it is a 404 before anything is reserved.
+         */
         post: operations["ask"];
         delete?: never;
         options?: never;
@@ -755,8 +761,9 @@ export interface components {
          *     it does not, and nothing here says which provider or which model -- that is the operator's
          *     business, and `generic` is the only part of it anyone needs. */
         AiInfo: {
-            /** @description Whether "ask taldro" exists. Still false here: the route is published and answers 501
-             *     until the implementation lands, and a client that drew a chat would draw a broken one. */
+            /** @description Whether "ask taldro" exists on this server: true exactly when a provider is configured.
+             *     Not affected by `smart_search` -- ask with embeddings off is ask working, on a narrower
+             *     retrieval, and a client draws the same chat either way. */
             ask: boolean;
             /** @description Whether `POST /inventories/{inv}/ai/draft` exists on this server. */
             drafts: boolean;
@@ -766,10 +773,8 @@ export interface components {
              *     meaning" section beneath the word matches at all. Independent of `drafts` and `ask` once
              *     it is real: embeddings need no provider and nothing leaves the server.
              *
-             *     True from the PR that made `GET /inventories/{inv}/search` answer for real. It is
-             *     `TALDRO_EMBEDDINGS` and nothing else: a server with no provider at all still searches by
-             *     meaning, because embeddings are computed here and never leave. `ask` is still a literal
-             *     `false` and flips in the PR that makes its own route real. */
+             *     It is `TALDRO_EMBEDDINGS` and nothing else: a server with no provider at all still
+             *     searches by meaning, because embeddings are computed here and never leave. */
             smart_search: boolean;
         };
         AskAnswer: {
@@ -924,7 +929,7 @@ export interface components {
              *     `email_unverified`), an `unauthorized`
              *     (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
              *     (`email_disabled`, `ai_disabled`, `ai_busy`), a `bad_gateway` (`ai_provider`) and a
-             *     `token_name_taken`; nothing at all for a `not_implemented`; and `retry_after_seconds` for
+             *     `token_name_taken`; and `retry_after_seconds` for
              *     `rate_limited`. Free-form
              *     on purpose -- a schema that pinned it to an object would make the 422 body invalid. */
             details: unknown;
@@ -2322,15 +2327,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not_implemented: this server publishes the route and does not answer it yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description bad_gateway with details.reason ai_provider: the provider failed or did not answer; the reason is logged, never echoed */
             502: {
                 headers: {
@@ -2511,15 +2507,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not_implemented: this server publishes the route and does not answer it yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
         };
     };
     delete_threads: {
@@ -2560,15 +2547,6 @@ export interface operations {
             };
             /** @description not_found: no such inventory, or the caller is not a member */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description not_implemented: this server publishes the route and does not answer it yet */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2626,15 +2604,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not_implemented: this server publishes the route and does not answer it yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
         };
     };
     delete_thread: {
@@ -2676,15 +2645,6 @@ export interface operations {
             };
             /** @description not_found: no such inventory, the caller is not a member, or the thread is not theirs */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description not_implemented: this server publishes the route and does not answer it yet */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };

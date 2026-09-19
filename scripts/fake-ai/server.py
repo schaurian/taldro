@@ -9,8 +9,10 @@ nothing to build, and the healthcheck is python itself rather than a curl that m
 Not used by the Rust tests: those drive `ai::fake::FakeProvider` in process, and the two real HTTP
 clients are proved against servers `api/tests/fake_provider.rs` starts itself.
 
-POST /v1/chat/completions -> the canned draft, with token counts that are not round numbers so a
-cost assertion cannot pass by accident.
+POST /v1/chat/completions -> the canned draft when the request carries an image, and the canned
+ANSWER when it does not: one endpoint serves both, because `ask` and `draft` are the same call with
+a different schema and no photograph. Token counts are not round numbers so a cost assertion cannot
+pass by accident.
 POST /v1/chat/completions?fail=1 -> 500, for driving the 502 path from an e2e flow.
 GET /healthz -> ok.
 """
@@ -36,7 +38,35 @@ DRAFT = {
     "confidence": 0.82,
     "from_image": ["name", "serial", "barcode"],
 }
+# What an ask gets: a sentence and no cited ids. No ids, deliberately -- this server knows nothing
+# about the inventory it is answering for, and every id it could invent would be dropped by
+# `ask::normalise_answer` anyway, which is the behaviour worth exercising here.
+ANSWER = {
+    "answer": "I cannot see anything in this inventory that answers that.",
+    "item_ids": [],
+}
 USAGE = {"prompt_tokens": 1234, "completion_tokens": 87, "total_tokens": 1321}
+
+
+def has_image(body):
+    """Whether this request carries a photograph, i.e. whether it is a draft and not a question.
+
+    Read off the wire shape rather than the prompt: the API sends the image as an `image_url` part
+    beside the text (see `ai::openai::request_body`), and a question sends one text part.
+    """
+    try:
+        payload = json.loads(body or b"{}")
+    except ValueError:
+        return False
+    for message in payload.get("messages") or []:
+        content = message.get("content")
+        if isinstance(content, list):
+            if any(
+                isinstance(part, dict) and part.get("type") == "image_url"
+                for part in content
+            ):
+                return True
+    return False
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -61,7 +91,7 @@ class Handler(BaseHTTPRequestHandler):
         # Read the body whatever happens: a request left unread makes the client's connection
         # unusable, which is the same trap api/src/lib.rs::close_on_unread_body exists for.
         length = int(self.headers.get("content-length") or 0)
-        self.rfile.read(length)
+        body = self.rfile.read(length)
         if url.path != "/v1/chat/completions":
             self._send(404, {"error": "no such path"})
             return
@@ -78,7 +108,12 @@ class Handler(BaseHTTPRequestHandler):
                     {
                         "index": 0,
                         "finish_reason": "stop",
-                        "message": {"role": "assistant", "content": json.dumps(DRAFT)},
+                        "message": {
+                            "role": "assistant",
+                            "content": json.dumps(
+                                DRAFT if has_image(body) else ANSWER
+                            ),
+                        },
                     }
                 ],
                 "usage": USAGE,

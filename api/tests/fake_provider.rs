@@ -85,14 +85,12 @@ async fn the_anthropic_client_sends_the_documented_request_and_reads_the_answer(
         Some("sk-ant-test"),
     );
     let provider = taldro::ai::anthropic::AnthropicProvider::new(&cfg).expect("a provider");
-    let (raw, usage) = provider
-        .draft(
-            taldro::ai::prompt::SYSTEM,
-            taldro::ai::prompt::USER,
-            &photo(),
-        )
+    let photo = photo();
+    let (text, usage) = provider
+        .complete(taldro::ai::draft::request(&photo))
         .await
         .expect("a draft");
+    let raw = taldro::ai::draft::parse(&text, usage).expect("a draft");
     assert_eq!(raw.name, "Cordless drill");
     assert_eq!(usage.input_tokens, 1200);
     assert_eq!(usage.output_tokens, 80);
@@ -103,8 +101,59 @@ async fn the_anthropic_client_sends_the_documented_request_and_reads_the_answer(
         taldro::ai::anthropic::API_VERSION
     );
     assert_eq!(body["model"], "test-model");
+    // The image block is FIRST, before the text: the Messages reference puts the photograph ahead
+    // of the question about it, and the whole request builder is shared with `ask` now, so a
+    // refactor that reordered the parts would be silent without this line.
+    assert_eq!(body["messages"][0]["content"][0]["type"], "image");
     assert_eq!(body["messages"][0]["content"][0]["source"]["data"], "AQID");
+    assert_eq!(body["messages"][0]["content"][1]["type"], "text");
     assert_eq!(body["output_config"]["format"]["type"], "json_schema");
+}
+
+/// A question over the real Anthropic client: no image block, the ask schema, and the answer read
+/// back as text. The one place the ask request itself goes over a socket.
+/// Mutation: send `photo: Some(...)` for an ask -> the content-length assertion fails.
+#[tokio::test]
+async fn the_anthropic_client_asks_without_an_image() {
+    let (base, seen) = serve(
+        "/v1/messages",
+        json!({"id":"msg_2","model":"test-model","stop_reason":"end_turn",
+               "content":[{"type":"text","text":"{\"answer\":\"In the garage.\",\"item_ids\":[]}"}],
+               "usage":{"input_tokens":2000,"output_tokens":30}}),
+    )
+    .await;
+    let cfg = config(
+        AiProviderKind::Anthropic,
+        format!("{base}/v1/messages"),
+        Some("sk-ant-test"),
+    );
+    let provider = taldro::ai::anthropic::AnthropicProvider::new(&cfg).expect("a provider");
+    let (text, usage) = provider
+        .complete(taldro::ai::provider::Completion {
+            system: taldro::ai::ask::SYSTEM,
+            user: "Question:\nwhere is the drill?",
+            photo: None,
+            schema: taldro::ai::ask::schema(),
+            schema_name: "answer",
+            max_tokens: taldro::ai::ask::MAX_TOKENS,
+        })
+        .await
+        .expect("an answer");
+    assert_eq!(text, r#"{"answer":"In the garage.","item_ids":[]}"#);
+    assert_eq!(usage.input_tokens, 2000);
+    let (_headers, body) = seen.lock().unwrap().clone().expect("the server was called");
+    let content = body["messages"][0]["content"].as_array().unwrap();
+    assert_eq!(content.len(), 1, "a question carries no image: {content:?}");
+    assert_eq!(content[0]["type"], "text");
+    assert_eq!(body["max_tokens"], taldro::ai::ask::MAX_TOKENS);
+    assert_eq!(
+        body["output_config"]["format"]["schema"]["properties"]
+            .as_object()
+            .unwrap()
+            .len(),
+        2,
+        "the ask schema, not the draft's"
+    );
 }
 
 /// The OpenAI-compatible client end to end, with no key: a local model takes none, and sending an
@@ -124,14 +173,12 @@ async fn the_openai_client_sends_a_data_url_and_no_bearer_without_a_key() {
         None,
     );
     let provider = taldro::ai::openai::OpenAiProvider::new(&cfg).expect("a provider");
-    let (raw, usage) = provider
-        .draft(
-            taldro::ai::prompt::SYSTEM,
-            taldro::ai::prompt::USER,
-            &photo(),
-        )
+    let photo = photo();
+    let (text, usage) = provider
+        .complete(taldro::ai::draft::request(&photo))
         .await
         .expect("a draft");
+    let raw = taldro::ai::draft::parse(&text, usage).expect("a draft");
     assert_eq!(raw.name, "Hammer");
     assert_eq!(usage.input_tokens, 10);
     let (headers, body) = seen.lock().unwrap().clone().expect("the server was called");
@@ -160,12 +207,9 @@ async fn a_provider_error_status_is_an_unbilled_upstream_failure() {
         None,
     );
     let provider = taldro::ai::openai::OpenAiProvider::new(&cfg).expect("a provider");
+    let photo = photo();
     let e = provider
-        .draft(
-            taldro::ai::prompt::SYSTEM,
-            taldro::ai::prompt::USER,
-            &photo(),
-        )
+        .complete(taldro::ai::draft::request(&photo))
         .await
         .expect_err("not a draft");
     assert!(e.usage().is_none(), "a non-2xx was never billed");

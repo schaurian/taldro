@@ -60,7 +60,11 @@ async fn boot() -> anyhow::Result<(Config, PgPool, LogHandle)> {
 async fn serve() -> anyhow::Result<()> {
     let (config, pool, log) = boot().await?;
     let bind = config.bind;
-    let housekeeping = taldro::tasks::spawn_hourly(pool.clone(), config.trash_retention_days);
+    let housekeeping = taldro::tasks::spawn_hourly(
+        pool.clone(),
+        config.trash_retention_days,
+        config.ai_thread_retention_days,
+    );
     let state = AppState::new(pool, config)?;
     // Resumable and bounded, so it is safe to start on every boot: it finds whatever has no row
     // and stops. A fresh instance does nothing; an instance upgrading into this release catches

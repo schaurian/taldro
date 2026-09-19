@@ -125,6 +125,8 @@ services:
       # would stay green while testing nothing. The limiter's own behaviour is covered by
       # api/tests/ai_draft.rs, not by this stack.
       TALDRO_AI_DRAFTS_PER_MIN: "100000"
+      # The same reason, for the same stack: hundreds of questions from the one fuzzing account.
+      TALDRO_AI_ASKS_PER_MIN: "100000"
       TALDRO_AI_ACCESS: all
       RUST_LOG: info
     ports:

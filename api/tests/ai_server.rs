@@ -32,11 +32,10 @@ async fn without_a_provider_the_server_offers_no_ai(pool: PgPool) {
     assert_eq!(mine, json!({ "access": "all", "taste_remaining": null }));
 }
 
-/// With a provider: drafts on, ask still off -- it is not in this release and a client must not
-/// draw a chat that answers 404 -- and the generic label as configured.
-/// Mutation: report `ask: state.ai.is_some()` -> the `"ask": false` assertion fails.
+/// With a provider: drafts on, ask on, and the generic label as configured.
+/// Mutation: report `ask: false` -> the first assertion fails.
 #[sqlx::test]
-async fn with_a_provider_drafts_are_on_and_ask_is_not(pool: PgPool) {
+async fn with_a_provider_drafts_and_ask_are_on(pool: PgPool) {
     let app = App::with_ai(pool.clone());
     let info = app
         .req("GET", "/api/v1/server", None, None)
@@ -45,7 +44,7 @@ async fn with_a_provider_drafts_are_on_and_ask_is_not(pool: PgPool) {
         .json();
     assert_eq!(
         info["ai"],
-        json!({ "drafts": true, "ask": false, "smart_search": false, "generic": true })
+        json!({ "drafts": true, "ask": true, "smart_search": false, "generic": true })
     );
     let mut config = Config::for_tests_with_ai();
     config.ai.as_mut().expect("ai on").generic = false;
@@ -56,6 +55,47 @@ async fn with_a_provider_drafts_are_on_and_ask_is_not(pool: PgPool) {
         .expect(StatusCode::OK)
         .json();
     assert_eq!(info["ai"]["generic"], false);
+}
+
+/// `ask` is true exactly when a provider is configured, and it does not depend on embeddings: ask
+/// with `TALDRO_EMBEDDINGS=off` is ask working, on a narrower retrieval. `smart_search` is the
+/// other way round -- it is `TALDRO_EMBEDDINGS` and needs no provider at all.
+/// Mutation: `ask: state.config.embeddings` -> the "a provider and no model is still ask"
+/// assertion fails.
+#[sqlx::test]
+async fn ask_follows_the_provider_and_not_the_model(pool: PgPool) {
+    let mut config = Config::for_tests_with_ai();
+    config.embeddings = true;
+    let both = App::with_ai_config(pool.clone(), config);
+    let ai = both
+        .req("GET", "/api/v1/server", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json()["ai"]
+        .clone();
+    assert_eq!(ai["ask"], true);
+    assert_eq!(ai["smart_search"], true);
+
+    let mut config = Config::for_tests_with_ai();
+    config.embeddings = false;
+    let narrow = App::with_ai_config(pool.clone(), config);
+    let ai = narrow
+        .req("GET", "/api/v1/server", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json()["ai"]
+        .clone();
+    assert_eq!(ai["ask"], true, "a provider and no model is still ask");
+    assert_eq!(ai["smart_search"], false);
+
+    let off = App::new(pool);
+    let ai = off
+        .req("GET", "/api/v1/server", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json()["ai"]
+        .clone();
+    assert_eq!(ai["ask"], false, "and no provider is no ask");
 }
 
 /// The counter a client shows as "12 free drafts left": it falls with every action and stops at

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into ai_messages (id, thread_id, role, body, item_ids)\n         values ($1, $2, 'assistant', $3, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eb9d72a7f442a131854a3976006523a90ba9b5e0e06359ec71c9f75f0b218ad0"
+}

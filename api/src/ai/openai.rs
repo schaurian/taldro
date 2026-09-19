@@ -8,10 +8,8 @@ use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-use crate::ai::draft::RawDraft;
-use crate::ai::prompt;
 use crate::ai::provider::{
-    AiError, AiProvider, DraftFuture, Photo, Usage, for_the_log, http_client,
+    AiError, AiProvider, CompleteFuture, Completion, Usage, for_the_log, http_client,
 };
 use crate::config::AiConfig;
 
@@ -40,7 +38,7 @@ struct Request<'a> {
     model: &'a str,
     max_tokens: u32,
     response_format: ResponseFormat,
-    messages: [Message<'a>; 2],
+    messages: [Message; 2],
 }
 
 #[derive(Serialize)]
@@ -49,24 +47,28 @@ struct ResponseFormat {
     kind: &'static str,
 }
 
+/// Owned strings rather than borrows, because the system turn is BUILT here -- the schema is
+/// appended to it -- and a struct that borrowed it could not outlive the `format!`. One clone of a
+/// prompt per HTTP request is nothing beside the request.
 #[derive(Serialize)]
 #[serde(untagged)]
-enum Message<'a> {
+enum Message {
     Text {
         role: &'static str,
-        content: &'a str,
+        content: String,
     },
     Parts {
         role: &'static str,
-        content: [Part<'a>; 2],
+        /// A `Vec` and not an array of two: a question carries one part and a draft two.
+        content: Vec<Part>,
     },
 }
 
 #[derive(Serialize)]
 #[serde(tag = "type")]
-enum Part<'a> {
+enum Part {
     #[serde(rename = "text")]
-    Text { text: &'a str },
+    Text { text: String },
     #[serde(rename = "image_url")]
     ImageUrl { image_url: ImageUrl },
 }
@@ -76,10 +78,33 @@ struct ImageUrl {
     url: String,
 }
 
-fn request_body<'a>(model: &'a str, system: &'a str, user: &'a str, photo: &Photo) -> Request<'a> {
+fn request_body<'a>(model: &'a str, req: &Completion<'_>) -> Request<'a> {
+    // The schema rides in the system turn for an OpenAI-compatible host, because `json_object` is
+    // the one response format every such host understands and it constrains the SHAPE and not the
+    // FIELDS. It is appended rather than interpolated, so the prompt constants stay constants.
+    let system = format!(
+        "{}\nAnswer with JSON matching this schema:\n{}",
+        req.system,
+        req.schema.get()
+    );
+    let mut content = Vec::with_capacity(2);
+    content.push(Part::Text {
+        text: req.user.to_owned(),
+    });
+    if let Some(photo) = req.photo {
+        content.push(Part::ImageUrl {
+            image_url: ImageUrl {
+                url: format!(
+                    "data:{};base64,{}",
+                    photo.mime,
+                    STANDARD.encode(&photo.bytes)
+                ),
+            },
+        });
+    }
     Request {
         model,
-        max_tokens: prompt::MAX_TOKENS,
+        max_tokens: req.max_tokens,
         response_format: ResponseFormat {
             kind: "json_object",
         },
@@ -90,18 +115,7 @@ fn request_body<'a>(model: &'a str, system: &'a str, user: &'a str, photo: &Phot
             },
             Message::Parts {
                 role: "user",
-                content: [
-                    Part::Text { text: user },
-                    Part::ImageUrl {
-                        image_url: ImageUrl {
-                            url: format!(
-                                "data:{};base64,{}",
-                                photo.mime,
-                                STANDARD.encode(&photo.bytes)
-                            ),
-                        },
-                    },
-                ],
+                content,
             },
         ],
     }
@@ -145,7 +159,9 @@ fn unfence(text: &str) -> &str {
     rest.trim().trim_end_matches("```").trim()
 }
 
-fn parse_response(body: &str) -> Result<(RawDraft, Usage), AiError> {
+/// The first choice's message and the two counts, whatever they are named here. The text is not
+/// parsed: what shape it should have is the caller's business.
+fn parse_response(body: &str) -> Result<(String, Usage), AiError> {
     let answer: Answer = serde_json::from_str(body).map_err(|e| AiError::Upstream {
         message: format!(
             "the answer is not a chat completion ({e}): {}",
@@ -168,15 +184,7 @@ fn parse_response(body: &str) -> Result<(RawDraft, Usage), AiError> {
             message: "the answer has no choice".to_owned(),
             usage: Some(usage),
         })?;
-    let raw =
-        serde_json::from_str::<RawDraft>(unfence(&content)).map_err(|e| AiError::Upstream {
-            message: format!(
-                "the message is not a draft ({e}): {}",
-                for_the_log(&content)
-            ),
-            usage: Some(usage),
-        })?;
-    Ok((raw, usage))
+    Ok((unfence(&content).to_owned(), usage))
 }
 
 impl AiProvider for OpenAiProvider {
@@ -188,14 +196,12 @@ impl AiProvider for OpenAiProvider {
         &self.model
     }
 
-    fn draft<'a>(&'a self, system: &'a str, user: &'a str, photo: &'a Photo) -> DraftFuture<'a> {
+    fn complete<'a>(&'a self, req: Completion<'a>) -> CompleteFuture<'a> {
         Box::pin(async move {
-            let mut request = self.http.post(&self.endpoint).json(&request_body(
-                &self.model,
-                system,
-                user,
-                photo,
-            ));
+            let mut request = self
+                .http
+                .post(&self.endpoint)
+                .json(&request_body(&self.model, &req));
             if let Some(key) = &self.api_key {
                 request = request.bearer_auth(key);
             }
@@ -225,11 +231,23 @@ impl AiProvider for OpenAiProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ai::provider::Photo;
+
+    fn completion<'a>(photo: Option<&'a Photo>) -> Completion<'a> {
+        Completion {
+            system: "sys",
+            user: "usr",
+            photo,
+            schema: crate::ai::prompt::schema(),
+            schema_name: "draft",
+            max_tokens: crate::ai::prompt::MAX_TOKENS,
+        }
+    }
 
     /// The chat-completions shape every OpenAI-compatible host takes, Ollama included: the system
-    /// turn as its own message, the image as a data URL beside the text, and `json_object` rather
-    /// than a schema -- `json_schema` is the newer field and a host that does not know it answers
-    /// 400, while the schema is in the prompt for every host either way.
+    /// turn as its own message WITH the schema appended, the image as a data URL beside the text,
+    /// and `json_object` rather than a schema -- `json_schema` is the newer field and a host that
+    /// does not know it answers 400, while the schema is in the prompt for every host either way.
     /// Mutation: send the image as `{"type":"image","source":...}` -> the `image_url` fails.
     #[test]
     fn the_request_is_the_chat_completions_shape() {
@@ -237,12 +255,18 @@ mod tests {
             mime: "image/png",
             bytes: vec![1, 2, 3],
         };
-        let v = serde_json::to_value(request_body("llava", "sys", "usr", &photo)).unwrap();
+        let req = completion(Some(&photo));
+        let v = serde_json::to_value(request_body("llava", &req)).unwrap();
         assert_eq!(v["model"], "llava");
         assert_eq!(v["max_tokens"], crate::ai::prompt::MAX_TOKENS);
         assert_eq!(v["response_format"]["type"], "json_object");
         assert_eq!(v["messages"][0]["role"], "system");
-        assert_eq!(v["messages"][0]["content"], "sys");
+        let system = v["messages"][0]["content"].as_str().unwrap();
+        assert!(system.starts_with("sys\n"), "{system}");
+        assert!(
+            system.contains(req.schema.get()),
+            "the schema rides in the system turn, byte for byte: {system}"
+        );
         assert_eq!(v["messages"][1]["role"], "user");
         assert_eq!(v["messages"][1]["content"][0]["type"], "text");
         assert_eq!(v["messages"][1]["content"][0]["text"], "usr");
@@ -253,15 +277,25 @@ mod tests {
         );
     }
 
-    /// The answer, and the two names the same two counts go by here.
+    /// A question is the same request with one content part and no data URL.
+    /// Mutation: always push the image part -> the length assertion fails.
+    #[test]
+    fn a_question_carries_one_content_part() {
+        let v = serde_json::to_value(request_body("llava", &completion(None))).unwrap();
+        let content = v["messages"][1]["content"].as_array().unwrap();
+        assert_eq!(content.len(), 1, "no photograph, no data URL: {content:?}");
+        assert_eq!(content[0]["type"], "text");
+    }
+
+    /// The answer's text, and the two names the same two counts go by here.
     /// Mutation: read `usage.input_tokens` -> the `Usage` assertion fails.
     #[test]
-    fn the_response_yields_a_draft_and_its_two_token_counts() {
+    fn the_response_yields_the_text_and_its_two_token_counts() {
         let ok = r#"{"id":"chatcmpl-1","choices":[{"index":0,"finish_reason":"stop",
             "message":{"role":"assistant","content":"{\"name\":\"Cordless drill\"}"}}],
             "usage":{"prompt_tokens":1200,"completion_tokens":80,"total_tokens":1280}}"#;
-        let (raw, usage) = parse_response(ok).expect("a draft");
-        assert_eq!(raw.name, "Cordless drill");
+        let (text, usage) = parse_response(ok).expect("the message");
+        assert_eq!(text, r#"{"name":"Cordless drill"}"#);
         assert_eq!(
             usage,
             Usage {
@@ -274,18 +308,18 @@ mod tests {
         // ledger row is worth writing, with the zeroes that are the honest answer.
         let no_usage = r#"{"choices":[{"message":{"content":"{\"name\":\"Hammer\"}"}}]}"#;
         assert_eq!(
-            parse_response(no_usage).expect("a draft").1,
+            parse_response(no_usage).expect("the message").1,
             Usage::default()
         );
 
         assert!(
             parse_response(r#"{"choices":[]}"#).is_err(),
-            "no choice is no draft"
+            "no choice is no answer"
         );
         let fenced = r#"{"choices":[{"message":{"content":"```json\n{\"name\":\"Saw\"}\n```"}}]}"#;
         assert_eq!(
-            parse_response(fenced).expect("a draft").0.name,
-            "Saw",
+            parse_response(fenced).expect("the message").0,
+            r#"{"name":"Saw"}"#,
             "a local model fencing its JSON is the commonest failure there is"
         );
     }

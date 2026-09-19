@@ -30,6 +30,11 @@ pub const TOP_K: usize = 20;
 /// About 40 lines of item at about 40 tokens each is the ~2 000 input tokens the price list's
 /// estimate was built on.
 pub const PROMPT_ITEM_CAP: usize = 40;
+/// How many recently changed items a prompt carries. "What did I add recently" is a question no
+/// search term answers, so it is answered from its own block.
+pub const RECENT_K: i64 = 10;
+/// How many root items a prompt carries. "What is at the top level" is a question about shape.
+pub const ROOTS_K: i64 = 20;
 
 /// How an item was found. The domain enum; [`crate::search::SearchMatch`] is its wire form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,29 +72,223 @@ impl Candidate {
     }
 }
 
+/// The three blocks a prompt carries, as one list.
+///
+/// One `Vec` and two boundaries rather than three `Vec`s, because `normalise_answer` needs EVERY
+/// candidate as one slice -- that slice is what an id the model invented is checked against, and a
+/// candidate that fell out of it would be an id a client could not open.
+#[derive(Debug, Clone)]
+pub struct Blocks {
+    items: Vec<Candidate>,
+    matches_end: usize,
+    recent_end: usize,
+}
+
+impl Blocks {
+    /// The three blocks, deduplicated across each other keeping the FIRST block an id appeared in,
+    /// and capped at [`PROMPT_ITEM_CAP`] in total.
+    ///
+    /// First block wins, because an item the question matched is in the prompt for a better reason
+    /// than that it was changed yesterday, and a model told the same item twice is a model
+    /// counting it twice.
+    pub fn new(matches: Vec<Candidate>, recent: Vec<Candidate>, roots: Vec<Candidate>) -> Blocks {
+        let mut seen: std::collections::HashSet<Uuid> = std::collections::HashSet::new();
+        let mut items = Vec::with_capacity(PROMPT_ITEM_CAP);
+        let mut matches_end = 0usize;
+        let mut recent_end = 0usize;
+        for (block, list) in [matches, recent, roots].into_iter().enumerate() {
+            for c in list {
+                if items.len() == PROMPT_ITEM_CAP {
+                    break;
+                }
+                if seen.insert(c.id()) {
+                    items.push(c);
+                }
+            }
+            match block {
+                0 => {
+                    matches_end = items.len();
+                    recent_end = items.len();
+                }
+                1 => recent_end = items.len(),
+                _ => {}
+            }
+        }
+        Blocks {
+            items,
+            matches_end,
+            recent_end,
+        }
+    }
+
+    pub fn matches(&self) -> &[Candidate] {
+        &self.items[..self.matches_end]
+    }
+
+    pub fn recent(&self) -> &[Candidate] {
+        &self.items[self.matches_end..self.recent_end]
+    }
+
+    pub fn roots(&self) -> &[Candidate] {
+        &self.items[self.recent_end..]
+    }
+
+    /// Every candidate the model was shown. What an answer's ids are checked against.
+    pub fn all(&self) -> &[Candidate] {
+        &self.items
+    }
+
+    /// The cited items, in the order the answer cited them. An id that is not a candidate cannot
+    /// reach this -- `normalise_answer` dropped it -- so this is a lookup and not a second filter.
+    pub fn cited(&self, ids: &[Uuid]) -> Vec<crate::ai::ask::AskItem> {
+        ids.iter()
+            .filter_map(|id| self.items.iter().find(|c| c.id() == *id))
+            .map(|c| crate::ai::ask::AskItem {
+                id: c.id(),
+                name: c.item.name.clone(),
+                path: c.path.clone(),
+            })
+            .collect()
+    }
+}
+
+/// The three blocks of a prompt, hydrated in one pass.
+///
+/// The ids are deduplicated BEFORE the database is asked, so an item that matched the question and
+/// was also changed yesterday is fetched once and, more to the point, reaches the model once.
+pub async fn blocks(
+    pool: &PgPool,
+    inventory_id: Uuid,
+    matched: Vec<Hit>,
+    recent: Vec<Hit>,
+    roots: Vec<Hit>,
+) -> AppResult<Blocks> {
+    let mut seen: std::collections::HashSet<Uuid> = std::collections::HashSet::new();
+    let mut flat: Vec<Hit> = Vec::with_capacity(PROMPT_ITEM_CAP);
+    let mut block_of: HashMap<Uuid, usize> = HashMap::new();
+    for (block, list) in [matched, recent, roots].into_iter().enumerate() {
+        for h in list {
+            if flat.len() == PROMPT_ITEM_CAP {
+                break;
+            }
+            if seen.insert(h.id) {
+                block_of.insert(h.id, block);
+                flat.push(h);
+            }
+        }
+    }
+    let hydrated = hydrate(pool, inventory_id, &flat).await?;
+    let mut parts: [Vec<Candidate>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+    for c in hydrated {
+        let block = block_of.get(&c.id()).copied().unwrap_or(0);
+        parts[block].push(c);
+    }
+    let [matches, recent, roots] = parts;
+    Ok(Blocks::new(matches, recent, roots))
+}
+
+/// The items a stored thread cited, read back now and under the caller's membership.
+///
+/// A thread holds ids and not copies, so this is where a conversation reopened a month later gets
+/// the names and paths things have NOW. Scoped exactly as every other retrieval is: an item of
+/// another inventory, a trashed one or a purged one is simply absent from the answer.
+pub async fn cited_items(
+    pool: &PgPool,
+    inventory_id: Uuid,
+    ids: &[Uuid],
+) -> AppResult<HashMap<Uuid, crate::ai::ask::AskItem>> {
+    let mut out: HashMap<Uuid, crate::ai::ask::AskItem> = HashMap::new();
+    if ids.is_empty() {
+        return Ok(out);
+    }
+    let rows = sqlx::query!(
+        r#"select id as "id!", name as "name!" from items
+            where inventory_id = $1 and deleted_at is null and id = any($2)"#,
+        inventory_id,
+        ids
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut paths = paths_for(pool, inventory_id, ids).await?;
+    for r in rows {
+        out.insert(
+            r.id,
+            crate::ai::ask::AskItem {
+                id: r.id,
+                name: r.name,
+                path: paths.remove(&r.id).unwrap_or_default(),
+            },
+        );
+    }
+    Ok(out)
+}
+
+/// The shortest word a question is looked up by. Below this a token is a preposition or an article
+/// in some language, and matching it as a substring is noise in every language.
+const MIN_WORD: usize = 4;
+/// How many of a question's words are looked up beside the whole of it. The longest ones, because
+/// across the thirteen languages this ships in the content word is the long one and the function
+/// words are short -- which is a cheaper and more honest rule than a stop-word list per language.
+const WORD_PATTERNS: usize = 4;
+
 /// The word list: the same `ilike` over name, description and tags the item list uses, ordered by
-/// how early and how exactly the term occurs. Nothing clever -- this half exists to find exactly
-/// what somebody typed, and cleverness is the other half's job.
+/// how early and how exactly the term occurs.
+///
+/// The patterns are the whole term AND the longest words in it, because this one function serves two
+/// very different callers. A search box sends "drill", where the whole term is the right pattern. An
+/// ask sends a SENTENCE -- "where is the Cordless drill?" -- and `%where is the Cordless drill?%`
+/// matches nothing at all, so with embeddings off the word half of an ask found nothing and the only
+/// items in the prompt were the recently changed ones. A question therefore finds its items by its
+/// words, and the ranking keeps whole-term matches above them.
+///
+/// No `escape` clause: `ilike any(array)` is the operator form and takes none, and backslash is
+/// LIKE's default escape character anyway -- which is what [`escape_like`] already escapes with.
 async fn word(pool: &PgPool, inventory_id: Uuid, term: &str, limit: i64) -> AppResult<Vec<Uuid>> {
-    let pattern = escape_like(term);
+    let patterns = patterns_for(term);
+    let whole = escape_like(term);
     let rows = sqlx::query_scalar!(
         r#"select id as "id!" from items_view
             where inventory_id = $1 and deleted_at is null
-              and (name ilike $2 escape '\' or description ilike $2 escape '\'
-                   or exists (select 1 from unnest(tags) t where t ilike $2 escape '\'))
+              and (name ilike any($2::text[]) or description ilike any($2::text[])
+                   or exists (select 1 from unnest(tags) t where t ilike any($2::text[])))
             order by (lower(name) = lower($3)) desc,
                      (lower(name) like lower($3) || '%') desc,
-                     (name ilike $2 escape '\') desc,
+                     (name ilike $4) desc,
+                     (description ilike $4) desc,
                      updated_at desc
-            limit $4"#,
+            limit $5"#,
         inventory_id,
-        pattern,
+        &patterns,
         term,
+        whole,
         limit
     )
     .fetch_all(pool)
     .await?;
     Ok(rows)
+}
+
+/// The `%...%` patterns a term is looked for under: the whole term, then the longest words in it
+/// when there is more than one. A dictated paragraph must not become a forty-clause scan, so the
+/// list is capped; ties keep the order the words were typed in, so two runs agree.
+fn patterns_for(term: &str) -> Vec<String> {
+    let mut out = vec![escape_like(term)];
+    let mut words: Vec<&str> = term
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() >= MIN_WORD)
+        .collect();
+    if words.len() < 2 && term.split_whitespace().count() < 2 {
+        return out;
+    }
+    // Longest first, and a stable sort, so the order a person typed breaks every tie.
+    words.sort_by_key(|w| std::cmp::Reverse(w.chars().count()));
+    for w in words.into_iter().take(WORD_PATTERNS) {
+        let p = escape_like(w);
+        if !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
 }
 
 /// The meaning list: pgvector's nearest neighbours, scoped and live.
@@ -355,6 +554,33 @@ mod tests {
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].id, a);
         assert_eq!(hits[0].matched, Match::Word);
+    }
+
+    /// A one-word search is looked up by that word and nothing else; a QUESTION is looked up by its
+    /// longest words as well, because `%where is the Cordless drill?%` matches nothing.
+    /// Mutation: return only the whole-term pattern -> the question assertion fails, and with it the
+    /// word half of every ask on a server with embeddings off.
+    #[test]
+    fn a_question_is_looked_up_by_its_words_and_a_search_term_is_not() {
+        assert_eq!(patterns_for("drill"), ["%drill%"]);
+        // A wildcard somebody typed is still a character, in the whole term and in each word.
+        assert_eq!(patterns_for("50%"), ["%50\\%%"]);
+        let q = patterns_for("where is the Cordless drill?");
+        assert_eq!(
+            q[0], "%where is the Cordless drill?%",
+            "the whole term leads"
+        );
+        assert_eq!(
+            &q[1..],
+            ["%Cordless%", "%where%", "%drill%"],
+            "longest first, ties in the order they were typed: {q:?}"
+        );
+        // German, where the content word is the long one and every function word is under four
+        // characters -- the reason the rule is length and not a stop-word list per language.
+        assert_eq!(
+            patterns_for("wo ist die Bohrmaschine?"),
+            ["%wo ist die Bohrmaschine?%", "%Bohrmaschine%"]
+        );
     }
 
     /// Two runs over the same data return the same list, in the same order, including where the

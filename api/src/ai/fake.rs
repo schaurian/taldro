@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use crate::ai::provider::{AiError, AiProvider, DraftFuture, Photo, Usage};
+use crate::ai::provider::{AiError, AiProvider, CompleteFuture, Completion, Usage};
 
 /// What the fake answers until a test says otherwise: a full draft with six properties, so the
 /// five-property ruling is exercised by the default and not only where a test remembers it.
@@ -22,6 +22,12 @@ pub const CANNED_DRAFT: &str = r#"{
   "from_image": ["name", "serial", "barcode"]
 }"#;
 
+/// What the fake answers an ask with until a test says otherwise. Two ids would be filled in by
+/// the test that needs them (`set_answer`); the default cites none, because an answer whose ids
+/// were all invented is exactly what `normalise_answer` has to survive.
+pub const CANNED_ANSWER: &str =
+    r#"{"answer":"The cordless drill is in the Garage, on Shelf B.","item_ids":[]}"#;
+
 /// The tokens the fake reports until a test says otherwise. Deliberately not round numbers: a
 /// cost assertion that passes on 1000 and 100 would pass on a formula that swapped them.
 pub const CANNED_USAGE: Usage = Usage {
@@ -30,7 +36,8 @@ pub const CANNED_USAGE: Usage = Usage {
 };
 
 enum Outcome {
-    Draft(String, Usage),
+    /// The raw JSON text the fake "returned", whatever shape the caller asked for.
+    Body(String, Usage),
     Upstream(String, Option<Usage>),
     Timeout,
 }
@@ -42,35 +49,53 @@ pub struct FakeProvider {
     /// The photo of the last call, so a test can prove the bytes that arrived are the bytes that
     /// were uploaded rather than a thumbnail or a re-encode.
     last_photo: Mutex<Option<(String, Vec<u8>)>>,
+    /// The two turns of the last call, joined by a newline. This is how a test proves what did and
+    /// -- more to the point -- what did NOT reach the model: the scoping rule of `ask` is asserted
+    /// against these bytes and not only against the answer, because an item that reached the
+    /// prompt has already left its inventory whatever the model then said about it.
+    last_prompt: Mutex<Option<String>>,
+    /// The schema of the last call, as the bytes it would have been sent as, and its name. The
+    /// bytes, because their KEY ORDER is part of the contract with a real provider and a `Value`
+    /// would sort it away -- see `prompt::FIELD_ORDER`.
+    last_schema: Mutex<Option<(String, &'static str)>>,
 }
 
 impl FakeProvider {
     pub fn new(model: &str) -> FakeProvider {
         FakeProvider {
             model: model.to_owned(),
-            outcome: Mutex::new(Outcome::Draft(CANNED_DRAFT.to_owned(), CANNED_USAGE)),
+            outcome: Mutex::new(Outcome::Body(CANNED_DRAFT.to_owned(), CANNED_USAGE)),
             calls: AtomicUsize::new(0),
             last_photo: Mutex::new(None),
+            last_prompt: Mutex::new(None),
+            last_schema: Mutex::new(None),
         }
     }
 
     pub fn succeed(&self) {
         *self.outcome.lock().expect("the fake") =
-            Outcome::Draft(CANNED_DRAFT.to_owned(), CANNED_USAGE);
+            Outcome::Body(CANNED_DRAFT.to_owned(), CANNED_USAGE);
     }
 
     /// The exact JSON the provider "returned", for the draft-shape tests.
     pub fn set_body(&self, json: &str) {
         let usage = self.usage_now();
-        *self.outcome.lock().expect("the fake") = Outcome::Draft(json.to_owned(), usage);
+        *self.outcome.lock().expect("the fake") = Outcome::Body(json.to_owned(), usage);
+    }
+
+    /// The exact JSON the provider "returned", for the ask tests. The same setter as `set_body`
+    /// under its own name, because a test that reads `set_answer` beside a question is a test that
+    /// says what it means.
+    pub fn set_answer(&self, json: &str) {
+        self.set_body(json);
     }
 
     pub fn set_usage(&self, usage: Usage) {
         let body = match &*self.outcome.lock().expect("the fake") {
-            Outcome::Draft(body, _) => body.clone(),
+            Outcome::Body(body, _) => body.clone(),
             _ => CANNED_DRAFT.to_owned(),
         };
-        *self.outcome.lock().expect("the fake") = Outcome::Draft(body, usage);
+        *self.outcome.lock().expect("the fake") = Outcome::Body(body, usage);
     }
 
     /// A provider that answered and did not draft. `usage` is `Some` when the call was billed.
@@ -91,9 +116,32 @@ impl FakeProvider {
         self.last_photo.lock().expect("the fake").clone()
     }
 
+    /// The system turn and the user turn of the last call, joined by a newline.
+    pub fn last_prompt(&self) -> Option<String> {
+        self.last_prompt.lock().expect("the fake").clone()
+    }
+
+    /// The bytes of the last call's schema, exactly as they would have gone over the wire.
+    pub fn last_schema(&self) -> Option<String> {
+        self.last_schema
+            .lock()
+            .expect("the fake")
+            .as_ref()
+            .map(|(bytes, _)| bytes.clone())
+    }
+
+    /// Which schema the last call asked for: `draft` or `answer`.
+    pub fn last_schema_name(&self) -> Option<&'static str> {
+        self.last_schema
+            .lock()
+            .expect("the fake")
+            .as_ref()
+            .map(|(_, name)| *name)
+    }
+
     fn usage_now(&self) -> Usage {
         match &*self.outcome.lock().expect("the fake") {
-            Outcome::Draft(_, usage) => *usage,
+            Outcome::Body(_, usage) => *usage,
             _ => CANNED_USAGE,
         }
     }
@@ -108,19 +156,21 @@ impl AiProvider for FakeProvider {
         &self.model
     }
 
-    fn draft<'a>(&'a self, _system: &'a str, _user: &'a str, photo: &'a Photo) -> DraftFuture<'a> {
+    fn complete<'a>(&'a self, req: Completion<'a>) -> CompleteFuture<'a> {
         Box::pin(async move {
             self.calls.fetch_add(1, Ordering::SeqCst);
-            *self.last_photo.lock().expect("the fake") =
-                Some((photo.mime.to_owned(), photo.bytes.clone()));
+            *self.last_photo.lock().expect("the fake") = req
+                .photo
+                .map(|photo| (photo.mime.to_owned(), photo.bytes.clone()));
+            *self.last_prompt.lock().expect("the fake") =
+                Some(format!("{}\n{}", req.system, req.user));
+            *self.last_schema.lock().expect("the fake") =
+                Some((req.schema.get().to_owned(), req.schema_name));
             match &*self.outcome.lock().expect("the fake") {
-                Outcome::Draft(body, usage) => {
-                    let raw = serde_json::from_str(body).map_err(|e| AiError::Upstream {
-                        message: format!("the fake was given a body that is not a draft: {e}"),
-                        usage: Some(*usage),
-                    })?;
-                    Ok((raw, *usage))
-                }
+                // The body is handed back verbatim. The fake does not know what shape was asked
+                // for and must not: a body that is not what the caller wanted is the caller's
+                // parse failing, which is exactly what a real provider's prose does.
+                Outcome::Body(body, usage) => Ok((body.clone(), *usage)),
                 Outcome::Upstream(message, usage) => Err(AiError::Upstream {
                     message: message.clone(),
                     usage: *usage,

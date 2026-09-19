@@ -3,16 +3,38 @@ use std::time::Duration;
 use tokio::task::JoinHandle;
 
 use crate::auth::tokens;
+use crate::error::AppResult;
 use crate::items::trash;
 
-/// The hourly housekeeping: trash older than `retention_days`, and expired tokens.
+/// Threads nobody has touched for `days`. Measured on `updated_at` and not `created_at`: a
+/// conversation somebody came back to last week is a conversation they are still having, whatever
+/// month it started in. The messages go by cascade.
+pub async fn purge_stale_threads(pool: &PgPool, days: u32) -> AppResult<u64> {
+    let rows = sqlx::query!(
+        "delete from ai_threads where updated_at < now() - make_interval(days => $1)",
+        i32::try_from(days).unwrap_or(i32::MAX)
+    )
+    .execute(pool)
+    .await?;
+    Ok(rows.rows_affected())
+}
+
+/// The hourly housekeeping: trash older than `retention_days`, expired tokens, and ask threads
+/// nobody has touched for `thread_retention_days`.
 ///
-/// One loop for both, because the trash half can be switched off (`0`, which the fuzz stack does)
-/// and expired tokens have to go regardless -- the design's hope that the token sweep could ride
-/// on the retention job held only while that job was always on.
-pub fn spawn_hourly(pool: PgPool, retention_days: u32) -> JoinHandle<()> {
+/// One loop for all three, because the trash half can be switched off (`0`, which the fuzz stack
+/// does) and expired tokens have to go regardless -- the design's hope that the token sweep could
+/// ride on the retention job held only while that job was always on.
+pub fn spawn_hourly(
+    pool: PgPool,
+    retention_days: u32,
+    thread_retention_days: u32,
+) -> JoinHandle<()> {
     if retention_days == 0 {
         tracing::info!("trash retention disabled");
+    }
+    if thread_retention_days == 0 {
+        tracing::info!("ask thread retention disabled: threads are kept for ever");
     }
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(3600));
@@ -32,6 +54,20 @@ pub fn spawn_hourly(pool: PgPool, retention_days: u32) -> JoinHandle<()> {
                     Err(e) => {
                         metrics::counter!("taldro_purge_failures_total").increment(1);
                         tracing::error!(error = %e, "purge run failed");
+                    }
+                }
+            }
+            if thread_retention_days > 0 {
+                match purge_stale_threads(&pool, thread_retention_days).await {
+                    Ok(rows) => {
+                        metrics::counter!("taldro_ai_thread_purge_rows_total").increment(rows);
+                        if rows > 0 {
+                            tracing::info!(rows, "purged stale ask threads");
+                        }
+                    }
+                    Err(e) => {
+                        metrics::counter!("taldro_ai_thread_purge_failures_total").increment(1);
+                        tracing::error!(error = %e, "the ask thread purge failed");
                     }
                 }
             }
