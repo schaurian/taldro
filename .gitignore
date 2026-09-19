@@ -33,3 +33,9 @@
 api/lcov.info
 # schemathesis cache, written by scripts/fuzz.sh
 .schemathesis/
+
+# The embedding model. 467 MB of weights, fetched by `mise run api:model` and baked into the
+# container image by deploy/Dockerfile; NEVER in git. Only the digests are committed, so a
+# download that does not match what this repository was built against fails loudly.
+api/models/*
+!api/models/SHA256SUMS

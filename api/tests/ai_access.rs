@@ -228,8 +228,10 @@ async fn two_calls_cannot_both_spend_the_last_action(pool: PgPool) {
     // The other caller, who got there first: the single action, spent inside the lock this test
     // is holding.
     sqlx::query(
-        "insert into ai_usage (id, user_id, kind, provider, model, taste)
-         values ($1, $2, 'draft', 'fake', 'fake-vision', true)",
+        // `action_id = id`, the way `ledger::reserve` writes a reservation: this row is one
+        // action, which is what the counter this test races is counting.
+        "insert into ai_usage (id, action_id, user_id, kind, provider, model, taste)
+         values ($1, $1, $2, 'draft', 'fake', 'fake-vision', true)",
     )
     .bind(Uuid::now_v7())
     .bind(s.user_id)

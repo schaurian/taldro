@@ -58,7 +58,7 @@ jobs:
     # the copy to fix.
     services:
       postgres:
-        image: postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2 # 18-alpine
+        image: pgvector/pgvector:pg18-trixie@sha256:78bf48b801e792f99e3ac62b5036fd3876e9be48afda16c1e331af1c75ceb2ff # pgvector 0.8.6 on postgres 18
         env:
           POSTGRES_USER: taldro
           POSTGRES_PASSWORD: taldro

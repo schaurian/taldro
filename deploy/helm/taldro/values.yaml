@@ -161,8 +161,12 @@ affinity: {}
 postgresql:
   enabled: true
   image:
-    repository: postgres
-    tag: 18-alpine
+    # pgvector, because the API's schema requires the extension from migration 0007 on. Same
+    # pgvector version (0.8.6) as the CloudNativePG operand image both environments run, so an
+    # index behaves the same here as there. Only compose and local installs render this: both
+    # environments set postgresql.enabled: false and read DATABASE_URL from a CNPG Secret.
+    repository: pgvector/pgvector
+    tag: pg18-trixie
     pullPolicy: IfNotPresent
   auth:
     username: taldro

@@ -16,9 +16,13 @@ See `docs/superpowers/specs/` for the design.
 mise install          # toolchains, pinned in .mise.toml
 lefthook install      # rustfmt on commit, clippy and freshness checks on push
 cp .env.example .env  # local settings; the API listens on 127.0.0.1:8090
-mise run db           # Postgres in Docker
+mise run db           # Postgres (pgvector) and Mailpit in Docker
 mise run check        # everything CI runs
 ```
+
+The database is **PostgreSQL 18 with pgvector**: migration `0007` creates the extension, so a
+Postgres without it fails to migrate at boot. `TALDRO_EMBEDDINGS=off` switches off computing and
+using vectors, not the column that holds them.
 
 `CLAUDE.md` has the working agreements: what to regenerate after which change, how a
 change reaches staging and prod, and where secrets live.

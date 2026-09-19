@@ -1,6 +1,11 @@
 services:
   postgres:
-    image: postgres:18-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
+    # pgvector 0.8.6 on PostgreSQL 18, Debian trixie -- the same pgvector version and the same
+    # Debian base as ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie, which staging and prod
+    # run, so what an index does here is what it does there. Not alpine: there is no alpine
+    # pgvector image, and the service grows from about 110 MB to about 164 MB, which is the price
+    # of testing against the extension the schema requires.
+    image: pgvector/pgvector:pg18-trixie@sha256:78bf48b801e792f99e3ac62b5036fd3876e9be48afda16c1e331af1c75ceb2ff
     environment:
       POSTGRES_USER: taldro
       POSTGRES_PASSWORD: taldro

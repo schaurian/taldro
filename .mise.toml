@@ -26,6 +26,10 @@ _.file = ".env"
 # value alone, so a CI runner that sets its own ANDROID_HOME keeps it.
 ANDROID_HOME = "{{ env.ANDROID_HOME | default(value=env.HOME ~ '/Android/Sdk') }}"
 
+[tasks."api:model"]
+description = "Download the embedding model into api/models (once; the image bakes it in)"
+run = "bash scripts/fetch-embedding-model.sh"
+
 [tasks.db]
 description = "Start Postgres, Mailpit and the fake AI provider for local development"
 run = "docker compose up -d postgres mailpit fake-ai"

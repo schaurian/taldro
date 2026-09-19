@@ -331,7 +331,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: postgresql
-          image: "postgres:18-alpine"
+          image: "pgvector/pgvector:pg18-trixie"
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false

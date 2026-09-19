@@ -47,6 +47,10 @@ Home inventory with NFC and QR tags: a Rust API (`api/`), a web UI (`ui/` — a 
   Wait for them with `gh pr checks <url> --watch --fail-fast` — that command is the merge gate.
 - Never commit secrets. Local secrets live in `.env` / `.env.e2e` (gitignored); shared ones in Bitwarden and the k8s repo (SOPS).
 - API: `cargo sqlx prepare` after changing any `sqlx::query!` (with migrations applied: `mise run db:migrate`) and commit `.sqlx/`. `mise run api:openapi` after changing any handler or DTO and commit `api/openapi.json`. CI fails on either being stale.
+- The API's schema needs **pgvector** from migration `0007` on: compose, `compose.test.yml` and CI run
+  `pgvector/pgvector:pg18-trixie` pinned by digest, and both clusters get the extension from a CNPG
+  `Database` resource in the k8s repo. `TALDRO_EMBEDDINGS=off` switches off computing and using vectors,
+  not the column that holds them, so a Postgres without the extension fails `0007` at boot.
 - UI: `mise run ui` runs the `ui/server` container on `127.0.0.1:8091` against the API on 8090; `cd ui/web && npm run dev` serves the SPA on 5173 and proxies `/api` to 8091 — same origin and same cookie semantics as production. `mise run ui:client` after any `api/openapi.json` change and commit `ui/web/src/api/schema.d.ts`; CI **and** the image build fail on it being stale. The bearer lives only in the proxy's AEAD-sealed httpOnly cookie — never put a token, or any server state, into page storage. Authenticated images are plain `<img src={image.thumb_url}>`; `URL.createObjectURL` is banned by an ESLint rule and by the CSP.
 - iOS builds, the simulator and the iOS e2e run need a Mac; every Kotlin gate including the two Apple compile tasks runs anywhere. `app/iosApp/build.sh --help`. The Mac job is not on the PR path — see "How lanes work".
 - Tests need `DATABASE_URL` and `MAILPIT_URL` / `MAILPIT_SMTP` (Mailpit's HTTP API and SMTP listener); `#[sqlx::test]` creates a database per test.

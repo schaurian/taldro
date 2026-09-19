@@ -92,8 +92,12 @@ pub async fn reserve(
     let id = Uuid::now_v7();
     if ai.access == AiAccess::All {
         sqlx::query!(
-            "insert into ai_usage (id, user_id, inventory_id, kind, provider, model, taste)
-             values ($1, $2, $3, $4, $5, $6, false)",
+            // `action_id = id`: this row IS the action. Migration 0007 makes the column NOT
+            // NULL, so it is written here from the first day the column exists -- the counters
+            // that read it, and `attach` for a second provider call of the same action, arrive
+            // with the rest of the accounting.
+            "insert into ai_usage (id, action_id, user_id, inventory_id, kind, provider, model, taste)
+             values ($1, $1, $2, $3, $4, $5, $6, false)",
             id,
             user_id,
             inventory_id,
@@ -152,8 +156,9 @@ pub async fn reserve(
         }
     }
     sqlx::query!(
-        "insert into ai_usage (id, user_id, inventory_id, kind, provider, model, taste)
-         values ($1, $2, $3, $4, $5, $6, $7)",
+        // The reservation row names itself as its own action; see the comment above.
+        "insert into ai_usage (id, action_id, user_id, inventory_id, kind, provider, model, taste)
+         values ($1, $1, $2, $3, $4, $5, $6, $7)",
         id,
         user_id,
         inventory_id,

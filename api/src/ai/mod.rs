@@ -10,6 +10,7 @@ use crate::AppState;
 pub mod anthropic;
 pub mod ask;
 pub mod draft;
+pub mod embed;
 pub mod fake;
 pub mod handlers;
 pub mod ledger;
