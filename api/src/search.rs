@@ -101,6 +101,11 @@ pub async fn search(
     if term.chars().count() > QUERY_MAX {
         return Err(AppError::field("q", "must be at most 200 characters"));
     }
+    // Postgres cannot bind a NUL in a `text` parameter: it fails at Bind time with SQLSTATE 22021,
+    // before execution, so a SELECT is hit as hard as an INSERT and the caller gets a 500 out of
+    // ordinary input. `GET /items?q=` has had this check since the NUL sweep; this route was
+    // written later and did not, and Schemathesis found it on main with `q=%00`.
+    let term = crate::validate::no_nul_field("q", term)?;
     let limit = q.limit.unwrap_or(retrieve::TOP_K as i64);
     if !(1..=LIMIT_MAX).contains(&limit) {
         return Err(AppError::field("limit", "must be between 1 and 50"));

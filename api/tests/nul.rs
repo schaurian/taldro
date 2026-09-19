@@ -214,6 +214,22 @@ async fn the_item_search_term_rejects_a_nul(pool: PgPool) {
     );
 }
 
+/// The smart-search term reaches `name ilike any($2)` and the embedder; a NUL there failed at Bind
+/// time and came back as a 500, which is what Schemathesis found on `main` after the route went
+/// live. The same rule as `GET /items?q=`, on the route written later.
+/// Mutation: delete `no_nul_field("q", term)` from `search::search` -> this answers 500.
+#[sqlx::test]
+async fn the_smart_search_term_rejects_a_nul(pool: PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    expect_field(
+        &app.get(&format!("/inventories/{inv}/search?q=a%00b"), &s.token)
+            .await,
+        "q",
+    );
+}
+
 /// `properties` is the one `jsonb` column, and it fails with a different Postgres error (22P05)
 /// than every `text` column (22021). The key is as dangerous as the value, and `validate_properties`
 /// skips to the next entry after a bad key — so the key needs its own check, not one bolted onto
