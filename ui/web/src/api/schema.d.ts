@@ -142,6 +142,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventories/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An export archive, back into a new inventory owned by the caller.
+         * @description Never a merge: the caller becomes the sole owner of a brand new inventory, and the archive's
+         *     other members do not come across -- an export carries display names and roles and deliberately
+         *     carries no address, so there is nobody on this server to attach a membership to.
+         */
+        post: operations["import_inventory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventories/{inv}": {
         parameters: {
             query?: never;
@@ -948,6 +970,20 @@ export interface components {
             /** @description Advisory only; the server stores the sniffed type. */
             mime?: string | null;
         };
+        /** @description What an import made. The inventory so a client can open it; the three counts so a client can
+         *     say one true sentence about what arrived without reading the whole thing back. */
+        ImportSummary: {
+            inventory: components["schemas"]["InventorySummary"];
+            /**
+             * Format: int64
+             * @description Live items. A trashed item is counted in `trashed`, not here.
+             */
+            items: number;
+            /** Format: int64 */
+            photos: number;
+            /** Format: int64 */
+            trashed: number;
+        };
         InventorySummary: {
             /** Format: date-time */
             created_at: string;
@@ -1362,6 +1398,7 @@ export type SchemaForgotRequest = components['schemas']['ForgotRequest'];
 export type SchemaGeneratedTag = components['schemas']['GeneratedTag'];
 export type SchemaImageInfo = components['schemas']['ImageInfo'];
 export type SchemaImageWrite = components['schemas']['ImageWrite'];
+export type SchemaImportSummary = components['schemas']['ImportSummary'];
 export type SchemaInventorySummary = components['schemas']['InventorySummary'];
 export type SchemaInventoryWrite = components['schemas']['InventoryWrite'];
 export type SchemaInviteDto = components['schemas']['InviteDto'];
@@ -1904,6 +1941,114 @@ export interface operations {
             /** @description validation_failed */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    import_inventory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The zip a GET /inventories/{inv}/export produced, on this server or another one */
+        requestBody: {
+            content: {
+                "application/zip": string;
+            };
+        };
+        responses: {
+            /** @description The new inventory and what arrived in it */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportSummary"];
+                };
+            };
+            /** @description bad_request: the request could not be read */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: a read-only token, or the archive holds more items than this server allows (details.reason) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large: the body is over 100 MiB, or a photograph in it is over the 8 000 000 pixels the decoder admits */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unsupported_media_type: the body is not declared as a zip, or a photograph in it is a format this server does not store */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed: the archive is not a taldro export, is damaged, or contradicts itself; details names the entry, or `format`, or `version` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description rate_limited: one import per user per 60 seconds; details.retry_after_seconds says how long is left */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: this server publishes the route and does not answer it yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unavailable: another import is running, or the memory budget is spent; Retry-After says when to come back */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {

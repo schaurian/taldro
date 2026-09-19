@@ -16,6 +16,7 @@
 package com.taldro.app.api.generated.apis
 
 import com.taldro.app.api.generated.models.ErrorBody
+import com.taldro.app.api.generated.models.ImportSummary
 import com.taldro.app.api.generated.models.InventorySummary
 import com.taldro.app.api.generated.models.InventoryWrite
 
@@ -172,6 +173,39 @@ open class InventoriesApi : ApiClient {
             localVariableAuthNames
         ).wrap()
     }
+
+
+    /**
+     * An export archive, back into a new inventory owned by the caller.
+     * Never a merge: the caller becomes the sole owner of a brand new inventory, and the archive&#39;s other members do not come across -- an export carries display names and roles and deliberately carries no address, so there is nobody on this server to attach a membership to.
+     * @param body The zip a GET /inventories/{inv}/export produced, on this server or another one
+     * @return ImportSummary
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun importInventory(body: com.taldro.app.api.generated.infrastructure.OctetByteArray): HttpResponse<ImportSummary> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = body
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.POST,
+            "/api/v1/inventories/import",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return jsonRequest(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
 
 
     /**

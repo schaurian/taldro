@@ -186,6 +186,34 @@ impl App {
         self.req("POST", &format!("/api/v1{path}"), Some(token), Some(body))
             .await
     }
+
+    /// A request whose body is bytes, not a document. `req_with_headers` builds only JSON
+    /// bodies, and the one route that takes an archive needs its own content type and no
+    /// `serde_json` round trip in the middle of a test fixture.
+    pub async fn post_bytes(
+        &self,
+        path: &str,
+        token: &str,
+        content_type: &str,
+        bytes: Vec<u8>,
+    ) -> Resp {
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri(format!("/api/v1{path}"))
+            .header("authorization", format!("Bearer {token}"))
+            .header("content-type", content_type)
+            .body(Body::from(bytes))
+            .unwrap();
+        let res = self.router.clone().oneshot(request).await.unwrap();
+        let status = res.status();
+        let headers = res.headers().clone();
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        Resp {
+            status,
+            headers,
+            body,
+        }
+    }
     pub async fn post_anon(&self, path: &str, body: Value) -> Resp {
         self.req("POST", &format!("/api/v1{path}"), None, Some(body))
             .await
