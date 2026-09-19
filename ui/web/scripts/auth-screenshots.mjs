@@ -93,7 +93,16 @@ function routeApi(page, { registration = 'open', resetGone = false } = {}) {
   return page.route('**/api/v1/**', (route) => {
     const path = new URL(route.request().url()).pathname
     if (path.endsWith('/server'))
-      return route.fulfill({ json: { version: '0.0.0-demo', registration, email: true } })
+      // `ai` is part of `ServerInfo` since slice 1 and gained `smart_search` in slice 2. All
+      // four false is a server with no AI at all, which is what these auth captures are of.
+      return route.fulfill({
+        json: {
+          version: '0.0.0-demo',
+          registration,
+          email: true,
+          ai: { drafts: false, ask: false, generic: false, smart_search: false },
+        },
+      })
     if (path.endsWith('/auth/forgot')) return route.fulfill({ status: 202, body: '' })
     if (path.endsWith('/auth/verify')) return route.fulfill({ status: 204, body: '' })
     if (path.endsWith('/auth/reset'))

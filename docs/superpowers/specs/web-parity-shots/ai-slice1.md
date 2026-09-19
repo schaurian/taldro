@@ -25,7 +25,7 @@ one place it reappears.
 
 | Capture | Screen | What it has to show |
 |---|---|---|
-| `AI01-web-{light,dark}.png` | `/account` | The **AI drafts** card: the switch "Draft items from photos automatically" on, "12 free AI drafts left", and the privacy paragraph ending "Provider: Anthropic." No "generic model" label — this server is not a generic one. |
+| `AI01-web-{light,dark}.png` | `/account` | The **AI** card: the switch "Draft items from photos automatically" on, "12 free AI actions left", and the privacy paragraph ending "Provider: Anthropic." No "generic model" label — this server is not a generic one. The heading and the counter are slice 2's wording: one question is one AI action against the same allowance a draft spends, so the line names neither. |
 | `AI02-web-{light,dark}.png` | `/inv/{inv}/items/new`, after an automatic draft | Every drafted field carrying the word "drafted" under its label — name, description and all six properties including `serial`; the photo; "Draft from photo" with the counter beside it; and the three suggested tags **offered** as `tool`, `power`, `cordless` buttons under "Suggested:", none of them applied. Quantity is still 1 and the number is still empty: a draft proposes neither. |
 | `AI03-web-{light,dark}.png` | `/inv/{inv}/items/new`, after a `502 bad_gateway` | The single line "No draft this time", the photo still attached, and a form that is still usable. |
 
@@ -38,3 +38,8 @@ be read side by side.
 
 Deliberately not captured, because they are not built in this slice: the ask-taldro chat
 (`ai.ask` is `false` in this release), and any AI on the item **detail** form.
+
+**Re-captured 2026-09-19** (AI slice 2's capture task): the counter now reads *actions* rather
+than *drafts*, the card's heading is `AI`, and `AI02`/`AI03` carry the inventory nav's Android
+words — **People**, **Invite codes**, **Inventory settings**. The script's `server` fixture also
+gained `smart_search`, which `AiInfo` has required since slice 2.

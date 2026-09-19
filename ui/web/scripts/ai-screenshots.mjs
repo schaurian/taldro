@@ -49,7 +49,9 @@ const serverInfo = {
   version: '0.0.0-demo',
   registration: 'open',
   email: true,
-  ai: { drafts: true, ask: false, generic: false },
+  // `smart_search` is part of `AiInfo` since slice 2; an incomplete object would leave the
+  // by-meaning section reading an undefined flag rather than a false one.
+  ai: { drafts: true, ask: false, generic: false, smart_search: false },
 }
 const draft = {
   name: 'Cordless drill',
