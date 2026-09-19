@@ -1,5 +1,8 @@
 package com.taldro.app.android
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -27,8 +30,17 @@ class SettingsAiBlockTest {
         state: SettingsUiState,
         dark: Boolean = false,
         onAutoDraft: (Boolean) -> Unit = {},
+        onSpeak: (Boolean) -> Unit = {},
     ) {
-        compose.setContent { TaldroTheme(darkTheme = dark) { SettingsAiBlock(state, onAutoDraft) } }
+        // The Column is not decoration. `setContent`'s root STACKS its children, and this block has two switch
+        // rows since slice 2: without a column the second row is drawn over the first, and a tap aimed at the
+        // draft switch lands on "Speak answers" -- which is exactly how this read `expected:<true> but
+        // was:<null>` the first time it ran. On the real screen `SettingsGroup` is that column.
+        compose.setContent {
+            TaldroTheme(darkTheme = dark) {
+                Column(Modifier.fillMaxWidth()) { SettingsAiBlock(state, onAutoDraft, onSpeak) }
+            }
+        }
     }
 
     private fun withAi(generic: Boolean = false) =
@@ -80,6 +92,24 @@ class SettingsAiBlockTest {
         show(withAi().copy(autoDraft = false), onAutoDraft = { taken = it })
         compose.onNodeWithTag(Tags.SETTINGS_AI_AUTODRAFT).assertIsOff()
         compose.onNodeWithTag(Tags.SETTINGS_AI_AUTODRAFT).performClick()
+        compose.waitForIdle()
+        assertEquals(true, taken)
+    }
+
+    /**
+     * "Speak answers" is the second row of this block, off until it is turned on, and its tap carries the new
+     * position outward exactly as the draft switch's does. It is NOT gated on any capability: the phone speaks,
+     * not the server.
+     * Mutation: remove the `SwitchRow(VoiceCopy.SPEAK_SWITCH, ...)` -> `onNodeWithTag` finds nothing and the
+     * first assertion fails. Not run on the emulator (see the PR body): the row is one line with no branch.
+     */
+    @Test
+    fun theSpeakSwitchIsOffAndReportsItsTap() {
+        var taken: Boolean? = null
+        show(withAi(), onSpeak = { taken = it })
+        compose.onNodeWithText("Speak answers").assertIsDisplayed()
+        compose.onNodeWithTag(Tags.SETTINGS_AI_SPEAK).assertIsOff()
+        compose.onNodeWithTag(Tags.SETTINGS_AI_SPEAK).performClick()
         compose.waitForIdle()
         assertEquals(true, taken)
     }

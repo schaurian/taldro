@@ -25,6 +25,7 @@ import com.taldro.app.platform.Haptics
 import com.taldro.app.platform.HomePreference
 import com.taldro.app.platform.LastBaseUrl
 import com.taldro.app.platform.ScannerPreferences
+import com.taldro.app.platform.SpeakPreference
 import com.taldro.app.platform.ThemePreference
 import com.taldro.app.platform.appVersion
 import com.taldro.app.platform.compressForUpload
@@ -100,6 +101,7 @@ class AppGraph(
     homePreference: HomePreference = HomePreference.InMemory(),
     /** The tri-state AI switch (see [AiPreference]); the app shell passes the platform store. */
     aiPreference: AiPreference = AiPreference.InMemory(),
+    speakPreference: SpeakPreference = SpeakPreference.InMemory(),
 ) {
     /** Built first: the send side goes to ScanPipeline (task 7), the receive side into Session. */
     val sessionCommands: Channel<SessionCommand> = Channel(Channel.UNLIMITED)
@@ -130,7 +132,7 @@ class AppGraph(
 
     /** Scanner and appearance preferences (task 13); built over the haptics seam and the theme store. */
     val preferences: ScannerPreferences =
-        ScannerPreferences(haptics, themePreference, homePreference, aiPreference)
+        ScannerPreferences(haptics, themePreference, homePreference, aiPreference, speakPreference)
 
     val listCache: ListCache = ListCache(stateDispatcher, clock = clock)
 

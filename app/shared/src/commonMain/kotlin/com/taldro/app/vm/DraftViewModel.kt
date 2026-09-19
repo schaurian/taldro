@@ -79,7 +79,7 @@ data class DraftUiState(
     val canDraftNow: Boolean get() = canDraft && photo != null && !drafting && tasteRemaining != 0L
 
     /** Null renders no line: `taste_remaining` null is "no counter applies to you", never "none left". */
-    val counter: String? get() = tasteRemaining?.let { AiCopy.counter(it) }
+    val counter: String? get() = tasteRemaining?.let { AiCopy.aiActionsLeft(it) }
 
     /** `ByteArray` has identity equality, so a `data class` holding one needs both of these written out. */
     override fun equals(other: Any?): Boolean = this === other

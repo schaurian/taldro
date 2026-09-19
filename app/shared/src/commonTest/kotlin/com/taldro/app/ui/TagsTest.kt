@@ -367,6 +367,7 @@ class TagsTest {
     fun theAiSurfacesAreInTheCatalogue() {
         assertEquals("settings.aiBlock", Tags.SETTINGS_AI_BLOCK)
         assertEquals("settings.aiAutodraft", Tags.SETTINGS_AI_AUTODRAFT)
+        assertEquals("settings.aiSpeak", Tags.SETTINGS_AI_SPEAK)
         assertEquals("settings.aiCounter", Tags.SETTINGS_AI_COUNTER)
         assertEquals("settings.aiPrivacy", Tags.SETTINGS_AI_PRIVACY)
         assertEquals("settings.aiGeneric", Tags.SETTINGS_AI_GENERIC)

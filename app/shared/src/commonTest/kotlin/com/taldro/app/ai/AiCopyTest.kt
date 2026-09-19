@@ -29,9 +29,9 @@ class AiCopyTest {
      */
     @Test
     fun the_counter_says_one_action_in_the_singular() {
-        assertEquals("1 free AI action left", AiCopy.counter(1))
-        assertEquals("0 free AI actions left", AiCopy.counter(0))
-        assertEquals("12 free AI actions left", AiCopy.counter(12))
+        assertEquals("1 free AI action left", AiCopy.aiActionsLeft(1))
+        assertEquals("0 free AI actions left", AiCopy.aiActionsLeft(0))
+        assertEquals("12 free AI actions left", AiCopy.aiActionsLeft(12))
     }
 
     /**

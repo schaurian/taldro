@@ -219,7 +219,7 @@ sealed interface TaldroError {
         override val code: String get() = "rate_limited"
     }
 
-    /** 500 `internal`, 502 `bad_gateway`, 503 `unavailable`, an unknown code and an unparsable body. */
+    /** 500 `internal`, 501 `not_implemented`, 502 `bad_gateway`, 503 `unavailable`, and an unparsable body. */
     data class Server(
         override val status: Int,
         override val message: String,
@@ -239,6 +239,10 @@ sealed interface TaldroError {
                     // The AI routes answer 502 when the PROVIDER is down, which is a different fact from a
                     // taldro fault and a different one again from a busy server. Every `*.errorCode` node
                     // renders this string, and "server" there says nothing a flow or a bug report can use.
+                    // Every route of a contract PR answers this until its implementation lands, and a client
+                    // that rendered the word "server" for it would be reporting a fault where the API is
+                    // saying "not yet".
+                    501 -> "not_implemented"
                     502 -> "bad_gateway"
                     503 -> "unavailable"
                     else -> "server"

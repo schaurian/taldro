@@ -25,6 +25,9 @@ import kotlin.test.assertTrue
  * against a provider-less instance must not be recorded as a choice the person never made.
  */
 class SettingsAiTest {
+    /** The capability of a server with drafts and nothing else: what slice 1's cases have always meant. */
+    private val draftsOnly = AiCapability(drafts = true, ask = false, generic = false, smartSearch = false)
+
     /**
      * Nothing stored means nothing stored -- and, resolved against a server that HAS drafts, that reads ON.
      * Mutation: have `AiPreference.InMemory` default `stored` to `false` -> `assertNull(store.read())` fails.
@@ -35,7 +38,7 @@ class SettingsAiTest {
         assertNull(store.read())
         val preferences = ScannerPreferences(FakeHaptics(), aiStore = store)
         assertNull(preferences.autoDraftChoice.value)
-        assertEquals(true, autoDraftEnabled(preferences.autoDraftChoice.value, AiCapability(true, false)))
+        assertEquals(true, autoDraftEnabled(preferences.autoDraftChoice.value, draftsOnly))
     }
 
     /**
@@ -50,7 +53,7 @@ class SettingsAiTest {
         preferences.setAutoDraft(false)
         assertEquals(false, store.read())
         assertEquals(false, preferences.autoDraftChoice.value)
-        assertEquals(false, autoDraftEnabled(preferences.autoDraftChoice.value, AiCapability(true, false)))
+        assertEquals(false, autoDraftEnabled(preferences.autoDraftChoice.value, draftsOnly))
         preferences.setAutoDraft(true)
         assertEquals(true, store.read())
         assertEquals(true, preferences.autoDraftChoice.value)
@@ -146,7 +149,7 @@ class SettingsAiTest {
     /**
      * `taste_remaining: null` means "no counter applies to you", never "none left". A zero there would tell
      * somebody with unlimited access that they have run out.
-     * Mutation: make `aiCounter` read `AiCopy.counter(tasteRemaining ?: 0)` -> `assertNull` fails.
+     * Mutation: make `aiCounter` read `AiCopy.aiActionsLeft(tasteRemaining ?: 0)` -> `assertNull` fails.
      */
     @Test
     fun no_allowance_means_no_counter_and_not_a_zero() =

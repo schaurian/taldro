@@ -18,6 +18,7 @@ class ScannerPreferences(
     private val themeStore: ThemePreference = ThemePreference.InMemory(),
     private val homeStore: HomePreference = HomePreference.InMemory(),
     private val aiStore: AiPreference = AiPreference.InMemory(),
+    private val speakStore: SpeakPreference = SpeakPreference.InMemory(),
 ) {
     private val hapticsState = MutableStateFlow(haptics.enabled)
     val hapticsEnabled: StateFlow<Boolean> = hapticsState.asStateFlow()
@@ -40,6 +41,17 @@ class ScannerPreferences(
     fun setAutoDraft(on: Boolean) {
         aiStore.write(on)
         autoDraftState.value = on
+    }
+
+    /** Read once, at construction, like [theme]: the ask screen reads it on its first frame. */
+    private val speakState = MutableStateFlow(speakStore.read())
+
+    /** Whether an answer is read aloud (slice 2). Off until somebody turns it on. */
+    val speakAnswers: StateFlow<Boolean> = speakState.asStateFlow()
+
+    fun setSpeakAnswers(on: Boolean) {
+        speakStore.write(on)
+        speakState.value = on
     }
 
     fun setHaptics(on: Boolean) {

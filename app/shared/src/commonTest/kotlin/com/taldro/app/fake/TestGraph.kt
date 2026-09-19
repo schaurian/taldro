@@ -4,6 +4,7 @@ import com.taldro.app.di.AppGraph
 import com.taldro.app.platform.AiPreference
 import com.taldro.app.platform.HomePreference
 import com.taldro.app.platform.LastBaseUrl
+import com.taldro.app.platform.SpeakPreference
 import com.taldro.app.platform.ThemePreference
 import com.taldro.app.scan.ScanContext
 import com.taldro.app.scan.ScanInput
@@ -37,6 +38,7 @@ class TestGraph(
     val themePreference: ThemePreference = ThemePreference.InMemory(),
     val homePreference: HomePreference = HomePreference.InMemory(),
     val aiPreference: AiPreference = AiPreference.InMemory(),
+    val speakPreference: SpeakPreference = SpeakPreference.InMemory(),
 ) {
     val dispatcher: TestDispatcher = StandardTestDispatcher(scheduler)
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -57,6 +59,7 @@ class TestGraph(
             themePreference = themePreference,
             homePreference = homePreference,
             aiPreference = aiPreference,
+            speakPreference = speakPreference,
         )
 
     val session get() = graph.session

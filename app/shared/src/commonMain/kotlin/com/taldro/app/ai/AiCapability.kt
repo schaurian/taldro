@@ -3,24 +3,29 @@ package com.taldro.app.ai
 import com.taldro.app.api.generated.models.AiInfo
 
 /**
- * What `GET /api/v1/server` says this server's AI can do, as the app uses it. Two booleans out of the
- * document's four: `ask` and `smart_search` are false in this release -- both routes answer 501 until their
- * implementations land -- and nothing here reads either, so carrying them would be fields that only ever say
- * no, and the day one says yes somebody would read it as a promise this app cannot keep.
+ * What `GET /api/v1/server` says this server's AI can do, as the app uses it. All four, now that slice 2
+ * reads `ask` and `smart_search` as well: each is a separate fact and each hides a separate surface. `ask`
+ * false means no control on Home, no destination content and no request to the ask route; `smart_search` false
+ * means no "by meaning" heading, no mark and no `GET …/search`. They move independently -- `smart_search`
+ * needs no provider and turns true with the embeddings configuration alone.
  *
  * [NONE] is what the app holds before it has asked and after an ask that failed. A server that cannot be
  * reached is indistinguishable from one with no provider, and both mean the same thing on screen: nothing.
  */
 data class AiCapability(
     val drafts: Boolean,
+    val ask: Boolean,
     val generic: Boolean,
+    val smartSearch: Boolean,
 ) {
     companion object {
-        val NONE: AiCapability = AiCapability(drafts = false, generic = false)
+        val NONE: AiCapability =
+            AiCapability(drafts = false, ask = false, generic = false, smartSearch = false)
     }
 }
 
-fun AiInfo.toCapability(): AiCapability = AiCapability(drafts = drafts, generic = generic)
+fun AiInfo.toCapability(): AiCapability =
+    AiCapability(drafts = drafts, ask = ask, generic = generic, smartSearch = smartSearch)
 
 /**
  * The Settings switch, resolved against the server.

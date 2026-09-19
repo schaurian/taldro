@@ -35,8 +35,15 @@ object AiCopy {
     const val REASON_ALLOWANCE_USED: String = "ai_allowance_used"
     const val REASON_EMAIL_UNVERIFIED: String = "email_unverified"
 
-    /** Actions, for the same reason [EXHAUSTED] says so: the allowance is not the draft screen's alone. */
-    fun counter(left: Long): String = if (left == 1L) "1 free AI action left" else "$left free AI actions left"
+    /** The Settings group's heading, which slice 1 spelled inline. In here so the two clients share one word. */
+    const val AI_CARD_TITLE: String = "AI"
+
+    /**
+     * The allowance, counted in ACTIONS and not in drafts: one question and one draft each spend one, against
+     * one ledger, and `GET /me/ai`'s `taste_remaining` counts down by one for either. Slice 1 called this
+     * `counter`; the name said draft screen and the number never was one.
+     */
+    fun aiActionsLeft(left: Long): String = if (left == 1L) "1 free AI action left" else "$left free AI actions left"
 
     fun privacy(generic: Boolean): String =
         "Photos and questions are sent to the configured AI provider to draft items and answer questions. " +
@@ -55,5 +62,84 @@ object AiCopy {
             error is TaldroError.Forbidden && error.reason == REASON_ALLOWANCE_USED -> EXHAUSTED
             error is TaldroError.Forbidden && error.reason == REASON_EMAIL_UNVERIFIED -> UNVERIFIED
             else -> FAILED
+        }
+
+    // --- ask taldro ---
+
+    /** The place-bar control's accessible name, and the ask screen's title. */
+    const val ASK_NAV: String = "Ask taldro"
+    const val ASK_LABEL: String = "Your question"
+    const val ASK_PLACEHOLDER: String = "Where is the cordless drill?"
+    const val ASK_SEND: String = "Ask"
+    const val ASK_SENDING: String = "Asking…"
+
+    /** The pending turn, INSIDE the conversation, replaced in place by the answer it becomes. */
+    const val ASK_THINKING: String = "Looking through this inventory…"
+    const val ASK_EMPTY: String =
+        "Ask about anything in this inventory — where something is, what is in a box, how many you have."
+
+    /** Every failure that is not one of the two 403 refusals. See [noticeForAsk]. */
+    const val ASK_FAILED: String = "No answer this time"
+    const val TURN_YOU: String = "You"
+    const val TURN_TALDRO: String = "taldro"
+
+    /** The chip group's accessible name. Never drawn as a heading: it is what a screen reader hears. */
+    const val ANSWER_ITEMS_LABEL: String = "Items this answer is about"
+    const val NEW_CONVERSATION: String = "New conversation"
+
+    // --- conversations ---
+
+    const val THREADS_HEADING: String = "Earlier conversations"
+    const val THREADS_EMPTY: String = "No conversations yet."
+    const val THREAD_DELETE: String = "Delete this conversation"
+    const val THREADS_DELETE_ALL: String = "Delete all conversations"
+
+    /**
+     * The web's confirmation dialog. THIS APP HAS NO DIALOGS (`HoldToConfirm`'s KDoc), so the title and the
+     * button below are deliberately unused here and the body is the dimmed sentence beside the press-and-hold.
+     * They are kept so this file stays diffable against `ui/web/src/ai/copy.ts` line for line.
+     */
+    @Suppress("unused")
+    const val THREADS_DELETE_ALL_TITLE: String = "Delete all conversations?"
+    const val THREADS_DELETE_ALL_BODY: String =
+        "Every conversation you have had about this inventory is removed from the server. " +
+            "This cannot be undone."
+
+    @Suppress("unused")
+    const val THREADS_DELETE_ALL_CONFIRM: String = "Delete them all"
+
+    /**
+     * No number of days, on purpose. Retention is `TALDRO_AI_THREAD_RETENTION_DAYS` -- 30 by default, `0`
+     * meaning for ever -- and no endpoint publishes it, so "kept for 30 days" would be this screen stating a
+     * server setting it cannot read and being wrong on the first self-hosted instance that changed it.
+     */
+    const val THREAD_PRIVACY: String =
+        "Only you can see these conversations. Your questions and taldro's answers are kept on this server " +
+            "so you can pick one up again, and are deleted after a while without use. You can delete one, " +
+            "or all of them, at any time."
+
+    /** [relative] comes from `ui/text/Dates.kt`, which owns every relative phrase this product prints. */
+    fun threadWhen(relative: String): String = "Last used $relative"
+
+    // --- search by meaning ---
+
+    const val MEANING_HEADING: String = "Also matching by meaning"
+
+    /** On every row of that section. A WORD, never a tint: state is never carried by colour alone. */
+    const val MEANING_MARK: String = "matched by meaning"
+    const val MEANING_FAILED: String = "Could not look by meaning this time"
+    const val NOTHING_BY_MEANING: String =
+        "Nothing matches those words, and nothing in here is close in meaning either."
+
+    /**
+     * One line for every way an ask can fail. [noticeFor]'s twin, and separate from it for one word: a draft
+     * that fails says "No draft this time" and a question that fails says "No answer this time". Collapsing
+     * the two into one function with a parameter would have put the decision at every call site.
+     */
+    fun noticeForAsk(error: TaldroError): String =
+        when {
+            error is TaldroError.Forbidden && error.reason == REASON_ALLOWANCE_USED -> EXHAUSTED
+            error is TaldroError.Forbidden && error.reason == REASON_EMAIL_UNVERIFIED -> UNVERIFIED
+            else -> ASK_FAILED
         }
 }

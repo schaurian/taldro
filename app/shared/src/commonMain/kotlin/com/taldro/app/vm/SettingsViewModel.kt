@@ -120,10 +120,14 @@ data class SettingsUiState(
     val verification: VerificationState = VerificationState.HIDDEN,
     /** `GET /server`'s `ai.drafts`. False composes NOTHING of the AI block -- not even its heading. */
     val aiDrafts: Boolean = false,
+    /** `GET /server`'s `ai.ask`. The AI block is composed for a server that has EITHER drafts or ask. */
+    val aiAsk: Boolean = false,
     /** `ai.generic`: the operator configured something other than Anthropic, and the copy has to say so. */
     val aiGeneric: Boolean = false,
     /** The switch, already resolved against the capability by `autoDraftEnabled`. */
     val autoDraft: Boolean = false,
+    /** `Speak answers` (slice 2). Off until turned on, independent of every capability: the phone speaks. */
+    val speakAnswers: Boolean = false,
     /** `GET /me/ai`'s `taste_remaining`; null is "no counter applies to you", never "none left". */
     val tasteRemaining: Long? = null,
     val fieldErrors: Map<String, String> = emptyMap(),
@@ -136,7 +140,7 @@ data class SettingsUiState(
     val emailDirty: Boolean get() = newEmail.isNotBlank() && emailPassword.isNotEmpty()
 
     /** Null renders no line at all: see [tasteRemaining]. */
-    val aiCounter: String? get() = tasteRemaining?.let { AiCopy.counter(it) }
+    val aiCounter: String? get() = tasteRemaining?.let { AiCopy.aiActionsLeft(it) }
 
     val aiPrivacy: String get() = AiCopy.privacy(aiGeneric)
     val passwordDirty: Boolean get() = currentPassword.isNotEmpty() || newPassword.isNotEmpty()
@@ -301,9 +305,19 @@ class SettingsViewModel(
                 capability to autoDraftEnabled(choice, capability)
             }.collect { (capability, on) ->
                 mutable.update {
-                    it.copy(aiDrafts = capability.drafts, aiGeneric = capability.generic, autoDraft = on)
+                    it.copy(
+                        aiDrafts = capability.drafts,
+                        aiAsk = capability.ask,
+                        aiGeneric = capability.generic,
+                        autoDraft = on,
+                    )
                 }
             }
+        }
+        // Its own collector and not a third flow in the `combine` above: speaking is the PHONE's setting and
+        // is gated on no capability at all, so pairing it with one would read as though it were.
+        work.launch {
+            preferences.speakAnswers.collect { on -> mutable.update { it.copy(speakAnswers = on) } }
         }
         // `force`: Settings is exactly where a person goes after the operator has turned something on, and a
         // cached "this server has no AI" from the moment the app started would make that trip pointless.
@@ -320,6 +334,8 @@ class SettingsViewModel(
     }
 
     fun setAutoDraft(on: Boolean) = preferences.setAutoDraft(on)
+
+    fun setSpeakAnswers(on: Boolean) = preferences.setSpeakAnswers(on)
 
     /**
      * `GET /me/ai`. A failure is SILENT on purpose: the counter is a nicety beside the switch, and a screen

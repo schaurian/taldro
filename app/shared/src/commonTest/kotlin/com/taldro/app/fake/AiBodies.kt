@@ -1,0 +1,116 @@
+package com.taldro.app.fake
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+
+/**
+ * The `GET /api/v1/server` body, with all four AI booleans. There is one of these in the suite and not one per
+ * test file: `ai.smart_search` was added by slice 2's contract and a test that spelled the object by hand would
+ * go on asserting against a three-field server the API no longer has.
+ */
+fun serverBody(
+    drafts: Boolean = false,
+    ask: Boolean = false,
+    generic: Boolean = false,
+    smartSearch: Boolean = false,
+): JsonObject =
+    buildJsonObject {
+        put("version", JsonPrimitive("0.9.0"))
+        put("registration", JsonPrimitive("open"))
+        put("email", JsonPrimitive(true))
+        putJsonObject("ai") {
+            put("drafts", JsonPrimitive(drafts))
+            put("ask", JsonPrimitive(ask))
+            put("generic", JsonPrimitive(generic))
+            put("smart_search", JsonPrimitive(smartSearch))
+        }
+    }
+
+/** One `AskItem`: the shape an answer cites and, since the coordinator's change, the shape a stored turn does. */
+fun askItemBody(
+    id: String,
+    name: String,
+    path: List<Pair<String, String>> = emptyList(),
+): JsonObject =
+    buildJsonObject {
+        put("id", JsonPrimitive(id))
+        put("name", JsonPrimitive(name))
+        putJsonArray("path") {
+            path.forEach { (pid, pname) ->
+                add(
+                    buildJsonObject {
+                        put("id", JsonPrimitive(pid))
+                        put("name", JsonPrimitive(pname))
+                    },
+                )
+            }
+        }
+    }
+
+fun askAnswerBody(
+    threadId: String,
+    answer: String,
+    items: List<JsonObject> = emptyList(),
+): JsonObject =
+    buildJsonObject {
+        put("thread_id", JsonPrimitive(threadId))
+        put("answer", JsonPrimitive(answer))
+        putJsonArray("items") { items.forEach { add(it) } }
+    }
+
+fun threadsBody(vararg rows: JsonObject): JsonObject =
+    buildJsonObject { putJsonArray("threads") { rows.forEach { add(it) } } }
+
+fun threadSummaryBody(
+    id: String,
+    title: String,
+    messageCount: Int = 2,
+    at: String = "2026-09-18T10:00:00Z",
+): JsonObject =
+    buildJsonObject {
+        put("id", JsonPrimitive(id))
+        put("title", JsonPrimitive(title))
+        put("message_count", JsonPrimitive(messageCount))
+        put("created_at", JsonPrimitive(at))
+        put("updated_at", JsonPrimitive(at))
+    }
+
+/** [messages] are `messageBody` values, in the order the conversation happened. */
+fun threadBody(
+    id: String,
+    title: String,
+    messages: List<JsonObject>,
+    at: String = "2026-09-18T10:00:00Z",
+): JsonObject =
+    buildJsonObject {
+        put("id", JsonPrimitive(id))
+        put("title", JsonPrimitive(title))
+        put("created_at", JsonPrimitive(at))
+        put("updated_at", JsonPrimitive(at))
+        putJsonArray("messages") { messages.forEach { add(it) } }
+    }
+
+/**
+ * `role` is the wire string the API stores: `user` for what somebody typed, `assistant` for what came back.
+ * The `items` key is the coordinator's change, and it is the key the generated `ThreadMessage` on this branch
+ * reads -- a body without it fails to deserialise, because the field is `@Required`.
+ */
+fun messageBody(
+    id: String,
+    role: String,
+    body: String,
+    items: List<JsonObject> = emptyList(),
+    at: String = "2026-09-18T10:00:00Z",
+): JsonObject =
+    buildJsonObject {
+        put("id", JsonPrimitive(id))
+        put("role", JsonPrimitive(role))
+        put("body", JsonPrimitive(body))
+        putJsonArray("items") { items.forEach { add(it) } }
+        put("created_at", JsonPrimitive(at))
+    }

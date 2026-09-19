@@ -74,11 +74,22 @@ env:
     timeout: 20000
 - tapOn:
     id: "settings.tokenSubmit"
-# The one moment a live bearer is on screen anywhere in this app.
-- extendedWaitUntil:
-    visible:
+# The one moment a live bearer is on screen anywhere in this app -- and it is ABOVE the fold, not under the
+# thumb. Creating the token collapses the tall create panel into the short secret panel, so everything below
+# the tokens card moves up; the scroll offset does not, and the secret ends up off the top of the viewport.
+# It used to be on screen only because the page was short enough that the collapse clamped the offset down
+# to the new maximum -- an accident that the AI card's second switch (slice 2) was enough to undo. So the
+# secret is scrolled to like every other control of this panel, UP rather than DOWN, and the scroll doubles
+# as the wait for the POST: `scrollUntilVisible` keeps looking for the whole timeout.
+- waitForAnimationToEnd:
+    timeout: 8000
+- scrollUntilVisible:
+    element:
       id: "settings.tokenSecret"
+    direction: UP
     timeout: 40000
+- assertVisible:
+    id: "settings.tokenSecret"
 - assertVisible:
     text: "Copy it now. This is the only time it is shown."
 - scrollUntilVisible:

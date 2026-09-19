@@ -9,6 +9,7 @@ import com.taldro.app.platform.haptics
 import com.taldro.app.platform.homePreference
 import com.taldro.app.platform.httpEngine
 import com.taldro.app.platform.lastBaseUrl
+import com.taldro.app.platform.speakPreference
 import com.taldro.app.platform.themePreference
 import com.taldro.app.scan.AvFoundationCodeScanner
 import com.taldro.app.scan.CompositeTagScanner
@@ -87,6 +88,7 @@ object IosAppHost {
             themePreference = themePreference(),
             homePreference = homePreference(),
             aiPreference = aiPreference(),
+            speakPreference = speakPreference(),
         ).also { built -> built.images?.let { loader -> SingletonImageLoader.setSafe { loader } } }
     }
 

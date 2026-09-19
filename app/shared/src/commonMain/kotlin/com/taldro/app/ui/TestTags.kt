@@ -455,6 +455,9 @@ object Tags {
     const val SETTINGS_AI_BLOCK = "settings.aiBlock"
     const val SETTINGS_AI_AUTODRAFT = "settings.aiAutodraft"
 
+    /** "Speak answers" (slice 2): the phone's own switch, beside the draft one. */
+    const val SETTINGS_AI_SPEAK = "settings.aiSpeak"
+
     /** The free-allowance line. Absent when no allowance applies -- never a zero. */
     const val SETTINGS_AI_COUNTER = "settings.aiCounter"
     const val SETTINGS_AI_PRIVACY = "settings.aiPrivacy"
@@ -883,6 +886,7 @@ object Tags {
             SETTINGS_TOKEN_ERROR,
             SETTINGS_AI_BLOCK,
             SETTINGS_AI_AUTODRAFT,
+            SETTINGS_AI_SPEAK,
             SETTINGS_AI_COUNTER,
             SETTINGS_AI_PRIVACY,
             SETTINGS_AI_GENERIC,

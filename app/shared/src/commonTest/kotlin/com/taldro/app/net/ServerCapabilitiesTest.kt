@@ -23,6 +23,9 @@ import kotlin.test.assertTrue
  * second package would describe the same object twice.
  */
 class ServerCapabilitiesTest {
+    /** The capability of a server with drafts and nothing else: what slice 1's cases have always meant. */
+    private val draftsOnly = AiCapability(drafts = true, ask = false, generic = false, smartSearch = false)
+
     private lateinit var sh: TestGraph
 
     @AfterTest
@@ -133,7 +136,7 @@ class ServerCapabilitiesTest {
      * Before anything is asked the app holds [AiCapability.NONE], and that is not a placeholder: it is the
      * state in which no AI control is composed anywhere. A default of `drafts = true` would draw a button
      * against a server that answers 503.
-     * Mutation: start `mutableAi` at `AiCapability(drafts = true, generic = false)` -> the assertion fails.
+     * Mutation: start `mutableAi` at a capability with `drafts = true` -> the assertion fails.
      */
     @Test
     fun no_ai_is_offered_before_the_server_has_been_asked() =
@@ -157,7 +160,10 @@ class ServerCapabilitiesTest {
             sh.graph.baseUrl.set("https://api.example")
             sh.graph.capabilities.refresh()
             advanceUntilIdle()
-            assertEquals(AiCapability(drafts = true, generic = true), sh.graph.capabilities.ai.value)
+            assertEquals(
+                AiCapability(drafts = true, ask = false, generic = true, smartSearch = false),
+                sh.graph.capabilities.ai.value,
+            )
         }
 
     /**
@@ -190,9 +196,9 @@ class ServerCapabilitiesTest {
     @Test
     fun the_switch_defaults_on_only_where_the_server_has_ai() {
         assertEquals(false, autoDraftEnabled(choice = null, capability = AiCapability.NONE))
-        assertEquals(true, autoDraftEnabled(choice = null, capability = AiCapability(true, false)))
-        assertEquals(false, autoDraftEnabled(choice = false, capability = AiCapability(true, false)))
-        assertEquals(true, autoDraftEnabled(choice = true, capability = AiCapability(true, false)))
+        assertEquals(true, autoDraftEnabled(choice = null, capability = draftsOnly))
+        assertEquals(false, autoDraftEnabled(choice = false, capability = draftsOnly))
+        assertEquals(true, autoDraftEnabled(choice = true, capability = draftsOnly))
         assertEquals(false, autoDraftEnabled(choice = true, capability = AiCapability.NONE))
     }
 }

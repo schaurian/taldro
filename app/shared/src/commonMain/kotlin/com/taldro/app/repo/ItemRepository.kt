@@ -6,6 +6,7 @@ import com.taldro.app.api.generated.models.ImageWrite
 import com.taldro.app.api.generated.models.ItemDetail
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.ItemsPage
+import com.taldro.app.api.generated.models.SearchResults
 import com.taldro.app.api.generated.models.UpdateItem
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.cache.ItemCache
@@ -75,6 +76,20 @@ class ItemRepository(
         limit: Int = SEARCH_LIMIT,
         cursor: String? = null,
     ): ApiResult<ItemsPage> = listing(parent = null, q = q, limit = limit, cursor = cursor)
+
+    /**
+     * `GET …/search`: the word match AND, on a server that computes embeddings, the matches by meaning under
+     * it. NOT an AI route -- no provider is dialled, nothing leaves the server and nobody is billed -- which is
+     * why it lives here beside [search] and not on `AiRepository`. It takes no `parent` and no cursor: it is a
+     * ranked top-N over the whole inventory, which is why only Home draws its results.
+     */
+    suspend fun searchByMeaning(
+        q: String,
+        limit: Long = MEANING_LIMIT,
+    ): ApiResult<SearchResults> {
+        val inv = active.id ?: return noInventory()
+        return client.call { items.search(inv, q, limit) }
+    }
 
     /**
      * One page of `q` inside one level: `parent` AND `q` in the same request, which the server has always
@@ -336,6 +351,7 @@ class ItemRepository(
     companion object {
         const val CHILDREN_LIMIT = 1_000
         const val SEARCH_LIMIT = 50
+        const val MEANING_LIMIT = 20L
         const val MAX_QUANTITY = 1_000_000
         const val ROOT = "root"
     }

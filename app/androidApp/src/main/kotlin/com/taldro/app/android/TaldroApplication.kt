@@ -14,6 +14,7 @@ import com.taldro.app.platform.aiPreference
 import com.taldro.app.platform.haptics
 import com.taldro.app.platform.homePreference
 import com.taldro.app.platform.lastBaseUrl
+import com.taldro.app.platform.speakPreference
 import com.taldro.app.platform.themePreference
 import com.taldro.app.scan.MlKitCodeScanner
 import com.taldro.app.scan.NfcTagScanner
@@ -102,6 +103,7 @@ class TaldroApplication : Application() {
                 themePreference = themePreference(),
                 homePreference = homePreference(),
                 aiPreference = aiPreference(),
+                speakPreference = speakPreference(),
             ).also { graph ->
                 built = graph
                 builtFrom = extras

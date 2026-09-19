@@ -80,7 +80,9 @@ class AiScreenshotTest {
                             autoDraft = true,
                             tasteRemaining = 12,
                         ),
-                    ) {}
+                        onAutoDraft = {},
+                        onSpeak = {},
+                    )
                 }
             }
         }

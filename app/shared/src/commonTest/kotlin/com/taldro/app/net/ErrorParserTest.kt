@@ -288,4 +288,16 @@ class ErrorParserTest {
         assertIs<TaldroError.TokenNameTaken>(taken)
         assertEquals("token_name_taken", taken.code)
     }
+
+    /**
+     * Between the contract PR and the implementation PRs every new route answers 501, and `server` is not a
+     * name a person or a flow can act on. It is named for the same reason slice 1 named 502 `bad_gateway`:
+     * `*.errorCode` nodes are what the Maestro flows assert, and an unnamed status is an unassertable one.
+     * Mutation: drop the `501` arm from `Server.code` -> this fails with `server`.
+     */
+    @Test
+    fun a_501_is_named_not_implemented() {
+        val published = ErrorParser.parse(501, envelope("not_implemented", "not yet"), null)
+        assertEquals("not_implemented", published.code)
+    }
 }

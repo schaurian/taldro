@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.ai.AiCopy
+import com.taldro.app.ai.VoiceCopy
 import com.taldro.app.auth.AuthCopy
 import com.taldro.app.auth.Role
 import com.taldro.app.platform.ThemeChoice
@@ -147,9 +148,11 @@ fun SettingsScreen(
                         .testTag(Tags.SETTINGS_ACCOUNT_BLOCK),
             ) { AccountBlock(state, vm) }
             SettingsGroup(AuthCopy.TOKENS_HEADING) { TokensBlock(tokenState, tokenActions, clipboard) }
-            if (state.aiDrafts) {
-                SettingsGroup("AI", modifier = Modifier.testTag(Tags.SETTINGS_AI_BLOCK)) {
-                    SettingsAiBlock(state, vm::setAutoDraft)
+            // EITHER capability composes the block: a server with ask and no drafts still has AI settings,
+            // and a server with neither has no heading at all.
+            if (state.aiDrafts || state.aiAsk) {
+                SettingsGroup(AiCopy.AI_CARD_TITLE, modifier = Modifier.testTag(Tags.SETTINGS_AI_BLOCK)) {
+                    SettingsAiBlock(state, vm::setAutoDraft, vm::setSpeakAnswers)
                 }
             }
             SettingsGroup("Appearance") { AppearanceBlock(state, vm) }
@@ -512,8 +515,14 @@ private fun FieldError(
 fun SettingsAiBlock(
     state: SettingsUiState,
     onAutoDraft: (Boolean) -> Unit,
+    onSpeak: (Boolean) -> Unit,
 ) {
     SwitchRow(AiCopy.SWITCH, state.autoDraft, Tags.SETTINGS_AI_AUTODRAFT, onAutoDraft)
+    // Beside the draft switch and not in a group of its own: both are "what should AI do without being asked
+    // each time", and the privacy paragraph below covers the pair. Composed wherever the block is, including
+    // on a server with ask and no drafts -- speaking is the PHONE's, not the server's, so it is never gated on
+    // a capability; what is gated is the screen that has anything to speak.
+    SwitchRow(VoiceCopy.SPEAK_SWITCH, state.speakAnswers, Tags.SETTINGS_AI_SPEAK, onSpeak)
     state.aiCounter?.let { counter ->
         Text(
             counter,
