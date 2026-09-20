@@ -48,10 +48,27 @@ pub const MAX_IMPORT_BYTES: usize = 104_857_600;
 /// from costing a hundred thousand central-directory reads and a hundred thousand allocations.
 pub const MAX_IMPORT_ENTRIES: usize = 50_001;
 
-/// `inventory.json` may declare, and may decompress to, at most 64 MiB. Fifty thousand items of
-/// the largest shape this API stores are well under it, and it is the one entry in the archive
-/// that is deflated, so it is the one entry a ratio bomb can hide in.
-pub const MAX_MANIFEST_BYTES: u64 = 67_108_864;
+/// `inventory.json` may declare, and may decompress to, at most 32 MiB.
+///
+/// Sized from [`crate::config::Config::import_item_limit`]'s default of 25 000 items: 32 MiB is
+/// 1 342 bytes for each of them, and a generous real item -- a two-line name, a paragraph of
+/// description, half a dozen properties, a few tags, a number, two ids and three timestamps -- is
+/// about a kilobyte of JSON. It is NOT the DTO's theoretical maximum: one item may carry a 10 000
+/// character description and a hundred 4 096 character properties, so 25 000 of those would be
+/// forty gigabytes. An archive like that cannot be restored on this pod at any ceiling, and the
+/// honest answer to it is the 422 this constant produces rather than an OOM.
+///
+/// **Peak memory an import may now take**, which is what this number is really for: the manifest
+/// bytes (32 MiB) plus the `ImportDocument` parsed from them, which in Rust structs is roughly
+/// one and a half times the JSON -- call it 80 MiB together -- plus two `usize` vectors the length
+/// of the item list. The 100 MiB body itself is never in memory; it is spooled to `/tmp`. So an
+/// import stays well inside the pod's 256 MiB while the single slot is held, which it did not
+/// when the ceiling was 64 MiB and the manifest was parsed twice.
+///
+/// It is also the one entry in the archive that is deflated, so it is the one entry a ratio bomb
+/// can hide in; the census refuses an over-size manifest from the central directory, before a byte
+/// of it is extracted.
+pub const MAX_MANIFEST_BYTES: u64 = 33_554_432;
 
 /// Every entry's declared uncompressed size, summed, must stay under this. Photographs are
 /// `Stored` and cannot inflate, so a real archive's sum is close to its compressed size and four
@@ -231,12 +248,18 @@ pub async fn import_inventory(
     let doc = document::parse(&manifest)?;
 
     // Before the first insert, and on the document's own count rather than on rows already
-    // written: a limit enforced after the work is a rollback, not a limit.
+    // written: a limit enforced after the work is a rollback, not a limit. It is also before the
+    // ordering below, which is the work the limit exists to bound.
     let items = u32::try_from(doc.items.len()).unwrap_or(u32::MAX);
     plan::check_items(items, state.config.import_item_limit)?;
 
+    // The tree, ordered BEFORE the transaction opens. It is pure CPU over the whole manifest, and
+    // inside `pool.begin()` it was CPU spent with a connection checked out, a transaction open and
+    // the single import slot held -- for a document that might still turn out to be a loop.
+    let order = replay::order(&doc)?;
+
     let mut tx = state.pool.begin().await?;
-    let built = replay::inventory_and_items(&mut tx, current.id, &doc).await?;
+    let built = replay::inventory_and_items(&mut tx, current.id, &doc, &order).await?;
     let photos = replay::photos(
         &mut tx,
         &mut archive,

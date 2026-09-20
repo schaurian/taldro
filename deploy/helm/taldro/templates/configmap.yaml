@@ -12,6 +12,12 @@ data:
   TALDRO_DB_MAX_CONNECTIONS: {{ .Values.config.dbMaxConnections | int64 | quote }}
   TALDRO_MAX_IMAGE_BYTES: {{ .Values.config.maxImageBytes | int64 | quote }}
   TALDRO_TRASH_RETENTION_DAYS: {{ .Values.config.trashRetentionDays | int64 | quote }}
+  {{- /* `ne (toString ...) ""` and not `if`: 0 is a meaningful value here -- it is how an operator
+  says "no item limit" -- and a bare `if` would treat it as unset. An empty value renders no key at
+  all, which is what keeps the committed goldens byte-identical for every chart that names none. */}}
+  {{- if ne (toString .Values.config.importItemLimit) "" }}
+  TALDRO_IMPORT_ITEM_LIMIT: {{ .Values.config.importItemLimit | int64 | quote }}
+  {{- end }}
   TALDRO_DOCS: {{ .Values.config.docs | quote }}
   TALDRO_LOG_FORMAT: {{ .Values.config.logFormat | quote }}
   RUST_LOG: {{ .Values.config.rustLog | quote }}

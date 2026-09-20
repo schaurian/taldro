@@ -279,7 +279,16 @@ fn the_size_limits_are_the_numbers_the_pod_was_sized_for() {
         50_001,
         "50 000 photos plus the manifest"
     );
-    assert_eq!(import::MAX_MANIFEST_BYTES, 67_108_864, "64 MiB");
+    assert_eq!(
+        import::MAX_MANIFEST_BYTES,
+        33_554_432,
+        "32 MiB: 1 342 bytes for each of the 25 000 items the default limit admits"
+    );
+    assert_eq!(
+        taldro::config::DEFAULT_IMPORT_ITEM_LIMIT,
+        25_000,
+        "the floor that keeps one import from holding the server"
+    );
     assert_eq!(
         import::MAX_TOTAL_UNCOMPRESSED as usize,
         import::MAX_IMPORT_BYTES * 4,
@@ -287,6 +296,60 @@ fn the_size_limits_are_the_numbers_the_pod_was_sized_for() {
     );
     // Two imports must fit the 256 Mi /tmp volume even if the slot ever grows to two.
     assert!(import::MAX_IMPORT_BYTES * 2 < 256 * 1024 * 1024);
+}
+
+/// An archive of exactly the limit is admitted: the limit is inclusive, and the boundary is where
+/// an off-by-one would live.
+/// Mutation: compare `items >= limit` in `plan::check_items` -> this import is a 403 and the
+/// `expect(StatusCode::CREATED)` fails.
+#[sqlx::test]
+async fn an_archive_of_exactly_the_item_limit_is_admitted(pool: PgPool) {
+    let app = App::with_config(
+        pool.clone(),
+        taldro::config::Config::for_tests_with_import_limit(3),
+    );
+    let s = bootstrap(&app).await;
+    for n in 0..3 {
+        create_item(
+            &app,
+            &s,
+            s.inventory_id,
+            json!({ "name": format!("Thing {n}") }),
+        )
+        .await;
+    }
+    let archive = export_archive(&app, &s, s.inventory_id).await;
+    let res = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", archive)
+        .await
+        .expect(StatusCode::CREATED);
+    assert_eq!(res.json()["items"], 3);
+}
+
+/// **Finding 7.** The `next_number` clamp in `replay` is load-bearing and was untested: the
+/// column carries a check constraint over 0..=NUMBER_SPACE, and a manifest is a file somebody can
+/// edit. Without the clamp `"next_number": 2147483647` is a constraint violation, which is a 500
+/// on the one route whose whole contract is that hostile input earns a sentence.
+/// Mutation: drop the `.clamp(...)` in `replay::inventory_and_items` -> this import answers 500
+/// and `expect(StatusCode::CREATED)` fails.
+#[sqlx::test]
+async fn a_next_number_past_the_end_of_the_space_is_clamped_and_never_a_500(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    create_item(&app, &s, s.inventory_id, json!({ "name": "Thing" })).await;
+    let archive = export_archive(&app, &s, s.inventory_id).await;
+    let doctored = rewrite_manifest(&archive, |doc| {
+        doc["inventory"]["next_number"] = json!(i32::MAX);
+    });
+    let res = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", doctored)
+        .await
+        .expect(StatusCode::CREATED);
+    assert_eq!(
+        res.json()["inventory"]["next_number"],
+        1_000_000,
+        "clamped to the end of the number space, not rejected and not a 500"
+    );
 }
 
 /// The hook the pricing model needs, driven through the whole handler rather than as a pure

@@ -80,14 +80,45 @@ pub struct ImportItem {
     pub image: Option<String>,
 }
 
+/// The version gate: what `format` and `version` say, judged, before anything else in a document
+/// is believed. `Ok(())` means "this is a version-1 taldro export"; nothing else does.
+fn gate(format: Option<&str>, version: Option<u32>) -> AppResult<()> {
+    if format != Some(FORMAT) {
+        return Err(AppError::field(
+            "format",
+            "is not a taldro export: the file does not say `taldro-export`",
+        ));
+    }
+    match version {
+        Some(v) if v == VERSION => Ok(()),
+        Some(v) if v > VERSION => Err(AppError::field(
+            "version",
+            &format!(
+                "says {v}: this file was made by a newer version of taldro than this server \
+                 runs, which understands version {VERSION}"
+            ),
+        )),
+        // A version below 1, or none at all. There is no earlier format, so this is not an old
+        // taldro export -- it is something wearing the name.
+        _ => Err(AppError::field(
+            "format",
+            "is not a taldro export: its version is not one this format ever had",
+        )),
+    }
+}
+
 /// The manifest, or the one 422 that says why not.
 ///
-/// The order matters: the version gate runs *before* the rest of the document is trusted, so an
-/// archive from a future taldro is told it is from the future rather than told that a field it
-/// legitimately added is unknown.
+/// **Parsed once** on the path that matters. It used to be parsed twice -- a permissive `Gate`
+/// read for the two version fields, then the whole mirror -- which on a 64 MiB manifest meant
+/// building the document's worth of allocations twice on a pod whose memory budget did not cover
+/// it once. A document that parses whole carries its own `format` and `version`, so the gate can
+/// read them from the result. Only a document that FAILED the full parse needs the permissive
+/// read, and it needs it for exactly one reason: to say "this file is from the future" rather than
+/// "this file has a field I do not know", which is the same sentence and the same order as before.
 pub fn parse(bytes: &[u8]) -> AppResult<ImportDocument> {
-    /// Just enough to read the two fields the gate needs out of a document the full mirror may
-    /// refuse. `deny_unknown_fields` is deliberately absent here: a future version is allowed to
+    /// Just enough to read the two fields the gate needs out of a document the full mirror
+    /// refused. `deny_unknown_fields` is deliberately absent here: a future version is allowed to
     /// carry anything, and this is the read that has to survive it.
     #[derive(Deserialize)]
     struct Gate {
@@ -95,36 +126,23 @@ pub fn parse(bytes: &[u8]) -> AppResult<ImportDocument> {
         version: Option<u32>,
     }
 
-    let gate: Gate = serde_json::from_slice(bytes)
-        .map_err(|e| AppError::field(MANIFEST, &format!("is not readable as JSON: {e}")))?;
-    if gate.format.as_deref() != Some(FORMAT) {
-        return Err(AppError::field(
-            "format",
-            "is not a taldro export: the file does not say `taldro-export`",
-        ));
-    }
-    match gate.version {
-        Some(v) if v == VERSION => {}
-        Some(v) if v > VERSION => {
-            return Err(AppError::field(
-                "version",
-                &format!(
-                    "says {v}: this file was made by a newer version of taldro than this server \
-                     runs, which understands version {VERSION}"
-                ),
-            ));
+    match serde_json::from_slice::<ImportDocument>(bytes) {
+        Ok(doc) => {
+            gate(Some(&doc.format), Some(doc.version))?;
+            Ok(doc)
         }
-        // A version below 1, or none at all. There is no earlier format, so this is not an old
-        // taldro export -- it is something wearing the name.
-        _ => {
-            return Err(AppError::field(
-                "format",
-                "is not a taldro export: its version is not one this format ever had",
-            ));
+        Err(whole) => {
+            // The document is not one of ours. Which sentence it earns depends on whether it is a
+            // taldro export at all, so the cheap read runs -- on the failure path only.
+            let head: Gate = serde_json::from_slice(bytes)
+                .map_err(|e| AppError::field(MANIFEST, &format!("is not readable as JSON: {e}")))?;
+            gate(head.format.as_deref(), head.version)?;
+            Err(AppError::field(
+                MANIFEST,
+                &format!("is not a valid taldro export: {whole}"),
+            ))
         }
     }
-    serde_json::from_slice(bytes)
-        .map_err(|e| AppError::field(MANIFEST, &format!("is not a valid taldro export: {e}")))
 }
 
 #[cfg(test)]

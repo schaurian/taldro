@@ -6,8 +6,10 @@
 //! of the first insert -- not after, where a refusal would be a rollback of work already done,
 //! and not in the client, where it would be advice.
 //!
-//! No instance sets a limit today: `TALDRO_IMPORT_ITEM_LIMIT` is unset, no chart value names it,
-//! and `check_items` therefore admits everything. When plans exist, `Option<u32>` stops coming
+//! Every instance has a limit today, whether or not anybody configured one:
+//! `TALDRO_IMPORT_ITEM_LIMIT` defaults to [`crate::config::DEFAULT_IMPORT_ITEM_LIMIT`], twenty-five
+//! thousand, which is not a price but the floor that keeps one request from holding the server.
+//! `0` turns it off for an operator who means it. When plans exist, `Option<u32>` stops coming
 //! from the environment and starts coming from the customer account, and this function and its
 //! call site do not move.
 

@@ -56,6 +56,49 @@ fn manifest(items: &str) -> String {
     )
 }
 
+/// **Finding 3.** A manifest larger than this server reads is a sentence, never a 500 and never a
+/// parse. The census refuses it from the central directory's declared size, so the 33 MiB of
+/// padding below is never extracted, never allocated and never handed to serde -- which is the
+/// whole point, because on this pod it would not fit twice.
+/// Mutation: raise `MAX_MANIFEST_BYTES` back to 64 MiB -> the archive is accepted, the padding is
+/// extracted and parsed, and the status assertion reads 201.
+#[sqlx::test]
+async fn a_manifest_over_the_ceiling_is_a_sentence_and_never_a_500(pool: sqlx::PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    // Leading whitespace is legal JSON, so this document is *valid* and merely enormous: the
+    // refusal has to come from its size and not from its shape.
+    let ceiling = taldro::inventories::import::MAX_MANIFEST_BYTES as usize;
+    let mut oversized = " ".repeat(ceiling + 1024);
+    oversized.push_str(&manifest(""));
+    let body = zip_of(&[("inventory.json", oversized.as_bytes())]);
+    let before = app.get("/inventories", &s.token).await.json();
+    assert!(
+        body.len() < 1024 * 1024,
+        "it deflates to nothing, which is exactly why the DECLARED size is what must be read"
+    );
+    let res = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", body)
+        .await;
+    assert_eq!(
+        res.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "a 500 here is the bug: {}",
+        res.text()
+    );
+    assert_eq!(res.code(), "validation_failed");
+    assert!(
+        res.text().contains("inventory.json"),
+        "the refusal names the entry: {}",
+        res.text()
+    );
+    assert_eq!(
+        app.get("/inventories", &s.token).await.json(),
+        before,
+        "a refused import leaves the caller's inventories exactly as they were"
+    );
+}
+
 /// One item with a photograph, for the tests about the manifest and the archive disagreeing.
 fn item_with_image(id: &str, image: &str) -> String {
     format!(

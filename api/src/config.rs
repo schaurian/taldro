@@ -264,9 +264,12 @@ pub struct Config {
     pub db_max_connections: u32,
     pub max_image_bytes: usize,
     pub trash_retention_days: u32,
-    /// At most this many items in one imported archive, or no limit at all. Unset everywhere
-    /// today -- no chart value names it and no environment sets it -- and read by
-    /// `inventories::import::plan::check_items` before an import writes anything.
+    /// At most this many items in one imported archive, or no limit at all.
+    ///
+    /// [`DEFAULT_IMPORT_ITEM_LIMIT`] unless `TALDRO_IMPORT_ITEM_LIMIT` says otherwise. Read by
+    /// `inventories::import::plan::check_items` before an import orders anything and before it
+    /// opens a transaction. When plan keys supply per-plan numbers this stops being the answer and
+    /// becomes the floor underneath them.
     pub import_item_limit: Option<u32>,
     /// Whether this server computes and uses text embeddings. `false` leaves ask and search
     /// working on word matches alone -- a narrower retrieval, not a missing feature.
@@ -711,13 +714,19 @@ impl Config {
             ));
         }
         let import_item_limit = match get("TALDRO_IMPORT_ITEM_LIMIT") {
-            None => None,
-            Some(raw) => Some(raw.trim().parse::<u32>().map_err(|_| {
+            // The DEFAULT, not "no limit": an unconfigured server has to be safe, and an import
+            // is the one request that can ask for unbounded work in one body. `0` is how an
+            // operator who means it says "no limit" -- see `DEFAULT_IMPORT_ITEM_LIMIT`.
+            None => Some(DEFAULT_IMPORT_ITEM_LIMIT),
+            Some(raw) => match raw.trim().parse::<u32>().map_err(|_| {
                 ConfigError::Invalid(
                     "TALDRO_IMPORT_ITEM_LIMIT",
                     format!("{raw:?} is not a count"),
                 )
-            })?),
+            })? {
+                0 => None,
+                n => Some(n),
+            },
         };
         let embeddings = match get("TALDRO_EMBEDDINGS").as_deref().map(str::trim) {
             None | Some("on") => true,
@@ -914,6 +923,20 @@ impl Config {
 /// carry the large limit now; see `items::routes`.
 pub const SMALL_BODY_LIMIT: usize = 16 * 1024;
 
+/// The item limit an import respects when nobody configured one: twenty-five thousand.
+///
+/// Not a price and not a plan -- the plan-key work will supply per-plan numbers and this will
+/// become the floor underneath them. It is the number that keeps the server upright. An import
+/// holds the single import slot, a database transaction and a worker for as long as it takes, and
+/// before the hardening review of 0.12.0 nothing bounded it at all: a legal 1.36 MiB body
+/// declaring 239 000 items was hours of one pegged core. Twenty-five thousand items is more than
+/// any household has and a few seconds of replay, and [`crate::inventories::import::
+/// MAX_MANIFEST_BYTES`] is sized from it.
+///
+/// `TALDRO_IMPORT_ITEM_LIMIT=0` means no limit, for the operator who has read this and wants
+/// their fifty-thousand-item archive back. Their server, their core.
+pub const DEFAULT_IMPORT_ITEM_LIMIT: u32 = 25_000;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -979,6 +1002,41 @@ mod tests {
         assert!(
             shouting.is_unlimited("owner@example.com"),
             "the configured side is lowercased too, not just assumed to be"
+        );
+    }
+
+    /// The import item limit defaults to a NUMBER, not to "no limit": an unconfigured server has
+    /// to be safe, because an import is the one request that can ask for unbounded work in one
+    /// body. `0` is the operator's way of saying they mean it.
+    /// Mutation: `None => None` in the `TALDRO_IMPORT_ITEM_LIMIT` arm -> the first assertion
+    /// reads `None`.
+    #[test]
+    fn the_import_item_limit_defaults_to_the_floor_and_zero_turns_it_off() {
+        let base = [("DATABASE_URL", "postgres://x")];
+        let c = Config::from_lookup(lookup(&base)).unwrap();
+        assert_eq!(c.import_item_limit, Some(DEFAULT_IMPORT_ITEM_LIMIT));
+        assert_eq!(DEFAULT_IMPORT_ITEM_LIMIT, 25_000);
+
+        let set = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_IMPORT_ITEM_LIMIT", "40000"),
+        ]))
+        .unwrap();
+        assert_eq!(set.import_item_limit, Some(40_000));
+
+        let off = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_IMPORT_ITEM_LIMIT", "0"),
+        ]))
+        .unwrap();
+        assert_eq!(off.import_item_limit, None, "0 is no limit, deliberately");
+
+        assert!(
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_IMPORT_ITEM_LIMIT", "lots"),
+            ]))
+            .is_err()
         );
     }
 

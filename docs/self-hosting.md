@@ -167,6 +167,26 @@ Either way the database needs **pgvector** from migration `0007` on — the bund
 ships it, and a Postgres without it fails that migration at boot rather than quietly serving a
 schema it cannot hold.
 
+## Restoring a big archive
+
+An import is the one request that can ask this server for an unbounded amount of work in a single
+body, and it holds the one import slot, a database connection and a transaction until it is done.
+So it has a floor: **`TALDRO_IMPORT_ITEM_LIMIT` defaults to 25 000 items**, and an archive above
+it is refused with `403 forbidden`, `details.reason = "plan_item_limit"`, before anything is read
+into the database. `inventory.json` itself may be at most 32 MiB, which is what 25 000 generous
+items come to; a larger one is `422` and names the entry.
+
+Twenty-five thousand is more than any household has, but if your archive really is bigger — and
+it is your server and your core:
+
+```dotenv
+# in .env
+TALDRO_IMPORT_ITEM_LIMIT=60000   # or 0 for no limit at all
+```
+
+Give the container enough memory before you do: the manifest is parsed whole, and the parsed
+document is roughly one and a half times its JSON.
+
 ## Backups
 
 The whole of taldro is in the database — items, inventories, members, tags and the photographs

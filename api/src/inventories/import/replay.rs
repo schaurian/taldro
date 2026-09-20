@@ -12,7 +12,7 @@
 //! holds: bounded by the archive's size, not by the network, because the body is already spooled
 //! before it opens.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use sqlx::types::Json as SqlJson;
 use time::OffsetDateTime;
@@ -41,9 +41,21 @@ pub struct Built {
 /// Indices into `doc.items`, parents before children.
 ///
 /// Iterative and by counting, never recursive: an archive can nest a thousand boxes and a
-/// recursive walk would meet the stack before it met a limit. Whatever is left when no more items
-/// can be placed is a cycle or a dangling parent, and naming the first of them is more use than
-/// saying the tree is bad.
+/// recursive walk would meet the stack before it met a limit. Whatever cannot be reached from a
+/// root is a cycle, and naming the first of those items is more use than saying the tree is bad.
+///
+/// **Linearithmic, and that is the point.** The first version of this function made a pass over
+/// everything still unplaced and placed whatever was ready; a legal manifest that lists a deep
+/// parent chain child-first placed exactly ONE item per pass, so a 16 000-item archive took 66
+/// seconds and 239 000 minimal items -- which fit in a 64 MiB manifest deflating to 1.36 MiB --
+/// took hours of one pegged worker while holding the single import slot. It could not even be
+/// cut short: the loop is synchronous, so the route's 600 s deadline never got a chance to fire.
+/// This walks a children map from the roots instead, which is one visit per item plus the
+/// `BTreeMap` lookup that resolves each parent id: O(n log n), whatever order the archive lists.
+///
+/// Every error sentence here is word for word the one the counting version produced, because a
+/// client branches on them and an archive that was refused yesterday must be refused the same way
+/// today.
 pub fn order(doc: &ImportDocument) -> AppResult<Vec<usize>> {
     let mut by_id: BTreeMap<Uuid, usize> = BTreeMap::new();
     for (index, item) in doc.items.iter().enumerate() {
@@ -54,60 +66,74 @@ pub fn order(doc: &ImportDocument) -> AppResult<Vec<usize>> {
             ));
         }
     }
+
+    // Parent index -> its children, and the items that have no parent at all. One pass, and the
+    // dangling-parent refusal happens in it: a parent this archive does not carry has no index to
+    // hang a child on, which is the same statement the separate pass used to make.
+    let mut children: Vec<Vec<usize>> = vec![Vec::new(); doc.items.len()];
+    let mut roots: Vec<usize> = Vec::new();
     for (index, item) in doc.items.iter().enumerate() {
-        if let Some(parent) = item.parent_id
-            && !by_id.contains_key(&parent)
-        {
-            return Err(AppError::field(
-                &format!("items[{index}].parent_id"),
-                "names an item this archive does not carry",
-            ));
+        match item.parent_id {
+            None => roots.push(index),
+            Some(parent) => match by_id.get(&parent) {
+                Some(&at) => children[at].push(index),
+                None => {
+                    return Err(AppError::field(
+                        &format!("items[{index}].parent_id"),
+                        "names an item this archive does not carry",
+                    ));
+                }
+            },
         }
     }
 
-    let mut placed: BTreeSet<Uuid> = BTreeSet::new();
+    // Breadth first from the roots. A queue and not recursion, for the thousand-deep box; the
+    // order within one parent is the archive's own, so a re-export of a re-import is stable.
     let mut out = Vec::with_capacity(doc.items.len());
-    let mut pending: Vec<usize> = (0..doc.items.len()).collect();
-    while !pending.is_empty() {
-        let mut next = Vec::new();
-        let before = out.len();
-        for index in pending {
-            let item = &doc.items[index];
-            let ready = match item.parent_id {
-                None => true,
-                Some(parent) => placed.contains(&parent),
-            };
-            if ready {
-                placed.insert(item.id);
-                out.push(index);
-            } else {
-                next.push(index);
-            }
+    let mut queue: VecDeque<usize> = roots.into_iter().collect();
+    while let Some(index) = queue.pop_front() {
+        out.push(index);
+        queue.extend(children[index].iter().copied());
+    }
+
+    if out.len() != doc.items.len() {
+        // Whatever the walk never reached is waiting on something that is itself waiting: a loop,
+        // or an item hanging off one. The lowest index of them is named, which is the item the
+        // counting version named too.
+        let mut reached = vec![false; doc.items.len()];
+        for &index in &out {
+            reached[index] = true;
         }
-        if out.len() == before {
-            // Nothing moved: every remaining item is waiting on another remaining item.
-            let index = next[0];
-            return Err(AppError::field(
-                &format!("items[{index}].parent_id"),
-                "is part of a loop: an item cannot be inside itself",
-            ));
-        }
-        pending = next;
+        let index = reached
+            .iter()
+            .position(|&seen| !seen)
+            .expect("out is shorter than items, so one was missed");
+        return Err(AppError::field(
+            &format!("items[{index}].parent_id"),
+            "is part of a loop: an item cannot be inside itself",
+        ));
     }
     Ok(out)
 }
 
 /// The inventory and every item, live, with its tags and its number.
+/// `order` is the caller's, computed BEFORE the transaction opened. Deliberately a parameter and
+/// not a call: ordering a quarter of a million items is pure CPU, and doing it in here meant doing
+/// it with a database transaction already open and the single import slot already held.
 pub async fn inventory_and_items(
     tx: &mut PgTransaction<'_>,
     owner: Uuid,
     doc: &ImportDocument,
+    order: &[usize],
 ) -> AppResult<Built> {
-    let order = order(doc)?;
-
     let mut v = Validator::new();
     let name = v.text("inventory.name", &doc.inventory.name, 1, 100);
     v.finish()?;
+    // Load-bearing, not tidiness: `inventories.next_number` carries a check constraint over
+    // 0..=NUMBER_SPACE, and a manifest is a file somebody can edit. Without this clamp a
+    // `"next_number": 2147483647` is a constraint violation, which is a 500 on a route whose whole
+    // contract is that hostile input gets a sentence. `a_next_number_past_the_end_of_the_space_is
+    // _clamped_and_never_a_500` is what says so.
     let next_number = doc
         .inventory
         .next_number
@@ -145,7 +171,7 @@ pub async fn inventory_and_items(
     let mut trashed = 0i64;
     let mut highest_number: i32 = 0;
 
-    for index in order {
+    for &index in order {
         let item = &doc.items[index];
         let field = |suffix: &str| format!("items[{index}].{suffix}");
 
@@ -490,6 +516,59 @@ mod tests {
     fn an_item_that_is_its_own_parent_is_refused() {
         let err = order(&doc(&item(1, Some(1)))).expect_err("self-parenthood is refused");
         assert!(matches!(err, AppError::Validation(_)));
+    }
+
+    /// **MUST-RUN mutation target.** The shape that used to take hours: a legal manifest listing
+    /// one deep parent chain CHILD FIRST. The counting version placed exactly one item per pass
+    /// over everything still unplaced, so this was quadratic -- the review measured 16 000 items
+    /// at 66 seconds, and 239 000 of them fit in a manifest that deflates to 1.36 MiB. It held
+    /// the single import slot, a database connection and a transaction the whole time, and the
+    /// route's 600 s deadline could not fire because the loop is synchronous.
+    ///
+    /// The bound is deliberately generous -- the walk itself is well under a second on any host
+    /// this runs on, and the assertion is not a benchmark. Five seconds is "not quadratic": the
+    /// counting version does not finish this in an hour.
+    /// Mutation: restore the pass-and-count loop -> this test never returns inside the bound.
+    #[test]
+    fn a_deep_chain_listed_child_first_orders_in_linear_time() {
+        const N: usize = 200_000;
+        // Built by hand rather than through `document::parse`: this is about `order`, and a
+        // 60 MiB JSON fixture would measure serde instead.
+        let id = |n: usize| {
+            Uuid::parse_str(&format!("018f4b2c-0000-7000-8000-{n:012}")).expect("a uuid")
+        };
+        let mut d = doc("");
+        d.items = (0..N)
+            .rev()
+            .map(|n| crate::inventories::import::document::ImportItem {
+                id: id(n),
+                // Item n hangs off item n-1, and the list runs from N-1 down to 0: every item but
+                // the last one names a parent that has not been listed yet.
+                parent_id: (n > 0).then(|| id(n - 1)),
+                name: format!("Item {n}"),
+                description: String::new(),
+                quantity: 1,
+                number: None,
+                tags: Vec::new(),
+                properties: BTreeMap::new(),
+                created_at: d.inventory.created_at,
+                updated_at: d.inventory.created_at,
+                deleted_at: None,
+                image: None,
+            })
+            .collect();
+
+        let started = std::time::Instant::now();
+        let order = order(&d).expect("a chain orders");
+        let took = started.elapsed();
+        assert_eq!(order.len(), N, "every item is ordered exactly once");
+        // Parents first: the list was child-first, so the order has to be the reverse of it.
+        assert_eq!(d.items[order[0]].id, id(0), "the root comes first");
+        assert_eq!(d.items[order[N - 1]].id, id(N - 1), "the leaf comes last");
+        assert!(
+            took < std::time::Duration::from_secs(5),
+            "ordering {N} items took {took:?}: that is the quadratic loop, not a slow host"
+        );
     }
 
     #[test]

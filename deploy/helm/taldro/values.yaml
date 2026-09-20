@@ -31,6 +31,11 @@ config:
   dbMaxConnections: 10
   maxImageBytes: 10485760
   trashRetentionDays: 30
+  # At most this many items in one imported archive. Empty leaves the binary's own default of
+  # 25 000, which is the floor that stops a single import from holding the API's import slot, a
+  # connection and a transaction for hours; `0` means no limit at all. Rendered only when set, so
+  # a chart that names nothing here renders exactly the objects it always did.
+  importItemLimit: ""
   docs: true
   logFormat: json
   rustLog: info
