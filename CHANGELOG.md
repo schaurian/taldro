@@ -1,5 +1,65 @@
 # Changelog
 
+## [0.12.0](https://github.com/schaurian/taldro/compare/v0.11.0...v0.12.0) (2026-09-21)
+
+
+### Features
+
+* **api:** a healthcheck subcommand for both containers ([#244](https://github.com/schaurian/taldro/issues/244)) ([16f45c4](https://github.com/schaurian/taldro/commit/16f45c43f583fb0a6945a04399840bb15a87ab2f))
+* **api:** AI configuration, the provider switch and the fake provider ([#215](https://github.com/schaurian/taldro/issues/215)) ([c6eaa03](https://github.com/schaurian/taldro/commit/c6eaa03cbaf6c226f2aea11a88dfae0d0f5ad776))
+* **api:** ask taldro ([#282](https://github.com/schaurian/taldro/issues/282)) ([78f9dd2](https://github.com/schaurian/taldro/commit/78f9dd20ac96e90befbbe69c8a8b7e66197db257))
+* **api:** autofill from photo, the usage ledger and the AI allowance ([#223](https://github.com/schaurian/taldro/issues/223)) ([4a67acd](https://github.com/schaurian/taldro/commit/4a67acd9235fbd31d946a97aa0afb626d0c6d2c0))
+* **api:** embedding refresh, the backfill and per-action accounting ([#276](https://github.com/schaurian/taldro/issues/276)) ([4d3b9ea](https://github.com/schaurian/taldro/commit/4d3b9ea74a729f3177c76c8876cd7fa883a3213c))
+* **api:** import an export archive into a new inventory ([#278](https://github.com/schaurian/taldro/issues/278)) ([5a008c7](https://github.com/schaurian/taldro/commit/5a008c745e14a7d0f9fd4845f433328b71c592be))
+* **api:** pgvector, the embeddings schema and the in-process embedder ([#264](https://github.com/schaurian/taldro/issues/264)) ([10dc84a](https://github.com/schaurian/taldro/commit/10dc84aa85503cf9b94aeb59106b9b9995d75f54))
+* **api:** smart search ([#279](https://github.com/schaurian/taldro/issues/279)) ([54ecfa8](https://github.com/schaurian/taldro/commit/54ecfa8a8623a227528faefbb2c9a056cc2eefc1))
+* **api:** the contract for ask taldro and smart search ([#247](https://github.com/schaurian/taldro/issues/247)) ([50c263a](https://github.com/schaurian/taldro/commit/50c263a41cb021a368984c7cb0ad462cfeeda807))
+* **api:** the import contract ([#272](https://github.com/schaurian/taldro/issues/272)) ([b98f182](https://github.com/schaurian/taldro/commit/b98f1824a6ca1ab6178f8823367f7890feb182ab))
+* **api:** the plan key — format, Ed25519 verification and status ([#248](https://github.com/schaurian/taldro/issues/248)) ([c6c80a9](https://github.com/schaurian/taldro/commit/c6c80a9dde8f920ed8f28ca35440026826d7344d))
+* **api:** the plan_key issuing tool — keygen, issue, inspect and its ledger ([#255](https://github.com/schaurian/taldro/issues/255)) ([3ad9dc7](https://github.com/schaurian/taldro/commit/3ad9dc7ce4fd993e6777535af8508346972208bb))
+* **api:** trust the production plan key ids 2026a and 2026b ([#260](https://github.com/schaurian/taldro/issues/260)) ([ba3159f](https://github.com/schaurian/taldro/commit/ba3159f52ffa7a3388d0f502c6913ddf2db08d6c))
+* **app:** API tokens with kind, expiry and read-only, and the auth e2e flows ([#254](https://github.com/schaurian/taldro/issues/254)) ([5dbd388](https://github.com/schaurian/taldro/commit/5dbd3880ac6b8a982e6406e78800885f73297c34))
+* **app:** ask taldro — the conversation, the threads and the way in from Home ([#284](https://github.com/schaurian/taldro/issues/284)) ([63ee369](https://github.com/schaurian/taldro/commit/63ee369154442add8bebcec9072fe505e9bdf502))
+* **app:** draft a new item from its photograph ([#275](https://github.com/schaurian/taldro/issues/275)) ([2d01fa3](https://github.com/schaurian/taldro/commit/2d01fa33ecf7932296dff3b6ed4f672bc9b82522))
+* **app:** email verification state, Resend and Change email ([#234](https://github.com/schaurian/taldro/issues/234)) ([27abcab](https://github.com/schaurian/taldro/commit/27abcab724ac8531d8663fbe5171007fcfc9dd9a))
+* **app:** forgot password and registration mode on sign-in ([#226](https://github.com/schaurian/taldro/issues/226)) ([44efa45](https://github.com/schaurian/taldro/commit/44efa45733122ccb1be38db3a609cf59a649d200))
+* **app:** import an inventory from the Inventories screen ([#297](https://github.com/schaurian/taldro/issues/297)) ([e81dd7b](https://github.com/schaurian/taldro/commit/e81dd7b515b88a5b144265cc14b0c92648643222))
+* **app:** reach a self-hosted server on your own network ([#273](https://github.com/schaurian/taldro/issues/273)) ([1b470b3](https://github.com/schaurian/taldro/commit/1b470b306ee4717e342f498e234ae2a5c331b793))
+* **app:** read GET /server and hold every auth sentence in one object ([#217](https://github.com/schaurian/taldro/issues/217)) ([982d582](https://github.com/schaurian/taldro/commit/982d58233291b44e65e3915bd1e412ea797201dd))
+* **app:** read the server's AI capability and add the Settings block ([#271](https://github.com/schaurian/taldro/issues/271)) ([40905ed](https://github.com/schaurian/taldro/commit/40905edf0e7b5df25796954b19e7b9eba571440d))
+* **app:** search by meaning, as a second section under Home's list ([#288](https://github.com/schaurian/taldro/issues/288)) ([e1002d3](https://github.com/schaurian/taldro/commit/e1002d3afe9e9a5d5c32b2d85bc9fca26086353a))
+* **app:** the ask and search wire, the slice 2 words, and Speak answers ([#280](https://github.com/schaurian/taldro/issues/280)) ([c30c9ac](https://github.com/schaurian/taldro/commit/c30c9ac3547fc00410cf0eec197a861460dd6bda))
+* **app:** voice in and voice out for ask taldro, on the device ([#287](https://github.com/schaurian/taldro/issues/287)) ([952b69d](https://github.com/schaurian/taldro/commit/952b69db012cfb860cb52f07caf741779dc20314))
+* **chart:** AI settings, the ai-api-key secret key and the provider egress ([#235](https://github.com/schaurian/taldro/issues/235)) ([cdc82e8](https://github.com/schaurian/taldro/commit/cdc82e8ef6824dbda2ecc787de7b32c9aa888155))
+* **chart:** smart search settings ([#283](https://github.com/schaurian/taldro/issues/283)) ([c699d20](https://github.com/schaurian/taldro/commit/c699d20339c8a7f5e034c82a77bf25911ae0e5a9))
+* **selfhost:** one compose file, one env file, one command ([#253](https://github.com/schaurian/taldro/issues/253)) ([26dcdeb](https://github.com/schaurian/taldro/commit/26dcdebd06824ca66fe2cf04452623bb10dfe648))
+* **ui:** ask taldro, with its conversations kept on the server ([#266](https://github.com/schaurian/taldro/issues/266)) ([5015314](https://github.com/schaurian/taldro/commit/5015314b8b29960429df77731fc271c594127335))
+* **ui:** draft an item from its photo on the new-item form ([#242](https://github.com/schaurian/taldro/issues/242)) ([18cce40](https://github.com/schaurian/taldro/commit/18cce409fca9474f92565ba665087e353d17579a))
+* **ui:** import an inventory on the web, and the proxy path it needs ([#285](https://github.com/schaurian/taldro/issues/285)) ([289e010](https://github.com/schaurian/taldro/commit/289e010585301e0cd54aba9ed221c7fe0e5579d8))
+* **ui:** password reset, email verification, and the pages the mails link to ([#219](https://github.com/schaurian/taldro/issues/219)) ([467ac70](https://github.com/schaurian/taldro/commit/467ac70d03dd1053f22152bda829497286e548d7))
+* **ui:** search by meaning, and the AI counter that counts questions ([#263](https://github.com/schaurian/taldro/issues/263)) ([b373287](https://github.com/schaurian/taldro/commit/b3732870e18b29acb6f1f66027480f47a63d77a0))
+* **ui:** the account's email, the verification banner, and API tokens ([#220](https://github.com/schaurian/taldro/issues/220)) ([775a268](https://github.com/schaurian/taldro/commit/775a268cee01609195547d10ea3bc432f184f8dc))
+* **ui:** the inventory nav uses Android's words ([#249](https://github.com/schaurian/taldro/issues/249)) ([2cac585](https://github.com/schaurian/taldro/commit/2cac585c6237869b779e97aeed82709bf510afbd))
+* **ui:** the server's AI capability, the draft switch and the privacy copy ([#236](https://github.com/schaurian/taldro/issues/236)) ([0079cc5](https://github.com/schaurian/taldro/commit/0079cc53e786cbbd66974311af38210a2d1d2363))
+* **ui:** the server's capabilities, the mail calls, and the words for them ([#216](https://github.com/schaurian/taldro/issues/216)) ([41baff4](https://github.com/schaurian/taldro/commit/41baff49b0f9a1a70a49e9848b9fb46a5655aeea))
+
+
+### Bug Fixes
+
+* **api:** a credential change ends every open mail link ([#241](https://github.com/schaurian/taldro/issues/241)) ([2e051bd](https://github.com/schaurian/taldro/commit/2e051bd6247f4d11d6aa0f914053db46e210b416))
+* **api:** a draft asks for every field that cannot be harmfully invented ([#269](https://github.com/schaurian/taldro/issues/269)) ([036429d](https://github.com/schaurian/taldro/commit/036429d5c8f8bc4972a0fb37805e45c17c416b37))
+* **api:** a NUL in the search term is a 422, not a 500 ([#286](https://github.com/schaurian/taldro/issues/286)) ([ecf08df](https://github.com/schaurian/taldro/commit/ecf08dfd7f102f6519842ddffaa648d932a7fb0d))
+* **api:** an AI call the provider may have billed is always counted ([#293](https://github.com/schaurian/taldro/issues/293)) ([f535198](https://github.com/schaurian/taldro/commit/f535198b8d7b92ee910c82d12ffd142cd2d808f9))
+* **api:** an import cannot hold the server hostage ([#294](https://github.com/schaurian/taldro/issues/294)) ([5bf7bcd](https://github.com/schaurian/taldro/commit/5bf7bcd7e45a9c833fbc764e71ff295c9260f39c))
+* **api:** ask taldro never shows an answer with no words, and every list keeps its items ([#299](https://github.com/schaurian/taldro/issues/299)) ([76aaa53](https://github.com/schaurian/taldro/commit/76aaa53551dbecf0b82e3b4a8a9bb8950b6bca32))
+* **api:** the AI draft schema must use closed objects only ([#250](https://github.com/schaurian/taldro/issues/250)) ([ae717ec](https://github.com/schaurian/taldro/commit/ae717ecf9cc3231e5e15d0ac0c499f7c255c3980))
+* **api:** the limiters' maps are bounded, and forgot answers in constant time ([#256](https://github.com/schaurian/taldro/issues/256)) ([964cb49](https://github.com/schaurian/taldro/commit/964cb49938490db60755f07c82ce4bce185528a7))
+* **app:** drop the dangling confirm-open-link references and catch the next one ([#258](https://github.com/schaurian/taldro/issues/258)) ([5e366cf](https://github.com/schaurian/taldro/commit/5e366cf4c439dd66942acdd2fd3f21b7b2186400))
+* **app:** flow 21 writes its screenshots into the run directory ([#292](https://github.com/schaurian/taldro/issues/292)) ([7e05b07](https://github.com/schaurian/taldro/commit/7e05b07506d070f87ba5b183deb7479062500188))
+* **ci:** one nightly issue, not one per run ([#233](https://github.com/schaurian/taldro/issues/233)) ([a96d08b](https://github.com/schaurian/taldro/commit/a96d08b6d9a0ef9e967f2deb0bfcc1a5ac45c85c))
+* **e2e:** flow 17 taps only whole controls and sends BACK only to a keyboard ([#295](https://github.com/schaurian/taldro/issues/295)) ([8ccb1eb](https://github.com/schaurian/taldro/commit/8ccb1eb294530159f3d7309d2fb253d0287df182))
+* **ui:** every way of closing the token dialog forgets the secret ([#259](https://github.com/schaurian/taldro/issues/259)) ([e05bdc7](https://github.com/schaurian/taldro/commit/e05bdc7ff2b3a19a344a5b3e5c0fd1e4005a0140))
+
 ## [0.11.0](https://github.com/schaurian/taldro/compare/v0.10.0...v0.11.0) (2026-09-18)
 
 
