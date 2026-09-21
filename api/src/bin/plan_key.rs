@@ -376,7 +376,8 @@ struct IssueArgs {
     kid: Option<String>,
     #[arg(long)]
     signing_key_file: Option<PathBuf>,
-    /// Defaults to $XDG_CONFIG_HOME/taldro/plan-keys.jsonl, else ~/.config/taldro/plan-keys.jsonl.
+    /// Defaults to $XDG_DATA_HOME/taldro/plan-keys.jsonl, else
+    /// ~/.local/share/taldro/plan-keys.jsonl. Refused inside a git working tree, whoever chose it.
     #[arg(long)]
     ledger: Option<PathBuf>,
 }
@@ -634,25 +635,38 @@ struct LedgerEntry {
     claims: Claims,
 }
 
-/// `--ledger`, else `$XDG_CONFIG_HOME/taldro/plan-keys.jsonl`, else `~/.config/taldro/…`. The
-/// environment is read by `main` and passed in, so this is testable and so that "where does the
-/// ledger live" has exactly one answer that does not depend on the working directory.
+/// `--ledger`, else `$XDG_DATA_HOME/taldro/plan-keys.jsonl`, else
+/// `~/.local/share/taldro/plan-keys.jsonl`. The environment comes in as a lookup -- `main` passes
+/// `std::env::var` -- so a test can hand it any environment, the names of the variables included,
+/// and so that "where does the ledger live" has exactly one answer that does not depend on the
+/// working directory.
+///
+/// The DATA directory, not the config directory. The ledger is a record the tool writes, not a
+/// setting anybody edits -- and `~/.config` is exactly the directory people keep in git, which is
+/// where `guard_outside_repository` rightly refused the old default on the owner's own machine.
+/// That refusal stays, for the default and for `--ledger` alike: a relocated default is not a
+/// reason to let a ledger of customer names into a repository.
+///
+/// A relative `XDG_DATA_HOME` is ignored, as the XDG base directory specification says it must
+/// be: it would put the ledger wherever the tool happened to be run from.
 fn ledger_path(
     explicit: Option<PathBuf>,
-    xdg: Option<String>,
-    home: Option<String>,
+    env: impl Fn(&str) -> Option<String>,
 ) -> Result<PathBuf, ToolError> {
     if let Some(path) = explicit {
         return Ok(path);
     }
-    if let Some(dir) = xdg.filter(|s| !s.trim().is_empty()) {
+    if let Some(dir) = env("XDG_DATA_HOME").filter(|s| Path::new(s).is_absolute()) {
         return Ok(PathBuf::from(dir).join("taldro").join("plan-keys.jsonl"));
     }
-    let home = home.filter(|s| !s.trim().is_empty()).ok_or_else(|| {
-        ToolError::Refused("no HOME and no XDG_CONFIG_HOME: pass --ledger".to_owned())
-    })?;
+    let home = env("HOME")
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| {
+            ToolError::Refused("no HOME and no absolute XDG_DATA_HOME: pass --ledger".to_owned())
+        })?;
     Ok(PathBuf::from(home)
-        .join(".config")
+        .join(".local")
+        .join("share")
         .join("taldro")
         .join("plan-keys.jsonl"))
 }
@@ -754,11 +768,7 @@ fn main() -> anyhow::Result<()> {
                 std::env::var("TALDRO_PLAN_SIGNING_KEY").ok(),
                 args.signing_key_file.as_deref(),
             )?;
-            let ledger = ledger_path(
-                args.ledger.clone(),
-                std::env::var("XDG_CONFIG_HOME").ok(),
-                std::env::var("HOME").ok(),
-            )?;
+            let ledger = ledger_path(args.ledger.clone(), |name| std::env::var(name).ok())?;
             print!(
                 "{}",
                 run_issue(
@@ -1619,38 +1629,128 @@ mod tests {
         std::fs::remove_dir_all(&root).ok();
     }
 
-    /// Where the ledger lives by default, and that the answer never depends on where the tool was
-    /// run from -- least of all on a checkout.
-    /// Mutation: default to `plan-keys.jsonl` in the working directory -> the HOME assertion fails.
+    /// An environment of exactly these variables, as `ledger_path` reads one.
+    fn env_of(vars: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+        let vars: Vec<(String, String)> = vars
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        move |name: &str| vars.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone())
+    }
+
+    /// Where the ledger lives by default -- the XDG data directory, not the config one -- and that
+    /// the answer never depends on where the tool was run from, least of all on a checkout. Every
+    /// environment here sets `XDG_CONFIG_HOME` too, to a directory the answer must not be under.
+    /// Mutations: default to `plan-keys.jsonl` in the working directory, or to `~/.config` again ->
+    /// the first assertion fails; read `XDG_CONFIG_HOME` where `XDG_DATA_HOME` is read -> the
+    /// second reads `/cfg/owner/taldro/plan-keys.jsonl`; drop the `is_absolute` filter -> the third
+    /// reads `relative/data/taldro/plan-keys.jsonl`.
     #[test]
-    fn the_default_ledger_is_in_the_config_directory() {
+    fn the_default_ledger_is_in_the_data_directory() {
         assert_eq!(
-            ledger_path(None, None, Some("/home/owner".to_owned())).expect("home is enough"),
-            PathBuf::from("/home/owner/.config/taldro/plan-keys.jsonl")
+            ledger_path(
+                None,
+                env_of(&[("HOME", "/home/owner"), ("XDG_CONFIG_HOME", "/cfg/owner")])
+            )
+            .expect("home is enough"),
+            PathBuf::from("/home/owner/.local/share/taldro/plan-keys.jsonl")
         );
         assert_eq!(
             ledger_path(
                 None,
-                Some("/home/owner/.config".to_owned()),
-                Some("/home/owner".to_owned())
+                env_of(&[
+                    ("HOME", "/home/owner"),
+                    ("XDG_CONFIG_HOME", "/cfg/owner"),
+                    ("XDG_DATA_HOME", "/data/owner"),
+                ])
             )
             .expect("xdg wins over home"),
-            PathBuf::from("/home/owner/.config/taldro/plan-keys.jsonl")
+            PathBuf::from("/data/owner/taldro/plan-keys.jsonl")
+        );
+        assert_eq!(
+            ledger_path(
+                None,
+                env_of(&[
+                    ("HOME", "/home/owner"),
+                    ("XDG_CONFIG_HOME", "/cfg/owner"),
+                    ("XDG_DATA_HOME", "relative/data"),
+                ])
+            )
+            .expect("a relative XDG_DATA_HOME is ignored"),
+            PathBuf::from("/home/owner/.local/share/taldro/plan-keys.jsonl")
         );
         assert_eq!(
             ledger_path(
                 Some(PathBuf::from("/tmp/other.jsonl")),
-                None,
-                Some("/home/owner".to_owned())
+                env_of(&[("HOME", "/home/owner"), ("XDG_DATA_HOME", "/data/owner")])
             )
             .expect("explicit wins"),
             PathBuf::from("/tmp/other.jsonl"),
             "--ledger wins"
         );
         assert!(
-            ledger_path(None, None, None).is_err(),
+            ledger_path(None, env_of(&[("XDG_CONFIG_HOME", "/cfg/owner")])).is_err(),
             "no HOME is an error, not a guess"
         );
-        assert!(ledger_path(None, Some("  ".to_owned()), None).is_err());
+        assert!(ledger_path(None, env_of(&[("XDG_DATA_HOME", "  ")])).is_err());
+    }
+
+    /// The owner's machine, as it was when the old default was refused: `~/.config` is a git
+    /// working tree. The default ledger has to be writable there with no flag at all, and the
+    /// guard has to be what still stops a `--ledger` that points into that tree.
+    /// Mutation: default to `~/.config/taldro/plan-keys.jsonl` again -> the default run answers
+    /// `InsideRepository` and "the default ledger is refused" fails.
+    /// MUST-RUN mutation: make `guard_outside_repository` return `Ok(())` -> the `--ledger` into
+    /// `.config` is written, and "a --ledger inside the config repository" fails.
+    #[test]
+    fn a_config_directory_kept_in_git_does_not_block_the_default_ledger() {
+        let home = scratch_dir("config-in-git");
+        std::fs::create_dir_all(home.join(".config/.git")).expect("~/.config is a repository");
+        let (signer, keys) = pair();
+        let now = datetime!(2026-09-18 10:00 UTC);
+
+        let home_var = home.display().to_string();
+        let default = ledger_path(None, env_of(&[("HOME", &home_var)])).expect("home is enough");
+        assert!(
+            run_issue(
+                &issue_args(PlanArg::Teams, Some(8)),
+                "test0000",
+                &signer,
+                &keys,
+                &default,
+                now
+            )
+            .is_ok(),
+            "the default ledger is refused: {}",
+            default.display()
+        );
+        assert!(default.starts_with(home.join(".local/share")));
+        assert_eq!(
+            std::fs::read_to_string(&default)
+                .expect("the ledger exists")
+                .lines()
+                .count(),
+            1
+        );
+
+        let into_config = ledger_path(
+            Some(home.join(".config/taldro/plan-keys.jsonl")),
+            env_of(&[("HOME", &home_var)]),
+        )
+        .expect("an explicit path is taken as given");
+        let answer = run_issue(
+            &issue_args(PlanArg::Teams, Some(8)),
+            "test0000",
+            &signer,
+            &keys,
+            &into_config,
+            now,
+        );
+        assert!(
+            matches!(answer, Err(ToolError::InsideRepository(..))),
+            "a --ledger inside the config repository: {answer:?}"
+        );
+        assert!(!into_config.exists(), "and nothing was written there");
+        std::fs::remove_dir_all(&home).ok();
     }
 }
