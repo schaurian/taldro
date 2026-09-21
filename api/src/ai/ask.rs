@@ -53,14 +53,18 @@ Rules:
   inventory that answers it. Do not guess and do not offer a likely place.
 - You cannot move, change, add or delete anything. If you are asked to, say in one sentence that
   you can only tell the person what is in the inventory, and answer nothing else.
-- Answer in the language of the question, in two or three sentences, the way a person would say it
-  out loud. Always answer in words: an answer is never empty and never only punctuation.
+- Answer in the language of the question, not the language of the items. The items may be named
+  in another language than the question is asked in: an English question about German items gets
+  an English answer. Write an item's name as it is listed.
+- Answer in two or three sentences, the way a person would say it out loud. Always answer in words:
+  an answer is never empty and never only punctuation.
 - A path is written root › box › shelf, outermost first. Where something is, is its path.
 - Quantities and times are given beside each item; use them rather than counting lines.
 - Each item is written out once, in the first list it belongs to. A later list it also belongs to
   names it and says \"listed above\".
 - Times are UTC, to the minute. \"Recently changed\" is in order, most recent first, and its heading
-  says what time it is now. Say how long ago something changed rather than the clock time.
+  says what time it is now. Each time is followed by its age, already worked out for you.
+- Say how long ago something changed, using its age as it is written, rather than the clock time.
 ";
 
 /// The answer schema, in AUTHORED key order and with every object closed.
@@ -110,8 +114,8 @@ const SCHEMA: Node = Node::Obj(&[
 
 /// What the schema says an answer is. See [`SCHEMA`] for why this is a description and not a
 /// constraint.
-pub const ANSWER_DESCRIPTION: &str =
-    "The answer in words, in the language of the question. At least one word; never empty.";
+pub const ANSWER_DESCRIPTION: &str = "The answer in words, in the language of the question, not \
+     the language of the items. At least one word; never empty.";
 
 /// The answer schema as the bytes it is sent as. See [`SCHEMA`].
 pub fn schema() -> Box<serde_json::value::RawValue> {
@@ -187,17 +191,27 @@ pub fn user_turn(
         &mut out,
         "Items that match the question:",
         &blocks.matches(),
+        now,
     );
     let recent = format!(
         "Recently changed, most recent first (now: {} UTC):",
         stamp(now)
     );
-    block(&mut out, &recent, &blocks.recent());
-    block(&mut out, "At the top level:", &blocks.roots());
+    block(&mut out, &recent, &blocks.recent(), now);
+    block(&mut out, "At the top level:", &blocks.roots(), now);
+    // Last, because it is the last thing the model reads before it writes: after forty lines of
+    // somebody's German item names, the rule in `SYSTEM` alone lost to them in 9 of 15 English
+    // questions about the top level and 15 of 15 about what was added (#304).
+    out.push_str(ANSWER_LANGUAGE);
+    out.push('\n');
     out
 }
 
-fn block(out: &mut String, heading: &str, lines: &[retrieve::Line<'_>]) {
+/// The user turn's closing line. See [`user_turn`].
+pub const ANSWER_LANGUAGE: &str =
+    "Answer in the language the question is written in, whatever language the items are in.";
+
+fn block(out: &mut String, heading: &str, lines: &[retrieve::Line<'_>], now: time::OffsetDateTime) {
     out.push_str(heading);
     out.push('\n');
     if lines.is_empty() {
@@ -226,7 +240,9 @@ fn block(out: &mut String, heading: &str, lines: &[retrieve::Line<'_>]) {
         out.push_str(&c.item.child_count.to_string());
         out.push_str(" inside | changed ");
         out.push_str(&stamp(c.item.updated_at));
-        out.push('\n');
+        out.push_str(" (");
+        out.push_str(&age(c.item.updated_at, now));
+        out.push_str(")\n");
     }
     out.push('\n');
 }
@@ -264,6 +280,36 @@ fn stamp(at: time::OffsetDateTime) -> String {
         at.hour(),
         at.minute()
     )
+}
+
+/// How long before `now` something changed, in whole units, worked out HERE rather than by the
+/// model (#304).
+///
+/// With every line stamped to the minute and "now" in the heading, 3 of 15 answers to "what did I
+/// add recently?" on staging still got an age wrong -- "about two hours" for two minutes. The
+/// stamps were right and the subtraction was not, so the subtraction is no longer the model's.
+///
+/// Rounded DOWN, as a person reads a clock: 59 minutes is "59 min ago", never "1 h ago", so an age
+/// never makes a thing older than it is. `1 day ago` and not "yesterday": a calendar day depends on
+/// a timezone this server does not know, and 30 hours ago is "yesterday" in one and "the day
+/// before" in another. A time after `now` (the database's clock ahead of this process's) is
+/// `just now`. In English, like the rest of the prompt; the answer is in the question's language.
+fn age(at: time::OffsetDateTime, now: time::OffsetDateTime) -> String {
+    const MIN: i64 = 60;
+    const HOUR: i64 = 60 * MIN;
+    const DAY: i64 = 24 * HOUR;
+    let secs = (now - at).whole_seconds();
+    match secs {
+        s if s < MIN => "just now".to_owned(),
+        s if s < HOUR => format!("{} min ago", s / MIN),
+        s if s < DAY => format!("{} h ago", s / HOUR),
+        s if s < 2 * DAY => "1 day ago".to_owned(),
+        // Days while a person still counts in days, then months of thirty days, then years of
+        // 365. Each unit starts at 2, so each is always plural.
+        s if s < 60 * DAY => format!("{} days ago", s / DAY),
+        s if s < 730 * DAY => format!("{} months ago", s / (30 * DAY)),
+        s => format!("{} years ago", s / (365 * DAY)),
+    }
 }
 
 /// The provider's answer as something a client may be handed, or the reason it is not one.
@@ -470,21 +516,23 @@ pub async fn ask(
             return Err(AppError::AiUpstream);
         }
     };
-    // Read, then settled -- and what was read decides only the WORD the ledger keeps, never
-    // whether it keeps the row. The provider answered, so the tokens were spent whatever this API
-    // makes of the answer: a degenerate one is `degenerate` and still counted, exactly like `ok`.
-    // Nothing here can hand the action back; that is `ledger::settle_failure`'s alone, for a
-    // request the provider never accepted, and a free path out of an answer would be one anybody
-    // could take on purpose ("answer with only a comma").
-    let answer = serde_json::from_str::<RawAnswer>(&raw)
-        .map(|parsed| normalise_answer(parsed, blocks.all()));
-    match &answer {
-        Ok(Err(_)) => ledger::settle_degenerate(&state.pool, reservation.id, usage, ai).await?,
-        _ => ledger::settle(&state.pool, reservation.id, usage, ai).await?,
-    }
-    let (answer, item_ids) = match answer {
-        Ok(Ok(pair)) => pair,
-        Ok(Err(degenerate)) => {
+    // Read and settled in one place, the same place a draft is (`ledger::settle_answer`): what
+    // was read decides only the WORD the ledger keeps, never whether it keeps the row. The
+    // provider answered, so the tokens were spent whatever this API makes of the answer -- prose
+    // where the schema asked for JSON is `unparsed`, an answer with no words `degenerate`, and
+    // both are counted exactly like `ok`.
+    let answered = ledger::settle_answer(
+        &state.pool,
+        reservation.id,
+        &raw,
+        usage,
+        ai,
+        |parsed: RawAnswer| normalise_answer(parsed, blocks.all()),
+    )
+    .await?;
+    let (answer, item_ids) = match answered {
+        ledger::Answered::Answer(pair) => pair,
+        ledger::Answered::Nothing(degenerate) => {
             // Never shown as an answer: the person gets the same "No answer this time" both
             // clients already say for a provider that failed, and the action stays spent.
             tracing::warn!(
@@ -497,7 +545,7 @@ pub async fn ask(
             metrics::counter!("taldro_ai_failures_total").increment(1);
             return Err(AppError::AiUpstream);
         }
-        Err(e) => {
+        ledger::Answered::Unparsed(e) => {
             tracing::warn!(error = %e, provider = provider.name(), "the provider answered with something that is not an answer");
             metrics::counter!("taldro_ai_failures_total").increment(1);
             return Err(AppError::AiUpstream);
@@ -636,6 +684,10 @@ mod tests {
             "a UTC clock time is the wrong time for everybody not in UTC"
         );
         assert!(
+            s.contains("already worked out"),
+            "#304: the age beside each time is the server's, and the model is to use it"
+        );
+        assert!(
             s.contains("always answer in words"),
             "#290: an answer is never only punctuation"
         );
@@ -669,7 +721,7 @@ mod tests {
         let text = bytes.get();
         assert_eq!(
             text,
-            r#"{"type":"object","additionalProperties":false,"required":["answer","item_ids"],"properties":{"answer":{"type":"string","description":"The answer in words, in the language of the question. At least one word; never empty."},"item_ids":{"type":"array","items":{"type":"string"}}}}"#,
+            r#"{"type":"object","additionalProperties":false,"required":["answer","item_ids"],"properties":{"answer":{"type":"string","description":"The answer in words, in the language of the question, not the language of the items. At least one word; never empty."},"item_ids":{"type":"array","items":{"type":"string"}}}}"#,
             "the schema's bytes, key order included"
         );
     }
@@ -723,16 +775,93 @@ mod tests {
         );
     }
 
-    /// **#289.** Every line says when its item last changed to the MINUTE, and the recency block
-    /// says what time it is now and that it is most recent first. A day is what staging sent:
-    /// every item of the inventory had the same date and the model honestly refused to order them.
+    /// **#289, #304.** Every line says when its item last changed to the MINUTE, and how long ago
+    /// that was, worked out here; the recency block says what time it is now and that it is most
+    /// recent first. A day is what staging sent: every item of the inventory had the same date and
+    /// the model honestly refused to order them. And with the minute and "now" alone, 3 of 15
+    /// answers still did the subtraction wrong.
     /// Mutation: stamp lines with the date alone -> the `08:53` assertion fails.
+    /// **MUST-RUN mutation (#304):** leave the age out of a line -> the same assertion fails.
     #[test]
     fn a_line_says_when_to_the_minute_and_the_recency_block_says_when_now_is() {
         let turn = user_turn("what did I add recently?", &[], &blocks_fixture(), now());
-        assert!(turn.contains("| changed 2025-10-09 08:53\n"), "{turn}");
+        // 08:53:20 to 10:30:00 is 1 h 36 min 40 s.
+        assert!(
+            turn.contains("| changed 2025-10-09 08:53 (1 h ago)\n"),
+            "{turn}"
+        );
         assert!(
             turn.contains("\nRecently changed, most recent first (now: 2025-10-09 10:30 UTC):\n"),
+            "{turn}"
+        );
+    }
+
+    /// **MUST-RUN mutation (#304).** An age is whole units, rounded DOWN, and each unit begins
+    /// exactly where the one below it ends. Rounded down because an age that makes a thing older
+    /// than it is was the very mistake (#304: "about two hours" for two minutes).
+    /// Mutation: `s < HOUR` -> `s <= HOUR` in `age` -> an hour exactly reads "60 min ago".
+    /// Mutation: round instead of truncating -> 59 min 59 s reads "60 min ago".
+    #[test]
+    fn an_age_is_whole_units_rounded_down_and_each_unit_starts_where_the_last_ends() {
+        let now = now();
+        let ago = |secs: i64| age(now - time::Duration::seconds(secs), now);
+        const MIN: i64 = 60;
+        const HOUR: i64 = 3600;
+        const DAY: i64 = 86_400;
+        for (secs, said) in [
+            (-30, "just now"),
+            (0, "just now"),
+            (59, "just now"),
+            (MIN, "1 min ago"),
+            (2 * MIN + 59, "2 min ago"),
+            (HOUR - 1, "59 min ago"),
+            (HOUR, "1 h ago"),
+            (3 * HOUR + 59 * MIN, "3 h ago"),
+            (DAY - 1, "23 h ago"),
+            (DAY, "1 day ago"),
+            (2 * DAY - 1, "1 day ago"),
+            (2 * DAY, "2 days ago"),
+            (60 * DAY - 1, "59 days ago"),
+            (60 * DAY, "2 months ago"),
+            (730 * DAY - 1, "24 months ago"),
+            (730 * DAY, "2 years ago"),
+            (3651 * DAY, "10 years ago"),
+        ] {
+            assert_eq!(ago(secs), said, "{secs} s before now");
+        }
+    }
+
+    /// **MUST-RUN mutation (#304).** The answer is asked for in the language of the QUESTION, and
+    /// told apart from the language of the items, in all three places the model reads it: the
+    /// system turn, the answer field's description, and the last line of the user turn -- the last
+    /// thing it reads before it writes. On staging a German inventory answered English questions
+    /// in German in 9 of 15 and 15 of 15 asks with the rule in the system turn alone.
+    /// Mutation: drop the closing line from `user_turn` -> the `ends_with` assertion fails.
+    #[test]
+    fn the_answer_is_asked_for_in_the_questions_language_not_the_items() {
+        let system = SYSTEM
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase();
+        assert!(
+            system.contains("language of the question, not the language of the items"),
+            "{SYSTEM}"
+        );
+        assert!(
+            system.contains("an english question about german items gets an english answer"),
+            "the case staging measured, spelled out: {SYSTEM}"
+        );
+        assert!(
+            ANSWER_DESCRIPTION.contains("language of the question, not the language of the items"),
+            "{ANSWER_DESCRIPTION}"
+        );
+        let turn = user_turn("what did I add recently?", &[], &blocks_fixture(), now());
+        assert!(
+            turn.ends_with(
+                "\n\nAnswer in the language the question is written in, whatever language the \
+                 items are in.\n"
+            ),
             "{turn}"
         );
     }

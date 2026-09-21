@@ -57,12 +57,16 @@ pub enum Outcome {
     Reserved,
     /// Answered, and settled with the tokens the provider reported.
     Ok,
-    /// Answered and billed, and what came back was not usable: a refusal, a truncation, content
-    /// that is not the JSON the schema asked for. The tokens are the provider's own.
+    /// Answered and billed, and the provider itself said the answer is not one: a refusal, a
+    /// truncation, a response with no text in it. The tokens are the provider's own.
     ProviderError,
     /// The request was sent and nothing came back in time. Tokens 0 and cost NULL: unknown.
     Timeout,
-    /// A 2xx whose body is not an answer, or a connection dropped mid-response. Also unknown.
+    /// Answered, and what came back could not be read. Two cases, told apart by the cost column:
+    /// a body that is not a provider response at all, or a connection dropped mid-response --
+    /// tokens 0 and cost NULL, unknown -- and (#304) a response whose TEXT is not the JSON the
+    /// schema asked for, where the provider did report what it billed and the row carries its
+    /// own tokens and their cost. Either way kept and counted: see [`settle_answer`].
     Unparsed,
     /// A reservation whose handler was dropped between `reserve` and `settle` -- a client that
     /// hung up, or the outer request deadline. Kept and counted: a dropped handler is exactly the
@@ -297,18 +301,55 @@ pub async fn settle(pool: &PgPool, id: Uuid, usage: Usage, ai: &AiConfig) -> App
     settle_as(pool, id, Outcome::Ok, usage, ai).await
 }
 
-/// Settles a call that was answered, billed, and said nothing: the provider's own tokens, the cost
-/// they come to, and the word `degenerate`. The row stays and the action is spent -- exactly as
-/// [`settle`] would leave it, with an honest outcome. There is deliberately no path from here to
-/// [`release`]: a model can be asked to answer with only a comma, and a free call is not what that
-/// should buy.
-pub async fn settle_degenerate(
+/// What a provider's 2xx turned out to be, once its text was read as the shape the caller's
+/// schema asked for. Each variant is also the word [`settle_answer`] wrote on the row.
+#[derive(Debug)]
+pub enum Answered<A, N> {
+    /// The JSON the schema asked for, and an answer: `ok`.
+    Answer(A),
+    /// The JSON the schema asked for, saying nothing (#290: a `,`): `degenerate`.
+    Nothing(N),
+    /// Not the JSON the schema asked for at all (#304): `unparsed`. The error is serde's, which
+    /// names a line and a column and none of the text, so it may go to a log.
+    Unparsed(serde_json::Error),
+}
+
+/// Settles a call the provider ANSWERED -- a 2xx with text in it -- and reads that text as `T`,
+/// the shape the caller's schema asked for. The draft handler and the ask handler both settle
+/// every 2xx here and nowhere else, so they cannot disagree about what an answer cost somebody.
+///
+/// The row is settled with the provider's own tokens and their cost in EVERY case, and what the
+/// text turned out to be decides only the word:
+///
+/// - it is not `T` at all -> `unparsed`. Before #304 both handlers wrote `ok` here, which hid a
+///   model that answered prose to a schema from anybody counting how often it does;
+/// - it is `T`, and `judge` says it is nothing (`Err`) -> `degenerate`;
+/// - otherwise -> `ok`.
+///
+/// There is deliberately no path from here to [`release`]. The provider answered, so it billed;
+/// and a free way out of an answer is one anybody could take on purpose ("answer in prose", "answer
+/// with only a comma"). Handing an action back is [`settle_failure`]'s alone, for a request the
+/// provider never accepted.
+pub async fn settle_answer<T, A, N>(
     pool: &PgPool,
     id: Uuid,
+    raw: &str,
     usage: Usage,
     ai: &AiConfig,
-) -> AppResult<()> {
-    settle_as(pool, id, Outcome::Degenerate, usage, ai).await
+    judge: impl FnOnce(T) -> Result<A, N>,
+) -> AppResult<Answered<A, N>>
+where
+    T: serde::de::DeserializeOwned,
+{
+    let (outcome, answered) = match serde_json::from_str::<T>(raw) {
+        Err(e) => (Outcome::Unparsed, Answered::Unparsed(e)),
+        Ok(parsed) => match judge(parsed) {
+            Ok(answer) => (Outcome::Ok, Answered::Answer(answer)),
+            Err(nothing) => (Outcome::Degenerate, Answered::Nothing(nothing)),
+        },
+    };
+    settle_as(pool, id, outcome, usage, ai).await?;
+    Ok(answered)
 }
 
 async fn settle_as(

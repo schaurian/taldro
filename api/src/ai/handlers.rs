@@ -74,14 +74,32 @@ pub async fn draft(
     let reservation = ledger::reserve(&state, m.user.id, Some(m.inventory_id), Kind::Draft).await?;
     match provider.complete(draft::request(&photo)).await {
         Ok((raw, usage)) => {
-            // Settled before the answer is even read: the tokens were spent whatever this API
-            // makes of what came back.
-            ledger::settle(&state.pool, reservation.id, usage, ai).await?;
-            let raw = draft::parse(&raw, usage).map_err(|e| {
-                tracing::warn!(error = %e, provider = provider.name(), "the provider drafted nothing usable");
-                metrics::counter!("taldro_ai_failures_total").increment(1);
-                AppError::AiUpstream
-            })?;
+            // Settled as it is read, in the one function the ask handler settles through too:
+            // the tokens were spent whatever this API makes of what came back, so prose where
+            // the schema asked for a draft is `unparsed` and counted, never `ok` and never free.
+            let answered = ledger::settle_answer(
+                &state.pool,
+                reservation.id,
+                &raw,
+                usage,
+                ai,
+                Ok::<draft::RawDraft, std::convert::Infallible>,
+            )
+            .await?;
+            let raw = match answered {
+                ledger::Answered::Answer(raw_draft) => raw_draft,
+                ledger::Answered::Nothing(never) => match never {},
+                ledger::Answered::Unparsed(e) => {
+                    tracing::warn!(
+                        error = %e,
+                        answer = %crate::ai::provider::for_the_log(&raw),
+                        provider = provider.name(),
+                        "the provider drafted nothing usable"
+                    );
+                    metrics::counter!("taldro_ai_failures_total").increment(1);
+                    return Err(AppError::AiUpstream);
+                }
+            };
             draft::normalise(raw, provider.model(), ai.generic)
                 .map(Json)
                 .map_err(|reason| {

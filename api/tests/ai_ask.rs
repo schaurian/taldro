@@ -4,7 +4,8 @@
 //! nothing of another inventory reaches the PROMPT (M1), one question is one taste action (M3),
 //! embeddings off still answers (M4), and a thread stores words and not prompts (M5). Two more
 //! came with #289 and #290: an answer with no words is never shown and never free, and the
-//! recency block keeps its order when every item matched the question.
+//! recency block keeps its order when every item matched the question. And #304: a reply that is
+//! not the answer schema at all is never free either, and is called what it is.
 
 mod common;
 
@@ -708,6 +709,80 @@ async fn an_answer_with_no_words_is_never_shown_and_never_free(pool: PgPool) {
     assert_eq!(body["answer"], "The Garage.");
 }
 
+/// **MUST-RUN mutations (#304).** A 200 whose text is not the JSON the answer schema asked for --
+/// prose, here -- is settled exactly the way #293 settles a response nobody could read: the row is
+/// KEPT, it counts against the lifetime allowance and the instance's daily cap, and it says
+/// `unparsed`. Unlike #293's case the provider did report what it billed, so the row carries its
+/// tokens and their cost. It used to say `ok`, which hid the failure from anybody counting them.
+/// Mutation A: `ledger::settle_answer` releases the row for an `Unparsed` read -> the rows
+/// assertion reads `[]`. Mutation B: it writes `Outcome::Ok` for one -> the word reads "ok", in
+/// this test and in the draft's (`a_reply_that_is_not_a_draft_is_kept_counted_and_unparsed`)
+/// at once, which is what proves the two handlers settle through the same function.
+#[sqlx::test]
+async fn a_reply_that_is_not_an_answer_is_kept_counted_and_unparsed(pool: PgPool) {
+    let mut config = Config::for_tests_with_ai();
+    let ai = config.ai.as_mut().expect("ai on");
+    ai.access = AiAccess::Taste;
+    ai.taste_actions = 3;
+    ai.taste_daily_cap = 1;
+    ai.price_input = Some(taldro::config::parse_price("2").unwrap());
+    ai.price_output = Some(taldro::config::parse_price("10").unwrap());
+    let app = App::with_ai_config(pool.clone(), config);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    named(&app, &s, inv, "Garage").await;
+    app.ai().set_answer("Im Keller, neben der Garage.");
+
+    let res = ask(&app, &s, inv, "what is at the top level?").await;
+    assert_eq!(res.status, StatusCode::BAD_GATEWAY, "{}", res.text());
+    assert_eq!(res.json()["error"]["details"]["reason"], "ai_provider");
+    assert!(
+        !res.text().contains("Keller"),
+        "what the provider wrote is not echoed: {}",
+        res.text()
+    );
+    for table in ["ai_threads", "ai_messages"] {
+        let rows: i64 = sqlx::query_scalar(&format!("select count(*) from {table}"))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(rows, 0, "{table}: prose is not a turn of a conversation");
+    }
+
+    let rows: Vec<(String, i32, i32, Option<i64>)> = sqlx::query_as(
+        "select outcome, input_tokens, output_tokens, cost_micro_usd from ai_usage where kind = 'ask'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    // 1234 input at $2/MTok is 2468 micro-USD, 87 output at $10/MTok is 870: the fake's usage.
+    assert_eq!(
+        rows,
+        vec![("unparsed".to_owned(), 1234, 87, Some(3338))],
+        "the row stays, with what the provider billed, under the word for what happened"
+    );
+    let left = app
+        .get("/me/ai", &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(
+        left["taste_remaining"], 2,
+        "the provider billed it; the lifetime action is spent"
+    );
+    // The daily cap is one, and this call took it.
+    app.ai()
+        .set_answer(r#"{"answer":"The Garage.","item_ids":[]}"#);
+    let res = ask(&app, &s, inv, "what is at the top level?").await;
+    assert_eq!(
+        res.status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "{}",
+        res.text()
+    );
+    assert_eq!(res.json()["error"]["details"]["reason"], "ai_busy");
+}
+
 /// **MUST-RUN mutation (#289).** In an inventory small enough that the meaning search returns
 /// every item -- staging's smoke inventory had fifteen, and k is twenty -- every item lands in
 /// "Items that match the question", and the recency block used to be `- (none)`: the model had no
@@ -748,6 +823,14 @@ async fn the_recency_block_is_most_recent_first_when_every_item_matched(pool: Pg
         assert!(
             matched.contains(&format!("| {name} |")),
             "the premise: the meaning search returned every item: {prompt}"
+        );
+    }
+    // #304: each line's time comes with its age, worked out by the server from the item's own
+    // `updated_at`. "just now" on any healthy run; a minute is allowed for a slow build host.
+    for line in matched.lines() {
+        assert!(
+            line.ends_with("(just now)") || line.ends_with(" min ago)"),
+            "{line}"
         );
     }
     assert_eq!(

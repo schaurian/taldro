@@ -299,6 +299,67 @@ async fn a_2xx_that_does_not_parse_keeps_a_row_marked_unparsed(pool: PgPool) {
     assert_eq!(outcome, "unparsed");
 }
 
+/// **MUST-RUN mutations (#304).** A 200 whose text is not the JSON the draft schema asked for is
+/// settled exactly as the ask handler settles one -- through the same function: kept, counted
+/// against the lifetime allowance and the daily cap, the provider's own tokens and their cost on
+/// the row, and the word `unparsed`. It used to be `ok`.
+/// Mutation A: `ledger::settle_answer` releases the row for an `Unparsed` read -> the rows
+/// assertion reads `[]`. Mutation B: it writes `Outcome::Ok` for one -> the word reads "ok" here
+/// and in `ai_ask::a_reply_that_is_not_an_answer_is_kept_counted_and_unparsed` at once.
+#[sqlx::test]
+async fn a_reply_that_is_not_a_draft_is_kept_counted_and_unparsed(pool: PgPool) {
+    let mut config = Config::for_tests_with_ai();
+    let ai = config.ai.as_mut().expect("ai on");
+    ai.access = taldro::config::AiAccess::Taste;
+    ai.taste_actions = 3;
+    ai.taste_daily_cap = 1;
+    ai.price_input = Some(taldro::config::parse_price("2").unwrap());
+    ai.price_output = Some(taldro::config::parse_price("10").unwrap());
+    let app = App::with_ai_config(pool.clone(), config);
+    let s = bootstrap(&app).await;
+    app.ai()
+        .set_body("I see a green cordless drill on a workbench.");
+
+    let res = app.post(&path(s.inventory_id), &s.token, body()).await;
+    assert_eq!(res.status, StatusCode::BAD_GATEWAY, "{}", res.text());
+    assert_eq!(res.json()["error"]["details"]["reason"], "ai_provider");
+    assert!(
+        !res.text().contains("workbench"),
+        "what the provider wrote is not echoed: {}",
+        res.text()
+    );
+    let rows: Vec<(String, i32, i32, Option<i64>)> =
+        sqlx::query_as("select outcome, input_tokens, output_tokens, cost_micro_usd from ai_usage")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    // 1234 input at $2/MTok is 2468 micro-USD, 87 output at $10/MTok is 870: the fake's usage.
+    assert_eq!(
+        rows,
+        vec![("unparsed".to_owned(), 1234, 87, Some(3338))],
+        "the row stays, with what the provider billed, under the word for what happened"
+    );
+    let left = app
+        .get("/me/ai", &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(
+        left["taste_remaining"], 2,
+        "the provider billed it; the lifetime action is spent"
+    );
+    // The daily cap is one, and this call took it.
+    app.ai().succeed();
+    let res = app.post(&path(s.inventory_id), &s.token, body()).await;
+    assert_eq!(
+        res.status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "{}",
+        res.text()
+    );
+    assert_eq!(res.json()["error"]["details"]["reason"], "ai_busy");
+}
+
 /// **Finding 9.** "A draft never proposes a location" was a sentence in the prompt and nothing
 /// else -- a request to a third party, held by nothing this server controls. A photograph cannot
 /// show where a thing belongs, so any location a model offers is invented, and an invented
