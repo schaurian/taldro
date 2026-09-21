@@ -63,4 +63,10 @@ describe('account routes', () => {
     // And nothing cached belongs to the account that no longer exists.
     await vi.waitFor(() => expect(queryClient.getQueryData(qk.me())).toBeNull())
   })
+
+  /** The route is registered on the real tree, behind the same session guard as the other two. */
+  it('mounts the plan page at /account/plan', async () => {
+    await mountAt('/account/plan')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your plan' })).toBeInTheDocument()
+  })
 })

@@ -12,6 +12,7 @@ import { ErrorBanner } from '@/components/ErrorBanner'
 import { codeError, fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { useToast } from '@/components/Toasts'
 import { AnchorLink } from '@/components/links'
+import { PlanCard } from '@/plan/PlanCard'
 import { EmailCard } from '@/routes/account/EmailCard'
 import { useInventories } from '@/routes/inventories/useInventories'
 
@@ -291,6 +292,8 @@ export function AccountPage({ onDeleted }: { onDeleted: () => void }) {
           </Stack>
         </form>
       </Paper>
+
+      <PlanCard />
 
       <AiSettings />
 

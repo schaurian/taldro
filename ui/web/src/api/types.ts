@@ -78,3 +78,30 @@ export type ThreadSummary = S['ThreadSummary']
 export type ThreadMessage = S['ThreadMessage']
 export type Thread = S['Thread']
 export type Threads = S['Threads']
+
+// --- Plans and capacity (#186) ---
+
+/**
+ * `free` is not a key: it is what an account has without one, and what a lapsed or not-yet-valid
+ * key grants -- which is why a Free `PlanDto` can carry a licensee.
+ */
+export type PlanName = S['PlanName']
+/** `instance` (the operator's `TALDRO_PLAN_KEY`), `account` (a key redeemed here), `none`. */
+export type PlanSource = S['PlanSource']
+/** `grace` changes nothing; `lapsed` and `not_yet_valid` are Free. `none` without a key. */
+export type PlanStatus = S['PlanStatus']
+/** `members` (Teams, Enterprise) or `ai_users` (Home): what one seat is on this plan. */
+export type SeatCount = S['SeatCount']
+export type BillingPeriod = S['BillingPeriod']
+export type SeatsDto = S['SeatsDto']
+export type ItemsDto = S['ItemsDto']
+export type PlanAiDto = S['PlanAiDto']
+export type HeldPlanDto = S['HeldPlanDto']
+/** `GET /me/plan`. Never the key itself: `key_id` names it. */
+export type PlanDto = S['PlanDto']
+export type RedeemRequest = S['RedeemRequest']
+export type PlansInfo = S['PlansInfo']
+export type PlanMode = S['PlanMode']
+/** `GET /me/ai`'s plan allowance. `remaining: null` is "not counted", never "none left". */
+export type AllowanceDto = S['AllowanceDto']
+export type AiSeatDto = S['AiSeatDto']

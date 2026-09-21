@@ -57,6 +57,24 @@ describe('useMyAi', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(result.current.data).toEqual({ access: 'taste', taste_remaining: 12 })
   })
+
+  /**
+   * Inside an inventory the counter is what pays THERE: an AI action is charged to the plan
+   * covering the inventory it happens in, which may be somebody else's.
+   * Mutation: drop the `inventory` query parameter -> `seen` reads `[null]`.
+   */
+  it('asks what pays for AI in the inventory it is given', async () => {
+    const seen: (string | null)[] = []
+    server.use(
+      http.get(`${base}/me/ai`, ({ request }) => {
+        seen.push(new URL(request.url).searchParams.get('inventory'))
+        return HttpResponse.json(myAi())
+      }),
+    )
+    const { result } = renderHook(() => useMyAi(true, inventory.id), { wrapper })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(seen).toEqual([inventory.id])
+  })
 })
 
 describe('useDraftFromPhoto', () => {

@@ -41,6 +41,12 @@ export const ERROR_CODES = [
   // A 409 of its own, because "you already have a token called that" belongs on the name field
   // and `email_taken` and `tag_taken` are the same status about entirely different things.
   'token_name_taken',
+  // The plans contract's generic 409 (#186): a good plan key that cannot be redeemed HERE, with
+  // `details.reason` plan_key_claimed, plan_key_superseded or plan_instance_key. Without it here
+  // `isApiErrorCode` rejects the code, `fromResponse` falls back to `bad_request` for the 409,
+  // and "this key belongs to another account" reads as "that is not a plan key". `fallbackCode`
+  // deliberately maps no status to it: a 409 without the envelope did not come from the API.
+  'conflict',
   'timeout',
   'unavailable',
   'internal',

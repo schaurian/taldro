@@ -7,8 +7,14 @@ export const qk = {
    * the session rather than refetched per screen -- see `api/useServerInfo.ts`.
    */
   server: () => ['server'] as const,
-  /** This account's AI allowance. Re-read after every AI action; see `useDraftFromPhoto`. */
-  myAi: () => ['myAi'] as const,
+  /**
+   * This account's AI allowance: the account's strongest plan or its taste -- or, with an
+   * inventory, what pays for AI in THAT inventory (`GET /me/ai?inventory=`). Every variant sits
+   * under the `['myAi']` prefix, so one invalidation after an AI action re-reads them all.
+   */
+  myAi: (inv?: string) => (inv === undefined ? (['myAi'] as const) : (['myAi', inv] as const)),
+  /** `GET /me/plan`: the plan this account is under, and every key it holds. */
+  plan: () => ['plan'] as const,
   /** One inventory's hits for one term. Inventory-scoped, so it is in `contentKeys` below. */
   search: (inv: string, q: string) => ['search', inv, q] as const,
   /** This person's conversations about one inventory. */
@@ -59,7 +65,21 @@ function contentKeys(inv: string): QueryKey[] {
   const search: QueryKey = ['search', inv]
   const askThreads: QueryKey = ['askThreads', inv]
   const askThread: QueryKey = ['askThread', inv]
-  return [items, item, lookup, search, askThreads, askThread, qk.trash(inv), qk.inventory(inv)]
+  // What pays for AI in this inventory. An item write does not change it, and the invalidation
+  // it also gets is one refetch while an AI surface is mounted; it is here for the REMOVAL half,
+  // like the thread keys: after a leave or a delete the API answers 404 for it.
+  const myAiHere: QueryKey = ['myAi', inv]
+  return [
+    items,
+    item,
+    lookup,
+    search,
+    askThreads,
+    askThread,
+    myAiHere,
+    qk.trash(inv),
+    qk.inventory(inv),
+  ]
 }
 
 /**

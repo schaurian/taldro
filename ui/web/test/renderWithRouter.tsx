@@ -44,6 +44,7 @@ const PATHS = [
   '/scan',
   '/account',
   '/account/tokens',
+  '/account/plan',
 ]
 
 /**

@@ -206,3 +206,30 @@ describe('a 501 from a route that is only a contract', () => {
     expect(isRetryable(e)).toBe(false)
   })
 })
+
+describe('the plans 409', () => {
+  /**
+   * **MUST-RUN mutation MA1.** The plans contract brings the API's first generic `409 conflict`:
+   * a good key that cannot be redeemed HERE -- claimed by another account, older than the one
+   * this account holds, or on a server whose plan the operator sets. Without the code in
+   * `ERROR_CODES`, `fromResponse` falls back to `bad_request` for the 409, and "this key belongs
+   * to another account" reads as "that is not a plan key".
+   * Mutation: remove `'conflict'` from `ERROR_CODES` -> the first assertion reads
+   * `'bad_request'`. Nothing else produces the code: `fallbackCode` maps no status to
+   * `conflict` (decided question 11), deliberately.
+   */
+  it('keeps conflict, the plan-key 409, as its own code', () => {
+    const body = {
+      error: {
+        code: 'conflict',
+        message: 'the plan key cannot be redeemed on this account',
+        details: { reason: 'plan_key_claimed' },
+        request_id: 'r1',
+      },
+    }
+    const e = fromResponse(body, new Response(JSON.stringify(body), { status: 409 }))
+    expect(e.code).toBe('conflict')
+    expect(e.objectDetail()).toEqual({ reason: 'plan_key_claimed' })
+    expect(isRetryable(e)).toBe(false)
+  })
+})

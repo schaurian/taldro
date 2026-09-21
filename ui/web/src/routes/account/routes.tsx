@@ -2,13 +2,14 @@ import type { AnyRoute } from '@tanstack/react-router'
 import { createRoute, useNavigate } from '@tanstack/react-router'
 
 import { useSignOut } from '@/auth/useSession'
+import { PlanPage } from '@/plan/PlanPage'
 import { AccountPage } from '@/routes/account/AccountPage'
 import { TokensPage } from '@/routes/account/TokensPage'
 
 /**
- * The two signed-in screens that belong to the account rather than to any inventory. They hang
+ * The three signed-in screens that belong to the account rather than to any inventory. They hang
  * off the app layout, so they are behind the same one session guard and inside the same shell,
- * and off no inventory -- `useInventory()` is never called from either.
+ * and off no inventory -- `useInventory()` is never called from any of them.
  */
 export function accountRoutes<TParent extends AnyRoute>(parent: TParent) {
   return [
@@ -21,6 +22,11 @@ export function accountRoutes<TParent extends AnyRoute>(parent: TParent) {
       getParentRoute: () => parent,
       path: '/account/tokens',
       component: Tokens,
+    }),
+    createRoute({
+      getParentRoute: () => parent,
+      path: '/account/plan',
+      component: PlanPage,
     }),
   ] as const
 }

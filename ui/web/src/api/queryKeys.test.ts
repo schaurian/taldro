@@ -64,6 +64,25 @@ describe('forgetInventory', () => {
     expect(qc.getQueryData(qk.items(OTHER, '', ''))).toEqual(['the other list'])
     expect(qc.getQueryData(qk.inventory(OTHER))).toEqual({ id: OTHER })
   })
+
+  /**
+   * What pays for AI in an inventory this account has left is a question the API now answers
+   * 404 to, so it goes with the inventory. The account-wide answer did not change and stays.
+   * Mutation: list `['myAi']` instead of `['myAi', inv]` in `contentKeys` -> the account-wide
+   * assertion reads `undefined`.
+   */
+  it('forgets what pays for AI in the inventory, and keeps the account-wide answer', async () => {
+    const qc = seeded()
+    qc.setQueryData(qk.myAi(INV), { access: 'taste' })
+    qc.setQueryData(qk.myAi(OTHER), { access: 'taste' })
+    qc.setQueryData(qk.myAi(), { access: 'taste' })
+
+    await forgetInventory(qc, INV)
+
+    expect(qc.getQueryData(qk.myAi(INV))).toBeUndefined()
+    expect(qc.getQueryData(qk.myAi(OTHER))).toEqual({ access: 'taste' })
+    expect(qc.getQueryData(qk.myAi())).toEqual({ access: 'taste' })
+  })
 })
 
 describe('invalidateInventory', () => {
