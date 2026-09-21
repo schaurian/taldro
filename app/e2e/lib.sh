@@ -22,6 +22,9 @@ adb_run() {
     case "$arg" in
       logcat) limit=60; break ;;
       install | install-multiple | install-multi-package) limit=300; break ;;
+      # A push crosses the same adb bridge an install does. The import fixture is a few KiB, but the
+      # bridge is shared with whatever else is on the box, and 30s has not been measured as enough.
+      push) limit=300; break ;;
     esac
   done
   timeout --kill-after=5s "${limit}s" "$ADB" "$@"

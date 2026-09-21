@@ -124,8 +124,12 @@ object AuthCopy {
      * `details.retry_after_seconds`, or nothing when the API did not say. Zero is treated as "did not say":
      * the value is whole seconds and a limiter that has just elapsed reports 0, which as a sentence would read
      * "try again in 0 seconds" -- true, useless, and the reader taps again and is refused.
+     *
+     * Public because it is the SHARED mapping for every "try again {when}" sentence in the app, import's
+     * included: the import copy table names this function as the one that turns the number into words, and a
+     * second implementation is exactly the drift that table exists to stop.
      */
-    private fun whenAgain(retryAfterSeconds: Long?): String =
+    fun whenAgain(retryAfterSeconds: Long?): String =
         if (retryAfterSeconds == null || retryAfterSeconds <= 0) "shortly" else "in ${seconds(retryAfterSeconds)}"
 
     /**

@@ -42,6 +42,25 @@ fun inventory(
 ): InventorySummary =
     bodyJson.decodeFromString(InventorySummary.serializer(), inventoryJson(id, name, role, itemCount).toString())
 
+/**
+ * `ImportSummary`, the 201 of `POST /inventories/import`: the inventory a client opens and the three counts
+ * it says one true sentence about. The numbers are `int64` on the wire, so they are Longs here.
+ */
+fun importSummaryJson(
+    id: String,
+    name: String,
+    items: Long,
+    photos: Long,
+    trashed: Long,
+): JsonObject =
+    buildJsonObject {
+        // The inventory's own `item_count` is what the import made live, which is `items` by definition.
+        put("inventory", inventoryJson(id, name, itemCount = items.toInt()))
+        put("items", items)
+        put("photos", photos)
+        put("trashed", trashed)
+    }
+
 fun inventoriesJson(vararg inventories: InventorySummary): JsonArray =
     JsonArray(inventories.map { inventoryJson(it.id, it.name, it.role.value, it.itemCount.toInt()) })
 

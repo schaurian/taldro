@@ -130,6 +130,14 @@ object Tags {
     const val INVENTORIES_ERROR = "inventories.error"
     const val INVENTORIES_ERROR_CODE = "inventories.errorCode"
 
+    // Import (import design, "Clients"). Two taps: choose the archive, then confirm it -- nothing is
+    // uploaded by the first one, because the request spends a per-user cooldown.
+    const val INVENTORIES_IMPORT_PICK = "inventories.importPick"
+    const val INVENTORIES_IMPORT_FILE = "inventories.importFile"
+    const val INVENTORIES_IMPORT = "inventories.import"
+    const val INVENTORIES_IMPORT_STATUS = "inventories.importStatus"
+    const val INVENTORIES_IMPORT_ERROR = "inventories.importError"
+
     /** Qualified by the server id, never by a position or a name (Global Constraints). */
     fun inventoriesRow(inventoryId: String) = "inventories.row.$inventoryId"
 
@@ -815,6 +823,11 @@ object Tags {
             INVENTORIES_REASON_DISMISS,
             INVENTORIES_ERROR,
             INVENTORIES_ERROR_CODE,
+            INVENTORIES_IMPORT_PICK,
+            INVENTORIES_IMPORT_FILE,
+            INVENTORIES_IMPORT,
+            INVENTORIES_IMPORT_STATUS,
+            INVENTORIES_IMPORT_ERROR,
             RESOLVE_SHEET,
             RESOLVE_SCRIM,
             RESOLVE_HANDLE,

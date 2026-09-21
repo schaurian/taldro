@@ -46,7 +46,7 @@ class InventoriesViewModelTest {
     ): InventoriesViewModel {
         g.server.respond("GET", "/inventories", 200, inventories(*rows))
         g.session.signIn(base, "tal_new", user("u1", "a@example.com"))
-        val vm = InventoriesViewModel(g.session, g.graph.inventories, g.active, scope = g.scope)
+        val vm = InventoriesViewModel(g.session, g.graph.inventories, g.active, g.graph.imports, scope = g.scope)
         awaitUi(vm) { !it.loading } // the init refresh
         return vm
     }

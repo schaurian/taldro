@@ -8,7 +8,9 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.client.network.sockets.SocketTimeoutException
+import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.Headers
@@ -63,6 +65,7 @@ import kotlin.time.Instant
 class FakeTaldroServer(
     val clock: FakeClock = FakeClock(),
 ) {
+    @Suppress("ArrayInDataClass")
     data class Recorded(
         val method: String,
         val path: String,
@@ -70,6 +73,21 @@ class FakeTaldroServer(
         val body: JsonElement?,
         val bearer: String?,
         val requestId: String,
+        /**
+         * The body as BYTES, for the one request whose body is not a document: the import archive.
+         * Null when there was no body at all. Recorded beside [body] rather than instead of it, so
+         * every existing assertion on the JSON keeps reading the JSON.
+         */
+        val bodyBytes: ByteArray? = null,
+        /** What the request said its body was. `application/zip` is the one this exists for. */
+        val contentType: String? = null,
+        /**
+         * The per-request timeout the client actually attached, in milliseconds -- the CLIENT-WIDE
+         * value when the call did not override it, because `HttpTimeout` merges its own defaults
+         * into the capability on every request. It is the only place a test can see that one call
+         * changed its deadline and that no other call did.
+         */
+        val requestTimeoutMillis: Long? = null,
     )
 
     /** Thrown by `failNetwork`. `ErrorParser` maps anything that is not a timeout to `TaldroError.Network`. */
@@ -284,6 +302,26 @@ class FakeTaldroServer(
         }
 
     val requests: List<Recorded> get() = recorded.toList()
+
+    /**
+     * The last request to one exact route. Fails loudly rather than answering null: a test that asserts on
+     * a request that was never made wants to read "nothing asked POST /inventories/import", not an NPE.
+     */
+    fun lastRequest(
+        method: String,
+        path: String,
+    ): Recorded =
+        recorded.lastOrNull { it.method == method.uppercase() && it.path == canon(path) }
+            ?: error(
+                "no ${method.uppercase()} ${canon(path)} was made; the fake saw " +
+                    recorded.joinToString { "${it.method} ${it.path}" },
+            )
+
+    /** How many requests reached one exact route. Zero is the assertion "nothing was sent". */
+    fun count(
+        method: String,
+        path: String,
+    ): Int = recorded.count { it.method == method.uppercase() && it.path == canon(path) }
 
     /**
      * The handler runs on [Dispatchers.Unconfined], in the coroutine that sent the request, and the answer
@@ -576,6 +614,44 @@ class FakeTaldroServer(
         return runCatching { modelJson.parseToJsonElement(text) }.getOrNull()
     }
 
+    /**
+     * Everything about one request, read once, on arrival. Its own function because [handle] was already
+     * at detekt's length limit and because "what the fake saw" is one idea: the JSON, the bytes, the
+     * content type, the bearer and the deadline the client attached.
+     */
+    private suspend fun record(
+        request: HttpRequestData,
+        method: String,
+        path: String,
+        requestId: String,
+    ): Recorded =
+        Recorded(
+            method = method,
+            path = path,
+            query =
+                request.url.parameters
+                    .entries()
+                    .associate { it.key to it.value.first() },
+            body = bodyOf(request),
+            bearer = request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer "),
+            requestId = requestId,
+            bodyBytes = bytesOf(request),
+            contentType = request.body.contentType?.toString() ?: request.headers[HttpHeaders.ContentType],
+            requestTimeoutMillis = request.getCapabilityOrNull(HttpTimeoutCapability)?.requestTimeoutMillis,
+        )
+
+    /**
+     * The bytes of the body, whatever shape it took. [bodyOf] reads only `TextContent`, so a binary POST --
+     * the import archive, streamed through a write channel -- recorded as `null` and could not be asserted
+     * at all: a client that uploaded the wrong bytes, or padded them, would have passed.
+     *
+     * `OutgoingContent.toByteArray()` is `ktor-client-mock`'s own helper and handles all three content
+     * shapes, the write channel included. An empty body is `null` rather than an empty array, so "no body"
+     * and "a zero-byte body" stay different facts.
+     */
+    private suspend fun bytesOf(request: HttpRequestData): ByteArray? =
+        runCatching { request.body.toByteArray() }.getOrNull()?.takeIf { it.isNotEmpty() }
+
     private fun nextId(prefix: String): String {
         ids += 1
         return "$prefix-" + ids.toString().padStart(6, '0')
@@ -739,15 +815,13 @@ class FakeTaldroServer(
     private suspend fun MockRequestHandleScope.handle(request: HttpRequestData): HttpResponseData {
         val method = request.method.value.uppercase()
         val path = canon(request.url.encodedPath)
-        val query =
-            request.url.parameters
-                .entries()
-                .associate { it.key to it.value.first() }
-        val body = bodyOf(request)
-        val bearer = request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")
         sequence += 1
         val requestId = "fake-req-$sequence"
-        recorded += Recorded(method, path, query, body, bearer, requestId)
+        val entry = record(request, method, path, requestId)
+        recorded += entry
+        val query = entry.query
+        val body = entry.body
+        val bearer = entry.bearer
         // Popped HERE, on arrival, not below with the sticky answers: see [cannedOnce].
         val once = cannedOnce[key(method, path)]?.removeFirstOrNull()
 

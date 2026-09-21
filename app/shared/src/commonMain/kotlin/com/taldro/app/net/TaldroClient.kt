@@ -22,16 +22,22 @@ import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.accept
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.post
 import io.ktor.client.request.prepareGet
+import io.ktor.client.request.setBody
 import io.ktor.client.request.url
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.readAvailable
+import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.KSerializer
@@ -209,6 +215,69 @@ class TaldroClient(
         }
     }
 
+    /**
+     * One streamed POST whose body is a file.
+     *
+     * The twin of [download], and hand-written for the same reason: the generated client's binary body is an
+     * in-memory `ByteArray` that `OctetByteArray` encodes as a HEX STRING, which for a hundred-megabyte
+     * archive is wrong twice over. Ktor's write-channel content lets the bytes go up in [UPLOAD_CHUNK] pieces,
+     * so the phone holds one chunk and not one archive, and `read` is the caller's `FileHandle` unchanged --
+     * nothing here copies, pads or re-frames what the picker handed over.
+     *
+     * The timeout is THIS CALL'S OWN and no other route's. The client-wide 30 s is right for a document and
+     * hopeless for an upload, and [UPLOAD_TIMEOUT_MS] is deliberately OUTSIDE the API's 600 s and the UI
+     * proxy's 620 s, so whichever of the three fires, the answer a person sees is the API's own sentence
+     * rather than a bare gateway timeout.
+     *
+     * [size] is a `Content-Length` when the provider knew one and nothing at all when it did not (`-1`), in
+     * which case the body goes up chunked. It never bounds the read: the upload ends when `read` says -1.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    suspend fun <T> upload(
+        path: String,
+        mediaType: String,
+        size: Long,
+        read: suspend (ByteArray) -> Int,
+        decode: KSerializer<T>,
+    ): ApiResult<T> {
+        if (token() == null) return signedOut()
+        val type = ContentType.parse(mediaType)
+        return try {
+            val response =
+                http.post(path) {
+                    contentType(type)
+                    timeout { requestTimeoutMillis = UPLOAD_TIMEOUT_MS }
+                    setBody(
+                        object : OutgoingContent.WriteChannelContent() {
+                            override val contentType: ContentType = type
+                            override val contentLength: Long? = size.takeIf { it >= 0 }
+
+                            override suspend fun writeTo(channel: ByteWriteChannel) {
+                                val buffer = ByteArray(UPLOAD_CHUNK)
+                                while (true) {
+                                    val n = read(buffer)
+                                    if (n < 0) break
+                                    if (n > 0) channel.writeFully(buffer, 0, n)
+                                }
+                                channel.flush()
+                            }
+                        },
+                    )
+                }
+            val requestId = response.headers[REQUEST_ID]
+            val body = response.bodyAsText()
+            if (response.status.isSuccess()) {
+                ApiResult.Ok(json.decodeFromString(decode, body.ifBlank { "{}" }), requestId)
+            } else {
+                failed(response.status.value, body, requestId)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            ApiResult.Err(ErrorParser.fromThrowable(failure))
+        }
+    }
+
     /** `https://host`, read on every request so a change at sign-in takes effect immediately. */
     private fun origin(): String = baseUrl.value.trimEnd('/')
 
@@ -240,6 +309,17 @@ class TaldroClient(
         /** Ten minutes, and it bounds a STALLED server, not a large file: see `download`. */
         private const val DOWNLOAD_TIMEOUT_MS = 600_000L
         private const val DOWNLOAD_CHUNK = 64 * 1024
+
+        /**
+         * Eleven minutes, for `POST /inventories/import` and for nothing else. The deadlines nest outward --
+         * the API's own import deadline is 600 s and the UI proxy's is 620 s -- so this is the outermost of
+         * the three by design and the innermost is the one that fires. Public because the test that ties it
+         * to the published contract reads it.
+         */
+        const val UPLOAD_TIMEOUT_MS = 660_000L
+
+        /** One chunk in flight, the same 64 KiB `download` reads with. */
+        const val UPLOAD_CHUNK = 64 * 1024
     }
 }
 

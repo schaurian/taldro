@@ -27,6 +27,31 @@ class TagsTest {
         assertTrue(Tags.all.containsAll(listOf(Tags.SCAN_ROOT, Tags.SCAN_STATE)))
     }
 
+    /**
+     * Import (import design, "Clients"): the two taps and the three lines under them. In [Tags.all] as
+     * well as declared, which is what `everyConstantFollowsTheConvention` and the instrumented tag audit
+     * read -- a constant a screen uses but `all` does not list is a node no audit ever looks at.
+     */
+    @Test
+    fun theImportComposesTwoTapsAndThreeLines() {
+        assertEquals("inventories.importPick", Tags.INVENTORIES_IMPORT_PICK)
+        assertEquals("inventories.importFile", Tags.INVENTORIES_IMPORT_FILE)
+        assertEquals("inventories.import", Tags.INVENTORIES_IMPORT)
+        assertEquals("inventories.importStatus", Tags.INVENTORIES_IMPORT_STATUS)
+        assertEquals("inventories.importError", Tags.INVENTORIES_IMPORT_ERROR)
+        assertTrue(
+            Tags.all.containsAll(
+                listOf(
+                    Tags.INVENTORIES_IMPORT_PICK,
+                    Tags.INVENTORIES_IMPORT_FILE,
+                    Tags.INVENTORIES_IMPORT,
+                    Tags.INVENTORIES_IMPORT_STATUS,
+                    Tags.INVENTORIES_IMPORT_ERROR,
+                ),
+            ),
+        )
+    }
+
     /** Redesign step 3: the hub and trash routes, and a back target on every pushed destination (2.4). */
     @Test
     fun stepThreeComposesTheHubTrashAndBackTargets() {

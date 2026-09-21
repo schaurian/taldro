@@ -18,6 +18,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.api.generated.models.InventorySummary
 import com.taldro.app.auth.Role
 import com.taldro.app.auth.role
+import com.taldro.app.platform.rememberFilePicker
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.EmptyState
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
@@ -41,6 +43,7 @@ import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.components.ThumbBar
 import com.taldro.app.ui.icons.TaldroIcons
+import com.taldro.app.ui.text.ImportCopy
 import com.taldro.app.ui.theme.body
 import com.taldro.app.vm.InventoriesEvent
 import com.taldro.app.vm.InventoriesUiState
@@ -158,6 +161,91 @@ private fun InventoriesBody(
                     onClick = { vm.select(inventory.id) },
                 )
             }
+            item(key = "inventories.import") { ImportBlock(state, vm) }
+        }
+    }
+}
+
+/**
+ * Import an inventory, at the foot of the list (import design, "Clients"; decided question 17).
+ *
+ * **On this screen and not in Settings:** `SettingsViewModel` is scoped to the ACTIVE inventory by
+ * construction and an import produces a different one, and this is the one screen reachable with no
+ * inventory selected at all -- which is the first-run restore case the feature exists for.
+ *
+ * **In the list and not in the [ThumbBar]:** the bar caps at 45 % of the height it is offered and its scroll
+ * position is initialised once, at the end. A block of this size in it stays within the cap while nothing is
+ * open and exceeds it the moment the Create panel opens -- and the bar would then be showing its TOP, with
+ * `inventories.createConfirm` below the fold, which flow 03 taps without scrolling. The web puts this in a
+ * panel beside the New-inventory form for the same reason it is a panel and not a button: a heading, two
+ * explanatory lines, a chosen-file line and a status line are not a bar control. `SettingsScreen`'s export
+ * block sits in that screen's scrolling body for exactly this reason too.
+ *
+ * **Two taps, not one.** Choosing does not upload. The request spends a 60-second per-user cooldown, so a
+ * person who opens the picker and changes their mind must not have spent it; and the file they are about to
+ * hand over is named on screen before they confirm it. Both lines under the button are persistent and never
+ * a snackbar -- this app has no snackbar host and no dialogs (spec 3.3), and a message that removes itself
+ * is one nobody who looked away can read and one no Maestro flow can assert without a race.
+ */
+@Composable
+private fun ImportBlock(
+    state: InventoriesUiState,
+    vm: InventoriesViewModel,
+) {
+    val picker = rememberFilePicker()
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(ImportCopy.TITLE, style = MaterialTheme.typography.titleMedium)
+        Text(
+            ImportCopy.HELPER,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            ImportCopy.MEMBERS_NOTE,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(
+            onClick = { vm.chooseImportFile(picker) },
+            enabled = !state.busy,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.INVENTORIES_IMPORT_PICK),
+        ) { Text(ImportCopy.PICK) }
+        Text(
+            text = state.importFile ?: ImportCopy.CANCELLED,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag(Tags.INVENTORIES_IMPORT_FILE),
+        )
+        OutlinedButton(
+            onClick = vm::importInventory,
+            // Nothing chosen, nothing to send. The view model refuses anyway: a disabled button is a
+            // courtesy and never the guard.
+            enabled = !state.busy && state.importFile != null,
+            shape = MaterialTheme.shapes.medium,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = SECONDARY_TARGET_DP.dp)
+                    .testTag(Tags.INVENTORIES_IMPORT),
+        ) { Text(if (state.importBusy) ImportCopy.BUSY else ImportCopy.ACTION) }
+        state.importStatus?.let { status ->
+            Text(
+                text = status,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.testTag(Tags.INVENTORIES_IMPORT_STATUS),
+            )
+        }
+        state.importError?.let { message ->
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag(Tags.INVENTORIES_IMPORT_ERROR),
+            )
         }
     }
 }

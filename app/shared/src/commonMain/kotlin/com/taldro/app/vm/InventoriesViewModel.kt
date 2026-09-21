@@ -11,9 +11,15 @@ import com.taldro.app.auth.SessionNotice
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.ErrorParser
 import com.taldro.app.net.TaldroError
+import com.taldro.app.platform.FileHandle
+import com.taldro.app.platform.FilePicker
+import com.taldro.app.platform.ZIP_MIME
+import com.taldro.app.repo.ImportRepository
 import com.taldro.app.repo.InventoryRepository
+import com.taldro.app.ui.text.ImportCopy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +44,12 @@ data class InventoriesUiState(
     val reason: String? = null,
     val error: TaldroError? = null,
     val errorMessage: String? = null,
+    /** The name of the archive the person chose, or null when they have not chosen one yet. */
+    val importFile: String? = null,
+    /** True only while the archive is going up, which is what the button says `Importing…` for. */
+    val importBusy: Boolean = false,
+    val importStatus: String? = null,
+    val importError: String? = null,
 ) {
     /** No inventories and no refresh in flight: the `inventories.empty` node (4.2). */
     val empty: Boolean get() = inventories.isEmpty() && !loading
@@ -60,6 +72,7 @@ class InventoriesViewModel(
     private val session: Session,
     private val repo: InventoryRepository,
     private val active: ActiveInventory,
+    private val imports: ImportRepository,
     scope: CoroutineScope? = null,
 ) : ViewModel() {
     private val scope: CoroutineScope = scope ?: viewModelScope
@@ -71,6 +84,13 @@ class InventoriesViewModel(
     val events: SharedFlow<InventoriesEvent> = _events.asSharedFlow()
 
     private var previewJob: Job? = null
+
+    /**
+     * The archive the person chose, held between the two taps. It is a handle on somebody's storage
+     * provider and not data, so it lives here and not in the ui state; [ImportRepository] closes it when it
+     * has sent it, a second choice closes the one it replaces, and [onCleared] closes one nobody confirmed.
+     */
+    private var picked: FileHandle? = null
 
     init {
         this.scope.launch {
@@ -163,6 +183,84 @@ class InventoriesViewModel(
                 is ApiResult.Err -> _uiState.update { it.withError(result.error) }
             }
         }
+
+    /**
+     * Import, step one: choose the file. No request is made here, and that is the point -- the import spends
+     * a 60 s per-user cooldown, and spending it on somebody who opens the picker and changes their mind
+     * locks them out for a minute for nothing. `SettingsViewModel.exportInventory` opens its picker first
+     * for the same reason.
+     *
+     * `null` is a cancellation, which is not an error: the line under the button goes back to saying no file
+     * is chosen, and the import button is disabled again.
+     */
+    fun chooseImportFile(picker: FilePicker) =
+        busy {
+            val handle = picker.open(ZIP_MIME)
+            // A second choice replaces the first, and the first is released rather than leaked.
+            picked?.close()
+            picked = handle
+            _uiState.update { it.copy(importFile = handle?.name, importStatus = null, importError = null) }
+        }
+
+    /**
+     * Import, step two: send what was chosen.
+     *
+     * Nothing is uploaded without this tap. The guard is not decoration for a disabled button: the button is
+     * disabled while nothing is chosen, and this returns without a request anyway, so a stale tap or a
+     * recomposition race cannot spend the cooldown on an empty body.
+     *
+     * On 201 the new inventory becomes the active one and the screen closes onto it, which is exactly what
+     * [create] and [join] already do with what they made.
+     */
+    fun importInventory() =
+        busy {
+            val handle = picked ?: return@busy
+            picked = null
+            _uiState.update { it.copy(importBusy = true, importStatus = ImportCopy.WORKING, importError = null) }
+            when (val result = imports.import(handle)) {
+                is ApiResult.Ok -> {
+                    val made = result.value.inventory
+                    session.selectInventory(made)
+                    // The sentence has to outlive this screen: `Selected` below closes Inventories onto what
+                    // the import made, and a status line on a screen that is gone is a sentence nobody reads.
+                    // Measured on the emulator -- the pop wins that race every time. `importStatus` is still
+                    // set, because it is this screen's truth while it is still up.
+                    session.announce(SessionNotice.Imported(made.name, result.value.items, result.value.photos))
+                    _uiState.update {
+                        it.copy(
+                            importBusy = false,
+                            importFile = null,
+                            importStatus = ImportCopy.done(made.name, result.value.items, result.value.photos),
+                        )
+                    }
+                    _events.emit(InventoriesEvent.Selected)
+                }
+                // One sentence, and the API's own words are never shown: see `ImportCopy.failure`.
+                is ApiResult.Err ->
+                    _uiState.update {
+                        it.copy(
+                            importBusy = false,
+                            importFile = null,
+                            importStatus = null,
+                            importError = ImportCopy.failure(result.error),
+                        )
+                    }
+            }
+        }
+
+    /**
+     * A handle nobody confirmed is still an open descriptor on somebody's storage provider.
+     *
+     * [NonCancellable] and not [scope]: androidx cancels `viewModelScope` BEFORE it calls this, so a launch
+     * on the view model's own scope here never runs at all -- a cleanup that silently does nothing is worse
+     * than none. This is the same reason `ContentSink.close` runs under `NonCancellable`.
+     */
+    override fun onCleared() {
+        val handle = picked
+        picked = null
+        if (handle != null) CoroutineScope(NonCancellable).launch { handle.close() }
+        super.onCleared()
+    }
 
     fun dismissReason() = session.clearNotice()
 

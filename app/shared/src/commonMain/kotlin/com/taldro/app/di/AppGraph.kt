@@ -32,6 +32,7 @@ import com.taldro.app.platform.compressForUpload
 import com.taldro.app.platform.deviceModel
 import com.taldro.app.repo.AccountRepository
 import com.taldro.app.repo.ExportRepository
+import com.taldro.app.repo.ImportRepository
 import com.taldro.app.repo.InventoryRepository
 import com.taldro.app.repo.ItemRepository
 import com.taldro.app.repo.LookupRepository
@@ -155,6 +156,9 @@ class AppGraph(
     /** The export (export design, "Clients"): one streamed GET, no cache and nothing to invalidate. */
     val exports: ExportRepository = ExportRepository(client, activeInventory)
 
+    /** No inventory and no cache: an import always makes a NEW one (`ImportRepository`). */
+    val imports: ImportRepository = ImportRepository(client)
+
     val items: ItemRepository = ItemRepository(client, itemCache, index, listCache, activeInventory)
 
     val lookup: LookupRepository = LookupRepository(client, itemCache, index, activeInventory)
@@ -257,7 +261,8 @@ class AppGraph(
 
     val navigatorFactory: (NavHostController) -> Navigator = { nav -> Navigator(nav) }
 
-    fun inventoriesViewModel(): InventoriesViewModel = InventoriesViewModel(session, inventories, activeInventory)
+    fun inventoriesViewModel(): InventoriesViewModel =
+        InventoriesViewModel(session, inventories, activeInventory, imports)
 
     /**
      * Home, the body of `ScanRoute` (redesign 3.1). One per `ScanRoute` entry — which is the never-popped base,

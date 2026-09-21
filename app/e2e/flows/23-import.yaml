@@ -1,0 +1,92 @@
+appId: ${APP_ID}
+# Android only (IOS_SKIP_FLOWS in app/e2e/lib.ios.sh): iOS's `rememberFilePicker` is the stub that
+# answers "cancelled" (FilePick.ios.kt), so there is no document picker to drive there.
+env:
+  FORCE_NO_INDEX: "false"
+---
+# Import design, "Clients": Inventories -> Choose a file -> the system document picker -> Import an
+# inventory -> a NEW inventory, opened. `import-fixture.sh` built the archive, put it in Downloads and
+# named it, its item count included, in env.pass1; it deletes what this flow imports afterwards,
+# because every run would otherwise leave an inventory on staging for ever.
+- runFlow: subflows/sign-in.yaml
+
+- tapOn:
+    id: "scan.inventoryChip"
+- extendedWaitUntil:
+    visible:
+      id: "inventories.root"
+    timeout: 15000
+
+# The import block is the foot of the list, not a bar control: a heading, two explanatory lines, the
+# two taps and the lines under them do not fit a ThumbBar without pushing `inventories.createConfirm`
+# off the screen (see `ImportBlock`'s KDoc). So it is scrolled to, like Settings' export row.
+- scrollUntilVisible:
+    element:
+      id: "inventories.importPick"
+    direction: DOWN
+    timeout: 15000
+- assertVisible:
+    id: "inventories.importFile"
+    text: "No file chosen."
+- tapOn:
+    id: "inventories.importPick"
+
+# DocumentsUI. It opens on Recent or on whatever root it used last, so the two taps that reach
+# Downloads are `optional` -- each is a no-op when its target is not on screen -- and the wait after
+# them is what makes a wrong turn loud rather than a twenty-second mystery. Flow 18 drives the same
+# picker's Save side with the same two-branch shape.
+- tapOn:
+    text: "Show roots"
+    optional: true
+- tapOn:
+    text: "Downloads"
+    optional: true
+- extendedWaitUntil:
+    visible: "${E2E_IMPORT_FILE}"
+    timeout: 20000
+- tapOn: "${E2E_IMPORT_FILE}"
+
+# Back on Inventories, with the file named and nothing sent yet: choosing is not importing, because
+# the request spends a per-user cooldown a person who changed their mind must not have spent.
+- extendedWaitUntil:
+    visible:
+      id: "inventories.importFile"
+    timeout: 20000
+- assertVisible:
+    id: "inventories.importFile"
+    text: "${E2E_IMPORT_FILE}"
+- tapOn:
+    id: "inventories.import"
+
+# A refusal is never retried here. The cooldown is one import per user per minute and this run's user
+# has made none, so a 429 is a fact about the server worth failing on -- loudly, with the sentence in
+# the screenshot -- and never something to tap through in a loop. A 4xx comes back faster than a
+# successful import, so this branch is where one is caught; the wait below is the backstop, and its
+# own failure screenshot shows the sentence too.
+- runFlow:
+    when:
+      visible:
+        id: "inventories.importError"
+    commands:
+      - takeScreenshot: app/e2e/out/${RUN_ID}/import-failed
+      - assertNotVisible:
+          id: "inventories.importError"
+
+# The import ends by OPENING what it made, exactly as Create and Join do -- so the answer is asserted on
+# the screen it opened, not on the one that started it. `inventories.importStatus` is set too and is the
+# truth while Inventories is still up, but the pop wins that race every time: measured on run
+# 20260919T233809Z, where the import succeeded and the assertion on that line timed out with the new
+# inventory already on screen behind it. `SessionNotice.Imported` is what carries the sentence across.
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 120000
+# The summary is the archive's own shape: `import-fixture.sh` counted the items in the file it built.
+- assertVisible:
+    id: "scan.notice"
+    text: "Imported ${E2E_IMPORT_NAME}: ${E2E_IMPORT_ITEMS} items, ${E2E_IMPORT_PHOTOS} photos."
+# And the items really came across -- a summary is a number, and this is the inventory.
+- assertVisible: "${E2E_IMPORT_NAME}"
+- assertVisible: "e2e import one"
+- assertVisible: "e2e import three"
+- takeScreenshot: app/e2e/out/${RUN_ID}/import-done

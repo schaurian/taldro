@@ -98,6 +98,7 @@ import com.taldro.app.ui.components.VerificationBanner
 import com.taldro.app.ui.icons.TaldroIcons
 import com.taldro.app.ui.nav.BrowseRoute
 import com.taldro.app.ui.nav.Navigator
+import com.taldro.app.ui.text.ImportCopy
 import com.taldro.app.ui.text.numberShaped
 import com.taldro.app.ui.theme.ExtendedColors
 import com.taldro.app.ui.theme.body
@@ -1002,6 +1003,8 @@ internal fun noticeText(notice: SessionNotice?): String? =
     when (notice) {
         is SessionNotice.AccessLost -> "You no longer have access to ${notice.inventoryName}"
         SessionNotice.Offline -> "No connection"
+        // The import's own sentence, said on the screen it opened: see `SessionNotice.Imported`.
+        is SessionNotice.Imported -> ImportCopy.done(notice.inventoryName, notice.items, notice.photos)
         else -> null
     }
 

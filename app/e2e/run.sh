@@ -107,8 +107,8 @@ Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN, and optionally TALDRO_E
              TALDRO_E2E_LOCKED=1 if the caller already holds the lock,
              TALDRO_E2E_QEMU_EXIT_TIMEOUT_S (default 120) to wait for a dying emulator to free the AVD,
              IOS_SIM_NAME (default taldro-e2e), IOS_SIM_DEVICE (default "iPhone 17"),
-             IOS_SKIP_FLOWS (default 05,09,18,19,22 -- no camera, no document picker, and no
-#                       printing on iOS yet).
+             IOS_SKIP_FLOWS (default 05,09,18,19,21,22,23 -- no camera, no document picker, no
+#                       printing and no AI provider on iOS yet).
 Flow 16 asks the target instance for a password-reset mail for an address under the reserved TLD
 `.invalid`, so no account can exist and no relay can deliver. It still spends ONE of the instance's
 per-IP mail slots (TALDRO_MAIL_IP_LIMIT, default 10/1h): more than ten full-suite runs from the same
@@ -250,6 +250,14 @@ if [ "$STATUS" -eq 0 ]; then
   "$E2E_DIR/seed.sh" pass1 || STATUS=$?
 fi
 
+# 3b. Flow 23 picks a real file out of the device's Downloads, so one has to be there before Maestro
+# starts. Gated on the selection for the same reason step 4b is: a run of `--flows 05` must not build,
+# push and index an archive nothing opens.
+if [ "$STATUS" -eq 0 ] && printf '%s\n' "${PASS1_FLOWS[@]}" | grep -q '/23-'; then
+  log "step 3b: import-fixture.sh push"
+  "$E2E_DIR/import-fixture.sh" push || STATUS=$?
+fi
+
 # 4. Maestro pass 1
 if [ "$STATUS" -eq 0 ]; then
   log "step 4: pass 1 (${#PASS1_FLOWS[@]} flow file(s))"
@@ -298,6 +306,13 @@ fi
 
 # 7. Teardown, unless a flow failed (spec 9.5: on failure everything stays for inspection)
 if [ "$STATUS" -eq 0 ]; then
+  # What flow 23 imported is a real inventory on the target instance, owned by this run's throwaway
+  # user. seed.sh's teardown deletes every inventory that user owns and then the user itself, so this
+  # is belt and braces -- and it is the line that says so by name when it cannot.
+  if printf '%s\n' "${PASS1_FLOWS[@]}" | grep -q '/23-'; then
+    log "step 7: import-fixture.sh cleanup"
+    "$E2E_DIR/import-fixture.sh" cleanup || log "import cleanup reported a problem; check the API by hand"
+  fi
   log "step 7: seed.sh teardown"
   "$E2E_DIR/seed.sh" teardown || log "teardown reported a problem; check $OUT_DIR and the API by hand"
 else

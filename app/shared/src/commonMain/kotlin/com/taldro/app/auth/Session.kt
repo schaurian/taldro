@@ -326,6 +326,19 @@ class Session(
     }
 
     /**
+     * Raise the one-line message the next screen shows once.
+     *
+     * Every other notice here is raised by something the session itself noticed -- a revoked token, an
+     * inventory that went away, a restore that could not reach the server. This one exists for the other
+     * case: a screen that has something to say and is about to navigate away from the only place it could
+     * have said it. `InventoriesViewModel.importInventory` is its caller, and the alternative was a success
+     * sentence nobody can read (measured on the emulator: the pop wins the race every time).
+     */
+    fun announce(notice: SessionNotice) {
+        _notice.value = notice
+    }
+
+    /**
      * [summary] becomes the active inventory of [base], under the mutex. `active` is set before `current` is
      * published, so an observer that `current` wakes (TaldroApp's graph switch) never sees the new session without
      * it; the rebuild is launched last, once the token it needs is visible.
