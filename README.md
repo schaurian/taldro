@@ -84,14 +84,22 @@ address, or `https://` with a name. From another machine on that network,
 `curl http://<address>:8081/api/v1/server` answers a short JSON document when the server is
 reachable.
 
+**Somebody forgot their password, and mail is off.** There is no reset link without mail, so the
+password is set again on the machine running Docker. It asks twice and shows nothing, and signs that
+account out on every device:
+
+```sh
+docker compose exec api taldro set-password someone@example.test
+```
+
 Anything else: `docker compose ps` says which container is unhealthy, and `docker compose logs api`
 says why. A container that refuses to start prints one line naming the setting it refused.
 
 ### More
 
-[docs/self-hosting.md](docs/self-hosting.md) covers TLS and the phone in full, email (and what it
-means that there is no password reset without it), running your own model so the AI features cost
-nothing and send nothing, backups, upgrades, rolling back, and the Helm chart.
+[docs/self-hosting.md](docs/self-hosting.md) covers TLS and the phone in full, email (and how a
+forgotten password is set again without it), running your own model so the AI features cost nothing
+and send nothing, backups, upgrades, rolling back, and the Helm chart.
 
 ## What is in here
 

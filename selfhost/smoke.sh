@@ -159,4 +159,25 @@ curl -sSf -o "$BODY" "$API/api/v1/server"
 [ "$(field registration)" = invite ] || fail "GET /server does not report invite-only"
 [ "$(field email)" = False ] || fail "GET /server reports mail on, and nothing configured one"
 
-printf '\nsmoke: ok - registered, catalogued, tagged, looked the tag up, and closed the door behind it\n'
+say "a forgotten password, with mail off: set again on the server"
+# README, "Somebody forgot their password". Last, because it signs the first account out everywhere.
+# `-T` hands the command a pipe rather than a terminal, which is how a script gives it the password:
+# one line on standard input, never an argument.
+NEW_PASSWORD="$(openssl rand -hex 16)"
+printf '%s\n' "$NEW_PASSWORD" | docker compose exec -T api taldro set-password "$EMAIL" \
+  || fail "taldro set-password failed for the first account"
+# Every bearer of the account is gone: the phone's token, and the one sealed in the browser's cookie.
+code=$(curl -sS -o "$BODY" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$API/api/v1/me")
+[ "$code" = 401 ] || fail "the phone's token still answers $code after set-password"
+code=$(api GET /api/v1/me)
+[ "$code" = 401 ] || fail "the browser's session still answers $code after set-password"
+code=$(curl -sS -o "$BODY" -w '%{http_code}' -X POST "$API/api/v1/auth/login" \
+  -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\",\"token_name\":\"smoke\"}")
+[ "$code" = 401 ] || fail "the old password still signs in: $code"
+code=$(curl -sS -o "$BODY" -w '%{http_code}' -X POST "$API/api/v1/auth/login" \
+  -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$EMAIL\",\"password\":\"$NEW_PASSWORD\",\"token_name\":\"smoke\"}")
+[ "$code" = 200 ] || fail "the new password does not sign in: $code $(cat "$BODY")"
+
+printf '\nsmoke: ok - registered, catalogued, tagged, looked the tag up, closed the door behind it, and let a locked-out owner back in\n'

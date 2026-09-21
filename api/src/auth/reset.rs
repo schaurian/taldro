@@ -3,7 +3,7 @@ use axum::http::StatusCode;
 use serde::Deserialize;
 
 use crate::AppState;
-use crate::auth::handlers::check_password;
+use crate::auth::handlers::{check_password, replace_password};
 use crate::auth::password;
 use crate::error::{AppError, AppJson, AppResult, ErrorBody};
 use crate::mail::{self, Kind, Outgoing, link};
@@ -130,23 +130,10 @@ pub async fn reset(
     // only a second use of the same link could ever wait on.
     let consumed = link::consume(&mut tx, &[Kind::Reset], &token).await?;
     let new_hash = password::hash_async(&state.budget, req.new_password).await?;
-    sqlx::query!(
-        "update users set password_hash = $2, updated_at = now() where id = $1",
-        consumed.user_id,
-        new_hash
-    )
-    .execute(&mut *tx)
-    .await?;
-    // Every token, both kinds: on an anonymous route there is no "current" one to keep.
-    sqlx::query!(
-        "delete from api_tokens where user_id = $1",
-        consumed.user_id
-    )
-    .execute(&mut *tx)
-    .await?;
-    // And every open mail link with them: a reset is the remedy for a leaked password, so it has
-    // to end the email-change link a thief may already be holding.
-    link::invalidate_all(&mut tx, consumed.user_id).await?;
+    // Every token, both kinds: on an anonymous route there is no "current" one to keep. And every
+    // open mail link with them: a reset is the remedy for a leaked password, so it has to end the
+    // email-change link a thief may already be holding.
+    replace_password(&mut tx, consumed.user_id, &new_hash, None).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

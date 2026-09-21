@@ -5,6 +5,7 @@ pub mod handlers;
 pub mod password;
 pub mod reset;
 pub mod server_info;
+pub mod set_password;
 pub mod token;
 pub mod tokens;
 pub mod verify;

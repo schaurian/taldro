@@ -108,8 +108,8 @@ async fn forgot_without_mail_is_503_email_disabled(pool: PgPool) {
     assert_eq!(res.json()["error"]["details"]["reason"], "email_disabled");
 }
 
-/// Mutation: keep `delete from api_tokens ... and id <> $2` from `change_password` -> the second
-/// session survives.
+/// Mutation: empty the `None` arm of `replace_password`'s token `delete` -> the second session
+/// survives.
 #[sqlx::test]
 async fn reset_sets_the_password_and_revokes_every_token(pool: PgPool) {
     let app = App::with_mail_no_cooldown(pool);

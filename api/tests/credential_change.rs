@@ -44,8 +44,8 @@ fn gone_used(res: &Resp) {
     assert_eq!(res.json()["error"]["details"]["reason"], "token_used");
 }
 
-/// Mutation: drop `link::invalidate_all` from `reset` -> the held email-change link answers 204
-/// and the account moves to the address in it.
+/// Mutation: drop `link::invalidate_all` from `replace_password`, which `reset` ends in -> the held
+/// email-change link answers 204 and the account moves to the address in it.
 #[sqlx::test]
 async fn a_completed_reset_ends_an_open_email_change_link(pool: PgPool) {
     let app = App::with_mail_no_cooldown(pool);
@@ -81,8 +81,8 @@ async fn a_completed_reset_ends_an_open_email_change_link(pool: PgPool) {
     assert_eq!(me["email"], "owner@example.com", "the account did not move");
 }
 
-/// Mutation: drop `link::invalidate_all` from `change_password` -> the held email-change link
-/// answers 204 after the password was changed.
+/// Mutation: drop `link::invalidate_all` from `replace_password`, which `change_password` ends in
+/// -> the held email-change link answers 204 after the password was changed.
 #[sqlx::test]
 async fn a_password_change_ends_an_open_email_change_link(pool: PgPool) {
     let app = App::with_mail_no_cooldown(pool);
@@ -145,7 +145,8 @@ async fn a_completed_email_change_ends_an_open_reset_link(pool: PgPool) {
 
 /// The whole chain, as the review probed it: a thief with the password parks an email-change link,
 /// the owner resets, and afterwards the link must be dead and the owner's new password must work.
-/// Mutation: drop `link::invalidate_all` from `reset` -> `POST /auth/verify` answers 204 here.
+/// Mutation: drop `link::invalidate_all` from `replace_password` -> `POST /auth/verify` answers 204
+/// here.
 #[sqlx::test]
 async fn a_leaked_password_cannot_be_parked_in_an_email_change_link(pool: PgPool) {
     let app = App::with_mail_no_cooldown(pool);

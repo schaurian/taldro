@@ -23,6 +23,14 @@ enum Command {
     /// Exit 0 when this container's own listener answers `/readyz`, non-zero otherwise.
     /// The image is distroless — no shell, no curl — so the binary is its own healthcheck.
     Healthcheck,
+    /// Set an account's password: the reset of a server that sends no mail. Asks twice, without
+    /// echo, on a terminal; otherwise reads one line from standard input. Never takes the
+    /// password as an argument. Signs the account out everywhere: every session and API token
+    /// is revoked, every link mailed to it void. Needs only DATABASE_URL.
+    SetPassword {
+        /// The account's email address, matched as sign-in matches it.
+        email: String,
+    },
 }
 
 #[tokio::main]
@@ -36,6 +44,7 @@ async fn main() -> anyhow::Result<()> {
         Command::Migrate => migrate().await,
         Command::Openapi => openapi().await,
         Command::Healthcheck => healthcheck().await,
+        Command::SetPassword { email } => set_password(&email).await,
     }
 }
 
@@ -160,6 +169,37 @@ async fn healthcheck() -> anyhow::Result<()> {
         std::time::Duration::from_secs(3),
     )
     .await
+}
+
+/// `taldro set-password <email>`; `taldro::auth::set_password` has the rules it keeps.
+///
+/// Needs `DATABASE_URL` and nothing else, like `migrate` -- and unlike `migrate` it applies no
+/// migration: a command that changes one password has no business changing the schema. It builds
+/// no `AppState`, so the embedding model is never loaded, and it installs no logger, so what it
+/// prints is only what is written here: the outcome on standard output, a refusal as one sentence
+/// on standard error and exit status 1.
+///
+/// The database is reached before the password is asked for, so a wrong `DATABASE_URL` is said
+/// before anybody has typed a password twice for nothing.
+async fn set_password(email: &str) -> anyhow::Result<()> {
+    use taldro::auth::set_password as cli;
+    let outcome: Result<(), cli::Refusal> = async {
+        let config = Config::from_env().map_err(anyhow::Error::from)?;
+        let pool = taldro::db::connect(&config).await?;
+        let password = cli::read_new_password()?;
+        let result = cli::set_password(&pool, email, &password).await;
+        pool.close().await;
+        result
+    }
+    .await;
+    if let Err(refusal) = outcome {
+        eprintln!("{refusal}");
+        std::process::exit(1);
+    }
+    println!(
+        "The password is set. Every session and API token of that account is revoked, and every link mailed to it is void."
+    );
+    Ok(())
 }
 
 /// Prints the document `build()` produces. The routes describe themselves, so nothing here needs

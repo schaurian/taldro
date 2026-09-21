@@ -20,14 +20,65 @@ use crate::validate::{Validator, normalize_email};
 const PASSWORD_MIN: usize = 8;
 const PASSWORD_MAX: usize = 128;
 
-pub(crate) fn check_password(v: &mut Validator, field: &str, password: &str) {
+/// The password rule, stated once. `register`, `POST /me/password`, `POST /auth/reset` and
+/// `taldro set-password` all hold a new password to exactly this, so none of them can come to
+/// accept a password another would refuse. `Err` is the message, without a subject.
+pub(crate) fn password_rule(password: &str) -> Result<(), String> {
     let n = password.chars().count();
     if !(PASSWORD_MIN..=PASSWORD_MAX).contains(&n) {
-        v.fail(
-            field,
-            &format!("must be {PASSWORD_MIN} to {PASSWORD_MAX} characters"),
-        );
+        return Err(format!(
+            "must be {PASSWORD_MIN} to {PASSWORD_MAX} characters"
+        ));
     }
+    Ok(())
+}
+
+pub(crate) fn check_password(v: &mut Validator, field: &str, password: &str) {
+    if let Err(message) = password_rule(password) {
+        v.fail(field, &message);
+    }
+}
+
+/// A new password on an account, and the end of everything the old one could have opened: every
+/// bearer token of the account except `keep`, and every open mail link.
+///
+/// The one place a password is replaced. `change_password` keeps the session that asked; `reset`
+/// and `taldro set-password` have no current session and keep nothing. Three copies of these
+/// three statements were how one of them could forget a step -- and a forgotten `delete` here is a
+/// stolen session that outlives the very remedy for it, a forgotten `invalidate_all` an
+/// email-change link a thief parked with the old password (tests/credential_change.rs).
+pub(crate) async fn replace_password(
+    tx: &mut PgTransaction<'_>,
+    user_id: Uuid,
+    new_hash: &str,
+    keep: Option<Uuid>,
+) -> AppResult<()> {
+    sqlx::query!(
+        "update users set password_hash = $2, updated_at = now() where id = $1",
+        user_id,
+        new_hash
+    )
+    .execute(&mut **tx)
+    .await?;
+    match keep {
+        Some(token_id) => {
+            sqlx::query!(
+                "delete from api_tokens where user_id = $1 and id <> $2",
+                user_id,
+                token_id
+            )
+            .execute(&mut **tx)
+            .await?
+        }
+        // Both kinds, sessions and API tokens alike.
+        None => {
+            sqlx::query!("delete from api_tokens where user_id = $1", user_id)
+                .execute(&mut **tx)
+                .await?
+        }
+    };
+    crate::mail::link::invalidate_all(tx, user_id).await?;
+    Ok(())
 }
 
 pub async fn fetch_user(exec: impl PgExecutor<'_>, user_id: Uuid) -> AppResult<UserDto> {
@@ -323,23 +374,9 @@ pub async fn change_password(
     }
     let new_hash = password::hash_async(&state.budget, req.new_password).await?;
     let mut tx = state.pool.begin().await?;
-    sqlx::query!(
-        "update users set password_hash = $2, updated_at = now() where id = $1",
-        current.id,
-        new_hash
-    )
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query!(
-        "delete from api_tokens where user_id = $1 and id <> $2",
-        current.id,
-        current.token_id
-    )
-    .execute(&mut *tx)
-    .await?;
-    // A credential change ends every open mail link of the account, the email-change confirmation
-    // a thief with the old password may be holding included.
-    crate::mail::link::invalidate_all(&mut tx, current.id).await?;
+    // Every other token goes, and every open mail link -- the email-change confirmation a thief
+    // with the old password may be holding included. The session that asked stays.
+    replace_password(&mut tx, current.id, &new_hash, Some(current.token_id)).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

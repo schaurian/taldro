@@ -807,7 +807,10 @@ missing or the database is unreachable or migrations fail.
 
 - Subcommands: `taldro serve` (default), `taldro openapi` prints the OpenAPI
   document to stdout without touching a database, `taldro migrate` applies
-  migrations and exits.
+  migrations and exits, `taldro set-password <email>` sets an account's password
+  on a server without mail (read from the terminal twice without echo, or one
+  line of standard input; never an argument) and revokes every token and mail
+  link of that account, as `POST /auth/reset` does.
 - Startup order: parse config, connect pool, run migrations, build router,
   spawn the purge task, listen.
 - Graceful shutdown on SIGTERM and SIGINT: stop accepting, wait up to 20 s for

@@ -42,14 +42,35 @@ one for a server on the internet.
 Until `TALDRO_SMTP_HOST` is set, taldro sends nothing at all. That is a supported way to run it, and
 it has one consequence worth knowing **before** you need it:
 
-> With email off there is no password reset. New accounts are confirmed on creation, "Forgot
-> password?" is not offered, and an account whose password is lost cannot be recovered from inside
-> taldro.
+> With email off there is no reset link. New accounts are confirmed on creation, "Forgot password?"
+> is not offered, and a lost password is set again by whoever runs the server, on the server.
 
-If more than one person will use the instance, or if you would mind losing access to it, set the
-`TALDRO_SMTP_*` block in `.env` and restart. Any relay will do — your provider's, a free
-transactional account, or a box of your own — as long as it will accept mail from the address in
-`TALDRO_SMTP_FROM`.
+That is one command, run beside `docker compose` like every other one here:
+
+```sh
+docker compose exec api taldro set-password someone@example.test
+```
+
+It asks for the new password twice without showing it, and signs that account out everywhere:
+every browser and every phone has to sign in again, every API token stops working, and so does any
+link already mailed to it. On Kubernetes, with the release named `taldro` as below, it is
+`kubectl exec -it deploy/taldro -- taldro set-password someone@example.test`.
+
+It never takes the password as an argument — an argument is visible to every process on the machine
+and lands in your shell history. A script pipes it in instead, one line on standard input, with
+`-T` so that standard input is not a terminal:
+
+```sh
+printf '%s\n' "$NEW_PASSWORD" | docker compose exec -T api taldro set-password someone@example.test
+```
+
+It can set the password of **any** account on the instance, which is why it is a command on the
+server and not a button in the app: only somebody who can already reach the database can run it.
+
+If more than one person will use the instance, or if you would rather people reset their own
+passwords, set the `TALDRO_SMTP_*` block in `.env` and restart. Any relay will do — your provider's,
+a free transactional account, or a box of your own — as long as it will accept mail from the address
+in `TALDRO_SMTP_FROM`.
 
 ## Reaching it from a phone
 
