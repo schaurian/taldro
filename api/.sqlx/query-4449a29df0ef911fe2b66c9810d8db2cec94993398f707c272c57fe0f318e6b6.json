@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select u.id from users u join mail_tokens t on t.user_id = u.id\n         where t.token_hash = $1 for update of u",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4449a29df0ef911fe2b66c9810d8db2cec94993398f707c272c57fe0f318e6b6"
+}

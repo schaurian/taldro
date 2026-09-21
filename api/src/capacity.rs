@@ -19,6 +19,7 @@
 //! refused, and the process survives either way.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
@@ -98,6 +99,25 @@ pub struct Budget {
     permits: Arc<Semaphore>,
     total_mib: u32,
     wait: Duration,
+    /// See [`Budget::waiting`].
+    waiting: Arc<AtomicUsize>,
+}
+
+/// Counts one acquisition in [`Budget::waiting`] for as long as it lives, and stops counting it on
+/// every way out: granted, timed out, or dropped with the request that was waiting.
+struct Waiting(Arc<AtomicUsize>);
+
+impl Waiting {
+    fn start(count: &Arc<AtomicUsize>) -> Waiting {
+        count.fetch_add(1, Ordering::SeqCst);
+        Waiting(Arc::clone(count))
+    }
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 /// The permits one piece of blocking work holds. Move it into the `spawn_blocking` closure that
@@ -115,6 +135,7 @@ impl Budget {
             permits: Arc::new(Semaphore::new(total_mib as usize)),
             total_mib,
             wait,
+            waiting: Arc::new(AtomicUsize::new(0)),
         }
     }
 
@@ -125,6 +146,18 @@ impl Budget {
     /// MiB not held by anything right now; exported as a gauge by `/metrics`.
     pub fn available_mib(&self) -> usize {
         self.permits.available_permits()
+    }
+
+    /// How many acquisitions -- [`Budget::acquire`] and [`Budget::hold`] alike -- are in progress
+    /// right now: queued for their permits, or being handed them.
+    ///
+    /// For the tests that hold the budget and park a request on it. A request queued here has
+    /// already done everything its handler does before it hashes -- `login` and `POST
+    /// /me/password` have read the account's password hash -- so a test that waits for this count
+    /// knows the request is in flight with what it read, instead of sleeping a guessed number of
+    /// milliseconds and hoping the request got that far on a loaded machine.
+    pub fn waiting(&self) -> usize {
+        self.waiting.load(Ordering::SeqCst)
     }
 
     /// Waits up to the configured time for `mib` MiB of the budget.
@@ -140,6 +173,7 @@ impl Budget {
                 self.total_mib
             )));
         }
+        let _waiting = Waiting::start(&self.waiting);
         let acquire = Arc::clone(&self.permits).acquire_many_owned(mib);
         match tokio::time::timeout(self.wait, acquire).await {
             Ok(Ok(permit)) => Ok(Permit { _held: permit }),
@@ -162,6 +196,7 @@ impl Budget {
     /// For tests, which exhaust the budget deterministically by holding it, instead of racing real
     /// hashes. Waits as long as it takes.
     pub async fn hold(&self, mib: u32) -> Permit {
+        let _waiting = Waiting::start(&self.waiting);
         Permit {
             _held: Arc::clone(&self.permits)
                 .acquire_many_owned(mib)
@@ -268,6 +303,36 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(20)).await;
         drop(held);
         waiter.await.unwrap().unwrap();
+    }
+
+    /// Mutation: drop the `Waiting` guard from `acquire` -> the first assertion reads 0 forever and
+    /// the loop never ends; take the `fetch_sub` out of its `Drop` -> the counts after the grant and
+    /// after the timeout read 1.
+    #[tokio::test]
+    async fn waiting_counts_a_queued_acquisition_until_it_is_granted_or_gives_up() {
+        let budget = Budget::new(20, Duration::from_secs(60));
+        let held = budget.hold(20).await;
+        assert_eq!(
+            budget.waiting(),
+            0,
+            "a hold that was granted is not waiting"
+        );
+        let waiter = {
+            let budget = budget.clone();
+            tokio::spawn(async move { budget.acquire(20, "test").await.map(drop) })
+        };
+        while budget.waiting() == 0 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(budget.waiting(), 1);
+        drop(held);
+        waiter.await.unwrap().unwrap();
+        assert_eq!(budget.waiting(), 0, "granted");
+
+        let short = Budget::new(20, Duration::from_millis(10));
+        let _held = short.hold(20).await;
+        short.acquire(20, "test").await.unwrap_err();
+        assert_eq!(short.waiting(), 0, "gave up");
     }
 
     #[tokio::test]

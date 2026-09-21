@@ -128,8 +128,10 @@ fn gone_used(res: &common::Resp, what: &str) {
 /// sign-in matches it.
 ///
 /// MUST-RUN mutations:
-/// * M1: empty the `None` arm of `replace_password`'s token `delete` -> "the session from before
-///   the reset still works".
+/// * M1: empty the `Account` arm of `replace_password`'s token `delete` -> "the session from
+///   before the reset still works".
+/// * A (#312's MEDIUM): spare `read_only` rows in that `delete` -> "a read-only token still
+///   works".
 /// * M2: `set_password` updates `password_hash` itself instead of calling `replace_password` ->
 ///   the same assertion, and the parked link answers 204.
 /// * M3: drop `link::invalidate_all` from `replace_password` -> the parked email-change link
@@ -151,6 +153,7 @@ async fn set_password_signs_the_account_out_everywhere_and_nobody_else(pool: PgP
             .await
             .expect(StatusCode::CREATED),
     );
+    let reader = read_only_token(&app, &s).await;
     app.post(
         "/me/email",
         &s.token,
@@ -190,6 +193,7 @@ async fn set_password_signs_the_account_out_everywhere_and_nobody_else(pool: PgP
         ("the session from before the reset", &s.token),
         ("a second device", &tablet),
         ("an API token", &script),
+        ("a read-only token", &reader),
     ] {
         assert_eq!(
             app.get("/me", token).await.status,

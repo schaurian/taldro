@@ -103,7 +103,28 @@ pub struct Outgoing<'a> {
     pub new_email: Option<&'a str>,
 }
 
-/// Sends one link mail and, only if it went out, stores the link token.
+/// What must still be true of the account when a link token is stored.
+///
+/// A link is a credential: a reset link sets a password, an email-change link moves the login
+/// address. Every credential change ends every open link of the account in its own transaction
+/// (`link::invalidate_all`), and that ends only links already stored. A link whose mail was still
+/// in flight -- the send takes up to [`SEND_TIMEOUT`] -- would be stored after the change and
+/// outlive it. So the store re-checks what the request read, under a share lock on the account row
+/// that every credential change has to wait for (`auth::guard`).
+pub enum Still<'a> {
+    /// Nothing to re-check: a first-time verification link. It proves the mailbox the account
+    /// names and changes no secret, which is also why `invalidate_all`'s rule leaves it out.
+    Anything,
+    /// The account still has the address `email` and the password hash `password_hash` the
+    /// request read, and -- for a request made with one -- the session `session` still exists.
+    Unchanged {
+        email: &'a str,
+        password_hash: &'a str,
+        session: Option<Uuid>,
+    },
+}
+
+/// Sends one link mail and, only if it went out and `still` holds, stores the link token.
 ///
 /// Never an error for the caller's sake. A send that fails is logged -- the request id is a field
 /// of the surrounding span -- and counted in `taldro_mail_failures_total`, and then swallowed, so
@@ -111,7 +132,16 @@ pub struct Outgoing<'a> {
 /// address exists nor whether the relay is up. Nothing is stored for a failed send, which is what
 /// lets **Resend** recover a lost mail: the cooldown reads the newest stored token, and there is
 /// none. The recipient's address is not in the log line; the kind is.
-pub async fn send_link(state: &AppState, out: Outgoing<'_>) -> AppResult<()> {
+///
+/// The send comes first and the store after it, in a transaction of its own that re-checks
+/// `still`: a transaction held open across the SMTP conversation would hold a pooled connection
+/// for as long as the relay takes, and storing first would need a delete for every failed send to
+/// keep the rule above. What the order costs is one mail in a race: a change that committed while
+/// it was on its way leaves it carrying a link that was never stored, which answers 404. The
+/// caller learns that too -- `invalid_credentials` when the address or the password moved,
+/// `unauthorized` when the session was revoked -- because the answer it was about to give, 202,
+/// would say a link is on its way.
+pub async fn send_link(state: &AppState, out: Outgoing<'_>, still: Still<'_>) -> AppResult<()> {
     let (config, mailer) = state
         .mail()
         .ok_or_else(|| AppError::Internal(anyhow::anyhow!("send_link with mail disabled")))?;
@@ -135,6 +165,26 @@ pub async fn send_link(state: &AppState, out: Outgoing<'_>) -> AppResult<()> {
         tracing::error!(error = %e, kind = out.kind.as_str(), "mail send failed; answering as if sent");
         return Ok(());
     }
+    let mut tx = state.pool.begin().await?;
+    if let Still::Unchanged {
+        email,
+        password_hash,
+        session,
+    } = still
+    {
+        sqlx::query_scalar!(
+            "select id from users where id = $1 and email = $2 and password_hash = $3 for share",
+            out.user_id,
+            email,
+            password_hash
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(AppError::InvalidCredentials)?;
+        if let Some(session) = session {
+            crate::auth::guard::session_live(&mut tx, out.user_id, session).await?;
+        }
+    }
     sqlx::query!(
         "insert into mail_tokens (id, user_id, kind, token_hash, new_email, expires_at)
          values ($1, $2, $3, $4, $5, now() + make_interval(secs => $6))",
@@ -145,8 +195,9 @@ pub async fn send_link(state: &AppState, out: Outgoing<'_>) -> AppResult<()> {
         out.new_email,
         ttl.as_secs_f64()
     )
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok(())
 }
 

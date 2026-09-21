@@ -6,7 +6,7 @@ use crate::AppState;
 use crate::auth::extract::CurrentUser;
 use crate::auth::password;
 use crate::error::{AppError, AppJson, AppResult, ErrorBody};
-use crate::mail::{self, Kind, Outgoing};
+use crate::mail::{self, Kind, Outgoing, Still};
 use crate::validate::{Validator, normalize_email};
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -66,7 +66,13 @@ pub async fn change_email(
         ));
     }
     state.ip_limiter.hit(&ip.0)?;
-    if !password::verify_async(&state.budget, req.current_password, user.password_hash).await? {
+    if !password::verify_async(
+        &state.budget,
+        req.current_password,
+        user.password_hash.clone(),
+    )
+    .await?
+    {
         return Err(AppError::InvalidCredentials);
     }
     let taken = sqlx::query_scalar!(
@@ -85,6 +91,10 @@ pub async fn change_email(
             retry_after_seconds: secs,
         });
     }
+    // The link is stored only while the account still has the password this request verified and
+    // the address it read, and the session that asked still exists: a reset or `set-password` that
+    // committed while this was verifying or sending ends every link, and a link stored after it
+    // would move the account for a thief the reset was meant to evict (tests/credential_race.rs).
     mail::send_link(
         &state,
         Outgoing {
@@ -93,6 +103,11 @@ pub async fn change_email(
             display_name: &user.display_name,
             kind: Kind::EmailChange,
             new_email: Some(&new_email),
+        },
+        Still::Unchanged {
+            email: &user.email,
+            password_hash: &user.password_hash,
+            session: Some(current.token_id),
         },
     )
     .await?;

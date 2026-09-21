@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::auth::extract::CurrentUser;
-use crate::auth::token;
+use crate::auth::{guard, token};
 use crate::error::{AppError, AppJson, AppResult, ErrorBody};
 use crate::validate::Validator;
 
@@ -111,6 +111,14 @@ pub async fn create_token(
         .expires_in_days
         .map(|d| OffsetDateTime::now_utc() + time::Duration::days(d));
     let t = token::generate();
+    let mut tx = state.pool.begin().await?;
+    // The session was found by the extractor, before this transaction: a reset that committed
+    // since has ended it, and a token minted now on its strength would be a credential the reset
+    // did not end. So the account row is share-locked -- a password change waits for this insert
+    // and then deletes the new token with every other, or has committed and the session is gone --
+    // and the session is checked again under it (tests/credential_race.rs).
+    guard::account_held(&mut tx, current.id).await?;
+    guard::session_live(&mut tx, current.id, current.token_id).await?;
     // The partial unique index (migration 0003) is the uniqueness check; `do nothing` turns the
     // race between two creates of one name into a 409 for the second, never a 500.
     let row = sqlx::query!(
@@ -125,9 +133,10 @@ pub async fn create_token(
         expires_at,
         req.read_only
     )
-    .fetch_optional(&state.pool)
+    .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::TokenNameTaken)?;
+    tx.commit().await?;
     Ok((
         StatusCode::CREATED,
         Json(CreatedTokenDto {

@@ -537,6 +537,12 @@ async fn using_a_token_records_last_used_at_once_per_five_minutes(pool: PgPool) 
     );
 }
 
+/// Every other bearer goes: a second session, a named API token and a read-only one alike. Only
+/// the session that asked stays.
+///
+/// MUST-RUN mutations (#312's MEDIUM): in the `Session` arm of `replace_password`,
+/// * B: delete only `kind = 'session'` rows -> "an API token still works".
+/// * E: spare `read_only` rows -> "a read-only token still works".
 #[sqlx::test]
 async fn changing_the_password_revokes_other_tokens(pool: PgPool) {
     let app = App::new(pool);
@@ -551,6 +557,15 @@ async fn changing_the_password_revokes_other_tokens(pool: PgPool) {
         .as_str()
         .unwrap()
         .to_owned();
+    let script = app
+        .post("/me/tokens", &s.token, json!({ "name": "script" }))
+        .await
+        .expect(StatusCode::CREATED)
+        .json()["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let reader = read_only_token(&app, &s).await;
 
     let res = app
         .post(
@@ -570,10 +585,17 @@ async fn changing_the_password_revokes_other_tokens(pool: PgPool) {
     .await
     .expect(StatusCode::NO_CONTENT);
     app.get("/me", &s.token).await.expect(StatusCode::OK);
-    assert_eq!(
-        app.get("/me", &other).await.status,
-        StatusCode::UNAUTHORIZED
-    );
+    for (what, token) in [
+        ("a second session", &other),
+        ("an API token", &script),
+        ("a read-only token", &reader),
+    ] {
+        assert_eq!(
+            app.get("/me", token).await.status,
+            StatusCode::UNAUTHORIZED,
+            "{what} still works"
+        );
+    }
     app.post_anon(
         "/auth/login",
         json!({ "email": "owner@example.com", "password": "new password 1", "token_name": "x" }),

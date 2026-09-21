@@ -1,6 +1,7 @@
 pub mod dto;
 pub mod email_change;
 pub mod extract;
+pub(crate) mod guard;
 pub mod handlers;
 pub mod password;
 pub mod reset;

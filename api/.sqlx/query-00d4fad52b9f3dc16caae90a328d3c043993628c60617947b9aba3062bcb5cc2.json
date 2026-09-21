@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select user_id, kind as \"kind: Kind\", new_email, used_at,\n                  expires_at <= now() as \"expired!\"\n           from mail_tokens where token_hash = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind: Kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "new_email",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "used_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "expired!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "00d4fad52b9f3dc16caae90a328d3c043993628c60617947b9aba3062bcb5cc2"
+}

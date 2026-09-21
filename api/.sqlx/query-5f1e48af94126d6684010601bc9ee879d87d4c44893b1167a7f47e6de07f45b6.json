@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, display_name from users where email = $1 and email_verified_at is not null",
+  "query": "select id, display_name, password_hash from users\n         where email = $1 and email_verified_at is not null",
   "describe": {
     "columns": [
       {
@@ -12,6 +12,11 @@
         "ordinal": 1,
         "name": "display_name",
         "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "password_hash",
+        "type_info": "Text"
       }
     ],
     "parameters": {
@@ -21,8 +26,9 @@
     },
     "nullable": [
       false,
+      false,
       false
     ]
   },
-  "hash": "4411c4c1356019b92d8d32223e706ac509a449f07239c20b3ce4c7c95fde2282"
+  "hash": "5f1e48af94126d6684010601bc9ee879d87d4c44893b1167a7f47e6de07f45b6"
 }

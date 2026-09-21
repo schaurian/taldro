@@ -4,7 +4,8 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use rand::RngCore;
 use sha2::{Digest, Sha256};
-use sqlx::PgTransaction;
+use sqlx::{PgExecutor, PgTransaction};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
@@ -63,33 +64,20 @@ pub struct Consumed {
     pub new_email: Option<String>,
 }
 
-/// Redeems `plain` if it names a token of one of `kinds`, marks it used, and marks every other
-/// open token of the same kind for the same user used with it -- a person who asked twice and
-/// clicked once has no second link left to click.
-///
-/// Same kind only: this is the housekeeping rule, not the security one. A *credential* change
-/// ends every open link of the account whatever its kind, and that is [`invalidate_all`], which
-/// the three routes that change a credential call in the same transaction.
-///
-/// `for update` on the row: two uses of one link at the same instant cannot both pass; the second
-/// waits for the first to commit and finds `used_at` set. The order of the checks is the order
-/// of usefulness to a person: "already used" says more than "expired", and a token of the wrong
-/// kind is as unknown as one that never existed.
-pub async fn consume(
-    tx: &mut PgTransaction<'_>,
-    kinds: &[Kind],
-    plain: &str,
-) -> AppResult<Consumed> {
-    let hash = hash_of(plain);
-    let row = sqlx::query!(
-        r#"select user_id, kind as "kind: Kind", new_email, used_at,
-                  expires_at <= now() as "expired!"
-           from mail_tokens where token_hash = $1 for update"#,
-        hash
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    .ok_or(AppError::NotFound("token"))?;
+/// A link token's row, as far as redeeming it is concerned.
+struct Link {
+    user_id: Uuid,
+    kind: Kind,
+    new_email: Option<String>,
+    used_at: Option<OffsetDateTime>,
+    expired: bool,
+}
+
+/// Whether `row` may be redeemed as one of `kinds`. The order of the checks is the order of
+/// usefulness to a person: "already used" says more than "expired", and a token of the wrong kind
+/// is as unknown as one that never existed.
+fn redeemable(row: Option<Link>, kinds: &[Kind]) -> AppResult<Link> {
+    let row = row.ok_or(AppError::NotFound("token"))?;
     if !kinds.contains(&row.kind) {
         return Err(AppError::NotFound("token"));
     }
@@ -99,6 +87,71 @@ pub async fn consume(
     if row.expired {
         return Err(AppError::LinkGone("token_expired"));
     }
+    Ok(row)
+}
+
+/// Refuses `plain` exactly as [`consume`] would, without locking or changing anything.
+///
+/// For a route that has expensive work to do before it can consume a link: `POST /auth/reset`
+/// hashes the new password first, so that it holds no lock while it waits for the memory budget,
+/// and asks here beforehand so that a made-up or spent token costs a row lookup, not an argon2
+/// run. The answer is only a forecast; [`consume`] decides, under its locks.
+pub async fn check(exec: impl PgExecutor<'_>, kinds: &[Kind], plain: &str) -> AppResult<()> {
+    let row = sqlx::query_as!(
+        Link,
+        r#"select user_id, kind as "kind: Kind", new_email, used_at,
+                  expires_at <= now() as "expired!"
+           from mail_tokens where token_hash = $1"#,
+        hash_of(plain)
+    )
+    .fetch_optional(exec)
+    .await?;
+    redeemable(row, kinds).map(drop)
+}
+
+/// Redeems `plain` if it names a token of one of `kinds`, marks it used, and marks every other
+/// open token of the same kind for the same user used with it -- a person who asked twice and
+/// clicked once has no second link left to click.
+///
+/// Same kind only: this is the housekeeping rule, not the security one. A *credential* change
+/// ends every open link of the account whatever its kind, and that is [`invalidate_all`], which
+/// the three routes that change a credential call in the same transaction.
+///
+/// The account row is locked `for update` first, and the link's own row only after it. Both
+/// callers go on to change the account -- a reset its password, an email-change link its address
+/// -- and every other change of a credential takes the account row first too, before the token and
+/// link rows it then ends (`auth::guard`). Taking the link row first was the opposite order: a
+/// password change holding the account and waiting to end this link, and this redemption holding
+/// the link and waiting for the account, deadlocked, and Postgres picked which of the two
+/// survived. In this order the redemption waits for the change and finds its link ended, or the
+/// change waits for the redemption (tests/credential_race.rs).
+///
+/// `for update` on the link row as well: two uses of one link at the same instant cannot both
+/// pass; the second waits for the first to commit and finds `used_at` set.
+pub async fn consume(
+    tx: &mut PgTransaction<'_>,
+    kinds: &[Kind],
+    plain: &str,
+) -> AppResult<Consumed> {
+    let hash = hash_of(plain);
+    sqlx::query_scalar!(
+        "select u.id from users u join mail_tokens t on t.user_id = u.id
+         where t.token_hash = $1 for update of u",
+        hash
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(AppError::NotFound("token"))?;
+    let row = sqlx::query_as!(
+        Link,
+        r#"select user_id, kind as "kind: Kind", new_email, used_at,
+                  expires_at <= now() as "expired!"
+           from mail_tokens where token_hash = $1 for update"#,
+        hash
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    let row = redeemable(row, kinds)?;
     sqlx::query!(
         "update mail_tokens set used_at = now() where user_id = $1 and kind = $2 and used_at is null",
         row.user_id,

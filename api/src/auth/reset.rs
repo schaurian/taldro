@@ -3,10 +3,10 @@ use axum::http::StatusCode;
 use serde::Deserialize;
 
 use crate::AppState;
-use crate::auth::handlers::{check_password, replace_password};
+use crate::auth::handlers::{Authority, check_password, replace_password};
 use crate::auth::password;
 use crate::error::{AppError, AppJson, AppResult, ErrorBody};
-use crate::mail::{self, Kind, Outgoing, link};
+use crate::mail::{self, Kind, Outgoing, Still, link};
 use crate::validate::{Validator, normalize_email};
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -66,7 +66,8 @@ pub async fn forgot(
         return Ok(StatusCode::ACCEPTED);
     };
     let Some(user) = sqlx::query!(
-        "select id, display_name from users where email = $1 and email_verified_at is not null",
+        "select id, display_name, password_hash from users
+         where email = $1 and email_verified_at is not null",
         email
     )
     .fetch_optional(&state.pool)
@@ -75,7 +76,7 @@ pub async fn forgot(
         return Ok(StatusCode::ACCEPTED);
     };
     let sender = state.clone();
-    let (user_id, display_name) = (user.id, user.display_name);
+    let (user_id, display_name, password_hash) = (user.id, user.display_name, user.password_hash);
     state.mail_tasks.spawn(async move {
         match mail::cooldown_remaining(&sender.pool, user_id, cooldown).await {
             Ok(None) => {}
@@ -86,7 +87,16 @@ pub async fn forgot(
                 return;
             }
         }
-        if let Err(e) = mail::send_link(
+        // The link is stored only while the account still has the address it was mailed to and
+        // the password it had when this read it. The send can take seconds, and an email change
+        // completed meanwhile ends every open link of the account: a reset link stored after
+        // that, in the mailbox the account just left, would reset an account it no longer names.
+        let still = Still::Unchanged {
+            email: &email,
+            password_hash: &password_hash,
+            session: None,
+        };
+        match mail::send_link(
             &sender,
             Outgoing {
                 user_id,
@@ -95,11 +105,17 @@ pub async fn forgot(
                 kind: Kind::Reset,
                 new_email: None,
             },
+            still,
         )
         .await
         {
+            Ok(()) => {}
+            Err(AppError::InvalidCredentials | AppError::Unauthorized) => tracing::info!(
+                "forgot: the account's address or password changed while the mail was on its way; \
+                 its link was not stored"
+            ),
             // `send_link` swallows a failed send itself; this is the token insert behind it.
-            tracing::error!(error = %e, "forgot: the reset token could not be stored");
+            Err(e) => tracing::error!(error = %e, "forgot: the reset token could not be stored"),
         }
     });
     Ok(StatusCode::ACCEPTED)
@@ -124,16 +140,23 @@ pub async fn reset(
     check_password(&mut v, "new_password", &req.new_password);
     // Before the token is touched: a weak password must not spend the one link the person has.
     v.finish()?;
-    let mut tx = state.pool.begin().await?;
-    // The token before the hash: an anonymous caller with a made-up token costs a row lookup, not
-    // an argon2 run on the memory budget. The hash then runs with the token's row locked, which
-    // only a second use of the same link could ever wait on.
-    let consumed = link::consume(&mut tx, &[Kind::Reset], &token).await?;
+    // The token before the hash: an anonymous caller with a made-up or spent token costs a row
+    // lookup, not an argon2 run on the memory budget.
+    link::check(&state.pool, &[Kind::Reset], &token).await?;
+    // Then the hash, with nothing locked and no transaction open. It waits for the memory budget,
+    // up to two seconds, and holding the link's row -- and with it the account, which a credential
+    // change takes before the links it ends -- across that wait made every password change of the
+    // account queue behind it, or deadlock with it (tests/credential_race.rs).
     let new_hash = password::hash_async(&state.budget, req.new_password).await?;
+    let mut tx = state.pool.begin().await?;
+    // The account row, then the link, locked and decided here: a password change that committed
+    // while the hash ran has ended the link, and this answers 410 rather than writing over it. So
+    // a reset never undoes a newer change, and a change it has overtaken finds the new hash.
+    let consumed = link::consume(&mut tx, &[Kind::Reset], &token).await?;
     // Every token, both kinds: on an anonymous route there is no "current" one to keep. And every
     // open mail link with them: a reset is the remedy for a leaked password, so it has to end the
     // email-change link a thief may already be holding.
-    replace_password(&mut tx, consumed.user_id, &new_hash, None).await?;
+    replace_password(&mut tx, consumed.user_id, &new_hash, Authority::Account).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

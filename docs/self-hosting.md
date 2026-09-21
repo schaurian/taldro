@@ -64,6 +64,9 @@ and lands in your shell history. A script pipes it in instead, one line on stand
 printf '%s\n' "$NEW_PASSWORD" | docker compose exec -T api taldro set-password someone@example.test
 ```
 
+`-T` is for piped input only: typed at a terminal with `-T`, the command has no terminal of its own to
+switch echo off on, so the password you type is shown on the screen, and it is asked for only once.
+
 It can set the password of **any** account on the instance, which is why it is a command on the
 server and not a button in the app: only somebody who can already reach the database can run it.
 

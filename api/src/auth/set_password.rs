@@ -24,12 +24,12 @@
 //! * Nothing else runs. No server, no migration, no logger -- and no embedding model, which is half a
 //!   gigabyte: nothing on this path builds an `AppState`.
 
-use std::io::{self, BufRead, IsTerminal, Write};
+use std::io::{self, BufRead, IsTerminal, Read, Write};
 use std::os::fd::{AsRawFd, RawFd};
 
 use sqlx::PgPool;
 
-use crate::auth::handlers::{password_rule, replace_password};
+use crate::auth::handlers::{Authority, password_rule, replace_password};
 use crate::auth::password;
 use crate::validate::normalize_email;
 
@@ -93,7 +93,7 @@ pub async fn set_password(pool: &PgPool, email: &str, new_password: &str) -> Res
     else {
         return Err(Refusal::UnknownEmail);
     };
-    replace_password(&mut tx, user_id, &hash, None).await?;
+    replace_password(&mut tx, user_id, &hash, Authority::Account).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -109,11 +109,18 @@ pub fn read_new_password() -> Result<String, Refusal> {
     }
 }
 
+/// The most of one line that is read. A password is at most 128 characters, 512 bytes of UTF-8,
+/// so a line longer than this is refused by the rule whatever the rest of it holds; reading on
+/// would only spend memory on a mistake -- a file piped in by accident, or `/dev/zero`, which has
+/// no line ending at all.
+const LINE_MAX: u64 = 4096;
+
 /// One line, the line ending taken off and nothing else: a password may begin or end with a space,
-/// and the API keeps those, so this does too. Whatever follows the first line is not read.
+/// and the API keeps those, so this does too. Whatever follows the first line is not read, and
+/// neither is anything past [`LINE_MAX`].
 pub fn from_pipe(input: &mut impl BufRead) -> Result<String, Refusal> {
     let mut line = String::new();
-    if input.read_line(&mut line).map_err(Refusal::Read)? == 0 {
+    if read_line(input, &mut line)? == 0 {
         return Err(Refusal::NoInput);
     }
     strip_line_ending(&mut line);
@@ -123,12 +130,19 @@ pub fn from_pipe(input: &mut impl BufRead) -> Result<String, Refusal> {
     Ok(line)
 }
 
+fn read_line(input: &mut impl BufRead, line: &mut String) -> Result<usize, Refusal> {
+    input.take(LINE_MAX).read_line(line).map_err(Refusal::Read)
+}
+
+/// `\n`, `\r\n`, or a `\r` on its own at the very end: a file saved by a Windows editor with no
+/// final newline ends in one, and a password ending in a carriage return is one no sign-in form
+/// can type.
 fn strip_line_ending(line: &mut String) {
     if line.ends_with('\n') {
         line.pop();
-        if line.ends_with('\r') {
-            line.pop();
-        }
+    }
+    if line.ends_with('\r') {
+        line.pop();
     }
 }
 
@@ -154,7 +168,7 @@ fn prompt(text: &str, input: &mut impl BufRead) -> Result<String, Refusal> {
     err.flush().map_err(Refusal::Read)?;
     let mut line = String::new();
     // End of input on a terminal is Ctrl-D: the person chose not to answer.
-    if input.read_line(&mut line).map_err(Refusal::Read)? == 0 {
+    if read_line(input, &mut line)? == 0 {
         return Err(Refusal::NoInput);
     }
     strip_line_ending(&mut line);
@@ -214,15 +228,36 @@ mod tests {
     }
 
     /// Mutation: `line.trim().to_owned()` in place of `strip_line_ending` -> the spaces are lost and
-    /// the first assertion reads "spaced out".
+    /// the first assertion reads "spaced out". Nest the `\r` check inside the `\n` one again -> the
+    /// lone carriage return stays: "windows, no final newline\r".
     #[test]
     fn a_pipe_gives_its_first_line_with_only_the_line_ending_taken_off() {
         assert_eq!(piped("  spaced out  \n").unwrap(), "  spaced out  ");
         assert_eq!(piped("windows line\r\n").unwrap(), "windows line");
+        assert_eq!(
+            piped("windows, no final newline\r").unwrap(),
+            "windows, no final newline"
+        );
         assert_eq!(piped("no line ending").unwrap(), "no line ending");
         assert_eq!(
             piped("the first line\nand not the second\n").unwrap(),
             "the first line"
+        );
+    }
+
+    /// Mutation: read without `take(LINE_MAX)` -> all 10 001 bytes are read: "read past the cap".
+    #[test]
+    fn a_pipe_is_read_no_further_than_a_password_could_reach() {
+        let mut input = io::Cursor::new(format!("{}\n", "a".repeat(10_000)).into_bytes());
+        let line = from_pipe(&mut input).unwrap();
+        assert!(
+            input.position() <= LINE_MAX,
+            "read past the cap: {} bytes",
+            input.position()
+        );
+        assert!(
+            password_rule(&line).is_err(),
+            "and what was read is refused"
         );
     }
 

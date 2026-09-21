@@ -2,7 +2,7 @@
 //! In the crate rather than under `tests/` because the integration tests are a separate crate and
 //! hand it to `AppState::with_mailer`.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use tokio::sync::Semaphore;
@@ -15,6 +15,8 @@ pub struct MailSink {
     failing: AtomicBool,
     /// Shut, every send waits here until [`MailSink::release`].
     gate: Mutex<Option<Arc<Semaphore>>>,
+    /// See [`MailSink::waiting`].
+    waiting: AtomicUsize,
 }
 
 impl MailSink {
@@ -41,6 +43,14 @@ impl MailSink {
         *self.gate.lock().expect("the sink") = Some(Arc::new(Semaphore::new(0)));
     }
 
+    /// How many sends are held at the shut gate right now.
+    ///
+    /// What tells a test that a handler is in the middle of its send -- it has read the account,
+    /// decided to mail, and not yet stored the link -- without sleeping and hoping it got there.
+    pub fn waiting(&self) -> usize {
+        self.waiting.load(Ordering::SeqCst)
+    }
+
     /// Lets everyone waiting through, and everyone after them.
     pub fn release(&self) {
         if let Some(gate) = self.gate.lock().expect("the sink").take() {
@@ -54,6 +64,15 @@ impl Mailer for MailSink {
         Box::pin(async move {
             let gate = self.gate.lock().expect("the sink").clone();
             if let Some(gate) = gate {
+                // Uncounted on every way out, `send_link`'s timeout dropping this future included.
+                struct Counted<'a>(&'a AtomicUsize);
+                impl Drop for Counted<'_> {
+                    fn drop(&mut self) {
+                        self.0.fetch_sub(1, Ordering::SeqCst);
+                    }
+                }
+                self.waiting.fetch_add(1, Ordering::SeqCst);
+                let _counted = Counted(&self.waiting);
                 let _permit = gate.acquire().await;
             }
             if self.failing.load(Ordering::SeqCst) {

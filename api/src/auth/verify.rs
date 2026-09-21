@@ -5,7 +5,7 @@ use serde::Deserialize;
 use crate::AppState;
 use crate::auth::extract::CurrentUser;
 use crate::error::{AppError, AppJson, AppResult, ErrorBody};
-use crate::mail::{self, Kind, Outgoing, link};
+use crate::mail::{self, Kind, Outgoing, Still, link};
 use crate::validate::Validator;
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -111,6 +111,7 @@ pub async fn resend_verification(
             kind: Kind::Verify,
             new_email: None,
         },
+        Still::Anything,
     )
     .await?;
     Ok(StatusCode::ACCEPTED)

@@ -9,7 +9,7 @@ use crate::AppState;
 use crate::auth::dto::*;
 use crate::auth::extract::CurrentUser;
 use crate::auth::tokens::TokenKind;
-use crate::auth::{password, token};
+use crate::auth::{guard, password, token};
 use crate::config::Registration;
 use crate::error::{AppError, AppJson, AppPath, AppResult, ErrorBody};
 use crate::inventories::invites;
@@ -39,44 +39,81 @@ pub(crate) fn check_password(v: &mut Validator, field: &str, password: &str) {
     }
 }
 
+/// On whose authority a password is replaced, which decides what must still hold when it is.
+pub(crate) enum Authority<'a> {
+    /// `POST /me/password`: the caller proved `verified_hash` with `session`. The replacement goes
+    /// ahead only while the account still has that hash and the session still exists, and the
+    /// session is the one bearer kept.
+    Session {
+        verified_hash: &'a str,
+        session: Uuid,
+    },
+    /// `POST /auth/reset` and `taldro set-password`: the caller has already locked the account row
+    /// -- `link::consume` does, under a link that was still open, and `set_password` does itself --
+    /// so there is nothing older for this to overwrite. Nothing is kept.
+    Account,
+}
+
 /// A new password on an account, and the end of everything the old one could have opened: every
-/// bearer token of the account except `keep`, and every open mail link.
+/// bearer token of the account but the one `authority` keeps, and every open mail link.
 ///
-/// The one place a password is replaced. `change_password` keeps the session that asked; `reset`
-/// and `taldro set-password` have no current session and keep nothing. Three copies of these
-/// three statements were how one of them could forget a step -- and a forgotten `delete` here is a
-/// stolen session that outlives the very remedy for it, a forgotten `invalidate_all` an
-/// email-change link a thief parked with the old password (tests/credential_change.rs).
+/// The one place a password is replaced. Three copies of these statements were how one of them
+/// could forget a step -- and a forgotten `delete` here is a stolen session that outlives the very
+/// remedy for it, a forgotten `invalidate_all` an email-change link a thief parked with the old
+/// password (tests/credential_change.rs).
+///
+/// A `Session` replacement compares the hash it verified on the row it writes, so a change that
+/// committed after the caller read the hash -- a reset, `set-password`, another `POST
+/// /me/password` -- is not written over: `invalid_credentials`, and nothing changes. Its session
+/// is re-checked under the account's lock too: `unauthorized` if it was revoked in the meantime.
+/// Both refusals return before anything else is written, and the caller drops the transaction
+/// (tests/credential_race.rs).
 pub(crate) async fn replace_password(
     tx: &mut PgTransaction<'_>,
     user_id: Uuid,
     new_hash: &str,
-    keep: Option<Uuid>,
+    authority: Authority<'_>,
 ) -> AppResult<()> {
-    sqlx::query!(
-        "update users set password_hash = $2, updated_at = now() where id = $1",
-        user_id,
-        new_hash
-    )
-    .execute(&mut **tx)
-    .await?;
-    match keep {
-        Some(token_id) => {
+    match authority {
+        Authority::Session {
+            verified_hash,
+            session,
+        } => {
+            let replaced = sqlx::query!(
+                "update users set password_hash = $2, updated_at = now()
+                 where id = $1 and password_hash = $3",
+                user_id,
+                new_hash,
+                verified_hash
+            )
+            .execute(&mut **tx)
+            .await?;
+            if replaced.rows_affected() == 0 {
+                return Err(AppError::InvalidCredentials);
+            }
+            guard::session_live(tx, user_id, session).await?;
             sqlx::query!(
                 "delete from api_tokens where user_id = $1 and id <> $2",
                 user_id,
-                token_id
+                session
             )
             .execute(&mut **tx)
-            .await?
+            .await?;
         }
-        // Both kinds, sessions and API tokens alike.
-        None => {
+        Authority::Account => {
+            sqlx::query!(
+                "update users set password_hash = $2, updated_at = now() where id = $1",
+                user_id,
+                new_hash
+            )
+            .execute(&mut **tx)
+            .await?;
+            // Both kinds, sessions and API tokens alike.
             sqlx::query!("delete from api_tokens where user_id = $1", user_id)
                 .execute(&mut **tx)
-                .await?
+                .await?;
         }
-    };
+    }
     crate::mail::link::invalidate_all(tx, user_id).await?;
     Ok(())
 }
@@ -248,6 +285,7 @@ pub async fn register(
                 kind: mail::Kind::Verify,
                 new_email: None,
             },
+            mail::Still::Anything,
         )
         .await?;
     }
@@ -290,12 +328,18 @@ pub async fn login(
         None => (None, password::DUMMY_HASH.clone()),
     };
     // One call for both branches: see `verify_async` on why the unknown email must pay the same.
-    let ok = password::verify_async(&state.budget, req.password, hash).await?;
+    let ok = password::verify_async(&state.budget, req.password, hash.clone()).await?;
     let Some(user_id) = user_id.filter(|_| ok) else {
         return Err(AppError::InvalidCredentials);
     };
 
     let mut tx = state.pool.begin().await?;
+    // The hash was read and verified outside this transaction, and a reset or `set-password` may
+    // have committed since. A token minted now would be a working session made with a password the
+    // account no longer has, so the hash is compared again, under a share lock a password change
+    // has to wait for. A mismatch is answered exactly as a wrong password is: the same error, and
+    // nothing written (tests/credential_race.rs).
+    guard::password_unchanged(&mut tx, user_id, &hash).await?;
     let plain = issue_token(&mut tx, user_id, &token_name).await?;
     let user = fetch_user(&mut *tx, user_id).await?;
     tx.commit().await?;
@@ -369,14 +413,24 @@ pub async fn change_password(
     let hash = sqlx::query_scalar!("select password_hash from users where id = $1", current.id)
         .fetch_one(&state.pool)
         .await?;
-    if !password::verify_async(&state.budget, req.current_password, hash).await? {
+    if !password::verify_async(&state.budget, req.current_password, hash.clone()).await? {
         return Err(AppError::InvalidCredentials);
     }
     let new_hash = password::hash_async(&state.budget, req.new_password).await?;
     let mut tx = state.pool.begin().await?;
     // Every other token goes, and every open mail link -- the email-change confirmation a thief
-    // with the old password may be holding included. The session that asked stays.
-    replace_password(&mut tx, current.id, &new_hash, Some(current.token_id)).await?;
+    // with the old password may be holding included. The session that asked stays -- if it still
+    // exists, and if the password it proved is still the account's: see `replace_password`.
+    replace_password(
+        &mut tx,
+        current.id,
+        &new_hash,
+        Authority::Session {
+            verified_hash: &hash,
+            session: current.token_id,
+        },
+    )
+    .await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -398,7 +452,7 @@ pub async fn delete_me(
     let hash = sqlx::query_scalar!("select password_hash from users where id = $1", current.id)
         .fetch_one(&state.pool)
         .await?;
-    if !password::verify_async(&state.budget, req.password, hash).await? {
+    if !password::verify_async(&state.budget, req.password, hash.clone()).await? {
         return Err(AppError::InvalidCredentials);
     }
     let mut tx = state.pool.begin().await?;
@@ -413,13 +467,24 @@ pub async fn delete_me(
     //
     // No row means the account is already gone, which is what this call asks for; 204 says so
     // rather than inventing a 404 the operation does not document.
-    if sqlx::query_scalar!("select id from users where id = $1 for update", current.id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .is_none()
-    {
+    //
+    // On the frozen row, the password this request verified outside the transaction has to be the
+    // account's still, and the session it came with has to exist still: a deletion in flight when
+    // a reset or `set-password` committed was made with a password that no longer opens the
+    // account, and nothing undoes a deletion (tests/credential_race.rs).
+    let Some(now_hash) = sqlx::query_scalar!(
+        "select password_hash from users where id = $1 for update",
+        current.id
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    else {
         return Ok(StatusCode::NO_CONTENT);
+    };
+    if now_hash != hash {
+        return Err(AppError::InvalidCredentials);
     }
+    guard::session_live(&mut tx, current.id, current.token_id).await?;
     // Every inventory the account belongs to, not only the ones it owns, and locked the same way
     // `last_owner_guard` locks one: an owner leaving in a parallel transaction is invisible to the
     // read below until it commits, and two accounts deleting themselves on stale reads would leave

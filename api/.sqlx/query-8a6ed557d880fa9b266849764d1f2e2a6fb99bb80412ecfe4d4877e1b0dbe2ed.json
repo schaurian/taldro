@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id from users where id = $1 for update",
+  "query": "select id from users where id = $1 and email = $2 and password_hash = $3 for share",
   "describe": {
     "columns": [
       {
@@ -11,12 +11,14 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Text",
+        "Text"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "dcba28ea74e3e10264b4e4455efabdc7da1525c2641b4c920173a746c7ff71d8"
+  "hash": "8a6ed557d880fa9b266849764d1f2e2a6fb99bb80412ecfe4d4877e1b0dbe2ed"
 }
