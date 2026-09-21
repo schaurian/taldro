@@ -608,6 +608,24 @@ async fn pooled_connections_carry_the_statement_timeout(
 /// account at once can produce a cycle. Left unclassified that cycle is a 500 `internal`: a page
 /// for an operator, and a code no client retries. Here it must be 503 `unavailable` with
 /// `Retry-After`, which is exactly what it is -- transient, and correct on the next attempt.
+///
+/// **Who is cancelled is decided by the test, not by the scheduler (#308).** Postgres cancels the
+/// backend whose deadlock check finds the cycle, and each backend checks ONCE, `deadlock_timeout`
+/// after it starts a wait. This test used to let the deletion start waiting first and close the
+/// cycle from the test's own transaction afterwards: when that took longer than the deletion's
+/// one second -- a loaded CI host -- the deletion's one check had already run on half a cycle,
+/// the test's own check found the whole one, and the test's transaction was the one cancelled.
+/// Two things now make the deletion the only possible victim:
+///
+/// - The DELETION closes the cycle. A third transaction holds the `users` row first, so the
+///   deletion's freeze queues on it and heads that row's queue; the test's half-insert queues
+///   behind the deletion; and only then is the row let go. The deletion takes it and goes on to the
+///   inventory the half-insert holds -- the last edge of the cycle is its own wait, so its check,
+///   a second later, always sees the whole cycle, however long the setup took.
+/// - The half-insert never checks: its `deadlock_timeout` is an hour, far past anything here.
+///
+/// Mutation: answer 40P01 as a 500 (drop `DEADLOCK_DETECTED` from `From<sqlx::Error>`) -> the
+/// status assertion in `expect_unavailable` reads 500.
 #[sqlx::test]
 async fn a_deadlocked_request_answers_503_rather_than_500(pool: PgPool) {
     let app = App::new(pool.clone());
@@ -616,11 +634,25 @@ async fn a_deadlocked_request_answers_503_rather_than_500(pool: PgPool) {
     // A second owner, so the deletion is not stopped by `last_owner` before it reaches the lock.
     direct_member(&pool, inv, "o2@example.com", "owner").await;
 
-    // The first half of an insert referencing both tables: `inventories` in KEY SHARE.
+    // The half-insert's first half: `inventories` in KEY SHARE, as a referential-integrity trigger
+    // takes it. Its own deadlock check is pushed out of this test's reach, so it cannot be the
+    // backend that finds the cycle -- and so it cannot be the one cancelled.
     let mut inserting = pool.begin().await.unwrap();
+    sqlx::query("set local deadlock_timeout = '1h'")
+        .execute(&mut *inserting)
+        .await
+        .unwrap();
     sqlx::query("select id from inventories where id = $1 for key share")
         .bind(inv)
         .execute(&mut *inserting)
+        .await
+        .unwrap();
+
+    // Something else already holds the account row, so the deletion's freeze has to queue.
+    let mut holding = pool.begin().await.unwrap();
+    sqlx::query("select id from users where id = $1 for update")
+        .bind(s.user_id)
+        .execute(&mut *holding)
         .await
         .unwrap();
 
@@ -632,24 +664,62 @@ async fn a_deadlocked_request_answers_503_rather_than_500(pool: PgPool) {
                 .await
         }
     });
-    // The deletion now holds `users` FOR UPDATE and is queued on the inventory row above. Which of
-    // the two backends Postgres cancels is the one whose `deadlock_timeout` fires with the cycle
-    // already in place, and that is the deletion's: it starts waiting a full second (the default
-    // `deadlock_timeout`) before the statement below closes the cycle, and the check is one-shot.
-    wait_until_lock_blocked(&pool, LOCK_WAIT).await;
+    // The deletion is first in the account row's queue.
+    wait_until_blocked(&pool, 1).await;
 
-    // The second half of that insert: `users` in KEY SHARE, which the deletion holds exclusively.
-    // Returns once the deletion has been cancelled and has rolled its lock back.
-    sqlx::query("select id from users where id = $1 for key share")
-        .bind(s.user_id)
-        .execute(&mut *inserting)
+    // The half-insert's second half: `users` in KEY SHARE. It queues behind the deletion, and
+    // returns only once the deletion has been cancelled and has rolled its lock back.
+    let user_id = s.user_id;
+    let second_half = tokio::spawn(async move {
+        sqlx::query("select id from users where id = $1 for key share")
+            .bind(user_id)
+            .execute(&mut *inserting)
+            .await
+            .map(|_| inserting)
+    });
+    wait_until_blocked(&pool, 2).await;
+
+    // Let the row go. The deletion takes it, then waits on the inventory the half-insert holds:
+    // its own wait closes the cycle.
+    holding.rollback().await.unwrap();
+
+    expect_unavailable(&bounded("the deadlock", async { deleting.await.unwrap() }).await);
+    let inserting = second_half
         .await
-        .unwrap();
+        .unwrap()
+        .expect("the half-insert is never the one cancelled");
     inserting.rollback().await.unwrap();
-
-    expect_unavailable(&deleting.await.unwrap());
     // And the account is still there: a cancelled transaction deleted nothing.
     app.get("/me", &s.token).await.expect(StatusCode::OK);
+}
+
+/// Waits until `n` backends of this test's database are waiting on a lock. The deadlock test's
+/// setup is an order of queued waits, and each step must be queued before the next one starts.
+async fn wait_until_blocked(pool: &PgPool, n: i64) {
+    let deadline = Instant::now() + LOCK_WAIT;
+    // One connection for the whole poll, through `acquire`, for the reason
+    // `wait_until_lock_blocked` gives: a loaded box must fail this on its own deadline, not on the
+    // pool's.
+    let mut conn = acquire(pool).await;
+    loop {
+        let blocked: i64 = sqlx::query_scalar(
+            "select count(*) from pg_stat_activity
+              where datname = current_database()
+                and wait_event_type = 'Lock'
+                and pid <> pg_backend_pid()",
+        )
+        .fetch_one(&mut *conn)
+        .await
+        .unwrap();
+        if blocked >= n {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{blocked} of {n} backends were waiting on a lock after {LOCK_WAIT:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 }
 
 // ---- A permit is held for as long as its blocking work runs, and no longer (items 2's promise) --
