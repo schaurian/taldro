@@ -141,7 +141,7 @@ const RETURNS: [&str; 55] = [
     "POST   /me/tokens                            bad_request unauthorized forbidden token_name_taken payload_too_large validation_failed",
     "DELETE /me/tokens/{id}                       bad_request unauthorized not_found",
     "GET    /me/ai                                bad_request unauthorized not_found",
-    "GET    /me/plan                              unauthorized not_implemented",
+    "GET    /me/plan                              unauthorized",
     "POST   /me/plan/redeem                       bad_request unauthorized forbidden conflict payload_too_large rate_limited not_implemented",
     "DELETE /me/plan                              bad_request unauthorized not_found conflict not_implemented",
     "GET    /lookup/{tag}                         bad_request unauthorized validation_failed",

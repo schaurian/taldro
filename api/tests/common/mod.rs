@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 pub mod mailpit;
+pub mod plan;
 
 use axum::Router;
 use axum::body::Body;

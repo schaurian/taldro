@@ -30,6 +30,7 @@ pub fn spawn_hourly(
     pool: PgPool,
     retention_days: u32,
     thread_retention_days: u32,
+    instance: Option<crate::plan::state::InstanceKey>,
 ) -> JoinHandle<()> {
     if retention_days == 0 {
         tracing::info!("trash retention disabled");
@@ -101,6 +102,16 @@ pub fn spawn_hourly(
                     metrics::counter!("taldro_token_purge_failures_total").increment(1);
                     tracing::error!(error = %e, "token purge failed");
                 }
+            }
+            // An instance key that is not in force makes this server Free. Every hour, because
+            // the operator is the only person who can fix it and a line at boot scrolls away.
+            if let Some(key) = &instance
+                && let Some(warning) = crate::plan::state::instance_warning(
+                    key.verified(),
+                    time::OffsetDateTime::now_utc(),
+                )
+            {
+                tracing::warn!(key_id = %key.verified().claims.jti, "{warning}");
             }
         }
     })

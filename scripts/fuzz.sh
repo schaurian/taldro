@@ -135,9 +135,9 @@ python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_P
 # move rather than an optional one -- a name left here after the route works is a name that no
 # longer resolves, and the run goes red.
 #
-# `get_plan`, `redeem_plan` and `release_plan` are the plans contract (#186): published, answering
-# 501, and taken off this list by the PRs that implement them (PR 3 and PR 4 of
-# docs/superpowers/plans/2026-09-21-plans-api.md).
+# `redeem_plan` and `release_plan` are the plans contract (#186): published, answering 501, and
+# taken off this list by the PR that implements them (PR 4 of
+# docs/superpowers/plans/2026-09-21-plans-api.md). `get_plan` came off it with PR 3.
 #
 # `import_inventory` is here for a different reason, and permanently: **Schemathesis cannot send
 # its body at all.** The operation consumes `application/zip`, and the runner has no serializer
@@ -151,7 +151,7 @@ python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_P
 # which is seeded, reproducible and runs in the ordinary test suite.
 EXCLUDE=()
 for op in logout change_password delete_me revoke_token \
-          import_inventory get_plan redeem_plan release_plan; do
+          import_inventory redeem_plan release_plan; do
   if ! python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids={o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}; sys.exit(0 if sys.argv[2] in ids else 1)' "$SCHEMA" "$op"; then
     echo "operationId '$op' not found in /openapi.json; refusing to fuzz with a token that could be revoked" >&2
     python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sorted({o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}))' "$SCHEMA" >&2

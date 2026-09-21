@@ -191,6 +191,34 @@ Either way the database needs **pgvector** from migration `0007` on — the bund
 ships it, and a Postgres without it fails that migration at boot rather than quietly serving a
 schema it cannot hold.
 
+## Your plan
+
+A self-hosted taldro is **Free** with nothing configured: every feature but taldro's own AI, and
+up to **2 000 items** per account — every item row counts, boxes included, the trash does not. Above
+the limit an inventory becomes read-only until the count is back under: nothing is deleted, and
+deleting, emptying the trash, members and export keep working. There is no setting that raises the
+Free limit.
+
+A paid plan arrives as one line, a plan key, by mail. Put it in `.env`:
+
+```dotenv
+# in .env
+TALDRO_PLAN_KEY=taldro-plan-v1.eyJ2Ijox…
+```
+
+and restart. The server is then in **instance mode**: the key covers every account and every
+inventory here, and About says who it is licensed to. The key is checked offline against the public
+keys built into the image. A string that is not a taldro key refuses the start with a sentence; an
+expired key starts, runs as Free, and says so in the log every hour until the renewed key is set.
+
+Without `TALDRO_PLAN_KEY` the server is in **account mode**: each account enters its key in Settings →
+Plan, which is how taldro.com works. `TALDRO_PLAN_REDEEM_LIMIT` (default `10/1h`) bounds how often
+one address may try. `TALDRO_PLAN_PUBKEYS` exists for an emergency key rotation, and only when
+taldro tells you to set it.
+
+On Kubernetes the chart reads the key from the key `plan-key` of `existingSecret` when
+`config.planKeySecret: true`.
+
 ## Restoring a big archive
 
 An import is the one request that can ask this server for an unbounded amount of work in a single

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select o.user_id as \"owner!\", c.key as \"key?\"\n             from memberships o\n             left join plan_claims c on c.user_id = o.user_id and c.released_at is null\n            where o.inventory_id = $1 and o.role = 'owner'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "key?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "c5c5adea08d4f4890b71605d0629057640cb8a39102851b61d54b0824fee23bb"
+}

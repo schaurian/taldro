@@ -310,7 +310,7 @@ async fn a_reservation_nobody_settled_becomes_abandoned_and_stays_counted(pool: 
     // Through the hourly task and not by calling the sweep directly: the wiring is half the
     // rule, and a sweep nobody runs is the bug this test exists for. The first `interval` tick
     // fires at once, so one pass happens immediately.
-    let hourly = taldro::tasks::spawn_hourly(pool.clone(), 0, 0);
+    let hourly = taldro::tasks::spawn_hourly(pool.clone(), 0, 0, None);
     let mut outcome = outcome_of(&pool, dropped.id).await;
     for _ in 0..100 {
         if outcome == "abandoned" {

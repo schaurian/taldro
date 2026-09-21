@@ -80,6 +80,9 @@ services:
       TALDRO_AI_API_KEY: ${TALDRO_AI_API_KEY:-}
       # Matched exhaustively, so an empty value is refused at startup and it carries a default.
       TALDRO_AI_ACCESS: ${TALDRO_AI_ACCESS:-all}
+      # A paid plan: the one line from the mail it came in. Unset (or blank) is Free, or keys
+      # entered per account in Settings -> Plan.
+      TALDRO_PLAN_KEY: ${TALDRO_PLAN_KEY:-}
       # Smart search. `on` is the default and needs nothing: the model is baked into the image at
       # TALDRO_EMBEDDINGS_DIR's default path (deploy/Dockerfile). `off` leaves ask and search
       # working on word matches alone, which is what a small machine may want. Matched

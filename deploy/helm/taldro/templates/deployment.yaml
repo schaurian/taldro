@@ -78,6 +78,13 @@ spec:
                   name: {{ .Values.existingSecret }}
                   key: ai-api-key
             {{- end }}
+            {{- if and .Values.config.planKeySecret .Values.existingSecret }}
+            - name: TALDRO_PLAN_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: plan-key
+            {{- end }}
           volumeMounts:
             - name: tmp
               mountPath: /tmp

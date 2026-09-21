@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use crate::AppState;
 use crate::config::Registration;
-use crate::plan::dto::{PlanMode, PlansInfo};
+use crate::plan::dto::PlansInfo;
 
 /// What a client needs before it has an account: which actions to offer at all.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -70,7 +70,7 @@ pub async fn server_info(State(state): State<AppState>) -> Json<ServerInfo> {
             generic: state.config.ai.as_ref().is_some_and(|ai| ai.generic),
         },
         plans: PlansInfo {
-            mode: PlanMode::Account,
+            mode: state.plans.mode(),
         },
     })
 }

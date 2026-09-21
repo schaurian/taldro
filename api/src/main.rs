@@ -69,10 +69,25 @@ async fn boot() -> anyhow::Result<(Config, PgPool, LogHandle)> {
 async fn serve() -> anyhow::Result<()> {
     let (config, pool, log) = boot().await?;
     let bind = config.bind;
+    match &config.plan_key {
+        Some(key) => {
+            let c = &key.verified().claims;
+            tracing::info!(key_id = %c.jti, plan = c.plan.as_str(),
+                "instance mode: TALDRO_PLAN_KEY covers every account on this server");
+            if let Some(warning) = taldro::plan::state::instance_warning(
+                key.verified(),
+                time::OffsetDateTime::now_utc(),
+            ) {
+                tracing::warn!(key_id = %c.jti, "{warning}");
+            }
+        }
+        None => tracing::info!("account mode: plans are redeemed by accounts"),
+    }
     let housekeeping = taldro::tasks::spawn_hourly(
         pool.clone(),
         config.trash_retention_days,
         config.ai_thread_retention_days,
+        config.plan_key.clone(),
     );
     let state = AppState::new(pool, config)?;
     // Resumable and bounded, so it is safe to start on every boot: it finds whatever has no row

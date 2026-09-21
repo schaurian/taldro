@@ -115,6 +115,10 @@ config:
   # How long a saved "ask taldro" conversation is kept after its last turn, swept by the hourly job.
   # 0 keeps them for ever. Only threads: the ledger (`ai_usage`) is a cost record and is not swept.
   aiThreadRetentionDays: 30
+  # Instance mode (#186): read TALDRO_PLAN_KEY from key `plan-key` of existingSecret. Off by
+  # default -- taldro.com and a Free self-hosted home set nothing, and accounts redeem keys. The
+  # key names a customer, so it rides in the Secret rather than in values; it is not a credential.
+  planKeySecret: false
 
 serviceAccount:
   create: true

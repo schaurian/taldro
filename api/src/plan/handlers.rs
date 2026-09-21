@@ -1,7 +1,8 @@
 //! `GET /me/plan`, `POST /me/plan/redeem`, `DELETE /me/plan`.
 //!
-//! Published ahead of their behaviour (PR 1): each answers 501 behind its extractors, so a
-//! client lane sees the real 401 and the real 400 today and the real answers when PRs 3 and 4 land.
+//! Published ahead of their behaviour (PR 1). `GET /me/plan` answers for real since PR 3; the
+//! two redemption routes answer 501 behind their extractors until PR 4, so a client lane sees the
+//! real 401 and the real 400 today and the real answers when PR 4 lands.
 
 use axum::Json;
 use axum::extract::State;
@@ -24,13 +25,20 @@ pub fn routes() -> OpenApiRouter<AppState> {
 /// The plan this account is under, and every key it holds.
 #[utoipa::path(get, path = "/me/plan", tag = "plan", security(("bearer" = [])),
     responses((status = 200, description = "The plan in force for the caller: the server's own in instance mode, else the strongest key the caller holds, else Free", body = PlanDto),
-              (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 501, description = "not_implemented: published ahead of its implementation", body = ErrorBody)))]
+              (status = 401, description = "unauthorized", body = ErrorBody)))]
 pub async fn get_plan(
-    State(_state): State<AppState>,
-    _user: CurrentUser,
+    State(state): State<AppState>,
+    user: CurrentUser,
 ) -> AppResult<Json<PlanDto>> {
-    Err(AppError::NotImplemented)
+    let mut conn = state.pool.acquire().await?;
+    let view = crate::plan::view::plan_view(
+        &mut conn,
+        &state.plans,
+        user.id,
+        time::OffsetDateTime::now_utc(),
+    )
+    .await?;
+    Ok(Json(view))
 }
 
 /// Redeem a plan key on this account.

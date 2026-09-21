@@ -79,6 +79,12 @@ pub struct AppState {
     /// The mail a handler started without waiting for it -- `POST /auth/forgot` and nothing else
     /// today. Shared by every clone of the state, so a test holds the one list the server fills.
     pub mail_tasks: mail::Background,
+    /// The plan state: the trusted public keys, this server's own key in instance mode, and the
+    /// signature checks already done. One per process.
+    pub plans: Arc<plan::state::Plans>,
+    /// The per-address brake on `POST /me/plan/redeem`, `TALDRO_PLAN_REDEEM_LIMIT`. Its own
+    /// limiter, not the mail one: a person pasting a key twice must not spend a password reset.
+    pub plan_redeem_limiter: mail::limit::IpLimiter,
 }
 
 impl AppState {
@@ -171,6 +177,8 @@ impl AppState {
         let ai_ask_limiter = Arc::new(ai::limit::UserLimiter::new(
             config.ai.as_ref().map_or(1, |a| a.asks_per_min),
         ));
+        let plans = Arc::new(plan::state::Plans::new(&config));
+        let plan_redeem_limiter = mail::limit::IpLimiter::new(config.plan_redeem_limit);
         AppState {
             pool,
             config: Arc::new(config),
@@ -183,6 +191,8 @@ impl AppState {
             embeddings,
             import_slots: inventories::import::Slots::new(),
             mail_tasks: mail::Background::default(),
+            plans,
+            plan_redeem_limiter,
         }
     }
 

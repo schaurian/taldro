@@ -316,6 +316,16 @@ pub struct Config {
     pub mail: Option<MailConfig>,
     /// `Some` exactly when `TALDRO_AI_PROVIDER` is set. See [`AiConfig`].
     pub ai: Option<AiConfig>,
+    /// `TALDRO_PLAN_KEY`, verified at boot: `Some` is instance mode -- one customer, one key for
+    /// every account and inventory here, nothing to redeem. See `plan_config`.
+    pub plan_key: Option<crate::plan::state::InstanceKey>,
+    /// `TALDRO_PLAN_PUBKEYS`: public keys trusted IN ADDITION to the built-in list.
+    pub plan_pubkeys: Vec<crate::plan::key::PublicKey>,
+    /// `TALDRO_PLAN_REDEEM_LIMIT`: redemptions per client address, `10/1h` by default.
+    pub plan_redeem_limit: IpLimit,
+    /// The Free item limit. Not configurable: [`crate::plan::FREE_ITEMS`] in every real process;
+    /// a field only so a test can meet the limit without writing two thousand rows.
+    pub free_items: u32,
 }
 
 /// The backstop against a handler that never returns: the timeout layer answers 408 after it.
@@ -668,6 +678,54 @@ fn ai_config(get: &impl Fn(&str) -> Option<String>) -> Result<Option<AiConfig>, 
     }))
 }
 
+/// The `TALDRO_PLAN_*` block (plans design, *Configuration*; issue #186).
+///
+/// `TALDRO_PLAN_KEY` is verified HERE, at boot: a malformed key, an unknown version or a
+/// signature that does not hold refuses the start like every other malformed setting. Its TERM is
+/// not checked -- an expired key must still boot, so a server comes up Free after a lapse rather
+/// than not at all, and `plan::state::instance_warning` says so every hour.
+struct PlanSettings {
+    pubkeys: Vec<crate::plan::key::PublicKey>,
+    key: Option<crate::plan::state::InstanceKey>,
+    redeem_limit: IpLimit,
+}
+
+fn plan_config(get: &impl Fn(&str) -> Option<String>) -> Result<PlanSettings, ConfigError> {
+    use crate::plan::key::{Verifier, parse_pubkeys, verify};
+    use crate::plan::state::InstanceKey;
+    let non_empty = |key: &str| {
+        get(key)
+            .map(|v| v.trim().to_owned())
+            .filter(|v| !v.is_empty())
+    };
+    let pubkeys = match non_empty("TALDRO_PLAN_PUBKEYS") {
+        None => Vec::new(),
+        Some(raw) => parse_pubkeys(&raw)
+            .map_err(|e| ConfigError::Invalid("TALDRO_PLAN_PUBKEYS", e.to_string()))?,
+    };
+    let key = match non_empty("TALDRO_PLAN_KEY") {
+        None => None,
+        Some(raw) => {
+            let verifier = Verifier::builtin().extended(pubkeys.clone());
+            // `KeyError`'s message names what is wrong and never repeats the key.
+            let verified = verify(&raw, &verifier)
+                .map_err(|e| ConfigError::Invalid("TALDRO_PLAN_KEY", e.to_string()))?;
+            Some(InstanceKey::new(verified))
+        }
+    };
+    let redeem_limit = match non_empty("TALDRO_PLAN_REDEEM_LIMIT") {
+        None => IpLimit::DEFAULT,
+        Some(raw) => {
+            parse_ip_limit(&raw).map_err(|e| ConfigError::Invalid("TALDRO_PLAN_REDEEM_LIMIT", e))?
+        }
+    };
+    Ok(PlanSettings {
+        pubkeys,
+        key,
+        redeem_limit,
+    })
+}
+
 /// The AI block alone, read from the process environment: what `api/src/bin/ai_eval.rs` boots
 /// from, which has no database and needs no `DATABASE_URL` to measure a model.
 pub fn ai_from_env() -> Result<Option<AiConfig>, ConfigError> {
@@ -771,6 +829,7 @@ impl Config {
             };
         let mail = mail_config(&get, public_ui_url.as_deref())?;
         let ai = ai_config(&get)?;
+        let plans = plan_config(&get)?;
         Ok(Config {
             database_url,
             bind: parse(
@@ -797,6 +856,10 @@ impl Config {
             public_ui_url,
             mail,
             ai,
+            plan_key: plans.key,
+            plan_pubkeys: plans.pubkeys,
+            plan_redeem_limit: plans.redeem_limit,
+            free_items: crate::plan::FREE_ITEMS,
         })
     }
 
@@ -869,6 +932,12 @@ impl Config {
             // No provider: `App::new` is a server with AI switched off, which is what most of the
             // suite is about. `Config::for_tests_with_ai` is the other half.
             ai: None,
+            // Account mode, trusting nothing but the built-in keys: `common::plan::trusting` adds
+            // a test signer, `common::plan::instance` sets a key.
+            plan_key: None,
+            plan_pubkeys: Vec::new(),
+            plan_redeem_limit: IpLimit::DEFAULT,
+            free_items: crate::plan::FREE_ITEMS,
         }
     }
 
@@ -1681,5 +1750,105 @@ mod tests {
             ]))
             .is_err()
         );
+    }
+
+    /// `TALDRO_PLAN_KEY` is verified at boot, against the built-in keys plus
+    /// `TALDRO_PLAN_PUBKEYS`: a key this build cannot verify refuses the start like every
+    /// malformed setting, and the refusal never carries the key. An EXPIRED key boots -- a server
+    /// must come up after a lapse -- and runs as Free. Blank is unset.
+    /// MUST-RUN mutation: in `plan_config`, turn the refusal into silence
+    /// (`verify(&raw, &verifier).ok().map(InstanceKey::new)`) -> the tampered key boots in account
+    /// mode and `boot(&tampered).expect_err(...)` panics. Nothing else looks at the key before the
+    /// server serves: `Plans::new` takes whatever the configuration verified.
+    #[test]
+    fn a_plan_key_is_verified_at_boot_and_an_expired_one_still_boots() {
+        use crate::plan::key::Plan;
+        use crate::plan::testing::TestSigner;
+        let signer = TestSigner::new();
+        let trusted = signer.pubkeys_env();
+        let good = signer.sign(&signer.claims(Plan::Teams));
+        let boot = |key: &str| {
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_PLAN_PUBKEYS", &trusted),
+                ("TALDRO_PLAN_KEY", key),
+            ]))
+        };
+        let config = boot(&good).expect("a good key boots");
+        let key = config.plan_key.expect("a key set is instance mode");
+        assert_eq!(key.verified().claims.plan, Plan::Teams);
+
+        // The first character of the signature, whose six bits all count.
+        let at = good.rfind('.').expect("two dots") + 1;
+        let mut bytes = good.clone().into_bytes();
+        bytes[at] = if bytes[at] == b'A' { b'B' } else { b'A' };
+        let tampered = String::from_utf8(bytes).expect("ascii");
+        let err =
+            boot(&tampered).expect_err("a key whose signature does not hold refuses the boot");
+        assert!(
+            matches!(err, ConfigError::Invalid("TALDRO_PLAN_KEY", _)),
+            "{err}"
+        );
+        assert!(
+            !err.to_string().contains(&tampered[15..]),
+            "the key is never in the message: {err}"
+        );
+        assert!(matches!(
+            boot("taldro-plan-v2.e30.AA").unwrap_err(),
+            ConfigError::Invalid("TALDRO_PLAN_KEY", _)
+        ));
+        assert!(
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_PLAN_KEY", &good),
+            ]))
+            .is_err(),
+            "a key signed by a pair this build does not trust refuses the boot"
+        );
+
+        let mut lapsed = signer.claims(Plan::Teams);
+        lapsed.nbf -= time::Duration::days(800);
+        lapsed.exp = lapsed.nbf + time::Duration::days(365);
+        boot(&signer.sign(&lapsed)).expect("an expired key boots, and the server runs as Free");
+
+        let blank = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_PLAN_KEY", "  "),
+        ]))
+        .expect("blank is unset");
+        assert!(blank.plan_key.is_none());
+    }
+
+    /// The redemption limit defaults to ten an hour per address and is parsed like the mail
+    /// limit. The Free limit is a constant: no variable reads it (owner, 2026-09-19).
+    /// Mutation: parse `TALDRO_FREE_ITEMS` into `free_items` -> the Free assertion fails.
+    #[test]
+    fn the_plan_settings_default_and_the_free_limit_is_not_configurable() {
+        let c = Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x")])).unwrap();
+        assert_eq!(c.plan_redeem_limit, IpLimit::DEFAULT);
+        assert!(c.plan_key.is_none() && c.plan_pubkeys.is_empty());
+        assert_eq!(crate::plan::FREE_ITEMS, 2_000);
+        let tried = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_FREE_ITEMS", "99999"),
+        ]))
+        .unwrap();
+        assert_eq!(tried.free_items, crate::plan::FREE_ITEMS);
+        let limited = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_PLAN_REDEEM_LIMIT", "3/10m"),
+        ]))
+        .unwrap();
+        assert_eq!(limited.plan_redeem_limit.count, 3);
+        for (key, value) in [
+            ("TALDRO_PLAN_REDEEM_LIMIT", "lots"),
+            ("TALDRO_PLAN_PUBKEYS", "nope"),
+        ] {
+            assert!(
+                Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x"), (key, value)]))
+                    .is_err(),
+                "{key}={value}"
+            );
+        }
     }
 }

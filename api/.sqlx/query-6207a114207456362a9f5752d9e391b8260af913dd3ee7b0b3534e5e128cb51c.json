@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select count(distinct user_id) as \"n!\" from memberships where role in ('owner', 'editor')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6207a114207456362a9f5752d9e391b8260af913dd3ee7b0b3534e5e128cb51c"
+}
