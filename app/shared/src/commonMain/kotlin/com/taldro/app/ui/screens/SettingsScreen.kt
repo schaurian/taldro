@@ -48,6 +48,7 @@ import com.taldro.app.ai.AiCopy
 import com.taldro.app.ai.VoiceCopy
 import com.taldro.app.auth.AuthCopy
 import com.taldro.app.auth.Role
+import com.taldro.app.plan.PlanCopy
 import com.taldro.app.platform.ThemeChoice
 import com.taldro.app.platform.rememberFileExporter
 import com.taldro.app.ui.Tags
@@ -61,6 +62,7 @@ import com.taldro.app.ui.text.COUNTER_EXHAUSTED
 import com.taldro.app.ui.theme.body
 import com.taldro.app.vm.NEXT_NUMBER_FIELD
 import com.taldro.app.vm.NUMBERING_FIELD
+import com.taldro.app.vm.PlanViewModel
 import com.taldro.app.vm.REUSE_NUMBERS_FIELD
 import com.taldro.app.vm.SettingsEvent
 import com.taldro.app.vm.SettingsUiState
@@ -72,6 +74,8 @@ import com.taldro.app.vm.TokensViewModel
  * under a 14/600 `onSurfaceVariant` heading, then a fifth under a heading in `error` — "These cannot be undone" —
  * and an About block. The `ThumbBar` keeps ONE control, **Sign out**; every Save and every destructive hold moved
  * next to the thing it acts on, which is what stopped the bar from being five stacked reds with no hierarchy.
+ * A **Plan** group sits under *Your account* (#186) and the About block names the plan (plans plan, decided
+ * question 3).
  *
  * The two rows that both read "Revoke" are fixed here and not by renaming them: a device row now carries its own
  * name at 18/600, a "This device" badge for `current`, and "last used 2 minutes ago · added 14 Mar" from
@@ -85,7 +89,9 @@ import com.taldro.app.vm.TokensViewModel
 fun SettingsScreen(
     vm: SettingsViewModel,
     tokens: TokensViewModel,
+    plan: PlanViewModel,
     onBack: () -> Unit,
+    onPlan: () -> Unit,
     onHub: () -> Unit,
     onMembers: () -> Unit,
     onSwitch: () -> Unit,
@@ -95,6 +101,10 @@ fun SettingsScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val tokenState by tokens.state.collectAsStateWithLifecycle()
+    val planState by plan.state.collectAsStateWithLifecycle()
+    // Each time Settings is shown, including on the way back from the plan screen after a redemption: the About
+    // line below must be the plan the server holds now (plans plan, decided question 13).
+    LaunchedEffect(plan) { plan.refresh() }
     val clipboard = LocalClipboardManager.current
     val tokenActions =
         TokensActions(
@@ -147,6 +157,13 @@ fun SettingsScreen(
                         .onGloballyPositioned { accountTop = it.positionInParent().y.toInt() }
                         .testTag(Tags.SETTINGS_ACCOUNT_BLOCK),
             ) { AccountBlock(state, vm) }
+            // Only once `GET /me/plan` has answered: while loading, in the contract's 501 window and after a
+            // failure there is no About line to show, and a heading over nothing is a promise.
+            planState.plan?.let { current ->
+                SettingsGroup(PlanCopy.PLAN_CARD_TITLE, modifier = Modifier.testTag(Tags.SETTINGS_PLAN_BLOCK)) {
+                    SettingsPlanBlock(current, onOpen = onPlan)
+                }
+            }
             SettingsGroup(AuthCopy.TOKENS_HEADING) { TokensBlock(tokenState, tokenActions, clipboard) }
             // EITHER capability composes the block: a server with ask and no drafts still has AI settings,
             // and a server with neither has no heading at all.
@@ -159,7 +176,7 @@ fun SettingsScreen(
             SettingsGroup("These cannot be undone", headingColor = MaterialTheme.colorScheme.error) {
                 DangerBlock(state, vm)
             }
-            SettingsGroup("About") { AboutBlock(state) }
+            SettingsGroup("About") { AboutBlock(state, planState.plan?.let { PlanCopy.planView(it).about }) }
         }
         SettingsBanner(state)
         ThumbBar {
@@ -654,11 +671,19 @@ private fun DangerBlock(
     }
 }
 
-/** Two labelled values in two columns, instead of two orphaned strings at the bottom of a scroll (3.7). */
+/**
+ * Two labelled values in two columns, instead of two orphaned strings at the bottom of a scroll (3.7) -- and,
+ * since #186, the plan: the spec's "About on both clients gains the one line". [planAbout] is the same About line
+ * the Plan group shows, from the same `planView`, so the two cannot disagree; null composes no row.
+ */
 @Composable
-private fun AboutBlock(state: SettingsUiState) {
+private fun AboutBlock(
+    state: SettingsUiState,
+    planAbout: String?,
+) {
     AboutRow("Connected to", state.baseUrl, Tags.SETTINGS_BASE_URL)
     AboutRow("Version", state.version, Tags.SETTINGS_VERSION)
+    planAbout?.let { AboutRow(PlanCopy.PLAN_CARD_TITLE, it, Tags.SETTINGS_ABOUT_PLAN) }
 }
 
 @Composable

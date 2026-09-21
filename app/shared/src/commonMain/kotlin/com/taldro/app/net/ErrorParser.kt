@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlin.time.Instant
 
 /**
  * The `{ "error": { code, message, details, request_id } }` envelope of API section 8 turned into a `TaldroError`
@@ -48,7 +49,13 @@ object ErrorParser {
         return when (code) {
             "unauthorized" -> TaldroError.Unauthorized(status, message, id)
             "invalid_credentials" -> TaldroError.InvalidCredentials(status, message, id)
-            "forbidden" -> TaldroError.Forbidden(status, message, id, reason = details.string("reason"))
+            // A plan refusal is its own variant (#186): see `TaldroError.PlanRefused` for why it must not be a
+            // `Forbidden`. Every other 403 -- the key refusals of `POST /me/plan/redeem` included -- is unchanged.
+            "forbidden" ->
+                planRefusal(details)?.let { TaldroError.PlanRefused(it, status, message, id) }
+                    ?: TaldroError.Forbidden(status, message, id, reason = details.string("reason"))
+            // The API's first generic 409 (#186). No status maps here: a 409 without the envelope is not the API.
+            "conflict" -> TaldroError.Conflict(details.string("reason"), status, message, id)
             "not_found" ->
                 TaldroError.NotFound(
                     resource = details.string("resource"),
@@ -79,7 +86,7 @@ object ErrorParser {
             "payload_too_large" -> TaldroError.PayloadTooLarge(status, message, id)
             "unsupported_media_type" -> TaldroError.UnsupportedMedia(status, message, id)
             "validation_failed" -> TaldroError.Validation(details.fieldErrors(), status, message, id)
-            "bad_request" -> TaldroError.BadRequest(status, message, id)
+            "bad_request" -> TaldroError.BadRequest(status, message, id, reason = details.string("reason"))
             "rate_limited" ->
                 TaldroError.RateLimited(details.long("retry_after_seconds"), status, message, id)
             "gone" -> TaldroError.Gone(details.string("reason"), status, message, id)
@@ -91,6 +98,24 @@ object ErrorParser {
 
     fun fromThrowable(t: Throwable): TaldroError =
         if (t.isTimeout()) TaldroError.Timeout(null, t.message ?: TIMED_OUT, null) else TaldroError.Network(t)
+
+    /** The plan's five reasons and their numbers (#186); null for every other 403, which stays a `Forbidden`. */
+    private fun planRefusal(details: JsonElement?): PlanRefusal? {
+        val reason = PlanReason.fromWire(details.string("reason")) ?: return null
+        return PlanRefusal(
+            reason = reason,
+            limit = details.long("limit"),
+            used = details.long("used"),
+            adding = details.long("adding"),
+            seats = details.long("seats"),
+            resetsAt = details.instant("resets_at"),
+            expiredAt = details.instant("expired_at"),
+        )
+    }
+
+    /** RFC 3339 or null. A date the client cannot read is a sentence without a date, never a crash. */
+    private fun JsonElement?.instant(name: String): Instant? =
+        string(name)?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
     private fun Throwable.isTimeout(): Boolean {
         var cause: Throwable? = this

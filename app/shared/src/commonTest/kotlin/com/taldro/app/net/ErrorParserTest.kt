@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.time.Instant
 
 private fun envelope(
     code: String,
@@ -299,5 +300,110 @@ class ErrorParserTest {
     fun a_501_is_named_not_implemented() {
         val published = ErrorParser.parse(501, envelope("not_implemented", "not yet"), null)
         assertEquals("not_implemented", published.code)
+    }
+
+    /**
+     * **MUST-RUN mutation MA1.** The plans contract brings the API's first generic `409 conflict`: a good key
+     * that cannot be redeemed HERE -- claimed by another account, older than the one this account holds, or on
+     * a server whose plan the operator sets. Without its own variant the 409 parses as `Server(409)`, whose
+     * code is the word "server", and "this key belongs to another account" reads as "could not be checked".
+     * Mutation: delete the `"conflict" ->` arm of `ErrorParser.parse` -> `assertIs<TaldroError.Conflict>` fails
+     * on a `Server`. Nothing else produces a `Conflict`: no status is mapped to it (plan decided question 7),
+     * and `Server` carries a reason only for `unavailable`.
+     */
+    @Test
+    fun a_plan_key_409_is_a_conflict_that_keeps_its_reason() {
+        val body =
+            envelope("conflict", "the plan key cannot be redeemed on this account", """{"reason":"plan_key_claimed"}""")
+        val claimed = assertIs<TaldroError.Conflict>(ErrorParser.parse(409, body, null))
+        assertEquals("conflict", claimed.code)
+        assertEquals("plan_key_claimed", claimed.reason)
+        assertEquals("req-1", claimed.requestId)
+        assertEquals(409, claimed.status)
+        val bare = ErrorParser.parse(409, envelope("conflict", "no reason"), null)
+        assertNull(assertIs<TaldroError.Conflict>(bare).reason)
+    }
+
+    /**
+     * `plan_key_malformed` is a `400 bad_request` WITH a reason, and the reason is the only thing that tells it
+     * from every other malformed request.
+     * Mutation: drop `reason = details.string("reason")` from the `bad_request` arm -> the first assertion reads
+     * null.
+     */
+    @Test
+    fun a_bad_request_keeps_its_reason() {
+        val bad =
+            ErrorParser.parse(400, envelope("bad_request", "not a key", """{"reason":"plan_key_malformed"}"""), null)
+        assertEquals("plan_key_malformed", assertIs<TaldroError.BadRequest>(bad).reason)
+        assertNull(
+            assertIs<TaldroError.BadRequest>(ErrorParser.parse(400, envelope("bad_request", "Malformed JSON"), null))
+                .reason,
+        )
+    }
+
+    /**
+     * A plan refusal on an existing route is its OWN variant, carrying its reason and its numbers, and its code is
+     * still the API's `forbidden` -- every `*.errorCode` node and every flow go on reading the wire code. Every
+     * other 403 stays a `Forbidden`, the key refusals included: they are worded by `keyRefusalLine`, not here.
+     * Mutation: return `Forbidden` for every `forbidden` (drop the `planRefusal(details)?.let`) -> the first
+     * `assertIs<TaldroError.PlanRefused>` fails.
+     */
+    @Test
+    fun a_plan_refusal_carries_its_reason_and_its_numbers_and_keeps_the_code_forbidden() {
+        val items =
+            ErrorParser.parse(
+                403,
+                envelope(
+                    "forbidden",
+                    "over",
+                    """{"reason":"plan_items_exceeded","limit":2000,"used":2104,"adding":600}""",
+                ),
+                null,
+            )
+        val refused = assertIs<TaldroError.PlanRefused>(items)
+        assertEquals("forbidden", refused.code)
+        assertEquals("over", refused.apiMessage)
+        assertEquals(PlanRefusal(PlanReason.ITEMS_EXCEEDED, limit = 2000, used = 2104, adding = 600), refused.refusal)
+
+        val seats =
+            ErrorParser.parse(
+                403,
+                envelope("forbidden", "x", """{"reason":"plan_seats_used","seats":8,"used":8}"""),
+                null,
+            )
+        assertEquals(
+            PlanRefusal(PlanReason.SEATS_USED, used = 8, seats = 8),
+            assertIs<TaldroError.PlanRefused>(seats).refusal,
+        )
+
+        val spent =
+            ErrorParser.parse(
+                403,
+                envelope("forbidden", "x", """{"reason":"plan_allowance_used","resets_at":"2026-11-14T12:00:00Z"}"""),
+                null,
+            )
+        assertEquals(Instant.parse("2026-11-14T12:00:00Z"), assertIs<TaldroError.PlanRefused>(spent).refusal.resetsAt)
+        val never =
+            ErrorParser.parse(
+                403,
+                envelope("forbidden", "x", """{"reason":"plan_allowance_used","resets_at":null}"""),
+                null,
+            )
+        assertNull(assertIs<TaldroError.PlanRefused>(never).refusal.resetsAt)
+        val garbled =
+            ErrorParser.parse(
+                403,
+                envelope("forbidden", "x", """{"reason":"plan_expired","expired_at":"not a date"}"""),
+                null,
+            )
+        assertNull(assertIs<TaldroError.PlanRefused>(garbled).refusal.expiredAt)
+        val noAi = ErrorParser.parse(403, envelope("forbidden", "x", """{"reason":"plan_no_ai"}"""), null)
+        assertEquals(PlanReason.NO_AI, assertIs<TaldroError.PlanRefused>(noAi).refusal.reason)
+
+        val readOnly = ErrorParser.parse(403, envelope("forbidden", "x", """{"reason":"token_read_only"}"""), null)
+        assertEquals("token_read_only", assertIs<TaldroError.Forbidden>(readOnly).reason)
+        val forged = ErrorParser.parse(403, envelope("forbidden", "x", """{"reason":"plan_key_signature"}"""), null)
+        assertEquals("plan_key_signature", assertIs<TaldroError.Forbidden>(forged).reason)
+        assertIs<TaldroError.Forbidden>(ErrorParser.parse(403, envelope("forbidden", "View only"), null))
     }
 }

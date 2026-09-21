@@ -180,6 +180,11 @@ class Navigator(
         nav.navigate(ThreadsRoute)
     }
 
+    /** From Settings' Plan group, and from **See your plan** in a banner that explains a plan refusal. */
+    fun openPlan() {
+        nav.navigate(PlanRoute)
+    }
+
     /** The label sheet for one item, a box's contents, or a pick (spec "Printing"). */
     fun openLabels(ids: List<String>) {
         if (ids.isEmpty()) return

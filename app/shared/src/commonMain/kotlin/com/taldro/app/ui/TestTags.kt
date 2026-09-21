@@ -595,6 +595,26 @@ object Tags {
     const val SETTINGS_ERROR = "settings.error"
     const val SETTINGS_ERROR_CODE = "settings.errorCode"
 
+    // Plans and capacity (#186): Settings' Plan group, the About row, and the plan screen.
+    const val SETTINGS_PLAN_BLOCK = "settings.planBlock"
+    const val SETTINGS_PLAN_ABOUT = "settings.planAbout"
+    const val SETTINGS_PLAN_ABOUT_NOTE = "settings.planAboutNote"
+    const val SETTINGS_PLAN_OPEN = "settings.planOpen"
+    const val SETTINGS_ABOUT_PLAN = "settings.aboutPlan"
+    const val PLAN_ROOT = "plan.root"
+    const val PLAN_BACK = "plan.back"
+    const val PLAN_PROGRESS = "plan.progress"
+    const val PLAN_UNAVAILABLE = "plan.unavailable"
+    const val PLAN_ERROR = "plan.error"
+    const val PLAN_ERROR_CODE = "plan.errorCode"
+    const val PLAN_ERROR_RETRY = "plan.errorRetry"
+    const val PLAN_ABOUT = "plan.about"
+    const val PLAN_ABOUT_NOTE = "plan.aboutNote"
+    const val PLAN_STATUS = "plan.status"
+
+    /** The spacer that ends the plan screen's column: the Maestro anchor under its last control (#295). */
+    const val PLAN_END = "plan.end"
+
     const val MEMBERS_ROOT = "members.root"
     const val MEMBERS_BACK = "members.back"
 
@@ -1116,5 +1136,21 @@ object Tags {
             LABELS_PRINT,
             LABELS_START_AT,
             LABELS_ERROR,
+            SETTINGS_PLAN_BLOCK,
+            SETTINGS_PLAN_ABOUT,
+            SETTINGS_PLAN_ABOUT_NOTE,
+            SETTINGS_PLAN_OPEN,
+            SETTINGS_ABOUT_PLAN,
+            PLAN_ROOT,
+            PLAN_BACK,
+            PLAN_PROGRESS,
+            PLAN_UNAVAILABLE,
+            PLAN_ERROR,
+            PLAN_ERROR_CODE,
+            PLAN_ERROR_RETRY,
+            PLAN_ABOUT,
+            PLAN_ABOUT_NOTE,
+            PLAN_STATUS,
+            PLAN_END,
         )
 }

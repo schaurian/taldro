@@ -8,6 +8,7 @@ import com.taldro.app.api.generated.apis.InvitesApi
 import com.taldro.app.api.generated.apis.ItemsApi
 import com.taldro.app.api.generated.apis.LookupApi
 import com.taldro.app.api.generated.apis.MembersApi
+import com.taldro.app.api.generated.apis.PlanApi
 import com.taldro.app.api.generated.apis.ServerApi
 import com.taldro.app.api.generated.apis.TrashApi
 import com.taldro.app.api.generated.infrastructure.HttpResponse
@@ -347,6 +348,9 @@ class GeneratedApis(
 
     /** `POST …/ai/draft` and `GET /me/ai`; `AiRepository` is its only caller. */
     val ai: AiApi get() = AiApi(baseUrl(), http)
+
+    /** `GET/POST/DELETE /me/plan[/redeem]` (#186); `PlanRepository` is its only caller. */
+    val plan: PlanApi get() = PlanApi(baseUrl(), http)
 
     /**
      * **Do not use for a scanned payload.** `LookupApi` substitutes the tag into `"/api/v1/lookup/{tag}"` with a

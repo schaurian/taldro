@@ -24,6 +24,7 @@ import com.taldro.app.ui.nav.HubRoute
 import com.taldro.app.ui.nav.InventoriesRoute
 import com.taldro.app.ui.nav.ItemRoute
 import com.taldro.app.ui.nav.MembersRoute
+import com.taldro.app.ui.nav.PlanRoute
 import com.taldro.app.ui.nav.ScanRoute
 import com.taldro.app.ui.nav.SettingsRoute
 import com.taldro.app.ui.nav.ThreadsRoute
@@ -67,6 +68,7 @@ class ScanContextOfTest {
                 composable<DraftRoute> { }
                 composable<AskRoute> { }
                 composable<ThreadsRoute> { }
+                composable<PlanRoute> { }
             }
     }
 
@@ -130,6 +132,17 @@ class ScanContextOfTest {
         nav.navigate(DraftRoute(parentId = null))
         assertEquals(ScanHost.Inert, contextOnTop().host)
         nav.navigate(DraftRoute(parentId = "itm_1"))
+        assertEquals(ScanHost.Inert, contextOnTop().host)
+    }
+
+    /**
+     * The plan screen falls through the same `else`: a tag waved at the phone while a key is being pasted is
+     * dropped with NEUTRAL -- nothing on that screen is an item.
+     * Mutation: give `PlanRoute` a `ScanHost.Scan` arm in `scanContextOf` -> this fails.
+     */
+    @Test
+    fun the_plan_screen_is_scan_inert() {
+        nav.navigate(PlanRoute)
         assertEquals(ScanHost.Inert, contextOnTop().host)
     }
 }
