@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.13.0](https://github.com/schaurian/taldro/compare/v0.12.0...v0.13.0) (2026-09-21)
+
+
+### Features
+
+* **api:** a draft names the brand where it helps, and always as a property ([#302](https://github.com/schaurian/taldro/issues/302)) ([6ac0436](https://github.com/schaurian/taldro/commit/6ac043608c879df77e7d7d8e8fc8a61865dfe706))
+* **api:** plan resolution, instance mode and GET /me/plan ([#318](https://github.com/schaurian/taldro/issues/318)) ([92a262f](https://github.com/schaurian/taldro/commit/92a262fd8b96e81df9c3b4407c6a4102f2410b30))
+* **api:** taldro set-password, for a self-hoster with mail off ([#300](https://github.com/schaurian/taldro/issues/300)) ([b460749](https://github.com/schaurian/taldro/commit/b460749b7bc52b1edd4ce730bd906e645c814a6b))
+* **api:** the AI allowance arithmetic — rollover, oldest first, per person ([#311](https://github.com/schaurian/taldro/issues/311)) ([32e8e55](https://github.com/schaurian/taldro/commit/32e8e553c6d88ef681a806e2d530b8541651f054))
+* **api:** the plans contract — /me/plan, the refusals, /me/ai and /server ([#310](https://github.com/schaurian/taldro/issues/310)) ([6566c63](https://github.com/schaurian/taldro/commit/6566c63d3ae9c20752fb85877199ef33a3fca1b4))
+* **ui:** the plans foundation — the wording table, the calls, and the About line ([#316](https://github.com/schaurian/taldro/issues/316)) ([36b88a3](https://github.com/schaurian/taldro/commit/36b88a36427c51c18e542c3dba617597a8da5c25))
+
+
+### Bug Fixes
+
+* **api:** a credential change cannot be undone by a request already in flight ([#314](https://github.com/schaurian/taldro/issues/314)) ([7e705e5](https://github.com/schaurian/taldro/commit/7e705e5cdc8cc9baf1db748a9c5f7250d7e24813))
+* **api:** ask taldro counts an unreadable reply, tells ages itself and answers in the asker's language ([#313](https://github.com/schaurian/taldro/issues/313)) ([3c689e0](https://github.com/schaurian/taldro/commit/3c689e057a3643da055f2ad82ad07965bf7ab91c))
+* **api:** the plan_key ledger lives under XDG_DATA_HOME ([#306](https://github.com/schaurian/taldro/issues/306)) ([e82b5e9](https://github.com/schaurian/taldro/commit/e82b5e99183a403cdef125fec2135bd2a3fea735))
+
 ## [0.12.0](https://github.com/schaurian/taldro/compare/v0.11.0...v0.12.0) (2026-09-21)
 
 
