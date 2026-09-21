@@ -20,6 +20,19 @@ Each `NAME.json` is what a careful person would have typed:
 Only `name` and `properties` are scored. A photograph whose truth names no property is left out of
 the property means rather than counted as perfect.
 
+**The brand.** The owner's convention (#185, 2026-09-21): a draft puts the brand in the name when it
+helps tell things apart ("Bosch cordless drill"), and always carries it as a `brand` property when
+one is identifiable. A truth keeps a generic name and the brand as a property. Both are right, so
+the two name metrics take the truth's `brand` out of both names first -- whole words, case aside --
+and "Bosch cordless drill" against "Cordless drill" with brand Bosch scores as exact. Only the
+truth's brand goes: a draft that names the wrong maker keeps it in the name and loses for it.
+Names are compared word for word (letters and digits; "Black & Decker" and "BLACK+DECKER" are the
+same two words), not character for character.
+
+The `brand` column is exact match of the `brand` property, over the photographs whose truth names a
+brand. A draft that names a brand where the truth names none is counted apart, because the truth
+may be the one that missed a printed logo.
+
 A few dozen photographs are enough to tell two providers apart; a few hundred are enough to quote.
 The owner's household set is private and is not in this repository, and never will be.
 

@@ -16,9 +16,10 @@ Every field below is required except serial and barcode. An empty list or an emp
 fine answer where the photo gives you nothing; a missing field is not.
 
 Rules:
-- name: what the thing IS, short and generic, the way a person would label a shelf: 'Random orbit sander', 'DSLR camera body', 'Moka pot'. Two to four words, no marketing copy. The brand and the model go in properties, never in the name -- unless the thing has no generic name a person would use.
+- name: what the thing IS, short and generic, the way a person would label a shelf: 'Random orbit sander', 'DSLR camera body', 'Moka pot'. Two to four words, no marketing copy. Colour, material and size go in properties, not in the name. The only thing that may go in front is the brand, when it is identifiable and helps tell the thing apart from others of its kind, the way a person with two drills labels them: 'Bosch cordless drill'. The model number goes in properties, never in the name -- unless the thing has no generic name a person would use.
 - description: one plain sentence of what is visible: what it is, and its condition if the photo shows it. Always answer; write the obvious sentence rather than nothing.
 - properties: a list of pairs, each with a key and a value, at most five, and only what is visible or printed on the thing -- brand, model, colour, material, size. Keys are lowercase single words. No key about where the item is kept. An empty list is the right answer when the photo shows none of these, and is better than a guess.
+- brand: whenever the brand is identifiable -- printed, embossed, or a logo on the thing -- one property is brand, spelled as it is on the thing, whether or not the name carries it too. No identifiable brand means no brand property: never guess one from the shape, the colour or the style, and never write unknown or generic.
 - tags: at most three lowercase words a person would search for. An empty list is allowed.
 - serial, barcode: copy the characters only if it is visible in the image. Never guess, never infer from the model name, never complete a partly hidden one. Leave them out when you cannot read them.
 - Never guess where the item is kept: no room, no shelf, no box, no location of any kind, in any field.
@@ -182,12 +183,58 @@ mod tests {
             "the prompt is a constant, not a template with holes"
         );
         assert!(
-            system.contains("the brand and the model go in properties, never in the name"),
+            system.contains("the model number goes in properties, never in the name"),
             "a name says what the thing IS; the owner's naming ruling belongs in the prompt"
         );
         assert!(
             system.contains("an empty list is the right answer"),
             "properties are required, so the prompt must say what an honest empty answer looks like"
+        );
+    }
+
+    /// The owner's brand convention (#185, 2026-09-21): the brand goes in the name when it helps
+    /// tell things apart, AND always as a `brand` property when one is identifiable -- never an
+    /// invented one. A brand is the field a model is likeliest to "know" from a shape: a green
+    /// sander looks like a Bosch, and a person who trusts that draft files somebody else's sander
+    /// under the wrong maker. So the prompt says in as many words that no identifiable brand means
+    /// no brand property, the same principle that keeps `serial` and `barcode` optional (#269).
+    /// **MUST-RUN mutation:** delete the "no identifiable brand means no brand property" sentence
+    /// from SYSTEM -> the first assertion fails with `the prompt must forbid inventing a brand`.
+    /// Mutation: restore the old "the brand and the model go in properties, never in the name"
+    /// ruling -> the last assertion fails.
+    #[test]
+    fn the_prompt_states_the_brand_convention_and_forbids_an_invented_brand() {
+        let system = SYSTEM.to_lowercase();
+        assert!(
+            system.contains("no identifiable brand means no brand property"),
+            "the prompt must forbid inventing a brand"
+        );
+        assert!(
+            system.contains("never guess one"),
+            "a brand read off a shape or a colour is a guess, and the prompt must say so"
+        );
+        assert!(
+            system.contains("one property is brand"),
+            "an identifiable brand is always a property, under the key the eval and the items use"
+        );
+        assert!(
+            system.contains("'bosch cordless drill'"),
+            "the owner's own example of a brand in the name"
+        );
+        assert!(
+            system.contains("the only thing that may go in front is the brand, when it is"),
+            "the brand goes in the name only when it helps, and only an identifiable one"
+        );
+        // Measured (ai/eval/results/2026-09-21.md): "helps tell the thing apart" on its own was
+        // read as licence for any distinguishing word -- "Pink stapler", "Brass trumpet" -- and
+        // cost Sonnet 5 four exact names that had nothing to do with a brand.
+        assert!(
+            system.contains("colour, material and size go in properties, not in the name"),
+            "the brand is the one word the convention lets into a name"
+        );
+        assert!(
+            !system.contains("the brand and the model go in properties, never in the name"),
+            "the ruling of 2026-09-19 kept the brand out of the name; the owner reversed it on 2026-09-21"
         );
     }
 

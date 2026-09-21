@@ -175,6 +175,29 @@ const LOCATION_KEYS: &[&str] = &[
     "kiste",
 ];
 
+/// The key an identifiable brand travels under -- lowercase and English, like every key the
+/// prompt names and like the evaluation set's ground truth.
+pub const BRAND_KEY: &str = "brand";
+
+/// Values that say "there is no brand" while sitting in the brand property, lowercase, in the two
+/// languages this data is in. Owner ruling (#185, 2026-09-21): no identifiable brand means no
+/// brand property, so a model that answers `brand: unknown` has told us there is none and the
+/// property goes. Matched against the WHOLE value, like [`LOCATION_KEYS`]: `Nonesuch` is a brand,
+/// not a `none`.
+const NO_BRAND: &[&str] = &[
+    "unknown",
+    "unbranded",
+    "generic",
+    "no brand",
+    "none",
+    "n/a",
+    "not visible", // and the German ones
+    "unbekannt",
+    "keine",
+    "keine marke",
+    "ohne marke",
+];
+
 /// The provider's answer as a draft, or the reason it is not one.
 ///
 /// `Err` has exactly one cause: no name. Everything else is repaired rather than refused, because
@@ -194,6 +217,11 @@ pub fn normalise(raw: RawDraft, model: &str, generic: bool) -> Result<AiDraft, S
         // expensive wrong field in an inventory: a person who trusts it looks in the wrong place.
         // The prompt says so too; the prompt is a request and this is the rule.
         if LOCATION_KEYS.contains(&key.as_str()) {
+            continue;
+        }
+        // A brand property that names no brand is not a brand property. The prompt forbids it;
+        // this is the rule.
+        if key == BRAND_KEY && NO_BRAND.contains(&value.to_lowercase().as_str()) {
             continue;
         }
         // Dropped, not truncated: a key cut to 64 characters is a different key, and a value cut
@@ -403,6 +431,67 @@ mod tests {
             2,
             "the empty key, the over-long key and the over-long value all break an item rule: {:?}",
             d.properties
+        );
+    }
+
+    /// Owner ruling (#185, 2026-09-21): an identifiable brand is always a `brand` property, and
+    /// no identifiable brand means no brand property. A model that fills the slot with "Unknown"
+    /// has said there is none; the form must not show a person a brand field to delete. The match
+    /// is on the whole value, case aside, so a real brand that merely contains one of the words
+    /// survives.
+    /// **MUST-RUN mutation:** drop the `NO_BRAND` skip in `normalise` -> `brand: Unknown` reaches
+    /// the draft and the first assertion fails.
+    /// Mutation: match by substring (`NO_BRAND.iter().any(|n| value.contains(n))`) -> `Nonesuch`
+    /// is eaten with `none` and the last assertion fails.
+    #[test]
+    fn a_brand_that_names_no_brand_is_no_brand_property() {
+        for placeholder in ["Unknown", " n/a ", "GENERIC", "Keine Marke", "none"] {
+            let d = normalise(
+                raw(json!({
+                    "name": "Extension cord",
+                    "properties": { "Brand": placeholder, "colour": "brown" }
+                })),
+                "m",
+                false,
+            )
+            .expect("a draft");
+            assert!(
+                !d.properties.contains_key(BRAND_KEY),
+                "{placeholder:?} is no brand: {:?}",
+                d.properties
+            );
+            assert_eq!(
+                d.properties.get("colour").map(String::as_str),
+                Some("brown"),
+                "only the brand goes, not the draft's other properties"
+            );
+        }
+        let d = normalise(
+            raw(json!({ "name": "Cordless drill", "properties": { "Brand": "Bosch" } })),
+            "m",
+            false,
+        )
+        .expect("a draft");
+        assert_eq!(
+            d.properties.get(BRAND_KEY).map(String::as_str),
+            Some("Bosch")
+        );
+        // The same word under another key is a fact about the thing, not a missing brand.
+        let d = normalise(
+            raw(json!({ "name": "Record", "properties": { "brand": "Nonesuch", "model": "unknown" } })),
+            "m",
+            false,
+        )
+        .expect("a draft");
+        assert_eq!(
+            d.properties.get("model").map(String::as_str),
+            Some("unknown"),
+            "only the brand property is judged by this list"
+        );
+        assert_eq!(
+            d.properties.get(BRAND_KEY).map(String::as_str),
+            Some("Nonesuch"),
+            "a brand that contains `none` is still a brand"
         );
     }
 
