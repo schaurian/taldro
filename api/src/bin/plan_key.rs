@@ -243,18 +243,20 @@ fn render_claims(c: &Claims, state: Status, now: OffsetDateTime) -> String {
         c.period.as_str(),
         c.grace_days,
     ));
-    let grace_until = taldro::plan::key::grace_until(c);
+    // `verify` refuses a key whose grace end is not representable, and `inspect` prints verified
+    // keys, so this is always `Ok` in practice. Printed rather than unwrapped: a tool that panics
+    // on a file somebody handed it is a tool that tells them nothing.
+    let grace_until = taldro::plan::key::grace_until(c)
+        .map_or_else(|_| "beyond the calendar".to_owned(), rfc3339);
     let detail = match state {
         Status::Active => format!("renews {}", rfc3339(c.exp)),
         Status::Grace => format!(
-            "expired {}, grace until {} — everything works unchanged until then",
+            "expired {}, grace until {grace_until} — everything works unchanged until then",
             rfc3339(c.exp),
-            rfc3339(grace_until)
         ),
         Status::Lapsed => format!(
-            "expired {}, grace ended {} — this plan is now Free",
+            "expired {}, grace ended {grace_until} — this plan is now Free",
             rfc3339(c.exp),
-            rfc3339(grace_until)
         ),
         Status::NotYetValid => format!("starts {}", rfc3339(c.nbf)),
     };
@@ -908,6 +910,30 @@ mod tests {
         assert!(
             render_claims(&renewal, Status::Active, renewal.nbf)
                 .contains("renews       01K5AAAAAAAAAAAAAAAAAAAAAA")
+        );
+    }
+
+    /// The one branch of `render_claims` that nothing reached: a key whose grace end is not
+    /// representable. `verify` refuses such a key and `inspect` prints verified keys, so the tool
+    /// never meets one in practice -- but `render_claims` takes a `Claims`, not a `Verified`, and
+    /// a tool that panics on a file somebody handed it tells them nothing at all.
+    /// Mutation: `taldro::plan::key::grace_until(c).map(rfc3339).expect("a representable grace
+    /// end")` instead of the `map_or_else` -> this test panics instead of asserting.
+    #[test]
+    fn a_grace_end_beyond_the_calendar_is_printed_rather_than_panicked_on() {
+        let mut c = claims();
+        c.exp = datetime!(9999-12-31 0:00 UTC);
+        c.grace_days = 90;
+        let lapsed = render_claims(&c, Status::Lapsed, c.exp);
+        assert!(
+            lapsed.contains("grace ended beyond the calendar"),
+            "{lapsed}"
+        );
+        // The fallback replaces one date, not the answer: the rest of the line is still the line.
+        assert!(lapsed.contains("this plan is now Free"), "{lapsed}");
+        assert!(
+            render_claims(&c, Status::Grace, c.exp).contains("grace until beyond the calendar"),
+            "and the grace line too"
         );
     }
 

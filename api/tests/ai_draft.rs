@@ -299,6 +299,51 @@ async fn a_2xx_that_does_not_parse_keeps_a_row_marked_unparsed(pool: PgPool) {
     assert_eq!(outcome, "unparsed");
 }
 
+/// **Finding 9.** "A draft never proposes a location" was a sentence in the prompt and nothing
+/// else -- a request to a third party, held by nothing this server controls. A photograph cannot
+/// show where a thing belongs, so any location a model offers is invented, and an invented
+/// location is the most expensive wrong field an inventory can carry: the person who trusts it
+/// looks in the wrong place and concludes the thing is lost.
+/// Mutation: drop the `LOCATION_KEYS` skip in `draft::normalise` -> `location` and `raum` are in
+/// the draft's properties and the first assertion fails.
+/// And the other half of the rule, that the list matches a key WHOLE: make it a substring test
+/// (`LOCATION_KEYS.iter().any(|k| key.contains(k))`) -> `raumgewicht` is eaten with `raum` and the
+/// property count is 3, not 4.
+#[sqlx::test]
+async fn a_draft_never_proposes_a_location_whatever_the_provider_says(pool: PgPool) {
+    let app = App::with_ai(pool.clone());
+    let s = bootstrap(&app).await;
+    app.ai().set_body(
+        r#"{"name":"Cordless drill",
+            "properties":{"Location":"Garage / Shelf B","raum":"Keller","shelf":"B",
+                          "Where":"in the blue box","brand":"Bosch","weight":"1.2 kg",
+                          "raumgewicht":"280 g/m2","dishwasher":"no"},
+            "tags":[],"confidence":0.8,"from_image":["name"]}"#,
+    );
+    let draft = app
+        .post(&path(s.inventory_id), &s.token, body())
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let properties = draft["properties"].as_object().expect("an object");
+    let offered: Vec<&String> = properties.keys().collect();
+    for key in ["location", "raum", "shelf", "where"] {
+        assert!(
+            !properties.contains_key(key),
+            "a draft proposed {key}: {offered:?}"
+        );
+    }
+    // And the properties that are facts about the THING are still there, so this is a filter and
+    // not a wholesale refusal -- and it matches a key WHOLE. `raumgewicht` contains `raum` and is
+    // the drill case's density, not a claim about where the drill is; `dishwasher` is the example
+    // the list's own comment gives. A prefix or substring match would eat both.
+    assert_eq!(properties.len(), 4, "{offered:?}");
+    assert_eq!(properties["brand"], "Bosch");
+    assert_eq!(properties["weight"], "1.2 kg");
+    assert_eq!(properties["raumgewicht"], "280 g/m2", "{offered:?}");
+    assert_eq!(properties["dishwasher"], "no", "{offered:?}");
+}
+
 /// A draft with no name is a provider failure, not a form: there would be nothing to show and
 /// nothing to correct.
 /// Mutation: let `normalise`'s `Err` through as a 200 -> the status assertion fails.

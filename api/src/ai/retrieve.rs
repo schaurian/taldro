@@ -296,7 +296,20 @@ fn patterns_for(term: &str) -> Vec<String> {
 /// `$2::text::vector` rather than a bound vector type, which is what keeps the `pgvector` crate
 /// out of this crate; nothing here ever SELECTs a vector column, so `cargo sqlx prepare` never
 /// meets its OID.
-async fn meaning(
+///
+/// **Scoped twice, and both halves are load-bearing.** `e.inventory_id = $1` is the denormalised
+/// column on the embedding row; `i.inventory_id = $1` is the item's own, through the join. They
+/// can only disagree about a row that a bad migration, a restored backup or a future bug left
+/// behind -- and when they do, each one excludes it from a different direction. Neither is
+/// redundant and neither is decoration: losing the JOIN predicate would carry an item into an
+/// inventory it does not belong to, which is a disclosure and not a bug.
+///
+/// `pub` for exactly one reason: through the HTTP route all THREE scopes of the meaning path (these
+/// two and `hydrate`'s) hold at once, so deleting any single one of them changes nothing anybody
+/// can observe -- the review found that `a_search_never_reaches_another_inventory`'s named mutation
+/// does not go red. `each_scope_of_the_meaning_query_holds_on_its_own` calls this function
+/// directly, where the two predicates are alone and one assertion each goes red.
+pub async fn meaning(
     pool: &PgPool,
     inventory_id: Uuid,
     query_vector: &[f32],

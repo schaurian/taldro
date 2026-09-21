@@ -155,6 +155,26 @@ fn long(value: &str, max: usize) -> String {
     cleaned.trim().chars().take(max).collect()
 }
 
+/// Property keys a draft may not carry, lowercase, in the two languages this data is in.
+///
+/// Not a prefix or substring match: `location` is dropped and `dishwasher` is not, and a property
+/// called `raumgewicht` is a fact about the thing rather than a claim about where it is. The
+/// German half is here because the owner's own inventory is German and a model answering in
+/// German would otherwise walk straight past an English-only list.
+const LOCATION_KEYS: &[&str] = &[
+    "location",
+    "place",
+    "room",
+    "shelf",
+    "box",
+    "container",
+    "where", // and the German ones
+    "ort",
+    "raum",
+    "regal",
+    "kiste",
+];
+
 /// The provider's answer as a draft, or the reason it is not one.
 ///
 /// `Err` has exactly one cause: no name. Everything else is repaired rather than refused, because
@@ -169,6 +189,13 @@ pub fn normalise(raw: RawDraft, model: &str, generic: bool) -> Result<AiDraft, S
     for (key, value) in raw.properties {
         let key = short(&key, PROPERTY_KEY_MAX + 1).to_lowercase();
         let value = long(&value, PROPERTY_VALUE_MAX + 1);
+        // A draft never proposes a location. A photograph cannot show where a thing belongs, so
+        // any answer here is the model inventing one, and an invented location is the single most
+        // expensive wrong field in an inventory: a person who trusts it looks in the wrong place.
+        // The prompt says so too; the prompt is a request and this is the rule.
+        if LOCATION_KEYS.contains(&key.as_str()) {
+            continue;
+        }
         // Dropped, not truncated: a key cut to 64 characters is a different key, and a value cut
         // at 4096 is half a sentence nobody asked for. Either is the provider ignoring the schema.
         if key.is_empty()

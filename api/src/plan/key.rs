@@ -165,8 +165,18 @@ impl Status {
 }
 
 /// The first instant at which the plan is no longer honoured: `exp` plus the key's own grace.
-pub fn grace_until(claims: &Claims) -> OffsetDateTime {
-    claims.exp + Duration::days(i64::from(claims.grace_days))
+///
+/// Fallible, because `+` on an `OffsetDateTime` PANICS on overflow and `exp` is a number somebody
+/// else wrote: a key with an `exp` near the end of the calendar plus ninety days of grace is an
+/// arithmetic overflow, and a panic in a request path is a 500 where a typed refusal belongs.
+/// [`check`] calls this, so `verify` refuses such a key and nothing downstream can meet one.
+pub fn grace_until(claims: &Claims) -> Result<OffsetDateTime, KeyError> {
+    claims
+        .exp
+        .checked_add(Duration::days(i64::from(claims.grace_days)))
+        .ok_or_else(|| {
+            KeyError::Claims("exp plus grace_days is beyond the end of the calendar".to_owned())
+        })
 }
 
 /// Which of the four states `now` is in. The clock is the caller's -- the server's, in production,
@@ -180,10 +190,14 @@ pub fn status(claims: &Claims, now: OffsetDateTime) -> Status {
         Status::NotYetValid
     } else if now < claims.exp {
         Status::Active
-    } else if now < grace_until(claims) {
-        Status::Grace
     } else {
-        Status::Lapsed
+        // A key whose grace end cannot be represented is not honoured past `exp`. `verify` refuses
+        // one, so this arm is unreachable through any key a server accepted; it exists because
+        // `status` takes a `Claims` and must be total for every one of them.
+        match grace_until(claims) {
+            Ok(end) if now < end => Status::Grace,
+            _ => Status::Lapsed,
+        }
     }
 }
 
@@ -329,6 +343,11 @@ impl Verified {
 /// the signature is checked over the payload segment's own bytes, and only then is anything the
 /// payload says believed -- which is why the range checks are last.
 pub fn verify(raw: &str, keys: &Verifier) -> Result<Verified, KeyError> {
+    // FIRST, on the RAW input, before a single byte of it is copied. The whitespace strip below
+    // allocates a `String` the size of what it is given, so a megabyte of spaces checked after it
+    // would be a megabyte allocated and walked for a caller who sent no key at all. The review
+    // moved this check below the strip and all eighteen tests stayed green;
+    // `a_megabyte_of_whitespace_is_refused_before_it_is_normalised` is what now goes red.
     if raw.len() > MAX_KEY_BYTES {
         return Err(KeyError::Malformed(
             "the key is longer than any key this format produces",
@@ -419,6 +438,9 @@ fn check(c: &Claims) -> Result<(), KeyError> {
     if c.grace_days > MAX_GRACE_DAYS {
         return bad("grace_days is at most ninety");
     }
+    // Checked here rather than left to the caller: every path that asks when the grace ends goes
+    // through a `Verified`, so refusing the key is the one place that makes the answer total.
+    grace_until(c)?;
     if let Some(prev) = &c.prev
         && (prev.is_empty() || prev.len() > 64)
     {
@@ -555,6 +577,62 @@ mod tests {
         }
     }
 
+    /// **Finding 10.** `exp + Duration::days(grace_days)` PANICS on overflow, and `exp` is a
+    /// number somebody else wrote. A key dated near the end of the calendar with ninety days of
+    /// grace is an arithmetic overflow -- a 500 out of a request path whose whole job is to answer
+    /// a typed refusal.
+    /// Mutation: `claims.exp + Duration::days(...)` instead of `checked_add` -> `grace_until`
+    /// panics and this test fails with "attempt to add with overflow" instead of its assertion.
+    #[test]
+    fn a_grace_end_beyond_the_calendar_is_a_typed_refusal_and_never_a_panic() {
+        let mut c = claims();
+        c.exp = OffsetDateTime::new_utc(
+            time::Date::from_calendar_date(9999, time::Month::December, 31).expect("a date"),
+            time::Time::MIDNIGHT,
+        );
+        c.grace_days = MAX_GRACE_DAYS;
+        let err = grace_until(&c).expect_err("the end of the calendar is not representable");
+        assert!(
+            matches!(&err, KeyError::Claims(m) if m.contains("beyond the end of the calendar")),
+            "got {err:?}"
+        );
+        assert_eq!(err.reason(), "plan_key_malformed");
+        // Total, not merely fallible: `status` answers for these claims rather than panicking,
+        // and it does not honour a plan whose grace cannot be said to end.
+        assert_eq!(status(&c, c.exp), Status::Lapsed);
+        // And `check` refuses the key, so no `Verified` can carry such claims at all.
+        assert!(check(&c).is_err());
+    }
+
+    /// The 4 KiB bound is on the RAW input and runs before anything is copied. It was untested:
+    /// the review moved it below the whitespace strip and all eighteen tests stayed green -- with
+    /// it there, a megabyte of spaces is a megabyte allocated and walked for a caller who sent no
+    /// key at all.
+    /// Mutation: move the `raw.len() > MAX_KEY_BYTES` check below the `filter(|c| !c
+    /// .is_whitespace())` line -> the stripped string is empty, the answer becomes "this is not a
+    /// taldro plan key", and the `is longer than` assertion fails.
+    #[test]
+    fn a_megabyte_of_whitespace_is_refused_before_it_is_normalised() {
+        let keys = Verifier::builtin();
+        let err = verify(&" ".repeat(1_000_000), &keys).expect_err("a megabyte is not a key");
+        assert!(
+            matches!(err, KeyError::Malformed(m) if m.contains("is longer than any key")),
+            "the length check has to run first, on the raw input: {err:?}"
+        );
+        // The boundary, both sides of it: the bound is on `raw`, so a key-shaped string of
+        // exactly MAX_KEY_BYTES gets past it and fails on its shape instead.
+        let at_the_bound = "x".repeat(MAX_KEY_BYTES);
+        assert!(
+            !matches!(verify(&at_the_bound, &keys),
+                Err(KeyError::Malformed(m)) if m.contains("is longer than any key")),
+            "the bound is exclusive: exactly MAX_KEY_BYTES is read"
+        );
+        assert!(matches!(
+            verify(&"x".repeat(MAX_KEY_BYTES + 1), &keys),
+            Err(KeyError::Malformed(m)) if m.contains("is longer than any key")
+        ));
+    }
+
     /// The four states of the spec's expiry table, and the boundaries between them, which is where
     /// money changes hands: `nbf` is inside the term, `exp` is the first instant of the grace, and
     /// `exp + grace_days` is the first instant of the lapse.
@@ -565,7 +643,7 @@ mod tests {
     fn the_status_walks_not_yet_valid_active_grace_lapsed() {
         let c = claims();
         assert_eq!(
-            grace_until(&c),
+            grace_until(&c).expect("a representable grace end"),
             datetime!(2027-10-15 0:00 UTC),
             "exp plus fourteen days"
         );
@@ -593,12 +671,15 @@ mod tests {
             Status::Grace
         );
         assert_eq!(
-            status(&c, grace_until(&c)),
+            status(&c, grace_until(&c).expect("a representable grace end")),
             Status::Lapsed,
             "the grace ends exactly here"
         );
         assert_eq!(
-            status(&c, grace_until(&c) + Duration::seconds(1)),
+            status(
+                &c,
+                grace_until(&c).expect("a representable grace end") + Duration::seconds(1),
+            ),
             Status::Lapsed
         );
 

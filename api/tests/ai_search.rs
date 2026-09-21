@@ -301,6 +301,79 @@ async fn a_mismatched_embedding_row_leaks_in_neither_direction(pool: PgPool) {
     );
 }
 
+/// **Finding 4: the half the route cannot reach.** `retrieve::meaning` scopes twice --
+/// `e.inventory_id = $1` on the embedding row's denormalised column, and `i.inventory_id = $1`
+/// through the join to the item -- and `hydrate` scopes a third time. Through the HTTP route all
+/// three hold at once, so deleting any single one of them changes nothing observable; the review
+/// showed that M1's named mutation, `delete and e.inventory_id = $1`, does NOT go red, and the
+/// join predicate -- whose loss WOULD leak an item into an inventory it does not belong to --
+/// was covered by nothing at all.
+///
+/// So this test calls `meaning` directly, where the two predicates are alone, with the one row
+/// that makes them disagree: an item that lives in B whose embedding row claims A.
+///
+/// Neither predicate is redundant, and each one is pinned by one assertion here:
+/// - delete `i.inventory_id = $1` (the join) -> the row is a candidate for A, its `e` column says
+///   A, and the FIRST assertion fails. That is the leak: B's item, in A's results.
+/// - delete `e.inventory_id = $1` -> the row is a candidate for B, its item is in B, and the
+///   SECOND assertion fails.
+///
+/// They are kept as defence in depth against the row itself, which nothing in the API can write
+/// and which a bad migration, a restored backup or a future bug can leave behind.
+#[sqlx::test]
+async fn each_scope_of_the_meaning_query_holds_on_its_own(pool: PgPool) {
+    let (app, _e) = App::with_ai_and_embeddings(pool.clone());
+    let s = bootstrap(&app).await;
+    let a = s.inventory_id;
+    let b = create_inventory(&app, &s, "The workshop").await;
+    let id = named(&app, &s, b, "Cordless drill").await;
+    app.settle_embeddings().await;
+
+    // The row now claims inventory A while its item still lives in inventory B.
+    sqlx::query("update item_embeddings set inventory_id = $1 where item_id = $2::uuid")
+        .bind(a)
+        .bind(&id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let embeddings = app.state.embeddings.clone().expect("embeddings on");
+    let text = taldro::ai::embed::query_text("drill");
+    let vector = embeddings.embedder().embed_query(&text).expect("a vector");
+    let item_id = Uuid::parse_str(&id).unwrap();
+
+    let in_a = taldro::ai::retrieve::meaning(&pool, a, &vector, 10)
+        .await
+        .expect("the meaning list answers");
+    assert!(
+        !in_a.contains(&item_id),
+        "the join predicate is what keeps B's item out of A's results: {in_a:?}"
+    );
+
+    let in_b = taldro::ai::retrieve::meaning(&pool, b, &vector, 10)
+        .await
+        .expect("the meaning list answers");
+    assert!(
+        !in_b.contains(&item_id),
+        "and `e.inventory_id` is what keeps a row that disowned its inventory out of it: {in_b:?}"
+    );
+
+    // Not a test that passes because nothing matches: with the row honest, it is found.
+    sqlx::query("update item_embeddings set inventory_id = $1 where item_id = $2::uuid")
+        .bind(b)
+        .bind(&id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let honest = taldro::ai::retrieve::meaning(&pool, b, &vector, 10)
+        .await
+        .expect("the meaning list answers");
+    assert!(
+        honest.contains(&item_id),
+        "an honest row IS a meaning hit, so the two assertions above mean something"
+    );
+}
+
 /// At most five hits found by MEANING alone, after however many word matches there are.
 ///
 /// A nearest-neighbour query returns its k nearest whatever the distance -- `order by <=> limit k`
