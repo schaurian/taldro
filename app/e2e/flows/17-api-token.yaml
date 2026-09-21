@@ -29,9 +29,26 @@ env:
     visible:
       id: "settings.root"
     timeout: 10000
+# EVERY TAP BELOW IS PRECEDED BY A SCROLL TO SOMETHING UNDER ITS TARGET, never to the target itself, and this is
+# why. The Settings scroll viewport ends at y=2106 on this AVD (its ScrollView node is [0,276][1080,2106]); the
+# ThumbBar's first node starts at 2138; the 32 px between them -- the bar's 12 dp top padding -- belongs to no
+# node, and Compose cuts a scrolled control's reported bounds at 2138, not at 2106: `settings.emailSave` reads
+# [74,2075][457,2138] over its own Button child at [74,2075][457,2106]. So a control that is ENTIRELY below the
+# fold shows up as a sliver inside that band -- `settings.tokenName` [74,2121][1006,2138] on the 2026-09-21
+# nightly and [74,2112][1006,2138] on the first attempt at fixing it, `settings.tokenSubmit` [74,2125][440,2138]
+# on the second -- and Maestro, which measures that sliver as 100% visible, stops scrolling and taps the
+# ThumbBar's padding. Nothing happens, and the flow fails steps later: the name tap left no keyboard for
+# `hideKeyboard`'s BACK to hit, so Settings popped to the Hub; the submit tap never created the token. A
+# single-flow run did not show it: with one session row above it, the button did not land on that edge.
+#
+# Anything Maestro reports visible has its real top above 2138. A target more than 32 px above such an anchor
+# therefore ends above 2106: whole, on screen, and tapped at its centre. The one swipe an anchor scroll takes
+# from there (a 960 px drag plus its fling; about 1,140 px measured) cannot carry the target past the top of an
+# 1,830 px viewport. The anchor below the tokens card is the first thing after it: the AI card when the server
+# offers AI, otherwise Appearance's first row, at least 95 px down either way.
 - scrollUntilVisible:
     element:
-      id: "settings.tokenCreate"
+      id: "settings.(aiBlock|theme)"
     direction: DOWN
     timeout: 20000
 - tapOn:
@@ -40,36 +57,63 @@ env:
     visible:
       id: "settings.tokenName"
     timeout: 10000
+# The panel opens where the button was and grows downward, so the name field can still end on the bottom edge.
+# Its anchor is the first expiry preset, under the field's help line and the expiry label, about 150 px down.
+- scrollUntilVisible:
+    element:
+      id: "settings.tokenExpiry.never"
+    direction: DOWN
+    timeout: 20000
 - tapOn:
     id: "settings.tokenName"
 - inputText: "e2e-${RUN_ID}"
-- hideKeyboard
+# `hideKeyboard` on Android is an UNCONDITIONAL `input keyevent 4` in Maestro 1.41, i.e. BACK. A keyboard on
+# screen eats it; with none it reaches the app and pops Settings to the Hub, which is how the nightly failed.
+# So it is sent only once the keyboard is SEEN. The wait matches any Gboard node, which is the same test
+# Maestro's own `isKeyboardVisible()` makes on Android (the hierarchy contains
+# `com.google.android.inputmethod.latin:id`). An IME window that is on screen has its back handling in place,
+# and no step between this wait and the BACK can take the keyboard down, so the BACK cannot reach the app. If
+# the name tap ever misses again, THIS is the line that fails -- on Settings, with no BACK sent -- instead of
+# a later step failing on the Hub with the name of a control that was never the problem.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "com.google.android.inputmethod.latin:id/.*"
+          timeout: 10000
+      - hideKeyboard
+# The tripwire for the day the wait above stops meaning what it says: a BACK that escaped would have left
+# Settings, and this fails on the step that sent it.
+- assertVisible:
+    id: "settings.tokenName"
 - runFlow:
     when:
       platform: iOS
     commands:
       - pressKey: Enter
 # The create panel is taller than the viewport -- name, help, four expiry presets, the read-only switch and
-# its help, then the two buttons -- and `tapOn` does not scroll. Each control is scrolled to before it is
-# tapped; without the last one the run failed with "Element not found: settings.tokenSubmit" on a panel that
-# was open and working, which reads like a missing control and is a missing scroll.
+# its help, then the two buttons -- and `tapOn` does not scroll, so each control gets its own anchor: two
+# presets below for the 30-day one (168 px), the submit button for the switch (its help line and two gaps, at
+# least 84 px), and the block after the tokens card for the submit button itself.
 - scrollUntilVisible:
     element:
-      id: "settings.tokenExpiry.days30"
+      id: "settings.tokenExpiry.year"
     direction: DOWN
     timeout: 20000
 - tapOn:
     id: "settings.tokenExpiry.days30"
 - scrollUntilVisible:
     element:
-      id: "settings.tokenReadOnly"
+      id: "settings.tokenSubmit"
     direction: DOWN
     timeout: 20000
 - tapOn:
     id: "settings.tokenReadOnly"
 - scrollUntilVisible:
     element:
-      id: "settings.tokenSubmit"
+      id: "settings.(aiBlock|theme)"
     direction: DOWN
     timeout: 20000
 - tapOn:
@@ -92,9 +136,10 @@ env:
     id: "settings.tokenSecret"
 - assertVisible:
     text: "Copy it now. This is the only time it is shown."
+# Copy and Done share a row at the bottom of the secret panel, so they get the same anchor as the submit button.
 - scrollUntilVisible:
     element:
-      id: "settings.tokenSecretCopy"
+      id: "settings.(aiBlock|theme)"
     direction: DOWN
     timeout: 20000
 - tapOn:
