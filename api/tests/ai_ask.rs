@@ -2,7 +2,9 @@
 //!
 //! The four rules with teeth are asserted here and each names the mutation that breaks it:
 //! nothing of another inventory reaches the PROMPT (M1), one question is one taste action (M3),
-//! embeddings off still answers (M4), and a thread stores words and not prompts (M5).
+//! embeddings off still answers (M4), and a thread stores words and not prompts (M5). Two more
+//! came with #289 and #290: an answer with no words is never shown and never free, and the
+//! recency block keeps its order when every item matched the question.
 
 mod common;
 
@@ -279,7 +281,7 @@ async fn with_embeddings_off_ask_still_answers_from_word_matches(pool: PgPool) {
         .split("Items that match the question:\n")
         .nth(1)
         .expect("the prompt has a matched block")
-        .split("\n\nRecently changed:")
+        .split("\n\nRecently changed")
         .next()
         .expect("the matched block ends");
     assert!(
@@ -637,4 +639,125 @@ async fn a_viewer_may_ask(pool: PgPool) {
     ask(&app, &viewer, inv, "where is the drill?")
         .await
         .expect(StatusCode::OK);
+}
+
+/// **MUST-RUN mutations (#290).** An answer with no letter and no digit in it -- staging's `,` --
+/// is never shown as an answer, and it is never free. The person gets the 502 `ai_provider` both
+/// clients already say "No answer this time" for; the thread is not written; and the ledger row
+/// stays, with the provider's own tokens and its cost, under the word `degenerate`. The action
+/// stays spent because the provider billed it, and because a free path out of an answer is one
+/// anybody could take on purpose ("answer with only a comma").
+/// Mutation A: accept a degenerate answer in `normalise_answer` -> the status assertion reads 200.
+/// Mutation B: hand the action back for it (`ledger::settle_failure` with `AiError::Refused`) ->
+/// `the provider billed it; the action is spent` reads 2 instead of 1.
+#[sqlx::test]
+async fn an_answer_with_no_words_is_never_shown_and_never_free(pool: PgPool) {
+    let mut config = Config::for_tests_with_ai();
+    let ai = config.ai.as_mut().expect("ai on");
+    ai.access = AiAccess::Taste;
+    ai.taste_actions = 2;
+    ai.price_input = Some(taldro::config::parse_price("2").unwrap());
+    ai.price_output = Some(taldro::config::parse_price("10").unwrap());
+    let app = App::with_ai_config(pool.clone(), config);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let garage = named(&app, &s, inv, "Garage").await;
+    app.ai()
+        .set_answer(&format!(r#"{{"answer":" , ","item_ids":["{garage}"]}}"#));
+
+    let res = ask(&app, &s, inv, "what is at the top level?").await;
+    assert_eq!(res.status, StatusCode::BAD_GATEWAY, "{}", res.text());
+    assert_eq!(res.json()["error"]["details"]["reason"], "ai_provider");
+    for table in ["ai_threads", "ai_messages"] {
+        let rows: i64 = sqlx::query_scalar(&format!("select count(*) from {table}"))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(rows, 0, "{table}: a comma is not a turn of a conversation");
+    }
+
+    let rows: Vec<(String, i32, i32, Option<i64>)> = sqlx::query_as(
+        "select outcome, input_tokens, output_tokens, cost_micro_usd from ai_usage where kind = 'ask'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    // 1234 input at $2/MTok is 2468 micro-USD, 87 output at $10/MTok is 870: the fake's usage.
+    assert_eq!(
+        rows,
+        vec![("degenerate".to_owned(), 1234, 87, Some(3338))],
+        "the row stays, with what the provider billed, under its own word"
+    );
+    let left = app
+        .get("/me/ai", &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(
+        left["taste_remaining"], 1,
+        "the provider billed it; the action is spent"
+    );
+
+    // And the next answer that has words in it is an answer, as ever.
+    app.ai()
+        .set_answer(r#"{"answer":"The Garage.","item_ids":[]}"#);
+    let body = ask(&app, &s, inv, "what is at the top level?")
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(body["answer"], "The Garage.");
+}
+
+/// **MUST-RUN mutation (#289).** In an inventory small enough that the meaning search returns
+/// every item -- staging's smoke inventory had fifteen, and k is twenty -- every item lands in
+/// "Items that match the question", and the recency block used to be `- (none)`: the model had no
+/// order at all, and every line said the same day. The recency block now lists every recently
+/// changed item MOST RECENT FIRST, naming the ones written out above, and the top level lists
+/// the roots the same way.
+/// Mutation A: `order by updated_at asc` in `retrieve::recent` -> the order assertion fails.
+/// Mutation B: `Blocks::new` skips an item an earlier block wrote out (the old rule) -> the
+/// recency block reads `- (none)` and the same assertion fails.
+#[sqlx::test]
+async fn the_recency_block_is_most_recent_first_when_every_item_matched(pool: PgPool) {
+    let (app, _e) = App::with_ai_and_embeddings(pool);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let garage = named(&app, &s, inv, "Garage").await;
+    under(&app, &s, inv, &garage, "Cordless drill").await;
+    named(&app, &s, inv, "Kitchen").await;
+    under(&app, &s, inv, &garage, "Ladder").await;
+    app.settle_embeddings().await;
+    app.ai()
+        .set_answer(r#"{"answer":"The ladder, a moment ago.","item_ids":[]}"#);
+
+    ask(&app, &s, inv, "what did I add recently?")
+        .await
+        .expect(StatusCode::OK);
+    let prompt = app.ai().last_prompt().expect("a prompt");
+    let block = |heading: &str| -> String {
+        prompt
+            .split(heading)
+            .nth(1)
+            .and_then(|rest| rest.split_once('\n'))
+            .and_then(|(_, rest)| rest.split("\n\n").next())
+            .unwrap_or_else(|| panic!("no block {heading}: {prompt}"))
+            .to_owned()
+    };
+    let matched = block("Items that match the question:");
+    for name in ["Garage", "Cordless drill", "Kitchen", "Ladder"] {
+        assert!(
+            matched.contains(&format!("| {name} |")),
+            "the premise: the meaning search returned every item: {prompt}"
+        );
+    }
+    assert_eq!(
+        block("\nRecently changed, most recent first"),
+        "- Ladder (listed above)\n- Kitchen (listed above)\n- Cordless drill (listed above)\n- Garage (listed above)",
+        "{prompt}"
+    );
+    assert_eq!(
+        block("\nAt the top level:"),
+        "- Garage (listed above)\n- Kitchen (listed above)",
+        "{prompt}"
+    );
 }

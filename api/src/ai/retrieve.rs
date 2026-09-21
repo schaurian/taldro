@@ -72,65 +72,102 @@ impl Candidate {
     }
 }
 
-/// The three blocks a prompt carries, as one list.
+/// The three blocks a prompt carries: every candidate once, and each block's own list of them.
 ///
-/// One `Vec` and two boundaries rather than three `Vec`s, because `normalise_answer` needs EVERY
-/// candidate as one slice -- that slice is what an id the model invented is checked against, and a
-/// candidate that fell out of it would be an id a client could not open.
+/// One `Vec` of candidates, because `normalise_answer` needs EVERY candidate as one slice -- that
+/// slice is what an id the model invented is checked against, and a candidate that fell out of it
+/// would be an id a client could not open. Beside it, each block keeps its OWN members in its OWN
+/// order, as positions in that `Vec` -- including the members an earlier block already wrote out.
+///
+/// That second half is the fix for #289 and #290. The blocks used to be cut out of the one list,
+/// so an item belonged to the first block it appeared in and to no other. In an inventory of
+/// twenty items or fewer the meaning search returns every item (a nearest-neighbour query returns
+/// its k nearest whatever the distance), so every item landed in "Items that match the question"
+/// and the prompt went on to say `Recently changed: - (none)` and `At the top level: - (none)`.
+/// On staging that was a model told the top level is empty while three lines said `top level`
+/// (one answer of three came back as `,` citing nothing), and a model with no recency order at all
+/// honestly refusing to say what was added last.
 #[derive(Debug, Clone)]
 pub struct Blocks {
     items: Vec<Candidate>,
-    matches_end: usize,
-    recent_end: usize,
+    /// Per block, in the block's order: the position of each member in `items`, and whether an
+    /// earlier block already wrote it out.
+    lines: [Vec<(usize, bool)>; 3],
+}
+
+/// One line of one block.
+#[derive(Debug, Clone, Copy)]
+pub struct Line<'a> {
+    pub candidate: &'a Candidate,
+    /// An earlier block wrote this item out in full; this block names it and says so, rather than
+    /// writing it out a second time or leaving it out.
+    pub above: bool,
+}
+
+impl Line<'_> {
+    pub fn id(&self) -> Uuid {
+        self.candidate.id()
+    }
 }
 
 impl Blocks {
-    /// The three blocks, deduplicated across each other keeping the FIRST block an id appeared in,
-    /// and capped at [`PROMPT_ITEM_CAP`] in total.
+    /// The three blocks. Each item is written out ONCE, in the first block it belongs to, and the
+    /// whole prompt holds at most [`PROMPT_ITEM_CAP`] items written out; a later block that also
+    /// holds an item names it as `above`, in its own place in that block's order.
     ///
-    /// First block wins, because an item the question matched is in the prompt for a better reason
-    /// than that it was changed yesterday, and a model told the same item twice is a model
-    /// counting it twice.
+    /// First block wins the full line, because an item the question matched is in the prompt for
+    /// a better reason than that it was changed yesterday, and a model told the same item twice
+    /// is a model counting it twice. But no block LOSES a member to an earlier one: "Recently
+    /// changed" is an order and "At the top level" is a set, and either one with holes in it is a
+    /// false statement about this inventory.
     pub fn new(matches: Vec<Candidate>, recent: Vec<Candidate>, roots: Vec<Candidate>) -> Blocks {
-        let mut seen: std::collections::HashSet<Uuid> = std::collections::HashSet::new();
+        let mut at: HashMap<Uuid, usize> = HashMap::new();
         let mut items = Vec::with_capacity(PROMPT_ITEM_CAP);
-        let mut matches_end = 0usize;
-        let mut recent_end = 0usize;
+        let mut lines: [Vec<(usize, bool)>; 3] = [Vec::new(), Vec::new(), Vec::new()];
         for (block, list) in [matches, recent, roots].into_iter().enumerate() {
+            let mut in_block: std::collections::HashSet<Uuid> = std::collections::HashSet::new();
             for c in list {
-                if items.len() == PROMPT_ITEM_CAP {
-                    break;
+                if !in_block.insert(c.id()) {
+                    continue;
                 }
-                if seen.insert(c.id()) {
-                    items.push(c);
+                match at.get(&c.id()) {
+                    Some(&i) => lines[block].push((i, true)),
+                    None if items.len() < PROMPT_ITEM_CAP => {
+                        at.insert(c.id(), items.len());
+                        lines[block].push((items.len(), false));
+                        items.push(c);
+                    }
+                    // Over the cap: not in the prompt at all, and so not in this block either.
+                    None => {}
                 }
             }
-            match block {
-                0 => {
-                    matches_end = items.len();
-                    recent_end = items.len();
-                }
-                1 => recent_end = items.len(),
-                _ => {}
-            }
         }
-        Blocks {
-            items,
-            matches_end,
-            recent_end,
-        }
+        Blocks { items, lines }
     }
 
-    pub fn matches(&self) -> &[Candidate] {
-        &self.items[..self.matches_end]
+    fn block(&self, block: usize) -> Vec<Line<'_>> {
+        self.lines[block]
+            .iter()
+            .map(|&(i, above)| Line {
+                candidate: &self.items[i],
+                above,
+            })
+            .collect()
     }
 
-    pub fn recent(&self) -> &[Candidate] {
-        &self.items[self.matches_end..self.recent_end]
+    /// The items that match the question, best first. Always written out: nothing comes before it.
+    pub fn matches(&self) -> Vec<Line<'_>> {
+        self.block(0)
     }
 
-    pub fn roots(&self) -> &[Candidate] {
-        &self.items[self.recent_end..]
+    /// The most recently changed items, MOST RECENT FIRST, whichever block wrote them out.
+    pub fn recent(&self) -> Vec<Line<'_>> {
+        self.block(1)
+    }
+
+    /// The items with no container, whichever block wrote them out.
+    pub fn roots(&self) -> Vec<Line<'_>> {
+        self.block(2)
     }
 
     /// Every candidate the model was shown. What an answer's ids are checked against.
@@ -155,7 +192,8 @@ impl Blocks {
 /// The three blocks of a prompt, hydrated in one pass.
 ///
 /// The ids are deduplicated BEFORE the database is asked, so an item that matched the question and
-/// was also changed yesterday is fetched once and, more to the point, reaches the model once.
+/// was also changed yesterday is fetched once. Each block then gets back every member it asked
+/// for, in its own order -- [`Blocks::new`] decides which block writes an item out.
 pub async fn blocks(
     pool: &PgPool,
     inventory_id: Uuid,
@@ -163,27 +201,29 @@ pub async fn blocks(
     recent: Vec<Hit>,
     roots: Vec<Hit>,
 ) -> AppResult<Blocks> {
+    let lists = [matched, recent, roots];
     let mut seen: std::collections::HashSet<Uuid> = std::collections::HashSet::new();
     let mut flat: Vec<Hit> = Vec::with_capacity(PROMPT_ITEM_CAP);
-    let mut block_of: HashMap<Uuid, usize> = HashMap::new();
-    for (block, list) in [matched, recent, roots].into_iter().enumerate() {
+    'fill: for list in &lists {
         for h in list {
             if flat.len() == PROMPT_ITEM_CAP {
-                break;
+                break 'fill;
             }
             if seen.insert(h.id) {
-                block_of.insert(h.id, block);
-                flat.push(h);
+                flat.push(*h);
             }
         }
     }
-    let hydrated = hydrate(pool, inventory_id, &flat).await?;
-    let mut parts: [Vec<Candidate>; 3] = [Vec::new(), Vec::new(), Vec::new()];
-    for c in hydrated {
-        let block = block_of.get(&c.id()).copied().unwrap_or(0);
-        parts[block].push(c);
-    }
-    let [matches, recent, roots] = parts;
+    let hydrated: HashMap<Uuid, Candidate> = hydrate(pool, inventory_id, &flat)
+        .await?
+        .into_iter()
+        .map(|c| (c.id(), c))
+        .collect();
+    let [matches, recent, roots] = lists.map(|list| {
+        list.iter()
+            .filter_map(|h| hydrated.get(&h.id).cloned())
+            .collect::<Vec<_>>()
+    });
     Ok(Blocks::new(matches, recent, roots))
 }
 
@@ -401,6 +441,9 @@ fn fuse(words: &[Uuid], meanings: &[Uuid], limit: usize) -> Vec<Hit> {
 
 /// The most recently touched items, whatever the question was. One of the three blocks a prompt
 /// carries, because "what did I add recently" is a question no search term answers.
+///
+/// MOST RECENT FIRST, and the order is part of the prompt's contract: the block's heading says so,
+/// and for items changed within the same minute it is the only order the model has.
 pub async fn recent(pool: &PgPool, inventory_id: Uuid, limit: i64) -> AppResult<Vec<Hit>> {
     let ids = sqlx::query_scalar!(
         r#"select id as "id!" from items_view
@@ -540,6 +583,119 @@ fn escape_like(q: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn candidate(n: u128, name: &str) -> Candidate {
+        let at = time::OffsetDateTime::from_unix_timestamp(1_760_000_000).expect("a date");
+        Candidate {
+            item: ItemDto {
+                id: Uuid::from_u128(n),
+                inventory_id: Uuid::from_u128(7),
+                parent_id: None,
+                name: name.to_owned(),
+                description: String::new(),
+                quantity: 1,
+                number: None,
+                tags: Vec::new(),
+                properties: BTreeMap::new(),
+                image: None,
+                child_count: 0,
+                deleted_at: None,
+                created_at: at,
+                updated_at: at,
+            },
+            path: Vec::new(),
+            score: 0.0,
+            matched: Match::Word,
+        }
+    }
+
+    fn names(lines: &[Line<'_>]) -> Vec<(String, bool)> {
+        lines
+            .iter()
+            .map(|l| (l.candidate.item.name.clone(), l.above))
+            .collect()
+    }
+
+    /// **MUST-RUN mutation (#289, #290).** An item the question matched is written out once, and
+    /// every LATER block it belongs to still lists it, in that block's own order, marked `above`.
+    /// This is the small-inventory case from staging: every item matched, and "Recently changed"
+    /// and "At the top level" came out as `- (none)`.
+    /// Mutation: skip an id that is already in `items` instead of pushing `(i, true)` -- the old
+    /// "first block wins, later blocks lose it" -- and the recency and root assertions read `[]`.
+    #[test]
+    fn a_later_block_keeps_every_member_an_earlier_block_wrote_out() {
+        let (garage, drill, pot, cellar) = (
+            candidate(1, "Garage"),
+            candidate(2, "Drill"),
+            candidate(3, "Pot"),
+            candidate(4, "Cellar"),
+        );
+        let blocks = Blocks::new(
+            vec![garage.clone(), drill.clone(), pot.clone(), cellar.clone()],
+            // Most recent first: the pot, then the drill.
+            vec![pot.clone(), drill.clone()],
+            vec![cellar.clone(), garage.clone()],
+        );
+        assert_eq!(blocks.all().len(), 4, "each item is written out once");
+        assert!(blocks.matches().iter().all(|l| !l.above));
+        assert_eq!(
+            names(&blocks.recent()),
+            [("Pot".to_owned(), true), ("Drill".to_owned(), true)],
+            "the recency block keeps its members and their order"
+        );
+        assert_eq!(
+            names(&blocks.roots()),
+            [("Cellar".to_owned(), true), ("Garage".to_owned(), true)],
+            "the top level is never emptied by a match"
+        );
+    }
+
+    /// A later block mixes the two kinds of line in ITS order: an item only it holds is written
+    /// out where it stands, between the ones written out above. And an id twice in one block is
+    /// one line.
+    /// Mutation: append the `above` lines after the new ones -> the order assertion fails.
+    #[test]
+    fn a_block_keeps_its_own_order_across_both_kinds_of_line() {
+        let (a, b, c) = (candidate(1, "A"), candidate(2, "B"), candidate(3, "C"));
+        let blocks = Blocks::new(
+            vec![b.clone()],
+            vec![a.clone(), b.clone(), b.clone(), c.clone()],
+            vec![],
+        );
+        assert_eq!(
+            names(&blocks.recent()),
+            [
+                ("A".to_owned(), false),
+                ("B".to_owned(), true),
+                ("C".to_owned(), false)
+            ]
+        );
+        assert!(blocks.roots().is_empty());
+    }
+
+    /// The cap counts items written out, not lines: forty items in the prompt at most, and a later
+    /// block still names the ones that are in it -- but never one the cap left out.
+    /// Mutation: count `above` lines against the cap -> the recency length assertion fails.
+    #[test]
+    fn the_cap_counts_items_and_never_admits_one_it_left_out() {
+        let many: Vec<Candidate> = (0..45u128)
+            .map(|n| candidate(n + 100, &format!("thing {n}")))
+            .collect();
+        let recent: Vec<Candidate> = many[..10].to_vec();
+        let late = candidate(999, "late");
+        let blocks = Blocks::new(many.clone(), recent, vec![late, many[44].clone()]);
+        assert_eq!(blocks.all().len(), PROMPT_ITEM_CAP);
+        assert_eq!(
+            blocks.recent().len(),
+            10,
+            "every recent item is in the prompt"
+        );
+        assert!(
+            blocks.roots().is_empty(),
+            "over the cap is out of the prompt, in every block: {:?}",
+            names(&blocks.roots())
+        );
+    }
 
     /// An item both lists found outranks an item only one found, and is labelled `word`.
     /// Mutation: label a shared id `Meaning` -> the `matched` assertion fails.

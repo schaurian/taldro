@@ -49,7 +49,7 @@ impl Kind {
 }
 
 /// What became of the provider call a row reserved. The column's check constraint admits exactly
-/// these six words, spelled here and in migration 0009 the same way.
+/// these seven words, spelled here and in migrations 0009 and 0010 the same way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
     /// Written; the provider has not answered yet. A row that stays this way for ten minutes is
@@ -68,6 +68,11 @@ pub enum Outcome {
     /// hung up, or the outer request deadline. Kept and counted: a dropped handler is exactly the
     /// case where a provider may have answered into a socket nobody was reading.
     Abandoned,
+    /// Answered, billed, and the answer said nothing -- not one letter or digit (#290: a `,`).
+    /// The person is told "no answer" and the action stays spent, because the provider billed it;
+    /// the tokens are the provider's own. Its own word so an operator can count how often a model
+    /// does this, which `ok` would have hidden.
+    Degenerate,
 }
 
 impl Outcome {
@@ -79,6 +84,7 @@ impl Outcome {
             Outcome::Timeout => "timeout",
             Outcome::Unparsed => "unparsed",
             Outcome::Abandoned => "abandoned",
+            Outcome::Degenerate => "degenerate",
         }
     }
 }
@@ -289,6 +295,20 @@ pub async fn taste_remaining(
 /// rather than record an implausible number.
 pub async fn settle(pool: &PgPool, id: Uuid, usage: Usage, ai: &AiConfig) -> AppResult<()> {
     settle_as(pool, id, Outcome::Ok, usage, ai).await
+}
+
+/// Settles a call that was answered, billed, and said nothing: the provider's own tokens, the cost
+/// they come to, and the word `degenerate`. The row stays and the action is spent -- exactly as
+/// [`settle`] would leave it, with an honest outcome. There is deliberately no path from here to
+/// [`release`]: a model can be asked to answer with only a comma, and a free call is not what that
+/// should buy.
+pub async fn settle_degenerate(
+    pool: &PgPool,
+    id: Uuid,
+    usage: Usage,
+    ai: &AiConfig,
+) -> AppResult<()> {
+    settle_as(pool, id, Outcome::Degenerate, usage, ai).await
 }
 
 async fn settle_as(
@@ -571,12 +591,12 @@ mod tests {
         assert_eq!(absurd, 18_446_744_073_709);
     }
 
-    /// The six outcomes are the six the table's check constraint admits, spelled the same way
-    /// here and in migration 0009.
+    /// The seven outcomes are the seven the table's check constraint admits, spelled the same way
+    /// here and in migrations 0009 and 0010.
     /// Mutation: rename `Timeout`'s string to "timed_out" -> `keep_unknown` violates the check
     /// constraint and every timeout test fails; this assertion fails first.
     #[test]
-    fn the_outcomes_are_the_six_the_table_admits() {
+    fn the_outcomes_are_the_seven_the_table_admits() {
         assert_eq!(
             [
                 Outcome::Reserved,
@@ -585,6 +605,7 @@ mod tests {
                 Outcome::Timeout,
                 Outcome::Unparsed,
                 Outcome::Abandoned,
+                Outcome::Degenerate,
             ]
             .map(Outcome::as_str),
             [
@@ -593,7 +614,8 @@ mod tests {
                 "provider_error",
                 "timeout",
                 "unparsed",
-                "abandoned"
+                "abandoned",
+                "degenerate"
             ]
         );
     }

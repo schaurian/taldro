@@ -65,6 +65,15 @@ refuses anything at or above 30 s at boot. The chart ships `25s`.
   The API retrieves candidates (above), gives the model the candidates with paths, quantities and dates, and a
   system prompt that answers **only from those items**, names them by id, and says so when nothing matches. The
   clients render the ids as item chips that open the item.
+- The prompt carries three lists: what matches the question, what changed most recently (**most recent first**,
+  every line stamped to the minute in UTC, the heading saying what time it is now), and the top level. Each item is
+  written out once, in the first list it belongs to; a later list it also belongs to names it "listed above", so no
+  list is ever falsely empty. In an inventory of twenty items or fewer the meaning search returns every item, and the
+  prompt used to say `Recently changed: - (none)` and `At the top level: - (none)` (#289, #290).
+- **An answer with no letter or digit in it is never shown** (#290: a `,`). The person gets the same `502` with
+  `details.reason = "ai_provider"` a provider failure gets ("No answer this time" on both clients), the thread is not
+  written, and the ledger keeps the billed row under the outcome `degenerate` -- the action stays spent, because the
+  provider billed it. One letter or digit is enough: a whole answer in Chinese or Korean can be one character.
 - Threads are stored server-side (`ai_threads`, `ai_messages`, per user and inventory, last 20 turns sent, kept
   30 days) so follow-ups work on both clients. `GET/DELETE /inventories/{inv}/ai/threads[/{id}]`.
 - Questions answered in this release: where is X; what is in Y; how many X; what did I add or change recently;

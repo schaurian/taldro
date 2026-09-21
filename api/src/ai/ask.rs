@@ -54,9 +54,13 @@ Rules:
 - You cannot move, change, add or delete anything. If you are asked to, say in one sentence that
   you can only tell the person what is in the inventory, and answer nothing else.
 - Answer in the language of the question, in two or three sentences, the way a person would say it
-  out loud.
+  out loud. Always answer in words: an answer is never empty and never only punctuation.
 - A path is written root › box › shelf, outermost first. Where something is, is its path.
-- Quantities and dates are given beside each item; use them rather than counting lines.
+- Quantities and times are given beside each item; use them rather than counting lines.
+- Each item is written out once, in the first list it belongs to. A later list it also belongs to
+  names it and says \"listed above\".
+- Times are UTC, to the minute. \"Recently changed\" is in order, most recent first, and its heading
+  says what time it is now. Say how long ago something changed rather than the clock time.
 ";
 
 /// The answer schema, in AUTHORED key order and with every object closed.
@@ -70,6 +74,14 @@ Rules:
 /// Both fields are required. Unlike a draft's `serial` and `barcode`, there is no field here whose
 /// invention would be harmful: an answer with no prose is not an answer, and an `item_ids` the
 /// model may omit is an answer with no chips. The empty LIST is always available to it.
+///
+/// Required also keeps the order: structured output writes required properties first, in schema
+/// order, so the prose cannot be pushed behind the ids (#290 asked; every one of 110 real answers
+/// measured for it began with `answer`). What the schema CANNOT say is "at least one word":
+/// `minLength` is outside the structured-output subset and is a 400 at Anthropic, and a `pattern`
+/// would make the grammar refuse to close the string -- turning a `,` this API can recognise and
+/// refuse into a forced word it cannot. So the rule is a `description`, which is exactly where
+/// Anthropic's own SDKs move a `minLength` they strip, and [`is_degenerate`] enforces it here.
 const SCHEMA: Node = Node::Obj(&[
     ("type", Node::Str("object")),
     ("additionalProperties", Node::Bool(false)),
@@ -78,7 +90,13 @@ const SCHEMA: Node = Node::Obj(&[
         "properties",
         // The prose first: it is what was asked for, and the ids are a citation of it.
         Node::Obj(&[
-            ("answer", Node::Obj(&[("type", Node::Str("string"))])),
+            (
+                "answer",
+                Node::Obj(&[
+                    ("type", Node::Str("string")),
+                    ("description", Node::Str(ANSWER_DESCRIPTION)),
+                ]),
+            ),
             (
                 "item_ids",
                 Node::Obj(&[
@@ -89,6 +107,11 @@ const SCHEMA: Node = Node::Obj(&[
         ]),
     ),
 ]);
+
+/// What the schema says an answer is. See [`SCHEMA`] for why this is a description and not a
+/// constraint.
+pub const ANSWER_DESCRIPTION: &str =
+    "The answer in words, in the language of the question. At least one word; never empty.";
 
 /// The answer schema as the bytes it is sent as. See [`SCHEMA`].
 pub fn schema() -> Box<serde_json::value::RawValue> {
@@ -129,11 +152,16 @@ fn ids_however_they_come<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<U
 /// names are answered from exactly these facts: what matches the words, what changed lately, and
 /// what the top level looks like. An empty block is written as its heading and `- (none)`, never
 /// omitted: a model told there are no root items answers "what is at the top level" correctly, and
-/// a model told nothing guesses.
+/// a model told nothing guesses. And `- (none)` is written ONLY when the block is empty -- a block
+/// whose members an earlier block wrote out names them instead (see [`retrieve::Blocks`]).
+///
+/// `now` is the moment the question is asked. "What did I add recently" is answered relative to
+/// it, and a model that is not told the time cannot say "an hour ago".
 pub fn user_turn(
     question: &str,
     history: &[(String, String)],
     blocks: &retrieve::Blocks,
+    now: time::OffsetDateTime,
 ) -> String {
     let mut out = String::with_capacity(4096);
     out.push_str("Question:\n");
@@ -155,20 +183,37 @@ pub fn user_turn(
         out.push('\n');
     }
 
-    block(&mut out, "Items that match the question:", blocks.matches());
-    block(&mut out, "Recently changed:", blocks.recent());
-    block(&mut out, "At the top level:", blocks.roots());
+    block(
+        &mut out,
+        "Items that match the question:",
+        &blocks.matches(),
+    );
+    let recent = format!(
+        "Recently changed, most recent first (now: {} UTC):",
+        stamp(now)
+    );
+    block(&mut out, &recent, &blocks.recent());
+    block(&mut out, "At the top level:", &blocks.roots());
     out
 }
 
-fn block(out: &mut String, heading: &str, items: &[retrieve::Candidate]) {
+fn block(out: &mut String, heading: &str, lines: &[retrieve::Line<'_>]) {
     out.push_str(heading);
     out.push('\n');
-    if items.is_empty() {
+    if lines.is_empty() {
         out.push_str("- (none)\n\n");
         return;
     }
-    for c in items {
+    for line in lines {
+        let c = line.candidate;
+        if line.above {
+            // The name and not the id: the id is on the line above, and a second copy of it is
+            // twenty tokens that tell the model nothing new.
+            out.push_str("- ");
+            out.push_str(&c.item.name);
+            out.push_str(" (listed above)\n");
+            continue;
+        }
         out.push_str("- ");
         out.push_str(&c.id().to_string());
         out.push_str(" | ");
@@ -180,7 +225,7 @@ fn block(out: &mut String, heading: &str, items: &[retrieve::Candidate]) {
         out.push_str(" | ");
         out.push_str(&c.item.child_count.to_string());
         out.push_str(" inside | changed ");
-        out.push_str(&day(c.item.updated_at));
+        out.push_str(&stamp(c.item.updated_at));
         out.push('\n');
     }
     out.push('\n');
@@ -199,11 +244,26 @@ fn where_it_is(path: &[PathEntry]) -> String {
         .join(" › ")
 }
 
-/// The date and not the timestamp: "what did I add recently" is a question about days, and the
-/// seconds would be tokens spent on nothing.
-fn day(at: time::OffsetDateTime) -> String {
+/// When something happened, to the MINUTE, in UTC.
+///
+/// Not the day (#289): "what did I add recently" is asked on the day things are added, and a
+/// column that gives every item of that day the same date is a model honestly refusing to order
+/// them -- which is what staging answered. Not the second either: a minute orders what a person
+/// adds by hand, the recency block's own order covers what they add inside one minute, and the
+/// seconds would be tokens spent on nothing. UTC because the server has no timezone of the
+/// person's to use, and the prompt says so -- and tells the model to say "an hour ago" rather
+/// than a clock time that would be wrong by their offset.
+fn stamp(at: time::OffsetDateTime) -> String {
+    let at = at.to_offset(time::UtcOffset::UTC);
     let d = at.date();
-    format!("{:04}-{:02}-{:02}", d.year(), u8::from(d.month()), d.day())
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}",
+        d.year(),
+        u8::from(d.month()),
+        d.day(),
+        at.hour(),
+        at.minute()
+    )
 }
 
 /// The provider's answer as something a client may be handed, or the reason it is not one.
@@ -215,12 +275,14 @@ fn day(at: time::OffsetDateTime) -> String {
 pub fn normalise_answer(
     raw: RawAnswer,
     allowed: &[retrieve::Candidate],
-) -> Result<(String, Vec<Uuid>), &'static str> {
+) -> Result<(String, Vec<Uuid>), Degenerate> {
     let answer = clean(&raw.answer);
-    if answer.is_empty() {
-        // An empty chat bubble is worse than "the provider did not answer", because the person
-        // cannot tell which of the two happened.
-        return Err("empty answer");
+    if is_degenerate(&answer) {
+        // An empty chat bubble, or a `,` in one, is worse than "the provider did not answer",
+        // because the person cannot tell which of the two happened -- and is still told nothing.
+        return Err(Degenerate {
+            answer: raw.answer.chars().take(DEGENERATE_LOGGED).collect(),
+        });
     }
     let allowed: std::collections::HashSet<Uuid> =
         allowed.iter().map(retrieve::Candidate::id).collect();
@@ -234,6 +296,32 @@ pub fn normalise_answer(
         }
     }
     Ok((answer, ids))
+}
+
+/// An answer that says nothing, kept for the log line that reports it.
+///
+/// `answer` is the provider's text as it came, cut to [`DEGENERATE_LOGGED`] characters. Safe to
+/// log, which no other answer is: a degenerate answer has no letter and no digit in it, so there
+/// is nothing of anybody's inventory it could carry. The whitespace and punctuation it DOES carry
+/// is exactly what the next person looking at #290 needs, and the first one did not have.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Degenerate {
+    pub answer: String,
+}
+
+/// How much of a degenerate answer reaches the log.
+pub const DEGENERATE_LOGGED: usize = 80;
+
+/// Whether an answer, as a chat bubble would hold it, says nothing: **not one letter and not one
+/// digit**, in any script. `,` from staging (#290), the empty string, `...`, `—`, `?!`, `[]`.
+///
+/// The threshold is one, and one is the only number that holds in the thirteen languages the
+/// clients ship: `有。` and `없어요` are whole answers in Chinese and Korean, `3` is a whole answer
+/// to "how many", so a rule of two or three characters refuses real answers, and a rule of zero is
+/// the `,` somebody paid an action for. `char::is_alphanumeric` is Unicode's Alphabetic or
+/// Numeric, which is every script's letters and digits, CJK ideographs, kana and Hangul included.
+pub fn is_degenerate(answer: &str) -> bool {
+    !answer.chars().any(char::is_alphanumeric)
 }
 
 /// An answer as a chat bubble holds it: NUL and control characters gone, newlines kept because two
@@ -354,7 +442,12 @@ pub async fn ask(
     let blocks = retrieve::blocks(&state.pool, m.inventory_id, matched, recent, roots).await?;
 
     let reservation = ledger::reserve(&state, m.user.id, Some(m.inventory_id), Kind::Ask).await?;
-    let user = user_turn(&question, &history, &blocks);
+    let user = user_turn(
+        &question,
+        &history,
+        &blocks,
+        time::OffsetDateTime::now_utc(),
+    );
     let completion = Completion {
         system: SYSTEM,
         user: &user,
@@ -377,24 +470,39 @@ pub async fn ask(
             return Err(AppError::AiUpstream);
         }
     };
-    // Settled before the answer is even read: the tokens were spent whatever this API makes of
-    // what came back.
-    ledger::settle(&state.pool, reservation.id, usage, ai).await?;
-
-    let parsed: RawAnswer = serde_json::from_str(&raw).map_err(|e| {
-        tracing::warn!(error = %e, provider = provider.name(), "the provider answered with something that is not an answer");
-        metrics::counter!("taldro_ai_failures_total").increment(1);
-        AppError::AiUpstream
-    })?;
-    let (answer, item_ids) = normalise_answer(parsed, blocks.all()).map_err(|reason| {
-        tracing::warn!(
-            reason,
-            provider = provider.name(),
-            "the provider answered nothing usable"
-        );
-        metrics::counter!("taldro_ai_failures_total").increment(1);
-        AppError::AiUpstream
-    })?;
+    // Read, then settled -- and what was read decides only the WORD the ledger keeps, never
+    // whether it keeps the row. The provider answered, so the tokens were spent whatever this API
+    // makes of the answer: a degenerate one is `degenerate` and still counted, exactly like `ok`.
+    // Nothing here can hand the action back; that is `ledger::settle_failure`'s alone, for a
+    // request the provider never accepted, and a free path out of an answer would be one anybody
+    // could take on purpose ("answer with only a comma").
+    let answer = serde_json::from_str::<RawAnswer>(&raw)
+        .map(|parsed| normalise_answer(parsed, blocks.all()));
+    match &answer {
+        Ok(Err(_)) => ledger::settle_degenerate(&state.pool, reservation.id, usage, ai).await?,
+        _ => ledger::settle(&state.pool, reservation.id, usage, ai).await?,
+    }
+    let (answer, item_ids) = match answer {
+        Ok(Ok(pair)) => pair,
+        Ok(Err(degenerate)) => {
+            // Never shown as an answer: the person gets the same "No answer this time" both
+            // clients already say for a provider that failed, and the action stays spent.
+            tracing::warn!(
+                answer = ?degenerate.answer,
+                output_tokens = usage.output_tokens,
+                provider = provider.name(),
+                model = provider.model(),
+                "the provider answered with no words"
+            );
+            metrics::counter!("taldro_ai_failures_total").increment(1);
+            return Err(AppError::AiUpstream);
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, provider = provider.name(), "the provider answered with something that is not an answer");
+            metrics::counter!("taldro_ai_failures_total").increment(1);
+            return Err(AppError::AiUpstream);
+        }
+    };
 
     // Written last, and only what the person said and what they were told. The thread exists only
     // once there is an answer to put in it, which is why a failed call leaves no half thread.
@@ -462,6 +570,12 @@ mod tests {
         }
     }
 
+    /// The moment the fixtures' questions are asked: 2025-10-09 10:30:00 UTC, about ninety minutes
+    /// after the fixtures' items last changed.
+    fn now() -> time::OffsetDateTime {
+        time::OffsetDateTime::from_unix_timestamp(1_760_005_800).expect("a date")
+    }
+
     fn blocks_fixture() -> retrieve::Blocks {
         retrieve::Blocks::new(
             vec![candidate("Cordless drill", &["Garage", "Shelf B"], 1, 0)],
@@ -500,6 +614,33 @@ mod tests {
         );
     }
 
+    /// The rules #289 and #290 added, because the user turn depends on each of them: the model must
+    /// know a later list names items rather than repeating them, that the recency list is in
+    /// order, that times are UTC and to say "an hour ago" rather than a clock time that is wrong
+    /// by the person's offset, and that an answer is words.
+    /// Mutation: delete the "listed above" sentence -> the first assertion fails.
+    #[test]
+    fn the_prompt_explains_the_lists_the_times_and_that_an_answer_is_words() {
+        let s = SYSTEM.to_lowercase();
+        assert!(
+            s.contains("says \"listed above\""),
+            "a model not told what a name-only line means may read it as a second item"
+        );
+        assert!(
+            s.contains("most recent first"),
+            "the recency list is an order"
+        );
+        assert!(s.contains("times are utc"), "the stamps carry no offset");
+        assert!(
+            s.contains("say how long ago"),
+            "a UTC clock time is the wrong time for everybody not in UTC"
+        );
+        assert!(
+            s.contains("always answer in words"),
+            "#290: an answer is never only punctuation"
+        );
+    }
+
     /// The answer schema is the citation contract: a string and a list of ids, nothing else, and
     /// `additionalProperties: false` because that is the subset structured output accepts.
     /// Mutation: add a third property -> the key-count assertion fails.
@@ -528,9 +669,33 @@ mod tests {
         let text = bytes.get();
         assert_eq!(
             text,
-            r#"{"type":"object","additionalProperties":false,"required":["answer","item_ids"],"properties":{"answer":{"type":"string"},"item_ids":{"type":"array","items":{"type":"string"}}}}"#,
+            r#"{"type":"object","additionalProperties":false,"required":["answer","item_ids"],"properties":{"answer":{"type":"string","description":"The answer in words, in the language of the question. At least one word; never empty."},"item_ids":{"type":"array","items":{"type":"string"}}}}"#,
             "the schema's bytes, key order included"
         );
+    }
+
+    /// #290: the answer field says it is words, and says it the only way structured output lets a
+    /// schema say it. `minLength` is a 400 at Anthropic; a `pattern` would force the grammar to
+    /// write a letter into an answer that had none, which this API could then no longer tell
+    /// from an answer. So: a description, and nothing that constrains.
+    /// Mutation: add `("minLength", ...)` to the answer node -> the constraint assertion fails
+    /// (and a real provider answers 400).
+    #[test]
+    fn the_answer_field_asks_for_words_without_a_constraint_the_provider_refuses() {
+        let answer = &schema_value()["properties"]["answer"];
+        assert_eq!(answer["type"], "string");
+        assert!(
+            answer["description"]
+                .as_str()
+                .is_some_and(|d| d.contains("At least one word")),
+            "{answer}"
+        );
+        for refused in ["minLength", "maxLength", "pattern"] {
+            assert!(
+                answer.get(refused).is_none(),
+                "{refused} is outside the structured-output subset: {answer}"
+            );
+        }
     }
 
     /// The user turn carries the three blocks, each item with its path, its quantity and when it
@@ -540,12 +705,11 @@ mod tests {
     #[test]
     fn the_user_turn_carries_the_items_with_their_paths() {
         let blocks = blocks_fixture();
-        let turn = user_turn("wo ist die Bohrmaschine", &[], &blocks);
+        let turn = user_turn("wo ist die Bohrmaschine", &[], &blocks, now());
         assert!(turn.contains("wo ist die Bohrmaschine"));
         assert!(turn.contains("Garage \u{203a} Shelf B"), "{turn}");
         assert!(turn.contains("quantity 1"), "{turn}");
         assert!(turn.contains("12 inside"), "{turn}");
-        assert!(turn.contains("changed 2025-10-09"), "{turn}");
         assert!(turn.contains("Items that match the question:"), "{turn}");
         assert!(turn.contains("Recently changed"), "{turn}");
         assert!(turn.contains("At the top level"), "{turn}");
@@ -559,6 +723,63 @@ mod tests {
         );
     }
 
+    /// **#289.** Every line says when its item last changed to the MINUTE, and the recency block
+    /// says what time it is now and that it is most recent first. A day is what staging sent:
+    /// every item of the inventory had the same date and the model honestly refused to order them.
+    /// Mutation: stamp lines with the date alone -> the `08:53` assertion fails.
+    #[test]
+    fn a_line_says_when_to_the_minute_and_the_recency_block_says_when_now_is() {
+        let turn = user_turn("what did I add recently?", &[], &blocks_fixture(), now());
+        assert!(turn.contains("| changed 2025-10-09 08:53\n"), "{turn}");
+        assert!(
+            turn.contains("\nRecently changed, most recent first (now: 2025-10-09 10:30 UTC):\n"),
+            "{turn}"
+        );
+    }
+
+    /// **MUST-RUN mutation (#289, #290).** In an inventory where the question matched every item,
+    /// the recency block still lists them MOST RECENT FIRST and the top level still lists the
+    /// roots -- by name, "listed above", not `- (none)`. Staging's prompt for "what is at the top
+    /// level?" said `At the top level: - (none)` while three lines said `top level`, and its
+    /// "what did I add recently?" had no recency order at all.
+    /// Mutation: write a `Line` with `above` as `- (none)` / skip it -> the recency assertion
+    /// fails; reverse the recency block -> the order assertion fails.
+    #[test]
+    fn a_block_whose_items_matched_names_them_in_its_own_order() {
+        let at = |secs: i64| time::OffsetDateTime::from_unix_timestamp(secs).expect("a date");
+        let mut garage = candidate("Garage", &[], 1, 1);
+        let mut drill = candidate("Drill", &["Garage"], 1, 0);
+        let mut pot = candidate("Pot", &["Kitchen"], 1, 0);
+        // Same minute for the drill and the pot: only the block's order tells them apart.
+        garage.item.updated_at = at(1_760_000_000);
+        drill.item.updated_at = at(1_760_000_100);
+        pot.item.updated_at = at(1_760_000_110);
+        let blocks = retrieve::Blocks::new(
+            vec![garage.clone(), drill.clone(), pot.clone()],
+            vec![pot.clone(), drill.clone(), garage.clone()],
+            vec![garage.clone()],
+        );
+        let turn = user_turn("what did I add recently?", &[], &blocks, now());
+        let recent = turn
+            .split("most recent first (now: 2025-10-09 10:30 UTC):\n")
+            .nth(1)
+            .and_then(|rest| rest.split("\n\n").next())
+            .expect("a recency block");
+        assert_eq!(
+            recent, "- Pot (listed above)\n- Drill (listed above)\n- Garage (listed above)",
+            "{turn}"
+        );
+        assert!(
+            turn.contains("At the top level:\n- Garage (listed above)\n"),
+            "{turn}"
+        );
+        assert!(!turn.contains("(none)"), "no block is empty: {turn}");
+        // And each item's id is still written exactly once, in the line that carries its facts.
+        for c in [&garage, &drill, &pot] {
+            assert_eq!(turn.matches(&c.id().to_string()).count(), 1, "{turn}");
+        }
+    }
+
     /// An empty block is its heading and `- (none)`, never nothing: a model told there are no root
     /// items answers "what is at the top level" correctly, and a model told nothing guesses.
     /// Mutation: skip an empty block -> the `(none)` assertion fails.
@@ -568,6 +789,7 @@ mod tests {
             "anything?",
             &[],
             &retrieve::Blocks::new(vec![], vec![], vec![]),
+            now(),
         );
         assert!(
             turn.contains("Items that match the question:\n- (none)"),
@@ -584,7 +806,7 @@ mod tests {
         let history: Vec<(String, String)> = (0..50)
             .map(|i| (format!("question {i}"), format!("answer {i}")))
             .collect();
-        let turn = user_turn("and now?", &history, &blocks_fixture());
+        let turn = user_turn("and now?", &history, &blocks_fixture(), now());
         assert!(!turn.contains("question 29"), "older than the window");
         assert!(turn.contains("question 30"), "{turn}");
         assert!(turn.contains("question 49"));
@@ -646,6 +868,61 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// **MUST-RUN mutation (#290).** An answer with no letter and no digit in it is not an answer,
+    /// in any script -- and an answer with ONE is, in every script the clients ship: a whole
+    /// answer in Chinese or Korean can be a single character, and "3" answers "how many".
+    /// Mutation: `is_degenerate` checks `is_empty()` only -> `","` is accepted and the first loop
+    /// fails on it.
+    #[test]
+    fn an_answer_with_no_letter_or_digit_is_degenerate_and_one_with_any_is_not() {
+        for nothing in [
+            ",", "", " \n ", "...", "\u{2014}", "?!", "[]", "\u{3002}", "\"\"",
+        ] {
+            let got = normalise_answer(
+                RawAnswer {
+                    answer: nothing.to_owned(),
+                    item_ids: vec![],
+                },
+                &[],
+            );
+            assert_eq!(
+                got,
+                Err(Degenerate {
+                    answer: nothing.to_owned()
+                }),
+                "{nothing:?} says nothing"
+            );
+        }
+        for something in [
+            "3",
+            "有。",
+            "\u{c5c6}\u{c5b4}\u{c694}",
+            "Ja.",
+            "Keller, Büro, Garage",
+            "\u{306f}\u{3044}",
+            "Да.",
+        ] {
+            assert!(!is_degenerate(something), "{something:?} is an answer");
+        }
+    }
+
+    /// What a degenerate answer carries to the log is bounded, and it can be logged at all only
+    /// because it has no letter or digit -- nothing of an inventory fits in it.
+    /// Mutation: carry the whole raw answer -> the length assertion fails.
+    #[test]
+    fn a_degenerate_answer_reaches_the_log_bounded() {
+        let long = ",".repeat(5_000);
+        let got = normalise_answer(
+            RawAnswer {
+                answer: long,
+                item_ids: vec![],
+            },
+            &[],
+        )
+        .expect_err("still says nothing");
+        assert_eq!(got.answer.chars().count(), DEGENERATE_LOGGED);
     }
 
     /// An answer is cut to what a chat bubble can hold, and control characters are stripped, the
