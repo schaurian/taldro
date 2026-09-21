@@ -19,7 +19,7 @@ package com.taldro.app.api.generated.models
 import kotlinx.serialization.*
 
 /**
- * Who on this instance may use AI. `All` is the self-hosted case -- the instance is somebody's own, and their own key pays for it. `Taste` is the hosted case until plan keys exist: each verified account gets a fixed number of AI actions for its lifetime, and the instance has a daily ceiling so one busy day cannot spend a month of budget.
+ * Who pays for AI that no plan pays for. `All`: the instance pays its own provider bill, so nothing is counted -- the self-hosted case. `Taste`: an account no plan covers gets a fixed number of AI actions for its lifetime, and the instance has a daily ceiling on them -- the taldro.com case. A plan's own allowance is counted in either mode except `All`.
  *
  * Values: ALL,TASTE
  */

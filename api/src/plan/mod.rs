@@ -5,5 +5,7 @@
 //! and is not part of it; the `plan_key` binary sits beside it and shares it by construction, so
 //! the tool that issues a key and the server that reads one can never disagree about what it means.
 
+pub mod dto;
+pub mod handlers;
 pub mod key;
 pub mod period;

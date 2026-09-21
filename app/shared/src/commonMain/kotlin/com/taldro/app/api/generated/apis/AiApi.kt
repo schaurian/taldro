@@ -252,10 +252,11 @@ open class AiApi : ApiClient {
     /**
      * The caller&#39;s AI allowance, so a client can show \&quot;12 free drafts left\&quot; before the person takes the photograph rather than after.
      * 
+     * @param inventory Narrows the answer to what pays for AI in this inventory. The caller must be a member. (optional)
      * @return MyAi
      */
     @Suppress("UNCHECKED_CAST")
-    open suspend fun myAi(): HttpResponse<MyAi> {
+    open suspend fun myAi(inventory: kotlin.String? = null): HttpResponse<MyAi> {
 
         val localVariableAuthNames = listOf<String>("bearer")
 
@@ -263,6 +264,7 @@ open class AiApi : ApiClient {
             io.ktor.client.utils.EmptyContent
 
         val localVariableQuery = mutableMapOf<String, List<String>>()
+        inventory?.apply { localVariableQuery["inventory"] = listOf("$inventory") }
         val localVariableHeaders = mutableMapOf<String, String>()
 
         val localVariableConfig = RequestConfig<kotlin.Any?>(

@@ -29,7 +29,11 @@ async fn without_a_provider_the_server_offers_no_ai(pool: PgPool) {
         .await
         .expect(StatusCode::OK)
         .json();
-    assert_eq!(mine, json!({ "access": "all", "taste_remaining": null }));
+    assert_eq!(
+        mine,
+        json!({ "access": "all", "taste_remaining": null,
+                "plan": "free", "plan_status": "none", "allowance": null, "seat": null })
+    );
 }
 
 /// With a provider: drafts on, ask on, and the generic label as configured.
@@ -114,7 +118,11 @@ async fn me_ai_counts_down_the_taste_allowance(pool: PgPool) {
         .await
         .expect(StatusCode::OK)
         .json();
-    assert_eq!(mine, json!({ "access": "taste", "taste_remaining": 3 }));
+    assert_eq!(
+        mine,
+        json!({ "access": "taste", "taste_remaining": 3,
+                "plan": "free", "plan_status": "none", "allowance": null, "seat": null })
+    );
     app.post(
         &format!("/inventories/{}/ai/draft", s.inventory_id),
         &s.token,
@@ -163,7 +171,11 @@ async fn an_unlimited_address_has_no_counter(pool: PgPool) {
         .await
         .expect(StatusCode::OK)
         .json();
-    assert_eq!(mine, json!({ "access": "taste", "taste_remaining": null }));
+    assert_eq!(
+        mine,
+        json!({ "access": "taste", "taste_remaining": null,
+                "plan": "free", "plan_status": "none", "allowance": null, "seat": null })
+    );
 }
 
 /// `/me/ai` is about the caller, so it needs the caller.

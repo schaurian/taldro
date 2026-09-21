@@ -391,7 +391,7 @@ pub struct AskAnswer {
     responses((status = 200, description = "The answer and the items it rests on", body = AskAnswer),
               (status = 400, description = "bad_request: the inventory id is not a UUID, or the body is not valid JSON", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 403, description = "forbidden. With details.reason ai_allowance_used the account has spent its free AI actions; with email_unverified the address is not confirmed and this server grants AI to confirmed accounts only", body = ErrorBody),
+              (status = 403, description = "forbidden. details.reason: ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory, the caller is not a member, or thread_id names no thread of theirs", body = ErrorBody),
               (status = 413, description = "payload_too_large: the body exceeds the byte limit", body = ErrorBody),
               (status = 422, description = "validation_failed: the question is empty or longer than 2000 characters", body = ErrorBody),

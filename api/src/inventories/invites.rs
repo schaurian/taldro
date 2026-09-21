@@ -270,6 +270,7 @@ pub async fn preview_invite(
     responses((status = 200, description = "The inventory the caller just joined", body = InventorySummary),
               (status = 400, description = "bad_request: the code does not percent-decode to UTF-8", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 403, description = "forbidden with details.reason plan_seats_used: joining as an editor or owner would take a seat the covering plan does not have (details.seats, details.used)", body = ErrorBody),
               (status = 404, description = "not_found: no invite with that code", body = ErrorBody),
               (status = 410, description = "invite_expired", body = ErrorBody),
               (status = 422, description = "validation_failed: the code carries a character no code can hold", body = ErrorBody)))]

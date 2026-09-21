@@ -118,7 +118,7 @@ pub async fn get_inventory(
     responses((status = 200, description = "The updated inventory", body = InventorySummary),
               (status = 400, description = "bad_request: the inventory id is not a UUID, or the body is not valid JSON", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 403, description = "forbidden: owner required", body = ErrorBody),
+              (status = 403, description = "forbidden: owner required; with details.reason plan_items_exceeded the inventory is over the covering plan's item limit and is read-only until the count is back under", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
               (status = 413, description = "payload_too_large", body = ErrorBody),
               (status = 422, description = "validation_failed", body = ErrorBody)))]

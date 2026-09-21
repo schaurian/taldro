@@ -204,7 +204,7 @@ pub struct ImportArchive(pub Vec<u8>);
     responses((status = 201, description = "The new inventory and what arrived in it", body = ImportSummary),
               (status = 400, description = "bad_request: the request could not be read", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 403, description = "forbidden: a read-only token, or the archive holds more items than this server allows (details.reason)", body = ErrorBody),
+              (status = 403, description = "forbidden: a read-only token; the archive holds more items than this server allows in one import (details.reason plan_item_limit); or its live items would take the caller's plan past its item limit (details.reason plan_items_exceeded, with limit, used and adding)", body = ErrorBody),
               (status = 413, description = "payload_too_large: the body is over 100 MiB, or a photograph in it is over the 8 000 000 pixels the decoder admits", body = ErrorBody),
               (status = 415, description = "unsupported_media_type: the body is not declared as a zip, or a photograph in it is a format this server does not store", body = ErrorBody),
               (status = 422, description = "validation_failed: the archive is not a taldro export, is damaged, or contradicts itself; details names the entry, or `format`, or `version`", body = ErrorBody),

@@ -31,7 +31,7 @@ fn validate_number(v: &mut Validator, raw: &str, tags: Option<&[String]>) -> Str
     responses((status = 201, description = "The created item", body = ItemDto),
               (status = 400, description = "bad_request: the inventory id is not a UUID, or the body is not valid JSON", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required; with details.reason plan_items_exceeded the covering plan is at its item limit (details.limit, details.used)", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
               (status = 409, description = "tag_taken: another LIVE item holds the tag or the number, and details names it; a trashed holder yields it to the created item instead. number_retired: the tag or number belonged to a purged item and the inventory does not reuse numbers. numbers_exhausted: the inventory numbers automatically and has no number left up to 999-999", body = ErrorBody),
               (status = 413, description = "payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height)", body = ErrorBody),
@@ -144,7 +144,7 @@ pub struct GeneratedTag {
     responses((status = 201, description = "The item's generated tag, freshly allocated or the one it already had", body = GeneratedTag),
               (status = 400, description = "bad_request: a path segment is not a UUID", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required; with details.reason plan_items_exceeded the inventory is over the covering plan's item limit and is read-only until the count is back under (details.limit, details.used)", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory or item, or the caller is not a member", body = ErrorBody),
               (status = 422, description = "validation_failed: the item already holds the maximum number of tags", body = ErrorBody)))]
 pub async fn generate_tag(
@@ -318,7 +318,7 @@ pub async fn list_items(
     responses((status = 200, description = "The updated item", body = ItemDto),
               (status = 400, description = "bad_request: a path segment is not a UUID, or the body is not valid JSON", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required; with details.reason plan_items_exceeded the inventory is over the covering plan's item limit and is read-only until the count is back under (details.limit, details.used)", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory or item", body = ErrorBody),
               (status = 409, description = "tag_taken: another LIVE item holds the tag or the number, and details names it (a trashed holder yields it to this item instead); number_retired when the tag or number belonged to a purged item and the inventory does not reuse numbers; or cycle when the new parent is the item's own descendant", body = ErrorBody),
               (status = 413, description = "payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height)", body = ErrorBody),

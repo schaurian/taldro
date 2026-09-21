@@ -121,7 +121,7 @@ pub async fn list_members(
     responses((status = 200, description = "The updated membership", body = MemberDto),
               (status = 400, description = "bad_request: a path segment is not a UUID, or the body is not valid JSON", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 403, description = "forbidden: owner required", body = ErrorBody),
+              (status = 403, description = "forbidden: owner required; with details.reason plan_seats_used the promotion would take a seat the covering plan does not have (details.seats, details.used)", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory or member", body = ErrorBody),
               (status = 409, description = "last_owner: details lists the inventory that would be left without an owner", body = ErrorBody),
               (status = 413, description = "payload_too_large", body = ErrorBody)))]

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "taldro",
-    "description": "Home inventory with NFC and QR tags.\n\nEvery failure answers the `ErrorBody` shape, and each operation lists the statuses it can produce. Two are exceptions, possible on any operation and not repeated on each: `500 internal`, an unexpected failure, and `503 unavailable`, the database at capacity (no pooled connection free, or a lock or statement past its timeout). Operations that hash a password or decode an image list their 503 because they can also meet the server's memory budget. Every 503 carries `Retry-After`.\n\nThe operational routes — `/healthz`, `/readyz`, `/metrics`, `/docs` and `/openapi.json` — are deliberately outside this document.\n\nTwo more answers are possible on every operation that takes a bearer, and are stated here rather than on each: `401 unauthorized` with `details.reason` `token_expired` when the token is past its `expires_at` (it is deleted on that request), and `403 forbidden` with `details.reason` `token_read_only` on any method but GET and HEAD when the token is read-only. `GET /api/v1/server` says which of the optional features — invite-only registration, mail, AI — this server has.\n\nAI, when this server has a provider configured (`GET /api/v1/server` says so in `ai.drafts`), answers three failures with a reason in `details`: `503 unavailable` with `ai_disabled` when no provider is configured and `ai_busy` when the server's AI budget for the day is used up; `502 bad_gateway` with `ai_provider` when the provider failed or did not answer, whose cause is logged and never echoed; and `403 forbidden` with `ai_allowance_used` when the account has spent its free AI actions or `email_unverified` when this server grants AI to confirmed addresses only. `GET /api/v1/me/ai` is where a client reads how many actions are left.\n\nAn answer from `POST /inventories/{inv}/ai/ask` cites the items it rests on by id, and every id it cites is an item of that inventory that the caller may read; the server drops any other. `GET /inventories/{inv}/search` is not an AI route: it dials no provider, sends nothing anywhere and is billed to nobody.",
+    "description": "Home inventory with NFC and QR tags.\n\nEvery failure answers the `ErrorBody` shape, and each operation lists the statuses it can produce. Two are exceptions, possible on any operation and not repeated on each: `500 internal`, an unexpected failure, and `503 unavailable`, the database at capacity (no pooled connection free, or a lock or statement past its timeout). Operations that hash a password or decode an image list their 503 because they can also meet the server's memory budget. Every 503 carries `Retry-After`.\n\nThe operational routes — `/healthz`, `/readyz`, `/metrics`, `/docs` and `/openapi.json` — are deliberately outside this document.\n\nTwo more answers are possible on every operation that takes a bearer, and are stated here rather than on each: `401 unauthorized` with `details.reason` `token_expired` when the token is past its `expires_at` (it is deleted on that request), and `403 forbidden` with `details.reason` `token_read_only` on any method but GET and HEAD when the token is read-only. `GET /api/v1/server` says which of the optional features — invite-only registration, mail, AI — this server has.\n\nAI, when this server has a provider configured (`GET /api/v1/server` says so in `ai.drafts`), answers three failures with a reason in `details`: `503 unavailable` with `ai_disabled` when no provider is configured and `ai_busy` when the server's AI budget for the day is used up; `502 bad_gateway` with `ai_provider` when the provider failed or did not answer, whose cause is logged and never echoed; and `403 forbidden` with `ai_allowance_used` when the account has spent its free AI actions or `email_unverified` when this server grants AI to confirmed addresses only. `GET /api/v1/me/ai` is where a client reads how many actions are left.\n\nAn answer from `POST /inventories/{inv}/ai/ask` cites the items it rests on by id, and every id it cites is an item of that inventory that the caller may read; the server drops any other. `GET /inventories/{inv}/search` is not an AI route: it dials no provider, sends nothing anywhere and is billed to nobody.\n\nPlans (`GET /api/v1/me/plan`) add refusals with a reason in `details`. On inventory routes, all `403 forbidden`: `plan_items_exceeded` (with `limit` and `used`, and `adding` on an import) when a write would add an item past the covering plan's item limit, or when any write but a delete, the trash, members, invites and export is made while the inventory is over it; `plan_seats_used` (with `seats` and `used`) when a member who can write, or a person who uses AI, would take a seat the plan does not have; and on the AI routes `plan_allowance_used` (with `resets_at`), `plan_expired` (with `expired_at`) and `plan_no_ai`. Redeeming a key answers `400 bad_request` with `plan_key_malformed`, `403 forbidden` with `plan_key_signature`, `plan_key_unknown_version` or `plan_key_not_yet_valid`, and `409 conflict` with `plan_key_claimed`, `plan_key_superseded` or `plan_instance_key`.",
     "version": "0.0.0"
   },
   "servers": [
@@ -257,7 +257,7 @@
             }
           },
           "403": {
-            "description": "forbidden with details.reason registration_closed: this instance is invite-only and no invite_code was given",
+            "description": "forbidden with details.reason registration_closed: this instance is invite-only and no invite_code was given; with plan_seats_used the invite would take a seat the covering plan does not have, and no account was created",
             "content": {
               "application/json": {
                 "schema": {
@@ -703,7 +703,7 @@
             }
           },
           "403": {
-            "description": "forbidden: a read-only token, or the archive holds more items than this server allows (details.reason)",
+            "description": "forbidden: a read-only token; the archive holds more items than this server allows in one import (details.reason plan_item_limit); or its live items would take the caller's plan past its item limit (details.reason plan_items_exceeded, with limit, used and adding)",
             "content": {
               "application/json": {
                 "schema": {
@@ -971,7 +971,7 @@
             }
           },
           "403": {
-            "description": "forbidden: owner required",
+            "description": "forbidden: owner required; with details.reason plan_items_exceeded the inventory is over the covering plan's item limit and is read-only until the count is back under",
             "content": {
               "application/json": {
                 "schema": {
@@ -1079,7 +1079,7 @@
             }
           },
           "403": {
-            "description": "forbidden. With details.reason ai_allowance_used the account has spent its free AI actions; with email_unverified the address is not confirmed and this server grants AI to confirmed accounts only",
+            "description": "forbidden. details.reason: ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory",
             "content": {
               "application/json": {
                 "schema": {
@@ -1237,7 +1237,7 @@
             }
           },
           "403": {
-            "description": "forbidden: editor or owner required. With details.reason ai_allowance_used the account has spent its free AI actions; with email_unverified the address is not confirmed and this server grants AI to confirmed accounts only",
+            "description": "forbidden: editor or owner required. details.reason: ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_items_exceeded, the covering plan is at its item limit so the draft could not be saved; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory",
             "content": {
               "application/json": {
                 "schema": {
@@ -2114,7 +2114,7 @@
             }
           },
           "403": {
-            "description": "forbidden: editor or owner required",
+            "description": "forbidden: editor or owner required; with details.reason plan_items_exceeded the covering plan is at its item limit (details.limit, details.used)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2421,7 +2421,7 @@
             }
           },
           "403": {
-            "description": "forbidden: editor or owner required",
+            "description": "forbidden: editor or owner required; with details.reason plan_items_exceeded the inventory is over the covering plan's item limit and is read-only until the count is back under (details.limit, details.used)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2660,7 +2660,7 @@
             }
           },
           "403": {
-            "description": "forbidden: editor or owner required",
+            "description": "forbidden: editor or owner required; with details.reason plan_items_exceeded the covering plan is at its item limit, or the restored items would take it past it (details.limit, details.used)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2756,7 +2756,7 @@
             }
           },
           "403": {
-            "description": "forbidden: editor or owner required",
+            "description": "forbidden: editor or owner required; with details.reason plan_items_exceeded the inventory is over the covering plan's item limit and is read-only until the count is back under (details.limit, details.used)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3104,7 +3104,7 @@
             }
           },
           "403": {
-            "description": "forbidden: owner required",
+            "description": "forbidden: owner required; with details.reason plan_seats_used the promotion would take a seat the covering plan does not have (details.seats, details.used)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3594,6 +3594,16 @@
               }
             }
           },
+          "403": {
+            "description": "forbidden with details.reason plan_seats_used: joining as an editor or owner would take a seat the covering plan does not have (details.seats, details.used)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "404": {
             "description": "not_found: no invite with that code",
             "content": {
@@ -3902,6 +3912,18 @@
         ],
         "summary": "The caller's AI allowance, so a client can show \"12 free drafts left\" before the person takes\nthe photograph rather than after.",
         "operationId": "my_ai",
+        "parameters": [
+          {
+            "name": "inventory",
+            "in": "query",
+            "description": "Narrows the answer to what pays for AI in this inventory. The caller must be a member.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The caller's AI access and what is left of it",
@@ -3913,8 +3935,28 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request: inventory is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "401": {
             "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, or the caller is not a member",
             "content": {
               "application/json": {
                 "schema": {
@@ -4124,6 +4166,246 @@
                 "description": "Seconds to wait before retrying"
               }
             },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/me/plan": {
+      "get": {
+        "tags": [
+          "plan"
+        ],
+        "summary": "The plan this account is under, and every key it holds.",
+        "operationId": "get_plan",
+        "responses": {
+          "200": {
+            "description": "The plan in force for the caller: the server's own in instance mode, else the strongest key the caller holds, else Free",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: published ahead of its implementation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "plan"
+        ],
+        "summary": "Release one of the caller's plan keys. Nothing is reset: redeeming the same key again resumes\nexactly where it left off, because the allowance belongs to the customer, not to the claim.",
+        "operationId": "release_plan",
+        "parameters": [
+          {
+            "name": "key_id",
+            "in": "query",
+            "description": "Which of the caller's keys to release; omitted, the one `GET /me/plan` shows.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Released, or nothing was held"
+          },
+          "400": {
+            "description": "bad_request: the query string cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: key_id names no key the caller holds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict with details.reason plan_instance_key: this server's plan is set by its operator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: published ahead of its implementation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/me/plan/redeem": {
+      "post": {
+        "tags": [
+          "plan"
+        ],
+        "summary": "Redeem a plan key on this account.",
+        "operationId": "redeem_plan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedeemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Redeemed; the caller's plan, as GET /me/plan answers it. A lapsed key is accepted and reported as lapsed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: the body is not JSON, or with details.reason plan_key_malformed the string is not a plan key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden. details.reason: plan_key_signature, this server does not trust what signed the key; plan_key_unknown_version, the key needs a newer taldro; plan_key_not_yet_valid, the key's term has not started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict. details.reason: plan_key_claimed, another account holds this key or its customer's plan; plan_key_superseded, the caller holds a newer key of the same customer; plan_instance_key, this server's plan is set by its operator and nothing is redeemed here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: too many redemptions from this address (TALDRO_PLAN_REDEEM_LIMIT); details.retry_after_seconds says when to try again",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: published ahead of its implementation",
             "content": {
               "application/json": {
                 "schema": {
@@ -4428,7 +4710,7 @@
     "schemas": {
       "AiAccess": {
         "type": "string",
-        "description": "Who on this instance may use AI. `All` is the self-hosted case -- the instance is somebody's\nown, and their own key pays for it. `Taste` is the hosted case until plan keys exist: each\nverified account gets a fixed number of AI actions for its lifetime, and the instance has a\ndaily ceiling so one busy day cannot spend a month of budget.",
+        "description": "Who pays for AI that no plan pays for. `All`: the instance pays its own provider bill, so\nnothing is counted -- the self-hosted case. `Taste`: an account no plan covers gets a fixed\nnumber of AI actions for its lifetime, and the instance has a daily ceiling on them -- the\ntaldro.com case. A plan's own allowance is counted in either mode except `All`.",
         "enum": [
           "all",
           "taste"
@@ -4536,6 +4818,86 @@
           }
         }
       },
+      "AiSeatDto": {
+        "type": "object",
+        "description": "On a plan whose seats are the people who use AI (Home).",
+        "required": [
+          "held",
+          "of",
+          "used"
+        ],
+        "properties": {
+          "held": {
+            "type": "boolean",
+            "description": "Whether the caller holds a seat this period."
+          },
+          "of": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "used": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "AllowanceDto": {
+        "type": "object",
+        "description": "A plan's AI allowance for the caller's bucket, as the AI surfaces show it.",
+        "required": [
+          "pooled",
+          "period_start",
+          "period_end"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pooled": {
+            "type": "boolean"
+          },
+          "remaining": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`null` when the allowance is unlimited -- no counter to show, never \"none left\".",
+            "minimum": 0
+          },
+          "resets_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the next grant arrives: what \"No AI actions left until …\" names. `null` when no later\nperiod of this term grants any."
+          },
+          "rolled_over": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "AskAnswer": {
         "type": "object",
         "required": [
@@ -4620,6 +4982,14 @@
             "$ref": "#/components/schemas/UserDto"
           }
         }
+      },
+      "BillingPeriod": {
+        "type": "string",
+        "description": "The billing period that was paid. A year is one period and grants twelve months at once.",
+        "enum": [
+          "month",
+          "year"
+        ]
       },
       "ChangeEmailRequest": {
         "type": "object",
@@ -4854,11 +5224,11 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "The machine-readable failure, the value a client branches on. One of `bad_request`,\n`unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,\n`tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,\n`invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,\n`validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `unavailable`,\n`bad_gateway`, `internal`. Each\noperation names the ones it can produce in its response descriptions; `internal`,\n`timeout` and `unavailable` are possible on any of them.",
+            "description": "The machine-readable failure, the value a client branches on. One of `bad_request`,\n`unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,\n`tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,\n`conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,\n`validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `not_implemented`,\n`unavailable`, `bad_gateway`, `internal`. Each operation names the ones it can produce in\nits response descriptions; `internal`, `timeout` and `unavailable` are possible on any of\nthem.",
             "example": "not_found"
           },
           "details": {
-            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden`\n(`registration_closed`, `token_read_only`, `session_required`, `ai_allowance_used`,\n`plan_item_limit`,\n`email_unverified`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`, `ai_disabled`, `ai_busy`), a `bad_gateway` (`ai_provider`) and a\n`token_name_taken`; and `retry_after_seconds` for\n`rate_limited`. Free-form\non purpose -- a schema that pinned it to an object would make the 422 body invalid."
+            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,\n`token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,\n`plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,\n`plan_expired`, `plan_no_ai`, `plan_key_signature`, `plan_key_unknown_version`,\n`plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`), a `conflict`\n(`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`, `ai_disabled`, `ai_busy`), a `bad_gateway` (`ai_provider`) and a\n`token_name_taken`; the numbers a plan refusal needs (`limit`, `used`, `adding`,\n`seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited`.\nFree-form on purpose -- a schema that pinned it to an object would make the 422 body\ninvalid."
           },
           "message": {
             "type": "string"
@@ -4912,6 +5282,35 @@
               "null"
             ],
             "description": "`<TALDRO_PUBLIC_UI_URL>/t/<tag>`, or null when the server has no public UI URL. A label printed\nwithout one carries the bare tag: the apps still read it, a phone's camera opens nothing."
+          }
+        }
+      },
+      "HeldPlanDto": {
+        "type": "object",
+        "description": "One key the caller holds. Several are possible: a household plan and a business plan.",
+        "required": [
+          "key_id",
+          "plan",
+          "licensee",
+          "status",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "key_id": {
+            "type": "string"
+          },
+          "licensee": {
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PlanName"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PlanStatus"
           }
         }
       },
@@ -5288,6 +5687,32 @@
           }
         }
       },
+      "ItemsDto": {
+        "type": "object",
+        "required": [
+          "limit",
+          "used",
+          "read_only"
+        ],
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "description": "`0` means unlimited.",
+            "minimum": 0
+          },
+          "read_only": {
+            "type": "boolean",
+            "description": "Over the limit. New items, edits and restores are refused until the count is back under;\ndeleting, the trash, members, invites and export still work, and nothing was deleted."
+          },
+          "used": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Items in every inventory this plan covers, the trash left out: the inventory list's\n`item_count`, summed.",
+            "minimum": 0
+          }
+        }
+      },
       "ItemsPage": {
         "type": "object",
         "required": [
@@ -5392,14 +5817,44 @@
       },
       "MyAi": {
         "type": "object",
-        "description": "What the caller's own AI allowance looks like.",
+        "description": "What the caller's AI looks like: who pays, and what is left.",
         "required": [
           "access"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/AiAccess",
-            "description": "`all`: everyone on this server may use AI. `taste`: each confirmed account gets a fixed\nnumber of AI actions for its lifetime."
+            "description": "`all`: this server pays its own provider and counts nothing. `taste`: an account no plan\ncovers gets a fixed number of AI actions for its lifetime; a plan's allowance is in\n`allowance`."
+          },
+          "allowance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AllowanceDto",
+                "description": "The plan's allowance for the caller's bucket; `null` when no plan pays, the plan sells no\nAI, or this server counts nothing."
+              }
+            ]
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PlanName",
+            "description": "The plan that pays for this caller's AI -- with `?inventory=`, in that inventory -- or\n`free`."
+          },
+          "plan_status": {
+            "$ref": "#/components/schemas/PlanStatus",
+            "description": "`lapsed`: the plan that paid for AI here expired, and AI answers `plan_expired`."
+          },
+          "seat": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AiSeatDto",
+                "description": "On a plan whose seats are the people who use AI: whether the caller holds one this period."
+              }
+            ]
           },
           "taste_remaining": {
             "type": [
@@ -5407,7 +5862,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "How many AI actions are left, or `null` when no allowance applies to this account -- an\n`all` server, or an address the operator exempted. `null` is \"no counter\", never \"none\nleft\"."
+            "description": "The taste actions left, or `null` when no taste applies: an `all` server, or AI a plan\npays for. `null` is \"no counter\", never \"none left\"."
           }
         }
       },
@@ -5432,6 +5887,229 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "PlanAiDto": {
+        "type": "object",
+        "description": "The plan's AI, for the caller's bucket: the whole plan's when `pooled`, the caller's own when\nthe plan counts AI per person.",
+        "required": [
+          "pooled",
+          "per_seat",
+          "period",
+          "period_start",
+          "period_end"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "This period's grant; `null` with `rolled_over` and `remaining` when the allowance is\nunlimited.",
+            "minimum": 0
+          },
+          "per_seat": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Actions per seat per month, even on a yearly plan.",
+            "minimum": 0
+          },
+          "period": {
+            "$ref": "#/components/schemas/BillingPeriod"
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pooled": {
+            "type": "boolean"
+          },
+          "remaining": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "resets_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the next period's grant arrives; `null` when no later period of this term grants any."
+          },
+          "rolled_over": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What earlier periods left that is still valid (a grant is valid in its own period and the\nthree after it).",
+            "minimum": 0
+          }
+        }
+      },
+      "PlanDto": {
+        "type": "object",
+        "description": "The plan this account is under: the server's own in instance mode, else the strongest key the\naccount holds, else Free. Never the key itself: `key_id` names it.",
+        "required": [
+          "plan",
+          "source",
+          "status",
+          "redeemable",
+          "items",
+          "held"
+        ],
+        "properties": {
+          "ai": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlanAiDto",
+                "description": "`null` when the key sells no AI, when the server counts no AI (`all`), and on Free -- where\nthe taste is in `GET /me/ai`."
+              }
+            ]
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "grace_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The first instant the plan is no longer honoured: `expires_at` plus the key's grace."
+          },
+          "held": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldPlanDto"
+            },
+            "description": "Every key this account holds on this server, the one shown above included. Empty in\ninstance mode."
+          },
+          "items": {
+            "$ref": "#/components/schemas/ItemsDto"
+          },
+          "key_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "licensee": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who the key was issued to, verbatim: the About line's \"Licensed to …\". `null` on Free with\nno key; set on a lapsed key, so a client can say whose plan expired."
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PlanName"
+          },
+          "redeemable": {
+            "type": "boolean",
+            "description": "Whether this server accepts `POST /me/plan/redeem`; false in instance mode."
+          },
+          "seats": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SeatsDto",
+                "description": "`null` on Free."
+              }
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/PlanSource"
+          },
+          "starts_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PlanStatus"
+          }
+        }
+      },
+      "PlanMode": {
+        "type": "string",
+        "description": "How this server gets its plan. `instance`: one customer, whose key covers every account and\nevery inventory, and nothing to redeem. `account`: accounts redeem keys.",
+        "enum": [
+          "instance",
+          "account"
+        ]
+      },
+      "PlanName": {
+        "type": "string",
+        "description": "The plan in force. `free` is not a key: it is what an account or a server has without one, and\nwhat a lapsed or not-yet-valid key grants.",
+        "enum": [
+          "free",
+          "home",
+          "teams",
+          "enterprise"
+        ]
+      },
+      "PlanSource": {
+        "type": "string",
+        "description": "Where the plan comes from: `instance` (the operator's `TALDRO_PLAN_KEY`), `account` (a key this\naccount redeemed), `none`.",
+        "enum": [
+          "instance",
+          "account",
+          "none"
+        ]
+      },
+      "PlanStatus": {
+        "type": "string",
+        "description": "Where now falls in the key's term: `grace` changes nothing, `lapsed` is Free, `not_yet_valid`\nis Free until the term starts. `none` without a key.",
+        "enum": [
+          "active",
+          "grace",
+          "lapsed",
+          "not_yet_valid",
+          "none"
+        ]
+      },
+      "PlansInfo": {
+        "type": "object",
+        "description": "The one plan fact that is nobody's private business: a property of the deployment.",
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/PlanMode"
+          }
+        }
+      },
+      "RedeemRequest": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The key as it was mailed. Whitespace and line breaks anywhere in it are removed first:\nmail clients wrap lines."
           }
         }
       },
@@ -5599,6 +6277,38 @@
           }
         }
       },
+      "SeatCount": {
+        "type": "string",
+        "description": "What a seat is on this plan: a member who can write (`members`: Teams, Enterprise) or a person\nwho uses AI this period (`ai_users`: Home). The clients word the seat line from it.",
+        "enum": [
+          "members",
+          "ai_users"
+        ]
+      },
+      "SeatsDto": {
+        "type": "object",
+        "required": [
+          "of",
+          "used",
+          "counts"
+        ],
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/SeatCount"
+          },
+          "of": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The seats the plan was sold with; `0` means unlimited.",
+            "minimum": 0
+          },
+          "used": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "ServerInfo": {
         "type": "object",
         "description": "What a client needs before it has an account: which actions to offer at all.",
@@ -5616,6 +6326,10 @@
           "email": {
             "type": "boolean",
             "description": "Whether this server sends mail. \"Forgot password?\", \"Resend verification\" and \"Change\nemail\" exist only when it does.\n\nThe configuration, not the relay's reachability: a client asking this is deciding whether\nto draw a button, and whether the relay happens to be up is what the request that button\nmakes finds out. Probing it here would put an SMTP dial on an anonymous route."
+          },
+          "plans": {
+            "$ref": "#/components/schemas/PlansInfo",
+            "description": "How this server gets its plan: `instance` (its operator set one key for everything, and\nthere is nothing to redeem) or `account` (accounts redeem keys). A property of the\ndeployment, and the only plan fact a client may know before login."
           },
           "registration": {
             "$ref": "#/components/schemas/Registration",

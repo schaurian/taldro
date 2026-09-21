@@ -8,9 +8,10 @@ use crate::ai::ledger::{self, Kind};
 use crate::ai::provider::Photo;
 use crate::auth::extract::CurrentUser;
 use crate::config::AiAccess;
-use crate::error::{AppError, AppJson, AppResult, ErrorBody};
+use crate::error::{AppError, AppJson, AppQuery, AppResult, ErrorBody};
 use crate::inventories::extract::{Editor, Member};
 use crate::items::model::ImageWrite;
+use crate::plan::dto::{AiSeatDto, AllowanceDto, MyAiQuery, PlanName, PlanStatus};
 
 /// One photograph. The same `image` object item create and update take, so a client that already
 /// compresses a JPEG for an item sends exactly that.
@@ -30,7 +31,7 @@ pub struct DraftRequest {
     responses((status = 200, description = "The drafted item; nothing is saved until the client writes it", body = AiDraft),
               (status = 400, description = "bad_request: the inventory id is not a UUID, the body is not valid JSON, or image.base64 is not base64", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 403, description = "forbidden: editor or owner required. With details.reason ai_allowance_used the account has spent its free AI actions; with email_unverified the address is not confirmed and this server grants AI to confirmed accounts only", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required. details.reason: ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_items_exceeded, the covering plan is at its item limit so the draft could not be saved; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
               (status = 413, description = "payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height)", body = ErrorBody),
               (status = 415, description = "unsupported_media_type: the image is not a PNG or JPEG", body = ErrorBody),
@@ -107,24 +108,44 @@ pub async fn draft(
     }
 }
 
-/// What the caller's own AI allowance looks like.
+/// What the caller's AI looks like: who pays, and what is left.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct MyAi {
-    /// `all`: everyone on this server may use AI. `taste`: each confirmed account gets a fixed
-    /// number of AI actions for its lifetime.
+    /// `all`: this server pays its own provider and counts nothing. `taste`: an account no plan
+    /// covers gets a fixed number of AI actions for its lifetime; a plan's allowance is in
+    /// `allowance`.
     pub access: AiAccess,
-    /// How many AI actions are left, or `null` when no allowance applies to this account -- an
-    /// `all` server, or an address the operator exempted. `null` is "no counter", never "none
-    /// left".
+    /// The taste actions left, or `null` when no taste applies: an `all` server, or AI a plan
+    /// pays for. `null` is "no counter", never "none left".
     pub taste_remaining: Option<i64>,
+    /// The plan that pays for this caller's AI -- with `?inventory=`, in that inventory -- or
+    /// `free`.
+    #[schema(required = false)]
+    pub plan: PlanName,
+    /// `lapsed`: the plan that paid for AI here expired, and AI answers `plan_expired`.
+    #[schema(required = false)]
+    pub plan_status: PlanStatus,
+    /// The plan's allowance for the caller's bucket; `null` when no plan pays, the plan sells no
+    /// AI, or this server counts nothing.
+    #[schema(required = false)]
+    pub allowance: Option<AllowanceDto>,
+    /// On a plan whose seats are the people who use AI: whether the caller holds one this period.
+    #[schema(required = false)]
+    pub seat: Option<AiSeatDto>,
 }
 
 /// The caller's AI allowance, so a client can show "12 free drafts left" before the person takes
 /// the photograph rather than after.
-#[utoipa::path(get, path = "/me/ai", tag = "ai", security(("bearer" = [])),
+#[utoipa::path(get, path = "/me/ai", tag = "ai", security(("bearer" = [])), params(MyAiQuery),
     responses((status = 200, description = "The caller's AI access and what is left of it", body = MyAi),
-              (status = 401, description = "unauthorized", body = ErrorBody)))]
-pub async fn my_ai(State(state): State<AppState>, user: CurrentUser) -> AppResult<Json<MyAi>> {
+              (status = 400, description = "bad_request: inventory is not a UUID", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody)))]
+pub async fn my_ai(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    AppQuery(q): AppQuery<MyAiQuery>,
+) -> AppResult<Json<MyAi>> {
     // Answered from the configuration even when no provider is configured: a client asking this
     // is deciding what to draw, and "this server grants everyone AI, and has none" is the honest
     // pair of answers -- `GET /server` is where it learns the second half.
@@ -133,6 +154,18 @@ pub async fn my_ai(State(state): State<AppState>, user: CurrentUser) -> AppResul
         .ai
         .as_ref()
         .map_or(AiAccess::All, |ai| ai.access);
+    if let Some(inventory_id) = q.inventory {
+        // An inventory the caller is not a member of does not exist, as on every inventory route:
+        // this route must not become the way to learn which inventories exist or who pays there.
+        sqlx::query_scalar!(
+            r#"select 1 as "member!" from memberships where inventory_id = $1 and user_id = $2"#,
+            inventory_id,
+            user.id
+        )
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(AppError::NotFound("inventory"))?;
+    }
     let email = sqlx::query_scalar!("select email from users where id = $1", user.id)
         .fetch_optional(&state.pool)
         .await?
@@ -141,8 +174,13 @@ pub async fn my_ai(State(state): State<AppState>, user: CurrentUser) -> AppResul
         Some(ai) => ledger::taste_remaining(&state.pool, ai, user.id, &email).await?,
         None => None,
     };
+    // The plan half answers Free until the allowances land (PR 7 of this plan).
     Ok(Json(MyAi {
         access,
         taste_remaining,
+        plan: PlanName::Free,
+        plan_status: PlanStatus::None,
+        allowance: None,
+        seat: None,
     }))
 }

@@ -30,6 +30,8 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
         "/api/v1/me/tokens",
         "/api/v1/me/tokens/{id}",
         "/api/v1/me/ai",
+        "/api/v1/me/plan",
+        "/api/v1/me/plan/redeem",
         "/api/v1/lookup/{tag}",
         "/api/v1/inventories",
         "/api/v1/inventories/{inv}",
@@ -79,7 +81,7 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
 
 /// Spec section 11's code table, each code with the status it is sent with: the set a generated
 /// client branches on, so every one of them has to be readable from the document alone.
-const ERROR_CODES: [(&str, &str); 23] = [
+const ERROR_CODES: [(&str, &str); 25] = [
     ("bad_request", "400"),
     ("unauthorized", "401"),
     ("invalid_credentials", "401"),
@@ -95,6 +97,7 @@ const ERROR_CODES: [(&str, &str); 23] = [
     ("last_owner", "409"),
     ("not_trashed", "409"),
     ("token_name_taken", "409"),
+    ("conflict", "409"),
     ("invite_expired", "410"),
     ("gone", "410"),
     ("payload_too_large", "413"),
@@ -102,6 +105,7 @@ const ERROR_CODES: [(&str, &str); 23] = [
     ("validation_failed", "422"),
     ("rate_limited", "429"),
     ("internal", "500"),
+    ("not_implemented", "501"),
     ("unavailable", "503"),
 ];
 
@@ -119,7 +123,7 @@ const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
 /// extractor rejects before the handler runs. That is the "unparsable path value" row of spec
 /// section 11 and it is now on their rows;
 /// `a_path_segment_that_is_not_utf8_is_a_documented_400` holds the behaviour to it.
-const RETURNS: [&str; 52] = [
+const RETURNS: [&str; 55] = [
     "GET    /server                               ",
     "POST   /auth/register                        bad_request forbidden not_found email_taken invite_expired payload_too_large validation_failed rate_limited",
     "POST   /auth/login                           bad_request invalid_credentials payload_too_large validation_failed",
@@ -136,7 +140,10 @@ const RETURNS: [&str; 52] = [
     "GET    /me/tokens                            unauthorized",
     "POST   /me/tokens                            bad_request unauthorized forbidden token_name_taken payload_too_large validation_failed",
     "DELETE /me/tokens/{id}                       bad_request unauthorized not_found",
-    "GET    /me/ai                                unauthorized",
+    "GET    /me/ai                                bad_request unauthorized not_found",
+    "GET    /me/plan                              unauthorized not_implemented",
+    "POST   /me/plan/redeem                       bad_request unauthorized forbidden conflict payload_too_large rate_limited not_implemented",
+    "DELETE /me/plan                              bad_request unauthorized not_found conflict not_implemented",
     "GET    /lookup/{tag}                         bad_request unauthorized validation_failed",
     "GET    /inventories                          unauthorized",
     "POST   /inventories                          bad_request unauthorized payload_too_large validation_failed",
@@ -152,7 +159,7 @@ const RETURNS: [&str; 52] = [
     "POST   /inventories/{inv}/invites            bad_request unauthorized forbidden not_found payload_too_large validation_failed",
     "DELETE /inventories/{inv}/invites/{id}       bad_request unauthorized forbidden not_found",
     "GET    /invites/{code}                       bad_request not_found invite_expired validation_failed",
-    "POST   /invites/{code}/accept                bad_request unauthorized not_found invite_expired validation_failed",
+    "POST   /invites/{code}/accept                bad_request unauthorized forbidden not_found invite_expired validation_failed",
     "GET    /inventories/{inv}/items              bad_request unauthorized not_found validation_failed",
     "POST   /inventories/{inv}/items              bad_request unauthorized forbidden not_found tag_taken number_retired numbers_exhausted payload_too_large unsupported_media_type validation_failed",
     "GET    /inventories/{inv}/items/{id}         bad_request unauthorized not_found",
@@ -301,6 +308,40 @@ async fn the_ai_reasons_are_stated_on_the_document(pool: PgPool) {
         "ai_allowance_used",
         "ai_busy",
         "email_unverified",
+    ] {
+        assert!(
+            names(description, reason),
+            "info.description does not mention {reason}"
+        );
+    }
+}
+
+/// The plan reasons a client cannot read from any one operation's responses, stated once on the
+/// document: every refusal plans add, on every route family they are added to.
+/// Mutation: delete the plan paragraph from `info.description` -> this fails on
+/// `plan_items_exceeded`.
+#[sqlx::test]
+async fn the_plan_reasons_are_stated_on_the_document(pool: PgPool) {
+    let app = App::new(pool);
+    let doc = app
+        .req("GET", "/openapi.json", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let description = doc["info"]["description"].as_str().unwrap_or_default();
+    for reason in [
+        "plan_items_exceeded",
+        "plan_seats_used",
+        "plan_allowance_used",
+        "plan_expired",
+        "plan_no_ai",
+        "plan_key_malformed",
+        "plan_key_signature",
+        "plan_key_unknown_version",
+        "plan_key_not_yet_valid",
+        "plan_key_claimed",
+        "plan_key_superseded",
+        "plan_instance_key",
     ] {
         assert!(
             names(description, reason),

@@ -16,25 +16,45 @@
 package com.taldro.app.api.generated.models
 
 import com.taldro.app.api.generated.models.AiAccess
+import com.taldro.app.api.generated.models.AiSeatDto
+import com.taldro.app.api.generated.models.AllowanceDto
+import com.taldro.app.api.generated.models.PlanName
+import com.taldro.app.api.generated.models.PlanStatus
 
 import kotlinx.serialization.*
 import kotlinx.serialization.descriptors.*
 import kotlinx.serialization.encoding.*
 
 /**
- * What the caller's own AI allowance looks like.
+ * What the caller's AI looks like: who pays, and what is left.
  *
- * @param access `all`: everyone on this server may use AI. `taste`: each confirmed account gets a fixed number of AI actions for its lifetime.
- * @param tasteRemaining How many AI actions are left, or `null` when no allowance applies to this account -- an `all` server, or an address the operator exempted. `null` is \"no counter\", never \"none left\".
+ * @param access `all`: this server pays its own provider and counts nothing. `taste`: an account no plan covers gets a fixed number of AI actions for its lifetime; a plan's allowance is in `allowance`.
+ * @param allowance The plan's allowance for the caller's bucket; `null` when no plan pays, the plan sells no AI, or this server counts nothing.
+ * @param plan The plan that pays for this caller's AI -- with `?inventory=`, in that inventory -- or `free`.
+ * @param planStatus `lapsed`: the plan that paid for AI here expired, and AI answers `plan_expired`.
+ * @param seat On a plan whose seats are the people who use AI: whether the caller holds one this period.
+ * @param tasteRemaining The taste actions left, or `null` when no taste applies: an `all` server, or AI a plan pays for. `null` is \"no counter\", never \"none left\".
  */
 @Serializable
 
 data class MyAi (
 
-    /* `all`: everyone on this server may use AI. `taste`: each confirmed account gets a fixed number of AI actions for its lifetime. */
+    /* `all`: this server pays its own provider and counts nothing. `taste`: an account no plan covers gets a fixed number of AI actions for its lifetime; a plan's allowance is in `allowance`. */
     @SerialName(value = "access") @Required val access: AiAccess,
 
-    /* How many AI actions are left, or `null` when no allowance applies to this account -- an `all` server, or an address the operator exempted. `null` is \"no counter\", never \"none left\". */
+    /* The plan's allowance for the caller's bucket; `null` when no plan pays, the plan sells no AI, or this server counts nothing. */
+    @SerialName(value = "allowance") val allowance: AllowanceDto? = null,
+
+    /* The plan that pays for this caller's AI -- with `?inventory=`, in that inventory -- or `free`. */
+    @SerialName(value = "plan") val plan: PlanName? = null,
+
+    /* `lapsed`: the plan that paid for AI here expired, and AI answers `plan_expired`. */
+    @SerialName(value = "plan_status") val planStatus: PlanStatus? = null,
+
+    /* On a plan whose seats are the people who use AI: whether the caller holds one this period. */
+    @SerialName(value = "seat") val seat: AiSeatDto? = null,
+
+    /* The taste actions left, or `null` when no taste applies: an `all` server, or AI a plan pays for. `null` is \"no counter\", never \"none left\". */
     @SerialName(value = "taste_remaining") val tasteRemaining: kotlin.Long? = null
 
 ) {

@@ -645,6 +645,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The plan this account is under, and every key it holds. */
+        get: operations["get_plan"];
+        put?: never;
+        post?: never;
+        /** Release one of the caller's plan keys. Nothing is reset: redeeming the same key again resumes
+         *     exactly where it left off, because the allowance belongs to the customer, not to the claim. */
+        delete: operations["release_plan"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/plan/redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Redeem a plan key on this account. */
+        post: operations["redeem_plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/tokens": {
         parameters: {
             query?: never;
@@ -722,10 +758,10 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
-         * @description Who on this instance may use AI. `All` is the self-hosted case -- the instance is somebody's
-         *     own, and their own key pays for it. `Taste` is the hosted case until plan keys exist: each
-         *     verified account gets a fixed number of AI actions for its lifetime, and the instance has a
-         *     daily ceiling so one busy day cannot spend a month of budget.
+         * @description Who pays for AI that no plan pays for. `All`: the instance pays its own provider bill, so
+         *     nothing is counted -- the self-hosted case. `Taste`: an account no plan covers gets a fixed
+         *     number of AI actions for its lifetime, and the instance has a daily ceiling on them -- the
+         *     taldro.com case. A plan's own allowance is counted in either mode except `All`.
          * @enum {string}
          */
         AiAccess: "all" | "taste";
@@ -777,6 +813,38 @@ export interface components {
              *     searches by meaning, because embeddings are computed here and never leave. */
             smart_search: boolean;
         };
+        /** @description On a plan whose seats are the people who use AI (Home). */
+        AiSeatDto: {
+            /** @description Whether the caller holds a seat this period. */
+            held: boolean;
+            /** Format: int32 */
+            of: number;
+            /** Format: int64 */
+            used: number;
+        };
+        /** @description A plan's AI allowance for the caller's bucket, as the AI surfaces show it. */
+        AllowanceDto: {
+            /** Format: int64 */
+            granted?: number | null;
+            /** Format: date-time */
+            period_end: string;
+            /** Format: date-time */
+            period_start: string;
+            pooled: boolean;
+            /**
+             * Format: int64
+             * @description `null` when the allowance is unlimited -- no counter to show, never "none left".
+             */
+            remaining?: number | null;
+            /**
+             * Format: date-time
+             * @description When the next grant arrives: what "No AI actions left until …" names. `null` when no later
+             *     period of this term grants any.
+             */
+            resets_at?: string | null;
+            /** Format: int64 */
+            rolled_over?: number | null;
+        };
         AskAnswer: {
             /** @description The answer, in the language of the question. Never an instruction and never a promise to
              *     change anything: this release answers questions and performs no actions. */
@@ -810,6 +878,11 @@ export interface components {
             token: string;
             user: components["schemas"]["UserDto"];
         };
+        /**
+         * @description The billing period that was paid. A year is one period and grants twelve months at once.
+         * @enum {string}
+         */
+        BillingPeriod: "month" | "year";
         ChangeEmailRequest: {
             /** @description Verified, not validated; a wrong one is a 401. */
             current_password: string;
@@ -913,25 +986,28 @@ export interface components {
              * @description The machine-readable failure, the value a client branches on. One of `bad_request`,
              *     `unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,
              *     `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,
-             *     `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,
-             *     `validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `unavailable`,
-             *     `bad_gateway`, `internal`. Each
-             *     operation names the ones it can produce in its response descriptions; `internal`,
-             *     `timeout` and `unavailable` are possible on any of them.
+             *     `conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,
+             *     `validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `not_implemented`,
+             *     `unavailable`, `bad_gateway`, `internal`. Each operation names the ones it can produce in
+             *     its response descriptions; `internal`, `timeout` and `unavailable` are possible on any of
+             *     them.
              * @example not_found
              */
             code: string;
             /** @description Whatever the code carries, `null` when it carries nothing: an object for `not_found`,
              *     `tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for
-             *     `validation_failed`. It also carries `reason` for a `forbidden`
-             *     (`registration_closed`, `token_read_only`, `session_required`, `ai_allowance_used`,
-             *     `plan_item_limit`,
-             *     `email_unverified`), an `unauthorized`
+             *     `validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,
+             *     `token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,
+             *     `plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,
+             *     `plan_expired`, `plan_no_ai`, `plan_key_signature`, `plan_key_unknown_version`,
+             *     `plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`), a `conflict`
+             *     (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`), an `unauthorized`
              *     (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
              *     (`email_disabled`, `ai_disabled`, `ai_busy`), a `bad_gateway` (`ai_provider`) and a
-             *     `token_name_taken`; and `retry_after_seconds` for
-             *     `rate_limited`. Free-form
-             *     on purpose -- a schema that pinned it to an object would make the 422 body invalid. */
+             *     `token_name_taken`; the numbers a plan refusal needs (`limit`, `used`, `adding`,
+             *     `seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited`.
+             *     Free-form on purpose -- a schema that pinned it to an object would make the 422 body
+             *     invalid. */
             details: unknown;
             message: string;
             /** @description Matches the `x-request-id` response header and the log line. */
@@ -953,6 +1029,15 @@ export interface components {
             /** @description `<TALDRO_PUBLIC_UI_URL>/t/<tag>`, or null when the server has no public UI URL. A label printed
              *     without one carries the bare tag: the apps still read it, a phone's camera opens nothing. */
             url?: string | null;
+        };
+        /** @description One key the caller holds. Several are possible: a household plan and a business plan. */
+        HeldPlanDto: {
+            /** Format: date-time */
+            expires_at: string;
+            key_id: string;
+            licensee: string;
+            plan: components["schemas"]["PlanName"];
+            status: components["schemas"]["PlanStatus"];
         };
         ImageInfo: {
             /** Format: int32 */
@@ -1094,6 +1179,22 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        ItemsDto: {
+            /**
+             * Format: int32
+             * @description `0` means unlimited.
+             */
+            limit: number;
+            /** @description Over the limit. New items, edits and restores are refused until the count is back under;
+             *     deleting, the trash, members, invites and export still work, and nothing was deleted. */
+            read_only: boolean;
+            /**
+             * Format: int64
+             * @description Items in every inventory this plan covers, the trash left out: the inventory list's
+             *     `item_count`, summed.
+             */
+            used: number;
+        };
         ItemsPage: {
             items: components["schemas"]["ItemDto"][];
             /** Format: uuid */
@@ -1130,16 +1231,23 @@ export interface components {
             /** Format: uuid */
             user_id: string;
         };
-        /** @description What the caller's own AI allowance looks like. */
+        /** @description What the caller's AI looks like: who pays, and what is left. */
         MyAi: {
-            /** @description `all`: everyone on this server may use AI. `taste`: each confirmed account gets a fixed
-             *     number of AI actions for its lifetime. */
+            /** @description `all`: this server pays its own provider and counts nothing. `taste`: an account no plan
+             *     covers gets a fixed number of AI actions for its lifetime; a plan's allowance is in
+             *     `allowance`. */
             access: components["schemas"]["AiAccess"];
+            allowance?: null | components["schemas"]["AllowanceDto"];
+            /** @description The plan that pays for this caller's AI -- with `?inventory=`, in that inventory -- or
+             *     `free`. */
+            plan?: components["schemas"]["PlanName"];
+            /** @description `lapsed`: the plan that paid for AI here expired, and AI answers `plan_expired`. */
+            plan_status?: components["schemas"]["PlanStatus"];
+            seat?: null | components["schemas"]["AiSeatDto"];
             /**
              * Format: int64
-             * @description How many AI actions are left, or `null` when no allowance applies to this account -- an
-             *     `all` server, or an address the operator exempted. `null` is "no counter", never "none
-             *     left".
+             * @description The taste actions left, or `null` when no taste applies: an `all` server, or AI a plan
+             *     pays for. `null` is "no counter", never "none left".
              */
             taste_remaining?: number | null;
         };
@@ -1153,6 +1261,101 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        /** @description The plan's AI, for the caller's bucket: the whole plan's when `pooled`, the caller's own when
+         *     the plan counts AI per person. */
+        PlanAiDto: {
+            /**
+             * Format: int64
+             * @description This period's grant; `null` with `rolled_over` and `remaining` when the allowance is
+             *     unlimited.
+             */
+            granted?: number | null;
+            /**
+             * Format: int32
+             * @description Actions per seat per month, even on a yearly plan.
+             */
+            per_seat: number;
+            period: components["schemas"]["BillingPeriod"];
+            /** Format: date-time */
+            period_end: string;
+            /** Format: date-time */
+            period_start: string;
+            pooled: boolean;
+            /** Format: int64 */
+            remaining?: number | null;
+            /**
+             * Format: date-time
+             * @description When the next period's grant arrives; `null` when no later period of this term grants any.
+             */
+            resets_at?: string | null;
+            /**
+             * Format: int64
+             * @description What earlier periods left that is still valid (a grant is valid in its own period and the
+             *     three after it).
+             */
+            rolled_over?: number | null;
+        };
+        /** @description The plan this account is under: the server's own in instance mode, else the strongest key the
+         *     account holds, else Free. Never the key itself: `key_id` names it. */
+        PlanDto: {
+            ai?: null | components["schemas"]["PlanAiDto"];
+            /** Format: date-time */
+            expires_at?: string | null;
+            /**
+             * Format: date-time
+             * @description The first instant the plan is no longer honoured: `expires_at` plus the key's grace.
+             */
+            grace_until?: string | null;
+            /** @description Every key this account holds on this server, the one shown above included. Empty in
+             *     instance mode. */
+            held: components["schemas"]["HeldPlanDto"][];
+            items: components["schemas"]["ItemsDto"];
+            key_id?: string | null;
+            /** @description Who the key was issued to, verbatim: the About line's "Licensed to …". `null` on Free with
+             *     no key; set on a lapsed key, so a client can say whose plan expired. */
+            licensee?: string | null;
+            plan: components["schemas"]["PlanName"];
+            /** @description Whether this server accepts `POST /me/plan/redeem`; false in instance mode. */
+            redeemable: boolean;
+            seats?: null | components["schemas"]["SeatsDto"];
+            source: components["schemas"]["PlanSource"];
+            /** Format: date-time */
+            starts_at?: string | null;
+            status: components["schemas"]["PlanStatus"];
+        };
+        /**
+         * @description How this server gets its plan. `instance`: one customer, whose key covers every account and
+         *     every inventory, and nothing to redeem. `account`: accounts redeem keys.
+         * @enum {string}
+         */
+        PlanMode: "instance" | "account";
+        /**
+         * @description The plan in force. `free` is not a key: it is what an account or a server has without one, and
+         *     what a lapsed or not-yet-valid key grants.
+         * @enum {string}
+         */
+        PlanName: "free" | "home" | "teams" | "enterprise";
+        /**
+         * @description Where the plan comes from: `instance` (the operator's `TALDRO_PLAN_KEY`), `account` (a key this
+         *     account redeemed), `none`.
+         * @enum {string}
+         */
+        PlanSource: "instance" | "account" | "none";
+        /**
+         * @description Where now falls in the key's term: `grace` changes nothing, `lapsed` is Free, `not_yet_valid`
+         *     is Free until the term starts. `none` without a key.
+         * @enum {string}
+         */
+        PlanStatus: "active" | "grace" | "lapsed" | "not_yet_valid" | "none";
+        /** @description The one plan fact that is nobody's private business: a property of the deployment. */
+        PlansInfo: {
+            mode: components["schemas"]["PlanMode"];
+        };
+        RedeemRequest: {
+            /** @description The key as it was mailed. Whitespace and line breaks anywhere in it are removed first:
+             *     mail clients wrap lines. */
+            key: string;
         };
         RegisterRequest: {
             /** @description Trimmed; no control characters. */
@@ -1216,6 +1419,22 @@ export interface components {
         SearchResults: {
             hits: components["schemas"]["SearchHit"][];
         };
+        /**
+         * @description What a seat is on this plan: a member who can write (`members`: Teams, Enterprise) or a person
+         *     who uses AI this period (`ai_users`: Home). The clients word the seat line from it.
+         * @enum {string}
+         */
+        SeatCount: "members" | "ai_users";
+        SeatsDto: {
+            counts: components["schemas"]["SeatCount"];
+            /**
+             * Format: int32
+             * @description The seats the plan was sold with; `0` means unlimited.
+             */
+            of: number;
+            /** Format: int64 */
+            used: number;
+        };
         /** @description What a client needs before it has an account: which actions to offer at all. */
         ServerInfo: {
             /** @description Which AI features this server has. `drafts`, `ask` and `generic` all false means no
@@ -1229,6 +1448,10 @@ export interface components {
              *     to draw a button, and whether the relay happens to be up is what the request that button
              *     makes finds out. Probing it here would put an SMTP dial on an anonymous route. */
             email: boolean;
+            /** @description How this server gets its plan: `instance` (its operator set one key for everything, and
+             *     there is nothing to redeem) or `account` (accounts redeem keys). A property of the
+             *     deployment, and the only plan fact a client may know before login. */
+            plans?: components["schemas"]["PlansInfo"];
             /** @description `invite`: registration needs an invite code, so a client shows the invite flow rather
              *     than a "Register" link. */
             registration: components["schemas"]["Registration"];
@@ -1385,10 +1608,13 @@ export interface components {
 export type SchemaAiAccess = components['schemas']['AiAccess'];
 export type SchemaAiDraft = components['schemas']['AiDraft'];
 export type SchemaAiInfo = components['schemas']['AiInfo'];
+export type SchemaAiSeatDto = components['schemas']['AiSeatDto'];
+export type SchemaAllowanceDto = components['schemas']['AllowanceDto'];
 export type SchemaAskAnswer = components['schemas']['AskAnswer'];
 export type SchemaAskItem = components['schemas']['AskItem'];
 export type SchemaAskRequest = components['schemas']['AskRequest'];
 export type SchemaAuthResponse = components['schemas']['AuthResponse'];
+export type SchemaBillingPeriod = components['schemas']['BillingPeriod'];
 export type SchemaChangeEmailRequest = components['schemas']['ChangeEmailRequest'];
 export type SchemaChangePasswordRequest = components['schemas']['ChangePasswordRequest'];
 export type SchemaCreateItem = components['schemas']['CreateItem'];
@@ -1401,6 +1627,7 @@ export type SchemaErrorDetail = components['schemas']['ErrorDetail'];
 export type SchemaFieldError = components['schemas']['FieldError'];
 export type SchemaForgotRequest = components['schemas']['ForgotRequest'];
 export type SchemaGeneratedTag = components['schemas']['GeneratedTag'];
+export type SchemaHeldPlanDto = components['schemas']['HeldPlanDto'];
 export type SchemaImageInfo = components['schemas']['ImageInfo'];
 export type SchemaImageWrite = components['schemas']['ImageWrite'];
 export type SchemaImportSummary = components['schemas']['ImportSummary'];
@@ -1411,6 +1638,7 @@ export type SchemaInvitePreview = components['schemas']['InvitePreview'];
 export type SchemaInviteWrite = components['schemas']['InviteWrite'];
 export type SchemaItemDetail = components['schemas']['ItemDetail'];
 export type SchemaItemDto = components['schemas']['ItemDto'];
+export type SchemaItemsDto = components['schemas']['ItemsDto'];
 export type SchemaItemsPage = components['schemas']['ItemsPage'];
 export type SchemaLoginRequest = components['schemas']['LoginRequest'];
 export type SchemaLookupMatch = components['schemas']['LookupMatch'];
@@ -1419,6 +1647,14 @@ export type SchemaMemberDto = components['schemas']['MemberDto'];
 export type SchemaMyAi = components['schemas']['MyAi'];
 export type SchemaNumbering = components['schemas']['Numbering'];
 export type SchemaPathEntry = components['schemas']['PathEntry'];
+export type SchemaPlanAiDto = components['schemas']['PlanAiDto'];
+export type SchemaPlanDto = components['schemas']['PlanDto'];
+export type SchemaPlanMode = components['schemas']['PlanMode'];
+export type SchemaPlanName = components['schemas']['PlanName'];
+export type SchemaPlanSource = components['schemas']['PlanSource'];
+export type SchemaPlanStatus = components['schemas']['PlanStatus'];
+export type SchemaPlansInfo = components['schemas']['PlansInfo'];
+export type SchemaRedeemRequest = components['schemas']['RedeemRequest'];
 export type SchemaRegisterRequest = components['schemas']['RegisterRequest'];
 export type SchemaRegisterResponse = components['schemas']['RegisterResponse'];
 export type SchemaRegistration = components['schemas']['Registration'];
@@ -1428,6 +1664,8 @@ export type SchemaRoleWrite = components['schemas']['RoleWrite'];
 export type SchemaSearchHit = components['schemas']['SearchHit'];
 export type SchemaSearchMatch = components['schemas']['SearchMatch'];
 export type SchemaSearchResults = components['schemas']['SearchResults'];
+export type SchemaSeatCount = components['schemas']['SeatCount'];
+export type SchemaSeatsDto = components['schemas']['SeatsDto'];
 export type SchemaServerInfo = components['schemas']['ServerInfo'];
 export type SchemaThread = components['schemas']['Thread'];
 export type SchemaThreadMessage = components['schemas']['ThreadMessage'];
@@ -1633,7 +1871,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description forbidden with details.reason registration_closed: this instance is invite-only and no invite_code was given */
+            /** @description forbidden with details.reason registration_closed: this instance is invite-only and no invite_code was given; with plan_seats_used the invite would take a seat the covering plan does not have, and no account was created */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1995,7 +2233,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description forbidden: a read-only token, or the archive holds more items than this server allows (details.reason) */
+            /** @description forbidden: a read-only token; the archive holds more items than this server allows in one import (details.reason plan_item_limit); or its live items would take the caller's plan past its item limit (details.reason plan_items_exceeded, with limit, used and adding) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2200,7 +2438,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description forbidden: owner required */
+            /** @description forbidden: owner required; with details.reason plan_items_exceeded the inventory is over the covering plan's item limit and is read-only until the count is back under */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2280,7 +2518,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description forbidden. With details.reason ai_allowance_used the account has spent its free AI actions; with email_unverified the address is not confirmed and this server grants AI to confirmed accounts only */
+            /** @description forbidden. details.reason: ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2391,7 +2629,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description forbidden: editor or owner required. With details.reason ai_allowance_used the account has spent its free AI actions; with email_unverified the address is not confirmed and this server grants AI to confirmed accounts only */
+            /** @description forbidden: editor or owner required. details.reason: ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_items_exceeded, the covering plan is at its item limit so the draft could not be saved; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3016,7 +3254,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description forbidden: editor or owner required */
+            /** @description forbidden: editor or owner required; with details.reason plan_items_exceeded the covering plan is at its item limit (details.limit, details.used) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3233,7 +3471,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description forbidden: editor or owner required */
+            /** @description forbidden: editor or owner required; with details.reason plan_items_exceeded the inventory is over the covering plan's item limit and is read-only until the count is back under (details.limit, details.used) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3401,7 +3639,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description forbidden: editor or owner required */
+            /** @description forbidden: editor or owner required; with details.reason plan_items_exceeded the covering plan is at its item limit, or the restored items would take it past it (details.limit, details.used) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3469,7 +3707,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description forbidden: editor or owner required */
+            /** @description forbidden: editor or owner required; with details.reason plan_items_exceeded the inventory is over the covering plan's item limit and is read-only until the count is back under (details.limit, details.used) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3715,7 +3953,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description forbidden: owner required */
+            /** @description forbidden: owner required; with details.reason plan_seats_used the promotion would take a seat the covering plan does not have (details.seats, details.used) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4083,6 +4321,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description forbidden with details.reason plan_seats_used: joining as an editor or owner would take a seat the covering plan does not have (details.seats, details.used) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description not_found: no invite with that code */
             404: {
                 headers: {
@@ -4321,7 +4568,10 @@ export interface operations {
     };
     my_ai: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Narrows the answer to what pays for AI in this inventory. The caller must be a member. */
+                inventory?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4337,8 +4587,26 @@ export interface operations {
                     "application/json": components["schemas"]["MyAi"];
                 };
             };
+            /** @description bad_request: inventory is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, or the caller is not a member */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4498,6 +4766,199 @@ export interface operations {
                 headers: {
                     /** @description Seconds to wait before retrying */
                     "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The plan in force for the caller: the server's own in instance mode, else the strongest key the caller holds, else Free */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDto"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: published ahead of its implementation */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    release_plan: {
+        parameters: {
+            query?: {
+                /** @description Which of the caller's keys to release; omitted, the one `GET /me/plan` shows. */
+                key_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Released, or nothing was held */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description bad_request: the query string cannot be read */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: key_id names no key the caller holds */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict with details.reason plan_instance_key: this server's plan is set by its operator */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: published ahead of its implementation */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    redeem_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RedeemRequest"];
+            };
+        };
+        responses: {
+            /** @description Redeemed; the caller's plan, as GET /me/plan answers it. A lapsed key is accepted and reported as lapsed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDto"];
+                };
+            };
+            /** @description bad_request: the body is not JSON, or with details.reason plan_key_malformed the string is not a plan key */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden. details.reason: plan_key_signature, this server does not trust what signed the key; plan_key_unknown_version, the key needs a newer taldro; plan_key_not_yet_valid, the key's term has not started */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict. details.reason: plan_key_claimed, another account holds this key or its customer's plan; plan_key_superseded, the caller holds a newer key of the same customer; plan_instance_key, this server's plan is set by its operator and nothing is redeemed here */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description rate_limited: too many redemptions from this address (TALDRO_PLAN_REDEEM_LIMIT); details.retry_after_seconds says when to try again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: published ahead of its implementation */
+            501: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {

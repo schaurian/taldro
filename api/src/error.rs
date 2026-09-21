@@ -121,6 +121,47 @@ pub enum AppError {
     /// lookup against the customer account, and the place it is checked does not move.
     #[error("this archive holds {items} items and at most {limit} are allowed")]
     PlanItemLimit { limit: u32, items: u32 },
+    /// A route that is published and not answered yet: between a slice's contract PR and the PR
+    /// that implements the route. Deleted with the last `501` it answers.
+    #[error("this route is not implemented yet")]
+    NotImplemented,
+    /// A plan key that is not a key at all: the shape, the base64 or the JSON is wrong, or a claim
+    /// is missing or out of range.
+    #[error("the plan key is malformed")]
+    PlanKeyMalformed,
+    /// A well-formed plan key this server will not honour: `plan_key_signature` (we do not trust
+    /// what signed it), `plan_key_unknown_version` or `plan_key_not_yet_valid`.
+    #[error("the plan key was refused")]
+    PlanKeyRefused(&'static str),
+    /// A good key that cannot be redeemed HERE: `plan_key_claimed` (another account holds it or
+    /// its customer), `plan_key_superseded` (the caller holds a newer key of the same customer),
+    /// `plan_instance_key` (this server's plan is set by its operator).
+    #[error("the plan key cannot be redeemed on this account")]
+    PlanConflict(&'static str),
+    /// At or over the covering plan's item limit. `adding` is set by an import alone, which is
+    /// refused for what it would add rather than for what is already there.
+    #[error("the plan's item limit is reached")]
+    PlanItemsExceeded {
+        limit: u32,
+        used: u64,
+        adding: Option<u64>,
+    },
+    /// Every seat of the covering plan is taken: a Teams member who can write, or a Home person
+    /// who uses AI this period.
+    #[error("every seat of the plan is taken")]
+    PlanSeatsUsed { seats: u32, used: u64 },
+    /// The plan's AI actions are spent until `resets_at`; `None` when no later period of this
+    /// term grants any.
+    #[error("the plan's AI actions are used up")]
+    PlanAllowanceUsed {
+        resets_at: Option<time::OffsetDateTime>,
+    },
+    /// The plan that would pay lapsed on `expired_at` (its `exp`); what is left is Free.
+    #[error("the plan has expired")]
+    PlanExpired { expired_at: time::OffsetDateTime },
+    /// The plan that would pay was sold without taldro AI.
+    #[error("the plan includes no AI")]
+    PlanNoAi,
 
     #[error("service unavailable")]
     Unavailable,
@@ -142,25 +183,28 @@ pub struct ErrorDetail {
     /// The machine-readable failure, the value a client branches on. One of `bad_request`,
     /// `unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,
     /// `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,
-    /// `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,
-    /// `validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `unavailable`,
-    /// `bad_gateway`, `internal`. Each
-    /// operation names the ones it can produce in its response descriptions; `internal`,
-    /// `timeout` and `unavailable` are possible on any of them.
+    /// `conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,
+    /// `validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `not_implemented`,
+    /// `unavailable`, `bad_gateway`, `internal`. Each operation names the ones it can produce in
+    /// its response descriptions; `internal`, `timeout` and `unavailable` are possible on any of
+    /// them.
     #[schema(example = "not_found")]
     pub code: String,
     pub message: String,
     /// Whatever the code carries, `null` when it carries nothing: an object for `not_found`,
     /// `tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for
-    /// `validation_failed`. It also carries `reason` for a `forbidden`
-    /// (`registration_closed`, `token_read_only`, `session_required`, `ai_allowance_used`,
-    /// `plan_item_limit`,
-    /// `email_unverified`), an `unauthorized`
+    /// `validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,
+    /// `token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,
+    /// `plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,
+    /// `plan_expired`, `plan_no_ai`, `plan_key_signature`, `plan_key_unknown_version`,
+    /// `plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`), a `conflict`
+    /// (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`), an `unauthorized`
     /// (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
     /// (`email_disabled`, `ai_disabled`, `ai_busy`), a `bad_gateway` (`ai_provider`) and a
-    /// `token_name_taken`; and `retry_after_seconds` for
-    /// `rate_limited`. Free-form
-    /// on purpose -- a schema that pinned it to an object would make the 422 body invalid.
+    /// `token_name_taken`; the numbers a plan refusal needs (`limit`, `used`, `adding`,
+    /// `seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited`.
+    /// Free-form on purpose -- a schema that pinned it to an object would make the 422 body
+    /// invalid.
     pub details: Value,
     /// Matches the `x-request-id` response header and the log line.
     pub request_id: String,
@@ -199,6 +243,15 @@ impl AppError {
             RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
             Timeout => StatusCode::REQUEST_TIMEOUT,
             PlanItemLimit { .. } => StatusCode::FORBIDDEN,
+            PlanKeyMalformed => StatusCode::BAD_REQUEST,
+            PlanKeyRefused(_)
+            | PlanItemsExceeded { .. }
+            | PlanSeatsUsed { .. }
+            | PlanAllowanceUsed { .. }
+            | PlanExpired { .. }
+            | PlanNoAi => StatusCode::FORBIDDEN,
+            PlanConflict(_) => StatusCode::CONFLICT,
+            NotImplemented => StatusCode::NOT_IMPLEMENTED,
             Unavailable | EmailDisabled | AiDisabled | AiBusy => StatusCode::SERVICE_UNAVAILABLE,
             AiUpstream => StatusCode::BAD_GATEWAY,
             Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -230,6 +283,15 @@ impl AppError {
             RateLimited { .. } => "rate_limited",
             Timeout => "timeout",
             PlanItemLimit { .. } => "forbidden",
+            PlanKeyMalformed => "bad_request",
+            PlanKeyRefused(_)
+            | PlanItemsExceeded { .. }
+            | PlanSeatsUsed { .. }
+            | PlanAllowanceUsed { .. }
+            | PlanExpired { .. }
+            | PlanNoAi => "forbidden",
+            PlanConflict(_) => "conflict",
+            NotImplemented => "not_implemented",
             Unavailable | EmailDisabled | AiDisabled | AiBusy => "unavailable",
             AiUpstream => "bad_gateway",
             Internal(_) => "internal",
@@ -261,6 +323,30 @@ impl AppError {
             AppError::PlanItemLimit { limit, items } => {
                 json!({ "reason": "plan_item_limit", "limit": limit, "items": items })
             }
+            AppError::PlanKeyMalformed => json!({ "reason": "plan_key_malformed" }),
+            AppError::PlanKeyRefused(reason) | AppError::PlanConflict(reason) => {
+                json!({ "reason": reason })
+            }
+            AppError::PlanItemsExceeded {
+                limit,
+                used,
+                adding,
+            } => match adding {
+                Some(adding) => json!({
+                    "reason": "plan_items_exceeded", "limit": limit, "used": used, "adding": adding
+                }),
+                None => json!({ "reason": "plan_items_exceeded", "limit": limit, "used": used }),
+            },
+            AppError::PlanSeatsUsed { seats, used } => {
+                json!({ "reason": "plan_seats_used", "seats": seats, "used": used })
+            }
+            AppError::PlanAllowanceUsed { resets_at } => {
+                json!({ "reason": "plan_allowance_used", "resets_at": resets_at.map(rfc3339) })
+            }
+            AppError::PlanExpired { expired_at } => {
+                json!({ "reason": "plan_expired", "expired_at": rfc3339(*expired_at) })
+            }
+            AppError::PlanNoAi => json!({ "reason": "plan_no_ai" }),
             AppError::Validation(errors) => json!(errors),
             _ => Value::Null,
         }
@@ -271,6 +357,23 @@ impl AppError {
             field: field.to_owned(),
             message: message.to_owned(),
         }])
+    }
+}
+
+/// An instant as every timestamp in this API is written: RFC 3339.
+fn rfc3339(at: time::OffsetDateTime) -> String {
+    at.format(&time::format_description::well_known::Rfc3339)
+        .unwrap_or_default()
+}
+
+/// A key the plan module refused, as the answer a client gets. `KeyError::reason` is the one
+/// mapping from a refusal to its wire word; this only chooses the status from it.
+impl From<crate::plan::key::KeyError> for AppError {
+    fn from(e: crate::plan::key::KeyError) -> Self {
+        match e.reason() {
+            "plan_key_malformed" => AppError::PlanKeyMalformed,
+            reason => AppError::PlanKeyRefused(reason),
+        }
     }
 }
 
@@ -897,5 +1000,125 @@ mod tests {
             assert_eq!(error.code(), code, "{reason}");
             assert_eq!(error.details()["reason"], reason);
         }
+    }
+
+    /// Every plan refusal: a `forbidden` with a reason, except the two a client must tell apart by
+    /// status -- a malformed key is the client's own 400, a key that cannot be redeemed HERE is a
+    /// 409 -- and each carries the numbers its sentence needs.
+    /// Mutation: answer `plan_items_exceeded` without `used` -> the fifth row's details differ.
+    #[test]
+    fn the_plan_refusals_carry_their_reason_and_their_numbers() {
+        let at = time::macros::datetime!(2026-11-14 0:00 UTC);
+        let cases: Vec<(AppError, StatusCode, &str, Value)> = vec![
+            (
+                AppError::NotImplemented,
+                StatusCode::NOT_IMPLEMENTED,
+                "not_implemented",
+                Value::Null,
+            ),
+            (
+                AppError::PlanKeyMalformed,
+                StatusCode::BAD_REQUEST,
+                "bad_request",
+                json!({ "reason": "plan_key_malformed" }),
+            ),
+            (
+                AppError::PlanKeyRefused("plan_key_signature"),
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                json!({ "reason": "plan_key_signature" }),
+            ),
+            (
+                AppError::PlanConflict("plan_key_claimed"),
+                StatusCode::CONFLICT,
+                "conflict",
+                json!({ "reason": "plan_key_claimed" }),
+            ),
+            (
+                AppError::PlanItemsExceeded {
+                    limit: 2000,
+                    used: 2000,
+                    adding: None,
+                },
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                json!({ "reason": "plan_items_exceeded", "limit": 2000, "used": 2000 }),
+            ),
+            (
+                AppError::PlanItemsExceeded {
+                    limit: 2000,
+                    used: 1500,
+                    adding: Some(600),
+                },
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                json!({ "reason": "plan_items_exceeded", "limit": 2000, "used": 1500, "adding": 600 }),
+            ),
+            (
+                AppError::PlanSeatsUsed { seats: 8, used: 8 },
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                json!({ "reason": "plan_seats_used", "seats": 8, "used": 8 }),
+            ),
+            (
+                AppError::PlanAllowanceUsed {
+                    resets_at: Some(at),
+                },
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                json!({ "reason": "plan_allowance_used", "resets_at": "2026-11-14T00:00:00Z" }),
+            ),
+            (
+                AppError::PlanAllowanceUsed { resets_at: None },
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                json!({ "reason": "plan_allowance_used", "resets_at": null }),
+            ),
+            (
+                AppError::PlanExpired { expired_at: at },
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                json!({ "reason": "plan_expired", "expired_at": "2026-11-14T00:00:00Z" }),
+            ),
+            (
+                AppError::PlanNoAi,
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                json!({ "reason": "plan_no_ai" }),
+            ),
+        ];
+        for (err, status, code, details) in cases {
+            assert_eq!(err.status(), status, "{err:?}");
+            assert_eq!(err.code(), code, "{err:?}");
+            assert_eq!(err.details(), details, "{err:?}");
+        }
+    }
+
+    /// A key the module refuses becomes the refusal its reason names: the malformed family is the
+    /// client's 400, everything else is "we do not honour this key", a 403.
+    /// Mutation: map every `KeyError` to `PlanKeyMalformed` -> the `Signature` assertion fails.
+    #[test]
+    fn a_key_error_becomes_the_refusal_its_reason_names() {
+        use crate::plan::key::KeyError;
+        assert!(matches!(
+            AppError::from(KeyError::Malformed("shape")),
+            AppError::PlanKeyMalformed
+        ));
+        assert!(matches!(
+            AppError::from(KeyError::Claims("seats".to_owned())),
+            AppError::PlanKeyMalformed
+        ));
+        assert!(matches!(
+            AppError::from(KeyError::Signature),
+            AppError::PlanKeyRefused("plan_key_signature")
+        ));
+        assert!(matches!(
+            AppError::from(KeyError::UnknownKid("zz".to_owned())),
+            AppError::PlanKeyRefused("plan_key_signature")
+        ));
+        assert!(matches!(
+            AppError::from(KeyError::UnknownVersion),
+            AppError::PlanKeyRefused("plan_key_unknown_version")
+        ));
     }
 }

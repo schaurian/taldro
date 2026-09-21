@@ -23,7 +23,7 @@ import kotlinx.serialization.encoding.*
 /**
  * 
  *
- * @param code The machine-readable failure, the value a client branches on. One of `bad_request`, `unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`, `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`, `validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `unavailable`, `bad_gateway`, `internal`. Each operation names the ones it can produce in its response descriptions; `internal`, `timeout` and `unavailable` are possible on any of them.
+ * @param code The machine-readable failure, the value a client branches on. One of `bad_request`, `unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`, `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`, `conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`, `validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `not_implemented`, `unavailable`, `bad_gateway`, `internal`. Each operation names the ones it can produce in its response descriptions; `internal`, `timeout` and `unavailable` are possible on any of them.
  * @param details 
  * @param message 
  * @param requestId Matches the `x-request-id` response header and the log line.
@@ -32,7 +32,7 @@ import kotlinx.serialization.encoding.*
 
 data class ErrorDetail (
 
-    /* The machine-readable failure, the value a client branches on. One of `bad_request`, `unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`, `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`, `validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `unavailable`, `bad_gateway`, `internal`. Each operation names the ones it can produce in its response descriptions; `internal`, `timeout` and `unavailable` are possible on any of them. */
+    /* The machine-readable failure, the value a client branches on. One of `bad_request`, `unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`, `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`, `conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`, `validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `not_implemented`, `unavailable`, `bad_gateway`, `internal`. Each operation names the ones it can produce in its response descriptions; `internal`, `timeout` and `unavailable` are possible on any of them. */
     @SerialName(value = "code") @Required val code: kotlin.String,
 
     @SerialName(value = "details") @Required val details: kotlinx.serialization.json.JsonElement?,

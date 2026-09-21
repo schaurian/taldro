@@ -4,6 +4,7 @@ use serde::Serialize;
 
 use crate::AppState;
 use crate::config::Registration;
+use crate::plan::dto::{PlanMode, PlansInfo};
 
 /// What a client needs before it has an account: which actions to offer at all.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -24,6 +25,11 @@ pub struct ServerInfo {
     /// provider is configured, which is the mode a client shows no AI at all in; `smart_search`
     /// is independent of a provider and may be true beside them.
     pub ai: AiInfo,
+    /// How this server gets its plan: `instance` (its operator set one key for everything, and
+    /// there is nothing to redeem) or `account` (accounts redeem keys). A property of the
+    /// deployment, and the only plan fact a client may know before login.
+    #[schema(required = false)]
+    pub plans: PlansInfo,
 }
 
 /// Which AI features this server has. Four booleans and nothing else: a client draws a button or
@@ -62,6 +68,9 @@ pub async fn server_info(State(state): State<AppState>) -> Json<ServerInfo> {
             ask: state.ai.is_some(),
             smart_search: state.config.embeddings,
             generic: state.config.ai.as_ref().is_some_and(|ai| ai.generic),
+        },
+        plans: PlansInfo {
+            mode: PlanMode::Account,
         },
     })
 }

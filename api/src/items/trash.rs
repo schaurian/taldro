@@ -62,7 +62,7 @@ pub async fn delete_item(
     responses((status = 200, description = "The restored item, reattached to its nearest live ancestor", body = ItemDto),
               (status = 400, description = "bad_request: a path segment is not a UUID", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required; with details.reason plan_items_exceeded the covering plan is at its item limit, or the restored items would take it past it (details.limit, details.used)", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory or item", body = ErrorBody),
               (status = 409, description = "not_trashed", body = ErrorBody)))]
 pub async fn restore_item(
