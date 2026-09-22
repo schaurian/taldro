@@ -173,6 +173,33 @@ the_ai_flow_is_opt_in() {
   esac
 }
 
+# Flow 24 redeems a real plan key on the target instance, as a fixed account, so it runs only where the build
+# host's .env.e2e carries that account and its key (docs/superpowers/plans/2026-09-21-plans-android.md, decided
+# question 15). Without the three variables the default selection leaves 24 out and SAYS so; asked for by name it
+# is an error, because a silent skip would be a green run that never redeemed anything.
+#
+# Mutation: drop the `grep -vE '/24-'` line from `select_flows` -> the first assertion fails.
+the_plan_flow_is_opt_in() {
+  E2E_DIR="$PWD"
+  TALDRO_E2E_PLAN_EMAIL="" TALDRO_E2E_PLAN_PASSWORD="" TALDRO_E2E_PLAN_KEY="" \
+    select_flows "" 2>/dev/null | grep -q "/24-" && return 1
+  TALDRO_E2E_PLAN_EMAIL=plan@taldro.test TALDRO_E2E_PLAN_PASSWORD=secret TALDRO_E2E_PLAN_KEY=k \
+    select_flows "" 2>/dev/null | grep -q "/24-" || return 1
+
+  local status=0
+  ( TALDRO_E2E_PLAN_EMAIL="" TALDRO_E2E_PLAN_PASSWORD="" TALDRO_E2E_PLAN_KEY="" select_flows 24 >/dev/null 2>&1 ) ||
+    status=$?
+  [ "$status" -ne 0 ] || return 1
+
+  # The skip is LOUD, as the AI flows' is: `select_flows` logs to stderr, so the line is captured from there.
+  local said
+  said="$(TALDRO_E2E_PLAN_EMAIL="" TALDRO_E2E_PLAN_PASSWORD="" TALDRO_E2E_PLAN_KEY="" select_flows "" 2>&1 >/dev/null)"
+  case "$said" in
+    *"flow 24 SKIPPED"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 run_case bounded_adb
 run_case wedged_qemu_recovers
 run_case surviving_qemu_never_reboots
@@ -182,3 +209,4 @@ run_case shutdown_escalates_when_adb_times_out
 run_case probe_time_counts_toward_boot_deadline
 run_case every_runflow_reference_resolves
 run_case the_ai_flow_is_opt_in
+run_case the_plan_flow_is_opt_in

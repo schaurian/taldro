@@ -1,0 +1,40 @@
+appId: ${APP_ID}
+---
+# The PLAN ACCOUNT (flow 24 only; docs/superpowers/plans/2026-09-21-plans-android.md, decided question 15): a
+# fixed account that redeems the e2e plan key and releases it again, so a key claimed once per server is never
+# stranded on a throwaway user. seed.sh makes it a member of this run's -other inventory as well as the owner of
+# its own "e2e plan account", so the picker always shows two rows and this picks by id, as sign-in.yaml does.
+- launchApp:
+    clearState: true
+    arguments:
+      base_url: ${BASE_URL}
+      force_no_index: ${FORCE_NO_INDEX}
+- extendedWaitUntil:
+    visible:
+      id: "signin.root"
+    timeout: 15000
+- tapOn:
+    id: "signin.email"
+- inputText: ${E2E_PLAN_EMAIL}
+- tapOn:
+    id: "signin.password"
+- inputText: ${E2E_PLAN_PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: "signin.submit"
+# Two round trips before the picker, as subflows/sign-in.yaml explains at length.
+- extendedWaitUntil:
+    visible:
+      id: "inventories.root"
+    timeout: 40000
+- scrollUntilVisible:
+    element:
+      id: "inventories.row.${E2E_PLAN_INVENTORY_ID}"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: "inventories.row.${E2E_PLAN_INVENTORY_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "scan.root"
+    timeout: 15000

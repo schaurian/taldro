@@ -261,34 +261,38 @@ test — `HomeViewModelTest` and `BrowseViewModelTest` for the empty states and 
 for the retired number, `MembersScreenTest` for the codes, `InventoriesViewModelTest` for the switcher's
 row line.
 
-## Plans — Android (spec plan 10, not yet written) ↔ `ui/web/src/plan/`
+## Plans — `PlanScreen.kt` / `PlanBlock.kt` / `plan/PlanCopy.kt` ↔ `ui/web/src/plan/`
 
 Issue #186. The wording both clients print is decided question 1 of
 `docs/superpowers/plans/2026-09-21-plans-web.md`, one stable id per string; the Android plan maps
-onto it and fills the **Android** column here. A row closes when both columns are filled and the
-strings are `=`. The captures are `docs/superpowers/specs/web-parity-shots/plans.md`.
+onto it in `app/shared/src/commonMain/kotlin/com/taldro/app/plan/PlanCopy.kt` and fills the **Android**
+column here. The two files were compared literal by literal on 2026-09-22: 85 of the 87 prose strings
+are identical character for character with the same interpolations in the same places, and the two
+`keyRateLimited` templates — whose nested conditional no literal diff can read — agree by output on
+every input. A row closes when both columns are filled and the strings are `=`. The captures are
+`docs/superpowers/specs/web-parity-shots/plans.md` (web) and `plans-android.md` (Android, `PL01`–`PL11`).
 
 | Row | Android | Web | Difference | Fix | Task |
 |---|---|---|---|---|---|
-| PL1 | pending | `PlanPage.tsx`, Free (`PL01`) | — | — | plan 10 |
-| PL2 | pending | `PlanPage.tsx`, a key in force: seats, items, AI, keys held (`PL02`) | — | — | plan 10 |
-| PL3 | pending | `PlanPage.tsx`, in grace (`PL03`) | — | — | plan 10 |
-| PL4 | pending | `PlanPage.tsx`, lapsed (`PL04`) | — | — | plan 10 |
-| PL5 | pending | `PlanPage.tsx`, over the item limit (`PL05`) | — | — | plan 10 |
-| PL6 | pending | `KeyForm.tsx`, each key refusal (`PL06`) | — | — | plan 10 |
-| PL7 | pending | `HeldKeys.tsx`, the removal confirmation (`PL07`) | — | — | plan 10 |
-| PL8 | pending | `PlanPage.tsx`, instance mode (`PL08`) | — | — | plan 10 |
-| PL9 | pending — the app's About section in Settings | `PlanCard.tsx` on the account page (`PL09`) | location | none | `intentional: the web has no About screen (row S12), so the account page carries the About line` |
-| PL10 | pending | `ErrorBanner` → `PlanNotice` on every write (`PL10`) | — | — | plan 10 |
-| PL11 | pending | `aiCounter` beside **Ask**, **Draft from photo** and on the AI card (`PL11`, `PL16`) | — | — | plan 10 |
-| PL12 | pending | `PlanNotice` on **Join this inventory** — the seat sentence, no link (`PL12`) | — | — | plan 10 |
-| PL13 | pending | `PlanNotice` on **Create account** with an invite — no account was created (`PL13`) | — | — | plan 10 |
-| PL14 | pending | `PlanNotice` on a role change — the seat sentence with its numbers (`PL14`) | — | — | plan 10 |
-| PL15 | pending — the app has no import | `importCopy.importFailure` + `planRefusalLine` in the import panel (`PL15`) | surface | none | `intentional: import is web-only (row S14 group); the sentence is the shared table's plan.refusal.items_import` |
-| PL16 | pending | `aiCounter`, a lapsed plan inside an inventory (`PL17`) and on the account card (`PL20`) | — | — | plan 10 |
-| PL17 | pending | `aiCounter`, every AI seat taken (`PL18`) | — | — | plan 10 |
-| PL18 | pending | `aiCounter`, a plan that sells no AI, inside an inventory (`PL19`) and on the account card (`PL21`) | — | — | plan 10 |
-| PL19 | pending | `PLAN_UNAVAILABLE` / `KEY_UNAVAILABLE`, the `501` window — not captured, pinned by `PlanPage.test.tsx` and `KeyForm.test.tsx` | — | — | plan 10 |
+| PL1 | `PlanScreen.kt` through `PlanCopy.planView`, Free (`PL01`) | `PlanPage.tsx`, Free (`PL01`) | = | none | — |
+| PL2 | `PlanScreen.kt`, a key in force: seats, items, AI, keys held (`PL02`) | `PlanPage.tsx`, a key in force: seats, items, AI, keys held (`PL02`) | = | none | — |
+| PL3 | `PlanScreen.kt`, in grace (`PL03`) | `PlanPage.tsx`, in grace (`PL03`) | = | none | — |
+| PL4 | `PlanScreen.kt`, lapsed (`PL04`) | `PlanPage.tsx`, lapsed (`PL04`) | = | none | — |
+| PL5 | `PlanScreen.kt`, over the item limit (`PL05`) | `PlanPage.tsx`, over the item limit (`PL05`) | = | none | — |
+| PL6 | `PlanScreen.kt` key form, each key refusal (`PL06`) | `KeyForm.tsx`, each key refusal (`PL06`) | = | none | — |
+| PL7 | `PlanScreen.kt`, the inline confirmation and the hold (`PL07`) | `HeldKeys.tsx`, the removal confirmation (`PL07`) | gesture | none | `intentional: this app has no dialogs; a destructive action is a hold (row E5)` |
+| PL8 | `PlanScreen.kt`, instance mode (`PL08`) | `PlanPage.tsx`, instance mode (`PL08`) | = | none | — |
+| PL9 | Settings' **Plan** group (`PlanBlock.kt`) and the **About** row (`SettingsScreen.kt`) (`PL09`) | `PlanCard.tsx` on the account page (`PL09`) | location | none | `intentional: the web has no About screen (row S12), so the account page carries the About line` |
+| PL10 | `ErrorBanner.kt` for a `PlanRefused`, and the error lines of Trash, Settings, Members, Inventories, SignIn (`PL10`) | `ErrorBanner` → `PlanNotice` on every write (`PL10`) | `content`: the app shows the API code where the web shows the request id (row E1) | none | `intentional` |
+| PL11 | `AiCopy.aiCounter` on the draft form, **Ask** and the Settings AI block (`PL11`) | `aiCounter` beside **Ask**, **Draft from photo** and on the AI card (`PL11`, `PL16`) | = | none | — |
+| PL12 | `InventoriesViewModel.kt` `withError(…, PlanContext.JOIN)` — the joiner's seat sentence on the inventories screen, no link (`InventoriesViewModelTest`) | `PlanNotice` on **Join this inventory** — the seat sentence, no link (`PL12`) | = | none | — |
+| PL13 | `SignInViewModel.kt` `PlanContext.REGISTER` — the registrant's seat sentence under **Create account**, no link (`SignInViewModelTest`) | `PlanNotice` on **Create account** with an invite — no account was created (`PL13`) | = | none | — |
+| PL14 | `MembersViewModel.kt` `PlanContext.PROMOTE` — the owner's seat sentence with its numbers above the rows, no link (`MembersViewModelTest`) | `PlanNotice` on a role change — the seat sentence with its numbers (`PL14`) | = | none | — |
+| PL15 | — the app has no import | `importCopy.importFailure` + `planRefusalLine` in the import panel (`PL15`) | surface | none | `intentional: import is web-only (row S14 group); the sentence is the shared table's plan.refusal.items_import` |
+| PL16 | `AiCopy.aiCounter`, a lapsed plan: `AI_LAPSED` inside an inventory and `AI_LAPSED_ACCOUNT` on the Settings AI block (`AiCounterTest`) | `aiCounter`, a lapsed plan inside an inventory (`PL17`) and on the account card (`PL20`) | = | none | — |
+| PL17 | `AiCopy.aiCounter`, every AI seat taken: `AI_SEATS_TAKEN` (`AiCounterTest`) | `aiCounter`, every AI seat taken (`PL18`) | = | none | — |
+| PL18 | `AiCopy.aiCounter`, a plan that sells no AI: `AI_NOT_INCLUDED` inside an inventory and `AI_NOT_INCLUDED_ACCOUNT` on the account block (`AiCounterTest`) | `aiCounter`, a plan that sells no AI, inside an inventory (`PL19`) and on the account card (`PL21`) | = | none | — |
+| PL19 | `PlanCopy.PLAN_UNAVAILABLE` / `KEY_UNAVAILABLE`, the `501` window — not captured, pinned by `PlanCopyTest`, `PlanCopyMappingTest` and `PlanSettingsTest` | `PLAN_UNAVAILABLE` / `KEY_UNAVAILABLE`, the `501` window — not captured, pinned by `PlanPage.test.tsx` and `KeyForm.test.tsx` | = | none | — |
 
 **`not_implemented` stays on both clients** (coordinator ruling, 2026-09-22). Against this API it
 never fires — API PRs 3 and 4 are deployed — but a newer client talking to an OLDER self-hosted

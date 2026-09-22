@@ -100,6 +100,9 @@ Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN, and optionally TALDRO_E
              TALDRO_E2E_OWNER_PASSWORD (the staging owner, which flows 21 and 22 sign in as because
              that account holds an Enterprise plan key on staging). Without them flows 21 and 22 are left
              out of the DEFAULT selection with one loud line, and an explicit --flows 21 or 22 fails.
+             TALDRO_E2E_PLAN_EMAIL / TALDRO_E2E_PLAN_PASSWORD / TALDRO_E2E_PLAN_KEY (the staging e2e
+             plan account and its key, for flow 24; without them 24 is left out of the default selection
+             and an explicit --flows 24 fails).
              Flows 21 (ask taldro) and 22 (draft from a photo) call the CONFIGURED AI PROVIDER against
              the target instance and cost about one cent per run. (from .env.e2e; required from task 3),
              RUN_ID (default: UTC timestamp). Output: app/e2e/out/<RUN_ID>/
@@ -107,7 +110,7 @@ Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN, and optionally TALDRO_E
              TALDRO_E2E_LOCKED=1 if the caller already holds the lock,
              TALDRO_E2E_QEMU_EXIT_TIMEOUT_S (default 120) to wait for a dying emulator to free the AVD,
              IOS_SIM_NAME (default taldro-e2e), IOS_SIM_DEVICE (default "iPhone 17"),
-             IOS_SKIP_FLOWS (default 05,09,18,19,21,22,23 -- no camera, no document picker, no
+             IOS_SKIP_FLOWS (default 05,09,18,19,21,22,23,24 -- no camera, no document picker, no
 #                       printing and no AI provider on iOS yet).
 Flow 16 asks the target instance for a password-reset mail for an address under the reserved TLD
 `.invalid`, so no account can exist and no relay can deliver. It still spends ONE of the instance's

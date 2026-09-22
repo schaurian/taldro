@@ -6,7 +6,8 @@
 # Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN, RUN_ID, OUT_DIR (run.sh exports all four), and
 # optionally TALDRO_E2E_OWNER_EMAIL / TALDRO_E2E_OWNER_PASSWORD for flows 21 and 22 (see below). Neither
 # needs anything seeded of its own: the owner owns every e2e-<RUN_ID> inventory this script creates, so the
-# box flow 21 asks about is already there.
+# box flow 21 asks about is already there. Optionally TALDRO_E2E_PLAN_EMAIL / TALDRO_E2E_PLAN_PASSWORD /
+# TALDRO_E2E_PLAN_KEY for flow 24 (see `plan_prepare`).
 set -euo pipefail
 
 E2E_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -30,6 +31,14 @@ E2E_PASSWORD="${E2E_PASSWORD:-e2e-correct-horse}"
 # explicit `--flows 22` still fails, loudly, on the check in that flow's own selection.
 OWNER_EMAIL="${TALDRO_E2E_OWNER_EMAIL:-}"
 OWNER_PASSWORD="${TALDRO_E2E_OWNER_PASSWORD:-}"
+# The plan account, for flow 24 only (docs/superpowers/plans/2026-09-21-plans-android.md, decided question 15).
+# A FIXED account, not the throwaway user: a key is claimed at most once per server, and a run that died after
+# redeeming would leave it claimed by a user nobody can sign in as again. Its inventory's name does not start
+# with "e2e-", so neither prune_old nor the teardown of the seed owner's inventories can ever match it.
+PLAN_EMAIL="${TALDRO_E2E_PLAN_EMAIL:-}"
+PLAN_PASSWORD="${TALDRO_E2E_PLAN_PASSWORD:-}"
+PLAN_KEY="${TALDRO_E2E_PLAN_KEY:-}"
+PLAN_INVENTORY_NAME="e2e plan account"
 # The `e2e qr` fixture's tag, and the payload of the poster flow 09 scans (task 12 renders it from this variable).
 E2E_TAG_QR="TALDRO/e2e?run=$RUN_ID"
 # The product barcode flow 20 injects: a real EAN-13 (Ritter Sport). NOT run-scoped, and deliberately: a
@@ -105,6 +114,68 @@ new_item() { # <token> <inventory id> <name> <tag> [parent id] -> id
 }
 
 trash_item() { api DELETE "/inventories/$2/items/$3" "$1" >/dev/null; } # <token> <inv> <item>
+
+plan_account_present() { [ -n "$PLAN_EMAIL" ] && [ -n "$PLAN_PASSWORD" ] && [ -n "$PLAN_KEY" ]; }
+
+# plan_login <invite code> -> token: sign in, or -- on a server that has never seen the account -- register it
+# once with the invite, which also makes it a member of that invite's inventory.
+plan_login() {
+  local body
+  if body="$(api_try POST /auth/login - "$(jq -nc --arg e "$PLAN_EMAIL" --arg p "$PLAN_PASSWORD" \
+    '{email:$e,password:$p,token_name:"e2e runner"}')")"; then
+    printf '%s' "$body" | jq -r .token
+    return 0
+  fi
+  api POST /auth/register - "$(jq -nc --arg e "$PLAN_EMAIL" --arg p "$PLAN_PASSWORD" --arg c "$1" \
+    '{email:$e,password:$p,display_name:"e2e plan account",invite_code:$c,token_name:"e2e runner"}')" | jq -r .token
+}
+
+# plan_release <token>: every key the account holds, released -- so every run starts from Free, whatever the
+# last one left behind. The key string is never printed: only key ids travel here.
+plan_release() {
+  # Collected first and looped over second, rather than piped into a `while`: under `set -euo pipefail` the
+  # read side of a pipe is a subshell, and one empty line or one jq parse error in it would abort the whole
+  # seed -- and with it every flow in the run -- over a key this function is only trying to tidy up. A key id
+  # is a ULID, so splitting on whitespace is safe.
+  local id ids
+  ids="$({ api_try GET /me/plan "$1" || true; } | jq -r '.held[]?.key_id' 2>/dev/null || true)"
+  for id in $ids; do
+    api_try DELETE "/me/plan?key_id=$id" "$1" >/dev/null || log "could not release plan key $id"
+  done
+}
+
+# plan_prepare <the run's -other invite> -> the KEY=VALUE lines flow 24 reads.
+plan_prepare() {
+  local token inv count i id
+  token="$(plan_login "$1")"
+  # A member of this run's -other inventory as well as of its own, so its picker always shows two rows and
+  # sign-in-plan.yaml can pick by id, exactly as sign-in.yaml does for user a. A second accept is refused,
+  # harmlessly, on the run that registered with this invite.
+  api_try POST "/invites/$1/accept" "$token" >/dev/null || true
+  plan_release "$token"
+  inv="$(api GET /inventories "$token" | jq -r --arg n "$PLAN_INVENTORY_NAME" \
+    '[.[] | select(.role == "owner" and .name == $n)][0].id // empty')"
+  [ -n "$inv" ] || inv="$(api POST /inventories "$token" "$(jq -nc --arg n "$PLAN_INVENTORY_NAME" '{name:$n}')" | jq -r .id)"
+  # At least FOUR live items: the e2e key allows three, so the redeemed plan is over its limit and read-only --
+  # the spec's "read-only explanation" -- and removing the key makes it Free, and writable, again.
+  count="$(api GET /inventories "$token" | jq -r --arg id "$inv" '.[] | select(.id == $id) | .item_count')"
+  count="${count:-0}"
+  for ((i = count; i < 4; i++)); do
+    api POST "/inventories/$inv/items" "$token" "$(jq -nc --arg n "e2e plan item $i" '{name:$n}')" >/dev/null
+  done
+  # Every token but this one. The app signs in afresh on every run (`clearState`), and a FIXED account would
+  # otherwise collect one device row per run until Settings' tokens card pushed the Plan group -- which flow 24
+  # reads above that card -- out of the scroll the flow makes.
+  api GET /me/tokens "$token" | jq -r '.[] | select(.current | not) | .id' | while read -r id; do
+    api_try DELETE "/me/tokens/$id" "$token" >/dev/null || log "could not revoke plan account token $id"
+  done
+  api_try POST /auth/logout "$token" >/dev/null || true
+  log "pass 1: plan account ready, inventory $inv"
+  echo "E2E_PLAN_EMAIL=$PLAN_EMAIL"
+  echo "E2E_PLAN_PASSWORD=$PLAN_PASSWORD"
+  echo "E2E_PLAN_KEY=$PLAN_KEY"
+  echo "E2E_PLAN_INVENTORY_ID=$inv"
+}
 
 # The `e2e qr` fixture's tag as a scannable poster (spec 9.5 step 3): TALDRO/e2e?run=<RUN_ID>, verbatim.
 #
@@ -247,6 +318,7 @@ pass1() {
     echo "E2E_SERVER_EMAIL=$(printf '%s' "$server" | jq -r .email)"
     echo "E2E_REGISTRATION=$(printf '%s' "$server" | jq -r .registration)"
     seed_fixtures "$token" "$inv"
+    ! plan_account_present || plan_prepare "$invite_other"
   } >"$OUT_DIR/env.pass1"
   # The poster flow 09 scans (spec 9.5 step 3): the payload is the `e2e qr` fixture's tag, verbatim.
   render_qr "$E2E_TAG_QR" "$E2E_DIR/qr/$RUN_ID.png"
@@ -303,6 +375,11 @@ teardown() {
     while read -r id; do
       api_try DELETE "/inventories/$id" "$SEED_TOKEN" >/dev/null || log "teardown: could not delete inventory $id"
     done
+  # 4. the plan account: release its key, whatever flow 24 left. The account and its inventory stay.
+  if plan_account_present && token="$(login "$PLAN_EMAIL" "$PLAN_PASSWORD" 2>/dev/null)"; then
+    plan_release "$token"
+    api_try POST /auth/logout "$token" >/dev/null || true
+  fi
   log "teardown: done"
 }
 

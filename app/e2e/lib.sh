@@ -57,6 +57,12 @@ owner_credentials_present() {
   [ -n "${TALDRO_E2E_OWNER_EMAIL:-}" ] && [ -n "${TALDRO_E2E_OWNER_PASSWORD:-}" ]
 }
 
+# True when .env.e2e carries the plan account and its key, which is what flow 24 signs in as and redeems
+# (docs/superpowers/plans/2026-09-21-plans-android.md, decided question 15; the coordinator's gate GA).
+plan_account_present() {
+  [ -n "${TALDRO_E2E_PLAN_EMAIL:-}" ] && [ -n "${TALDRO_E2E_PLAN_PASSWORD:-}" ] && [ -n "${TALDRO_E2E_PLAN_KEY:-}" ]
+}
+
 # select_flows <csv|""> -> the pass 1 flow files, in file-name order.
 #
 # Here rather than in run.sh because `test-lib.sh` exercises the selection device-free, and sourcing run.sh
@@ -64,16 +70,22 @@ owner_credentials_present() {
 select_flows() {
   local csv="$1" number matches
   if [ -z "$csv" ]; then
+    local all
+    all="$(printf '%s\n' "$E2E_DIR"/flows/[0-9]*.yaml)"
     # Flows 21 and 22 call a real AI provider and cost money, so they are NOT in the default selection
     # unless this host has the owner's credentials. A provider outage or a spend limit must not be able to
     # turn every other lane's full-suite run red for a reason that is nothing to do with their change; the
     # lane that owns the AI slice, and the release gate, set the two variables and get them.
-    if owner_credentials_present; then
-      printf '%s\n' "$E2E_DIR"/flows/[0-9]*.yaml
-    else
+    if ! owner_credentials_present; then
       log "flows 21 and 22 SKIPPED: no owner credentials in .env.e2e (TALDRO_E2E_OWNER_EMAIL/PASSWORD)"
-      printf '%s\n' "$E2E_DIR"/flows/[0-9]*.yaml | grep -vE '/(21|22)-'
+      all="$(printf '%s\n' "$all" | grep -vE '/(21|22)-')"
     fi
+    # Flow 24 redeems a real plan key as a fixed account (#186); without that account there is nothing to redeem.
+    if ! plan_account_present; then
+      log "flow 24 SKIPPED: no plan account in .env.e2e (TALDRO_E2E_PLAN_EMAIL/PASSWORD/KEY)"
+      all="$(printf '%s\n' "$all" | grep -vE '/24-')"
+    fi
+    printf '%s\n' "$all"
     return 0
   fi
   local IFS=,
@@ -83,6 +95,9 @@ select_flows() {
     # flow, and quietly running nothing would be a green run that never asked whether AI works.
     if { [ "$number" = "21" ] || [ "$number" = "22" ]; } && ! owner_credentials_present; then
       die "flow $number needs TALDRO_E2E_OWNER_EMAIL and TALDRO_E2E_OWNER_PASSWORD in .env.e2e (Bitwarden: taldro staging seed owner)"
+    fi
+    if [ "$number" = "24" ] && ! plan_account_present; then
+      die "flow 24 needs TALDRO_E2E_PLAN_EMAIL, TALDRO_E2E_PLAN_PASSWORD and TALDRO_E2E_PLAN_KEY in .env.e2e (Bitwarden: taldro staging e2e plan account)"
     fi
     matches=("$E2E_DIR"/flows/"$number"-*.yaml)
     [ -e "${matches[0]}" ] || die "no flow file matches '$number' in $E2E_DIR/flows"

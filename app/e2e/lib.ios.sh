@@ -18,7 +18,8 @@ IOS_APP_ID="com.taldro.app.debug"
 # They stay Android-only, and the surfaces they stand in for are verified by hand on a device before a
 # TestFlight build. iOS is parked at the owner's request; nothing in the AI slice is iOS-specific, and
 # `:shared:compileKotlinIosArm64` is what proves the shared code still builds there.
-IOS_SKIP_FLOWS="${IOS_SKIP_FLOWS:-05,09,18,19,21,22,23}"
+# 24 redeems a plan key: it relies on Android's BACK-based `hideKeyboard` rule and has never run on a simulator.
+IOS_SKIP_FLOWS="${IOS_SKIP_FLOWS:-05,09,18,19,21,22,23,24}"
 
 # NOT skipped, and deliberately not added to the list above: seven flows still FAIL on the simulator
 # and the run is red because of them. They are left failing, and named here with what each one is
