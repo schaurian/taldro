@@ -4,7 +4,15 @@ import { HttpResponse, http } from 'msw'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
-import { DRAFT_ACTION } from '@/ai/copy'
+import {
+  DRAFTED,
+  DRAFT_ACTION,
+  SECTION_DETAILS,
+  SECTION_PHOTO,
+  SECTION_WHAT,
+  SECTION_WHERE,
+  draftedClear,
+} from '@/ai/copy'
 import { InventoryContext, caps } from '@/api/roles'
 import type { ImageWrite, InventorySummary } from '@/api/types'
 import * as imageWrite from '@/lib/imageWrite'
@@ -328,7 +336,7 @@ describe('NewPage', () => {
    * The rule, on the screen that has the most to gain from breaking it: a server with no
    * provider gets no button, no progress line, no counter -- and, because there is no automatic
    * draft either, no request.
-   * Mutation: render `<PhotoDraft>` without the `ai.drafts` guard -> the `queryByRole` fails.
+   * Mutation: render `<AiAction>` without the `canDraft` guard -> the `queryByRole` fails.
    */
   it('shows nothing about AI, and asks nothing, on a server with no AI', async () => {
     let drafts = 0
@@ -376,8 +384,8 @@ describe('NewPage', () => {
     await pickPhoto()
 
     expect(await screen.findByDisplayValue('Cordless drill')).toBeInTheDocument()
-    expect(screen.getByLabelText(/^name$/i)).toHaveAccessibleDescription('drafted')
-    expect(screen.getByLabelText(/^description$/i)).toHaveAccessibleDescription('drafted')
+    expect(screen.getByLabelText(/^name$/i)).toHaveAccessibleDescription(/^drafted\b/)
+    expect(screen.getByLabelText(/^description$/i)).toHaveAccessibleDescription(/^drafted\b/)
     expect(screen.getByLabelText('Value of brand')).toHaveAccessibleDescription('drafted')
     expect(screen.getByLabelText('Value of serial')).toHaveAccessibleDescription('drafted')
     // Never a location, never a quantity, never a number.
@@ -398,7 +406,7 @@ describe('NewPage', () => {
 
     await userEvent.type(screen.getByLabelText(/^name$/i), '!')
     expect(screen.getByLabelText(/^name$/i)).toHaveAccessibleDescription('')
-    expect(screen.getByLabelText(/^description$/i)).toHaveAccessibleDescription('drafted')
+    expect(screen.getByLabelText(/^description$/i)).toHaveAccessibleDescription(/^drafted\b/)
   })
 
   /**
@@ -644,6 +652,104 @@ describe('NewPage', () => {
     await pickPhoto()
     expect(screen.getByRole('button', { name: DRAFT_ACTION })).toBeDisabled()
     expect(drafts).toBe(0)
+  })
+
+  /**
+   * **MUST-RUN mutation MD1.** The rule the chip exists for, end to end on the real form.
+   *
+   * A chip that took the MARK off and left the model's words in the field would be the worst of
+   * both: the person believes they rejected the draft, the form still holds it, and a press of
+   * **Create item** saves a name nobody wrote. Slice 1 could not have this defect because there
+   * was no undo at all; this PR adds one, so this is the test that comes with it.
+   * Mutation (MD1): in `clearDrafted`, `const form = s.form` -> the `toHaveValue('')` assertion
+   * fails on 'Cordless drill' while the `queryByRole` one still passes.
+   *
+   * Why nothing else keeps that assertion true: the chip's visibility is driven by `marks`,
+   * which `cleared` still updates, so "the chip is gone" stays green on its own -- which is
+   * exactly why the value is asserted first and separately. The handler still type-checks with
+   * one statement, no other test reads a field's value after a dismiss, and nothing is submitted
+   * here, so no request-body assertion covers it either.
+   */
+  it('dismissing a drafted chip clears the field it filled', async () => {
+    withAi()
+    await mount(<NewPage />)
+    await pickPhoto()
+
+    expect(await screen.findByDisplayValue('Cordless drill')).toBeInTheDocument()
+    expect(screen.getAllByText(DRAFTED).length).toBeGreaterThan(0)
+
+    await userEvent.click(screen.getByRole('button', { name: draftedClear('Name') }))
+
+    expect(screen.getByLabelText(/^name$/i)).toHaveValue('')
+    expect(screen.queryByRole('button', { name: draftedClear('Name') })).not.toBeInTheDocument()
+    // The description was drafted too and is untouched: one chip clears one field.
+    expect(screen.getByLabelText(/^description$/i)).toHaveValue(aiDraft.description)
+    expect(screen.getByRole('button', { name: draftedClear('Description') })).toBeInTheDocument()
+  })
+
+  /**
+   * Each dismiss is named after its own field, so a form holding four of them is four choices a
+   * screen reader can tell apart rather than four controls all called "Clear".
+   * Mutation: give the chip a constant `aria-label` -> both names below fail.
+   */
+  it('names each drafted field’s dismiss after that field', async () => {
+    withAi()
+    await mount(<NewPage />)
+    await pickPhoto()
+    await screen.findByDisplayValue('Cordless drill')
+
+    expect(screen.getByRole('button', { name: 'Clear the drafted Name' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Clear the drafted Description' }),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('the shape of the form', () => {
+  /**
+   * The form's four sections, so one that disappears in a refactor is a red test rather than a
+   * screenshot somebody has to notice. `level: 2` as well as the name: the page has one `h1`
+   * (the item being created) and these sit under it, which is the outline a screen reader reads
+   * the form by.
+   * Mutation: render a section's title as `<Text fw={650}>` instead of `<Title order={2}>` ->
+   * `getByRole('heading', …)` fails on that section.
+   */
+  it('groups the form into four named sections', async () => {
+    await mount(<NewPage />)
+    await screen.findByLabelText(/^name$/i)
+    for (const heading of [SECTION_PHOTO, SECTION_WHAT, SECTION_WHERE, SECTION_DETAILS]) {
+      expect(screen.getByRole('heading', { name: heading, level: 2 })).toBeInTheDocument()
+    }
+  })
+
+  /**
+   * And they are read in this order -- the photo first, because it is what the person has in
+   * their hand and what the AI action runs on, and the details last. Android's draft screen
+   * mirrors this order (PR N3), so it is asserted rather than described.
+   * Mutation: move the photo section below "What it is" -> the array comparison fails.
+   */
+  it('reads them in the order the spec sets', async () => {
+    await mount(<NewPage />)
+    await screen.findByLabelText(/^name$/i)
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      SECTION_PHOTO,
+      SECTION_WHAT,
+      SECTION_WHERE,
+      SECTION_DETAILS,
+    ])
+  })
+
+  /**
+   * One border per section and none inside one. The photo, tag and property editors each draw
+   * their own bordered `Fieldset` by default, and this form asks all three for the unframed
+   * form: a second border at the same radius inside a section reads as a second widget.
+   * Mutation: drop `framed={false}` from any of the three -> the count is no longer 4.
+   */
+  it('draws one panel per section and no panel inside one', async () => {
+    const { container } = await mount(<NewPage />)
+    await screen.findByLabelText(/^name$/i)
+    expect(container.querySelectorAll('fieldset')).toHaveLength(0)
+    expect(container.querySelectorAll('form section')).toHaveLength(4)
   })
 })
 

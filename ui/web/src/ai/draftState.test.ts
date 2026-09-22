@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { acceptTag, applyDraft, draftedMark, edited } from '@/ai/draftState'
+import { acceptTag, applyDraft, cleared, draftedMark, edited } from '@/ai/draftState'
 import type { DraftState } from '@/ai/draftState'
 import type { ItemForm } from '@/api/patch'
 import type { AiDraft } from '@/api/types'
@@ -197,5 +197,35 @@ describe('draftedMark', () => {
     const marks = new Set(['name'])
     expect(draftedMark(marks, 'name')).toEqual({ description: 'drafted' })
     expect(draftedMark(marks, 'description')).toEqual({})
+  })
+})
+
+describe('cleared', () => {
+  /**
+   * The mark of the dismissed field goes and no other mark moves: one chip clears one field.
+   * The other half of the rule -- the VALUE goes too -- cannot be asserted here, because
+   * `DraftState.marks` is all this function can reach; `NewPage.test.tsx` asserts the pair on
+   * the real form, which is where the two halves are wired together.
+   * Mutation: `return state` -> the second assertion fails.
+   */
+  it('forgets that a cleared field was ever drafted', () => {
+    const s = applyDraft(fresh(), DRAFT)
+    expect(s.marks.has('name')).toBe(true)
+    const after = cleared(s, 'name')
+    expect(after.marks.has('name')).toBe(false)
+    expect(after.marks.has('description')).toBe(true)
+    expect(after.marks.has('properties.brand')).toBe(true)
+  })
+
+  it('leaves the form and the suggestions exactly as they were', () => {
+    const s = applyDraft(fresh(), DRAFT)
+    const after = cleared(s, 'name')
+    expect(after.form).toBe(s.form)
+    expect(after.suggested).toEqual(s.suggested)
+  })
+
+  it('is a no-op for a field that was never drafted', () => {
+    const s = applyDraft(fresh(), DRAFT)
+    expect([...cleared(s, 'quantity').marks].sort()).toEqual([...s.marks].sort())
   })
 })

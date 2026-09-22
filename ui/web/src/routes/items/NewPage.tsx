@@ -1,13 +1,23 @@
 import { Button, Group, Paper, Stack, Textarea, TextInput, Title } from '@mantine/core'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 
 import { toApiError } from '@/api/errors'
 import { buildCreateItem } from '@/api/patch'
 import type { ItemForm } from '@/api/patch'
-import { PhotoDraft } from '@/ai/PhotoDraft'
-import { aiCounter } from '@/ai/copy'
-import { acceptTag, applyDraft, draftedMark, edited } from '@/ai/draftState'
+import { AiAction } from '@/ai/AiAction'
+import {
+  DRAFTING,
+  DRAFT_ACTION,
+  SECTION_DETAILS,
+  SECTION_PHOTO,
+  SECTION_WHAT,
+  SECTION_WHERE,
+  aiCounter,
+} from '@/ai/copy'
+import { draftedChip } from '@/ai/DraftedChip'
+import { acceptTag, applyDraft, cleared, edited } from '@/ai/draftState'
 import type { DraftState } from '@/ai/draftState'
 import { useAutoDraft } from '@/ai/prefs'
 import { useDraftFromPhoto, useMyAi } from '@/ai/useAi'
@@ -34,6 +44,31 @@ const EMPTY: ItemForm = {
   parentId: null,
   image: undefined,
   number: '',
+}
+
+/**
+ * One block of the form: a panel, and the `h2` that names it.
+ *
+ * `Paper component="section"` and `fz="lg"` are the item screen's own section treatment
+ * (`DetailPage.tsx`), reused rather than re-invented, so New item and the screen it lands on
+ * read as one product. The heading is an `h2` under the page's single `h1` -- the outline is
+ * the structure, and the type scale stays quiet, which is a section's whole job.
+ *
+ * Nothing bordered goes INSIDE one of these: `ImagePicker`, `TagInput` and `PropertiesEditor`
+ * are each asked for their unframed form here, because a second border at the same radius
+ * inside this one reads as a second widget rather than as a section (spec, *New item*).
+ */
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Paper component="section" withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+      <Stack gap="md">
+        <Title order={2} fz="lg">
+          {title}
+        </Title>
+        {children}
+      </Stack>
+    </Paper>
+  )
 }
 
 export function NewPage({
@@ -83,6 +118,31 @@ export function NewPage({
    * remember.
    */
   const update = (next: ItemForm) => setState((s) => edited(s, next))
+
+  /**
+   * A drafted chip was dismissed: the VALUE goes and the MARK goes, in one gesture.
+   *
+   * Both halves, always, and they are written next to each other on purpose. A dismiss that took
+   * the mark off and left the model's words in the box would be the worst of the two: the person
+   * believes they rejected the draft, the form still holds it, and **Create item** saves a name
+   * nobody wrote. `NewPage.test.tsx::dismissing a drafted chip clears the field it filled` is
+   * the test that fails when either half goes missing.
+   *
+   * One `setState`, not `update` followed by a second write: `cleared` is what takes the mark
+   * off here, rather than `edited` dropping it as a side effect of the value having changed.
+   * Two halves, each one provable on its own -- leave the value in and the value assertion
+   * fails while the chip still disappears; make `cleared` a no-op and the chip stays.
+   *
+   * Spelled out per field rather than through a computed key, because a computed key over a
+   * union of field names widens the spread's type and buys nothing: there are two chips on this
+   * form and both of them empty to `''`.
+   */
+  const clearDrafted = (field: 'name' | 'description') => {
+    setState((s) => {
+      const form = field === 'name' ? { ...s.form, name: '' } : { ...s.form, description: '' }
+      return cleared({ ...s, form }, field)
+    })
+  }
 
   const ai = useAi()
   const [autoDraft] = useAutoDraft()
@@ -196,106 +256,117 @@ export function NewPage({
         <Stack gap="md">
           <ErrorBanner error={banner} />
 
-          <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
-            <Stack gap="md">
-              <div>
-                <TextInput
-                  id="name"
-                  label="Name"
-                  type="text"
-                  required
-                  maxLength={200}
-                  autoFocus
-                  value={form.name}
-                  onChange={(e) => update({ ...form, name: e.target.value })}
-                  {...fieldError(errors, 'name')}
-                  {...draftedMark(marks, 'name')}
-                />
-              </div>
-
-              <div>
-                <Textarea
-                  id="description"
-                  label="Description"
-                  rows={3}
-                  maxLength={10000}
-                  value={form.description}
-                  onChange={(e) => update({ ...form, description: e.target.value })}
-                  {...fieldError(errors, 'description')}
-                  {...draftedMark(marks, 'description')}
-                />
-              </div>
-
-              <div>
-                {/* `TextInput type="number"`, not Mantine's `NumberInput`: `NumberInput` is a
-                    text box with `inputMode="numeric"` and its own parser, so the value comes
-                    back as a formatted string and the browser's own numeric keypad, min/max and
-                    step handling go with it. This is one field where the native control wins. */}
-                <TextInput
-                  id="quantity"
-                  label="Quantity"
-                  type="number"
-                  min={0}
-                  max={1000000}
-                  w={160}
-                  value={form.quantity}
-                  onChange={(e) => update({ ...form, quantity: Number(e.target.value) })}
-                  {...fieldError(errors, 'quantity')}
-                />
-              </div>
-
-              <ItemNumberField
-                value={form.number}
-                onChange={(n) => update({ ...form, number: n })}
-                errors={errors}
-                conflict={numberTaken}
-                retired={numberRetired}
-                exhausted={exhausted}
-                {...(numberHint === undefined ? {} : { description: numberHint })}
-              />
-            </Stack>
-          </Paper>
-
-          <ImagePicker
-            current={null}
-            value={form.image}
-            onPicked={(w) => {
-              update({ ...form, image: w })
-              // The automatic draft, and its three conditions: the server has AI, this reader
-              // may write, and this browser has not been told to stop. `counter.exhausted` is a
-              // refusal this screen can make itself -- the request could only 403.
-              if (canDraft && autoDraft && !counter.exhausted) runDraft(w)
-            }}
-            onRemoved={() => update({ ...form, image: undefined })}
-            disabled={create.isPending}
-          />
-          {canDraft ? (
-            <PhotoDraft
-              onDraft={
-                form.image === undefined || form.image === null
-                  ? null
-                  : () => runDraft(form.image as ImageWrite)
-              }
-              drafting={draft.isPending}
-              error={draft.error}
-              counter={counter}
-              generic={ai.generic}
+          {/* The photo first, and for two reasons that are the same reason: it is the one thing
+              the person already has in their hand, and it is what the AI action runs on. */}
+          <Section title={SECTION_PHOTO}>
+            <ImagePicker
+              framed={false}
+              current={null}
+              value={form.image}
+              onPicked={(w) => {
+                update({ ...form, image: w })
+                // The automatic draft, and its three conditions: the server has AI, this reader
+                // may write, and this browser has not been told to stop. `counter.exhausted` is
+                // a refusal this screen can make itself -- the request could only 403.
+                if (canDraft && autoDraft && !counter.exhausted) runDraft(w)
+              }}
+              onRemoved={() => update({ ...form, image: undefined })}
+              disabled={create.isPending}
             />
-          ) : null}
-          <TagInput
-            tags={form.tags}
-            onChange={(next) => update({ ...form, tags: next })}
-            errors={errors}
-            conflict={tagConflict}
-            suggested={suggested}
-            onAccept={(t) => setState((s) => acceptTag(s, t))}
-          />
-          <PropertiesEditor
-            properties={form.properties}
-            onChange={(properties) => update({ ...form, properties })}
-            errors={errors}
-            drafted={marks}
-          />
+            {canDraft ? (
+              <AiAction
+                label={DRAFT_ACTION}
+                onRun={
+                  form.image === undefined || form.image === null
+                    ? null
+                    : () => runDraft(form.image as ImageWrite)
+                }
+                running={draft.isPending}
+                runningLabel={DRAFTING}
+                error={draft.error}
+                counter={counter}
+                generic={ai.generic}
+                testId="new.aiAction"
+              />
+            ) : null}
+          </Section>
+
+          <Section title={SECTION_WHAT}>
+            <TextInput
+              id="name"
+              label="Name"
+              type="text"
+              required
+              maxLength={200}
+              autoFocus
+              value={form.name}
+              onChange={(e) => update({ ...form, name: e.target.value })}
+              {...fieldError(errors, 'name')}
+              {...draftedChip(marks, 'name', 'Name', () => clearDrafted('name'))}
+            />
+
+            <Textarea
+              id="description"
+              label="Description"
+              rows={3}
+              maxLength={10000}
+              value={form.description}
+              onChange={(e) => update({ ...form, description: e.target.value })}
+              {...fieldError(errors, 'description')}
+              {...draftedChip(marks, 'description', 'Description', () =>
+                clearDrafted('description'),
+              )}
+            />
+          </Section>
+
+          <Section title={SECTION_WHERE}>
+            {/* `TextInput type="number"`, not Mantine's `NumberInput`: `NumberInput` is a text
+                box with `inputMode="numeric"` and its own parser, so the value comes back as a
+                formatted string and the browser's own numeric keypad, min/max and step handling
+                go with it. This is one field where the native control wins. */}
+            <TextInput
+              id="quantity"
+              label="Quantity"
+              type="number"
+              min={0}
+              max={1000000}
+              w={160}
+              value={form.quantity}
+              onChange={(e) => update({ ...form, quantity: Number(e.target.value) })}
+              {...fieldError(errors, 'quantity')}
+            />
+
+            <ItemNumberField
+              value={form.number}
+              onChange={(n) => update({ ...form, number: n })}
+              errors={errors}
+              conflict={numberTaken}
+              retired={numberRetired}
+              exhausted={exhausted}
+              {...(numberHint === undefined ? {} : { description: numberHint })}
+            />
+          </Section>
+
+          {/* Last, because somebody may never open it -- and both halves of it are the same
+              kind of thing: a detail about the object that is not its name. */}
+          <Section title={SECTION_DETAILS}>
+            <TagInput
+              framed={false}
+              tags={form.tags}
+              onChange={(next) => update({ ...form, tags: next })}
+              errors={errors}
+              conflict={tagConflict}
+              suggested={suggested}
+              onAccept={(t) => setState((s) => acceptTag(s, t))}
+            />
+            <PropertiesEditor
+              framed={false}
+              properties={form.properties}
+              onChange={(properties) => update({ ...form, properties })}
+              errors={errors}
+              drafted={marks}
+            />
+          </Section>
 
           <Group>
             <Button

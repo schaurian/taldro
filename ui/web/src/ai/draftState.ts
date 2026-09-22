@@ -114,6 +114,24 @@ export function edited(state: DraftState, form: ItemForm): DraftState {
 }
 
 /**
+ * The person rejected what the model wrote in one field: the value goes AND the mark goes.
+ *
+ * Both, and that is the whole rule. Taking only the mark off would leave the model's words in
+ * the field, unmarked, in a form the person believes they corrected -- and **Create item** would
+ * save them. Taking only the value out would leave a "drafted" chip standing over an empty box.
+ *
+ * `cleared` owns the MARK only, because `DraftState.marks` is all it can reach from here; the
+ * form's own value is emptied by the caller in the same handler. `NewPage`'s `clearDrafted` does
+ * both in one statement each, and `NewPage.test.tsx` asserts the pair end to end rather than
+ * trusting that whoever calls this remembered the other half.
+ */
+export function cleared(state: DraftState, field: string): DraftState {
+  const marks = new Set(state.marks)
+  marks.delete(field)
+  return { ...state, marks }
+}
+
+/**
  * One suggestion, accepted.
  *
  * It lands in the tag editor as an ordinary tag and carries NO mark: clicking it is the person's

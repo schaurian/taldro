@@ -64,6 +64,27 @@ const draft = {
   model: 'claude-sonnet-5',
   generic: false,
 }
+/**
+ * `GET /me/plan`, which the account page has read since #186 -- without it this script died on
+ * `Unexpected API request: /api/v1/me/plan` before it took its first capture. Free and
+ * redeemable, so the plan card says what a fresh account's says and the AI captures are not
+ * about a plan.
+ */
+const plan = {
+  plan: 'free',
+  source: 'none',
+  status: 'none',
+  licensee: null,
+  starts_at: null,
+  expires_at: null,
+  grace_until: null,
+  key_id: null,
+  redeemable: true,
+  seats: null,
+  items: { limit: 2000, used: 12, read_only: false },
+  ai: null,
+  held: [],
+}
 const gateway = {
   error: {
     code: 'bad_gateway',
@@ -85,6 +106,7 @@ function routeApi(page, { failDraft }) {
     if (path.endsWith('/server')) return route.fulfill({ json: serverInfo })
     if (path.endsWith('/me/ai'))
       return route.fulfill({ json: { access: 'taste', taste_remaining: 12 } })
+    if (path.endsWith('/me/plan')) return route.fulfill({ json: plan })
     if (path.endsWith('/me/tokens')) return route.fulfill({ json: [] })
     if (path.endsWith('/me')) return route.fulfill({ json: me })
     if (path.endsWith(`/inventories/${inv.id}`)) return route.fulfill({ json: inv })

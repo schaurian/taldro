@@ -1,4 +1,4 @@
-import { ActionIcon, Button, Fieldset, Group, Stack, Text, TextInput } from '@mantine/core'
+import { ActionIcon, Button, Fieldset, Group, Stack, Text, TextInput, Title } from '@mantine/core'
 import { useId, useState } from 'react'
 
 import { draftedMark } from '@/ai/draftState'
@@ -23,6 +23,7 @@ export function PropertiesEditor({
   onChange,
   errors,
   drafted,
+  framed = true,
 }: {
   properties: Record<string, string>
   onChange: (p: Record<string, string>) => void
@@ -33,6 +34,13 @@ export function PropertiesEditor({
    * -- real text, inside the input's wrapper, in the field's own `aria-describedby`.
    */
   drafted?: ReadonlySet<string>
+  /**
+   * The editor draws its own bordered `Fieldset`, legend and all. `false` drops it and gives the
+   * group a plain heading instead, for a form that has already put this block inside a panel of
+   * its own -- the new-item form does, and a border inside a border at the same radius reads as
+   * two widgets rather than one section (spec, *New item*).
+   */
+  framed?: boolean
 }) {
   const marks = drafted ?? EMPTY_MARKS
   const [newKey, setNewKey] = useState('')
@@ -53,8 +61,8 @@ export function PropertiesEditor({
     onChange(next)
   }
 
-  return (
-    <Fieldset legend="Properties" mt="md">
+  const body = (
+    <>
       <Stack component="ul" gap="xs" p={0} style={{ listStyle: 'none' }}>
         {/* Rows are keyed by POSITION, not by the property name. The name is the thing being
             edited: keying by it made the first committed character change the row's React key,
@@ -145,6 +153,19 @@ export function PropertiesEditor({
       <Text size="sm" c="dimmed" mt="xs">
         At most 100. Names are 1 to 64 characters; values may be empty and up to 4096.
       </Text>
+    </>
+  )
+
+  return framed ? (
+    <Fieldset legend="Properties" mt="md">
+      {body}
     </Fieldset>
+  ) : (
+    <div>
+      <Title order={3} fz="md" mb="xs">
+        Properties
+      </Title>
+      {body}
+    </div>
   )
 }

@@ -134,6 +134,33 @@ export function privacyCopy(generic: boolean): string {
   )
 }
 
+// --- the new-item form (owner, 2026-09-22: "make it look better") ---
+
+/**
+ * The new-item form's four sections, in the order they are read (spec, *New item*).
+ *
+ * Headings, not a second set of cards: the form's four blocks are already this app's
+ * `--taldro-surface` panels, and another radius inside one of them reads as a second app. The
+ * photo comes first because it is what the person has in their hand and what the AI action runs
+ * on; the details last because somebody may never open them.
+ *
+ * Android's draft screen mirrors these ids one to one (`AiCopy.kt`), so they are wording and
+ * live here rather than in the component.
+ */
+export const SECTION_PHOTO = 'Photo'
+export const SECTION_WHAT = 'What it is'
+export const SECTION_WHERE = 'Where and how many'
+export const SECTION_DETAILS = 'Details'
+
+/**
+ * The accessible name of a drafted chip's dismiss. It names the FIELD, because a form with four
+ * drafted chips has four dismisses and "Clear" four times over is a list a screen reader cannot
+ * navigate -- every one of them reads the same and none of them says what it would undo.
+ */
+export function draftedClear(field: string): string {
+  return `Clear the drafted ${field}`
+}
+
 // --- AI slice 2: ask taldro ---
 
 /**

@@ -12,6 +12,7 @@ export function ImagePicker({
   onPicked,
   onRemoved,
   disabled = false,
+  framed = true,
 }: {
   /** The photo the server has stored, if any. */
   current: ImageInfo | null
@@ -23,6 +24,13 @@ export function ImagePicker({
   onPicked: (w: ImageWrite) => void
   onRemoved: () => void
   disabled?: boolean
+  /**
+   * The picker draws its own bordered `Fieldset`, legend and all. `false` drops it and returns
+   * the contents bare, for a form that has already put this block inside a panel with a heading
+   * of its own -- the new-item form does, and a second border and a second "Photo" inside the
+   * first read as a second widget rather than as one section (spec, *New item*).
+   */
+  framed?: boolean
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
@@ -60,16 +68,15 @@ export function ImagePicker({
   const removed = value === null
   const showing = removed ? null : current
 
-  return (
-    <Fieldset legend="Photo" mt="md">
-      <Stack gap="sm" align="flex-start">
-        {preview === null ? (
-          <Photo image={showing} alt="" size="full" />
-        ) : (
-          <img className="hero" src={preview} alt="" decoding="async" />
-        )}
+  const body = (
+    <Stack gap="sm" align="flex-start">
+      {preview === null ? (
+        <Photo image={showing} alt="" size="full" />
+      ) : (
+        <img className="hero" src={preview} alt="" decoding="async" />
+      )}
 
-        {/* A real `<input type="file">`, driven by the Mantine `Button` that LABELS it.
+      {/* A real `<input type="file">`, driven by the Mantine `Button` that LABELS it.
             `FileInput` was the obvious alternative and is not usable here: it renders a button
             and no input at all, which drops `capture="environment"` -- a phone opens the camera
             straight from this control, and that is most of how photos get in -- and leaves
@@ -78,60 +85,62 @@ export function ImagePicker({
             away that the page was not designed. So: the platform's control, clipped rather than
             hidden so it keeps its place in the tab order, with the label as the visible button
             and `:focus-within` on the wrapper drawing the ring the clipped input cannot. */}
-        <div className="fileInputWrap">
-          <Button
-            component="label"
-            htmlFor="photoFile"
-            variant="default"
-            disabled={disabled || busy}
-          >
-            {showing === null ? 'Add a photo' : 'Replace the photo'}
-          </Button>
-          <input
-            id="photoFile"
-            className="fileInput"
-            ref={input}
-            type="file"
-            // `image/*` last, so a browser that honours the specific types offers those first
-            // while one that does not still opens the picker. `capture` makes a phone open the
-            // camera.
-            accept="image/jpeg,image/png,image/*"
-            capture="environment"
-            disabled={disabled || busy}
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file !== undefined) void pick(file)
-            }}
-          />
-        </div>
-        {busy ? <Text role="status">Resizing the photo…</Text> : null}
-        {error === null ? null : (
-          <Text size="sm" c="danger" role="alert">
-            {error}
-          </Text>
-        )}
-
-        {showing === null && preview === null ? null : (
-          <Button
-            type="button"
-            variant="default"
-            disabled={disabled || busy}
-            onClick={() => {
-              setPreview(null)
-              setError(null)
-              // The one other place in the UI that sends a null: `image: null` removes the photo.
-              // This is also what makes `removed` above true -- there is nothing else to set.
-              onRemoved()
-            }}
-          >
-            Remove the photo
-          </Button>
-        )}
-        <Text size="sm" c="dimmed">
-          Photos are resized in your browser to 2048 px and saved as JPEG. Nothing is uploaded until
-          you press Save.
+      <div className="fileInputWrap">
+        <Button component="label" htmlFor="photoFile" variant="default" disabled={disabled || busy}>
+          {showing === null ? 'Add a photo' : 'Replace the photo'}
+        </Button>
+        <input
+          id="photoFile"
+          className="fileInput"
+          ref={input}
+          type="file"
+          // `image/*` last, so a browser that honours the specific types offers those first
+          // while one that does not still opens the picker. `capture` makes a phone open the
+          // camera.
+          accept="image/jpeg,image/png,image/*"
+          capture="environment"
+          disabled={disabled || busy}
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            if (file !== undefined) void pick(file)
+          }}
+        />
+      </div>
+      {busy ? <Text role="status">Resizing the photo…</Text> : null}
+      {error === null ? null : (
+        <Text size="sm" c="danger" role="alert">
+          {error}
         </Text>
-      </Stack>
+      )}
+
+      {showing === null && preview === null ? null : (
+        <Button
+          type="button"
+          variant="default"
+          disabled={disabled || busy}
+          onClick={() => {
+            setPreview(null)
+            setError(null)
+            // The one other place in the UI that sends a null: `image: null` removes the photo.
+            // This is also what makes `removed` above true -- there is nothing else to set.
+            onRemoved()
+          }}
+        >
+          Remove the photo
+        </Button>
+      )}
+      <Text size="sm" c="dimmed">
+        Photos are resized in your browser to 2048 px and saved as JPEG. Nothing is uploaded until
+        you press Save.
+      </Text>
+    </Stack>
+  )
+
+  return framed ? (
+    <Fieldset legend="Photo" mt="md">
+      {body}
     </Fieldset>
+  ) : (
+    body
   )
 }

@@ -1,4 +1,4 @@
-import { Badge, Button, CloseButton, Fieldset, Group, Text, TextInput } from '@mantine/core'
+import { Badge, Button, CloseButton, Fieldset, Group, Text, TextInput, Title } from '@mantine/core'
 import { useId, useState } from 'react'
 
 import { AnchorLink } from '@/components/links'
@@ -13,6 +13,7 @@ export function TagInput({
   onScan,
   suggested,
   onAccept,
+  framed = true,
 }: {
   tags: string[]
   onChange: (tags: string[]) => void
@@ -29,6 +30,13 @@ export function TagInput({
    */
   suggested?: readonly string[]
   onAccept?: (tag: string) => void
+  /**
+   * The editor draws its own bordered `Fieldset`, legend and all. `false` drops it and gives the
+   * group a plain heading instead, for a form that has already put this block inside a panel of
+   * its own -- the new-item form does, and a border inside a border at the same radius reads as
+   * two widgets rather than one section (spec, *New item*).
+   */
+  framed?: boolean
 }) {
   const [draft, setDraft] = useState('')
   // Derived, like the properties editor's: two tag inputs on one screen would otherwise share
@@ -43,8 +51,8 @@ export function TagInput({
     setDraft('')
   }
 
-  return (
-    <Fieldset legend="Tags" mt="md">
+  const body = (
+    <>
       <Group component="ul" gap="xs" p={0} mb="sm" style={{ listStyle: 'none' }}>
         {tags.map((t, i) => (
           <li key={t}>
@@ -148,6 +156,19 @@ export function TagInput({
       <Text size="sm" c="dimmed" mt="xs">
         Up to 100 tags, each 1 to 128 characters.
       </Text>
+    </>
+  )
+
+  return framed ? (
+    <Fieldset legend="Tags" mt="md">
+      {body}
     </Fieldset>
+  ) : (
+    <div>
+      <Title order={3} fz="md" mb="xs">
+        Tags
+      </Title>
+      {body}
+    </div>
   )
 }
