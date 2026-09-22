@@ -6,6 +6,7 @@
 import { retryAfterSeconds } from '@/auth/copy'
 import type { ApiError } from '@/api/errors'
 import { toApiError } from '@/api/errors'
+import { planRefusalLine } from '@/plan/copy'
 
 export const TITLE = 'Import'
 export const ACTION = 'Import an inventory'
@@ -83,10 +84,14 @@ export function importFailure(error: unknown): string {
       sentence = SERVER_BUSY
       break
     case 'forbidden':
-      // `token_read_only` is the other reason a 403 lands here, and it is not a sentence about
-      // the archive: a read-only API token cannot import at all, which `FAILED` says without
-      // claiming the file is at fault.
-      sentence = e.objectDetail()?.['reason'] === 'plan_item_limit' ? TOO_MANY_ITEMS : FAILED
+      // `plan_item_limit` is this SERVER's cap on one import, worded as it always was.
+      // `plan_items_exceeded` is the PLAN's limit, refused for what the archive would add
+      // (#186); its sentence says how much that is and how much room there is. Anything else --
+      // a read-only token -- is `FAILED`, which does not claim the file is at fault.
+      sentence =
+        e.objectDetail()?.['reason'] === 'plan_item_limit'
+          ? TOO_MANY_ITEMS
+          : (planRefusalLine(e) ?? FAILED)
       break
     default:
       sentence = FAILED

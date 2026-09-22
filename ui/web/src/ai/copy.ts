@@ -1,5 +1,16 @@
 import type { ApiError } from '@/api/errors'
+import type { MyAi } from '@/api/types'
 import { formatRelative } from '@/lib/format'
+import {
+  AI_LAPSED,
+  AI_LAPSED_ACCOUNT,
+  AI_NOT_INCLUDED,
+  AI_NOT_INCLUDED_ACCOUNT,
+  AI_SEATS_TAKEN,
+  actionsLeft,
+  noActionsLeft,
+  planRefusalLine,
+} from '@/plan/copy'
 
 /**
  * Every user-visible word this slice puts on screen, in one module.
@@ -45,6 +56,64 @@ export const GENERIC_MODEL = 'generic model'
  */
 export function aiActionsLeft(n: number): string {
   return n === 1 ? '1 free AI action left' : `${n} free AI actions left`
+}
+
+// --- Plans and capacity (#186): what stands where the taste counter stood ---
+
+/** The line beside an AI action, and whether the action is worth offering at all. */
+export interface AiCounter {
+  /** The dimmed line beside the action. `null` is "no counter", never "none left". */
+  text: string | null
+  /** The next action can only be refused. The create form disables Draft on it. */
+  exhausted: boolean
+  /** Shown as an alert before anything was tried: the spent taste, exactly as slice 1 had it. */
+  alert: string | null
+}
+
+export const NO_COUNTER: AiCounter = Object.freeze({ text: null, exhausted: false, alert: null })
+
+function blocked(text: string): AiCounter {
+  return { text, exhausted: true, alert: null }
+}
+
+/**
+ * What `GET /me/ai` means for the line beside an AI action -- on the account card (`account`,
+ * the account's strongest plan) and inside an inventory (`inventory`, the plan covering it).
+ *
+ * In order: a lapsed plan (it answers `plan_expired`, so a taste counter would offer an action
+ * the API refuses) → an AI seat taken by others → the plan's allowance → a plan in force with no
+ * allowance on a counting server, which sold no AI (the contract has no flag for it; this is the
+ * one case of the three `allowance: null` means under `taste`) → the taste, as slice 1 wrote it.
+ * Under `all` nothing is counted and AI works, so nothing is said.
+ */
+export function aiCounter(
+  mine: MyAi | undefined,
+  where: 'account' | 'inventory',
+  now: Date = new Date(),
+): AiCounter {
+  if (mine === undefined) return NO_COUNTER
+  const status = mine.plan_status ?? 'none'
+  if (status === 'lapsed') return blocked(where === 'account' ? AI_LAPSED_ACCOUNT : AI_LAPSED)
+  const seat = mine.seat ?? null
+  if (seat !== null && !seat.held && seat.of > 0 && seat.used >= seat.of) {
+    return blocked(AI_SEATS_TAKEN)
+  }
+  const allowance = mine.allowance ?? null
+  if (allowance !== null) {
+    // Optional in the document as well as nullable: absent is null (A10).
+    const remaining = allowance.remaining ?? null
+    const resetsAt = allowance.resets_at ?? null
+    if (remaining === null) return NO_COUNTER
+    if (remaining === 0) return blocked(noActionsLeft(resetsAt, now))
+    return { text: actionsLeft(remaining, resetsAt, now), exhausted: false, alert: null }
+  }
+  const plan = mine.plan ?? 'free'
+  if (mine.access === 'taste' && plan !== 'free' && (status === 'active' || status === 'grace')) {
+    return blocked(where === 'account' ? AI_NOT_INCLUDED_ACCOUNT : AI_NOT_INCLUDED)
+  }
+  const n = mine.taste_remaining ?? null
+  if (n === null) return NO_COUNTER
+  return { text: aiActionsLeft(n), exhausted: n === 0, alert: n === 0 ? ALLOWANCE_USED : null }
 }
 
 /**
@@ -149,6 +218,10 @@ export const NOTHING_BY_MEANING =
  * can go and do: spend no more, or confirm an address.
  */
 function answerableRefusal(error: ApiError): string | null {
+  // A plan's refusal first (#186): the allowance paused until a date, a seat, a lapse, a plan
+  // without AI, or a draft at the item limit -- each the plan's own sentence.
+  const plan = planRefusalLine(error, 'ai')
+  if (plan !== null) return plan
   if (error.code === 'forbidden') {
     const reason = error.objectDetail()?.['reason']
     if (reason === 'ai_allowance_used') return ALLOWANCE_USED

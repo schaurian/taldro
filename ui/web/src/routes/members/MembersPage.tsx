@@ -90,7 +90,7 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
       {isLastOwner(update.error) ? (
         <LastOwnerNote inventory={inventory.name} />
       ) : (
-        <ErrorBanner error={update.error} />
+        <ErrorBanner error={update.error} planContext="promote" />
       )}
 
       <Stack component="ul" gap="sm" p={0} style={{ listStyle: 'none' }} aria-label="People">

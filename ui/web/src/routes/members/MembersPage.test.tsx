@@ -241,6 +241,35 @@ describe('MembersPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /^remove Person 3$/i }))
     expect(screen.queryByText('nope')).not.toBeInTheDocument()
   })
+
+  /**
+   * A promotion that would take a seat the plan does not have. The owner is told the numbers
+   * and the three ways out; nobody is demoted and nothing else changed.
+   * Mutation: drop `planContext="promote"` from the role-change banner -> it reads the generic
+   * "Every seat on this inventory’s plan is taken." and the "(8 of 8)" assertion fails.
+   */
+  it('says every seat is taken when a promotion would need one', async () => {
+    server.use(
+      http.patch(`${base}/inventories/:inv/members/:user`, () =>
+        HttpResponse.json(
+          envelope('forbidden', 'every seat of the plan is taken', {
+            reason: 'plan_seats_used',
+            seats: 8,
+            used: 8,
+          }),
+          { status: 403 },
+        ),
+      ),
+    )
+    wrapAs('owner')
+    await userEvent.selectOptions(
+      await screen.findByRole('combobox', { name: /role of Person 3/i }),
+      'editor',
+    )
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Every seat on this inventory’s plan is taken (8 of 8).')
+    expect(alert).not.toHaveTextContent('every seat of the plan is taken')
+  })
 })
 
 /** Rows P1, P2 and P3 of `docs/superpowers/specs/web-parity-checklist.md`. */

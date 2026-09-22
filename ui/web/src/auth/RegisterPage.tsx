@@ -74,7 +74,7 @@ export function RegisterPage({
         }}
       >
         <Stack gap="md">
-          <ErrorBanner error={banner} />
+          <ErrorBanner error={banner} planContext="register" />
           {limited === null ? null : (
             <Text size="sm" c="danger" role="alert">
               {limited}

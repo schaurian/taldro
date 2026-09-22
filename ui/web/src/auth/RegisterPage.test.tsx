@@ -4,6 +4,7 @@ import { HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 
 import { RegisterPage } from '@/auth/RegisterPage'
+import { SEATS_REGISTER_REFUSED } from '@/plan/copy'
 import { INVITE_CODE, envelope, inventory, serverInfo, user } from '../../test/fixtures'
 import { base } from '../../test/handlers'
 import { renderWithRouter } from '../../test/renderWithRouter'
@@ -232,5 +233,35 @@ describe('RegisterPage', () => {
     expect(
       await screen.findByText('Too many requests from here. Try again in 30 seconds.'),
     ).toBeInTheDocument()
+  })
+
+  /**
+   * The invite would take a seat that does not exist, so the API refused the registration WHOLE
+   * and created no account (API decided question 19). The page says both halves.
+   * Mutation: drop `planContext="register"` -> the alert reads the generic seat sentence.
+   */
+  it('says the invite cannot be used and that no account was created when its seats are full', async () => {
+    server.use(
+      http.post(`${base}/auth/register`, () =>
+        HttpResponse.json(
+          envelope('forbidden', 'every seat of the plan is taken', {
+            reason: 'plan_seats_used',
+            seats: 8,
+            used: 8,
+          }),
+          { status: 403 },
+        ),
+      ),
+    )
+    const onRegistered = vi.fn()
+    await renderWithRouter(
+      <RegisterPage initialInviteCode={INVITE_CODE} onRegistered={onRegistered} />,
+    )
+    await userEvent.type(screen.getByLabelText(/^email/i), 'new@taldro.test')
+    await userEvent.type(screen.getByLabelText(/^password/i), 'hunter2hunter2')
+    await userEvent.type(screen.getByLabelText(/display name/i), 'New Person')
+    await userEvent.click(screen.getByRole('button', { name: /create account/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(SEATS_REGISTER_REFUSED)
+    expect(onRegistered).not.toHaveBeenCalled()
   })
 })

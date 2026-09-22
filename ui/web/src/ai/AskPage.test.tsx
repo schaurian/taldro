@@ -4,8 +4,17 @@ import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 
 import { AskPage } from '@/ai/AskPage'
+import { AI_LAPSED, actionsLeft, noActionsLeft } from '@/plan/copy'
 
-import { askAnswer, inventory, myAi, serverWithAi, thread } from '../../test/fixtures'
+import {
+  allowance,
+  askAnswer,
+  inventory,
+  myAi,
+  serverWithAi,
+  soon,
+  thread,
+} from '../../test/fixtures'
 import { base } from '../../test/handlers'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { server } from '../../test/server'
@@ -283,5 +292,78 @@ describe('AskPage', () => {
     expect(send).toBeDisabled()
     await userEvent.click(send)
     expect(calls).toBe(0)
+  })
+
+  /**
+   * **MUST-RUN mutation MC3.** An AI action is charged to the plan covering the inventory it
+   * happens in, which may be somebody else's; the counter beside **Ask** is that plan's, not the
+   * account's taste.
+   * Mutation: `useMyAi(ai.ask)` in `AskPage` (no `inv`) -> the bare `/me/ai` answers the taste,
+   * "25 free AI actions left" is drawn, and `findByText(actionsLeft(7, resets))` times out.
+   * Nothing else produces the 7: only the inventory-scoped request is answered with it.
+   */
+  it('counts what the plan covering this inventory has left', async () => {
+    withAsk()
+    const resets = soon(20)
+    server.use(
+      http.get(`${base}/me/ai`, ({ request }) =>
+        new URL(request.url).searchParams.get('inventory') === inv
+          ? HttpResponse.json(
+              myAi({
+                access: 'taste',
+                taste_remaining: null,
+                plan: 'teams',
+                plan_status: 'active',
+                allowance: allowance({ remaining: 7, resets_at: resets }),
+              }),
+            )
+          : HttpResponse.json(myAi({ access: 'taste', taste_remaining: 25 })),
+      ),
+    )
+    await renderWithRouter(<AskPage inv={inv} threadId={null} />)
+    expect(await screen.findByText(actionsLeft(7, resets))).toBeInTheDocument()
+    expect(screen.queryByText('25 free AI actions left')).not.toBeInTheDocument()
+  })
+
+  /**
+   * **MUST-RUN mutation MC2.** A lapsed plan is shown as lapsed where the counter stands, not as
+   * a taste counter the next question would be refused against (`plan_expired`).
+   * Mutation: delete the `lapsed` branch of `aiCounter` -> this body falls through to the taste,
+   * whose `taste_remaining` is null, so nothing is drawn and `findByText(AI_LAPSED)` times out.
+   * Nothing else draws the sentence before a question is asked.
+   */
+  it('says the plan lapsed instead of counting', async () => {
+    withAsk()
+    server.use(
+      http.get(`${base}/me/ai`, () =>
+        HttpResponse.json(
+          myAi({ access: 'taste', taste_remaining: null, plan: 'free', plan_status: 'lapsed' }),
+        ),
+      ),
+    )
+    await renderWithRouter(<AskPage inv={inv} threadId={null} />)
+    expect(await screen.findByText(AI_LAPSED)).toBeInTheDocument()
+  })
+
+  /** At zero the line says when more arrive; **Ask** stays as it always was on this page. */
+  it('says no AI actions are left, and until when, where the counter stands', async () => {
+    withAsk()
+    const resets = soon(20)
+    server.use(
+      http.get(`${base}/me/ai`, () =>
+        HttpResponse.json(
+          myAi({
+            access: 'taste',
+            taste_remaining: null,
+            plan: 'teams',
+            plan_status: 'active',
+            allowance: allowance({ remaining: 0, resets_at: resets }),
+          }),
+        ),
+      ),
+    )
+    await renderWithRouter(<AskPage inv={inv} threadId={null} />)
+    expect(await screen.findByText(noActionsLeft(resets))).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

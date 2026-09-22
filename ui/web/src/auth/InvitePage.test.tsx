@@ -1,9 +1,10 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 
 import { InvitePage } from '@/auth/InvitePage'
+import { SEATS_JOIN_REFUSED } from '@/plan/copy'
 import { INVITE_CODE, envelope, inventory } from '../../test/fixtures'
 import { base } from '../../test/handlers'
 import { renderWithRouter } from '../../test/renderWithRouter'
@@ -66,5 +67,31 @@ describe('InvitePage', () => {
     signedOut()
     await renderWithRouter(<InvitePage code="nope" />)
     expect(await screen.findByText(/no invite with that code/i)).toBeInTheDocument()
+  })
+
+  /**
+   * Joining as an editor would take a seat the inventory's plan does not have. The joiner is
+   * not the plan's holder, so they get the two things they can do -- ask for a seat, or ask for
+   * a viewer invite -- and no link to their own plan, which is not the one that is full.
+   * Mutation: drop `planContext="join"` -> the alert reads the generic seat sentence.
+   */
+  it('says every seat is taken when joining would need one', async () => {
+    server.use(
+      http.post(`${base}/invites/:code/accept`, () =>
+        HttpResponse.json(
+          envelope('forbidden', 'every seat of the plan is taken', {
+            reason: 'plan_seats_used',
+            seats: 8,
+            used: 8,
+          }),
+          { status: 403 },
+        ),
+      ),
+    )
+    await renderWithRouter(<InvitePage code={INVITE_CODE} />)
+    await userEvent.click(await screen.findByRole('button', { name: /join/i }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(SEATS_JOIN_REFUSED)
+    expect(within(alert).queryByRole('link')).not.toBeInTheDocument()
   })
 })

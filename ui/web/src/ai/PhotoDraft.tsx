@@ -3,19 +3,13 @@ import type { ReactNode } from 'react'
 
 import type { ApiError } from '@/api/errors'
 
-import {
-  ALLOWANCE_USED,
-  DRAFTING,
-  DRAFT_ACTION,
-  GENERIC_MODEL,
-  aiActionsLeft,
-  failureLine,
-} from './copy'
+import { DRAFTING, DRAFT_ACTION, GENERIC_MODEL, failureLine } from './copy'
+import type { AiCounter } from './copy'
 
 /**
- * Everything the create form says about drafting, under the photo picker: the action, how many
- * free drafts are left, whether the model is a generic one, what is happening now and what went
- * wrong.
+ * Everything the create form says about drafting, under the photo picker: the action, what is
+ * left of the AI that pays for it, whether the model is a generic one, what is happening now and
+ * what went wrong.
  *
  * It owns no state and makes no request. The form owns the mutation, because the form is what
  * the answer changes; this component is what the person reads. That split is also why the
@@ -27,23 +21,22 @@ export function PhotoDraft({
   onDraft,
   drafting,
   error,
-  remaining,
+  counter,
   generic,
 }: {
   /** `null` while no photo has been chosen: there is nothing to draft from. */
   onDraft: (() => void) | null
   drafting: boolean
   error: ApiError | null
-  /** `MyAi.taste_remaining`: `null` is "no counter", never "none left". */
-  remaining: number | null
+  /** What stands where the taste counter stood: `aiCounter(myAi, 'inventory')`. */
+  counter: AiCounter
   generic: boolean
 }): ReactNode {
-  // Zero is a refusal this screen can make itself. The request could only come back 403
-  // `ai_allowance_used`, so making it would spend a round trip to be told what is already known
-  // -- and the same sentence is what the server's own 403 produces, through `failureLine`, when
-  // the count here is stale because another device spent the last one.
-  const exhausted = remaining === 0
-  const line = error !== null ? failureLine(error) : exhausted ? ALLOWANCE_USED : null
+  // "Exhausted" is a refusal this screen can make itself -- the request could only 403 -- and
+  // the same sentence is what the server's own 403 produces, through `failureLine`, when the
+  // count here is stale because another device spent the last one.
+  const exhausted = counter.exhausted
+  const line = error !== null ? failureLine(error) : counter.alert
 
   return (
     <Stack gap="xs" align="flex-start">
@@ -61,9 +54,9 @@ export function PhotoDraft({
             {GENERIC_MODEL}
           </Text>
         ) : null}
-        {remaining === null ? null : (
+        {counter.text === null ? null : (
           <Text size="sm" c="dimmed">
-            {aiActionsLeft(remaining)}
+            {counter.text}
           </Text>
         )}
       </Group>

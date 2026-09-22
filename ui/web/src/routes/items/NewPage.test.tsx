@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import type { ReactNode } from 'react'
@@ -7,15 +7,18 @@ import { describe, expect, it, vi } from 'vitest'
 import { InventoryContext, caps } from '@/api/roles'
 import type { ImageWrite, InventorySummary } from '@/api/types'
 import * as imageWrite from '@/lib/imageWrite'
+import { actionsLeft, noActionsLeft } from '@/plan/copy'
 import { NewPage } from '@/routes/items/NewPage'
 import {
   aiDraft,
+  allowance,
   envelope,
   inventory,
   item,
   LOOKUP_TAG,
   myAi,
   serverWithAi,
+  soon,
 } from '../../../test/fixtures'
 import { base } from '../../../test/handlers'
 import { renderWithRouter } from '../../../test/renderWithRouter'
@@ -539,6 +542,107 @@ describe('NewPage', () => {
     expect(await screen.findByDisplayValue('Cordless drill')).toBeInTheDocument()
     expect(drafts).toBe(1)
     window.localStorage.clear()
+  })
+
+  /**
+   * **MUST-RUN mutation MC1.** The item limit is answered where the create is, as an
+   * explanation with the way to the plan, in the plan's words -- never the API's message and
+   * never a toast (spec, *Clients*). Every form in the app reaches it through `ErrorBanner`,
+   * which is why this one test is the must-run.
+   * Mutation: in `ErrorBanner`, `const plan: string | null = null` instead of
+   * `planRefusalLine(e, planContext)` -> the banner prints "the plan’s item limit is reached"
+   * and the first `toHaveTextContent` fails. Nothing else on this screen words a 403: the create
+   * form passes every non-field failure straight to `ErrorBanner`.
+   */
+  it('explains the item limit where the create is, with a way to the plan', async () => {
+    server.use(
+      http.post(`${base}/inventories/:inv/items`, () =>
+        HttpResponse.json(
+          envelope('forbidden', 'the plan’s item limit is reached', {
+            reason: 'plan_items_exceeded',
+            limit: 2000,
+            used: 2000,
+          }),
+          { status: 403 },
+        ),
+      ),
+    )
+    await mount(<NewPage />)
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'Drill')
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+
+    const notice = await screen.findByRole('alert')
+    expect(notice).toHaveTextContent(
+      'No room for more items: the plan covering this inventory allows 2 000, and all of them are in use. Deleting items and emptying the trash makes room.',
+    )
+    expect(within(notice).getByRole('link', { name: 'See your plan' })).toHaveAttribute(
+      'href',
+      '/account/plan',
+    )
+    expect(notice).not.toHaveTextContent('the plan’s item limit is reached')
+  })
+
+  /**
+   * A draft is charged to the plan covering THIS inventory, which may be somebody else's; the
+   * count beside **Draft from photo** is that plan's, not the account's taste -- the ask page's
+   * MC3, on the create form.
+   * Mutation: `useMyAi(ai.drafts)` in `NewPage` (no `inv`) -> the bare `/me/ai` answers the
+   * taste, "25 free AI actions left" is drawn, and `findByText(actionsLeft(7, resets))` times out.
+   */
+  it('counts what the plan covering this inventory has left beside the draft', async () => {
+    withAi()
+    const resets = soon(20)
+    server.use(
+      http.get(`${base}/me/ai`, ({ request }) =>
+        new URL(request.url).searchParams.get('inventory') === inventory.id
+          ? HttpResponse.json(
+              myAi({
+                access: 'taste',
+                taste_remaining: null,
+                plan: 'teams',
+                plan_status: 'active',
+                allowance: allowance({ remaining: 7, resets_at: resets }),
+              }),
+            )
+          : HttpResponse.json(myAi({ access: 'taste', taste_remaining: 25 })),
+      ),
+    )
+    await mount(<NewPage />)
+    expect(await screen.findByText(actionsLeft(7, resets))).toBeInTheDocument()
+    expect(screen.queryByText('25 free AI actions left')).not.toBeInTheDocument()
+  })
+
+  /**
+   * Spent is a pause, not an error: the line stands where the counter stood, the automatic
+   * draft does not fire, and the button is not offered -- the request could only 403.
+   * Mutation: `if (canDraft && autoDraft)` without `!counter.exhausted` -> `drafts` reads 1.
+   */
+  it('drafts nothing and says until when once the plan’s actions are spent', async () => {
+    withAi()
+    const resets = soon(20)
+    let drafts = 0
+    server.use(
+      http.get(`${base}/me/ai`, () =>
+        HttpResponse.json(
+          myAi({
+            access: 'taste',
+            taste_remaining: null,
+            plan: 'teams',
+            plan_status: 'active',
+            allowance: allowance({ remaining: 0, resets_at: resets }),
+          }),
+        ),
+      ),
+      http.post(`${base}/inventories/:inv/ai/draft`, () => {
+        drafts += 1
+        return HttpResponse.json(aiDraft)
+      }),
+    )
+    await mount(<NewPage />)
+    expect(await screen.findByText(noActionsLeft(resets))).toBeInTheDocument()
+    await pickPhoto()
+    expect(screen.getByRole('button', { name: 'Draft from photo' })).toBeDisabled()
+    expect(drafts).toBe(0)
   })
 })
 

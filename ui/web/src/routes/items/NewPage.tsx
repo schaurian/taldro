@@ -6,6 +6,7 @@ import { toApiError } from '@/api/errors'
 import { buildCreateItem } from '@/api/patch'
 import type { ItemForm } from '@/api/patch'
 import { PhotoDraft } from '@/ai/PhotoDraft'
+import { aiCounter } from '@/ai/copy'
 import { acceptTag, applyDraft, draftedMark, edited } from '@/ai/draftState'
 import type { DraftState } from '@/ai/draftState'
 import { useAutoDraft } from '@/ai/prefs'
@@ -85,14 +86,16 @@ export function NewPage({
 
   const ai = useAi()
   const [autoDraft] = useAutoDraft()
-  const mine = useMyAi(ai.drafts)
+  // With the inventory: a draft is charged to the plan covering THIS inventory (#186), which may
+  // be somebody else's, so that is the plan whose count stands beside the button.
+  const mine = useMyAi(ai.drafts, inv)
   const draft = useDraftFromPhoto(inv)
   /**
    * Hidden rather than disabled for a viewer, which is this app's rule for every capability:
    * a viewer cannot create an item at all, so there is nothing here for a Draft button to do.
    */
   const canDraft = ai.drafts && caps.write
-  const remaining = mine.data?.taste_remaining ?? null
+  const counter = aiCounter(mine.data, 'inventory')
 
   const runDraft = (image: ImageWrite) => {
     // A previous failure's line belongs to a previous attempt. Clearing it here is what makes
@@ -259,9 +262,9 @@ export function NewPage({
             onPicked={(w) => {
               update({ ...form, image: w })
               // The automatic draft, and its three conditions: the server has AI, this reader
-              // may write, and this browser has not been told to stop. `remaining === 0` is a
+              // may write, and this browser has not been told to stop. `counter.exhausted` is a
               // refusal this screen can make itself -- the request could only 403.
-              if (canDraft && autoDraft && remaining !== 0) runDraft(w)
+              if (canDraft && autoDraft && !counter.exhausted) runDraft(w)
             }}
             onRemoved={() => update({ ...form, image: undefined })}
             disabled={create.isPending}
@@ -275,7 +278,7 @@ export function NewPage({
               }
               drafting={draft.isPending}
               error={draft.error}
-              remaining={remaining}
+              counter={counter}
               generic={ai.generic}
             />
           ) : null}

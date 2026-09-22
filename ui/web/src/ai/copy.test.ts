@@ -5,14 +5,26 @@ import {
   ASK_FAILED,
   DRAFT_FAILED,
   EMAIL_UNVERIFIED,
+  NO_COUNTER,
   THREAD_PRIVACY,
   aiActionsLeft,
+  aiCounter,
   askFailureLine,
   failureLine,
   privacyCopy,
   threadWhen,
 } from '@/ai/copy'
 import { ApiError } from '@/api/errors'
+import type { MyAi } from '@/api/types'
+import {
+  AI_LAPSED,
+  AI_LAPSED_ACCOUNT,
+  AI_NOT_INCLUDED,
+  AI_NOT_INCLUDED_ACCOUNT,
+  AI_SEATS_TAKEN,
+} from '@/plan/copy'
+
+import { allowance, myAi } from '../../test/fixtures'
 
 function forbidden(reason: string): ApiError {
   return new ApiError({ status: 403, code: 'forbidden', message: 'no', detail: { reason } })
@@ -211,5 +223,139 @@ describe('the conversation copy', () => {
   it('says when a conversation was last used', () => {
     const now = new Date('2026-09-18T10:00:00Z')
     expect(threadWhen('2026-09-18T09:58:00Z', now)).toBe('Last used 2 minutes ago')
+  })
+})
+
+describe('aiCounter', () => {
+  const NOW = new Date('2026-10-20T12:00:00Z')
+  const onPlan = (over: Partial<MyAi>) =>
+    myAi({ access: 'taste', taste_remaining: null, plan: 'teams', plan_status: 'active', ...over })
+
+  /** On Free nothing changes: the taste counter is slice 1's, character for character. */
+  it('keeps the taste counter exactly as it was', () => {
+    expect(aiCounter(myAi({ access: 'taste', taste_remaining: 3 }), 'inventory', NOW)).toEqual({
+      text: '3 free AI actions left',
+      exhausted: false,
+      alert: null,
+    })
+    expect(aiCounter(myAi({ access: 'taste', taste_remaining: 0 }), 'inventory', NOW)).toEqual({
+      text: '0 free AI actions left',
+      exhausted: true,
+      alert: ALLOWANCE_USED,
+    })
+    expect(aiCounter(myAi(), 'account', NOW)).toEqual(NO_COUNTER)
+    expect(aiCounter(undefined, 'account', NOW)).toEqual(NO_COUNTER)
+  })
+
+  /**
+   * A plan's allowance stands where the taste counter stood, and at zero it says when more
+   * arrive instead of a zero (spec, *Clients*). Unbounded is no counter at all.
+   * Mutation: print `actionsLeft(0, …)` at zero -> the second assertion reads "0 AI actions left".
+   */
+  it('counts a plan’s allowance, and says when more arrive instead of a zero', () => {
+    const resets = '2026-11-14T12:00:00Z'
+    expect(
+      aiCounter(
+        onPlan({ allowance: allowance({ remaining: 1741, resets_at: resets }) }),
+        'inventory',
+        NOW,
+      ),
+    ).toEqual({
+      text: '1 741 AI actions left until 14 Nov',
+      exhausted: false,
+      alert: null,
+    })
+    expect(
+      aiCounter(
+        onPlan({ allowance: allowance({ remaining: 0, resets_at: resets }) }),
+        'inventory',
+        NOW,
+      ),
+    ).toEqual({
+      text: 'No AI actions left until 14 Nov',
+      exhausted: true,
+      alert: null,
+    })
+    expect(
+      aiCounter(
+        onPlan({ plan: 'enterprise', allowance: allowance({ remaining: null }) }),
+        'inventory',
+        NOW,
+      ),
+    ).toEqual(NO_COUNTER)
+  })
+
+  /**
+   * A lapsed plan answers `plan_expired`, not the taste (API decided question 24), so the
+   * counter says the plan lapsed rather than offering an action the API would refuse.
+   * Mutation: delete the `lapsed` branch -> the first assertion reads `NO_COUNTER`.
+   */
+  it('says the plan lapsed rather than counting a taste the next action would refuse', () => {
+    const lapsed = myAi({
+      access: 'taste',
+      taste_remaining: null,
+      plan: 'free',
+      plan_status: 'lapsed',
+    })
+    expect(aiCounter(lapsed, 'inventory', NOW)).toEqual({
+      text: AI_LAPSED,
+      exhausted: true,
+      alert: null,
+    })
+    expect(aiCounter(lapsed, 'account', NOW).text).toBe(AI_LAPSED_ACCOUNT)
+  })
+
+  it('says a Home seat is taken by others, and that a plan without AI has none', () => {
+    const home = {
+      plan: 'home' as const,
+      allowance: allowance({ remaining: 80, pooled: false, resets_at: null }),
+    }
+    expect(
+      aiCounter(onPlan({ ...home, seat: { held: false, of: 2, used: 2 } }), 'inventory', NOW),
+    ).toEqual({
+      text: AI_SEATS_TAKEN,
+      exhausted: true,
+      alert: null,
+    })
+    expect(
+      aiCounter(onPlan({ ...home, seat: { held: true, of: 2, used: 2 } }), 'inventory', NOW).text,
+    ).toBe('80 AI actions left')
+    expect(aiCounter(onPlan({ allowance: null }), 'inventory', NOW)).toEqual({
+      text: AI_NOT_INCLUDED,
+      exhausted: true,
+      alert: null,
+    })
+    expect(aiCounter(onPlan({ allowance: null }), 'account', NOW).text).toBe(
+      AI_NOT_INCLUDED_ACCOUNT,
+    )
+    // Under `all` nothing is counted and AI works: there is nothing to say.
+    expect(
+      aiCounter(
+        myAi({ access: 'all', plan: 'teams', plan_status: 'active', allowance: null }),
+        'inventory',
+        NOW,
+      ),
+    ).toEqual(NO_COUNTER)
+  })
+})
+
+describe('the plan refusals on the AI surfaces', () => {
+  /**
+   * Both lines read the plan's reasons before their own two. A draft is a create, so the item
+   * limit can refuse one too.
+   * Mutation: drop the `planRefusalLine(error, 'ai')` call -> every plan row reads the last line.
+   */
+  it('words them in the plan’s words, on both surfaces', () => {
+    const r = (d: Record<string, unknown>) =>
+      new ApiError({ status: 403, code: 'forbidden', message: 'x', detail: d })
+    expect(askFailureLine(r({ reason: 'plan_no_ai' }))).toBe(AI_NOT_INCLUDED)
+    expect(failureLine(r({ reason: 'plan_seats_used', seats: 1, used: 1 }))).toBe(AI_SEATS_TAKEN)
+    expect(askFailureLine(r({ reason: 'plan_allowance_used', resets_at: null }))).toBe(
+      'No AI actions left on this plan',
+    )
+    expect(failureLine(r({ reason: 'plan_items_exceeded', limit: 2000, used: 2000 }))).toMatch(
+      /^No room for more items/,
+    )
+    expect(failureLine(r({ reason: 'ai_allowance_used' }))).toBe(ALLOWANCE_USED)
   })
 })

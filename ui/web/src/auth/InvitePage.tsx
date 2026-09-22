@@ -64,7 +64,7 @@ export function InvitePage({ code }: { code: string }) {
 
       {signedIn ? (
         <Stack gap="sm">
-          <ErrorBanner error={accept.error} />
+          <ErrorBanner error={accept.error} planContext="join" />
           {/* Accepting ends on the inventory itself, replacing the invite in the history: the
               code is spent, so Back must not return to a page whose only button now 410s. The
               button stays busy from the click until the route changes, because a second accept

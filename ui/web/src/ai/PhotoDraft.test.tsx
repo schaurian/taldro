@@ -2,16 +2,19 @@ import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
+import { NO_COUNTER, aiCounter } from '@/ai/copy'
 import { PhotoDraft } from '@/ai/PhotoDraft'
 import { ApiError } from '@/api/errors'
 
+import { myAi } from '../../test/fixtures'
 import { render } from '../../test/render'
 
 function forbidden(reason: string): ApiError {
   return new ApiError({ status: 403, code: 'forbidden', message: 'no', detail: { reason } })
 }
 
-const IDLE = { drafting: false, error: null, remaining: null, generic: false }
+const IDLE = { drafting: false, error: null, counter: NO_COUNTER, generic: false }
+const taste = (n: number) => aiCounter(myAi({ access: 'taste', taste_remaining: n }), 'inventory')
 
 describe('PhotoDraft', () => {
   it('offers the action once a photo is there, and not before', () => {
@@ -77,14 +80,14 @@ describe('PhotoDraft', () => {
    * Mutation: render the button enabled at zero -> the `toBeDisabled` assertion fails.
    */
   it('counts down beside the action and stops offering it at zero', () => {
-    const { rerender } = render(<PhotoDraft {...IDLE} remaining={2} onDraft={vi.fn()} />)
+    const { rerender } = render(<PhotoDraft {...IDLE} counter={taste(2)} onDraft={vi.fn()} />)
     expect(screen.getByText('2 free AI actions left')).toBeInTheDocument()
 
-    rerender(<PhotoDraft {...IDLE} remaining={1} onDraft={vi.fn()} />)
+    rerender(<PhotoDraft {...IDLE} counter={taste(1)} onDraft={vi.fn()} />)
     expect(screen.getByText('1 free AI action left')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Draft from photo' })).toBeEnabled()
 
-    rerender(<PhotoDraft {...IDLE} remaining={0} onDraft={vi.fn()} />)
+    rerender(<PhotoDraft {...IDLE} counter={taste(0)} onDraft={vi.fn()} />)
     expect(screen.getByRole('button', { name: 'Draft from photo' })).toBeDisabled()
     expect(screen.getByRole('alert')).toHaveTextContent('Your free AI actions are used up.')
   })
@@ -94,5 +97,24 @@ describe('PhotoDraft', () => {
     expect(screen.queryByText('generic model')).not.toBeInTheDocument()
     rerender(<PhotoDraft {...IDLE} generic onDraft={vi.fn()} />)
     expect(screen.getByText('generic model')).toBeInTheDocument()
+  })
+
+  /**
+   * A plan's line stands where the taste counter stood, and a draft the plan would refuse is not
+   * offered -- without an alarm: "no actions left until …" is a pause, not an error.
+   * Mutation: disable on `counter.alert !== null` instead of `counter.exhausted` -> the button is
+   * enabled and `toBeDisabled` fails.
+   */
+  it('stands the plan’s line where the counter stood, and offers no draft the plan would refuse', () => {
+    render(
+      <PhotoDraft
+        {...IDLE}
+        counter={{ text: 'No AI actions left until 14 Nov', exhausted: true, alert: null }}
+        onDraft={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('No AI actions left until 14 Nov')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Draft from photo' })).toBeDisabled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

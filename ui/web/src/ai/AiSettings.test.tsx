@@ -5,8 +5,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { AiSettings } from '@/ai/AiSettings'
 import { AUTO_DRAFT_KEY } from '@/ai/prefs'
+import { actionsLeft } from '@/plan/copy'
 
-import { myAi, serverWithAi } from '../../test/fixtures'
+import { allowance, myAi, serverWithAi, soon } from '../../test/fixtures'
 import { base } from '../../test/handlers'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { server } from '../../test/server'
@@ -122,5 +123,30 @@ describe('AiSettings', () => {
     expect(await screen.findByRole('heading', { name: 'AI' })).toBeInTheDocument()
     expect(await screen.findByText('4 free AI actions left')).toBeInTheDocument()
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+  })
+
+  /** The account card asks without an inventory: the account's strongest plan, or its taste. */
+  it('shows the plan’s allowance on the account card, where the taste counter was', async () => {
+    withAi({ drafts: true })
+    const resets = soon(20)
+    server.use(
+      http.get(`${base}/me/ai`, () =>
+        HttpResponse.json(
+          myAi({
+            access: 'taste',
+            taste_remaining: null,
+            plan: 'teams',
+            plan_status: 'active',
+            allowance: allowance({ resets_at: resets }),
+          }),
+        ),
+      ),
+    )
+    await renderWithRouter(<AiSettings />)
+    // `formatCount` groups with U+00A0, and Testing Library collapses it to a space in the text it
+    // reads, not in the string it is given: compare with the space, as `PlanPage.test` does.
+    expect(
+      await screen.findByText(actionsLeft(1741, resets).replace(/\u00a0/g, ' ')),
+    ).toBeInTheDocument()
   })
 })

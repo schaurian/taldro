@@ -15,7 +15,7 @@ import {
   ASK_SEND,
   ASK_SENDING,
   NEW_CONVERSATION,
-  aiActionsLeft,
+  aiCounter,
   askFailureLine,
 } from './copy'
 import { questionTurn, turnOfAnswer, turnsOfThread } from './turns'
@@ -51,7 +51,8 @@ export function AskPage({ inv, threadId }: { inv: string; threadId: string | nul
   const [shown, setShown] = useState<string | null>(null)
 
   const stored = useThread(inv, threadId)
-  const mine = useMyAi(ai.ask)
+  // With the inventory: a question is charged to the plan covering THIS inventory (#186).
+  const mine = useMyAi(ai.ask, inv)
   const asking = useAskTaldro(inv)
 
   // Adjusting state while rendering, the way `ListPage` already syncs its search box with the
@@ -91,7 +92,7 @@ export function AskPage({ inv, threadId }: { inv: string; threadId: string | nul
     })
   }
 
-  const remaining = mine.data?.taste_remaining ?? null
+  const counter = aiCounter(mine.data, 'inventory')
 
   return (
     <Stack gap="md">
@@ -138,12 +139,11 @@ export function AskPage({ inv, threadId }: { inv: string; threadId: string | nul
         <Button type="button" onClick={send} disabled={question === '' || asking.isPending}>
           {asking.isPending ? ASK_SENDING : ASK_SEND}
         </Button>
-        {/* `null` is "no counter" -- an `all` server, or an address the operator exempted -- and
-            is not zero. A line reading "0 free AI actions left" to somebody with unlimited use
-            would be worse than no line. */}
-        {remaining === null ? null : (
+        {/* What stands where the taste counter stood: the covering plan's count, the date more
+            arrive when it is spent, or the taste. `null` is "no counter", never "none left". */}
+        {counter.text === null ? null : (
           <Text size="sm" c="dimmed">
-            {aiActionsLeft(remaining)}
+            {counter.text}
           </Text>
         )}
       </Group>
