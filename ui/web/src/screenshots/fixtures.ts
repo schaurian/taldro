@@ -4,6 +4,7 @@ import type {
   ItemDetail,
   ItemDto,
   MemberDto,
+  PlanDto,
   TokenDto,
   TrashEntry,
   UserDto,
@@ -266,3 +267,50 @@ export const devices: TokenDto[] = [
     expires_at: null,
   },
 ]
+
+/** Noon UTC, `days` from today: the same calendar day in every zone, and never a stale year. */
+function daysFromNow(days: number): string {
+  const d = new Date(Date.now() + days * 86_400_000)
+  d.setUTCHours(12, 0, 0, 0)
+  return d.toISOString()
+}
+
+/**
+ * The account's plan (#186), for the account page's Plan card: a Home key this loft's owner
+ * bought, in force, with its AI allowance. The card draws only the About line from it; the rest
+ * is here so the fixture is a whole `GET /me/plan` answer rather than the two fields one screen
+ * happens to read.
+ */
+export const plan: PlanDto = {
+  plan: 'home',
+  source: 'account',
+  status: 'active',
+  licensee: 'Florian',
+  starts_at: daysFromNow(-40),
+  expires_at: daysFromNow(325),
+  grace_until: daysFromNow(339),
+  key_id: '01K6M3F0RS5T7V9XZB2D4G6H8K',
+  redeemable: true,
+  seats: { of: 2, used: 1, counts: 'ai_users' },
+  items: { limit: 10000, used: 204, read_only: false },
+  ai: {
+    pooled: true,
+    per_seat: 100,
+    period: 'month',
+    period_start: daysFromNow(-10),
+    period_end: daysFromNow(20),
+    resets_at: daysFromNow(20),
+    granted: 200,
+    rolled_over: 0,
+    remaining: 163,
+  },
+  held: [
+    {
+      key_id: '01K6M3F0RS5T7V9XZB2D4G6H8K',
+      plan: 'home',
+      licensee: 'Florian',
+      status: 'active',
+      expires_at: daysFromNow(325),
+    },
+  ],
+}

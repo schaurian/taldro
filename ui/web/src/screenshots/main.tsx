@@ -48,6 +48,7 @@ import {
   inventory,
   items,
   members,
+  plan,
   liveHit,
   liveHitDetail,
   devices,
@@ -115,6 +116,9 @@ qc.setQueryData(qk.members(INV), members)
 qc.setQueryData(qk.trash(INV), trashRows)
 qc.setQueryData(qk.invites(INV), invites)
 qc.setQueryData(qk.tokens(), devices)
+// The account's plan (#186): without it the account screen's Plan card has nothing true to say
+// and renders nothing, so the "account" shot would be missing a card the real page carries.
+qc.setQueryData(qk.plan(), plan)
 // The lookup answer for `LOOKUP_TAG`: an item that is in the trash, which is the state the
 // restore control -- and the banner the H1 fix gave it somewhere to render -- exist for.
 qc.setQueryData(qk.lookup(INV, LOOKUP_TAG), trashedHit)
@@ -258,6 +262,7 @@ const PATHS = [
   '/scan',
   '/account',
   '/account/tokens',
+  '/account/plan',
 ]
 
 const rootRoute = createRootRoute()

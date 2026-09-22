@@ -1,5 +1,5 @@
 import { Notification, Stack } from '@mantine/core'
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 interface Toast {
@@ -25,11 +25,29 @@ let nextId = 0
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
+  /**
+   * Every toast's removal timer, so the provider can cancel them when it goes. A timer left
+   * running outlives the tree: in the test suite it fired after its file's jsdom was torn down,
+   * threw "window is not defined", and failed a run in which every test had passed.
+   */
+  const timers = useRef(new Set<number>())
+
+  useEffect(() => {
+    const pending = timers.current
+    return () => {
+      for (const timer of pending) window.clearTimeout(timer)
+      pending.clear()
+    }
+  }, [])
 
   const push = useCallback((message: string, tone: 'info' | 'error' = 'info') => {
     const id = nextId++
     setToasts((t) => [...t, { id, message, tone }])
-    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 6000)
+    const timer = window.setTimeout(() => {
+      timers.current.delete(timer)
+      setToasts((t) => t.filter((x) => x.id !== id))
+    }, 6000)
+    timers.current.add(timer)
   }, [])
 
   const value = useMemo(() => push, [push])

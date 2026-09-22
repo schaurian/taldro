@@ -261,6 +261,43 @@ test — `HomeViewModelTest` and `BrowseViewModelTest` for the empty states and 
 for the retired number, `MembersScreenTest` for the codes, `InventoriesViewModelTest` for the switcher's
 row line.
 
+## Plans — Android (spec plan 10, not yet written) ↔ `ui/web/src/plan/`
+
+Issue #186. The wording both clients print is decided question 1 of
+`docs/superpowers/plans/2026-09-21-plans-web.md`, one stable id per string; the Android plan maps
+onto it and fills the **Android** column here. A row closes when both columns are filled and the
+strings are `=`. The captures are `docs/superpowers/specs/web-parity-shots/plans.md`.
+
+| Row | Android | Web | Difference | Fix | Task |
+|---|---|---|---|---|---|
+| PL1 | pending | `PlanPage.tsx`, Free (`PL01`) | — | — | plan 10 |
+| PL2 | pending | `PlanPage.tsx`, a key in force: seats, items, AI, keys held (`PL02`) | — | — | plan 10 |
+| PL3 | pending | `PlanPage.tsx`, in grace (`PL03`) | — | — | plan 10 |
+| PL4 | pending | `PlanPage.tsx`, lapsed (`PL04`) | — | — | plan 10 |
+| PL5 | pending | `PlanPage.tsx`, over the item limit (`PL05`) | — | — | plan 10 |
+| PL6 | pending | `KeyForm.tsx`, each key refusal (`PL06`) | — | — | plan 10 |
+| PL7 | pending | `HeldKeys.tsx`, the removal confirmation (`PL07`) | — | — | plan 10 |
+| PL8 | pending | `PlanPage.tsx`, instance mode (`PL08`) | — | — | plan 10 |
+| PL9 | pending — the app's About section in Settings | `PlanCard.tsx` on the account page (`PL09`) | location | none | `intentional: the web has no About screen (row S12), so the account page carries the About line` |
+| PL10 | pending | `ErrorBanner` → `PlanNotice` on every write (`PL10`) | — | — | plan 10 |
+| PL11 | pending | `aiCounter` beside **Ask**, **Draft from photo** and on the AI card (`PL11`, `PL16`) | — | — | plan 10 |
+| PL12 | pending | `PlanNotice` on **Join this inventory** — the seat sentence, no link (`PL12`) | — | — | plan 10 |
+| PL13 | pending | `PlanNotice` on **Create account** with an invite — no account was created (`PL13`) | — | — | plan 10 |
+| PL14 | pending | `PlanNotice` on a role change — the seat sentence with its numbers (`PL14`) | — | — | plan 10 |
+| PL15 | pending — the app has no import | `importCopy.importFailure` + `planRefusalLine` in the import panel (`PL15`) | surface | none | `intentional: import is web-only (row S14 group); the sentence is the shared table's plan.refusal.items_import` |
+| PL16 | pending | `aiCounter`, a lapsed plan inside an inventory (`PL17`) and on the account card (`PL20`) | — | — | plan 10 |
+| PL17 | pending | `aiCounter`, every AI seat taken (`PL18`) | — | — | plan 10 |
+| PL18 | pending | `aiCounter`, a plan that sells no AI, inside an inventory (`PL19`) and on the account card (`PL21`) | — | — | plan 10 |
+| PL19 | pending | `PLAN_UNAVAILABLE` / `KEY_UNAVAILABLE`, the `501` window — not captured, pinned by `PlanPage.test.tsx` and `KeyForm.test.tsx` | — | — | plan 10 |
+
+**`not_implemented` stays on both clients** (coordinator ruling, 2026-09-22). Against this API it
+never fires — API PRs 3 and 4 are deployed — but a newer client talking to an OLDER self-hosted
+server (0.13.0 or earlier) still gets a `501` on `GET /me/plan`, on redeem and on release. So
+`plan.page.unavailable` ("Plans are not available on this server yet.") and
+`plan.key.refusal.unavailable` ("Plan keys cannot be entered on this server yet.") stay in the
+wording table, the web answers them (row PL19), and Android mirrors them rather than treating a
+`501` as a generic failure.
+
 ## Adversary pass
 
 Every row whose **Fix** column is a bare `intentional: …` is a claim for the owner to ratify. They are listed
