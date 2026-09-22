@@ -18,7 +18,9 @@ import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.plugins.logging.DEFAULT
 import io.ktor.client.plugins.logging.LogLevel
+import io.ktor.client.plugins.logging.Logger
 import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.accept
@@ -56,6 +58,11 @@ class TaldroClient(
     private val token: () -> String?,
     engine: HttpClientEngine,
     debug: Boolean,
+    /**
+     * Where the debug build's `Logging` writes. A parameter so `PlanKeyLogTest` can read every line and prove the
+     * plan key is in none of them (#186); every production caller keeps the default.
+     */
+    private val logger: Logger = Logger.DEFAULT,
 ) {
     /** The one Json instance; `patchBody` and every decode below use it. */
     val json: Json =
@@ -106,9 +113,12 @@ class TaldroClient(
                 accept(ContentType.Application.Json)
                 token()?.let { bearerAuth(it) }
             }
+            // `INFO` and never a body level: a body level would log the plan key of every redemption (#186;
+            // `PlanKeyLogTest`).
             if (debug) {
                 install(Logging) {
                     level = LogLevel.INFO
+                    logger = this@TaldroClient.logger
                     sanitizeHeader { header -> header.equals(HttpHeaders.Authorization, ignoreCase = true) }
                 }
             }

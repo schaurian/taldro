@@ -611,6 +611,28 @@ object Tags {
     const val PLAN_ABOUT = "plan.about"
     const val PLAN_ABOUT_NOTE = "plan.aboutNote"
     const val PLAN_STATUS = "plan.status"
+    const val PLAN_SEATS = "plan.seats"
+    const val PLAN_SEATS_NOTE = "plan.seatsNote"
+    const val PLAN_ITEMS = "plan.items"
+
+    /** The bar under the item count; its `contentDescription` is `PlanCopy.ITEMS_BAR_LABEL`. */
+    const val PLAN_ITEMS_BAR = "plan.itemsBar"
+    const val PLAN_ITEMS_WARNING = "plan.itemsWarning"
+    const val PLAN_AI = "plan.ai"
+    const val PLAN_AI_NOTE = "plan.aiNote"
+    const val PLAN_KEY_HINT = "plan.keyHint"
+    const val PLAN_KEY_FIELD = "plan.keyField"
+    const val PLAN_KEY_SUBMIT = "plan.keySubmit"
+    const val PLAN_KEY_REFUSAL = "plan.keyRefusal"
+
+    /** Sibling of [PLAN_KEY_REFUSAL]: the API `code`, so flows assert on codes and not on copy (9.3). */
+    const val PLAN_KEY_REFUSAL_CODE = "plan.keyRefusalCode"
+    const val PLAN_INSTANCE = "plan.instance"
+
+    /** The one line after a redemption or a removal (plans plan, decided question 5). */
+    const val PLAN_RESULT = "plan.result"
+    const val PLAN_HELD_LIST = "plan.heldList"
+    const val PLAN_REMOVE_FAILURE = "plan.removeFailure"
 
     /** The spacer that ends the plan screen's column: the Maestro anchor under its last control (#295). */
     const val PLAN_END = "plan.end"
@@ -788,6 +810,17 @@ object Tags {
 
     /** One label of the preview, by its zero-based position on the sheet. */
     fun labelAt(n: Int): String = "labels.label.$n"
+
+    /** Row `n` of the keys held, by position: a key id is not a qualifier this catalogue allows. */
+    fun planHeld(n: Int): String = "plan.held.$n"
+
+    fun planHeldRemove(n: Int): String = "plan.heldRemove.$n"
+
+    fun planHeldBody(n: Int): String = "plan.heldBody.$n"
+
+    fun planHeldConfirm(n: Int): String = "plan.heldConfirm.$n"
+
+    fun planHeldCancel(n: Int): String = "plan.heldCancel.$n"
 
     /** Every constant above, for `TagsTest`. Builders for qualified tags are not listed. */
     val all: List<String> =
@@ -1151,6 +1184,22 @@ object Tags {
             PLAN_ABOUT,
             PLAN_ABOUT_NOTE,
             PLAN_STATUS,
+            PLAN_SEATS,
+            PLAN_SEATS_NOTE,
+            PLAN_ITEMS,
+            PLAN_ITEMS_BAR,
+            PLAN_ITEMS_WARNING,
+            PLAN_AI,
+            PLAN_AI_NOTE,
+            PLAN_KEY_HINT,
+            PLAN_KEY_FIELD,
+            PLAN_KEY_SUBMIT,
+            PLAN_KEY_REFUSAL,
+            PLAN_KEY_REFUSAL_CODE,
+            PLAN_INSTANCE,
+            PLAN_RESULT,
+            PLAN_HELD_LIST,
+            PLAN_REMOVE_FAILURE,
             PLAN_END,
         )
 }

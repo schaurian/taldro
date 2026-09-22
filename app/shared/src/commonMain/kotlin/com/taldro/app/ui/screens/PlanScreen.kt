@@ -2,32 +2,52 @@ package com.taldro.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.taldro.app.api.generated.models.HeldPlanDto
 import com.taldro.app.api.generated.models.PlanDto
 import com.taldro.app.plan.PlanCopy
 import com.taldro.app.plan.PlanView
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.ErrorBanner
+import com.taldro.app.ui.components.HoldToConfirm
+import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.ProgressHairline
+import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.ScreenHeader
+import com.taldro.app.ui.theme.extended
 import com.taldro.app.vm.PlanUiState
 import com.taldro.app.vm.PlanViewModel
 import kotlin.time.Clock
@@ -98,8 +118,10 @@ fun PlanScreen(
     }
 }
 
-/** The sections of a plan that has been read. Tasks 6 to 8 of the plans plan add the rest in this order. */
-@Suppress("UnusedParameter") // Tasks 7 and 8 of the plans plan render the key form and the keys held from these.
+/**
+ * The sections of a plan that has been read, in the web page's order: About and status, Seats, Items, AI, the
+ * keys held, the key form, and the one result line under it.
+ */
 @Composable
 private fun PlanBody(
     plan: PlanDto,
@@ -109,6 +131,28 @@ private fun PlanBody(
 ) {
     val view = PlanCopy.planView(plan, now)
     AboutSection(view)
+    view.seats?.let { seats ->
+        Section(PlanCopy.SEATS_HEADING) {
+            Line(seats, Tags.PLAN_SEATS)
+            view.seatsNote?.let { Note(it, Tags.PLAN_SEATS_NOTE) }
+        }
+    }
+    ItemsSection(view)
+    view.ai?.let { ai ->
+        Section(PlanCopy.AI_HEADING) {
+            Line(ai, Tags.PLAN_AI)
+            view.aiNote?.let { Note(it, Tags.PLAN_AI_NOTE) }
+        }
+    }
+    HeldSection(plan, state, actions, now)
+    KeySection(plan, state, actions)
+    state.result?.let {
+        Text(
+            it,
+            Modifier.testTag(Tags.PLAN_RESULT).semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodyLarge,
+        )
+    }
 }
 
 @Composable
@@ -129,6 +173,224 @@ private fun AboutSection(view: PlanView) {
     }
 }
 
+/** One section: a 14/600 heading and its lines, as Settings' groups (redesign spec 3.7). */
+@Composable
+private fun Section(
+    heading: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(heading, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        content()
+    }
+}
+
+@Composable
+private fun Line(
+    text: String,
+    tag: String,
+) {
+    Text(text, Modifier.testTag(tag), style = MaterialTheme.typography.bodyLarge)
+}
+
+@Composable
+private fun Note(
+    text: String,
+    tag: String,
+) {
+    Text(
+        text,
+        Modifier.testTag(tag),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/**
+ * The items: the count, the bar where there is a limit, and the warning. The warning is in the `pending`
+ * palette the web uses (on this app `trashedContainer`), because being at or over the limit is a pause and not
+ * an error -- and it is a sentence, so it is never carried by the colour alone.
+ */
+@Composable
+private fun ItemsSection(view: PlanView) {
+    Section(PlanCopy.ITEMS_HEADING) {
+        Line(view.items, Tags.PLAN_ITEMS)
+        view.itemsPercent?.let { percent ->
+            LinearProgressIndicator(
+                progress = { percent / PERCENT },
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = PlanCopy.ITEMS_BAR_LABEL }
+                        .testTag(Tags.PLAN_ITEMS_BAR),
+            )
+        }
+        view.itemsWarning?.let { warning ->
+            Surface(
+                color = MaterialTheme.extended.trashedContainer,
+                contentColor = MaterialTheme.extended.onTrashedContainer,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    warning,
+                    Modifier.padding(12.dp).testTag(Tags.PLAN_ITEMS_WARNING),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+/** **Your plan keys**: one row per key, each with **Remove key…**, which opens its own confirmation. */
+@Composable
+private fun HeldSection(
+    plan: PlanDto,
+    state: PlanUiState,
+    actions: PlanActions,
+    now: Instant,
+) {
+    if (plan.held.isEmpty()) return
+    Section(PlanCopy.HELD_HEADING, Modifier.testTag(Tags.PLAN_HELD_LIST)) {
+        plan.held.forEachIndexed { n, h ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    PlanCopy.heldLine(h, now),
+                    Modifier.testTag(Tags.planHeld(n)),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                if (state.confirmingKeyId == h.keyId) {
+                    RemoveConfirmation(n, h, state, actions)
+                } else {
+                    TextButton(
+                        onClick = { actions.onAskRemove(h.keyId) },
+                        enabled = state.removingKeyId == null,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier =
+                            Modifier
+                                .heightIn(min = SECONDARY_TARGET_DP.dp)
+                                .semantics { contentDescription = PlanCopy.removeActionLabel(h) }
+                                .testTag(Tags.planHeldRemove(n)),
+                    ) { Text(PlanCopy.REMOVE_ACTION) }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The web's confirmation dialog, inline: this app has no dialogs, and a destructive action here is a 600 ms hold
+ * (spec 3.3). The sentence that makes removing safe -- nothing is deleted, it can be pasted back -- stands
+ * directly above the hold, so it is read before the hold is pressed.
+ */
+@Composable
+private fun RemoveConfirmation(
+    n: Int,
+    h: HeldPlanDto,
+    state: PlanUiState,
+    actions: PlanActions,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(PlanCopy.REMOVE_TITLE, style = MaterialTheme.typography.titleSmall)
+            Text(
+                PlanCopy.removeBody(h),
+                Modifier.testTag(Tags.planHeldBody(n)),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            state.removeFailure?.let {
+                Text(
+                    it,
+                    Modifier.testTag(Tags.PLAN_REMOVE_FAILURE),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            HoldToConfirm(
+                label = PlanCopy.REMOVE_CONFIRM,
+                onConfirm = { actions.onRemove(h.keyId) },
+                enabled = state.removingKeyId == null,
+                destructive = true,
+                modifier = Modifier.fillMaxWidth().testTag(Tags.planHeldConfirm(n)),
+            )
+            TextButton(
+                onClick = actions.onCancelRemove,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.planHeldCancel(n)),
+            ) { Text("Cancel") }
+        }
+    }
+}
+
+/**
+ * **Enter a plan key** (#186), only where `redeemable`; the operator's note in its place otherwise. The field is
+ * `PlanUiState.key` and nothing else -- no `rememberSaveable`, which Android may write to disk (plans plan,
+ * decided question 8). Multi-line so the whole key can be checked by eye. `KeyboardType.Ascii` with
+ * autocorrect off, and deliberately NOT `KeyboardType.Password`: a password field invites the autofill service
+ * to offer to SAVE what was typed, which would put the key in a third party's store.
+ */
+@Composable
+private fun KeySection(
+    plan: PlanDto,
+    state: PlanUiState,
+    actions: PlanActions,
+) {
+    if (!plan.redeemable) {
+        Text(
+            PlanCopy.INSTANCE_NOTE,
+            Modifier.testTag(Tags.PLAN_INSTANCE),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    Section(PlanCopy.KEY_HEADING) {
+        Note(if (plan.held.isEmpty()) PlanCopy.KEY_HINT_FREE else PlanCopy.KEY_HINT_RENEWAL, Tags.PLAN_KEY_HINT)
+        OutlinedTextField(
+            value = state.key.reveal(),
+            onValueChange = actions.onKey,
+            label = { Text(PlanCopy.KEY_LABEL) },
+            placeholder = { Text(PlanCopy.KEY_PLACEHOLDER) },
+            supportingText = { Text(PlanCopy.KEY_DESCRIPTION) },
+            minLines = KEY_MIN_LINES,
+            maxLines = KEY_MAX_LINES,
+            keyboardOptions =
+                KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Ascii,
+                    imeAction = ImeAction.Done,
+                ),
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().testTag(Tags.PLAN_KEY_FIELD),
+        )
+        state.keyRefusal?.let { line ->
+            Text(
+                line,
+                Modifier.testTag(Tags.PLAN_KEY_REFUSAL).semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+            Text(
+                state.keyRefusalCode.orEmpty(),
+                Modifier.testTag(Tags.PLAN_KEY_REFUSAL_CODE),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Button(
+            onClick = actions.onRedeem,
+            enabled = state.canRedeem,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.PLAN_KEY_SUBMIT),
+        ) { Text(if (state.redeeming) PlanCopy.KEY_SUBMITTING else PlanCopy.KEY_SUBMIT) }
+    }
+}
+
 /** The stateful host: the view model, and a read each time the screen is shown (decided question 13). */
 @Composable
 fun PlanDestination(
@@ -137,9 +399,24 @@ fun PlanDestination(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(vm) { vm.refresh() }
-    PlanScreen(state = state, actions = PlanActions(onBack = onBack, onRetry = vm::refresh))
+    PlanScreen(
+        state = state,
+        actions =
+            PlanActions(
+                onBack = onBack,
+                onRetry = vm::refresh,
+                onKey = vm::setKey,
+                onRedeem = vm::redeem,
+                onAskRemove = vm::askRemove,
+                onCancelRemove = vm::cancelRemove,
+                onRemove = vm::remove,
+            ),
+    )
 }
 
 private const val GUTTER_DP = 16
 private const val SECTION_GAP_DP = 24
 private const val END_DP = 48
+private const val PERCENT = 100f
+private const val KEY_MIN_LINES = 3
+private const val KEY_MAX_LINES = 6

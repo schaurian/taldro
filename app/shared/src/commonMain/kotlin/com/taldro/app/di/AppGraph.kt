@@ -319,7 +319,7 @@ class AppGraph(
     fun tokensViewModel(): TokensViewModel = TokensViewModel(account = account, session = session)
 
     /** Settings' Plan group and the plan screen, one each: both read the plan as they are shown. */
-    fun planViewModel(): PlanViewModel = PlanViewModel(plans = plans)
+    fun planViewModel(): PlanViewModel = PlanViewModel(plans = plans, clock = clock)
 
     /** Settings (4.8). The version is read here, so the view model itself stays buildable in `commonTest`. */
     fun settingsViewModel(): SettingsViewModel =

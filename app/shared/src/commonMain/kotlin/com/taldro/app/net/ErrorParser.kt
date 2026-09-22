@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlin.math.ceil
 import kotlin.time.Instant
 
 /**
@@ -88,7 +89,7 @@ object ErrorParser {
             "validation_failed" -> TaldroError.Validation(details.fieldErrors(), status, message, id)
             "bad_request" -> TaldroError.BadRequest(status, message, id, reason = details.string("reason"))
             "rate_limited" ->
-                TaldroError.RateLimited(details.long("retry_after_seconds"), status, message, id)
+                TaldroError.RateLimited(details.secondsUp("retry_after_seconds"), status, message, id)
             "gone" -> TaldroError.Gone(details.string("reason"), status, message, id)
             "token_name_taken" -> TaldroError.TokenNameTaken(status, message, id)
             "unavailable" -> TaldroError.Server(status, message, id, reason = details.string("reason"))
@@ -138,6 +139,18 @@ object ErrorParser {
 
     private fun JsonElement?.long(name: String): Long? =
         ((this as? JsonObject)?.get(name) as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
+
+    /**
+     * A wait in whole seconds, rounded UP, as the web's `retryAfterSeconds` rounds it (`Math.ceil`). The API sends
+     * whole seconds today; read as a whole number, a fractional 0.4 would be no number at all, and every line
+     * built on it ("Try again in 1 second" on the web) would read "Try again shortly" here (#186).
+     */
+    private fun JsonElement?.secondsUp(name: String): Long? =
+        ((this as? JsonObject)?.get(name) as? JsonPrimitive)
+            ?.contentOrNull
+            ?.toDoubleOrNull()
+            ?.takeIf { it.isFinite() }
+            ?.let { ceil(it).toLong() }
 
     private fun JsonElement?.strings(name: String): List<String> =
         ((this as? JsonObject)?.get(name) as? JsonArray)

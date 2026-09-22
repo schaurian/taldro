@@ -10,6 +10,10 @@ import com.taldro.app.api.generated.models.PlanSource
 import com.taldro.app.api.generated.models.PlanStatus
 import com.taldro.app.api.generated.models.SeatCount
 import com.taldro.app.api.generated.models.SeatsDto
+import com.taldro.app.net.ApiResult
+import com.taldro.app.net.TaldroError
+import com.taldro.app.plan.PlanCalls
+import com.taldro.app.plan.PlanKey
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
@@ -109,4 +113,27 @@ object PlanSamples {
 
     fun instance(): PlanDto =
         teams().copy(source = PlanSource.INSTANCE, redeemable = false, held = emptyList(), keyId = null)
+}
+
+/** Answers of its own, no server: an instrumented test cannot reach `commonTest`'s fake. Records what was asked. */
+class FakePlanCalls(
+    private val plan: PlanDto = PlanSamples.free(),
+    private val redeemAnswer: ApiResult<PlanDto> =
+        ApiResult.Err(TaldroError.Conflict("plan_key_claimed", 409, "claimed", "r1")),
+    private val releaseAnswer: ApiResult<Unit> = ApiResult.Ok(Unit, null),
+) : PlanCalls {
+    val redeemed = mutableListOf<String>()
+    val released = mutableListOf<String>()
+
+    override suspend fun plan(): ApiResult<PlanDto> = ApiResult.Ok(plan, null)
+
+    override suspend fun redeem(key: PlanKey): ApiResult<PlanDto> {
+        redeemed += key.reveal()
+        return redeemAnswer
+    }
+
+    override suspend fun release(keyId: String): ApiResult<Unit> {
+        released += keyId
+        return releaseAnswer
+    }
 }
