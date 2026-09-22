@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.14.0](https://github.com/schaurian/taldro/compare/v0.13.0...v0.14.0) (2026-09-22)
+
+
+### Features
+
+* **api:** redeeming and releasing a plan key ([#324](https://github.com/schaurian/taldro/issues/324)) ([666e16a](https://github.com/schaurian/taldro/commit/666e16a9e38db8530b577d576eb2edadce1bc7a4))
+* **app:** plans — the plan screen, entering a key, and removing one ([#327](https://github.com/schaurian/taldro/issues/327)) ([3689763](https://github.com/schaurian/taldro/commit/3689763f995a89b25c77e8ae50dc76a7bb47bd0e))
+* **app:** plans — the two new errors, the wording table, and the About line in Settings ([#320](https://github.com/schaurian/taldro/issues/320)) ([6720027](https://github.com/schaurian/taldro/commit/67200274b9b46ca8d39ab654d0ce8f7ebe8cf9a2))
+* **ui:** Settings → Plan — seats, items, AI, entering a key and removing one ([#321](https://github.com/schaurian/taldro/issues/321)) ([a225195](https://github.com/schaurian/taldro/commit/a225195bc11639d9190ba4a5ddb25470186cbe62))
+* **ui:** the plan's refusals where the action is, and the covering plan's AI counter ([#330](https://github.com/schaurian/taldro/issues/330)) ([7e04292](https://github.com/schaurian/taldro/commit/7e0429238ffac06ea1d3ce3397d271d373f2d275))
+
+
+### Bug Fixes
+
+* **api:** the server holds to its own document — raw text length, and undeclared query parameters ([#325](https://github.com/schaurian/taldro/issues/325)) ([a558de8](https://github.com/schaurian/taldro/commit/a558de8d4e7b7a1ff3533f224ab15c8c8426896f))
+* **app:** a remove control never takes the row from the words beside it ([#326](https://github.com/schaurian/taldro/issues/326)) ([10d48fb](https://github.com/schaurian/taldro/commit/10d48fb4e7ee0e1df5ed6e350bf92f03af3b2b86))
+* **app:** the sign-in screen keeps the reset link's place from the first frame ([#333](https://github.com/schaurian/taldro/issues/333)) ([7b2277c](https://github.com/schaurian/taldro/commit/7b2277ca55496c471bc8241dbd039e43f8f0583b))
+
 ## [0.13.0](https://github.com/schaurian/taldro/compare/v0.12.0...v0.13.0) (2026-09-21)
 
 
