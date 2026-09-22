@@ -164,8 +164,10 @@ Saved conversations are kept for 30 days after their last turn and then swept;
 
 ## Smart search, and the memory it costs
 
-Searching by meaning — typing "drill" and finding the *Bohrmaschine*, and the retrieval behind "ask
-taldro" — needs no provider, no key and no network. The model is baked into the API image and runs
+Searching by meaning — typing "cordless screwdriver" and finding the *drill*, and the retrieval behind
+"ask taldro" — needs no provider, no key and no network. It works within the language an inventory is
+written in: an English "drill" does not find a German *Bohrmaschine* (the model does not bridge
+languages; the AI design records why). The model is baked into the API image and runs
 in the API process, so nothing leaves your machine and there is nothing to set up. It is **on by
 default**.
 
