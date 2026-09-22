@@ -2,9 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- TAG is what NFCTagReaderSession needs; NDEF alone would not give CoreNfcTagScanner a UID. -->
+  <!-- TAG is what NFCTagReaderSession needs; NDEF alone would not give CoreNfcTagScanner a UID.
+       TAG only: App Store Connect refuses NDEF here for an SDK 27 build with a minimum iOS of 16
+       ("'NDEF is disallowed'", ITMS-90778, v0.14.0's TestFlight upload), and an NFCTagReaderSession
+       reads NDEF-formatted tags through TAG anyway; nothing in the app opens an NFCNDEFReaderSession. -->
   <key>com.apple.developer.nfc.readersession.formats</key>
-  <array><string>TAG</string><string>NDEF</string></array>
+  <array><string>TAG</string></array>
   <!-- The universal link of #144. Both origins, so a staging build opens staging links.
        Signing this requires the paid developer account (task 15). -->
   <key>com.apple.developer.associated-domains</key>
