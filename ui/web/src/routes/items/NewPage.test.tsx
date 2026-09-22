@@ -4,6 +4,7 @@ import { HttpResponse, http } from 'msw'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
+import { DRAFT_ACTION } from '@/ai/copy'
 import { InventoryContext, caps } from '@/api/roles'
 import type { ImageWrite, InventorySummary } from '@/api/types'
 import * as imageWrite from '@/lib/imageWrite'
@@ -340,7 +341,7 @@ describe('NewPage', () => {
     await mount(<NewPage />)
     await pickPhoto()
 
-    expect(screen.queryByRole('button', { name: 'Draft from photo' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: DRAFT_ACTION })).not.toBeInTheDocument()
     expect(screen.queryByText('Drafting from the photo…')).not.toBeInTheDocument()
     expect(screen.queryByText(/free AI action/i)).not.toBeInTheDocument()
     expect(drafts).toBe(0)
@@ -359,7 +360,7 @@ describe('NewPage', () => {
       </InventoryContext.Provider>,
     )
     await screen.findByLabelText(/^name$/i)
-    expect(screen.queryByRole('button', { name: 'Draft from photo' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: DRAFT_ACTION })).not.toBeInTheDocument()
   })
 
   /**
@@ -534,11 +535,11 @@ describe('NewPage', () => {
     )
     await mount(<NewPage />)
     await pickPhoto()
-    await screen.findByRole('button', { name: 'Draft from photo' })
+    await screen.findByRole('button', { name: DRAFT_ACTION })
     expect(drafts).toBe(0)
     expect(screen.getByLabelText(/^name$/i)).toHaveValue('')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Draft from photo' }))
+    await userEvent.click(screen.getByRole('button', { name: DRAFT_ACTION }))
     expect(await screen.findByDisplayValue('Cordless drill')).toBeInTheDocument()
     expect(drafts).toBe(1)
     window.localStorage.clear()
@@ -584,7 +585,7 @@ describe('NewPage', () => {
 
   /**
    * A draft is charged to the plan covering THIS inventory, which may be somebody else's; the
-   * count beside **Draft from photo** is that plan's, not the account's taste -- the ask page's
+   * count beside **AI draft from photo** is that plan's, not the account's taste -- the ask page's
    * MC3, on the create form.
    * Mutation: `useMyAi(ai.drafts)` in `NewPage` (no `inv`) -> the bare `/me/ai` answers the
    * taste, "25 free AI actions left" is drawn, and `findByText(actionsLeft(7, resets))` times out.
@@ -641,7 +642,7 @@ describe('NewPage', () => {
     await mount(<NewPage />)
     expect(await screen.findByText(noActionsLeft(resets))).toBeInTheDocument()
     await pickPhoto()
-    expect(screen.getByRole('button', { name: 'Draft from photo' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: DRAFT_ACTION })).toBeDisabled()
     expect(drafts).toBe(0)
   })
 })

@@ -12,8 +12,8 @@ import kotlin.test.assertEquals
 class AiCopyTest {
     @Test
     fun the_fixed_strings_are_exactly_the_spec_s() {
-        assertEquals("Draft items from photos automatically", AiCopy.SWITCH)
-        assertEquals("Draft from photo", AiCopy.ACTION)
+        assertEquals("AI draft from photos automatically", AiCopy.SWITCH)
+        assertEquals("AI draft from photo", AiCopy.ACTION)
         assertEquals("Drafting from the photo…", AiCopy.PROGRESS)
         assertEquals("drafted", AiCopy.MARK)
         assertEquals("No draft this time", AiCopy.FAILED)

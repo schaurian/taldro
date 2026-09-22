@@ -4,6 +4,7 @@ import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { AiSettings } from '@/ai/AiSettings'
+import { AUTO_DRAFT_LABEL } from '@/ai/copy'
 import { AUTO_DRAFT_KEY } from '@/ai/prefs'
 import { actionsLeft } from '@/plan/copy'
 
@@ -41,7 +42,7 @@ describe('AiSettings', () => {
     withAi()
     await renderWithRouter(<AiSettings />)
     const toggle = await screen.findByRole('switch', {
-      name: 'Draft items from photos automatically',
+      name: AUTO_DRAFT_LABEL,
     })
     expect(toggle).toBeChecked()
   })
@@ -56,7 +57,7 @@ describe('AiSettings', () => {
     withAi()
     await renderWithRouter(<AiSettings />)
     const toggle = await screen.findByRole('switch', {
-      name: 'Draft items from photos automatically',
+      name: AUTO_DRAFT_LABEL,
     })
     await userEvent.click(toggle)
     expect(toggle).not.toBeChecked()
@@ -83,7 +84,7 @@ describe('AiSettings', () => {
 
     server.use(http.get(`${base}/me/ai`, () => HttpResponse.json(myAi())))
     await renderWithRouter(<AiSettings />)
-    await screen.findByRole('switch', { name: 'Draft items from photos automatically' })
+    await screen.findByRole('switch', { name: AUTO_DRAFT_LABEL })
     expect(screen.queryByText(/free AI action/i)).not.toBeInTheDocument()
   })
 

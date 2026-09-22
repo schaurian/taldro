@@ -30,10 +30,11 @@ class AiCopyMappingTest {
 
     @Test
     fun every_word_of_asking_is_the_web_s_word() {
-        assertEquals("Ask taldro", AiCopy.ASK_NAV)
+        assertEquals("Ask AI", AiCopy.ASK_NAV)
+        assertEquals("Ask taldro", AiCopy.ASK_HEADING)
         assertEquals("Your question", AiCopy.ASK_LABEL)
         assertEquals("Where is the cordless drill?", AiCopy.ASK_PLACEHOLDER)
-        assertEquals("Ask", AiCopy.ASK_SEND)
+        assertEquals("Ask AI", AiCopy.ASK_SEND)
         assertEquals("Asking…", AiCopy.ASK_SENDING)
         assertEquals("Looking through this inventory…", AiCopy.ASK_THINKING)
         assertEquals(
@@ -78,6 +79,49 @@ class AiCopyMappingTest {
     fun a_row_says_when_it_was_last_used() {
         assertEquals("Last used 2 days ago", AiCopy.threadWhen("2 days ago"))
         assertEquals("Last used just now", AiCopy.threadWhen("just now"))
+    }
+
+    /**
+     * The owner's rule of 2026-09-22, on this client, pinned to the web's own map.
+     *
+     * The ids and the strings are `ui/web/src/ai/copy.ts`'s `AI_SPENDING_CONTROLS`, copied here character for
+     * character. Two clients that disagree about what a button is called are two products; this is the file
+     * that stops that, and it has to be a table rather than four loose assertions so that a control added on
+     * one side and forgotten on the other is a failing map instead of a silent gap.
+     *
+     * The web proves the map COMPLETE by reading its own client: every `ai/…` route the SPA posts to has a
+     * control named for it (`copy.test.ts`, "names a control for every AI call this client can make"). This
+     * source set compiles for iOS as well as Android and cannot read files, so completeness arrives here the
+     * only way it can -- by being equal, entry for entry, to the table that was proved complete there.
+     * Mutation (MN3): change `AiCopy.ACTION` alone -> the `draft.action` entry fails.
+     * Mutation: delete an entry from `AiCopy.AI_SPENDING_CONTROLS` -> the map equality fails on the missing key.
+     */
+    @Test
+    fun the_spending_controls_read_the_same_on_both_clients() {
+        assertEquals(
+            mapOf(
+                "draft.action" to "AI draft from photo",
+                "draft.switch" to "AI draft from photos automatically",
+                "ask.entry" to "Ask AI",
+                "ask.send" to "Ask AI",
+            ),
+            AiCopy.AI_SPENDING_CONTROLS,
+        )
+        // The place keeps its name; only the control that spends says AI.
+        assertEquals("Ask taldro", AiCopy.ASK_HEADING)
+    }
+
+    /**
+     * The free half of the rule: searching by meaning runs in the API process, needs no provider and bills
+     * nothing, so it is not an AI control and does not say so.
+     * Mutation (MN2 on this client): add `AiCopy.MEANING_HEADING` to the map -> the map equality above fails
+     * on the extra key, and this fails on the membership.
+     */
+    @Test
+    fun the_free_search_by_meaning_is_not_an_ai_control() {
+        assertEquals("Also matching by meaning", AiCopy.MEANING_HEADING)
+        assertEquals(false, AiCopy.AI_SPENDING_CONTROLS.containsValue(AiCopy.MEANING_HEADING))
+        assertEquals(false, AiCopy.AI_SPENDING_CONTROLS.containsValue(AiCopy.MEANING_MARK))
     }
 
     @Test

@@ -10,7 +10,7 @@ import { Conversation } from './Conversation'
 import { ThreadList } from './ThreadList'
 import {
   ASK_LABEL,
-  ASK_NAV,
+  ASK_HEADING,
   ASK_PLACEHOLDER,
   ASK_SEND,
   ASK_SENDING,
@@ -98,7 +98,7 @@ export function AskPage({ inv, threadId }: { inv: string; threadId: string | nul
     <Stack gap="md">
       <Group justify="space-between" align="center" wrap="wrap">
         <Title order={1} tabIndex={-1}>
-          {ASK_NAV}
+          {ASK_HEADING}
         </Title>
         {threadId === null ? null : (
           <AnchorLink to="/inv/$inv/ask" params={{ inv }}>

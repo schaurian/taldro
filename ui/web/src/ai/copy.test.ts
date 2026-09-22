@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  AI_SPENDING_CONTROLS,
+  AI_SPENDING_ENDPOINTS,
   ALLOWANCE_USED,
   ASK_FAILED,
+  ASK_HEADING,
+  ASK_NAV,
+  ASK_SEND,
+  AUTO_DRAFT_LABEL,
+  DRAFT_ACTION,
   DRAFT_FAILED,
   EMAIL_UNVERIFIED,
+  MEANING_HEADING,
+  MEANING_MARK,
   NO_COUNTER,
   THREAD_PRIVACY,
   aiActionsLeft,
@@ -357,5 +366,100 @@ describe('the plan refusals on the AI surfaces', () => {
       /^No room for more items/,
     )
     expect(failureLine(r({ reason: 'ai_allowance_used' }))).toBe(ALLOWANCE_USED)
+  })
+})
+
+describe('the naming rule: call AI if it is AI', () => {
+  /**
+   * Owner rule, 2026-09-22. Every control whose action goes to the provider and spends an AI
+   * action says so in its own visible label -- because a person pressing it is spending money
+   * and the word "AI" is the only warning the interface gives them. The list is data, so a
+   * control added later is added here or it is not covered, and the assertion names the id it
+   * failed on rather than "some label".
+   * Mutation (MN1): drop the leading `AI ` from `DRAFT_ACTION` -> this fails naming
+   * `draft.action`.
+   */
+  it('every control that spends an AI action says AI', () => {
+    const entries = Object.entries(AI_SPENDING_CONTROLS)
+    // Four today; the find surface adds `find.option` and makes it five.
+    expect(entries.length).toBe(4)
+    for (const [id, label] of entries) {
+      expect(label, `${id} spends an AI action and must say so`).toMatch(/\bAI\b/)
+    }
+  })
+
+  /**
+   * The exact strings, so the Android mapping test has something to be equal to and a reviewer
+   * can read the rule without reading the components.
+   */
+  it('spells each renamed control exactly', () => {
+    expect(AI_SPENDING_CONTROLS['draft.action']).toBe('AI draft from photo')
+    expect(AI_SPENDING_CONTROLS['draft.switch']).toBe('AI draft from photos automatically')
+    expect(AI_SPENDING_CONTROLS['ask.entry']).toBe('Ask AI')
+    expect(AI_SPENDING_CONTROLS['ask.send']).toBe('Ask AI')
+    expect(ASK_HEADING).toBe('Ask taldro')
+  })
+
+  /** The map holds the constants themselves, not a second copy of the words. */
+  it('is the constants the components render', () => {
+    expect(AI_SPENDING_CONTROLS['draft.action']).toBe(DRAFT_ACTION)
+    expect(AI_SPENDING_CONTROLS['draft.switch']).toBe(AUTO_DRAFT_LABEL)
+    expect(AI_SPENDING_CONTROLS['ask.entry']).toBe(ASK_NAV)
+    expect(AI_SPENDING_CONTROLS['ask.send']).toBe(ASK_SEND)
+  })
+
+  /**
+   * The other half of the rule, and the half that is easy to lose: searching by meaning is the
+   * LOCAL embedding search. It needs no provider, costs nothing, and nothing leaves the server.
+   * Labelling it "AI" would teach people that the word means "a thing that might cost money"
+   * in one place and "a thing that does" everywhere else, and the warning stops working.
+   * Mutation (MN2): rename `MEANING_HEADING` to 'Also matching with AI' -> the first assertion
+   * fails, and the membership assertion below fails with it.
+   */
+  it('the free search by meaning is not an AI control', () => {
+    expect(MEANING_HEADING).toBe('Also matching by meaning')
+    expect(MEANING_MARK).toBe('matched by meaning')
+    expect(Object.values(AI_SPENDING_CONTROLS)).not.toContain(MEANING_HEADING)
+    expect(Object.values(AI_SPENDING_CONTROLS)).not.toContain(MEANING_MARK)
+  })
+
+  /**
+   * Completeness, which is the half a label check cannot give you: a map of five perfectly
+   * worded controls says nothing about the sixth that nobody put in it.
+   *
+   * So the map is pinned to the client's own AI calls rather than to itself. Every POST this
+   * SPA makes to an `ai/…` route reaches the provider and is billed; each one must therefore
+   * have at least one control named for it in `AI_SPENDING_ENDPOINTS`, whose ids are exactly
+   * the ids of `AI_SPENDING_CONTROLS`. Add `useFindByPhoto` without adding `find.option` and
+   * this goes red naming `ai/find`.
+   * Mutation: delete the `'ask.send'` entry from `AI_SPENDING_CONTROLS` -> the id-set assertion
+   * fails (and the count above fails with it).
+   */
+  it('names a control for every AI call this client can make', () => {
+    // Every module of the SPA, as text. `?raw` through Vite's own glob rather than `node:fs`:
+    // this package types itself against `vite/client` alone and has no node types. A `query`
+    // glob is typed `unknown` (only the deprecated `as` form carries `KnownAsTypeMap`), so the
+    // values are narrowed here rather than asserted.
+    const sources = import.meta.glob('../**/*.{ts,tsx}', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    })
+    expect(Object.keys(sources).length).toBeGreaterThan(50)
+    const posted = new Set<string>()
+    for (const src of Object.values(sources)) {
+      if (typeof src !== 'string') continue
+      for (const m of src.matchAll(/api\.POST\(\s*'([^']+)'/g)) {
+        const route = /\/(ai\/[a-z_]+)/.exec(m[1] ?? '')
+        if (route !== null) posted.add(route[1] as string)
+      }
+    }
+    // The AI calls the client can make, read out of the client.
+    expect([...posted].sort()).toEqual(['ai/ask', 'ai/draft'])
+    // Every one of them is somebody's control, and every control spends on one of them.
+    expect([...new Set(Object.values(AI_SPENDING_ENDPOINTS))].sort()).toEqual([...posted].sort())
+    expect(Object.keys(AI_SPENDING_ENDPOINTS).sort()).toEqual(
+      Object.keys(AI_SPENDING_CONTROLS).sort(),
+    )
   })
 })

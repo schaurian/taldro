@@ -24,10 +24,15 @@ import {
  * both clients: the Android plan maps onto it rather than writing its own.
  */
 
-/** The account-page switch. */
-export const AUTO_DRAFT_LABEL = 'Draft items from photos automatically'
+/**
+ * The account-page switch.
+ *
+ * Owner rule, 2026-09-22 -- "call AI if it's AI": the switch turns on a provider call for every
+ * photograph taken, so the word is in the label and not only in the card heading above it.
+ */
+export const AUTO_DRAFT_LABEL = 'AI draft from photos automatically'
 /** The button on the create form: the retry, and the way in when the switch is off. */
-export const DRAFT_ACTION = 'Draft from photo'
+export const DRAFT_ACTION = 'AI draft from photo'
 /** While the provider is thinking. `role="status"`. */
 export const DRAFTING = 'Drafting from the photo…'
 /** The per-field mark, in Mantine's `description` slot so it is inside the field's own wrapper. */
@@ -131,14 +136,27 @@ export function privacyCopy(generic: boolean): string {
 
 // --- AI slice 2: ask taldro ---
 
-/** The inventory nav item, and the page's own heading. */
-export const ASK_NAV = 'Ask taldro'
+/**
+ * The way in to the chat, from the nav column and from Home. It SPENDS, so it says AI.
+ * The screen it opens is still called `ASK_HEADING` -- see below.
+ */
+export const ASK_NAV = 'Ask AI'
+/**
+ * The chat screen's own name, and only that.
+ *
+ * Decided question 1 of the find-by-photo plan: the entry says AI because pressing it is how
+ * somebody spends an action; the screen is a place, and "Ask taldro" is what this product has
+ * called it since slice 2 -- in the spec, in the threads list, in the privacy paragraph and on
+ * both clients. Renaming a place to satisfy a rule about controls would cost five strings and
+ * buy nothing.
+ */
+export const ASK_HEADING = 'Ask taldro'
 /** The question box's label. */
 export const ASK_LABEL = 'Your question'
 /** Its placeholder: an example, so the first thing a person sees is the shape of a question. */
 export const ASK_PLACEHOLDER = 'Where is the cordless drill?'
-/** The send button. */
-export const ASK_SEND = 'Ask'
+/** The send button. The control that spends, so it says AI. */
+export const ASK_SEND = 'Ask AI'
 /** The send button while a question is in flight. */
 export const ASK_SENDING = 'Asking…'
 /** The pending turn, INSIDE the conversation log -- not a second live region. */
@@ -250,3 +268,43 @@ export function failureLine(error: ApiError): string {
 export function askFailureLine(error: ApiError): string {
   return answerableRefusal(error) ?? ASK_FAILED
 }
+
+// --- the naming rule: call AI if it's AI (owner, 2026-09-22) ---
+
+/**
+ * Every control whose action spends an AI action -- goes to the provider and costs somebody
+ * money. Owner rule, 2026-09-22: each of these says "AI", and `copy.test.ts` is what keeps it
+ * true when the sixth one is added.
+ *
+ * The LOCAL search by meaning is deliberately NOT here. It is computed in the API process, it
+ * needs no provider, nothing leaves the server and nothing is billed; calling it AI would make
+ * the word mean two different things and stop it warning anybody.
+ *
+ * The Android client maps onto these ids in `app/shared/.../ai/AiCopy.kt` and
+ * `AiCopyMappingTest.kt` asserts the two agree. The find surface adds `'find.option'` here.
+ */
+export const AI_SPENDING_CONTROLS: Readonly<Record<string, string>> = Object.freeze({
+  'draft.action': DRAFT_ACTION,
+  'draft.switch': AUTO_DRAFT_LABEL,
+  'ask.entry': ASK_NAV,
+  'ask.send': ASK_SEND,
+})
+
+/**
+ * What each of those controls spends on: the `ai/…` route its press reaches, relative to
+ * `/api/v1/inventories/{inv}/`.
+ *
+ * This is what makes the map above COMPLETE rather than merely correct. A label can be checked
+ * against itself; whether the list has every control on it cannot -- so the list is tied to the
+ * client's own AI calls instead. `copy.test.ts` reads `useAi.ts`, collects every route it POSTs
+ * under `ai/`, and asserts that set is exactly the set of routes named here: a POST to an `ai/`
+ * route is a call that reaches the provider and is billed, so a new one with no control named
+ * for it is a control nobody has checked for the word "AI". The GETs and DELETEs under `ai/`
+ * (the conversations) spend nothing and are deliberately not here.
+ */
+export const AI_SPENDING_ENDPOINTS: Readonly<Record<string, string>> = Object.freeze({
+  'draft.action': 'ai/draft',
+  'draft.switch': 'ai/draft',
+  'ask.entry': 'ai/ask',
+  'ask.send': 'ai/ask',
+})

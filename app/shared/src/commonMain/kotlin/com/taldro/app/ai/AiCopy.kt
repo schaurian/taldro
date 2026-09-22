@@ -16,7 +16,7 @@ enum class AiWhere { ACCOUNT, INVENTORY }
 
 /**
  * The line beside an AI action, and whether the action is worth offering. [text] null is "no counter", never
- * "none left"; [exhausted] is "the next action can only be refused" -- the draft form disables **Draft from
+ * "none left"; [exhausted] is "the next action can only be refused" -- the draft form disables **AI draft from
  * photo** on it, as it did on a spent taste. The web's third field, `alert`, has no counterpart here: this app's
  * slice 1 never raised a spent taste as an alert before an attempt (plans plan, decided question 9).
  */
@@ -33,8 +33,9 @@ data class AiCounter(
  * a literal on a screen is a string the web lane cannot see.
  */
 object AiCopy {
-    const val SWITCH: String = "Draft items from photos automatically"
-    const val ACTION: String = "Draft from photo"
+    /** Owner rule, 2026-09-22 ("call AI if it's AI"): this switch turns on a provider call per photograph. */
+    const val SWITCH: String = "AI draft from photos automatically"
+    const val ACTION: String = "AI draft from photo"
     const val PROGRESS: String = "Drafting from the photo…"
 
     /** The word beside every field a draft wrote. Lower case: it is a state of the field, not a heading. */
@@ -141,11 +142,18 @@ object AiCopy {
 
     // --- ask taldro ---
 
-    /** The place-bar control's accessible name, and the ask screen's title. */
-    const val ASK_NAV: String = "Ask taldro"
+    /** The way in to the chat. It spends, so it says AI; the screen it opens is [ASK_HEADING]. */
+    const val ASK_NAV: String = "Ask AI"
+
+    /**
+     * The chat screen's own name. The entry says AI because pressing it spends an action; the screen is a
+     * place, and "Ask taldro" is what the spec, the threads list and the privacy paragraph have called it
+     * since slice 2 (web decided question 1).
+     */
+    const val ASK_HEADING: String = "Ask taldro"
     const val ASK_LABEL: String = "Your question"
     const val ASK_PLACEHOLDER: String = "Where is the cordless drill?"
-    const val ASK_SEND: String = "Ask"
+    const val ASK_SEND: String = "Ask AI"
     const val ASK_SENDING: String = "Asking…"
 
     /** The pending turn, INSIDE the conversation, replaced in place by the answer it becomes. */
@@ -219,4 +227,22 @@ object AiCopy {
                 error is TaldroError.Forbidden && error.reason == REASON_EMAIL_UNVERIFIED -> UNVERIFIED
                 else -> ASK_FAILED
             }
+
+    // --- the naming rule: call AI if it's AI (owner, 2026-09-22) ---
+
+    /**
+     * Every control whose action spends an AI action, by the web's own ids.
+     *
+     * `ui/web/src/ai/copy.ts`'s `AI_SPENDING_CONTROLS` is the reference; `AiCopyMappingTest` asserts this map
+     * equals it entry for entry, so a control renamed on one client and not the other is a red test rather
+     * than two products. The LOCAL search by meaning is deliberately absent: it is computed on the server,
+     * needs no provider and bills nothing. The find surface adds `"find.option"` here.
+     */
+    val AI_SPENDING_CONTROLS: Map<String, String> =
+        mapOf(
+            "draft.action" to ACTION,
+            "draft.switch" to SWITCH,
+            "ask.entry" to ASK_NAV,
+            "ask.send" to ASK_SEND,
+        )
 }

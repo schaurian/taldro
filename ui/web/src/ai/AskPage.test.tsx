@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 
+import { ASK_SEND } from '@/ai/copy'
 import { AskPage } from '@/ai/AskPage'
 import { AI_LAPSED, actionsLeft, noActionsLeft } from '@/plan/copy'
 
@@ -55,7 +56,7 @@ function withOpenThread() {
 async function ask(question: string) {
   const box = await screen.findByLabelText('Your question')
   await userEvent.type(box, question)
-  await userEvent.click(screen.getByRole('button', { name: 'Ask' }))
+  await userEvent.click(screen.getByRole('button', { name: ASK_SEND }))
   return box
 }
 
@@ -79,7 +80,7 @@ describe('AskPage', () => {
     await renderWithRouter(<AskPage inv={inv} threadId={null} />)
     await new Promise((r) => setTimeout(r, 20))
     expect(screen.queryByLabelText('Your question')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Ask' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: ASK_SEND })).not.toBeInTheDocument()
     expect(screen.queryByRole('log')).not.toBeInTheDocument()
     expect(calls).toBe(0)
   })
@@ -288,7 +289,7 @@ describe('AskPage', () => {
       }),
     )
     await renderWithRouter(<AskPage inv={inv} threadId={null} />)
-    const send = await screen.findByRole('button', { name: 'Ask' })
+    const send = await screen.findByRole('button', { name: ASK_SEND })
     expect(send).toBeDisabled()
     await userEvent.click(send)
     expect(calls).toBe(0)

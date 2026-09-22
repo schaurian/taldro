@@ -2,6 +2,8 @@ import { screen, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 
+import { ASK_HEADING } from '@/ai/copy'
+
 import { inventory, serverWithAi, thread } from '../../../test/fixtures'
 import { base } from '../../../test/handlers'
 import { mountAt } from '../../../test/mountAt'
@@ -13,7 +15,7 @@ describe('the ask routes', () => {
   it('mounts a fresh conversation at /ask', async () => {
     server.use(http.get(`${base}/server`, () => HttpResponse.json(serverWithAi({ ask: true }))))
     await mountAt(`/inv/${inv}/ask`)
-    expect(await screen.findByRole('heading', { level: 1, name: 'Ask taldro' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: ASK_HEADING })).toBeInTheDocument()
     expect(await screen.findByLabelText('Your question')).toBeInTheDocument()
   })
 

@@ -497,7 +497,7 @@ try {
       },
       { importRun: importTooBig },
     )
-    // PL16 -- the create form counting the covering plan's actions beside Draft from photo.
+    // PL16 -- the create form counting the covering plan's actions beside AI draft from photo.
     await shot(
       browser,
       'PL16',
@@ -508,7 +508,7 @@ try {
       },
       { myAiHere: countAi },
     )
-    // PL17 -- the create form under a lapsed plan: AI paused, Draft from photo disabled.
+    // PL17 -- the create form under a lapsed plan: AI paused, AI draft from photo disabled.
     await shot(
       browser,
       'PL17',

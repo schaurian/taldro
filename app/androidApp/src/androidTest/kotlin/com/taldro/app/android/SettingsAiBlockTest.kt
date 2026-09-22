@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.taldro.app.ai.AiCopy
 import com.taldro.app.api.generated.models.AiAccess
 import com.taldro.app.api.generated.models.MyAi
 import com.taldro.app.ui.Tags
@@ -56,7 +57,7 @@ class SettingsAiBlockTest {
     @Test
     fun theBlockSaysTheSpecSWordsAndNamesAnthropic() {
         show(withAi())
-        compose.onNodeWithText("Draft items from photos automatically").assertIsDisplayed()
+        compose.onNodeWithText(AiCopy.SWITCH).assertIsDisplayed()
         compose.onNodeWithTag(Tags.SETTINGS_AI_AUTODRAFT).assertIsOn()
         compose.onNodeWithText("12 free AI actions left").assertIsDisplayed()
         compose

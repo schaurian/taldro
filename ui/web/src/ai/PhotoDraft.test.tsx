@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
-import { NO_COUNTER, aiCounter } from '@/ai/copy'
+import { DRAFT_ACTION, NO_COUNTER, aiCounter } from '@/ai/copy'
 import { PhotoDraft } from '@/ai/PhotoDraft'
 import { ApiError } from '@/api/errors'
 
@@ -19,15 +19,15 @@ const taste = (n: number) => aiCounter(myAi({ access: 'taste', taste_remaining: 
 describe('PhotoDraft', () => {
   it('offers the action once a photo is there, and not before', () => {
     const { rerender } = render(<PhotoDraft {...IDLE} onDraft={null} />)
-    expect(screen.getByRole('button', { name: 'Draft from photo' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: DRAFT_ACTION })).toBeDisabled()
     rerender(<PhotoDraft {...IDLE} onDraft={vi.fn()} />)
-    expect(screen.getByRole('button', { name: 'Draft from photo' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: DRAFT_ACTION })).toBeEnabled()
   })
 
   it('runs the draft when the action is pressed', async () => {
     const onDraft = vi.fn()
     render(<PhotoDraft {...IDLE} onDraft={onDraft} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Draft from photo' }))
+    await userEvent.click(screen.getByRole('button', { name: DRAFT_ACTION }))
     expect(onDraft).toHaveBeenCalledTimes(1)
   })
 
@@ -39,7 +39,7 @@ describe('PhotoDraft', () => {
   it('says it is working, out loud, and refuses a second press meanwhile', () => {
     render(<PhotoDraft {...IDLE} drafting onDraft={vi.fn()} />)
     expect(screen.getByRole('status')).toHaveTextContent('Drafting from the photo…')
-    expect(screen.getByRole('button', { name: 'Draft from photo' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: DRAFT_ACTION })).toBeDisabled()
   })
 
   /**
@@ -85,10 +85,10 @@ describe('PhotoDraft', () => {
 
     rerender(<PhotoDraft {...IDLE} counter={taste(1)} onDraft={vi.fn()} />)
     expect(screen.getByText('1 free AI action left')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Draft from photo' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: DRAFT_ACTION })).toBeEnabled()
 
     rerender(<PhotoDraft {...IDLE} counter={taste(0)} onDraft={vi.fn()} />)
-    expect(screen.getByRole('button', { name: 'Draft from photo' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: DRAFT_ACTION })).toBeDisabled()
     expect(screen.getByRole('alert')).toHaveTextContent('Your free AI actions are used up.')
   })
 
@@ -114,7 +114,7 @@ describe('PhotoDraft', () => {
       />,
     )
     expect(screen.getByText('No AI actions left until 14 Nov')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Draft from photo' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: DRAFT_ACTION })).toBeDisabled()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

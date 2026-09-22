@@ -184,7 +184,7 @@ fun AskScreen(
             .imePadding()
             .testTag(Tags.ASK_ROOT),
     ) {
-        ScreenHeader(title = AiCopy.ASK_NAV, backTag = Tags.ASK_BACK, onBack = actions.onBack)
+        ScreenHeader(title = AiCopy.ASK_HEADING, backTag = Tags.ASK_BACK, onBack = actions.onBack)
         if (!state.canAsk) return@Column
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp),
@@ -249,7 +249,7 @@ fun Conversation(
     if (empty) {
         Box(modifier.padding(GUTTER_DP.dp), contentAlignment = Alignment.TopCenter) {
             EmptyState(
-                title = AiCopy.ASK_NAV,
+                title = AiCopy.ASK_HEADING,
                 body = AiCopy.ASK_EMPTY,
                 modifier = Modifier.testTag(Tags.ASK_EMPTY),
             )

@@ -135,7 +135,7 @@ try {
     await routeApi(account, { failDraft: false })
     await account.goto(`${base}/account`)
     const toggle = account.getByRole('switch', {
-      name: 'Draft items from photos automatically',
+      name: 'AI draft from photos automatically',
     })
     await toggle.waitFor()
     await account.getByText('12 free AI actions left').waitFor()

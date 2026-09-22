@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 
+import { ASK_NAV } from '@/ai/copy'
 import { InventoryContext, caps } from '@/api/roles'
 import type { Role } from '@/api/types'
 import { AppShell } from '@/components/AppShell'
@@ -94,15 +95,15 @@ describe('AppShell', () => {
    * can only 503.
    * Mutation: delete the `ai.ask ?` guard -> the first `queryByRole` finds the link and fails.
    */
-  it('offers Ask taldro only on a server that answers questions', async () => {
+  it('offers the ask entry only on a server that answers questions', async () => {
     const off = await mountAt(`/inv/${inventory.id}`)
     await screen.findByRole('navigation', { name: 'Inventory' })
-    expect(screen.queryByRole('link', { name: 'Ask taldro' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: ASK_NAV })).not.toBeInTheDocument()
     off.unmount()
 
     server.use(http.get(`${base}/server`, () => HttpResponse.json(serverWithAi({ ask: true }))))
     await mountAt(`/inv/${inventory.id}`)
-    expect(await screen.findByRole('link', { name: 'Ask taldro' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: ASK_NAV })).toHaveAttribute(
       'href',
       `/inv/${inventory.id}/ask`,
     )

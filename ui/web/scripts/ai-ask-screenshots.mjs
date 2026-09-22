@@ -200,7 +200,7 @@ try {
     await shot(browser, 'AI05', scheme, async (page) => {
       await page.goto(`${base}/inv/${inv.id}/ask`)
       await page.getByLabel('Your question').fill('where is the cordless drill?')
-      await page.getByRole('button', { name: 'Ask', exact: true }).click()
+      await page.getByRole('button', { name: 'Ask AI', exact: true }).click()
       await page.getByRole('link', { name: 'Cordless drill' }).waitFor()
       await page.getByRole('link', { name: 'Masonry bit set' }).waitFor()
     })
@@ -213,7 +213,7 @@ try {
       async (page) => {
         await page.goto(`${base}/inv/${inv.id}/ask`)
         await page.getByLabel('Your question').fill('where is the cordless drill?')
-        await page.getByRole('button', { name: 'Ask', exact: true }).click()
+        await page.getByRole('button', { name: 'Ask AI', exact: true }).click()
         await page.getByText('No answer this time').waitFor()
       },
       { failAsk: true },
