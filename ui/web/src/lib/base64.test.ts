@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { payloadOf } from './base64'
+import { bytesToBase64, payloadOf } from './base64'
 
 describe('payloadOf', () => {
   it('strips the data URL prefix', () => {
@@ -42,5 +42,26 @@ describe('payloadOf', () => {
 
   it('refuses anything that is not a data URL', () => {
     expect(() => payloadOf('blob:http://x/y')).toThrow()
+  })
+})
+
+describe('bytesToBase64', () => {
+  const text = (s: string) => new TextEncoder().encode(s)
+
+  it('is standard base64, padding included (RFC 4648 section 10)', () => {
+    expect(bytesToBase64(text(''))).toBe('')
+    expect(bytesToBase64(text('f'))).toBe('Zg==')
+    expect(bytesToBase64(text('fo'))).toBe('Zm8=')
+    expect(bytesToBase64(text('foo'))).toBe('Zm9v')
+    expect(bytesToBase64(text('foob'))).toBe('Zm9vYg==')
+    expect(bytesToBase64(text('fooba'))).toBe('Zm9vYmE=')
+    expect(bytesToBase64(text('foobar'))).toBe('Zm9vYmFy')
+  })
+
+  /** Across several chunks, so a chunk boundary that padded mid-string would show. */
+  it('round-trips bytes longer than one chunk', () => {
+    const bytes = Uint8Array.from({ length: 50_001 }, (_, i) => (i * 31) & 255)
+    const back = Uint8Array.from(atob(bytesToBase64(bytes)), (c) => c.charCodeAt(0))
+    expect(back).toEqual(bytes)
   })
 })

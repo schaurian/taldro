@@ -65,3 +65,20 @@ export function blobToBase64(blob: Blob): Promise<string> {
     reader.readAsDataURL(blob)
   })
 }
+
+/** A multiple of three, so no chunk but the last is padded and the chunks simply concatenate. */
+const CHUNK = 0x3000
+
+/**
+ * Standard base64 of bytes already in memory -- a photograph read out of an archive, which has no
+ * `Blob` of this page's realm to hand to `FileReader`. `btoa` over one binary string per 12 KiB
+ * chunk: the string never grows past the chunk, and `String.fromCharCode` never receives more
+ * arguments than an engine accepts.
+ */
+export function bytesToBase64(bytes: Uint8Array): string {
+  const parts: string[] = []
+  for (let at = 0; at < bytes.length; at += CHUNK) {
+    parts.push(btoa(String.fromCharCode(...bytes.subarray(at, at + CHUNK))))
+  }
+  return parts.join('')
+}

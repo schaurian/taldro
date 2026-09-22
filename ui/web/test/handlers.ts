@@ -102,6 +102,7 @@ export const handlers = [
         items: 0,
         photos: 0,
         trashed: 0,
+        ids: {},
       },
       { status: 201 },
     ),

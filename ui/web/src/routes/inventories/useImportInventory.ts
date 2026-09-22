@@ -9,26 +9,31 @@ import type { components } from '@/api/schema'
 export type ImportSummary = components['schemas']['ImportSummary']
 
 /**
- * `POST /api/v1/inventories/import` with the chosen file AS the body.
+ * `POST /api/v1/inventories/import` with a one-entry archive -- `inventory.json` alone, from
+ * `zipManifest` -- as the body. The photographs never travel here (issue #281).
  *
+ * The body is bytes in hand, passed as a `Uint8Array`: a `BodyInit` in every browser and in the
+ * Node `fetch` the tests run on, where a jsdom `Blob` would arrive as the text `[object Blob]`.
  * Two overrides, and both are load-bearing. `openapi-fetch` JSON-stringifies every body that is
- * not `FormData`, which turns a `File` into `{}` -- four bytes of nothing that the API answers
- * `415` to -- and it sets `Content-Type: application/json` on the same rule, which the API also
- * refuses with `415`. The document types the body as `string` because that is how
- * openapi-typescript renders `format: binary`, so the `File` goes through a cast; the cast is
- * the only lie here and the two tests on this hook are what keep it honest (the body's byte
- * length and the content type are both asserted on the request the server actually received).
+ * not `FormData`, and it sets `Content-Type: application/json` on the same rule; the API answers
+ * `415` to either. The document types the body as `string` because that is how
+ * openapi-typescript renders `format: binary`, so the bytes go through a cast; the panel's tests
+ * read the body the server actually received back as a zip, which is what keeps the cast honest.
  *
- * No `retry`, from `makeQueryClient`'s mutation defaults: an import is not idempotent and a
- * retried 100 MiB upload is a second cooldown refusal at best.
+ * No `retry`, from `makeQueryClient`'s mutation defaults: an import is not idempotent, and a
+ * retried one is a second cooldown refusal at best.
  */
-export function useImportInventory(): UseMutationResult<ImportSummary, ApiError, File> {
+export function useImportInventory(): UseMutationResult<
+  ImportSummary,
+  ApiError,
+  Uint8Array<ArrayBuffer>
+> {
   const qc = useQueryClient()
-  return useMutation<ImportSummary, ApiError, File>({
-    mutationFn: (file) =>
+  return useMutation<ImportSummary, ApiError, Uint8Array<ArrayBuffer>>({
+    mutationFn: (zip) =>
       unwrap(
         api.POST('/api/v1/inventories/import', {
-          body: file as unknown as string,
+          body: zip as unknown as string,
           bodySerializer: (b: unknown) => b as BodyInit,
           headers: { 'Content-Type': 'application/zip' },
         }),

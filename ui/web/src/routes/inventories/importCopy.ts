@@ -1,12 +1,15 @@
 // Every user-visible string of the import, in one place, so the Android lane has one file to
 // diff against and the two products cannot drift into saying different things about the same
-// failure. The "Exact copy" table of `docs/superpowers/plans/2026-09-18-import.md` is this file
-// in Markdown; a change here is a change to that table and to `ImportCopy.kt` with it.
+// failure. The "Exact copy" table of `docs/superpowers/plans/2026-09-21-import-manifest-then-photos.md`
+// is this file in Markdown; a change here is a change to that table and to `ImportCopy.kt` with it.
 
 import { retryAfterSeconds } from '@/auth/copy'
 import type { ApiError } from '@/api/errors'
 import { toApiError } from '@/api/errors'
 import { planRefusalLine } from '@/plan/copy'
+
+import { REASONS } from './photoLoop'
+import type { Reason, Tally } from './photoLoop'
 
 export const TITLE = 'Import'
 export const ACTION = 'Import an inventory'
@@ -19,20 +22,91 @@ export const WORKING = 'Reading the file and building the inventory. This can ta
 export const CANCELLED = 'No file chosen.'
 export const NOTHING_KEPT = 'Nothing was created — an import is all or nothing.'
 export const TOO_LARGE =
-  'That file is larger than this server accepts for an import. The limit is 100 MB.'
+  'The items in that file come to more than this server takes in one import (12 MB).'
 export const NOT_A_ZIP = 'That file is not a zip archive.'
 export const NOT_AN_EXPORT = 'That zip is not a taldro export.'
 export const TOO_NEW = 'That export was made by a newer version of taldro than this server runs.'
 export const SERVER_BUSY = 'Another import is running on this server. Try again in a moment.'
 export const TOO_MANY_ITEMS = 'That export has more items than this server allows in one inventory.'
 export const FAILED = 'The import did not finish.'
+export const STAY = 'Leaving pauses the upload; you can continue later with the same file.'
+export const CONTINUE = 'Continue uploading photos'
+export const FORGET = 'Stop uploading photos'
 
 export function damaged(detail: string): string {
   return `That export file is damaged: ${detail}`
 }
 
-export function done(name: string, items: number, photos: number): string {
-  return `Imported ${name}: ${items} items, ${photos} photos.`
+/** `1 item`, `3 items`: the one plural rule of this table, and Android's `ImportCopy.count`. */
+export function count(n: number, one: string, many: string): string {
+  return n === 1 ? `1 ${one}` : `${n} ${many}`
+}
+
+export function done(name: string, items: number, tally: Tally): string {
+  const made = `Imported ${name}: ${count(items, 'item', 'items')}`
+  if (tally.expected === 0) return `${made}.`
+  return `${made}, ${tally.arrived} of ${count(tally.expected, 'photo', 'photos')}.`
+}
+
+export function missed(reason: Reason, n: number): string {
+  const one = n === 1
+  switch (reason) {
+    case 'trashed':
+      return one
+        ? '1 photo belongs to an item in the trash and was not brought across.'
+        : `${n} photos belong to items in the trash and were not brought across.`
+    case 'tooLarge':
+      return one
+        ? '1 photo is larger than this server accepts.'
+        : `${n} photos are larger than this server accepts.`
+    case 'unsupported':
+      return one
+        ? '1 photo is in a format this server does not store.'
+        : `${n} photos are in a format this server does not store.`
+    case 'unreadable':
+      return one
+        ? '1 photo could not be read from the file.'
+        : `${n} photos could not be read from the file.`
+    case 'gone':
+      return one
+        ? '1 photo was not uploaded because its item was deleted in the meantime.'
+        : `${n} photos were not uploaded because their items were deleted in the meantime.`
+  }
+}
+
+/** What arrived, then why the rest did not, in the order `REASONS` gives -- only what happened. */
+export function summary(name: string, items: number, tally: Tally): string {
+  const why = REASONS.filter((r) => tally.missed[r] > 0).map((r) => missed(r, tally.missed[r]))
+  return [done(name, items, tally), ...why].join(' ')
+}
+
+export function uploading(at: number, total: number): string {
+  return `Uploading photos: ${at} of ${total}.`
+}
+
+export function paused(at: number, total: number): string {
+  return `The photo upload paused at ${at} of ${total}: the connection dropped or the server was busy.`
+}
+
+export function pending(name: string): string {
+  return `Photos for ${name} are not all uploaded yet. Choose the file it was imported from to continue.`
+}
+
+export function wrongFile(name: string): string {
+  return `That is not the file ${name} was imported from.`
+}
+
+export function stoppedNoAccess(name: string): string {
+  return `The photo upload stopped: you can no longer change ${name}.`
+}
+
+export function stoppedGone(name: string): string {
+  return `The photo upload stopped: ${name} is gone, or you are no longer a member of it.`
+}
+
+/** Web only: Android closes onto the inventory itself when the run ends. */
+export function openInventory(name: string): string {
+  return `Open ${name}`
 }
 
 /**
