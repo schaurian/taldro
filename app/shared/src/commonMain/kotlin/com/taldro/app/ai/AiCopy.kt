@@ -55,6 +55,35 @@ object AiCopy {
     /** Shown wherever an AI result is, when the operator configured a provider that is not Anthropic. */
     const val GENERIC_MODEL: String = "generic model"
 
+    // --- the new-item form (web decided question 1; ids `newitem.*` and `draft.clear`) ---
+
+    /**
+     * The form's sections, in the order they are read, from `ui/web/src/ai/copy.ts`.
+     *
+     * Headings, not a second set of cards: the draft screen is already one surface and a panel inside it would
+     * read as a second widget. The photo comes first because it is what the person has in their hand and what
+     * the AI action runs on; the details last because somebody may never open them.
+     */
+    const val SECTION_PHOTO: String = "Photo"
+    const val SECTION_WHAT: String = "What it is"
+
+    /**
+     * The web's third section, mapped so this file stays diffable against `copy.ts` entry for entry, and drawn
+     * on no Android screen: the draft form has neither a quantity nor a number control (`DraftViewModel` sends
+     * `number = null` and the quantity is the API's default 1), and a heading over nothing is worse than no
+     * heading. Parity row C1 already ratifies that difference. Same treatment as [THREADS_DELETE_ALL_TITLE].
+     */
+    @Suppress("unused")
+    const val SECTION_WHERE: String = "Where and how many"
+    const val SECTION_DETAILS: String = "Details"
+
+    /**
+     * The dismiss's accessible name on a drafted chip. It names the FIELD, because a form with four drafted
+     * chips has four dismisses and "Clear" four times over is a list a screen reader cannot navigate -- every
+     * one of them reads the same and none of them says what it would undo.
+     */
+    fun draftedClear(field: String): String = "Clear the drafted $field"
+
     /** `details.reason` of the two 403s that are answers rather than faults (API "Errors"). */
     const val REASON_ALLOWANCE_USED: String = "ai_allowance_used"
     const val REASON_EMAIL_UNVERIFIED: String = "email_unverified"

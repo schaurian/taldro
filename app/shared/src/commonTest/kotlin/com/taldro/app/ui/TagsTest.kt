@@ -491,7 +491,7 @@ class TagsTest {
     fun theDraftScreenIsInTheCatalogue() {
         assertEquals("draft.root", Tags.DRAFT_ROOT)
         assertEquals("draft.action", Tags.DRAFT_ACTION)
-        assertEquals("draft.progress", Tags.DRAFT_PROGRESS)
+        assertEquals("draft.actionNotes", Tags.DRAFT_ACTION_NOTES)
         assertEquals("draft.markName", Tags.DRAFT_MARK_NAME)
         assertEquals("draft.notice", Tags.DRAFT_NOTICE)
         assertEquals("draft.noticeCode", Tags.DRAFT_NOTICE_CODE)
@@ -509,7 +509,7 @@ class TagsTest {
                     Tags.DRAFT_PICK,
                     Tags.DRAFT_RETAKE,
                     Tags.DRAFT_ACTION,
-                    Tags.DRAFT_PROGRESS,
+                    Tags.DRAFT_ACTION_NOTES,
                     Tags.DRAFT_NAME,
                     Tags.DRAFT_MARK_NAME,
                     Tags.DRAFT_DESCRIPTION,

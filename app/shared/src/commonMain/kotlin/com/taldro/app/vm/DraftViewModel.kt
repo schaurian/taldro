@@ -259,6 +259,23 @@ class DraftViewModel(
 
     fun setDescription(text: String) = mutable.update { it.copy(description = text, descriptionDrafted = false) }
 
+    /**
+     * The person rejected what the model wrote in this field: the VALUE goes AND the MARK goes, together.
+     *
+     * Both halves, in one statement, and that is the whole rule (`ui/web/src/ai/draftState.ts::cleared`, and
+     * `NewPage`'s `clearDrafted`). Taking only the mark off would leave the model's words in a box the person
+     * believes they emptied, and **Add** would save a name nobody wrote; taking only the value out would leave
+     * a "drafted" chip standing over an empty field.
+     *
+     * Spelled out per field rather than routed through [setName] with an empty string: [setName] drops the
+     * mark as a SIDE EFFECT of the value having changed, and a rule that important should not depend on one.
+     * Here it is one `copy`, it is named after the gesture the chip's dismiss performs, and either half can be
+     * removed on its own to see the test fail.
+     */
+    fun clearDraftedName() = mutable.update { it.copy(name = "", nameDrafted = false) }
+
+    fun clearDraftedDescription() = mutable.update { it.copy(description = "", descriptionDrafted = false) }
+
     fun addProperty() = mutable.update { it.copy(properties = it.properties + DraftProperty("", "")) }
 
     fun setPropertyKey(

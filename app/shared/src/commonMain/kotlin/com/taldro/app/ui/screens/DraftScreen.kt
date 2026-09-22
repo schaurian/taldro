@@ -4,6 +4,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,16 +35,19 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.ai.AiCopy
+import com.taldro.app.ai.AiCounter
 import com.taldro.app.platform.ImageSource
 import com.taldro.app.scan.CameraPreview
 import com.taldro.app.scan.CodeScanner
 import com.taldro.app.scan.CodeScannerState
 import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.DraftedChip
 import com.taldro.app.ui.components.DraftedMark
 import com.taldro.app.ui.components.ErrorBanner
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
@@ -113,6 +118,8 @@ fun DraftScreen(
                         DraftFormActions(
                             setName = vm::setName,
                             setDescription = vm::setDescription,
+                            clearDraftedName = vm::clearDraftedName,
+                            clearDraftedDescription = vm::clearDraftedDescription,
                             setPropertyKey = vm::setPropertyKey,
                             setPropertyValue = vm::setPropertyValue,
                             removeProperty = vm::removeProperty,
@@ -214,6 +221,9 @@ private fun CaptureStage(
 class DraftFormActions(
     val setName: (String) -> Unit = {},
     val setDescription: (String) -> Unit = {},
+    /** A drafted chip was dismissed: the value AND the mark go, in one call. See `DraftViewModel`. */
+    val clearDraftedName: () -> Unit = {},
+    val clearDraftedDescription: () -> Unit = {},
     val setPropertyKey: (Int, String) -> Unit = { _, _ -> },
     val setPropertyValue: (Int, String) -> Unit = { _, _ -> },
     val removeProperty: (Int) -> Unit = {},
@@ -245,6 +255,9 @@ fun DraftForm(
             .padding(horizontal = GUTTER_DP.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // The photo first, and for two reasons that are the same reason: it is the one thing the person
+        // already has in their hand, and it is what the AI action runs on (`NewPage.tsx`).
+        SectionHeading(AiCopy.SECTION_PHOTO, first = true)
         state.photo?.let { bytes ->
             val bitmap = remember(bytes) { runCatching { bytes.decodeToImageBitmap() }.getOrNull() }
             // The NODE exists for as long as the photograph does, decodable or not. "The photo is always
@@ -272,13 +285,24 @@ fun DraftForm(
             modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.DRAFT_RETAKE),
         ) { Text("Retake") }
         ProgressHairline(visible = state.drafting)
-        if (state.drafting) {
-            Text(
-                AiCopy.PROGRESS,
-                Modifier.testTag(Tags.DRAFT_PROGRESS).semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.bodyMedium,
+        // Here rather than in the bar, because it is the answer to the line just above it: the switch was
+        // off, or an automatic attempt failed and the person may want another. After a success there is
+        // nothing left to draft and it is composed nowhere. `state.drafting` is the one addition: while the
+        // call is in flight the action itself carries the progress, as it does on the web, so the sentence
+        // is not a second line above the control it describes.
+        val offersDraft = state.canDraftNow && (!state.autoDraft || state.notice != null)
+        if (state.drafting || offersDraft) {
+            DraftAiBlock(
+                counter = state.counter,
+                generic = state.generic,
+                drafting = state.drafting,
+                onDraftNow = actions.draftNow,
             )
         }
+        // Under the action that produced it, which is where a failure belongs -- and composed by the FORM
+        // rather than by the block above, because a 403 that spends the last action also empties the counter
+        // and takes `canDraftNow` with it. Inside the block, the sentence explaining the refusal would
+        // disappear together with the control that was refused.
         state.notice?.let { line ->
             Text(
                 line,
@@ -292,36 +316,7 @@ fun DraftForm(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        state.counter.text?.let {
-            Text(
-                it,
-                Modifier.testTag(Tags.DRAFT_COUNTER),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (state.generic) {
-            Text(
-                AiCopy.GENERIC_MODEL,
-                Modifier.testTag(Tags.DRAFT_GENERIC),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        // Here rather than in the bar, because it is the answer to the line just above it: the switch was
-        // off, or an automatic attempt failed and the person may want another. After a success there is
-        // nothing left to draft and it is composed nowhere.
-        if (state.canDraftNow && (!state.autoDraft || state.notice != null)) {
-            Button(
-                onClick = actions.draftNow,
-                shape = MaterialTheme.shapes.medium,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = SECONDARY_TARGET_DP.dp)
-                        .testTag(Tags.DRAFT_ACTION),
-            ) { Text(AiCopy.ACTION) }
-        }
+        SectionHeading(AiCopy.SECTION_WHAT)
         MarkedField(
             value = state.name,
             onValueChange = actions.setName,
@@ -329,6 +324,7 @@ fun DraftForm(
             drafted = state.nameDrafted,
             fieldTag = Tags.DRAFT_NAME,
             markTag = Tags.DRAFT_MARK_NAME,
+            onClearDrafted = actions.clearDraftedName,
         )
         MarkedField(
             value = state.description,
@@ -337,7 +333,11 @@ fun DraftForm(
             drafted = state.descriptionDrafted,
             fieldTag = Tags.DRAFT_DESCRIPTION,
             markTag = Tags.DRAFT_MARK_DESCRIPTION,
+            onClearDrafted = actions.clearDraftedDescription,
         )
+        // Last, because somebody may never open it -- and both halves of it are the same kind of thing: a
+        // detail about the object that is not its name.
+        SectionHeading(AiCopy.SECTION_DETAILS)
         state.properties.forEachIndexed { index, row ->
             Row(
                 modifier = Modifier.fillMaxWidth().testTag(Tags.draftProp(index)),
@@ -398,9 +398,119 @@ fun DraftForm(
     }
 }
 
-/** A text field and, beside its label, the word that says a machine wrote what is in it. */
+/**
+ * One AI action, and everything it has to say underneath it.
+ *
+ * `ui/web/src/ai/AiAction.tsx`, composable for composable. What it replaces: an outline button that came LAST,
+ * under a dimmed counter and a dimmed "generic model" string -- three things of equal weight, none of them the
+ * action, and the two notes read before the control they qualify. Here the button is the one filled control in
+ * the scrolling form, and the two notes are one quiet line beneath it.
+ *
+ * While the call is in flight the LABEL is the progress, with the polite live region on the button rather than
+ * on a separate sentence above it: the label change is the announcement, and the button keeps its own role,
+ * which is the one thing somebody moving through this form by control needs it to keep.
+ *
+ * [PRIMARY_TARGET_DP] rather than [SECONDARY_TARGET_DP]: this is now the primary action of the screen it is on,
+ * and the target size says so.
+ *
+ * Public, not `internal`, for the reason [DraftForm] is: `androidApp`'s instrumented source set is a different
+ * module, and `DraftActionTest` composes this from fixed state -- which is also the only way to reach the
+ * `counter.exhausted` arm, since [DraftUiState.canDraftNow] keeps the whole block off the screen at zero. That
+ * guard is the second net, not the first, and it is here because the web's `AiAction` carries the same one.
+ */
 @Composable
-@Suppress("LongParameterList") // Six values, each of which the caller must state; none has a sane default.
+@OptIn(ExperimentalLayoutApi::class)
+fun DraftAiBlock(
+    counter: AiCounter,
+    generic: Boolean,
+    drafting: Boolean,
+    onDraftNow: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Button(
+            onClick = onDraftNow,
+            // A refusal this screen can make itself: at zero the request could only be a 403.
+            enabled = !counter.exhausted && !drafting,
+            shape = MaterialTheme.shapes.medium,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = PRIMARY_TARGET_DP.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .testTag(Tags.DRAFT_ACTION),
+        ) { Text(if (drafting) AiCopy.PROGRESS else AiCopy.ACTION) }
+        if (counter.text != null || generic) {
+            // A `FlowRow`, not a `Row`: a plan's counter sentence can be long, and an unweighted sibling in a
+            // `Row` is measured against the whole remaining width first -- the wrap that took a property row
+            // from its words in 0.13.0 (`ROW_ACTION_MAX_DP`). Here the second span moves to its own line
+            // instead. The two spans keep their own tags rather than being one joined string, so every flow
+            // and test that already reads `draft.counter` or `draft.generic` is unchanged.
+            FlowRow(Modifier.testTag(Tags.DRAFT_ACTION_NOTES)) {
+                counter.text?.let {
+                    Text(
+                        it,
+                        Modifier.testTag(Tags.DRAFT_COUNTER),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (counter.text != null && generic) {
+                    Text(
+                        NOTE_SEPARATOR,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (generic) {
+                    Text(
+                        AiCopy.GENERIC_MODEL,
+                        Modifier.testTag(Tags.DRAFT_GENERIC),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One section's name, and nothing else.
+ *
+ * A heading, never a card: this screen is already one surface, and a panel inside it at the same radius reads
+ * as a second widget rather than as a section (`NewPage.tsx`'s `Section`, and the reason it asks its three
+ * editors for their unframed form). `titleMedium` is the item screen's own section size, reused rather than
+ * re-invented, because an item added here lands on that screen a second later.
+ *
+ * The 12 dp on top and the column's own 12 dp make the 24 dp this app puts between two blocks; the first
+ * heading takes none, because the screen header is already above it.
+ */
+@Composable
+private fun SectionHeading(
+    title: String,
+    first: Boolean = false,
+) {
+    Text(
+        title,
+        Modifier
+            .padding(top = if (first) 0.dp else SECTION_GAP_DP.dp)
+            // So a screen reader can jump section to section rather than field by field through the form.
+            .semantics { heading() },
+        style = MaterialTheme.typography.titleMedium,
+    )
+}
+
+/**
+ * A text field and, beside its label, the mark that says a machine wrote what is in it.
+ *
+ * [onClearDrafted] is null where a mark is not undoable, and on this screen it never is: name and description
+ * both get the chip, which is the mark AND its undo in one control. The property rows deliberately keep the
+ * plain [DraftedMark] -- a property row already carries its own **Remove**, and a second dismiss inside it
+ * would be the two-controls-for-one-thought the chip exists to end.
+ */
+@Composable
+@Suppress("LongParameterList") // Seven values, each of which the caller must state; none has a sane default.
 private fun MarkedField(
     value: String,
     onValueChange: (String) -> Unit,
@@ -408,6 +518,7 @@ private fun MarkedField(
     drafted: Boolean,
     fieldTag: String,
     markTag: String,
+    onClearDrafted: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -421,9 +532,16 @@ private fun MarkedField(
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier.weight(1f).draftedField(drafted).testTag(fieldTag),
         )
-        if (drafted) DraftedMark(markTag)
+        if (drafted) {
+            // The chip keeps `markTag`, so flow 22's `draft.markName` assertion means what it always meant:
+            // a non-empty name came back from the draft and it is marked.
+            if (onClearDrafted == null) DraftedMark(markTag) else DraftedChip(label, onClearDrafted, markTag)
+        }
     }
 }
 
+/** The web's ` · ` between the counter and the model note. Its own span, so neither tag carries the other's. */
+private const val NOTE_SEPARATOR = " · "
 private const val GUTTER_DP = 16
 private const val PREVIEW_DP = 220
+private const val SECTION_GAP_DP = 12

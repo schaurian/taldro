@@ -48,6 +48,24 @@ class AiCopyMappingTest {
         assertEquals("New conversation", AiCopy.NEW_CONVERSATION)
     }
 
+    /**
+     * The new-item form's words, from `ui/web/src/ai/copy.ts` (ids `newitem.photo`, `newitem.what`,
+     * `newitem.where`, `newitem.details`, `draft.clear`). `SECTION_WHERE` is asserted although no Android
+     * screen draws it: the mapping is one to one with the table, and a table entry this client silently
+     * dropped would be the drift this file exists to catch.
+     * Mutation (MD3's twin): change `draftedClear` to `"Clear"` -> the fifth assertion fails.
+     */
+    @Test
+    fun every_word_of_the_new_item_form_is_the_web_s_word() {
+        assertEquals("Photo", AiCopy.SECTION_PHOTO)
+        assertEquals("What it is", AiCopy.SECTION_WHAT)
+        assertEquals("Where and how many", AiCopy.SECTION_WHERE)
+        assertEquals("Details", AiCopy.SECTION_DETAILS)
+        assertEquals("Clear the drafted Name", AiCopy.draftedClear("Name"))
+        assertEquals("Clear the drafted Description", AiCopy.draftedClear("Description"))
+        assertEquals("drafted", AiCopy.MARK)
+    }
+
     @Test
     fun every_word_of_the_conversations_list_is_the_web_s_word() {
         assertEquals("Earlier conversations", AiCopy.THREADS_HEADING)

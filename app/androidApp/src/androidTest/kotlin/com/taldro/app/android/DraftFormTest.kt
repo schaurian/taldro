@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.taldro.app.ai.AiCopy
 import com.taldro.app.api.generated.models.AiAccess
@@ -78,7 +79,10 @@ class DraftFormTest {
         compose.onAllNodesWithText(AiCopy.MARK, useUnmergedTree = true).onFirst().assertIsDisplayed()
         assertEquals("drafted", stateDescriptionOf(Tags.DRAFT_NAME))
         assertEquals("drafted", stateDescriptionOf(Tags.DRAFT_DESCRIPTION))
-        compose.onNodeWithTag(Tags.draftPropMark(0)).assertIsDisplayed()
+        // `performScrollTo`: the section headings the New item pass added push the property rows
+        // further down a 914 dp Pixel 6 than they used to be, and this assertion is about the mark, not the
+        // scroll position.
+        compose.onNodeWithTag(Tags.draftPropMark(0)).performScrollTo().assertIsDisplayed()
     }
 
     /**
@@ -94,11 +98,16 @@ class DraftFormTest {
         assertNull(stateDescriptionOf(Tags.DRAFT_NAME))
     }
 
-    /** The progress line is the exact sentence, and it is announced rather than merely drawn. */
+    /**
+     * The progress line is the exact sentence, and it is announced rather than merely drawn. Since the New
+     * item pass it is the ACTION's own label rather than a second line above it (`DraftAiBlock`, mirroring
+     * `ui/web/src/ai/AiAction.tsx`), so it is read here off `draft.action`; the polite live region moved onto
+     * the button with it.
+     */
     @Test
     fun theProgressLineIsTheSpecSSentence() {
         show(drafted().copy(drafting = true))
-        compose.onNodeWithTag(Tags.DRAFT_PROGRESS).assertIsDisplayed()
+        compose.onNodeWithTag(Tags.DRAFT_ACTION).assertIsDisplayed()
         compose.onNodeWithText("Drafting from the photo…").assertIsDisplayed()
     }
 

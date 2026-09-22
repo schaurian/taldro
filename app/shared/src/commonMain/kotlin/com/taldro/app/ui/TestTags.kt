@@ -541,7 +541,6 @@ object Tags {
 
     /** The manual **Draft from photo**; composed when the switch is off or the last attempt failed. */
     const val DRAFT_ACTION = "draft.action"
-    const val DRAFT_PROGRESS = "draft.progress"
     const val DRAFT_NAME = "draft.name"
     const val DRAFT_MARK_NAME = "draft.markName"
     const val DRAFT_DESCRIPTION = "draft.description"
@@ -550,6 +549,12 @@ object Tags {
     const val DRAFT_SAVE = "draft.save"
     const val DRAFT_COUNTER = "draft.counter"
     const val DRAFT_GENERIC = "draft.generic"
+
+    /**
+     * The one quiet line under the AI action. [DRAFT_COUNTER] and [DRAFT_GENERIC] are the two spans inside it,
+     * still their own nodes so the flows and the tests that already read them are unchanged.
+     */
+    const val DRAFT_ACTION_NOTES = "draft.actionNotes"
 
     /** The one line a failed or refused draft leaves; its sibling carries the API code a flow asserts on. */
     const val DRAFT_NOTICE = "draft.notice"
@@ -1054,7 +1059,6 @@ object Tags {
             DRAFT_PICK,
             DRAFT_RETAKE,
             DRAFT_ACTION,
-            DRAFT_PROGRESS,
             DRAFT_NAME,
             DRAFT_MARK_NAME,
             DRAFT_DESCRIPTION,
@@ -1063,6 +1067,7 @@ object Tags {
             DRAFT_SAVE,
             DRAFT_COUNTER,
             DRAFT_GENERIC,
+            DRAFT_ACTION_NOTES,
             DRAFT_NOTICE,
             DRAFT_NOTICE_CODE,
             DRAFT_ERROR,

@@ -1,0 +1,84 @@
+package com.taldro.app.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.taldro.app.ai.AiCopy
+import com.taldro.app.ui.icons.TaldroIcons
+import com.taldro.app.ui.theme.extended
+
+/**
+ * The "drafted" mark, and its undo, as ONE control beside the field it belongs to.
+ *
+ * `ui/web/src/ai/DraftedChip.tsx`, which replaced the same two-things-for-one-thought on that client: before
+ * this, the mark was a word ([DraftedMark]) and the way to drop a drafted value was to select the box and empty
+ * it by hand. "The model wrote this and I do not want it" is one thought, so it is one control.
+ *
+ * A WORD and a dismiss, never a tint. Status in this app is never carried by colour alone, and a chip that only
+ * tinted the field would say nothing to a screen reader and nothing to anyone who cannot tell teal from grey.
+ * The container is the same `unknownContainer` teal [DraftedMark] already uses, so the form has one chip
+ * language rather than two, and the palette does not move.
+ *
+ * **Its width is bounded, and that is load-bearing.** It sits in a `Row` beside a `weight(1f)` text field, and a
+ * `Row` measures an unweighted child against the whole remaining width before it gives the weighted ones what is
+ * left -- which in 0.13.0 left the item screen's property rows rendering "Hyundai" one letter per line
+ * (`ROW_ACTION_MAX_DP`, `RemoveControl`). The same bound, in the same place: in the control, so no caller can
+ * compose it unbounded.
+ *
+ * [onClear] clears the VALUE and the MARK together; see `DraftViewModel.clearDraftedName`. A dismiss that took
+ * only the mark off would be the worst of the two -- the person believes they rejected the draft, the field
+ * still holds it, and **Add** saves a name nobody wrote.
+ */
+@Composable
+fun DraftedChip(
+    label: String,
+    onClear: () -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MaterialTheme.extended.unknownContainer,
+        contentColor = MaterialTheme.extended.onUnknownContainer,
+        shape = MaterialTheme.shapes.small,
+        modifier = modifier.widthIn(max = ROW_ACTION_MAX_DP.dp).testTag(tag),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = PAD_START_DP.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = AiCopy.MARK,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+            )
+            // 34 dp, the app's compact target: this sits inside a field row, not on a bar, and the bigger
+            // targets are reserved for controls that are the point of the screen they are on.
+            IconButton(
+                onClick = onClear,
+                modifier = Modifier.size(COMPACT_TARGET_DP.dp),
+            ) {
+                Icon(
+                    imageVector = TaldroIcons.Close,
+                    contentDescription = AiCopy.draftedClear(label),
+                    modifier = Modifier.size(ICON_DP.dp),
+                )
+            }
+        }
+    }
+}
+
+private const val PAD_START_DP = 8
+private const val ICON_DP = 18

@@ -188,6 +188,53 @@ class DraftViewModelTest {
         }
 
     /**
+     * **MUST-RUN mutation MD3.** Dismissing a drafted chip clears the field it filled -- the VALUE and the
+     * MARK, together, and neither half alone.
+     *
+     * The rule the chip exists for. A dismiss that took the mark off and left the model's words in the box
+     * would be the worst of the two: the person believes they rejected the draft, the field still holds it,
+     * and **Add** saves a name nobody wrote. A dismiss that emptied the box and left the mark would leave a
+     * "drafted" chip standing over nothing, and the chip is the only way back.
+     *
+     * Two mutations, each breaking one assertion while the other still passes -- which is how we know the two
+     * halves are both load-bearing rather than one of them following from the other:
+     *  - MD3a: `clearDraftedName` drops `name = ""` -> `assertEquals("", after.name)` fails, the mark is still
+     *    cleared;
+     *  - MD3b: `clearDraftedName` drops `nameDrafted = false` -> `assertFalse(after.nameDrafted)` fails, the
+     *    value is still emptied.
+     *
+     * **Nothing else keeps these true.** `setName` clears the mark as a side effect of a changed value, so a
+     * test that dismissed through `setName("")` would pass with either half of this missing; this is the one
+     * assertion on the gesture itself, and `DraftChipTest` is the one that proves the chip reaches it.
+     */
+    @Test
+    fun dismissing_a_drafted_chip_clears_the_field_it_filled() =
+        runTest(dispatcher) {
+            val sh = TestGraph(scheduler = testScheduler)
+            val vm = ready(sh)
+            advanceUntilIdle()
+            sh.server.respond("POST", draftPath(sh), 200, draftBody())
+            vm.captured(shot)
+            advanceUntilIdle()
+            val drafted = vm.state.value
+            assertTrue(drafted.nameDrafted, "the draft marked the name")
+            assertTrue(drafted.name.isNotBlank(), "the draft filled the name")
+
+            vm.clearDraftedName()
+            val after = vm.state.value
+            assertEquals("", after.name)
+            assertFalse(after.nameDrafted)
+            // The other field is untouched: a dismiss is about one field, exactly as an edit is.
+            assertEquals(drafted.description, after.description)
+            assertTrue(after.descriptionDrafted, "the description was not dismissed")
+
+            vm.clearDraftedDescription()
+            assertEquals("", vm.state.value.description)
+            assertFalse(vm.state.value.descriptionDrafted)
+            sh.close()
+        }
+
+    /**
      * Editing clears the mark, on the field that was edited and on nothing else. The mark means "a machine
      * wrote this and you have not touched it"; leaving it on a field somebody has retyped would make the one
      * signal on the screen a lie.
