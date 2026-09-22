@@ -1,10 +1,64 @@
-import { Paper, Stack, Text, Title } from '@mantine/core'
+import { Alert, Paper, Progress, Stack, Text, Title } from '@mantine/core'
 import type { ReactNode } from 'react'
 
 import { ErrorBanner } from '@/components/ErrorBanner'
 
-import { PLAN_TITLE, PLAN_UNAVAILABLE, planView } from './copy'
+import {
+  AI_HEADING,
+  INSTANCE_NOTE,
+  ITEMS_BAR_LABEL,
+  ITEMS_HEADING,
+  KEY_HINT_FREE,
+  KEY_HINT_RENEWAL,
+  PLAN_TITLE,
+  PLAN_UNAVAILABLE,
+  SEATS_HEADING,
+  planView,
+} from './copy'
+import { HeldKeys } from './HeldKeys'
+import { KeyForm } from './KeyForm'
 import { usePlan } from './usePlan'
+
+/**
+ * One section of the plan page: a region named by its heading, its line, and the dimmed
+ * sentence under it. A `<section>` with an accessible name is a landmark a screen reader can
+ * jump to, which is how a page of four short blocks stays navigable.
+ */
+function Section({
+  title,
+  line,
+  note,
+  children,
+}: {
+  title: string
+  line: string
+  note: string | null
+  children?: ReactNode
+}) {
+  return (
+    <Paper
+      component="section"
+      aria-label={title}
+      withBorder
+      radius="lg"
+      p="md"
+      bg="var(--taldro-surface)"
+    >
+      <Stack gap={6}>
+        <Title order={2} fz="lg">
+          {title}
+        </Title>
+        <Text>{line}</Text>
+        {children}
+        {note === null ? null : (
+          <Text size="sm" c="dimmed">
+            {note}
+          </Text>
+        )}
+      </Stack>
+    </Paper>
+  )
+}
 
 /**
  * Settings → Plan: the plan this account is under, what it allows, and its keys.
@@ -30,19 +84,62 @@ export function PlanPage(): ReactNode {
       )}
 
       {view === null ? null : (
-        <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
-          <Stack gap={4}>
-            <Text fw={600} fz="lg">
-              {view.about}
-            </Text>
-            {view.aboutNote === null ? null : <Text>{view.aboutNote}</Text>}
-            {view.status === null ? null : (
-              <Text size="sm" c="dimmed">
-                {view.status}
+        <>
+          <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+            <Stack gap={4}>
+              <Text fw={600} fz="lg">
+                {view.about}
               </Text>
+              {view.aboutNote === null ? null : <Text>{view.aboutNote}</Text>}
+              {view.status === null ? null : (
+                <Text size="sm" c="dimmed">
+                  {view.status}
+                </Text>
+              )}
+            </Stack>
+          </Paper>
+
+          {view.seats === null ? null : (
+            <Section title={SEATS_HEADING} line={view.seats} note={view.seatsNote} />
+          )}
+
+          <Section title={ITEMS_HEADING} line={view.items} note={null}>
+            {view.itemsPercent === null ? null : (
+              <Progress.Root size="md">
+                <Progress.Section
+                  value={view.itemsPercent}
+                  color={view.itemsWarning === null ? 'teal' : 'pending'}
+                  aria-label={ITEMS_BAR_LABEL}
+                />
+              </Progress.Root>
             )}
-          </Stack>
-        </Paper>
+            {/* A standing statement about the plan, present from the first paint: not a live
+                error, so not `role="alert"`. The words carry it; the colour only repeats it. */}
+            {view.itemsWarning === null ? null : (
+              <Alert role="presentation" color="pending" variant="light" radius="md">
+                {view.itemsWarning}
+              </Alert>
+            )}
+          </Section>
+
+          {view.ai === null ? null : (
+            <Section title={AI_HEADING} line={view.ai} note={view.aiNote} />
+          )}
+
+          {plan.data === undefined || plan.data.held.length === 0 ? null : (
+            <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+              <HeldKeys held={plan.data.held} />
+            </Paper>
+          )}
+
+          {plan.data?.redeemable === true ? (
+            <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+              <KeyForm hint={plan.data.held.length === 0 ? KEY_HINT_FREE : KEY_HINT_RENEWAL} />
+            </Paper>
+          ) : (
+            <Text c="dimmed">{INSTANCE_NOTE}</Text>
+          )}
+        </>
       )}
     </Stack>
   )
