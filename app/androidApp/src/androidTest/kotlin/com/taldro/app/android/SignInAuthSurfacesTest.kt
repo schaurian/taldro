@@ -1,11 +1,18 @@
 package com.taldro.app.android
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.taldro.app.api.generated.models.Registration
 import com.taldro.app.auth.AuthCapability
@@ -57,6 +64,23 @@ class SignInAuthSurfacesTest {
         }
     }
 
+    /** The screen over a state the test can change after the first frame, the way `GET /server` changes it. */
+    private var live by mutableStateOf(SignInUiState())
+
+    private fun showLive(initial: SignInUiState) {
+        live = initial
+        compose.setContent {
+            TaldroTheme(darkTheme = false) {
+                SignInScreen(state = live, notice = null, actions = actions())
+            }
+        }
+    }
+
+    private fun boundsOf(tag: String): Rect = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    /** What `GET /server` answers on staging: mail on, invite-only. */
+    private val answered = AuthCapability(email = true, registration = Registration.INVITE)
+
     /**
      * Mutation: drop the `if (state.capability.email)` guard around the link -> `assertDoesNotExist` fails
      * with "Failed: assertDoesNotExist... signin.forgot".
@@ -75,6 +99,75 @@ class SignInAuthSurfacesTest {
         compose.onNodeWithText(AuthCopy.FORGOT_LINK).assertIsDisplayed()
         compose.onNodeWithTag(Tags.SIGNIN_FORGOT).performClick()
         assertEquals(listOf("openForgot"), taps)
+    }
+
+    /**
+     * THE ANSWER TO `GET /server` MOVES NOTHING THAT WAS ALREADY ON SCREEN. Flow 02 failed on exactly this in
+     * nightly `20260922T071633Z`: Maestro located "Have an invite?" before the answer, at [63,1129][1017,1255];
+     * the answer landed (staging logged it at 09:23:43.164) and composed "Forgot password?" in that place, pushing
+     * the toggle 60 dp down; the tap at the old centre, (540,1192) at 09:23:43.165, opened the forgot mode. A
+     * person whose thumb is already on its way does the same. This is that tap, made deterministic: note where
+     * the toggle is drawn while the server has said nothing, let the answer land, tap there.
+     *
+     * MUST-RUN mutation: drop `else { ForgotLinkPlace() }` in `PasswordAndChoices` -> the tap opens the forgot
+     * mode, "expected:<[toggleRegister]> but was:<[openForgot]>".
+     */
+    @Test
+    fun aTapWhereTheToggleWasDrawnStillTogglesAfterTheAnswerLands() {
+        showLive(SignInUiState(capability = AuthCapability.UNKNOWN))
+        val firstFrame = boundsOf(Tags.SIGNIN_REGISTER_TOGGLE)
+        compose.onNodeWithTag(Tags.SIGNIN_FORGOT).assertDoesNotExist()
+
+        live = live.copy(capability = answered)
+        compose.onNodeWithTag(Tags.SIGNIN_FORGOT).assertIsDisplayed()
+        compose.onRoot().performTouchInput { click(firstFrame.center) }
+
+        assertEquals(listOf("toggleRegister"), taps)
+        assertEquals(firstFrame, boundsOf(Tags.SIGNIN_REGISTER_TOGGLE))
+    }
+
+    /**
+     * The register mode hangs the whole form below the same place, so the answer must not move it either: the
+     * invite field a person is about to type into stays where it was first drawn, and so does the toggle above it.
+     * (The note that arrives with the answer sits UNDER the field and may push what follows it; flow 02 waits for
+     * that note before it taps anything below it.)
+     *
+     * Mutation: the same as above -> the invite field's bounds differ by the link's 48 dp and its 12 dp gap.
+     */
+    @Test
+    fun inTheRegisterModeTheAnswerMovesNeitherTheToggleNorTheInviteField() {
+        showLive(SignInUiState(mode = SignInMode.Register, capability = AuthCapability.UNKNOWN))
+        val toggle = boundsOf(Tags.SIGNIN_REGISTER_TOGGLE)
+        val invite = boundsOf(Tags.SIGNIN_INVITE_CODE)
+
+        live = live.copy(capability = answered)
+        compose.onNodeWithTag(Tags.SIGNIN_INVITE_NOTE).assertIsDisplayed()
+
+        assertEquals(invite, boundsOf(Tags.SIGNIN_INVITE_CODE))
+        assertEquals(toggle, boundsOf(Tags.SIGNIN_REGISTER_TOGGLE))
+    }
+
+    /**
+     * The kept place offers nothing where the server sends no mail -- or where a second ask failed and the
+     * capability fell back to UNKNOWN: no node carries the link's words or its tag, and a tap where the link
+     * was calls nothing. "Hidden, never disabled" still holds; only the height stays.
+     *
+     * Mutation: fill the place with the real link at alpha 0 (`TextButton(onClick = actions.openForgot,
+     * modifier = Modifier.fillMaxWidth().alpha(0f))`) -> the FORGOT_LINK `assertDoesNotExist` fails.
+     */
+    @Test
+    fun theKeptPlaceIsEmptyToAFingerAndToAReader() {
+        showLive(SignInUiState(capability = answered))
+        val link = boundsOf(Tags.SIGNIN_FORGOT)
+        val toggle = boundsOf(Tags.SIGNIN_REGISTER_TOGGLE)
+
+        live = live.copy(capability = AuthCapability.UNKNOWN)
+        compose.onNodeWithTag(Tags.SIGNIN_FORGOT).assertDoesNotExist()
+        compose.onNodeWithText(AuthCopy.FORGOT_LINK).assertDoesNotExist()
+        compose.onRoot().performTouchInput { click(link.center) }
+
+        assertEquals(emptyList<String>(), taps)
+        assertEquals(toggle, boundsOf(Tags.SIGNIN_REGISTER_TOGGLE))
     }
 
     /**

@@ -10,12 +10,56 @@ name: 02 register with an invite
       force_no_index: ${FORCE_NO_INDEX}
 - assertVisible:
     id: "signin.root"
+# NOTHING IS TAPPED UNTIL `GET /server` HAS ANSWERED, and this is why. The screen is drawn before the answer, and
+# the answer changes it: on a server that sends mail it composes "Forgot password?" between Sign in and the
+# register toggle. Nightly 20260922T071633Z located the toggle before the answer, at [63,1129][1017,1255];
+# staging answered at 09:23:43.164; Maestro tapped the toggle's old centre, (540,1192), at 09:23:43.165 --
+# where the link had just arrived -- and the run ended on "Reset your password" with `signin.inviteCode` not
+# found. The app now keeps the link's place from the first frame (`ForgotLinkPlace`, pinned by
+# SignInAuthSurfacesTest), so the toggle no longer moves; this flow still waits for the settled screen rather
+# than trusting one layout detail with its timing.
+#
+# WHY THESE WAITS CANNOT RACE. `signin.forgot` and `signin.inviteNote` are drawn from `state.capability` and
+# from nothing else, and that value is written whole -- `email` and `registration` together, from one
+# `AuthCapability` -- by the one ask this launch makes (`LaunchedEffect(Unit)`); it is asked again only when the
+# Server field is edited, and this flow never touches it. So once either node is on screen the answer has
+# landed and no later write can move anything. On a server without mail the link never comes and nothing in
+# the sign-in mode depends on the answer, so there is nothing to wait for there; the note below covers the
+# register mode on every server.
+- runFlow:
+    when:
+      true: ${E2E_SERVER_EMAIL == "true"}
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "signin.forgot"
+          timeout: 15000
 - tapOn:
     id: "signin.registerToggle"
+# The register mode's own settled node, and the proof the tap opened THAT mode: the note under the invite field
+# exists only in the register mode and only once the server has said how it registers. It also sits above the
+# preview, the name field and Register, so everything this flow taps below it is placed only after it arrives.
+- extendedWaitUntil:
+    visible:
+      id: "signin.inviteNote"
+    timeout: 15000
 - tapOn:
     id: "signin.inviteCode"
 - inputText: ${E2E_INVITE_CODE_B}
-- hideKeyboard
+# `hideKeyboard` on Android is an UNCONDITIONAL `input keyevent 4` in Maestro 1.41, i.e. BACK (#295). A keyboard on
+# screen eats it; with none it reaches the app. So each one is sent only once the keyboard is SEEN: the wait
+# matches any Gboard node, the same test Maestro's own `isKeyboardVisible()` makes on Android, and nothing between
+# the wait and the key can take the keyboard down. If a tap ever misses its field, the wait is what fails, with
+# no BACK sent.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "com.google.android.inputmethod.latin:id/.*"
+          timeout: 10000
+      - hideKeyboard
 # `hideKeyboard` is a no-op on a simulator; the focused field's own Done action is what closes the
 # keyboard there. See subflows/sign-in.yaml for the measurement. Android skips this block.
 - runFlow:
@@ -41,7 +85,15 @@ name: 02 register with an invite
 # came back `validation_failed` / "must be at least 1 characters". The flow then blamed `scan.root`.
 # This flow predates #102 (it has not been touched since #46); 11a hit the same "the node is real but
 # off screen" shape and 04/13 already use `scrollUntilVisible` for it.
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "com.google.android.inputmethod.latin:id/.*"
+          timeout: 10000
+      - hideKeyboard
 # `hideKeyboard` is a no-op on a simulator; the focused field's own Done action is what closes the
 # keyboard there. See subflows/sign-in.yaml for the measurement. Android skips this block.
 - runFlow:
@@ -49,15 +101,29 @@ name: 02 register with an invite
       platform: iOS
     commands:
       - pressKey: Enter
+# The scroll goes to what is BELOW the name field, never to the field itself (#295): a control entirely below
+# the fold can be reported as a sliver at the bottom edge, measured 100 % visible, and tapped in padding that
+# belongs to no node. Register is the next node down, 33 px under the field ([63,1831][1017,1999] over
+# [63,2032][1017,2158] in the green runs of 2026-09-21), so once Register is reported visible the whole field
+# is above it and on screen. Register itself is the last control and is then on screen too, with the column's
+# 24 dp bottom padding under it.
 - scrollUntilVisible:
     element:
-      id: "signin.displayName"
+      id: "signin.register"
     direction: DOWN
     timeout: 15000
 - tapOn:
     id: "signin.displayName"
 - inputText: "e2e user b"
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "com.google.android.inputmethod.latin:id/.*"
+          timeout: 10000
+      - hideKeyboard
 # `hideKeyboard` is a no-op on a simulator; the focused field's own Done action is what closes the
 # keyboard there. See subflows/sign-in.yaml for the measurement. Android skips this block.
 - runFlow:

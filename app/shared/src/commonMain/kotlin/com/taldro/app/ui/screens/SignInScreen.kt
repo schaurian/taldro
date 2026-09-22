@@ -1,6 +1,7 @@
 package com.taldro.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,7 +28,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -110,7 +113,9 @@ fun SignInScreen(
  *
  * Nothing the server cannot honour is drawn, and nothing is drawn greyed instead: "Forgot password?" exists
  * only where `GET /server` said `email: true` (app spec 3.2). A disabled reset link on an instance with no
- * mail would be a promise its operator never made.
+ * mail would be a promise its operator never made. Its PLACE is kept either way ([ForgotLinkPlace]), because
+ * the answer arrives after the first frame and a link that pushed the controls below it down moved them out
+ * from under a thumb already on its way.
  */
 @Composable
 fun SignInScreen(
@@ -269,6 +274,8 @@ private fun PasswordAndChoices(
         ) {
             Text(AuthCopy.FORGOT_LINK)
         }
+    } else {
+        ForgotLinkPlace()
     }
     TextButton(
         onClick = actions.toggleRegister,
@@ -283,6 +290,31 @@ private fun PasswordAndChoices(
                 else -> AuthCopy.REGISTER_TOGGLE_INVITE
             },
         )
+    }
+}
+
+/**
+ * Where "Forgot password?" goes while it is not there: the same link, measured the same way, drawn at alpha 0,
+ * disabled, and with its semantics cleared, so no finger, screen reader or test can find it.
+ *
+ * WHY THE PLACE IS KEPT. `GET /server` answers a second or two after this screen is first drawn, and the link
+ * used to arrive then -- composed between **Sign in** and the register toggle, pushing the toggle 60 dp down and
+ * taking the exact place it had left. A thumb already on its way to "Have an invite?" landed on "Forgot
+ * password?": nightly `20260922T071633Z` located the toggle at [63,1129][1017,1255], tapped (540,1192) at
+ * 09:23:43.165, and staging answered `GET /server` at 09:23:43.164; the run ended on "Reset your password".
+ * With the place kept, nothing that is on screen before the answer moves when it lands, in the sign-in mode
+ * and in the register mode below it. A twin rather than a fixed-height spacer, so the height is the link's at
+ * any font scale.
+ *
+ * Nothing is drawn greyed and nothing is offered where the server sends no mail: the rule on [SignInScreen]
+ * holds. What such a server gets is the link's height of empty space above the toggle.
+ */
+@Composable
+private fun ForgotLinkPlace() {
+    Box(modifier = Modifier.fillMaxWidth().alpha(0f).clearAndSetSemantics {}) {
+        TextButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
+            Text(AuthCopy.FORGOT_LINK)
+        }
     }
 }
 
