@@ -26,6 +26,11 @@
        when it links a framework that can reach one of these APIs and does not declare a reason. -->
   <key>NSCameraUsageDescription</key>
   <string>taldro uses the camera to scan the QR codes and barcodes on your things.</string>
+  <!-- Export compliance, answered once here so no TestFlight build waits on the question: the app
+       uses only the system's HTTPS, which is exempt. Without this key every processed build sits in
+       MISSING_EXPORT_COMPLIANCE and TestFlight hands it to nobody (v0.15.0's first build did). -->
+  <key>ITSAppUsesNonExemptEncryption</key>
+  <false/>
   <key>NFCReaderUsageDescription</key>
   <string>taldro reads NFC tags to find out what an item is and where it lives.</string>
   <key>NSPhotoLibraryAddUsageDescription</key>
