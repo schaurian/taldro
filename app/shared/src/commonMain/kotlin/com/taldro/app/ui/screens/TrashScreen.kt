@@ -28,6 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,6 +45,7 @@ import com.taldro.app.ui.components.HoldToConfirm
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.components.ThumbBar
+import com.taldro.app.ui.text.TrashCopy
 import com.taldro.app.ui.text.formatDate
 import com.taldro.app.ui.theme.extended
 import com.taldro.app.vm.TrashUiState
@@ -105,8 +109,11 @@ fun TrashScreen(
         if (state.isEmpty) {
             Box(Modifier.weight(1f).padding(horizontal = GUTTER_DP.dp, vertical = 8.dp)) {
                 EmptyState(
-                    title = "The trash is empty",
-                    body = "Anything you remove lands here first, with everything that was inside it.",
+                    // The one answer with no row to put it in: after **Empty the trash** the press has taken
+                    // the whole list away, so the panel that replaces it says what happened rather than
+                    // reading as "nothing was ever in here" (#169).
+                    title = if (state.emptied) TrashCopy.EMPTIED else TrashCopy.EMPTY_TITLE,
+                    body = TrashCopy.EMPTY_BODY,
                     modifier = Modifier.testTag(Tags.TRASH_EMPTY),
                 )
             }
@@ -160,32 +167,37 @@ private fun TrashRow(
     onRestore: (String) -> Unit,
     onPurge: (String) -> Unit,
 ) {
+    val answer = state.answers[entry.item.id]
     Surface(
         color = MaterialTheme.extended.trashedContainer,
         contentColor = MaterialTheme.extended.onTrashedContainer,
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth().testTag(Tags.browseRow(entry.item.id)),
     ) {
-        Row(
-            modifier = Modifier.heightIn(min = ROW_DP.dp).padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            PhotoBox(entry)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    entry.item.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    subtitle(entry),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.extended.onTrashedContainer.copy(alpha = DIM),
-                )
+        if (answer != null) {
+            TrashAnswer(entry.item.id, answer)
+        } else {
+            Row(
+                modifier = Modifier.heightIn(min = ROW_DP.dp).padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                PhotoBox(entry)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        entry.item.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        subtitle(entry),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.extended.onTrashedContainer.copy(alpha = DIM),
+                    )
+                }
+                if (state.canEdit) TrashActions(entry.item.id, state, onRestore, onPurge)
             }
-            if (state.canEdit) TrashActions(entry.item.id, state, onRestore, onPurge)
         }
     }
 }
@@ -229,6 +241,36 @@ private fun subtitle(entry: TrashEntry): String {
         }
     val removed = entry.item.deletedAt?.let { "removed ${formatDate(it)}" }
     return listOfNotNull(inside, removed).joinToString(" · ").ifEmpty { "removed" }
+}
+
+/**
+ * What the row says back (#169, parity rows T8 and E6). A restore reattaches to the nearest LIVE ancestor, so an
+ * item whose own container is still in the trash lands somewhere else -- and this row is about to disappear,
+ * which is the one moment the reader is looking at the thing that moved.
+ *
+ * In place of the name, the subtitle and the two actions, so there is nothing left to press on a row whose write
+ * has already landed, and on the same surface, because a row that changed colour as it left would read as a
+ * second event. It is a polite live region: a screen reader hears the answer where the press was, which is the
+ * whole of what the web's `role="status"` toast region does for the same sentence.
+ */
+@Composable
+private fun TrashAnswer(
+    itemId: String,
+    line: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = ROW_DP.dp).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = line,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier =
+                Modifier
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .testTag(Tags.trashAnswer(itemId)),
+        )
+    }
 }
 
 /**

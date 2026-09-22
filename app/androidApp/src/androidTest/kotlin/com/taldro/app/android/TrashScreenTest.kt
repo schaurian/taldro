@@ -1,6 +1,11 @@
 package com.taldro.app.android
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -13,6 +18,7 @@ import com.taldro.app.api.generated.models.TrashEntry
 import com.taldro.app.net.TaldroError
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.screens.TrashScreen
+import com.taldro.app.ui.text.TrashCopy
 import com.taldro.app.ui.text.formatDate
 import com.taldro.app.ui.theme.TaldroTheme
 import com.taldro.app.vm.TrashUiState
@@ -229,5 +235,67 @@ class TrashScreenTest {
             assertEquals(0, compose.onAllNodesWithTag(Tags.browsePurge(id)).fetchSemanticsNodes().size)
         }
         assertEquals(0, compose.onAllNodesWithTag(Tags.BROWSE_EMPTY_TRASH).fetchSemanticsNodes().size)
+    }
+
+    /**
+     * **MUST-RUN mutation MT4** (#169, parity rows T8 and E6). The row that changed says what happened where the
+     * press was, and offers nothing more to press: its **Restore** and its **Delete forever** are gone with the
+     * name they belonged to, while every other row is untouched.
+     *
+     * MUTATION: `val answer = state.answers[entry.item.id]` -> `val answer: String? = null` in `TrashRow`. The
+     * row goes back to its name and its two actions, the sentence is nowhere, and the row disappears silently
+     * six seconds later -- which is the whole of what this issue is about.
+     */
+    @Test
+    fun the_row_that_changed_says_so_in_place_and_offers_nothing_to_press() {
+        val line = TrashCopy.restored("e2e box A", null)
+        compose.setContent {
+            TaldroTheme(darkTheme = false) {
+                TrashScreen(
+                    state = filled().copy(answers = mapOf("itm-1" to line)),
+                    onBack = {},
+                    onRestore = {},
+                    onPurge = {},
+                    onEmpty = {},
+                )
+            }
+        }
+        compose.onNodeWithTag(Tags.trashAnswer("itm-1")).assertIsDisplayed().assertTextEquals(line)
+        // The answer is announced where the press was: the app has no toast region, and this is what the web's
+        // `role="status"` one does for the same sentence.
+        compose
+            .onNodeWithTag(Tags.trashAnswer("itm-1"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        assertEquals(0, compose.onAllNodesWithTag(Tags.browseRestore("itm-1")).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithTag(Tags.browsePurge("itm-1")).fetchSemanticsNodes().size)
+        compose.onNodeWithText("e2e box A").assertDoesNotExist()
+        // The row that did not change is exactly as it was.
+        compose.onNodeWithText("e2e item D").assertIsDisplayed()
+        assertEquals(1, compose.onAllNodesWithTag(Tags.browseRestore("itm-2")).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithTag(Tags.trashAnswer("itm-2")).fetchSemanticsNodes().size)
+    }
+
+    /**
+     * **Empty the trash** takes the whole list away, so its answer is the panel that replaces it.
+     * MUTATION: drop the `if (state.emptied)` from the title -> the panel reads "The trash is empty", which is
+     * what it would say if nothing had ever been in there.
+     */
+    @Test
+    fun the_empty_panel_says_what_emptied_it_when_this_screen_did() {
+        compose.setContent {
+            TaldroTheme(darkTheme = false) {
+                TrashScreen(
+                    state = TrashUiState(canEdit = true, loaded = true, emptied = true),
+                    onBack = {},
+                    onRestore = {},
+                    onPurge = {},
+                    onEmpty = {},
+                )
+            }
+        }
+        compose.onNodeWithTag(Tags.TRASH_EMPTY).assertIsDisplayed()
+        compose.onNodeWithText(TrashCopy.EMPTIED).assertIsDisplayed()
+        compose.onNodeWithText(TrashCopy.EMPTY_TITLE).assertDoesNotExist()
+        compose.onNodeWithText(TrashCopy.EMPTY_BODY).assertIsDisplayed()
     }
 }

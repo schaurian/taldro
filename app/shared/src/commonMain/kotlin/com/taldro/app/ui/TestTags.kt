@@ -754,6 +754,13 @@ object Tags {
     const val TRASH_ERROR = "trash.error"
     const val TRASH_ERROR_CODE = "trash.errorCode"
 
+    /**
+     * What the row that changed says back, in place of its name and its two actions, until the listing that
+     * answers the write arrives (#169). Qualified by the item id like every other node of that row, so a flow
+     * or a test reads the answer of the row it pressed and not of whichever row happens to be first.
+     */
+    fun trashAnswer(itemId: String): String = "trash.answer.$itemId"
+
     // --- Home (redesign spec 3.1, step 4). The route is still `ScanRoute`, so the scan band keeps its
     // `scan.*` names and only the controls that are new to the inventory body are `home.*`.
 

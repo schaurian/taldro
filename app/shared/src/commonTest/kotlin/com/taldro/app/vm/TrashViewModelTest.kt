@@ -286,4 +286,159 @@ class TrashViewModelTest {
             assertNull(state.error, "a resolved race is not an error the user can act on")
             assertEquals(listOf(sh.s.trashed.id), state.entries.map { it.item.id }, "nothing was restored")
         }
+
+    /**
+     * **MUST-RUN mutations MT1 and MT2** (#169, parity row T8). A restore reattaches the subtree to its nearest
+     * LIVE ancestor, so an item whose own container is still in the trash comes back somewhere else -- and the
+     * row that is about to vanish is where that is said.
+     *
+     * The fixture is the case the sentence exists for: `e2e in B` is trashed on its own, and then the box two
+     * levels above it is trashed too. The ROW still names `boxB` as its parent, because that is what the listing
+     * said before the write; the API answers `parent_id: null`, because boxB and boxA are both in the trash and
+     * the nearest surviving ancestor is the inventory itself. Only the response knows that.
+     *
+     * MT1: `TrashCopy.restored` always returns the "nearest surviving container" arm -> this assertion fails.
+     * MT2: the answer is built from the row's own `parentId` instead of the response's -> it fails the same way,
+     * and that is the whole difference between reporting the move and reporting where it used to be.
+     */
+    @Test
+    fun a_restore_says_where_the_api_actually_put_it_and_not_where_the_row_was() =
+        runTest {
+            val sh = shelf()
+            sh.g.server.trashItem(sh.inv, sh.s.itemInB.id)
+            sh.g.server.trashItem(sh.inv, sh.s.boxA.id)
+            val vm = sh.trash()
+            val listed = settle(vm) { it.loaded }
+            val row = listed.entries.first { it.item.id == sh.s.itemInB.id }
+            assertEquals(sh.s.boxB.id, row.item.parentId, "the row still names the box it was filed in")
+            sh.g.server.clearRequests()
+
+            vm.restore(sh.s.itemInB.id)
+            testScheduler.advanceTimeBy(TrashViewModel.ANSWER_MS / 2)
+            testScheduler.runCurrent()
+            val answering = vm.state.value
+
+            // The sentence itself, not `TrashCopy.restored(...)`: an expected value built from the very
+            // function under test moves with it, and a mutation that swaps the copy's two arms passed this
+            // assertion because it changed both sides of it at once. Measured, on this PR's first batch.
+            assertEquals(
+                "e2e in B has been restored to the top level — a restore puts an item in its nearest " +
+                    "surviving container, and its own may still be in the trash.",
+                answering.answers[sh.s.itemInB.id],
+                "the top level, which is what the API answered -- not the box the row still names",
+            )
+            assertTrue(
+                answering.entries.any { it.item.id == sh.s.itemInB.id },
+                "and the row it changed is still on screen to say it in",
+            )
+            assertFalse(answering.busy, "the answer is a sentence being read, not a write still running")
+        }
+
+    /** The other arm: the box it was in is alive, so it goes back into it and the sentence is the short one. */
+    @Test
+    fun a_restore_into_a_surviving_container_says_so() =
+        runTest {
+            val sh = shelf()
+            sh.g.server.trashItem(sh.inv, sh.s.itemInB.id)
+            val vm = sh.trash()
+            settle(vm) { it.loaded }
+
+            vm.restore(sh.s.itemInB.id)
+            testScheduler.advanceTimeBy(TrashViewModel.ANSWER_MS / 2)
+            testScheduler.runCurrent()
+
+            assertEquals(
+                "e2e in B has been restored into its nearest surviving container.",
+                vm.state.value.answers[sh.s.itemInB.id],
+            )
+        }
+
+    /**
+     * The answer is a moment, not a state: the listing that answers the write takes the row and the sentence
+     * away together. MUTATION: drop the `delay(ANSWER_MS)` from `write` -- the first assertion here fails,
+     * because the row is gone before anything has been said in it.
+     */
+    @Test
+    fun the_answer_leaves_with_the_listing_that_answers_it() =
+        runTest {
+            val sh = shelf()
+            val vm = sh.trash()
+            settle(vm) { it.loaded }
+
+            vm.restore(sh.s.trashed.id)
+            testScheduler.advanceTimeBy(TrashViewModel.ANSWER_MS / 2)
+            testScheduler.runCurrent()
+            val answering = vm.state.value
+            assertEquals(setOf(sh.s.trashed.id), answering.answers.keys)
+            assertEquals(listOf(sh.s.trashed.id), answering.entries.map { it.item.id })
+
+            advanceUntilIdle()
+            val after = vm.state.value
+            assertTrue(after.answers.isEmpty(), "the listing that arrives ends the answer")
+            assertTrue(after.entries.isEmpty(), "and the row goes with it")
+        }
+
+    /**
+     * **MUST-RUN mutation MT3.** A purge is irreversible and was as silent as a restore. MUTATION: `purge`
+     * returns `Landed(result)` with no answer -> this fails and the row simply disappears again.
+     */
+    @Test
+    fun a_purge_answers_in_the_row_it_removed() =
+        runTest {
+            val sh = shelf()
+            val vm = sh.trash()
+            settle(vm) { it.loaded }
+
+            vm.purge(sh.s.trashed.id)
+            testScheduler.advanceTimeBy(TrashViewModel.ANSWER_MS / 2)
+            testScheduler.runCurrent()
+
+            assertEquals(
+                "e2e trashed is gone for good.",
+                vm.state.value.answers[sh.s.trashed.id],
+            )
+            advanceUntilIdle()
+            assertTrue(
+                vm.state.value.entries
+                    .isEmpty(),
+                "and then it goes for good",
+            )
+        }
+
+    /**
+     * **Empty the trash** has no row left to answer in, so the empty state says it instead. MUTATION: drop the
+     * `emptied = true` update -> the panel reads "The trash is empty", which is what it would say if nothing
+     * had ever been in there.
+     */
+    @Test
+    fun emptying_the_trash_is_said_in_the_empty_state_it_leaves_behind() =
+        runTest {
+            val sh = shelf()
+            val vm = sh.trash()
+            settle(vm) { it.loaded }
+
+            vm.emptyTrash()
+            val state = settle(vm)
+
+            assertTrue(state.emptied, "the panel that replaces the list says what emptied it")
+            assertTrue(state.isEmpty)
+            assertTrue(state.answers.isEmpty(), "there is no row to answer in, and no ghost of one")
+        }
+
+    /** A refusal waits for nothing: there is no answer to read, and the listing should be true again at once. */
+    @Test
+    fun a_refused_restore_answers_with_the_banner_and_no_row_line() =
+        runTest {
+            val sh = shelf()
+            val vm = sh.trash()
+            settle(vm) { it.loaded }
+            sh.g.server.fail("POST", "/inventories/${sh.inv}/items/${sh.s.trashed.id}/restore", 500, "internal")
+
+            vm.restore(sh.s.trashed.id)
+            testScheduler.runCurrent()
+            val state = vm.state.value
+
+            assertTrue(state.answers.isEmpty(), "nothing landed, so the row has nothing to say")
+            assertNotNull(state.error)
+        }
 }
