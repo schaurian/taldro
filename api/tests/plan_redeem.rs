@@ -338,6 +338,36 @@ async fn release_takes_a_named_key_or_the_shown_one(pool: PgPool) {
         .expect(StatusCode::NO_CONTENT);
 }
 
+/// `DELETE /me/plan` with no `key_id` releases a lapsed key when a lapsed key is all the account
+/// holds. Nothing is in force, so the plan the route "shows" is Free and `strongest` finds
+/// nothing; without the fallback to the strongest LAPSED claim the call would answer 204 and
+/// release nothing, and the account would be stuck holding a key it cannot get rid of without
+/// naming its id -- which `GET /me/plan` does give it, but no client asks for.
+/// Mutation: drop the `strongest_lapsed` fallback from `claims::release` (`cover::strongest(&held,
+/// now)` alone) -> the 204 still comes back and the claim is still live, so the last assertion
+/// fails.
+#[sqlx::test]
+async fn releasing_without_a_key_id_releases_a_lapsed_claim(pool: PgPool) {
+    let signer = TestSigner::new();
+    let app = app_trusting(pool.clone(), &signer);
+    let s = bootstrap(&app).await;
+    let late = plan::lapsed(signer.claims(Plan::Teams));
+    redeem(&app, &s, &signer.sign(&late))
+        .await
+        .expect(StatusCode::OK);
+    assert_eq!(
+        live_claims(&pool).await,
+        vec![(late.jti.clone(), s.user_id)]
+    );
+    app.delete("/me/plan", &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    assert!(
+        live_claims(&pool).await.is_empty(),
+        "the lapsed claim is the one the route shows, so it is the one it releases"
+    );
+}
+
 /// A `key_id` carrying U+0000 names no key -- none can be stored -- so it is the 404 of any key the
 /// caller does not hold, and never reaches the database, where the bind would be a 500.
 /// Mutation: drop the `has_nul` arm from `claims::release` -> 500 `internal`.

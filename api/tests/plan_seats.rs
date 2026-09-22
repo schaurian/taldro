@@ -199,6 +199,39 @@ async fn members_already_over_keep_working(pool: PgPool) {
     );
 }
 
+/// A plan already over its seats still admits a writer it is ALREADY counting: adding an existing
+/// editor to a second inventory of the same pool takes no new seat -- a seat is a person, counted
+/// once however many of the plan's inventories they are in -- so the gate, which refuses growth
+/// and not existing state, lets it through. Without the growth clause every such write would be
+/// refused on a plan that is over, and a customer who is over could not reorganise their way back
+/// under.
+/// Mutation: drop `&& used > was` from `seats::after` -> B's accept answers 403 plan_seats_used
+/// although the pool still holds the same three writers.
+#[sqlx::test]
+async fn an_existing_writer_joins_a_second_inventory_of_a_full_plan(pool: PgPool) {
+    let signer = TestSigner::new();
+    let app = App::with_config(pool.clone(), plan::trusting(Config::for_tests(), &signer));
+    let a = bootstrap(&app).await;
+    let x = a.inventory_id;
+    let b = direct_member(&pool, x, "b@example.com", "editor").await;
+    direct_member(&pool, x, "c@example.com", "editor").await;
+    teams(&pool, &signer, a.user_id, 1).await;
+    // A second inventory of the same pool: A owns it, so the same key covers it.
+    let y = create_inventory(&app, &a, "Y").await;
+    accept(&app, &b, &invite(&app, &a, y, "editor").await)
+        .await
+        .expect(StatusCode::OK);
+    assert!(is_member(&pool, y, b.user_id).await);
+    assert_eq!(
+        app.get("/me/plan", &a.token)
+            .await
+            .expect(StatusCode::OK)
+            .json()["seats"],
+        json!({ "of": 1, "used": 3, "counts": "members" }),
+        "three writers before and three after: B was already one of them"
+    );
+}
+
 /// `seats: 0` is unlimited: nobody is ever refused a seat.
 /// Mutation: `counts_members` without `claims.seats > 0` -> the first editor is refused.
 #[sqlx::test]

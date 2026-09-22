@@ -266,19 +266,24 @@ pub async fn import_inventory(
     // The plan's item limit, on the archive's LIVE items: a trashed item arrives trashed, and the
     // count every limit uses skips the trash (plans plan, decided question 16). Against the pool
     // the new inventory joins -- its only owner is the caller -- and before the transaction opens.
-    // The number is the manifest's and nothing else: no photograph is part of it.
-    let live = doc
-        .items
-        .iter()
-        .filter(|item| item.deleted_at.is_none())
-        .count();
+    // The number is the manifest's and nothing else: no photograph is part of it. This is the
+    // cheap half of the limit -- it refuses an archive that cannot fit before a byte of it is
+    // replayed -- and it is not the enforcing half: a create in the same pool can commit while
+    // this import runs, which is what the count under the pool's lock below is for.
+    let adding = u64::try_from(
+        doc.items
+            .iter()
+            .filter(|item| item.deleted_at.is_none())
+            .count(),
+    )
+    .unwrap_or(u64::MAX);
     {
         let mut conn = state.pool.acquire().await?;
         crate::plan::guard::check_import(
             &mut conn,
             &state.plans,
             current.id,
-            u64::try_from(live).unwrap_or(u64::MAX),
+            adding,
             time::OffsetDateTime::now_utc(),
         )
         .await?;
@@ -302,6 +307,29 @@ pub async fn import_inventory(
     )
     .await?;
     replay::trash(&mut tx, &doc, &built.ids).await?;
+    // The pool's lock, and the count again under it, inside this transaction -- the restore's
+    // rule (`items::trash::restore_item`), for the same reason: the check above ran on a
+    // connection of its own before this transaction existed, so a create or another import in the
+    // same pool can commit between the two and the archive would land on top of it. Only a count
+    // taken under the lock, where the rows this import wrote already count, is true at commit
+    // time. A refusal here rolls the whole import back, which is the contract the clients repeat
+    // -- nothing was created, an import is all or nothing -- rather than a new exception to it.
+    // It is taken after the rows are written and after `replay::trash` (a trashed item counts
+    // against no limit), so the lock is held for the two statements at the end of the transaction
+    // rather than for the whole replay.
+    //
+    // The lock order this keeps: the `users` row first -- the foreign keys of `inventories` and
+    // `memberships` took it FOR KEY SHARE above -- and class 4 after it, never the other way
+    // round. Nothing on this path takes the customer's lock (class 3): `check_import` and
+    // `plan::guard::lock` only read.
+    let limits = crate::plan::guard::lock(
+        &mut tx,
+        &state.plans,
+        built.inventory_id,
+        time::OffsetDateTime::now_utc(),
+    )
+    .await?;
+    crate::plan::guard::check_import_again(&mut tx, &limits, adding).await?;
     let inventory =
         crate::inventories::model::summary(&mut *tx, built.inventory_id, current.id).await?;
     // The one commit. Every `?` above drops `tx`, which rolls back -- which is what makes the

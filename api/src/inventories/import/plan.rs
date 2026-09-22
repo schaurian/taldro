@@ -3,15 +3,17 @@
 //! docs/strategy/2026-09-18-pricing-and-licence.md, "Switching": a plan has an item limit, above
 //! it an inventory becomes read-only, export always works, and nothing is deleted. An import is
 //! the one operation that can cross that line in a single request, so the check belongs in front
-//! of the first insert -- not after, where a refusal would be a rollback of work already done,
-//! and not in the client, where it would be advice.
+//! of the first insert -- where an archive that is too big costs nobody any work -- and not in the
+//! client, where it would be advice. It cannot be the ONLY check: a create in the same pool can
+//! commit while the archive is being read in, so the plan's limit is counted once more under the
+//! pool's lock before the import commits, and a refusal there rolls the import back whole.
 //!
 //! Every instance has this cap, whether or not anybody configured one:
 //! `TALDRO_IMPORT_ITEM_LIMIT` defaults to [`crate::config::DEFAULT_IMPORT_ITEM_LIMIT`], twenty-five
 //! thousand -- not a price, but what keeps one request from holding the server. `0` turns it off
 //! for an operator who means it. A customer's plan is a separate limit, checked right after this
-//! one by [`crate::plan::guard::check_import`] against the pool the new inventory joins; neither
-//! replaces the other.
+//! one by [`crate::plan::guard::check_import`] against the pool the new inventory joins and again
+//! under that pool's lock before the commit; neither replaces the other.
 
 use crate::error::{AppError, AppResult};
 

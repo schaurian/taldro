@@ -640,9 +640,14 @@ async fn export_archive(app: &App, s: &Session, inventory_id: Uuid) -> Vec<u8> {
 /// An import adds a whole inventory at once: its LIVE items count against the pool the new
 /// inventory joins -- the importer's -- and its trashed ones do not, because they arrive trashed.
 /// The refusal says what it would have added.
-/// MUST-RUN mutation: delete the `check_import` call from `import_inventory` -> the second import
-/// answers 201 and the pool ends at 6 of 4. `TALDRO_IMPORT_ITEM_LIMIT` is unset here and knows no
-/// pool; nothing else counts an import.
+/// MUST-RUN mutation: delete BOTH the `check_import` call and the `check_import_again` call from
+/// `import_inventory` -> the second import answers 201 and the pool ends at 6 of 4.
+/// `TALDRO_IMPORT_ITEM_LIMIT` is unset here and knows no pool; those two counts are all there is.
+/// It takes both because the limit is enforced twice on purpose since #186 finding 2 -- the cheap
+/// count before any work is done, and the true count under the pool's lock before the commit --
+/// and they answer with the same three numbers, so with either one alone this test still reads a
+/// refusal. The second is pinned on its own by `an_import_re_counts_under_the_pools_lock`, which
+/// is the one a concurrent writer can defeat.
 #[sqlx::test]
 async fn an_import_counts_its_live_items_against_the_plan(pool: PgPool) {
     let app = App::with_config(pool.clone(), limited(4));
@@ -690,4 +695,72 @@ async fn an_import_counts_its_live_items_against_the_plan(pool: PgPool) {
         inventories, 3,
         "Home, Source and the first import; the refused one wrote nothing"
     );
+}
+
+/// A pool cannot commit past its limit because an import was in flight. `check_import` runs on a
+/// connection of its own before the transaction exists, so a create in the same pool can commit
+/// while the archive is read in; the import therefore takes the pool's lock and counts again under
+/// it, inside its transaction, where the rows it just wrote already count.
+///
+/// Deterministic, and it proves both halves. The test holds the pool's lock itself and fires an
+/// import the first check admits (2 in use + 2 the archive adds = exactly the limit), then waits
+/// for the import to QUEUE on that lock -- which is the proof that it takes it at all. Inside the
+/// held transaction it then writes the item that fills the pool, and commits. The import wakes,
+/// counts 5 of 4 under the lock, and rolls the whole archive back: nothing was created, which is
+/// the contract the clients repeat. The refusal names the numbers that stand AFTER the rollback --
+/// 3 used of 4, adding 2 -- so it is the same document the check before the transaction writes,
+/// and no client has to learn a second shape.
+/// MUST-RUN mutation: delete the `check_import_again` re-count from `import_inventory` -> the import
+/// answers 201 and five items live in four slots. (The adversary's
+/// `adv_an_import_is_not_serialised_against_the_pool`, #186 finding 2.)
+/// Mutation: the import takes no pool lock (`guard::lock(` -> `cover::item_limits(`) -> it never
+/// queues and `wait_until_queued` panics.
+#[sqlx::test]
+async fn an_import_re_counts_under_the_pools_lock(pool: PgPool) {
+    let app = App::with_config(pool.clone(), limited(4));
+    let s = bootstrap(&app).await;
+    let source = create_inventory(&app, &s, "Source").await;
+    for n in 0..2 {
+        create_item(&app, &s, source, json!({ "name": format!("s{n}") })).await;
+    }
+    let archive = export_archive(&app, &s, source).await;
+
+    let mut held = hold_the_pool(&app, &pool, s.inventory_id).await;
+    let fill_and_release = {
+        let pool = pool.clone();
+        let home = s.inventory_id;
+        async move {
+            wait_until_queued(&pool, 1, "the import").await;
+            // The writer who got there first, committed while the import waits for the lock.
+            sqlx::query(
+                "insert into items (id, inventory_id, name)
+                 values (gen_random_uuid(), $1, 'first')",
+            )
+            .bind(home)
+            .execute(&mut *held)
+            .await
+            .unwrap();
+            held.commit().await.unwrap();
+        }
+    };
+    let (res, ()) = tokio::join!(
+        app.post_bytes("/inventories/import", &s.token, "application/zip", archive),
+        fill_and_release,
+    );
+    exceeded(&res);
+    assert_eq!(
+        res.json()["error"]["details"],
+        json!({ "reason": "plan_items_exceeded", "limit": 4, "used": 3, "adding": 2 }),
+        "the numbers that stand once the import has rolled back, as the first check words them"
+    );
+    assert_eq!(
+        live_everywhere(&pool).await,
+        3,
+        "the two the archive carried went back out"
+    );
+    let inventories: i64 = sqlx::query_scalar("select count(*) from inventories")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(inventories, 2, "Home and Source; the import made nothing");
 }

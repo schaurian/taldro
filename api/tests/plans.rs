@@ -403,3 +403,27 @@ async fn a_server_with_a_plan_key_covers_every_account(pool: PgPool) {
         assert_eq!(mine["held"], json!([]));
     }
 }
+
+/// Unlimited items is never read-only. `items: 0` on an Enterprise key means no limit at all, and
+/// every count is greater than nought, so the guard on the limit -- not the count -- is the whole
+/// rule: without it a customer who bought "no limit" would be told their inventories are frozen
+/// the moment they hold one item.
+/// Mutation: drop `c.items > 0 &&` from `read_only` in `plan::view` -> `read_only` reads true.
+#[sqlx::test]
+async fn unlimited_items_are_never_read_only(pool: PgPool) {
+    let signer = TestSigner::new();
+    let app = App::with_config(pool.clone(), plan::trusting(Config::for_tests(), &signer));
+    let s = bootstrap(&app).await;
+    plan::hold(&pool, &signer, s.user_id, &signer.claims(Plan::Enterprise)).await;
+    create_item(&app, &s, s.inventory_id, json!({ "name": "the only one" })).await;
+    let mine = app
+        .get("/me/plan", &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(mine["plan"], "enterprise");
+    assert_eq!(
+        mine["items"],
+        json!({ "limit": 0, "used": 1, "read_only": false })
+    );
+}

@@ -8,10 +8,20 @@
 //! **The lock order.** The caller share-locks the account row and re-checks its session first
 //! (`auth::guard`, the order every per-account write keeps since #312). Only then does this module
 //! take the customer's lock (`plan::lock_subject`: class 3, keyed by `hashtext(sub)`), and only
-//! under it does it read or write a `plan_claims` row. So nothing that holds a customer's lock
-//! ever waits for an account row: a login, a password change or `DELETE /me` -- which take the
-//! account row and never a customer's lock -- cannot close a cycle with a redemption or a release,
-//! and neither can a later writer that takes an account row and then a customer's lock.
+//! under it does it read or write a `plan_claims` row. So a redemption or a release never waits
+//! for an account row while holding the customer's lock: a login, a password change or `DELETE
+//! /me` -- which take the account row and never a customer's lock -- cannot close a cycle with
+//! either of them, and neither can a later writer that takes an account row and then a customer's
+//! lock.
+//!
+//! That is a rule of THIS module, not a property of class 3 everywhere, though this comment used
+//! to say the latter. Two other writers take the customer's lock and then touch rows another
+//! transaction may hold FOR UPDATE: `ai::ledger::reserve_on_plan`, whose `ai_usage` insert takes
+//! FOR KEY SHARE on a `users` row and an `inventories` row, and `inventories::invites::redeem`,
+//! whose `memberships` insert takes the same two. One narrow three-way cycle follows -- a members
+//! PATCH promotion, a `DELETE /me` and a reservation -- which Postgres breaks with 40P01, mapped
+//! to a retryable 503. Described where it lives (`ai::ledger::reserve_on_plan`) and fixed by issue
+//! #352, which puts one row-lock order in front of class 3 for every writer that takes it.
 //!
 //! **Uniqueness is the database's.** The customer's lock orders two redemptions of one customer so
 //! that each reads what the other wrote, and answers accordingly; it is not what keeps a key or a

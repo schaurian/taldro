@@ -9,11 +9,13 @@
 //!
 //! **The writes that add items are counted twice.** `Member` counts on its own connection, before
 //! the handler's transaction exists, so two creates in one pool can both read the last free slot
-//! there. The two handlers that add items -- a create and a restore -- therefore count again
-//! inside their own transaction, under [`lock_pools`]: the second writer waits for the first to
-//! commit and then counts what it wrote. That closes the race decided question 17 left open. An
-//! import is not among them: it is counted once, before its transaction, for what it would add
-//! (see [`check_import`]).
+//! there. The three handlers that add items -- a create, a restore and an import -- therefore
+//! count again inside their own transaction, under [`lock_pools`]: the second writer waits for the
+//! first to commit and then counts what it wrote. That closes the race decided question 17 left
+//! open. The import's two are [`check_import`], on a connection of its own, before a byte is
+//! written, and [`check_import_again`] under the pool's lock just before it commits; a refusal
+//! there rolls the whole import back. Both refuse for what the archive ADDS and both answer with
+//! the same three numbers, so a client cannot tell which of them spoke.
 
 use axum::http::Method;
 use sqlx::PgConnection;
@@ -197,7 +199,10 @@ fn pool_key(account: Option<Uuid>) -> i32 {
 /// inventory no plan covers lives under each owner's Free pool, and two writers taking two such
 /// locks in different orders would deadlock. Taken after the inventory's own lock
 /// (`items::queries::lock_inventory`) and never before it, which is the order every caller keeps;
-/// nothing that holds one of these waits on an account row or a customer lock.
+/// nothing that holds one of these waits on an account row or a customer lock. An import already
+/// holds the importer's `users` row FOR KEY SHARE when it takes one -- the foreign keys of the
+/// inventory and the membership it has just written -- which is the same order the other way
+/// round: the account row before class 4, never after it.
 pub async fn lock_pools(conn: &mut PgConnection, limits: &[Limit]) -> AppResult<()> {
     let mut keys: Vec<i32> = limits.iter().map(|l| pool_key(l.account)).collect();
     keys.sort_unstable();
@@ -228,6 +233,11 @@ pub async fn lock(
 /// numbers a client needs for one true sentence. `adding` is the archive's live items and nothing
 /// else -- not its photographs, not its trash -- so the check does not move when the import stops
 /// carrying photographs (#281).
+///
+/// This is the count BEFORE the transaction, so that an archive over the limit is refused before a
+/// byte of it is written; it is a read, on its own connection, and nothing holds. What a pool
+/// actually commits is decided by the second count the handler takes under the pool's lock (see
+/// the module doc).
 pub async fn check_import(
     conn: &mut PgConnection,
     plans: &Plans,
@@ -244,6 +254,36 @@ pub async fn check_import(
                 adding: Some(adding),
             });
         }
+    }
+    Ok(())
+}
+
+/// The import's count AGAIN, inside its own transaction and under its pool's lock
+/// ([`lock`]), on the rows that are really there -- its own among them, because they are written
+/// by then.
+///
+/// Refused only OVER the limit, as [`Class::Write`] is and as the restore's re-count is: a pool
+/// may land exactly on its limit, never past it. `adding` is this import's live items, which the
+/// count includes, so the refusal reports `used` without them -- the number that stands once the
+/// rollback has happened, which is the number [`check_import`] would have reported had the pool
+/// been this full when it ran. The two refusals are therefore the same document, and the route's
+/// published 403 describes both.
+pub async fn check_import_again(
+    conn: &mut PgConnection,
+    limits: &[Limit],
+    adding: u64,
+) -> AppResult<()> {
+    for Limit { limit, pool, .. } in limits {
+        if cover::count_items(&mut *conn, pool, Some(*limit)).await? <= u64::from(*limit) {
+            continue;
+        }
+        // The capped count stops at limit + 1; a refusal is rare, so it names the exact number.
+        let used = cover::count_items(&mut *conn, pool, None).await?;
+        return Err(AppError::PlanItemsExceeded {
+            limit: *limit,
+            used: used.saturating_sub(adding),
+            adding: Some(adding),
+        });
     }
     Ok(())
 }

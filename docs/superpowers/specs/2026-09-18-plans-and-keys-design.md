@@ -614,6 +614,12 @@ counter today, and the "no actions left until …" line instead of an error when
 - **On the gateway the key is a credential**, because it buys AI. Hence the revocation list there, and hence
   `ai.gateway` being a claim the owner can withhold.
 - The key never appears in a log line. `jti` and `sub` do. `GET /me/plan` returns `key_id`, never `key`.
+- **`plan_claims.key` holds the redeemable key verbatim**, so anyone who can read the database or a
+  backup of it holds every customer's key: the row stores the key rather than the plan because every read
+  re-verifies it, which is what keeps a claim from ever disagreeing with what was sold. Accepted for the
+  by-hand phase -- a key grants a plan and no access to any data (above), and the keys in force are counted
+  in tens -- and the thing to revisit when keys are issued at volume, where a hash of the key beside an
+  encrypted copy, or no copy at all, buys more than it costs.
 - Redemption is rate-limited per IP. Brute-forcing an Ed25519 signature is hopeless; the limit is there because
   each attempt is a database write.
 - The claim's uniqueness is enforced by the partial unique index, not by a read-then-write, so two concurrent
