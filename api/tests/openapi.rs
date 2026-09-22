@@ -646,6 +646,56 @@ async fn the_extractor_wide_answers_are_stated_on_the_document(pool: PgPool) {
     }
 }
 
+/// Two rules the document states once, in `info.description`, because they hold on every
+/// operation rather than on one (issue #315): a `maxLength` counts short text as sent, and a query
+/// parameter an operation does not declare is ignored.
+///
+/// The second is also kept here, on operations that declare parameters and on one that declares
+/// none; `tests/images.rs` keeps it on the image route, where the fuzz job found it and where a
+/// client is likeliest to add one. Schemathesis reads an operation's parameter list as closed and
+/// sends an undeclared one as negative data; this API reads it as open, the way it reads a JSON
+/// body, and `scripts/schemathesis.toml` says so to the fuzzer with `allow-extra-parameters`.
+/// Mutation (M2b): delete the query-parameter paragraph from `info.description` in
+/// `src/openapi.rs` -> the first assertion fails.
+#[sqlx::test]
+async fn an_undeclared_query_parameter_is_ignored_and_the_document_says_so(pool: PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let doc = app
+        .req("GET", "/openapi.json", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let description = doc["info"]["description"].as_str().unwrap_or_default();
+    for rule in [
+        "A query parameter that an operation does not declare is ignored, on every operation",
+        "Its `maxLength` counts the value as sent",
+    ] {
+        assert!(
+            description.contains(rule),
+            "info.description does not state: {rule}"
+        );
+    }
+
+    // The fuzz job's own parameter, repeated and carrying a C0 control character, beside a cache
+    // key of the kind a client would really add.
+    let extra = "cache=1&O=%F2%BF%8D%96%F1%BF%84%8F&O=%15";
+    let inv = s.inventory_id;
+    for path in [
+        "/me".to_owned(),
+        format!("/inventories/{inv}/items?limit=5"),
+        format!("/me/ai?inventory={inv}"),
+    ] {
+        let plain = app.get(&path, &s.token).await.expect(StatusCode::OK);
+        let joiner = if path.contains('?') { '&' } else { '?' };
+        let with_extra = app
+            .get(&format!("{path}{joiner}{extra}"), &s.token)
+            .await
+            .expect(StatusCode::OK);
+        assert_eq!(plain.json(), with_extra.json(), "{path}");
+    }
+}
+
 /// A capability flag says the route WORKS, not that the code means to. This is the test that
 /// makes each flip a forced move: it asserts the flag and its route TOGETHER, so they cannot drift
 /// apart in either direction.

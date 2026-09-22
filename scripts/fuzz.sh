@@ -198,8 +198,12 @@ fi
 #         second encoding of `validate::has_control` beside the first.
 #       - an address needs a dot in its domain. `format: email` generates RFC-valid addresses whose
 #         domain is a bare top-level one, so `0@com` is schema-compliant and a 422.
-#       - short text is trimmed before its bounds are read, so a name of nothing but spaces is a
-#         422 while `minLength: 1` calls it legal. Only a lookahead expresses that.
+#       - short text is trimmed before its LOWER bound is read, so a name of nothing but spaces is
+#         a 422 while `minLength: 1` calls it legal. Only a lookahead expresses that. The upper
+#         bound is read on the value as sent, so `maxLength` holds in both directions and the
+#         mirror of this -- a padded name over `maxLength` answered 201, which
+#         `negative_data_rejection` caught (issue #315) -- is gone; this one stays, because
+#         storing an empty name to satisfy the schema would be the wrong fix.
 #     Two more are structural: an inline image is "base64 of a JPEG or a PNG", which is a 400 for
 #     anything that is not base64 and a 415 for base64 that is not one of the two, and neither
 #     status is one this check allows; and rules like "a registration with a code that names

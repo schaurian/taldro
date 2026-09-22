@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
 use crate::items::model::{ItemDto, ItemRow};
-use crate::validate::Validator;
+use crate::validate::{Validator, bound_broken};
 
 pub async fn get_item(
     exec: impl PgExecutor<'_>,
@@ -144,8 +144,8 @@ pub fn validate_properties(
         {
             continue;
         }
-        let n = k.chars().count();
-        if !(PROPERTY_KEY_MIN..=PROPERTY_KEY_MAX).contains(&n) {
+        // The upper bound on the key as sent, the lower on what the trim leaves (issue #315).
+        if bound_broken(&key, &k, PROPERTY_KEY_MIN, PROPERTY_KEY_MAX).is_some() {
             v.fail(
                 &format!("properties.{key}"),
                 &format!("key must be {PROPERTY_KEY_MIN} to {PROPERTY_KEY_MAX} characters"),

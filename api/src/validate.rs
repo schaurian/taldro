@@ -41,6 +41,40 @@ pub fn has_control(value: &str) -> bool {
     value.chars().any(char::is_control)
 }
 
+/// Which end of a short-text range a value broke.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bound {
+    Low,
+    High,
+}
+
+/// The bounds of spec section 10's short text, read the way `api/openapi.json` states them.
+///
+/// **The upper bound is counted on the value as sent** (`raw`), leading and trailing whitespace
+/// included; the lower bound on what is left after trimming (`trimmed`), which is what is stored.
+/// `maxLength` is a claim about the request, so a request over it is one the document calls
+/// illegal, whatever the trim would have left. Counted after the trim, a name of 100 characters
+/// behind a leading space was a 201 on `POST /inventories` although its `maxLength` is 100, and the
+/// CI fuzz job found exactly that, on `POST /inventories` and `POST /me/tokens` (issue #315).
+/// The lower bound stays on the trimmed value because the empty name is the thing it exists to
+/// refuse: a value of nothing but spaces would be stored as `""`. That is the half the document
+/// cannot say without a lookahead, and why `scripts/fuzz.sh` still leaves
+/// `positive_data_acceptance` out.
+///
+/// Shared, not repeated: [`Validator::text`], the tags (`items::tags::validate_tags`) and the
+/// property keys (`items::queries::validate_properties`) all read their bounds through here, so the
+/// rule cannot hold for one short-text field and not for another. Characters, not bytes, as the
+/// document's `maxLength` counts them.
+pub fn bound_broken(raw: &str, trimmed: &str, min: usize, max: usize) -> Option<Bound> {
+    if trimmed.chars().count() < min {
+        Some(Bound::Low)
+    } else if raw.chars().count() > max {
+        Some(Bound::High)
+    } else {
+        None
+    }
+}
+
 /// The one-shot form of [`Validator::no_nul`], for a handler with no other field errors to
 /// accumulate — a path or query parameter. Returns the value so it can be bound directly.
 pub fn no_nul_field<'a>(field: &str, value: &'a str) -> AppResult<&'a str> {
@@ -89,8 +123,8 @@ impl Validator {
         true
     }
 
-    /// Trims, rejects control characters, then checks the character count is within `min..=max`.
-    /// Returns the trimmed value.
+    /// Trims, rejects control characters, then checks the bounds with [`bound_broken`]: `min` on
+    /// the trimmed value, `max` on the value as sent. Returns the trimmed value.
     ///
     /// This is the chokepoint for every short text field of spec section 10 — display and token
     /// names, inventory and item names — and section 10 makes all of them strict. A field routed
@@ -105,11 +139,10 @@ impl Validator {
         if !self.no_nul(field, &trimmed) || !self.no_control(field, &trimmed) {
             return trimmed;
         }
-        let n = trimmed.chars().count();
-        if n < min {
-            self.fail(field, &format!("must be at least {min} characters"));
-        } else if n > max {
-            self.fail(field, &format!("must be at most {max} characters"));
+        match bound_broken(value, &trimmed, min, max) {
+            Some(Bound::Low) => self.fail(field, &format!("must be at least {min} characters")),
+            Some(Bound::High) => self.fail(field, &format!("must be at most {max} characters")),
+            None => {}
         }
         trimmed
     }
@@ -145,14 +178,16 @@ impl Validator {
     }
 }
 
-/// Spec section 10's address bounds, counted on the trimmed and lowercased value. Public because
-/// the schema in `api/openapi.json` states the same two numbers and a test compares them: the low
-/// bound is the one limit no request can isolate, since a three-character address breaks the shape
-/// rule as well, so that pair is checked against these rather than against the API's answer.
+/// Spec section 10's address bounds: the low one counted on the trimmed and lowercased value, the
+/// high one on that and on the address as sent. Public because the schema in `api/openapi.json`
+/// states the same two numbers and a test compares them: the low bound is the one limit no request
+/// can isolate, since a three-character address breaks the shape rule as well, so that pair is
+/// checked against these rather than against the API's answer.
 pub const EMAIL_MIN: usize = 3;
 pub const EMAIL_MAX: usize = 254;
 
-/// Trims and lowercases. Accepts `local@domain.tld` shapes only.
+/// Trims and lowercases. Accepts `local@domain.tld` shapes only, and refuses an address longer than
+/// [`EMAIL_MAX`] as sent, whitespace included.
 pub fn normalize_email(raw: &str) -> Result<String, &'static str> {
     let email = raw.trim().to_lowercase();
     // Here rather than at the two call sites: `login` maps every `Err` onto an empty address and
@@ -165,8 +200,11 @@ pub fn normalize_email(raw: &str) -> Result<String, &'static str> {
     if has_control(&email) {
         return Err(NO_CONTROL);
     }
+    // The upper bound on the address as sent as well as on the normalised one, for the reason
+    // [`bound_broken`] gives (issue #315). Both, not one: lowercasing can lengthen a string (`İ` is
+    // two characters in lower case), so the normalised count is still the one the column holds.
     let n = email.chars().count();
-    if !(EMAIL_MIN..=EMAIL_MAX).contains(&n) {
+    if !(EMAIL_MIN..=EMAIL_MAX).contains(&n) || raw.chars().count() > EMAIL_MAX {
         return Err("must be 3 to 254 characters");
     }
     let Some((local, domain)) = email.split_once('@') else {
@@ -201,6 +239,62 @@ mod tests {
         assert_eq!(fields.len(), 2);
         assert_eq!(fields[0].field, "empty");
         assert_eq!(fields[1].field, "long");
+    }
+
+    /// Issue #315: the upper bound reads the value as sent, the lower bound the trimmed value, and
+    /// what comes back is trimmed either way. Leading and trailing padding are both counted, and
+    /// U+3000 is there because it is White_Space and not `Cc`: it is trimmed and counted, never
+    /// mistaken for a control character.
+    /// Mutation (M1): count `trimmed` instead of `raw` against `max` in `bound_broken` -> the three
+    /// padded eleven-character values pass and `named` reads `["spaces"]` alone.
+    #[test]
+    fn the_upper_bound_counts_the_value_as_sent() {
+        let mut v = Validator::new();
+        let ten = "x".repeat(10);
+        let nine = "x".repeat(9);
+        assert_eq!(v.text("fits", &format!(" {nine}"), 1, 10), nine);
+        assert_eq!(v.text("fits_too", &format!("{nine}\u{3000}"), 1, 10), nine);
+        assert_eq!(v.text("leading", &format!(" {ten}"), 1, 10), ten);
+        assert_eq!(v.text("trailing", &format!("{ten} "), 1, 10), ten);
+        v.text("wide", &format!("\u{3000}{ten}"), 1, 10);
+        v.text("spaces", "   ", 1, 10);
+        let AppError::Validation(fields) = v.finish().unwrap_err() else {
+            panic!()
+        };
+        let named: Vec<(&str, &str)> = fields
+            .iter()
+            .map(|f| (f.field.as_str(), f.message.as_str()))
+            .collect();
+        assert_eq!(
+            named,
+            [
+                ("leading", "must be at most 10 characters"),
+                ("trailing", "must be at most 10 characters"),
+                ("wide", "must be at most 10 characters"),
+                ("spaces", "must be at least 1 characters"),
+            ]
+        );
+
+        assert_eq!(bound_broken(" ab", "ab", 1, 2), Some(Bound::High));
+        assert_eq!(bound_broken(" a", "a", 1, 2), None);
+        assert_eq!(bound_broken("  ", "", 1, 2), Some(Bound::Low));
+    }
+
+    /// The address takes the same reading: 254 characters behind a space is 255 as sent.
+    /// Mutation: drop `raw.chars().count() > EMAIL_MAX` from `normalize_email` -> the padded
+    /// 254-character address normalises and the first assertion reads `Ok(..)`.
+    #[test]
+    fn an_address_is_bounded_as_sent() {
+        let domain = "@example.com";
+        let longest = format!("{}{domain}", "a".repeat(EMAIL_MAX - domain.len()));
+        assert_eq!(longest.chars().count(), EMAIL_MAX);
+        assert_eq!(
+            normalize_email(&format!(" {longest}")),
+            Err("must be 3 to 254 characters")
+        );
+        assert_eq!(normalize_email(&longest), Ok(longest.clone()));
+        let fits = &longest[1..];
+        assert_eq!(normalize_email(&format!(" {fits}")), Ok(fits.to_owned()));
     }
 
     #[test]

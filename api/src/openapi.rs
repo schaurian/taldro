@@ -14,6 +14,16 @@ use utoipa::{Modify, OpenApi};
             also meet the server's memory budget. Every 503 carries `Retry-After`.\n\n\
             The operational routes — `/healthz`, `/readyz`, `/metrics`, `/docs` and \
             `/openapi.json` — are deliberately outside this document.\n\n\
+            Short text — a name, a display or token name, an item number, a tag, a property \
+            key, an address, a link token — is trimmed of leading and trailing whitespace \
+            before it is stored or looked up. Its `maxLength` counts the value as sent, \
+            whitespace included, so a value over it is `422 validation_failed` whatever the trim \
+            would leave; its `minLength` counts what the trim leaves, so a value of nothing but \
+            whitespace is refused as empty.\n\n\
+            A query parameter that an operation does not declare is ignored, on every operation, \
+            the way an undeclared member of a JSON body is: it is never refused and changes \
+            nothing in the answer. A client may add one — a cache key on an image URL, say — and a \
+            server older than the client answers as though it were absent.\n\n\
             Two more answers are possible on every operation that takes a bearer, and are \
             stated here rather than on each: `401 unauthorized` with `details.reason` \
             `token_expired` when the token is past its `expires_at` (it is deleted on that \

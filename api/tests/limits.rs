@@ -470,3 +470,234 @@ async fn the_invite_and_list_limits_are_the_ones_the_api_enforces(pool: PgPool) 
             .expect_invalid("limit");
     }
 }
+
+/// A `maxLength` is counted on the value as sent, whitespace included, and the value is stored
+/// trimmed (issue #315). The CI fuzz job found the gap on `POST /inventories` and `POST
+/// /me/tokens`: a name of `maxLength` characters behind a leading space was a 201, because the
+/// bound was read after the trim. Every short-text field the document bounds is driven here, each
+/// through the operation that reads it, at the two values that tell the readings apart:
+///
+///   * `over` -- one space and `max` characters: `max + 1` as sent, `max` once trimmed. The
+///     document calls it illegal, so the answer is the 422 naming that field.
+///   * `at` -- `max - 1` characters and one space: `max` as sent. Legal, taken, and stored (and
+///     echoed, where the operation echoes it) without the space.
+///
+/// Mutation (M1): count the trimmed value against `max` in `validate::bound_broken` -> the first
+/// `over` probe, `POST /inventories`, answers 201 and `expect_invalid("name")` fails.
+#[sqlx::test]
+async fn an_upper_bound_counts_the_value_as_sent_and_the_store_keeps_it_trimmed(pool: PgPool) {
+    // Mail on, because `POST /me/email` answers 503 without it; no cooldown, because the owner's
+    // own registration already sent this account a mail.
+    let app = App::with_mail_no_cooldown(pool);
+    let s = bootstrap(&app).await;
+    let doc = document(&app).await;
+    let max = |schema: &str, field: &str| {
+        limit(
+            &doc,
+            &format!("/components/schemas/{schema}/properties/{field}/maxLength"),
+        ) as usize
+    };
+    let over = |c: &str, max: usize| format!(" {}", c.repeat(max));
+    let at = |c: &str, max: usize| format!("{} ", c.repeat(max - 1));
+    let stored = |c: &str, max: usize| c.repeat(max - 1);
+
+    // `InventoryWrite.name`, on both operations that write one.
+    let m = max("InventoryWrite", "name");
+    app.post("/inventories", &s.token, json!({ "name": over("i", m) }))
+        .await
+        .expect_invalid("name");
+    let created = app
+        .post("/inventories", &s.token, json!({ "name": at("i", m) }))
+        .await
+        .expect(StatusCode::CREATED);
+    assert_eq!(created.json()["name"], stored("i", m));
+    let inventory = format!("/inventories/{}", created.id());
+    app.patch(&inventory, &s.token, json!({ "name": over("j", m) }))
+        .await
+        .expect_invalid("name");
+    let patched = app
+        .patch(&inventory, &s.token, json!({ "name": at("j", m) }))
+        .await
+        .expect(StatusCode::OK);
+    assert_eq!(patched.json()["name"], stored("j", m));
+
+    // `CreateTokenRequest.name`.
+    let m = max("CreateTokenRequest", "name");
+    app.post("/me/tokens", &s.token, json!({ "name": over("t", m) }))
+        .await
+        .expect_invalid("name");
+    let token = app
+        .post("/me/tokens", &s.token, json!({ "name": at("t", m) }))
+        .await
+        .expect(StatusCode::CREATED);
+    assert_eq!(token.json()["name"], stored("t", m));
+
+    // `UpdateMeRequest.display_name`.
+    let m = max("UpdateMeRequest", "display_name");
+    app.patch("/me", &s.token, json!({ "display_name": over("d", m) }))
+        .await
+        .expect_invalid("display_name");
+    let me = app
+        .patch("/me", &s.token, json!({ "display_name": at("d", m) }))
+        .await
+        .expect(StatusCode::OK);
+    assert_eq!(me.json()["display_name"], stored("d", m));
+
+    // `LoginRequest.token_name`.
+    let m = max("LoginRequest", "token_name");
+    let login = async |name: String| {
+        app.post_anon(
+            "/auth/login",
+            json!({ "email": "owner@example.com", "password": "correct horse", "token_name": name }),
+        )
+        .await
+    };
+    login(over("l", m)).await.expect_invalid("token_name");
+    login(at("l", m)).await.expect(StatusCode::OK);
+
+    // `RegisterRequest`: its two names and its address. One refusal per field, each with the other
+    // two valid; then one registration with all three padded to their bound, which must succeed.
+    let code = invite(&app, &s, s.inventory_id, "viewer").await;
+    let domain = "@example.com";
+    let email_max = max("RegisterRequest", "email");
+    let register = async |display_name: String, token_name: String, email: String| {
+        app.post_anon(
+            "/auth/register",
+            json!({
+                "email": email,
+                "password": "correct horse",
+                "display_name": display_name,
+                "token_name": token_name,
+                "invite_code": code,
+            }),
+        )
+        .await
+    };
+    let name_max = max("RegisterRequest", "display_name");
+    let token_max = max("RegisterRequest", "token_name");
+    register(
+        over("r", name_max),
+        "probe".into(),
+        "one@example.com".into(),
+    )
+    .await
+    .expect_invalid("display_name");
+    register(
+        "Probe".into(),
+        over("r", token_max),
+        "two@example.com".into(),
+    )
+    .await
+    .expect_invalid("token_name");
+    // An address of `max` characters behind a space: it would be a legal address once trimmed.
+    let long_local = "a".repeat(email_max - domain.len());
+    register(
+        "Probe".into(),
+        "probe".into(),
+        format!(" {long_local}{domain}"),
+    )
+    .await
+    .expect_invalid("email");
+    let fits_local = "b".repeat(email_max - domain.len() - 1);
+    let registered = register(
+        at("r", name_max),
+        at("r", token_max),
+        format!(" {fits_local}{domain}"),
+    )
+    .await
+    .expect(StatusCode::CREATED)
+    .json();
+    assert_eq!(registered["user"]["display_name"], stored("r", name_max));
+    assert_eq!(registered["user"]["email"], format!("{fits_local}{domain}"));
+
+    // `ChangeEmailRequest.new_email`: the same address rule, on the other operation that reads it.
+    let email_max = max("ChangeEmailRequest", "new_email");
+    let change = async |email: String| {
+        app.post(
+            "/me/email",
+            &s.token,
+            json!({ "new_email": email, "current_password": "correct horse" }),
+        )
+        .await
+    };
+    change(format!(" {}{domain}", "c".repeat(email_max - domain.len())))
+        .await
+        .expect_invalid("new_email");
+    change(format!(
+        " {}{domain}",
+        "c".repeat(email_max - domain.len() - 1)
+    ))
+    .await
+    .expect(StatusCode::ACCEPTED);
+
+    // The link tokens: `VerifyRequest.token` and `ResetRequest.token`. A padded token at the bound
+    // names nothing, so it is the 404 of an unknown token -- the point is that it is not the 422.
+    for (schema, path) in [
+        ("VerifyRequest", "/auth/verify"),
+        ("ResetRequest", "/auth/reset"),
+    ] {
+        let m = max(schema, "token");
+        let send = async |token: String| {
+            app.post_anon(
+                path,
+                json!({ "token": token, "new_password": "correct horse" }),
+            )
+            .await
+        };
+        send(over("k", m)).await.expect_invalid("token");
+        send(at("k", m)).await.expect(StatusCode::NOT_FOUND);
+    }
+
+    // The item's short text, through both schemas that carry it. The four `at` values go in one
+    // body, so each schema's success is one request; they use four different characters because a
+    // number and a tag share one namespace.
+    for (schema, patching) in ITEM_SCHEMAS {
+        let (items, target) = scope(&app, &s, schema, patching).await;
+        let send = async |body: Value| match target {
+            Some(id) => app.patch(&format!("{items}/{id}"), &s.token, body).await,
+            None => app.post(&items, &s.token, body).await,
+        };
+        let ok = match patching {
+            true => StatusCode::OK,
+            false => StatusCode::CREATED,
+        };
+        let p = format!("/components/schemas/{schema}/properties");
+        let name_max = max(schema, "name");
+        let number_max = max(schema, "number");
+        let tag_max = limit(&doc, &format!("{p}/tags/items/maxLength")) as usize;
+        let key_max = limit(&doc, &format!("{p}/properties/propertyNames/maxLength")) as usize;
+
+        send(json!({ "name": over("n", name_max) }))
+            .await
+            .expect_invalid("name");
+        send(json!({ "name": "n", "number": over("9", number_max) }))
+            .await
+            .expect_invalid("number");
+        send(json!({ "name": "n", "tags": [over("g", tag_max)] }))
+            .await
+            .expect_invalid("tags[0]");
+        // The 422 names the key as it was sent.
+        let long_key = over("k", key_max);
+        send(json!({ "name": "n", "properties": { long_key.clone(): "v" } }))
+            .await
+            .expect_invalid(&format!("properties.{long_key}"));
+
+        let item = send(json!({
+            "name": at("n", name_max),
+            "number": at("9", number_max),
+            "tags": [at("g", tag_max)],
+            "properties": { at("k", key_max): "v" },
+        }))
+        .await
+        .expect(ok)
+        .json();
+        assert_eq!(item["name"], stored("n", name_max), "{schema}");
+        assert_eq!(item["number"], stored("9", number_max), "{schema}");
+        assert_eq!(item["tags"], json!([stored("g", tag_max)]), "{schema}");
+        assert_eq!(
+            item["properties"],
+            json!({ stored("k", key_max): "v" }),
+            "{schema}"
+        );
+    }
+}

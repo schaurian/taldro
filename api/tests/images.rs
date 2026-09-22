@@ -81,6 +81,54 @@ async fn create_with_image_stores_it_and_serves_full_and_thumb(pool: PgPool) {
     assert_eq!(status, StatusCode::NOT_MODIFIED);
 }
 
+/// The image route answers an undeclared query parameter exactly as it answers without one: the
+/// same status, the same bytes, the same validators. The CI fuzz job sent it one (issue #315) and
+/// took the 200 for a breach, because Schemathesis reads a parameter list as closed; the document
+/// says the opposite, for every operation, and `scripts/schemathesis.toml` tells the fuzzer so.
+/// The two parameters the route declares still do what they say: `size=thumb` is the thumbnail
+/// with extras beside it too, so an ignored parameter can never shadow a declared one.
+/// Mutation (M2): add `#[serde(deny_unknown_fields)]` to `ImageQuery` -> the first request with an
+/// extra parameter answers 400 `bad_request` and `expect(StatusCode::OK)` fails.
+#[sqlx::test]
+async fn an_undeclared_query_parameter_is_ignored_and_never_refused(pool: PgPool) {
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let item = app
+        .post(
+            &format!("/inventories/{inv}/items"),
+            &s.token,
+            json!({ "name": "Pic", "image": { "base64": png_base64(), "mime": "image/png" } }),
+        )
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    // The fuzz job's own parameter, repeated and carrying a C0 control character, and a cache key
+    // of the kind a client would really add.
+    let extra = "cache=1&O=%F2%BF%8D%96%F1%BF%84%8F&O=%15";
+    for (key, mime) in [("url", "image/png"), ("thumb_url", "image/jpeg")] {
+        let url = item["image"][key].as_str().unwrap().to_owned();
+        let plain = app
+            .req("GET", &url, Some(&s.token), None)
+            .await
+            .expect(StatusCode::OK);
+        // After the declared parameters and before them.
+        let (path, declared) = url.split_once('?').expect("the URL carries `v`");
+        for padded in [
+            format!("{path}?{declared}&{extra}"),
+            format!("{path}?{extra}&{declared}"),
+        ] {
+            let res = app
+                .req("GET", &padded, Some(&s.token), None)
+                .await
+                .expect(StatusCode::OK);
+            assert_eq!(res.headers["content-type"], mime, "{padded}");
+            assert_eq!(res.headers["etag"], plain.headers["etag"], "{padded}");
+            assert_eq!(res.body, plain.body, "{padded}");
+        }
+    }
+}
+
 /// `If-None-Match` is a list, not one opaque string: every entry is compared, `W/` is stripped
 /// before comparing, and a bare `*` matches whatever the server holds. A 304 repeats the
 /// validators the 200 sent, so the next revalidation can use the same ones.

@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
-use crate::validate::Validator;
+use crate::validate::{Validator, bound_broken};
 
 /// Spec section 9: a tag is 1 to 128 characters. `TAG_MIN` exists so `tags_schema` in
 /// `items::model` and this validator read the same number.
@@ -14,9 +14,9 @@ pub const TAG_MAX: usize = 128;
 /// the insert would then write that many rows while holding the inventory lock.
 pub const MAX_TAGS: usize = 100;
 
-/// Trims, drops duplicates keeping first occurrence, and reports empty, oversized or
-/// control-character tags on `tags[i]`. A list longer than `MAX_TAGS` fails on `tags` alone and
-/// is not walked.
+/// Trims, drops duplicates keeping first occurrence, and reports empty, oversized (counted as
+/// sent) or control-character tags on `tags[i]`. A list longer than `MAX_TAGS` fails on `tags`
+/// alone and is not walked.
 pub fn validate_tags(v: &mut Validator, tags: &[String]) -> Vec<String> {
     if tags.len() > MAX_TAGS {
         v.fail("tags", &format!("must have at most {MAX_TAGS} tags"));
@@ -26,8 +26,8 @@ pub fn validate_tags(v: &mut Validator, tags: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::with_capacity(tags.len());
     for (i, raw) in tags.iter().enumerate() {
         let tag = raw.trim().to_owned();
-        let n = tag.chars().count();
-        if !(TAG_MIN..=TAG_MAX).contains(&n) {
+        // The upper bound on the tag as sent, the lower on what the trim leaves (issue #315).
+        if bound_broken(raw, &tag, TAG_MIN, TAG_MAX).is_some() {
             v.fail(
                 &format!("tags[{i}]"),
                 &format!("must be {TAG_MIN} to {TAG_MAX} characters"),

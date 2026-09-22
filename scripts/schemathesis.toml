@@ -37,6 +37,28 @@
 # entirely.
 request-timeout = 35.0
 
+# An undeclared query parameter is not negative data here, and the document says so: this API
+# ignores one on every operation, the way it ignores an undeclared member of a JSON body, and
+# `info.description` in api/openapi.json states it (issue #315). Schemathesis reads an operation's
+# parameter list as closed instead -- `additionalProperties: false` on the query object it builds
+# -- so its negative phases sent `GET .../items/{id}/image?O=...` and failed the 200 with "API
+# accepted schema-violating request: in query - violates `additionalProperties`". That was the
+# fuzzer's reading of a document that never said it, and every route here would have answered the
+# same way; the image route was only the one a seeded id let it reach.
+#
+# Ignored rather than refused, on purpose: a client may add a parameter (a cache key on an image
+# URL is the obvious one), and a self-hosted server older than the client then answers as though
+# it were absent instead of refusing a request that would have worked. Refusing would make every
+# new optional parameter a breaking change for older servers. What this switch gives up is small
+# and named (read in 4.26.1, `is_negatable_keyword` in specs/openapi/negative/mutations.py and the
+# `additionalProperties` branch in specs/openapi/coverage/_schema.py): it stops Schemathesis adding
+# an unexpected member where `additionalProperties` closes an object, in the query, the headers,
+# the cookies and the body. No schema in the document sets `additionalProperties: false`, so the
+# body loses nothing it had, and the one `additionalProperties` that is a schema -- an item's
+# `properties` values -- is still walked into and negated there.
+[generation]
+allow-extra-parameters = false
+
 [dictionaries.inventories]
 from-file = ".fuzz-seed/inventories.txt"
 
