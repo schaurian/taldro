@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, delay, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
@@ -114,6 +114,50 @@ describe('ImportPanel', () => {
     // after one: "is half of it in there now?"
     expect(alert).toHaveTextContent(copy.NOTHING_KEPT)
     expect(router.state.location.pathname).toBe('/')
+  })
+
+  /**
+   * The plan's own refusal is the one failure here a person can act on, and the action is on
+   * another screen -- so it carries the way there, exactly as every other plan refusal in this app
+   * does (#186 finding 6; it was the only one without it). The sentence does not move: the
+   * import's own words, its numbers, and the all-or-nothing promise.
+   * Mutation: render the plain `Alert` for a plan refusal too (drop the `PlanNotice` branch from
+   * `ImportPanel`) -> `getByRole('link', …)` throws.
+   */
+  it('offers the way to the plan when the plan refused the import', async () => {
+    fails(403, 'forbidden', {
+      reason: 'plan_items_exceeded',
+      limit: 2000,
+      used: 1204,
+      adding: 1500,
+    })
+    await renderWithRouter(<ImportPanel />)
+    await importIt()
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(
+      'This archive holds 1 500 items, and your plan allows 2 000 with 1 204 already in use.',
+    )
+    expect(alert).toHaveTextContent(copy.NOTHING_KEPT)
+    expect(within(alert).getByRole('link', { name: 'See your plan' })).toHaveAttribute(
+      'href',
+      '/account/plan',
+    )
+  })
+
+  /**
+   * This server's cap on one import is not a plan and no plan changes it, so there is nothing at
+   * `/account/plan` to do about it: that refusal stays the panel's own alert.
+   * Mutation: link whenever the code is `forbidden` -> the link is found and this fails.
+   */
+  it('offers no way to the plan for this server’s own import cap', async () => {
+    fails(403, 'forbidden', { reason: 'plan_item_limit', limit: 25000, items: 40000 })
+    await renderWithRouter(<ImportPanel />)
+    await importIt()
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(copy.TOO_MANY_ITEMS)
+    expect(within(alert).queryByRole('link')).toBeNull()
   })
 
   it('renders a 422 that names an entry as a damaged-file sentence with the entry in it', async () => {

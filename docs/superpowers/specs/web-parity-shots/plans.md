@@ -39,7 +39,7 @@ painted across the middle of the picture. Dates are relative to the day of the c
 | `PL12-web-{light,dark}.png` | `/invite/{code}`, refused | The joiner's seat sentence where **Join this inventory** is, with the request id and **no** link to a plan that is not theirs. |
 | `PL13-web-{light,dark}.png` | `/register?invite=`, refused | The registrant's seat sentence: the invite cannot be used and no account was created. No link. |
 | `PL14-web-{light,dark}.png` | `/inv/{inv}/members`, refused | The owner's seat sentence with its numbers, "(8 of 8)", above the rows; the role select unchanged. No link. |
-| `PL15-web-{light,dark}.png` | `/inventories`, import refused | The import's own sentence — "This archive holds 1 500 items, and your plan allows 2 000 with 1 204 already in use." — with `NOTHING_KEPT` appended, in the import panel's alert. |
+| `PL15-web-{light,dark}.png` | `/inventories`, import refused | The import's own sentence — "This archive holds 1 500 items, and your plan allows 2 000 with 1 204 already in use." — with `NOTHING_KEPT` appended, **See your plan** and the request id, in the import panel where the file was chosen. The plan's notice, not a red alert: the archive is fine, the plan said no. |
 | `PL16-web-{light,dark}.png` | `/inv/{inv}/items/new` | The covering plan's count beside **Draft from photo**: "1 741 AI actions left until …" (`/me/ai?inventory=`). |
 | `PL17-web-{light,dark}.png` | `/inv/{inv}/items/new`, lapsed | "The plan that paid for AI here has expired, so AI is paused." and **Draft from photo** disabled. |
 | `PL18-web-{light,dark}.png` | `/inv/{inv}/items/new`, seats | "Every AI seat on this plan is taken by someone else." |

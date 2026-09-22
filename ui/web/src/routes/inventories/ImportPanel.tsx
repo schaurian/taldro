@@ -2,7 +2,10 @@ import { Alert, Button, Group, Paper, Stack, Text, Title } from '@mantine/core'
 import { useNavigate } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 
+import { toApiError } from '@/api/errors'
 import { useToast } from '@/components/Toasts'
+import { PlanNotice } from '@/plan/PlanNotice'
+import { offersPlanLink } from '@/plan/copy'
 
 import * as copy from './importCopy'
 import { useImportInventory } from './useImportInventory'
@@ -31,6 +34,8 @@ export function ImportPanel() {
       },
     })
   }
+
+  const failure = run.error === null ? null : toApiError(run.error)
 
   return (
     <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)" maw={480}>
@@ -86,10 +91,20 @@ export function ImportPanel() {
         {run.isPending ? <Text role="status">{copy.WORKING}</Text> : null}
 
         {/* Deliberately not `ErrorBanner`: that renders `error.message`, the API's own words
-            about an archive entry, and this panel's whole point is the one sentence. */}
-        {run.error === null ? null : (
+            about an archive entry, and this panel's whole point is the one sentence.
+
+            A plan refusal is not a failure of the file, so it is `PlanNotice` -- the same
+            explanation, in the same colour, with the same way to the plan that every other plan
+            refusal in this app offers (spec, *Clients*). `offersPlanLink` decides, so the import
+            cannot disagree with the rest of the app about whose plan is the lever: the plan's own
+            limit yes, a read-only token or this SERVER's cap on one import (`plan_item_limit`,
+            which no plan changes) no. The sentence is `importFailure`'s either way, `NOTHING_KEPT`
+            and the numbers included, so nothing a person reads moves. */}
+        {failure === null ? null : offersPlanLink(failure) ? (
+          <PlanNotice line={copy.importFailure(failure)} link requestId={failure.requestId} />
+        ) : (
           <Alert role="alert" color="red" variant="light">
-            {copy.importFailure(run.error)}
+            {copy.importFailure(failure)}
           </Alert>
         )}
       </Stack>
