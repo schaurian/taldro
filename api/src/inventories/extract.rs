@@ -1,4 +1,5 @@
-use axum::extract::FromRequestParts;
+use axum::extract::{FromRequestParts, MatchedPath};
+use axum::http::Method;
 use axum::http::request::Parts;
 use serde::Deserialize;
 use std::marker::PhantomData;
@@ -35,7 +36,8 @@ pub struct InvPath {
 }
 
 /// An authenticated member of the inventory in the path holding at least role `R`.
-/// Non-members are told the inventory does not exist.
+/// Non-members are told the inventory does not exist. A write also passes the item limit
+/// (`plan::guard::check`), keyed on the route it matched.
 pub struct Member<R: MinRole> {
     pub user: CurrentUser,
     pub inventory_id: Uuid,
@@ -59,6 +61,16 @@ impl<R: MinRole> FromRequestParts<AppState> for Member<R> {
         .ok_or(AppError::NotFound("inventory"))?;
         if role < R::MIN {
             return Err(AppError::Forbidden);
+        }
+        // The item limit (plans design, *Item limits*): here, after the role, so every
+        // inventory-scoped write passes it and no new route can forget it. A read costs nothing.
+        if parts.method != Method::GET && parts.method != Method::HEAD {
+            let template = parts
+                .extensions
+                .get::<MatchedPath>()
+                .map(|p| p.as_str().to_owned())
+                .unwrap_or_default();
+            crate::plan::guard::check(state, &parts.method, &template, inv).await?;
         }
         Ok(Member {
             user,

@@ -83,6 +83,15 @@ pub async fn restore_item(
     let Some(deletion_id) = row.deletion_id else {
         return Err(AppError::NotTrashed);
     };
+    // The pool's lock before the rows come back, so a create or another restore in the same pool
+    // waits for this one to commit and counts what it restored (see the re-count below).
+    let limits = crate::plan::guard::lock(
+        &mut tx,
+        &state.plans,
+        m.inventory_id,
+        time::OffsetDateTime::now_utc(),
+    )
+    .await?;
     sqlx::query!(
         r#"with recursive sub as (
                select id from items where id = $2 and inventory_id = $1
@@ -111,6 +120,10 @@ pub async fn restore_item(
     )
     .execute(&mut *tx)
     .await?;
+    // The guard refused this at the limit; a subtree can still land past it -- a restore is the
+    // one write that adds more than one item -- so the pool is counted again here, inside this
+    // transaction, where the restored rows already count and a refusal rolls them back.
+    crate::plan::guard::check_limits(&mut tx, &limits, crate::plan::guard::Class::Write).await?;
     let item = queries::get_item(&mut *tx, m.inventory_id, p.id, false).await?;
     tx.commit().await?;
     Ok(Json(item))

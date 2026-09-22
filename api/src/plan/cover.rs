@@ -216,6 +216,10 @@ pub enum Pool {
 pub struct Limit {
     pub limit: u32,
     pub pool: Pool,
+    /// Whose pool it is: the plan's holder, or the account whose Free pool it is; `None` for the
+    /// whole server under the operator's key. The writes that add items to one pool queue on this
+    /// (`plan::guard::lock_pools`), so it names the pool rather than the inventory written to.
+    pub account: Option<Uuid>,
 }
 
 /// What a plan covers: every inventory its holder owns that this very key is the cover of. A
@@ -278,6 +282,7 @@ pub async fn item_limits(
             Ok(vec![Limit {
                 limit: verified.claims.items,
                 pool,
+                account: holder,
             }])
         }
         Cover::Expired { .. } | Cover::Free => {
@@ -286,10 +291,40 @@ pub async fn item_limits(
                 limits.push(Limit {
                     limit: plans.free_items(),
                     pool: free_pool(conn, plans, owner, now).await?,
+                    account: Some(owner),
                 });
             }
             Ok(limits)
         }
+    }
+}
+
+/// The limits a NEW inventory owned by `user_id` alone will live under: the caller's own plan in
+/// force (its pool), the operator's in instance mode, else the caller's Free pool.
+pub async fn import_limits(
+    conn: &mut PgConnection,
+    plans: &Plans,
+    user_id: Uuid,
+    now: OffsetDateTime,
+) -> AppResult<Vec<Limit>> {
+    let held = held_by(&mut *conn, plans, user_id).await?;
+    match resolve(plans.instance(), &held, now) {
+        Cover::Plan { verified, holder } => {
+            if verified.claims.items == 0 {
+                return Ok(Vec::new());
+            }
+            let pool = plan_pool(conn, plans, holder, &verified.claims.jti, now).await?;
+            Ok(vec![Limit {
+                limit: verified.claims.items,
+                pool,
+                account: holder,
+            }])
+        }
+        Cover::Expired { .. } | Cover::Free => Ok(vec![Limit {
+            limit: plans.free_items(),
+            pool: free_pool(conn, plans, user_id, now).await?,
+            account: Some(user_id),
+        }]),
     }
 }
 

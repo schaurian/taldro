@@ -114,11 +114,9 @@ pub enum AppError {
     RateLimited { retry_after_seconds: u64 },
     #[error("request timed out")]
     Timeout,
-    /// The archive holds more items than this instance allows in one inventory. The hook the
-    /// pricing model needs (docs/strategy/2026-09-18-pricing-and-licence.md, "Switching": above a
-    /// plan's item limit an inventory is read-only and export always works). No instance sets a
-    /// limit today; when plans exist this stops being an environment variable and becomes a
-    /// lookup against the customer account, and the place it is checked does not move.
+    /// The archive holds more items than this server admits in ONE import
+    /// (`TALDRO_IMPORT_ITEM_LIMIT`): a bound on one request's work, not a price. A customer's plan
+    /// limit is `PlanItemsExceeded`.
     #[error("this archive holds {items} items and at most {limit} are allowed")]
     PlanItemLimit { limit: u32, items: u32 },
     /// A plan key that is not a key at all: the shape, the base64 or the JSON is wrong, or a claim

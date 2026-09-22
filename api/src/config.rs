@@ -268,8 +268,8 @@ pub struct Config {
     ///
     /// [`DEFAULT_IMPORT_ITEM_LIMIT`] unless `TALDRO_IMPORT_ITEM_LIMIT` says otherwise. Read by
     /// `inventories::import::plan::check_items` before an import orders anything and before it
-    /// opens a transaction. When plan keys supply per-plan numbers this stops being the answer and
-    /// becomes the floor underneath them.
+    /// opens a transaction. A plan's item limit is checked beside it (`plan::guard::check_import`),
+    /// never instead of it: this bounds one request's work, the plan bounds what a customer bought.
     pub import_item_limit: Option<u32>,
     /// Whether this server computes and uses text embeddings. `false` leaves ask and search
     /// working on word matches alone -- a narrower retrieval, not a missing feature.
@@ -994,12 +994,12 @@ pub const SMALL_BODY_LIMIT: usize = 16 * 1024;
 
 /// The item limit an import respects when nobody configured one: twenty-five thousand.
 ///
-/// Not a price and not a plan -- the plan-key work will supply per-plan numbers and this will
-/// become the floor underneath them. It is the number that keeps the server upright. An import
-/// holds the single import slot, a database transaction and a worker for as long as it takes, and
-/// before the hardening review of 0.12.0 nothing bounded it at all: a legal 1.36 MiB body
-/// declaring 239 000 items was hours of one pegged core. Twenty-five thousand items is more than
-/// any household has and a few seconds of replay, and [`crate::inventories::import::
+/// Not a price and not a plan -- a plan's item limit is a separate check. It is the number that
+/// keeps the server upright. An import holds the single import slot, a database transaction and a
+/// worker for as long as it takes, and before the hardening review of 0.12.0 nothing bounded it at
+/// all: a legal 1.36 MiB body declaring 239 000 items was hours of one pegged core. Twenty-five
+/// thousand items is more than any household has and a few seconds of replay, and
+/// [`crate::inventories::import::
 /// MAX_MANIFEST_BYTES`] is sized from it.
 ///
 /// `TALDRO_IMPORT_ITEM_LIMIT=0` means no limit, for the operator who has read this and wants

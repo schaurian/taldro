@@ -87,6 +87,18 @@ pub async fn create_item(
 
     let mut tx = state.pool.begin().await?;
     queries::lock_inventory(&mut tx, m.inventory_id, state.config.lock_timeout).await?;
+    // `Member` counted the pool before this transaction existed, so two creates in one pool --
+    // in one inventory or in two -- could both have read its last free slot. Counted again here
+    // under the pool's lock, held to the commit: the second create waits for the first and then
+    // counts what it wrote.
+    let limits = crate::plan::guard::lock(
+        &mut tx,
+        &state.plans,
+        m.inventory_id,
+        time::OffsetDateTime::now_utc(),
+    )
+    .await?;
+    crate::plan::guard::check_limits(&mut tx, &limits, crate::plan::guard::Class::Create).await?;
     if let Some(parent) = req.parent_id {
         queries::ensure_live_parent(&mut *tx, m.inventory_id, parent).await?;
     }

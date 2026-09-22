@@ -1,1 +1,310 @@
-//! The item-limit guard every inventory-scoped write passes (PR 5 of docs/superpowers/plans/2026-09-21-plans-api.md).
+//! The item-limit guard (plans design, *Item limits*; plan decided questions 13-18).
+//!
+//! One check, in the one extractor every inventory-scoped route takes (`Member`), for the reason
+//! the read-only-token rule lives in `CurrentUser`: a new write route cannot forget it. What a
+//! route may do over the limit is decided by [`ROUTES`], never by the handler. A published
+//! inventory-scoped write missing from the table is a [`Class::Create`] -- the strictest class
+//! that is not an exit -- and `every_inventory_write_in_the_document_is_in_the_route_table`
+//! fails until somebody places it.
+//!
+//! **The writes that add items are counted twice.** `Member` counts on its own connection, before
+//! the handler's transaction exists, so two creates in one pool can both read the last free slot
+//! there. The two handlers that add items -- a create and a restore -- therefore count again
+//! inside their own transaction, under [`lock_pools`]: the second writer waits for the first to
+//! commit and then counts what it wrote. That closes the race decided question 17 left open. An
+//! import is not among them: it is counted once, before its transaction, for what it would add
+//! (see [`check_import`]).
+
+use axum::http::Method;
+use sqlx::PgConnection;
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::AppState;
+use crate::error::{AppError, AppResult};
+use crate::plan::cover::{self, Limit};
+use crate::plan::state::Plans;
+
+/// What a route may do while its inventory is at or over the item limit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Class {
+    /// GET and HEAD: always. Export is one.
+    Read,
+    /// Always: deleting, the trash, members, invites, the ask and its threads, the inventory
+    /// itself. Read-only with the exit door bolted is a trap, and a Teams customer over their seats
+    /// must be able to fix it.
+    Exit,
+    /// Adds an item, or drafts one: refused AT the limit, so a pool lands exactly on it. A draft
+    /// is here because an AI action spent on an item that cannot be saved is money for nothing.
+    Create,
+    /// Brings items back from the trash: refused at the limit, and re-counted by the handler after
+    /// the restore, because a subtree can be many items.
+    Restore,
+    /// Changes what exists: refused only OVER the limit.
+    Write,
+}
+
+/// Every inventory-scoped operation that is not a read, with its class. Kept equal to the
+/// document by `every_inventory_write_in_the_document_is_in_the_route_table`.
+pub const ROUTES: &[(&str, &str, Class)] = &[
+    ("PATCH", "/api/v1/inventories/{inv}", Class::Write),
+    ("DELETE", "/api/v1/inventories/{inv}", Class::Exit),
+    ("POST", "/api/v1/inventories/{inv}/ai/ask", Class::Exit),
+    ("POST", "/api/v1/inventories/{inv}/ai/draft", Class::Create),
+    (
+        "DELETE",
+        "/api/v1/inventories/{inv}/ai/threads",
+        Class::Exit,
+    ),
+    (
+        "DELETE",
+        "/api/v1/inventories/{inv}/ai/threads/{id}",
+        Class::Exit,
+    ),
+    ("POST", "/api/v1/inventories/{inv}/invites", Class::Exit),
+    (
+        "DELETE",
+        "/api/v1/inventories/{inv}/invites/{id}",
+        Class::Exit,
+    ),
+    ("POST", "/api/v1/inventories/{inv}/items", Class::Create),
+    (
+        "PATCH",
+        "/api/v1/inventories/{inv}/items/{id}",
+        Class::Write,
+    ),
+    (
+        "DELETE",
+        "/api/v1/inventories/{inv}/items/{id}",
+        Class::Exit,
+    ),
+    (
+        "POST",
+        "/api/v1/inventories/{inv}/items/{id}/restore",
+        Class::Restore,
+    ),
+    (
+        "POST",
+        "/api/v1/inventories/{inv}/items/{id}/tags/generate",
+        Class::Write,
+    ),
+    (
+        "PATCH",
+        "/api/v1/inventories/{inv}/members/{user}",
+        Class::Exit,
+    ),
+    (
+        "DELETE",
+        "/api/v1/inventories/{inv}/members/{user}",
+        Class::Exit,
+    ),
+    ("DELETE", "/api/v1/inventories/{inv}/trash", Class::Exit),
+    (
+        "DELETE",
+        "/api/v1/inventories/{inv}/trash/{id}",
+        Class::Exit,
+    ),
+];
+
+/// The class of one request. `template` is axum's matched path, `/api/v1` included.
+pub fn classify(method: &Method, template: &str) -> Class {
+    if *method == Method::GET || *method == Method::HEAD {
+        return Class::Read;
+    }
+    ROUTES
+        .iter()
+        .find(|(m, t, _)| *m == method.as_str() && *t == template)
+        .map_or(Class::Create, |(_, _, class)| *class)
+}
+
+/// The guard, as `Member` calls it: nothing for a read or an exit, and for everything else every
+/// limit the inventory lives under.
+pub async fn check(
+    state: &AppState,
+    method: &Method,
+    template: &str,
+    inventory_id: Uuid,
+) -> AppResult<()> {
+    let class = classify(method, template);
+    if matches!(class, Class::Read | Class::Exit) {
+        return Ok(());
+    }
+    let mut conn = state.pool.acquire().await?;
+    let limits = cover::item_limits(
+        &mut conn,
+        &state.plans,
+        inventory_id,
+        OffsetDateTime::now_utc(),
+    )
+    .await?;
+    check_limits(&mut conn, &limits, class).await
+}
+
+/// A creation or a restore is refused AT the limit, so a pool lands exactly on it and never past
+/// it by normal use; any other write only OVER it. On its own this is a read: whoever needs the
+/// answer to hold until a commit takes [`lock_pools`] first.
+pub async fn check_limits(
+    conn: &mut PgConnection,
+    limits: &[Limit],
+    class: Class,
+) -> AppResult<()> {
+    for Limit { limit, pool, .. } in limits {
+        let used = cover::count_items(&mut *conn, pool, Some(*limit)).await?;
+        let refused = match class {
+            Class::Read | Class::Exit => false,
+            Class::Create | Class::Restore => used >= u64::from(*limit),
+            Class::Write => used > u64::from(*limit),
+        };
+        if refused {
+            // The capped count stops at limit + 1; a refusal is rare, so it names the exact number.
+            let used = cover::count_items(&mut *conn, pool, None).await?;
+            return Err(AppError::PlanItemsExceeded {
+                limit: *limit,
+                used,
+                adding: None,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// The advisory-lock class the writes that add items to one pool queue on, keyed by
+/// [`pool_key`]. Its own class: `1` is registration, `2` the AI ledger and the embeddings
+/// backfill, `3` a customer's redemption, seats and allowance (`plan::PLAN_LOCK_CLASS`). A create
+/// holds this for the few statements of its insert, and sharing class 3 would queue a customer's
+/// redemption behind every item they save -- and put a second lock of that class inside the seat
+/// gate's, in whatever order the two were taken.
+pub const POOL_LOCK_CLASS: i32 = 4;
+
+/// The lock key of one pool: the account it belongs to, folded to 32 bits, or `0` for the whole
+/// server. A plan's pool is every inventory its holder owns under it, and a Free pool every
+/// inventory its account owns with no plan in force, so every write to a pool -- whichever of its
+/// inventories it lands in -- names the same account. Folded by hand rather than hashed with
+/// `std`'s hasher, whose output is not promised across Rust releases: two replicas of different
+/// builds during a rollout must agree on the key. Two accounts that fold alike only queue behind
+/// each other.
+fn pool_key(account: Option<Uuid>) -> i32 {
+    let Some(account) = account else {
+        return 0;
+    };
+    let bits = account.as_u128();
+    let half = (bits ^ (bits >> 64)) as u64;
+    let word = (half ^ (half >> 32)) as u32;
+    i32::from_be_bytes(word.to_be_bytes())
+}
+
+/// Takes the lock of every pool in `limits` until the transaction ends, in key order: an
+/// inventory no plan covers lives under each owner's Free pool, and two writers taking two such
+/// locks in different orders would deadlock. Taken after the inventory's own lock
+/// (`items::queries::lock_inventory`) and never before it, which is the order every caller keeps;
+/// nothing that holds one of these waits on an account row or a customer lock.
+pub async fn lock_pools(conn: &mut PgConnection, limits: &[Limit]) -> AppResult<()> {
+    let mut keys: Vec<i32> = limits.iter().map(|l| pool_key(l.account)).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    for key in keys {
+        sqlx::query!("select pg_advisory_xact_lock($1, $2)", POOL_LOCK_CLASS, key)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
+
+/// The limits `inventory_id` lives under, with every pool among them locked until the
+/// transaction ends. What a handler that adds items calls inside its transaction, before it
+/// counts with [`check_limits`].
+pub async fn lock(
+    conn: &mut PgConnection,
+    plans: &Plans,
+    inventory_id: Uuid,
+    now: OffsetDateTime,
+) -> AppResult<Vec<Limit>> {
+    let limits = cover::item_limits(&mut *conn, plans, inventory_id, now).await?;
+    lock_pools(&mut *conn, &limits).await?;
+    Ok(limits)
+}
+
+/// An import is refused for what it would ADD: `used + adding` past a limit, with the three
+/// numbers a client needs for one true sentence. `adding` is the archive's live items and nothing
+/// else -- not its photographs, not its trash -- so the check does not move when the import stops
+/// carrying photographs (#281).
+pub async fn check_import(
+    conn: &mut PgConnection,
+    plans: &Plans,
+    user_id: Uuid,
+    adding: u64,
+    now: OffsetDateTime,
+) -> AppResult<()> {
+    for Limit { limit, pool, .. } in cover::import_limits(&mut *conn, plans, user_id, now).await? {
+        let used = cover::count_items(&mut *conn, &pool, None).await?;
+        if used.saturating_add(adding) > u64::from(limit) {
+            return Err(AppError::PlanItemsExceeded {
+                limit,
+                used,
+                adding: Some(adding),
+            });
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// GET and HEAD read; the table decides the rest; anything it does not know is a creation.
+    /// Mutation: default an unknown write to `Class::Write` -> the last assertion fails.
+    #[test]
+    fn the_table_classifies_and_an_unknown_write_is_a_creation() {
+        let at = |m: Method, t: &str| classify(&m, t);
+        assert_eq!(
+            at(Method::GET, "/api/v1/inventories/{inv}/items"),
+            Class::Read
+        );
+        assert_eq!(
+            at(Method::HEAD, "/api/v1/inventories/{inv}/items/{id}/image"),
+            Class::Read
+        );
+        assert_eq!(
+            at(Method::POST, "/api/v1/inventories/{inv}/items"),
+            Class::Create
+        );
+        assert_eq!(
+            at(Method::POST, "/api/v1/inventories/{inv}/ai/draft"),
+            Class::Create
+        );
+        assert_eq!(
+            at(Method::POST, "/api/v1/inventories/{inv}/ai/ask"),
+            Class::Exit
+        );
+        assert_eq!(
+            at(Method::PATCH, "/api/v1/inventories/{inv}/items/{id}"),
+            Class::Write
+        );
+        assert_eq!(
+            at(Method::DELETE, "/api/v1/inventories/{inv}/items/{id}"),
+            Class::Exit
+        );
+        assert_eq!(
+            at(Method::POST, "/api/v1/inventories/{inv}/items/{id}/restore"),
+            Class::Restore
+        );
+        assert_eq!(
+            at(Method::PUT, "/api/v1/inventories/{inv}/something-new"),
+            Class::Create
+        );
+    }
+
+    /// One account is one key, whichever of its inventories a write lands in, and the whole
+    /// server is its own; two accounts almost never share one.
+    /// Mutation: fold only the low 64 bits (`bits as u64`) -> the two accounts below, which differ
+    /// only in their high half, share a key.
+    #[test]
+    fn a_pool_key_names_the_account() {
+        let a = Uuid::from_u128(0x0123_4567_89ab_cdef_0000_0000_0000_0001);
+        let b = Uuid::from_u128(0x1111_2222_3333_4444_0000_0000_0000_0001);
+        assert_eq!(pool_key(Some(a)), pool_key(Some(a)));
+        assert_ne!(pool_key(Some(a)), pool_key(Some(b)));
+        assert_eq!(pool_key(None), 0);
+    }
+}

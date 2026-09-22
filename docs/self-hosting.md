@@ -230,6 +230,11 @@ it is refused with `403 forbidden`, `details.reason = "plan_item_limit"`, before
 into the database. `inventory.json` itself may be at most 32 MiB, which is what 25 000 generous
 items come to; a larger one is `422` and names the entry.
 
+An import also counts against your plan's item limit (see *Your plan*): the archive's live items
+must fit beside what you already have, or it is refused with `403 forbidden`,
+`details.reason = "plan_items_exceeded"`, before anything is written. Trashed items in the archive
+arrive trashed and do not count.
+
 Twenty-five thousand is more than any household has, but if your archive really is bigger — and
 it is your server and your core:
 

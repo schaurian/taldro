@@ -252,6 +252,26 @@ pub async fn import_inventory(
     // ordering below, which is the work the limit exists to bound.
     let items = u32::try_from(doc.items.len()).unwrap_or(u32::MAX);
     plan::check_items(items, state.config.import_item_limit)?;
+    // The plan's item limit, on the archive's LIVE items: a trashed item arrives trashed, and the
+    // count every limit uses skips the trash (plans plan, decided question 16). Against the pool
+    // the new inventory joins -- its only owner is the caller -- and before the transaction opens.
+    // The number is the manifest's and nothing else: no photograph is part of it.
+    let live = doc
+        .items
+        .iter()
+        .filter(|item| item.deleted_at.is_none())
+        .count();
+    {
+        let mut conn = state.pool.acquire().await?;
+        crate::plan::guard::check_import(
+            &mut conn,
+            &state.plans,
+            current.id,
+            u64::try_from(live).unwrap_or(u64::MAX),
+            time::OffsetDateTime::now_utc(),
+        )
+        .await?;
+    }
 
     // The tree, ordered BEFORE the transaction opens. It is pure CPU over the whole manifest, and
     // inside `pool.begin()` it was CPU spent with a connection checked out, a transaction open and
