@@ -190,9 +190,18 @@ jobs:
         if: steps.signing.outputs.signing == 'yes'
         env:
           TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          PROFILE_NAME: taldro App Store
         run: |
           set -euo pipefail
           sed "s/__TEAM_ID__/$TEAM_ID/" app/iosApp/ExportOptions.plist > "$RUNNER_TEMP/ExportOptions.plist"
+          # The checkout is the TAG's tree, the workflow is main's: a tag older than the manual-signing
+          # keys in ExportOptions.plist (v0.14.0 was) exports without them and fails with "requires a
+          # provisioning profile with the ... features", however good the installed profile is. So
+          # the two keys are written here, at run time, whatever the tag's file says. `-replace`
+          # inserts or overwrites, so a newer tag that already carries them is unchanged.
+          plutil -replace signingCertificate -string "iPhone Distribution" "$RUNNER_TEMP/ExportOptions.plist"
+          plutil -replace provisioningProfiles -json "{\"com.taldro.app\":\"$PROFILE_NAME\"}" "$RUNNER_TEMP/ExportOptions.plist"
+          plutil -p "$RUNNER_TEMP/ExportOptions.plist"
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/taldro.xcarchive" \
             -exportPath "$RUNNER_TEMP/export" \
