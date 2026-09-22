@@ -98,7 +98,7 @@ usage: app/e2e/run.sh [--platform android|ios] [--flows LIST] [--skip-build]
   --skip-build   reuse the installed debug app: skip the build, the install and the instrumented tests
 Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN, and optionally TALDRO_E2E_OWNER_EMAIL /
              TALDRO_E2E_OWNER_PASSWORD (the staging owner, which flows 21 and 22 sign in as because
-             that account is exempt from the AI taste allowance). Without them flows 21 and 22 are left
+             that account holds an Enterprise plan key on staging). Without them flows 21 and 22 are left
              out of the DEFAULT selection with one loud line, and an explicit --flows 21 or 22 fails.
              Flows 21 (ask taldro) and 22 (draft from a photo) call the CONFIGURED AI PROVIDER against
              the target instance and cost about one cent per run. (from .env.e2e; required from task 3),

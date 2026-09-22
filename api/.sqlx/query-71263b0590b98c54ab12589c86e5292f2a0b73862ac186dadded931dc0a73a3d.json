@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select count(*) as \"n!\" from ai_usage\n           where taste and id = action_id\n             and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "71263b0590b98c54ab12589c86e5292f2a0b73862ac186dadded931dc0a73a3d"
+}

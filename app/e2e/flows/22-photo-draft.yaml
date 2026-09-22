@@ -4,9 +4,8 @@ appId: ${APP_ID}
 # build.
 #
 # THIS FLOW CALLS A REAL AI PROVIDER. The target is staging, the provider is the configured one, and a run
-# costs about one cent. It signs in as the STAGING OWNER, whose address is in TALDRO_AI_UNLIMITED_EMAILS and
-# is therefore exempt from the taste allowance and from the instance-wide daily cap -- see
-# subflows/sign-in-owner.yaml for why the throwaway user cannot be used.
+# costs about one cent. It signs in as the STAGING OWNER, who holds an Enterprise plan key on staging, so its
+# AI is uncounted -- see subflows/sign-in-owner.yaml for why the throwaway user cannot be used.
 #
 # IT IS LEFT OUT OF THE DEFAULT SELECTION when .env.e2e carries no owner credentials, with one loud line in
 # the run summary (run.sh). That is deliberate: a provider outage or a spend limit must not turn every other

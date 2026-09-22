@@ -19,10 +19,10 @@ RUN_ID="${RUN_ID:?RUN_ID is set by run.sh}"
 OUT_DIR="${OUT_DIR:-$E2E_DIR/out/$RUN_ID}"
 E2E_PASSWORD="${E2E_PASSWORD:-e2e-correct-horse}"
 
-# The staging OWNER, for flow 22 only. Its address is in TALDRO_AI_UNLIMITED_EMAILS, so it is exempt from the
-# taste allowance and from the instance-wide daily cap; the throwaway user `pass1` registers never verifies
-# its address, and a `taste` instance refuses that with `email_unverified`. Bitwarden: "taldro staging seed
-# owner".
+# The staging OWNER, for flow 22 only. It holds an Enterprise plan key on staging (rollout G1 of
+# docs/superpowers/plans/2026-09-21-plans-api.md), so its AI is uncounted and never meets the taste's
+# verification rule or the daily cap; the throwaway user `pass1` registers never verifies its address.
+# Bitwarden: "taldro staging seed owner".
 #
 # OPTIONAL, and that is a coordinator ruling rather than a convenience: flow 22 calls a real provider and
 # costs money, so a provider outage or a spend limit must not be able to turn every other lane's full-suite

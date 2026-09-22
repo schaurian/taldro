@@ -5,6 +5,12 @@
 //! failed halfway, and it is what makes the taste allowance race-safe -- the reservation exists
 //! before anything slow happens, so a second request counting the allowance sees it.
 //!
+//! **Who pays** (plans design, *The taste and the unlimited list*): `all` counts nothing, because
+//! the instance pays its own bill. Otherwise the plan covering the inventory pays from its
+//! allowance (`plan::charge`), a plan that lapsed stops AI with `plan_expired`, and where no plan
+//! covers, a confirmed account gets the taste. A plan's reservation serialises on its customer's
+//! lock (`plan::PLAN_LOCK_CLASS`); the taste's on [`ADVISORY_KEY`].
+//!
 //! **What a failed call does to its row** (hardening review before 0.12.0, and the money rules of
 //! `docs/strategy/2026-09-18-pricing-and-licence.md`: every AI call is covered by a payment
 //! already received):
@@ -22,13 +28,19 @@
 //! read EVERY row that was not deleted, whatever its outcome -- filtering them by `outcome = 'ok'`
 //! would put the release's costliest case back where this review found it.
 
+use std::sync::Arc;
+
 use sqlx::PgPool;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::AppState;
 use crate::ai::provider::{AiError, Usage};
 use crate::config::{AiAccess, AiConfig};
 use crate::error::{AppError, AppResult};
+use crate::plan::allowance;
+use crate::plan::charge::{self, Charge};
+use crate::plan::key::Verified;
 
 /// Which AI action a row records. `Ask` has no endpoint in this slice; it is here because the
 /// table's check constraint admits it and a ledger with one kind would have to be migrated the
@@ -143,6 +155,10 @@ pub const ADVISORY_CLASS: i32 = 2;
 /// the daily cap is a count over the WHOLE instance, so a per-user lock would serialise the
 /// allowance and leave the cap racing. One lock held for three short statements against a handler
 /// that is about to spend a second on a network round trip is a queue nobody can measure.
+///
+/// It is the TASTE's lock: a plan's allowance is a count over one customer and serialises on that
+/// customer's key in `plan::PLAN_LOCK_CLASS`, so taldro.com does not queue every paid AI call
+/// behind one lock.
 pub const ADVISORY_KEY: i32 = 0;
 
 /// Decides whether this caller may spend an AI action and, when they may, writes the row that
@@ -151,11 +167,9 @@ pub const ADVISORY_KEY: i32 = 0;
 /// Under `all` that is one insert: the instance is somebody's own and their own key pays for it,
 /// so there is no allowance to count and nothing to serialise.
 ///
-/// Under `taste` it is one transaction holding [`ADVISORY_KEY`]: read the account, refuse an
-/// unconfirmed address, count this account's taste rows, count the instance's taste rows for this
-/// UTC day, and insert. Every read and the insert are inside the lock, so two calls arriving
-/// together cannot both see the last action free -- the first one's row is committed before the
-/// second one counts.
+/// Otherwise the precedence of the plans design applies: the plan covering the inventory pays
+/// from its allowance ([`reserve_on_plan`]), a plan that lapsed refuses with `plan_expired`, and
+/// where no plan covers, the taste ([`reserve_taste`]).
 pub async fn reserve(
     state: &AppState,
     user_id: Uuid,
@@ -188,7 +202,105 @@ pub async fn reserve(
             taste: false,
         });
     }
+    let now = OffsetDateTime::now_utc();
+    let charge = {
+        let mut conn = state.pool.acquire().await?;
+        charge::target(&mut conn, &state.plans, user_id, inventory_id, now).await?
+    };
+    match charge {
+        Charge::Expired { expired_at } => Err(AppError::PlanExpired { expired_at }),
+        Charge::Plan(plan) => {
+            reserve_on_plan(state, id, user_id, inventory_id, kind, &plan, now).await
+        }
+        Charge::Free => reserve_taste(state, id, user_id, inventory_id, kind).await,
+    }
+}
 
+/// A plan pays: under its customer's lock, the Home seat rule, then the allowance, then the row
+/// -- attributed to the customer, the key and the period, before the provider is dialled.
+async fn reserve_on_plan(
+    state: &AppState,
+    id: Uuid,
+    user_id: Uuid,
+    inventory_id: Option<Uuid>,
+    kind: Kind,
+    plan: &Arc<Verified>,
+    now: OffsetDateTime,
+) -> AppResult<Reservation> {
+    let (_, provider) = state.ai().ok_or(AppError::AiDisabled)?;
+    let claims = &plan.claims;
+    let plan_ai = claims.ai.ok_or(AppError::PlanNoAi)?;
+    let mut tx = state.pool.begin().await?;
+    // Per customer, not per instance: a plan's allowance is a count over one plan, so this lock is
+    // exact where the taste's instance-wide one would be a queue (decided question 20). Nothing
+    // under it reads or writes a `users` row, which is what keeps it off every other lock order.
+    crate::plan::lock_subject(&mut tx, &claims.sub).await?;
+    let acct = charge::account(&mut tx, &state.plans, plan, now)
+        .await?
+        .ok_or_else(|| {
+            AppError::Internal(anyhow::anyhow!("a plan in force with no current period"))
+        })?;
+    // Home: a seat is taken by spending, first come in the period (plans design, *Seats*).
+    if !plan_ai.pooled && claims.seats > 0 {
+        let holders = allowance::seat_holders(&acct.spends, acct.k);
+        let used = u64::try_from(holders.len()).unwrap_or(u64::MAX);
+        if !holders.contains(&user_id) && used >= u64::from(claims.seats) {
+            return Err(AppError::PlanSeatsUsed {
+                seats: claims.seats,
+                used,
+            });
+        }
+    }
+    // An unbounded pool (Enterprise, pooled, `seats: 0`) has nothing to count.
+    if crate::plan::period::grant(claims).is_some() {
+        let balance =
+            allowance::balance(&acct.slots, acct.k, &acct.spends, plan_ai.pooled, user_id)
+                .ok_or_else(|| {
+                    AppError::Internal(anyhow::anyhow!("no balance for the current period"))
+                })?;
+        if balance.remaining == 0 {
+            return Err(AppError::PlanAllowanceUsed {
+                resets_at: balance.resets_at,
+            });
+        }
+    }
+    let period_start = acct.slots[acct.k].start;
+    sqlx::query!(
+        "insert into ai_usage (id, action_id, user_id, inventory_id, kind, provider, model,
+                               taste, outcome, plan_subject, plan_key_id, plan_period_start)
+         values ($1, $1, $2, $3, $4, $5, $6, false, 'reserved', $7, $8, $9)",
+        id,
+        user_id,
+        inventory_id,
+        kind.as_str(),
+        provider.name(),
+        provider.model(),
+        claims.sub,
+        claims.jti,
+        period_start,
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Reservation {
+        id,
+        action_id: id,
+        taste: false,
+    })
+}
+
+/// No plan pays: the taste. One transaction holding [`ADVISORY_KEY`] -- read the account, refuse
+/// an unconfirmed address, count this account's taste actions and the instance's for this UTC
+/// day, insert. Every read and the insert are inside the lock, so two calls arriving together
+/// cannot both see the last action free.
+async fn reserve_taste(
+    state: &AppState,
+    id: Uuid,
+    user_id: Uuid,
+    inventory_id: Option<Uuid>,
+    kind: Kind,
+) -> AppResult<Reservation> {
+    let (ai, provider) = state.ai().ok_or(AppError::AiDisabled)?;
     let mut tx = state.pool.begin().await?;
     sqlx::query!(
         "select pg_advisory_xact_lock($1, $2)",
@@ -197,68 +309,58 @@ pub async fn reserve(
     )
     .execute(&mut *tx)
     .await?;
-    let account = sqlx::query!(
-        r#"select email, (email_verified_at is not null) as "verified!" from users where id = $1"#,
+    let verified = sqlx::query_scalar!(
+        r#"select (email_verified_at is not null) as "verified!" from users where id = $1"#,
         user_id
     )
     .fetch_optional(&mut *tx)
     .await?
-    // The account was deleted between the extractor and here. There is no session any more, which
+    // The account was deleted between the extractor and here: there is no session any more, which
     // is what every other route says when a bearer names nobody.
     .ok_or(AppError::Unauthorized)?;
-    // BEFORE the exemption, and the order is the rule: an exempt address is an address the
-    // operator trusts to spend their own key, and an unverified address is not that address yet.
-    // `an_unlimited_address_spends_neither_counter` asserts it: move this check inside the
-    // `if taste` below -- the shape an exemption "optimisation" would take -- and it goes red.
-    if !account.verified {
+    // Verification is what stops one person collecting tastes by the dozen. A plan's allowance is
+    // paid for and does not ask (decided question 23).
+    if !verified {
         return Err(AppError::EmailUnverified);
     }
-    // Case-insensitive on both sides, asserted in `config::tests`: addresses are normalised to
-    // lowercase at registration and `TALDRO_AI_UNLIMITED_EMAILS` is normalised at boot, so the
-    // comparison can only differ if one of those two ever stops.
-    let taste = !ai.is_unlimited(&account.email);
-    if taste {
-        // EVERY row that was not deleted counts, whatever its `outcome`: a timeout the provider
-        // may have billed is an action spent, and a counter that read `outcome = 'ok'` would hand
-        // an unlimited number of them out for free. See the module header.
-        let used = sqlx::query_scalar!(
-            r#"select count(*) as "n!" from ai_usage
-                where user_id = $1 and taste and id = action_id"#,
-            user_id
-        )
-        .fetch_one(&mut *tx)
-        .await?;
-        if used >= i64::from(ai.taste_actions) {
-            return Err(AppError::AiAllowanceUsed);
-        }
-        // A UTC day, not a rolling window: an operator reading the ledger and the API counting it
-        // have to mean the same day, and "since midnight UTC" is the only boundary that needs no
-        // explanation.
-        // Every row again, for the same reason: the cap bounds what the instance may SPEND, and
-        // a call whose cost is unknown is the one it can least afford to ignore.
-        let today = sqlx::query_scalar!(
-            r#"select count(*) as "n!" from ai_usage
-               where taste and id = action_id
-                 and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'"#
-        )
-        .fetch_one(&mut *tx)
-        .await?;
-        if today >= i64::from(ai.taste_daily_cap) {
-            return Err(AppError::AiBusy);
-        }
+    // EVERY row that was not deleted counts, whatever its `outcome`: a timeout the provider may
+    // have billed is an action spent, and a counter that read `outcome = 'ok'` would hand an
+    // unlimited number of them out for free. See the module header.
+    let used = sqlx::query_scalar!(
+        r#"select count(*) as "n!" from ai_usage
+            where user_id = $1 and taste and id = action_id"#,
+        user_id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if used >= i64::from(ai.taste_actions) {
+        return Err(AppError::AiAllowanceUsed);
+    }
+    // A UTC day, not a rolling window: an operator reading the ledger and the API counting it have
+    // to mean the same day, and "since midnight UTC" is the only boundary that needs no
+    // explanation. Every row again, for the same reason: the cap bounds what the instance may
+    // SPEND, and a call whose cost is unknown is the one it can least afford to ignore.
+    let today = sqlx::query_scalar!(
+        r#"select count(*) as "n!" from ai_usage
+           where taste and id = action_id
+             and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'"#
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if today >= i64::from(ai.taste_daily_cap) {
+        return Err(AppError::AiBusy);
     }
     sqlx::query!(
         // The reservation row names itself as its own action; see the comment above.
         "insert into ai_usage (id, action_id, user_id, inventory_id, kind, provider, model,
                                taste, outcome)
-         values ($1, $1, $2, $3, $4, $5, $6, $7, 'reserved')",
+         values ($1, $1, $2, $3, $4, $5, $6, true, 'reserved')",
         id,
         user_id,
         inventory_id,
         kind.as_str(),
         provider.name(),
         provider.model(),
-        taste,
     )
     .execute(&mut *tx)
     .await?;
@@ -266,20 +368,19 @@ pub async fn reserve(
     Ok(Reservation {
         id,
         action_id: id,
-        taste,
+        taste: true,
     })
 }
 
-/// How many AI actions this account has left, or `None` when no allowance applies to it: an `all`
-/// instance, or an address on the unlimited list. `None` is what a client shows as no counter at
-/// all, rather than as a zero.
+/// How many taste actions this account has left, or `None` when no taste applies: an `all`
+/// instance. `None` is what a client shows as no counter at all, rather than as a zero. Whether a
+/// plan pays instead is `GET /me/ai`'s question, not this one's.
 pub async fn taste_remaining(
     pool: &PgPool,
     ai: &AiConfig,
     user_id: Uuid,
-    email: &str,
 ) -> AppResult<Option<i64>> {
-    if ai.access == AiAccess::All || ai.is_unlimited(email) {
+    if ai.access == AiAccess::All {
         return Ok(None);
     }
     let used = sqlx::query_scalar!(
@@ -477,9 +578,10 @@ pub async fn attach(
         // `outcome` is written explicitly rather than left to the column default: this row is
         // inserted AFTER its call, so it is settled the moment it exists.
         "insert into ai_usage (id, action_id, user_id, inventory_id, kind, provider, model,
-                               input_tokens, output_tokens, cost_micro_usd, taste, outcome)
+                               input_tokens, output_tokens, cost_micro_usd, taste, outcome,
+                               plan_subject, plan_key_id, plan_period_start)
          select $1, a.action_id, a.user_id, a.inventory_id, a.kind, $3, $4, $5, $6, $7, a.taste,
-                'ok'
+                'ok', a.plan_subject, a.plan_key_id, a.plan_period_start
            from ai_usage a where a.id = $2",
         id,
         reservation.id,

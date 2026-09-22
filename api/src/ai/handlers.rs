@@ -11,7 +11,9 @@ use crate::config::AiAccess;
 use crate::error::{AppError, AppJson, AppQuery, AppResult, ErrorBody};
 use crate::inventories::extract::{Editor, Member};
 use crate::items::model::ImageWrite;
+use crate::plan::charge::{self, Charge};
 use crate::plan::dto::{AiSeatDto, AllowanceDto, MyAiQuery, PlanName, PlanStatus};
+use time::OffsetDateTime;
 
 /// One photograph. The same `image` object item create and update take, so a client that already
 /// compresses a JPEG for an item sends exactly that.
@@ -165,13 +167,13 @@ pub async fn my_ai(
     AppQuery(q): AppQuery<MyAiQuery>,
 ) -> AppResult<Json<MyAi>> {
     // Answered from the configuration even when no provider is configured: a client asking this
-    // is deciding what to draw, and "this server grants everyone AI, and has none" is the honest
-    // pair of answers -- `GET /server` is where it learns the second half.
+    // is deciding what to draw, and `GET /server` is where it learns whether AI exists at all.
     let access = state
         .config
         .ai
         .as_ref()
         .map_or(AiAccess::All, |ai| ai.access);
+    let mut conn = state.pool.acquire().await?;
     if let Some(inventory_id) = q.inventory {
         // An inventory the caller is not a member of does not exist, as on every inventory route:
         // this route must not become the way to learn which inventories exist or who pays there.
@@ -180,25 +182,59 @@ pub async fn my_ai(
             inventory_id,
             user.id
         )
-        .fetch_optional(&state.pool)
+        .fetch_optional(&mut *conn)
         .await?
         .ok_or(AppError::NotFound("inventory"))?;
     }
-    let email = sqlx::query_scalar!("select email from users where id = $1", user.id)
-        .fetch_optional(&state.pool)
-        .await?
-        .ok_or(AppError::Unauthorized)?;
-    let taste_remaining = match state.config.ai.as_ref() {
-        Some(ai) => ledger::taste_remaining(&state.pool, ai, user.id, &email).await?,
-        None => None,
+    let now = OffsetDateTime::now_utc();
+    // What this server counts: nothing without a provider, and nothing under `all` -- the
+    // instance pays its own bill (decided question 32).
+    let counted = state
+        .config
+        .ai
+        .as_ref()
+        .filter(|ai| ai.access == AiAccess::Taste);
+    let mine = match charge::target(&mut conn, &state.plans, user.id, q.inventory, now).await? {
+        Charge::Free => MyAi {
+            access,
+            taste_remaining: match counted {
+                Some(ai) => ledger::taste_remaining(&state.pool, ai, user.id).await?,
+                None => None,
+            },
+            plan: PlanName::Free,
+            plan_status: PlanStatus::None,
+            allowance: None,
+            seat: None,
+        },
+        // A lapsed plan answers `plan_expired`, not the taste: say so rather than draw a counter
+        // the next action would refuse. Under `all` AI still works, so there is nothing to say.
+        Charge::Expired { .. } => MyAi {
+            access,
+            taste_remaining: None,
+            plan: PlanName::Free,
+            plan_status: if counted.is_some() {
+                PlanStatus::Lapsed
+            } else {
+                PlanStatus::None
+            },
+            allowance: None,
+            seat: None,
+        },
+        Charge::Plan(plan) => {
+            let (allowance, seat) = if counted.is_some() {
+                charge::allowance_view(&mut conn, &state.plans, &plan, user.id, now).await?
+            } else {
+                (None, None)
+            };
+            MyAi {
+                access,
+                taste_remaining: None,
+                plan: plan.claims.plan.into(),
+                plan_status: plan.status(now).into(),
+                allowance,
+                seat,
+            }
+        }
     };
-    // The plan half answers Free until the allowances land (PR 7 of this plan).
-    Ok(Json(MyAi {
-        access,
-        taste_remaining,
-        plan: PlanName::Free,
-        plan_status: PlanStatus::None,
-        allowance: None,
-        seat: None,
-    }))
+    Ok(Json(mine))
 }

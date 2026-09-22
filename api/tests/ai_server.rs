@@ -155,29 +155,6 @@ async fn me_ai_counts_down_the_taste_allowance(pool: PgPool) {
     assert_eq!(mine["taste_remaining"], 0);
 }
 
-/// An unlimited address has no counter to show, which is `null` and not a large number: a client
-/// that reads a number draws a number.
-/// Mutation: return `Some(actions)` for an unlimited address -> the `null` assertion fails.
-#[sqlx::test]
-async fn an_unlimited_address_has_no_counter(pool: PgPool) {
-    let mut config = Config::for_tests_with_ai();
-    let ai = config.ai.as_mut().expect("ai on");
-    ai.access = AiAccess::Taste;
-    ai.unlimited_emails = vec!["owner@example.com".to_owned()];
-    let app = App::with_ai_config(pool, config);
-    let s = bootstrap(&app).await;
-    let mine = app
-        .get("/me/ai", &s.token)
-        .await
-        .expect(StatusCode::OK)
-        .json();
-    assert_eq!(
-        mine,
-        json!({ "access": "taste", "taste_remaining": null,
-                "plan": "free", "plan_status": "none", "allowance": null, "seat": null })
-    );
-}
-
 /// `/me/ai` is about the caller, so it needs the caller.
 /// Mutation: take no extractor -> the 401 assertion fails.
 #[sqlx::test]

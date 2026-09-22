@@ -336,6 +336,22 @@ impl Verified {
     }
 }
 
+/// The code points a submitted key may carry that are not part of it and are not
+/// `char::is_whitespace`: the byte-order mark and the three zero-width joiners (#328).
+///
+/// A key travels through mail, a chat window and a clipboard before it reaches
+/// `POST /me/plan/redeem`, and every one of those can leave an invisible behind -- a BOM in front
+/// of a pasted line, a zero-width space a word-wrapping editor inserted. The alphabet is base64url
+/// plus two dots and a literal prefix, so none of these can be part of a good key and removing
+/// them cannot damage one. The clients strip too; that is a convenience, and THIS is the rule.
+const INVISIBLE: [char; 4] = ['\u{FEFF}', '\u{200B}', '\u{200C}', '\u{200D}'];
+
+/// Whether a code point is dropped before a key is read: every Unicode whitespace code point, and
+/// the four of [`INVISIBLE`].
+fn strippable(c: char) -> bool {
+    c.is_whitespace() || INVISIBLE.contains(&c)
+}
+
 /// Turn a key string into claims, or into a typed refusal. Total: no input panics this function.
 ///
 /// The order is the spec's, and the order is the security: the prefix is compared as a literal, the
@@ -355,7 +371,7 @@ pub fn verify(raw: &str, keys: &Verifier) -> Result<Verified, KeyError> {
     }
     // Mail clients wrap long lines; the alphabet contains no whitespace, so removing all of it
     // cannot damage a good key and saves every caller a trimming rule of its own.
-    let key: String = raw.chars().filter(|c| !c.is_whitespace()).collect();
+    let key: String = raw.chars().filter(|&c| !strippable(c)).collect();
 
     let rest = match key.strip_prefix(PREFIX) {
         Some(rest) => rest,
@@ -1122,6 +1138,54 @@ mod tests {
         assert_ne!(wrapped, good);
         let v = verify(&format!("  \n{wrapped}\n\t"), &keys).expect("a wrapped key still verifies");
         assert_eq!(v.key, good, "and the stored form is the unwrapped one");
+    }
+
+    /// Every Unicode whitespace code point, and the four invisibles that are NOT whitespace, are
+    /// removed before a key is read (#328): a key travels through mail, a chat window and a
+    /// clipboard, and each of those can leave a byte-order mark or a zero-width space in it. One
+    /// assertion per code point, injected in the middle of a good key where no trim would reach
+    /// it, and the stored form is the key itself every time.
+    /// MUST-RUN mutation: drop `'\u{FEFF}'` from `INVISIBLE` -> the U+FEFF case fails to verify,
+    /// because `char::is_whitespace` is false for it and nothing else would have removed it.
+    #[test]
+    fn every_invisible_code_point_is_stripped_before_a_key_is_read() {
+        let (signer, keys) = pair("test0000");
+        let good = issue_test_key(&signer, &claims());
+        let middle = good.len() / 2;
+        // The White_Space property, written out: a list rather than a range scan, so the day a
+        // Unicode release adds one this test says which.
+        let whitespace = [
+            '\u{0009}', '\u{000A}', '\u{000B}', '\u{000C}', '\u{000D}', '\u{0020}', '\u{0085}',
+            '\u{00A0}', '\u{1680}', '\u{2000}', '\u{2001}', '\u{2002}', '\u{2003}', '\u{2004}',
+            '\u{2005}', '\u{2006}', '\u{2007}', '\u{2008}', '\u{2009}', '\u{200A}', '\u{2028}',
+            '\u{2029}', '\u{202F}', '\u{205F}', '\u{3000}',
+        ];
+        for c in whitespace {
+            assert!(c.is_whitespace(), "{c:?} is not White_Space any more");
+        }
+        // Written out here and NOT read from `INVISIBLE`: a test that iterates the very list it
+        // is checking goes green when somebody shortens the list, which is exactly the mutation
+        // below. This caught that when it was run.
+        let invisible = ['\u{FEFF}', '\u{200B}', '\u{200C}', '\u{200D}'];
+        for c in invisible {
+            assert!(
+                !c.is_whitespace(),
+                "{c:?} is whitespace, so the extra set is doing nothing for it"
+            );
+        }
+        for c in whitespace.iter().chain(invisible.iter()) {
+            let dirty = format!("{}{c}{}", &good[..middle], &good[middle..]);
+            let v = verify(&dirty, &keys)
+                .unwrap_or_else(|e| panic!("{c:?} must be stripped, not {}", e.reason()));
+            assert_eq!(v.key, good, "{c:?}: the stored form is the key itself");
+        }
+        // And nothing else is: U+2060 WORD JOINER is neither whitespace nor one of the four, so a
+        // key carrying it is a key with a character in it that no key has.
+        let joined = format!("{}{}{}", &good[..middle], '\u{2060}', &good[middle..]);
+        assert!(
+            verify(&joined, &keys).is_err(),
+            "only the named set is dropped"
+        );
     }
 
     /// The range checks run AFTER the signature, never before: a claim set nobody signed must not

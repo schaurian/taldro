@@ -476,8 +476,7 @@ pub struct Session {
     pub token: String,
     pub user_id: Uuid,
     pub inventory_id: Uuid,
-    /// The address this session's account registered with. `ledger::taste_remaining` takes it,
-    /// because the unlimited list is a list of addresses.
+    /// The address this session's account registered with.
     pub email: String,
 }
 

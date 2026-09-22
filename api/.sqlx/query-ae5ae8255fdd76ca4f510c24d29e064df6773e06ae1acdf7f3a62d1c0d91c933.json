@@ -1,22 +1,22 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select email from users where id = $1",
+  "query": "select key from plan_claims where subject = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "email",
+        "name": "key",
         "type_info": "Text"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Text"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "b3993acb3078a80fd0c3ea315cb4407765bddf6a25f2a6f0f4edaaf42cd0525a"
+  "hash": "ae5ae8255fdd76ca4f510c24d29e064df6773e06ae1acdf7f3a62d1c0d91c933"
 }

@@ -1,8 +1,8 @@
 appId: ${APP_ID}
 ---
 # The STAGING OWNER, not the throwaway user `subflows/sign-in.yaml` uses. Only flow 22 needs this, and it
-# needs it for one reason: the owner's address is in `TALDRO_AI_UNLIMITED_EMAILS`, so it is exempt from the
-# lifetime taste allowance and from the instance-wide daily cap. The throwaway user is registered by
+# needs it for one reason: the owner holds an Enterprise plan key on staging, so its AI is uncounted -- no
+# taste allowance, no daily cap. The throwaway user is registered by
 # `seed.sh` and never verifies its address, and a `taste` instance answers an unverified account
 # `403 forbidden` with `details.reason = "email_unverified"` -- which is a refusal this flow would then be
 # asserting instead of a draft.

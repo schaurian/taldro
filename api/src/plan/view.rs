@@ -14,11 +14,15 @@ use crate::plan::dto::{
 use crate::plan::key::{self, Plan};
 use crate::plan::state::Plans;
 
+/// `ai_counted` is whether this server counts AI at all: `false` without a provider and under
+/// `TALDRO_AI_ACCESS=all`, where the instance pays its own bill and there is no allowance to
+/// report (decided question 32).
 pub async fn plan_view(
     conn: &mut PgConnection,
     plans: &Plans,
     user_id: Uuid,
     now: OffsetDateTime,
+    ai_counted: bool,
 ) -> AppResult<PlanDto> {
     let held = cover::held_by(&mut *conn, plans, user_id).await?;
     let listed: Vec<HeldPlanDto> = held.iter().map(|h| held_dto(h, now)).collect();
@@ -55,7 +59,13 @@ pub async fn plan_view(
         });
     };
     let c = &verified.claims;
-    let (plan, seats, items) = if cover::in_force(&verified, now) {
+    let (plan, seats, items, ai) = if cover::in_force(&verified, now) {
+        // The plan's AI and, on Home, who uses it this period -- only where this server counts AI.
+        let (ai, holders) = if ai_counted {
+            crate::plan::charge::plan_ai(&mut *conn, plans, &verified, user_id, now).await?
+        } else {
+            (None, Vec::new())
+        };
         let pool = cover::plan_pool(&mut *conn, plans, holder, &c.jti, now).await?;
         let used = cover::count_items(&mut *conn, &pool, None).await?;
         let counts = if c.plan == Plan::Home {
@@ -65,9 +75,7 @@ pub async fn plan_view(
         };
         let seats_used = match counts {
             SeatCount::Members => cover::count_writers(&mut *conn, &pool).await?,
-            // The people who used AI this period: read from the ledger once the allowances land
-            // (PR 7; decided question 41).
-            SeatCount::AiUsers => 0,
+            SeatCount::AiUsers => u64::try_from(holders.len()).unwrap_or(u64::MAX),
         };
         (
             PlanName::from(c.plan),
@@ -81,6 +89,7 @@ pub async fn plan_view(
                 used,
                 read_only: c.items > 0 && used > u64::from(c.items),
             },
+            ai,
         )
     } else {
         // Lapsed, or not yet valid: Free, with the key's name and dates so a client can say why.
@@ -88,6 +97,7 @@ pub async fn plan_view(
             PlanName::Free,
             None,
             free_items(conn, plans, user_id, now).await?,
+            None,
         )
     };
     Ok(PlanDto {
@@ -103,7 +113,7 @@ pub async fn plan_view(
         redeemable,
         seats,
         items,
-        ai: None,
+        ai,
         held: listed,
     })
 }

@@ -210,30 +210,11 @@ pub struct AiConfig {
     pub access: AiAccess,
     pub taste_actions: u32,
     pub taste_daily_cap: u32,
-    /// Lowercased addresses exempt from the allowance and from the daily cap, until plan keys
-    /// exist. Their rows carry `taste = false`, so an exempt account never eats the cap the
-    /// paying-to-be users share.
-    pub unlimited_emails: Vec<String>,
     pub price_input: Option<Price>,
     pub price_output: Option<Price>,
 }
 
 impl AiConfig {
-    /// Is this address exempt from both counters?
-    ///
-    /// Case-insensitive on BOTH sides and deliberately explicit about it. Both sides are already
-    /// normalised -- `validate::normalize_email` lowercases at registration and again when
-    /// `TALDRO_AI_UNLIMITED_EMAILS` is parsed at boot -- so this is belt and braces for the day
-    /// one of those two changes: an exemption that silently stopped matching would quietly start
-    /// charging the operator's own address against the taste allowance, and an exemption that
-    /// matched more than it should would hand out a free key.
-    pub fn is_unlimited(&self, email: &str) -> bool {
-        let email = email.trim().to_lowercase();
-        self.unlimited_emails
-            .iter()
-            .any(|allowed| allowed.trim().to_lowercase() == email)
-    }
-
     /// AI as the tests run it. The endpoint is one nothing dials: every test that uses this hands
     /// the state a `FakeProvider` (`App::with_ai`), and the tests that speak HTTP build their own
     /// provider against a server they started themselves.
@@ -250,7 +231,6 @@ impl AiConfig {
             access: AiAccess::All,
             taste_actions: 25,
             taste_daily_cap: 500,
-            unlimited_emails: Vec::new(),
             price_input: None,
             price_output: None,
         }
@@ -548,6 +528,16 @@ fn ai_config(get: &impl Fn(&str) -> Option<String>) -> Result<Option<AiConfig>, 
         Ok(n)
     };
 
+    // Retired with plan keys (#186; plans design, *Configuration*). Its accounts hold plan keys
+    // now. A variable silently ignored would be a trap in a codebase whose configuration story is
+    // "refuse to start on anything you do not understand"; blank grants nothing, so blank passes.
+    if non_empty("TALDRO_AI_UNLIMITED_EMAILS").is_some() {
+        return Err(ConfigError::Invalid(
+            "TALDRO_AI_UNLIMITED_EMAILS",
+            "was removed with plan keys: give each of these accounts a plan key instead -- redeemed in the app, or TALDRO_PLAN_KEY on a server with one customer".to_owned(),
+        ));
+    }
+
     let timeout = {
         let raw = get("TALDRO_AI_TIMEOUT").unwrap_or_else(|| "25s".to_owned());
         let d = parse_duration(&raw).map_err(|e| ConfigError::Invalid("TALDRO_AI_TIMEOUT", e))?;
@@ -576,18 +566,6 @@ fn ai_config(get: &impl Fn(&str) -> Option<String>) -> Result<Option<AiConfig>, 
             ));
         }
     };
-    let mut unlimited_emails = Vec::new();
-    for entry in non_empty("TALDRO_AI_UNLIMITED_EMAILS")
-        .unwrap_or_default()
-        .split(',')
-        .map(str::trim)
-        .filter(|e| !e.is_empty())
-    {
-        let normalized = crate::validate::normalize_email(entry).map_err(|e| {
-            ConfigError::Invalid("TALDRO_AI_UNLIMITED_EMAILS", format!("{entry:?}: {e}"))
-        })?;
-        unlimited_emails.push(normalized);
-    }
     let price = |key: &'static str| -> Result<Option<Price>, ConfigError> {
         match non_empty(key) {
             None => Ok(None),
@@ -672,7 +650,6 @@ fn ai_config(get: &impl Fn(&str) -> Option<String>) -> Result<Option<AiConfig>, 
         access,
         taste_actions,
         taste_daily_cap,
-        unlimited_emails,
         price_input,
         price_output,
     }))
@@ -1041,36 +1018,6 @@ mod tests {
             ]))
             .is_err(),
             "an origin with no scheme is a configuration mistake, not a link"
-        );
-    }
-
-    /// The exemption is case-insensitive on both sides. Addresses are normalised to lowercase at
-    /// registration and `TALDRO_AI_UNLIMITED_EMAILS` is normalised at boot -- this pins that the
-    /// comparison survives either of those ever stopping, in the safe direction and in the unsafe
-    /// one.
-    /// Mutation: compare the raw strings (`self.unlimited_emails.contains(&email.to_owned())`)
-    /// -> the mixed-case assertions fail.
-    #[test]
-    fn the_unlimited_exemption_ignores_case_on_both_sides() {
-        let ai = AiConfig {
-            unlimited_emails: vec!["owner@example.com".to_owned()],
-            ..AiConfig::for_tests()
-        };
-        assert!(ai.is_unlimited("owner@example.com"));
-        assert!(ai.is_unlimited("Owner@Example.COM"), "the account's side");
-        assert!(
-            ai.is_unlimited("  owner@example.com  "),
-            "and it is trimmed"
-        );
-        assert!(!ai.is_unlimited("owner@example.com.evil.test"));
-        assert!(!ai.is_unlimited(""));
-        let shouting = AiConfig {
-            unlimited_emails: vec!["OWNER@EXAMPLE.COM".to_owned()],
-            ..AiConfig::for_tests()
-        };
-        assert!(
-            shouting.is_unlimited("owner@example.com"),
-            "the configured side is lowercased too, not just assumed to be"
         );
     }
 
@@ -1632,10 +1579,6 @@ mod tests {
             ("TALDRO_AI_TASTE_DAILY_CAP", "300"),
             ("TALDRO_AI_PRICE_INPUT_PER_MTOK", "2"),
             ("TALDRO_AI_PRICE_OUTPUT_PER_MTOK", "10"),
-            (
-                "TALDRO_AI_UNLIMITED_EMAILS",
-                "Owner@Example.com, second@example.com ,",
-            ),
         ]))
         .unwrap();
         let ai = c.ai.expect("a provider");
@@ -1644,12 +1587,6 @@ mod tests {
         assert_eq!(ai.taste_daily_cap, 300);
         assert_eq!(ai.price_input, Some(Price(2_000_000)));
         assert_eq!(ai.price_output, Some(Price(10_000_000)));
-        assert!(
-            ai.is_unlimited("OWNER@example.com"),
-            "the list is compared lowercased"
-        );
-        assert!(ai.is_unlimited("second@example.com"));
-        assert!(!ai.is_unlimited("third@example.com"));
         let half = |k: &'static str| {
             Config::from_lookup(lookup(&[
                 ("DATABASE_URL", "postgres://x"),
@@ -1660,6 +1597,44 @@ mod tests {
         };
         assert!(half("TALDRO_AI_PRICE_INPUT_PER_MTOK").is_err());
         assert!(half("TALDRO_AI_PRICE_OUTPUT_PER_MTOK").is_err());
+    }
+
+    /// `TALDRO_AI_UNLIMITED_EMAILS` is retired with plan keys: set, it refuses the start with a
+    /// sentence naming what replaces it, whether or not a provider is configured -- a variable
+    /// silently ignored would be a trap in a codebase that refuses anything it does not
+    /// understand. Blank grants nothing and is ignored.
+    /// MUST-RUN mutation: delete the refusal in `ai_config` -> the first `unwrap_err` panics. With
+    /// the field gone nothing else reads the variable, so the exemption would vanish in silence.
+    #[test]
+    fn the_unlimited_list_is_retired_and_refuses_the_boot() {
+        let variants: [&[(&str, &str)]; 2] = [
+            &[],
+            &[
+                ("TALDRO_AI_PROVIDER", "anthropic"),
+                ("TALDRO_AI_API_KEY", "k"),
+            ],
+        ];
+        for extra in variants {
+            let mut pairs = vec![
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_AI_UNLIMITED_EMAILS", "owner@example.com"),
+            ];
+            pairs.extend_from_slice(extra);
+            let err = Config::from_lookup(lookup(&pairs)).unwrap_err();
+            assert!(
+                matches!(err, ConfigError::Invalid("TALDRO_AI_UNLIMITED_EMAILS", _)),
+                "{err}"
+            );
+            assert!(err.to_string().contains("plan key"), "{err}");
+        }
+        assert!(
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_AI_UNLIMITED_EMAILS", "  "),
+            ]))
+            .is_ok(),
+            "blank grants nothing and is ignored"
+        );
     }
 
     /// Every value that has a shape is refused by name when it does not have it. The message

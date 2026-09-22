@@ -35,8 +35,19 @@ pub async fn get_plan(
     user: CurrentUser,
 ) -> AppResult<Json<PlanDto>> {
     let mut conn = state.pool.acquire().await?;
-    let view = view::plan_view(&mut conn, &state.plans, user.id, OffsetDateTime::now_utc()).await?;
+    let now = OffsetDateTime::now_utc();
+    let view = view::plan_view(&mut conn, &state.plans, user.id, now, ai_counted(&state)).await?;
     Ok(Json(view))
+}
+
+/// Whether this server counts AI, and so whether `GET /me/plan` reports a plan's allowance: no
+/// provider, or `TALDRO_AI_ACCESS=all`, means there is nothing to count (decided question 32).
+fn ai_counted(state: &AppState) -> bool {
+    state
+        .config
+        .ai
+        .as_ref()
+        .is_some_and(|ai| ai.access == crate::config::AiAccess::Taste)
 }
 
 /// The account row, share-locked, then the session re-checked under it: `auth::guard`'s order for
@@ -83,7 +94,7 @@ pub async fn redeem_plan(
         plan = v.claims.plan.as_str(), status = v.status(now).as_str(), "a plan key was redeemed");
     let mut conn = state.pool.acquire().await?;
     Ok(Json(
-        view::plan_view(&mut conn, &state.plans, user.id, now).await?,
+        view::plan_view(&mut conn, &state.plans, user.id, now, ai_counted(&state)).await?,
     ))
 }
 

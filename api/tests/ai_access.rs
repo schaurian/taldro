@@ -1,9 +1,9 @@
 //! Who may spend an AI action on a `taste` instance, and what happens when the answer is no.
 //!
-//! These are the money rules: a verified account gets a fixed number of AI actions for its
-//! lifetime, the instance has a daily ceiling, and a named address is exempt until plan keys
-//! exist. Every one of them is decided BEFORE a provider is dialled, and the one that can be
-//! raced is proved against a lock rather than against a stopwatch.
+//! These are the money rules for an account no plan covers: a verified account gets a fixed
+//! number of AI actions for its lifetime, and the instance has a daily ceiling. Every one of them
+//! is decided BEFORE a provider is dialled, and the one that can be raced is proved against a
+//! lock rather than against a stopwatch. What a PLAN pays for is `plan_allowance.rs`.
 
 mod common;
 
@@ -20,13 +20,12 @@ fn body() -> Value {
     json!({ "image": { "base64": png_base64(), "mime": "image/png" } })
 }
 
-fn taste(actions: u32, daily_cap: u32, unlimited: &[&str]) -> Config {
+fn taste(actions: u32, daily_cap: u32) -> Config {
     let mut config = Config::for_tests_with_ai();
     let ai = config.ai.as_mut().expect("ai on");
     ai.access = AiAccess::Taste;
     ai.taste_actions = actions;
     ai.taste_daily_cap = daily_cap;
-    ai.unlimited_emails = unlimited.iter().map(|e| (*e).to_string()).collect();
     config
 }
 
@@ -51,7 +50,7 @@ async fn taste_rows(pool: &PgPool) -> i64 {
 /// `assert_eq!(res.status, StatusCode::FORBIDDEN, ...)` fails.
 #[sqlx::test]
 async fn a_taste_account_gets_its_actions_and_then_a_403(pool: PgPool) {
-    let app = App::with_ai_config(pool.clone(), taste(2, 500, &[]));
+    let app = App::with_ai_config(pool.clone(), taste(2, 500));
     let s = bootstrap(&app).await;
     for _ in 0..2 {
         app.post(
@@ -89,7 +88,7 @@ async fn a_taste_account_gets_its_actions_and_then_a_403(pool: PgPool) {
 /// 200 and `assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, ...)` fails.
 #[sqlx::test]
 async fn the_daily_cap_is_the_whole_instance_and_is_503_ai_busy(pool: PgPool) {
-    let app = App::with_ai_config(pool.clone(), taste(25, 1, &[]));
+    let app = App::with_ai_config(pool.clone(), taste(25, 1));
     let s = bootstrap(&app).await;
     let other = direct_member(&pool, s.inventory_id, "editor@example.com", "editor").await;
     app.post(
@@ -129,69 +128,6 @@ async fn the_daily_cap_is_the_whole_instance_and_is_503_ai_busy(pool: PgPool) {
     .expect(StatusCode::OK);
 }
 
-/// An address on the unlimited list is exempt from both counters, and its rows carry `taste
-/// false` -- so an exempt account never eats the ceiling the taste accounts share.
-/// Mutation: write `taste = true` for an unlimited caller -> the `taste_rows` assertion reads 3.
-#[sqlx::test]
-async fn an_unlimited_address_spends_neither_counter(pool: PgPool) {
-    let app = App::with_ai_config(pool.clone(), taste(1, 1, &["owner@example.com"]));
-    let s = bootstrap(&app).await;
-    for _ in 0..3 {
-        app.post(
-            &format!("/inventories/{}/ai/draft", s.inventory_id),
-            &s.token,
-            body(),
-        )
-        .await
-        .expect(StatusCode::OK);
-    }
-    assert_eq!(
-        taste_rows(&pool).await,
-        0,
-        "no row of theirs counts against anything"
-    );
-    assert_eq!(
-        sqlx::query_scalar::<_, i64>("select count(*) from ai_usage")
-            .fetch_one(&pool)
-            .await
-            .unwrap(),
-        3,
-        "but every call is still in the ledger, because every call was still paid for"
-    );
-    // And the cap they did not spend is still there for somebody else.
-    let other = direct_member(&pool, s.inventory_id, "editor@example.com", "editor").await;
-    app.post(
-        &format!("/inventories/{}/ai/draft", s.inventory_id),
-        &other.token,
-        body(),
-    )
-    .await
-    .expect(StatusCode::OK);
-
-    // **Finding 5.** An exempt address must still be a VERIFIED address. The rule is held by the
-    // order of two statements in `ledger::reserve` and by nothing else, so it is asserted here:
-    // exemption is "spend the operator's key freely", and an unconfirmed address has not yet
-    // shown it belongs to anybody.
-    // Mutation: swap the verified check and the `is_unlimited` line in `reserve` (so the exempt
-    // branch returns before the check) -> this 403 reads 200 and `calls()` reads 5.
-    let calls_before = app.ai().calls();
-    unverify(&pool, s.user_id).await;
-    let res = app
-        .post(
-            &format!("/inventories/{}/ai/draft", s.inventory_id),
-            &s.token,
-            body(),
-        )
-        .await;
-    assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.text());
-    assert_eq!(res.json()["error"]["details"]["reason"], "email_unverified");
-    assert_eq!(
-        app.ai().calls(),
-        calls_before,
-        "and the provider was never dialled"
-    );
-}
-
 /// **MUST-RUN mutation.** An action the provider may have billed is an action spent: after two
 /// timeouts a two-action allowance is gone, and the refusal happens BEFORE the provider is
 /// dialled -- the fake's call counter is what proves that, because a refusal that still dialled
@@ -202,7 +138,7 @@ async fn an_unlimited_address_spends_neither_counter(pool: PgPool) {
 /// fails, because the two rows were never written.
 #[sqlx::test]
 async fn timeouts_exhaust_the_allowance_like_any_other_action(pool: PgPool) {
-    let app = App::with_ai_config(pool.clone(), taste(2, 500, &[]));
+    let app = App::with_ai_config(pool.clone(), taste(2, 500));
     let s = bootstrap(&app).await;
     app.ai().fail_timeout();
     for _ in 0..2 {
@@ -234,10 +170,9 @@ async fn timeouts_exhaust_the_allowance_like_any_other_action(pool: PgPool) {
         "the third request never reached the provider"
     );
     // And the counter a client reads says the same thing the refusal does.
-    let remaining =
-        taldro::ai::ledger::taste_remaining(&pool, app.ai_config(), s.user_id, &s.email)
-            .await
-            .unwrap();
+    let remaining = taldro::ai::ledger::taste_remaining(&pool, app.ai_config(), s.user_id)
+        .await
+        .unwrap();
     assert_eq!(remaining, Some(0));
 }
 
@@ -248,7 +183,7 @@ async fn timeouts_exhaust_the_allowance_like_any_other_action(pool: PgPool) {
 /// account's draft is a 502 instead of a 503 and the status assertion fails.
 #[sqlx::test]
 async fn timeouts_count_against_the_daily_cap_too(pool: PgPool) {
-    let app = App::with_ai_config(pool.clone(), taste(25, 2, &[]));
+    let app = App::with_ai_config(pool.clone(), taste(25, 2));
     let s = bootstrap(&app).await;
     let other = direct_member(&pool, s.inventory_id, "editor@example.com", "editor").await;
     app.ai().fail_timeout();
@@ -288,7 +223,7 @@ async fn timeouts_count_against_the_daily_cap_too(pool: PgPool) {
 /// `abandoned` assertion fails, or the row count does.
 #[sqlx::test]
 async fn a_reservation_nobody_settled_becomes_abandoned_and_stays_counted(pool: PgPool) {
-    let app = App::with_ai_config(pool.clone(), taste(2, 500, &[]));
+    let app = App::with_ai_config(pool.clone(), taste(2, 500));
     let s = bootstrap(&app).await;
 
     // A handler that never came back: `reserve` ran, `settle` never did.
@@ -351,7 +286,7 @@ async fn a_reservation_nobody_settled_becomes_abandoned_and_stays_counted(pool: 
 /// Mutation: drop the verified check -> the first assertion reads 200.
 #[sqlx::test]
 async fn an_unverified_address_is_refused_under_taste_and_not_under_all(pool: PgPool) {
-    let app = App::with_ai_config(pool.clone(), taste(25, 500, &[]));
+    let app = App::with_ai_config(pool.clone(), taste(25, 500));
     let s = bootstrap(&app).await;
     unverify(&pool, s.user_id).await;
     let res = app
@@ -387,7 +322,7 @@ async fn an_unverified_address_is_refused_under_taste_and_not_under_all(pool: Pg
 /// request under test never queued".
 #[sqlx::test]
 async fn two_calls_cannot_both_spend_the_last_action(pool: PgPool) {
-    let app = App::with_ai_config(pool.clone(), taste(1, 500, &[]));
+    let app = App::with_ai_config(pool.clone(), taste(1, 500));
     let s = bootstrap(&app).await;
     let mut tx = pool.begin().await.unwrap();
     sqlx::query("select pg_advisory_xact_lock($1, $2)")
@@ -458,7 +393,7 @@ async fn a_settled_row_says_ok_and_an_unsettled_one_says_reserved(pool: PgPool) 
 /// Mutation: swap the two prices in `cost_micro_usd` -> the row reads 12 427 and this fails.
 #[sqlx::test]
 async fn a_priced_instance_writes_the_cost_of_every_call(pool: PgPool) {
-    let mut config = taste(25, 500, &[]);
+    let mut config = taste(25, 500);
     let ai = config.ai.as_mut().expect("ai on");
     ai.price_input = Some(taldro::config::parse_price("2").unwrap());
     ai.price_output = Some(taldro::config::parse_price("10").unwrap());
@@ -486,7 +421,7 @@ async fn a_priced_instance_writes_the_cost_of_every_call(pool: PgPool) {
 /// below is refused with ai_allowance_used and `assert!(second.is_ok())` fails.
 #[sqlx::test]
 async fn two_provider_calls_are_one_action_against_the_allowance(pool: PgPool) {
-    let app = App::with_ai_config(pool.clone(), taste(2, 100, &[]));
+    let app = App::with_ai_config(pool.clone(), taste(2, 100));
     let s = bootstrap(&app).await;
 
     // One action that took three provider calls.
@@ -513,10 +448,9 @@ async fn two_provider_calls_are_one_action_against_the_allowance(pool: PgPool) {
         .unwrap();
     assert_eq!(rows, 3, "three calls, three rows: the bill is per call");
 
-    let remaining =
-        taldro::ai::ledger::taste_remaining(&pool, app.ai_config(), s.user_id, &s.email)
-            .await
-            .unwrap();
+    let remaining = taldro::ai::ledger::taste_remaining(&pool, app.ai_config(), s.user_id)
+        .await
+        .unwrap();
     assert_eq!(remaining, Some(1), "and one action, so one of two is left");
 
     // The second action still fits, which it would not if rows were being counted.
@@ -570,7 +504,7 @@ async fn the_rows_of_one_action_name_the_same_action(pool: PgPool) {
 /// 503 ai_busy and `assert!(second.is_ok())` fails.
 #[sqlx::test]
 async fn the_daily_cap_counts_actions_not_calls(pool: PgPool) {
-    let app = App::with_ai_config(pool.clone(), taste(10, 2, &[]));
+    let app = App::with_ai_config(pool.clone(), taste(10, 2));
     let s = bootstrap(&app).await;
     let first = taldro::ai::ledger::reserve(&app.state, s.user_id, Some(s.inventory_id), Kind::Ask)
         .await

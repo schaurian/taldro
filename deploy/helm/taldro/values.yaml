@@ -87,8 +87,9 @@ config:
     # cost -- "unknown", which is not the same statement as "free".
     priceInputPerMtok: ""
     priceOutputPerMtok: ""
-    # Comma-separated addresses exempt from the allowance and the daily cap, until plan keys exist.
-    unlimitedEmails: ""
+    # unlimitedEmails was removed with plan keys (#186): the API refuses to start while
+    # TALDRO_AI_UNLIMITED_EMAILS is set, and this chart no longer renders it, so a value left in an
+    # environment's values is inert. Give those accounts a plan key instead.
     # Read TALDRO_AI_API_KEY from key `ai-api-key` of existingSecret. Switch off for a local model
     # that takes no key -- with it on and no such key in the Secret, the pod sits in
     # CreateContainerConfigError and nothing in the render says why.

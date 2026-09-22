@@ -14,9 +14,8 @@ appId: ${APP_ID}
 #   - the conversation is on screen, and the question box is empty again -- only a success clears it;
 #   - at least one cited item is a real control, and tapping it opens that item.
 #
-# It signs in as the STAGING OWNER, whose address is in TALDRO_AI_UNLIMITED_EMAILS and is therefore exempt
-# from the taste allowance and from the instance-wide daily cap -- see subflows/sign-in-owner.yaml for why the
-# throwaway user cannot be used. Without the owner credentials the default selection leaves this flow out, and
+# It signs in as the STAGING OWNER, who holds an Enterprise plan key on staging, so its AI is uncounted
+# -- see subflows/sign-in-owner.yaml for why the throwaway user cannot be used. Without the owner credentials the default selection leaves this flow out, and
 # says so in one loud line.
 #
 # Android only (IOS_SKIP_FLOWS in app/e2e/lib.ios.sh): iOS is parked, its `SpeechRecogniser`/`Speaker` actuals
