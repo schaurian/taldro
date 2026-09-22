@@ -53,6 +53,13 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     ("DELETE", "/api/v1/inventories/{inv}", Class::Exit),
     ("POST", "/api/v1/inventories/{inv}/ai/ask", Class::Exit),
     ("POST", "/api/v1/inventories/{inv}/ai/draft", Class::Create),
+    // Finding an item you already have, from a photograph (#342). An `Exit` and deliberately not
+    // a `Create`: it saves nothing, and somebody at their item limit is exactly the person who
+    // most needs to find what they already own rather than buy a second one. The refusal belongs
+    // where the CREATE is, which is why `ai/draft` above carries it and this does not -- a draft
+    // ends in a save, a find ends in a list. Absent from this table it would default to `Create`
+    // and a full inventory could no longer be searched by photograph at all.
+    ("POST", "/api/v1/inventories/{inv}/ai/find", Class::Exit),
     (
         "DELETE",
         "/api/v1/inventories/{inv}/ai/threads",

@@ -48,6 +48,7 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
         "/api/v1/inventories/{inv}/items/{id}/restore",
         "/api/v1/inventories/{inv}/items/{id}/image",
         "/api/v1/inventories/{inv}/ai/draft",
+        "/api/v1/inventories/{inv}/ai/find",
         "/api/v1/inventories/{inv}/search",
         "/api/v1/inventories/{inv}/ai/ask",
         "/api/v1/inventories/{inv}/ai/threads",
@@ -81,7 +82,7 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
 
 /// Spec section 11's code table, each code with the status it is sent with: the set a generated
 /// client branches on, so every one of them has to be readable from the document alone.
-const ERROR_CODES: [(&str, &str); 24] = [
+const ERROR_CODES: [(&str, &str); 25] = [
     ("bad_request", "400"),
     ("unauthorized", "401"),
     ("invalid_credentials", "401"),
@@ -105,6 +106,10 @@ const ERROR_CODES: [(&str, &str); 24] = [
     ("validation_failed", "422"),
     ("rate_limited", "429"),
     ("internal", "500"),
+    // The 501 a route answers between the contract that publishes it and the PR that implements
+    // it. Not on `ON_ANY_OPERATION`: exactly the operations whose implementation has not landed
+    // answer it, and each names it on its own 501 row below.
+    ("not_implemented", "501"),
     ("unavailable", "503"),
 ];
 
@@ -122,7 +127,7 @@ const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
 /// extractor rejects before the handler runs. That is the "unparsable path value" row of spec
 /// section 11 and it is now on their rows;
 /// `a_path_segment_that_is_not_utf8_is_a_documented_400` holds the behaviour to it.
-const RETURNS: [&str; 55] = [
+const RETURNS: [&str; 56] = [
     "GET    /server                               ",
     "POST   /auth/register                        bad_request forbidden not_found email_taken invite_expired payload_too_large validation_failed rate_limited",
     "POST   /auth/login                           bad_request invalid_credentials payload_too_large validation_failed",
@@ -167,6 +172,7 @@ const RETURNS: [&str; 55] = [
     "POST   /inventories/{inv}/items/{id}/restore bad_request unauthorized forbidden not_found not_trashed",
     "GET    /inventories/{inv}/items/{id}/image   bad_request unauthorized not_found",
     "POST   /inventories/{inv}/ai/draft           bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type rate_limited bad_gateway",
+    "POST   /inventories/{inv}/ai/find            bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type rate_limited not_implemented bad_gateway",
     "GET    /inventories/{inv}/search             bad_request unauthorized not_found validation_failed",
     "POST   /inventories/{inv}/ai/ask             bad_request unauthorized forbidden not_found payload_too_large validation_failed rate_limited bad_gateway",
     "GET    /inventories/{inv}/ai/threads         bad_request unauthorized not_found",
@@ -390,9 +396,10 @@ async fn metrics_endpoint_renders_prometheus_text(pool: PgPool) {
 
 /// Every operation that hashes a password or decodes an image can meet the memory budget, so
 /// each documents the 503 and the `Retry-After` it carries; the two that take an image document
-/// the pixel budget's 413, and the draft, which reads an image header and answers the same 413
-/// for a photograph over the pixel budget, and a 503 when no provider is configured or the day's
-/// AI budget is gone. A generated client reads its retry policy from exactly these rows.
+/// the pixel budget's 413, and so do the two AI routes that take a photograph -- `ai/draft` and
+/// `ai/find` -- which read an image header and answer the same 413 for a photograph over the
+/// pixel budget, and a 503 when no provider is configured or the day's AI budget is gone. A
+/// generated client reads its retry policy from exactly these rows.
 #[sqlx::test]
 async fn capacity_statuses_are_documented_where_they_are_reachable(pool: PgPool) {
     let app = App::new(pool);
@@ -413,6 +420,7 @@ async fn capacity_statuses_are_documented_where_they_are_reachable(pool: PgPool)
         ("patch", "/api/v1/inventories/{inv}/items/{id}"),
         ("post", "/api/v1/inventories/{inv}/ai/draft"),
         ("post", "/api/v1/inventories/import"),
+        ("post", "/api/v1/inventories/{inv}/ai/find"),
     ];
     for (method, path) in budgeted {
         let responses = &doc["paths"][path][method]["responses"];

@@ -1,0 +1,192 @@
+//! `POST /inventories/{inv}/ai/find`, as a client reads it before the implementation exists.
+//!
+//! The contract is published ahead of the handler on purpose: both client lanes are built and
+//! tested against exactly these types and this status while the server is still being written.
+//! What this file holds to is that the `501` is reached only where the real answer will be --
+//! behind a bearer, inside a membership, and never at the item limit's expense.
+
+mod common;
+
+use common::*;
+use http::StatusCode;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use taldro::config::Config;
+use uuid::Uuid;
+
+fn body() -> Value {
+    json!({ "image": { "base64": png_base64(), "mime": "image/png" } })
+}
+
+fn path(inv: Uuid) -> String {
+    format!("/inventories/{inv}/ai/find")
+}
+
+/// The window between this contract and the implementation: a real 501 with the code a client
+/// branches on, and no `details` -- there is nothing about it a caller can act on.
+/// Mutation: answer `AppError::AiDisabled` instead -> the status assertion fails (503 != 501).
+#[sqlx::test]
+async fn the_route_answers_501_until_it_is_implemented(pool: PgPool) {
+    let app = App::with_ai(pool);
+    let s = bootstrap(&app).await;
+    let e = app
+        .post(&path(s.inventory_id), &s.token, body())
+        .await
+        .expect(StatusCode::NOT_IMPLEMENTED)
+        .json();
+    assert_eq!(e["error"]["code"], json!("not_implemented"));
+    assert_eq!(e["error"]["details"], json!(null));
+}
+
+/// The 501 is behind the bearer, not in front of it. A route published before its handler is
+/// still a route of this API: an anonymous caller learns nothing from it, including whether the
+/// inventory in the path exists.
+/// Mutation (MUST-RUN): take `CurrentUser` instead of `Member<Viewer>` -> the non-member below
+/// gets a 501; this test still passes, which is why both assertions are needed and why they are
+/// separate tests.
+#[sqlx::test]
+async fn an_anonymous_caller_is_refused_before_the_501(pool: PgPool) {
+    let app = App::with_ai(pool);
+    let s = bootstrap(&app).await;
+    let res = app
+        .req(
+            "POST",
+            &format!("/api/v1{}", path(s.inventory_id)),
+            None,
+            Some(body()),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED, "{}", res.text());
+}
+
+/// A member of nothing gets the 404 every inventory route gives, not the 501: the extractor runs
+/// first, and this route must not become the way to learn which inventories exist.
+/// Mutation (MUST-RUN): take `CurrentUser` instead of `Member<Viewer>` -> this gets a 501 and
+/// the assertion fails.
+#[sqlx::test]
+async fn a_caller_who_is_not_a_member_is_told_nothing(pool: PgPool) {
+    let app = App::with_ai(pool.clone());
+    let owner = bootstrap(&app).await;
+    let stranger = direct_member(&pool, owner.inventory_id, "stranger@example.com", "viewer").await;
+    let elsewhere = create_inventory(&app, &owner, "Shed").await;
+    let res = app.post(&path(elsewhere), &stranger.token, body()).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.text());
+    assert_eq!(res.code(), "not_found");
+}
+
+/// `Member<Viewer>`, as `ai/ask` is and unlike `ai/draft`: finding what you already own is
+/// reading. A viewer reaches the handler -- the 501 is the handler -- rather than a 403.
+/// Mutation: `Member<Editor>` -> this answers 403 and the assertion fails.
+#[sqlx::test]
+async fn a_viewer_reaches_the_route(pool: PgPool) {
+    let app = App::with_ai(pool.clone());
+    let owner = bootstrap(&app).await;
+    let viewer = direct_member(&pool, owner.inventory_id, "viewer@example.com", "viewer").await;
+    app.post(&path(owner.inventory_id), &viewer.token, body())
+        .await
+        .expect(StatusCode::NOT_IMPLEMENTED);
+}
+
+/// THE rule the route's class in `plan::guard::ROUTES` exists for, held from the contract on:
+/// an inventory at its item limit can still be searched by photograph.
+///
+/// A find saves nothing, and somebody at their limit is exactly the person who most needs to see
+/// what they already own before buying a second one; the refusal belongs where the CREATE is,
+/// which is why `ai/draft` carries `plan_items_exceeded` and this route does not. The guard runs
+/// in `Member`, BEFORE the handler, so this is testable the moment the route exists -- and an
+/// `ai/find` absent from the table would default to `Class::Create` and answer 403 here.
+/// Mutation (MUST-RUN): `Class::Exit` -> `Class::Create` in `plan::guard::ROUTES` -> this fails
+/// with 403 plan_items_exceeded where the 501 is expected.
+#[sqlx::test]
+async fn a_full_inventory_can_still_be_searched_by_photograph(pool: PgPool) {
+    let mut config = Config::for_tests_with_ai();
+    config.free_items = 1;
+    let app = App::with_ai_config(pool.clone(), config);
+    let s = bootstrap(&app).await;
+    sqlx::query(
+        "insert into items (id, inventory_id, name) values (gen_random_uuid(), $1, 'Kerzen')",
+    )
+    .bind(s.inventory_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // The limit is real: a second item is refused.
+    let res = app
+        .post(
+            &format!("/inventories/{}/items", s.inventory_id),
+            &s.token,
+            json!({ "name": "Bohrmaschine" }),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.text());
+    assert_eq!(
+        res.json()["error"]["details"]["reason"],
+        json!("plan_items_exceeded")
+    );
+
+    // And the find reaches the handler.
+    app.post(&path(s.inventory_id), &s.token, body())
+        .await
+        .expect(StatusCode::NOT_IMPLEMENTED);
+}
+
+/// The document is what the clients generate from. Asserted here rather than by reading the
+/// committed file, because `mise run api:openapi` writes that file from these very annotations
+/// and a test that read it would only be testing the generator.
+#[sqlx::test]
+async fn the_document_publishes_the_find_route_and_its_answer(pool: PgPool) {
+    let app = App::with_ai(pool);
+    let doc: Value = app
+        .req("GET", "/openapi.json", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+
+    let route = &doc["paths"]["/api/v1/inventories/{inv}/ai/find"]["post"];
+    assert!(route.is_object(), "the route is not in the document");
+    for status in [
+        "200", "400", "401", "403", "404", "413", "415", "429", "501", "502", "503",
+    ] {
+        assert!(
+            route["responses"][status].is_object(),
+            "no {status} documented"
+        );
+    }
+
+    let answer = &doc["components"]["schemas"]["FindAnswer"]["properties"];
+    for field in ["draft", "candidates", "sure", "matched"] {
+        assert!(answer[field].is_object(), "FindAnswer has no {field}");
+    }
+
+    // The candidate IS an item row. utoipa writes a `#[serde(flatten)]` as an `allOf` -- the same
+    // way it writes `SearchHit` -- so what a client generates from is `ItemDto` PLUS three
+    // fields, and the assertion has to be about the composition rather than about a flat
+    // property list that utoipa never produces.
+    let candidate = &doc["components"]["schemas"]["FindCandidate"];
+    let parts = candidate["allOf"]
+        .as_array()
+        .expect("FindCandidate is an allOf");
+    assert_eq!(parts[0]["$ref"], json!("#/components/schemas/ItemDto"));
+    for field in ["path", "score"] {
+        assert!(
+            parts[1]["properties"][field].is_object(),
+            "FindCandidate has no {field}"
+        );
+    }
+    // And the item half really does carry the fields both clients draw a row from.
+    let item = &doc["components"]["schemas"]["ItemDto"]["properties"];
+    for field in ["id", "name", "number", "image"] {
+        assert!(item[field].is_object(), "ItemDto has no {field}");
+    }
+
+    assert_eq!(
+        doc["components"]["schemas"]["AiInfo"]["properties"]["find"]["type"],
+        json!("boolean")
+    );
+    // `matched` is the two words a client branches on, and nothing else.
+    assert_eq!(
+        doc["components"]["schemas"]["FindMatch"]["enum"],
+        json!(["meaning", "words"])
+    );
+}

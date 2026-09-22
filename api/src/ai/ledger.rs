@@ -49,6 +49,14 @@ use crate::plan::key::Verified;
 pub enum Kind {
     Draft,
     Ask,
+    /// Finding an item from a photograph (#342). One provider call with the draft's own prompt,
+    /// so it is one row of exactly the draft's shape under its own word -- an operator counting
+    /// what the photographs cost can tell a find from a draft, which `draft` would have hidden.
+    ///
+    /// The `ai_usage.kind` check constraint is widened by the migration that lands the handler;
+    /// the contract PR that introduced this variant writes no `find` row, because its route
+    /// answers `501` before it reserves anything.
+    Find,
 }
 
 impl Kind {
@@ -56,6 +64,7 @@ impl Kind {
         match self {
             Kind::Draft => "draft",
             Kind::Ask => "ask",
+            Kind::Find => "find",
         }
     }
 }
@@ -779,13 +788,16 @@ mod tests {
         );
     }
 
-    /// The two kinds are the two the table's check constraint admits, spelled the same way here
-    /// and there. `ask` exists as a value in this slice and as nothing else.
+    /// Each kind is spelled here the way the `ai_usage.kind` check constraint spells it. `draft`
+    /// and `ask` are in the constraint today; `find` is the contract's word for #342 and is
+    /// admitted by the migration that lands that handler -- until then nothing reserves a `find`
+    /// row, because the route answers `501` before it reaches the ledger.
     /// Mutation: rename `Draft`'s string to "drafts" -> the insert in `reserve` violates the
     /// constraint and every draft test fails; this assertion fails first.
     #[test]
-    fn the_kinds_are_the_two_the_table_admits() {
+    fn each_kind_is_spelled_the_way_the_table_reads_it() {
         assert_eq!(Kind::Draft.as_str(), "draft");
         assert_eq!(Kind::Ask.as_str(), "ask");
+        assert_eq!(Kind::Find.as_str(), "find");
     }
 }

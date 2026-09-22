@@ -21,9 +21,9 @@ pub struct ServerInfo {
     /// to draw a button, and whether the relay happens to be up is what the request that button
     /// makes finds out. Probing it here would put an SMTP dial on an anonymous route.
     pub email: bool,
-    /// Which AI features this server has. `drafts`, `ask` and `generic` all false means no
-    /// provider is configured, which is the mode a client shows no AI at all in; `smart_search`
-    /// is independent of a provider and may be true beside them.
+    /// Which AI features this server has. `drafts`, `ask`, `find` and `generic` all false means
+    /// no provider is configured, which is the mode a client shows no AI at all in;
+    /// `smart_search` is independent of a provider and may be true beside them.
     pub ai: AiInfo,
     /// How this server gets its plan: `instance` (its operator set one key for everything, and
     /// there is nothing to redeem) or `account` (accounts redeem keys). A property of the
@@ -32,13 +32,22 @@ pub struct ServerInfo {
     pub plans: PlansInfo,
 }
 
-/// Which AI features this server has. Four booleans and nothing else: a client draws a button or
+/// Which AI features this server has. Five booleans and nothing else: a client draws a button or
 /// it does not, and nothing here says which provider or which model -- that is the operator's
 /// business, and `generic` is the only part of it anyone needs.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct AiInfo {
     /// Whether `POST /inventories/{inv}/ai/draft` exists on this server.
     pub drafts: bool,
+    /// Whether `POST /inventories/{inv}/ai/find` exists on this server: Look up's **AI photo**
+    /// option, which drafts a photograph and matches the draft against this inventory (#342).
+    ///
+    /// The same value as `drafts` today -- both are "a provider is configured" -- and a field of
+    /// its own so the two can be gated apart without a client change. The Look up screen depends
+    /// on `find` and the create form on `drafts`: the day anything gates one and not the other --
+    /// a plan that sells drafts only, a provider whose model cannot see, an operator switch --
+    /// must be a change in one server and not in three clients.
+    pub find: bool,
     /// Whether "ask taldro" exists on this server: true exactly when a provider is configured.
     /// Not affected by `smart_search` -- ask with embeddings off is ask working, on a narrower
     /// retrieval, and a client draws the same chat either way.
@@ -65,6 +74,7 @@ pub async fn server_info(State(state): State<AppState>) -> Json<ServerInfo> {
         email: state.config.mail.is_some(),
         ai: AiInfo {
             drafts: state.ai.is_some(),
+            find: state.ai.is_some(),
             ask: state.ai.is_some(),
             smart_search: state.config.embeddings,
             generic: state.config.ai.as_ref().is_some_and(|ai| ai.generic),

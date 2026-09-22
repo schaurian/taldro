@@ -137,7 +137,8 @@ async fn the_server_route_reports_version_registration_email_and_ai(pool: PgPool
             "registration": "open",
             "email": false,
             "plans": { "mode": "account" },
-            "ai": { "drafts": false, "ask": false, "smart_search": false, "generic": false }
+            "ai": { "drafts": false, "find": false, "ask": false,
+                    "smart_search": false, "generic": false }
         })
     );
     let info = invite_mode(pool)

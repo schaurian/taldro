@@ -28,7 +28,7 @@ describe('useServerInfo', () => {
       version: '0.0.0-test',
       registration: 'invite',
       email: true,
-      ai: { drafts: false, ask: false, smart_search: false, generic: false },
+      ai: { drafts: false, find: false, ask: false, smart_search: false, generic: false },
     })
   })
 })
@@ -81,6 +81,7 @@ describe('useAi', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(result.current.data?.ai).toEqual({
       drafts: true,
+      find: false,
       ask: false,
       smart_search: false,
       generic: false,
@@ -99,6 +100,7 @@ describe('useAi', () => {
     const { result } = renderHook(() => useAi(), { wrapper })
     expect(result.current).toEqual({
       drafts: false,
+      find: false,
       ask: false,
       smart_search: false,
       generic: false,
@@ -121,6 +123,7 @@ describe('useAi', () => {
     await waitFor(() => expect(result.current.drafts).toBe(false), { timeout: 10_000 })
     expect(result.current).toEqual({
       drafts: false,
+      find: false,
       ask: false,
       smart_search: false,
       generic: false,

@@ -62,6 +62,7 @@ export function useRegistrationMode(): Registration | null {
  */
 export const NO_AI: AiInfo = Object.freeze({
   drafts: false,
+  find: false,
   ask: false,
   smart_search: false,
   generic: false,

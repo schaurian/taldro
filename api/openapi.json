@@ -1334,6 +1334,174 @@
         ]
       }
     },
+    "/api/v1/inventories/{inv}/ai/find": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Find the item(s) this photograph is of, among the ones this inventory already holds.",
+        "description": "`Viewer` and not `Editor`, unlike `ai/draft` and like `ai/ask`: finding what you already own\nis reading, and a viewer may already spend the covering plan's allowance by asking a\nquestion. The WRITE this screen offers afterwards -- \"Create it from this photo\" -- is the\nitem routes' business and the clients gate it on `caps.write`.",
+        "operationId": "find",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The draft, the items it could be, and whether one of them stands clear",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: the inventory id is not a UUID, the body is not valid JSON, or image.base64 is not base64",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden. details.reason: ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory. NEVER plan_items_exceeded: finding what you already have works at the item limit, and that refusal belongs where the create is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, or the caller is not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "unsupported_media_type: the image is not a PNG or JPEG",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: more AI photographs per minute than TALDRO_AI_DRAFTS_PER_MIN, which is the same brake a draft takes; details.retry_after_seconds says how long is left",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: this server publishes the route and its implementation has not landed here yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "bad_gateway with details.reason ai_provider: the provider failed or did not answer; the reason is logged, never echoed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable: with details.reason ai_disabled no provider is configured on this server; with ai_busy the server's AI budget for today is used up; or the database is at capacity",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/inventories/{inv}/ai/threads": {
       "get": {
         "tags": [
@@ -4762,9 +4930,10 @@
       },
       "AiInfo": {
         "type": "object",
-        "description": "Which AI features this server has. Four booleans and nothing else: a client draws a button or\nit does not, and nothing here says which provider or which model -- that is the operator's\nbusiness, and `generic` is the only part of it anyone needs.",
+        "description": "Which AI features this server has. Five booleans and nothing else: a client draws a button or\nit does not, and nothing here says which provider or which model -- that is the operator's\nbusiness, and `generic` is the only part of it anyone needs.",
         "required": [
           "drafts",
+          "find",
           "ask",
           "smart_search",
           "generic"
@@ -4777,6 +4946,10 @@
           "drafts": {
             "type": "boolean",
             "description": "Whether `POST /inventories/{inv}/ai/draft` exists on this server."
+          },
+          "find": {
+            "type": "boolean",
+            "description": "Whether `POST /inventories/{inv}/ai/find` exists on this server: Look up's **AI photo**\noption, which drafts a photograph and matches the draft against this inventory (#342).\n\nThe same value as `drafts` today -- both are \"a provider is configured\" -- and a field of\nits own so the two can be gated apart without a client change. The Look up screen depends\non `find` and the create form on `drafts`: the day anything gates one and not the other --\na plan that sells drafts only, a provider whose model cannot see, an operator switch --\nmust be a change in one server and not in three clients."
           },
           "generic": {
             "type": "boolean",
@@ -5194,7 +5367,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "The machine-readable failure, the value a client branches on. One of `bad_request`,\n`unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,\n`tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,\n`conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,\n`validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `unavailable`,\n`bad_gateway`, `internal`. Each operation names the ones it can produce in its response\ndescriptions; `internal`, `timeout` and `unavailable` are possible on any of them.",
+            "description": "The machine-readable failure, the value a client branches on. One of `bad_request`,\n`unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,\n`tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,\n`conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,\n`validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `unavailable`,\n`not_implemented`, `bad_gateway`, `internal`. Each operation names the ones it can produce\nin its response descriptions; `internal`, `timeout` and `unavailable` are possible on any\nof them.",
             "example": "not_found"
           },
           "details": {
@@ -5221,6 +5394,85 @@
           },
           "message": {
             "type": "string"
+          }
+        }
+      },
+      "FindAnswer": {
+        "type": "object",
+        "description": "What a photograph came back as: what it is, what of yours it could be, and whether one of\nthem is worth naming.",
+        "required": [
+          "draft",
+          "candidates",
+          "sure",
+          "matched"
+        ],
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FindCandidate"
+            },
+            "description": "Best first, at most five. Empty means nothing in this inventory is close."
+          },
+          "draft": {
+            "$ref": "#/components/schemas/AiDraft",
+            "description": "What the provider made of the photograph -- the same object `POST …/ai/draft` returns,\nfrom the same call. \"Create it from this photo\" fills the form from this and spends\nnothing, because the draft is already here."
+          },
+          "matched": {
+            "$ref": "#/components/schemas/FindMatch"
+          },
+          "sure": {
+            "type": "boolean",
+            "description": "One candidate stands clear of the rest and is worth naming. Never true on the word path,\nand never true when `candidates` is empty."
+          }
+        }
+      },
+      "FindCandidate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ItemDto"
+          },
+          {
+            "type": "object",
+            "required": [
+              "path",
+              "score"
+            ],
+            "properties": {
+              "path": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PathEntry"
+                },
+                "description": "Ancestors, root first, parent last -- the same shape `GET /items/{id}` returns."
+              },
+              "score": {
+                "type": "number",
+                "format": "float",
+                "description": "Ranking only. A cosine similarity when `matched` is `meaning` and a reciprocal-rank score\nwhen it is `words`; comparable inside one answer and meaningless between two."
+              }
+            }
+          }
+        ],
+        "description": "One item this could be.\n\nIt flattens a whole [`ItemDto`], exactly as `search::SearchHit` does and for the same reason:\nthe result list is the item row both clients already draw, so what a person sees here is byte\nfor byte what they see in the item list and the two cannot drift. `id`, `name`, `number` and\n`image.thumb_url` are all fields of that object, which is why this struct adds only three\nthings to it."
+      },
+      "FindMatch": {
+        "type": "string",
+        "description": "Which half found these candidates.\n\nA client needs it to know what `score` means and what it may say about the answer: only the\nmeaning half can ever be `sure`, so a server without embeddings shows \"could be one of these\"\nand never a false \"looks like\".",
+        "enum": [
+          "meaning",
+          "words"
+        ]
+      },
+      "FindRequest": {
+        "type": "object",
+        "description": "One photograph. The same `image` object item create and update take, and the same one\n`DraftRequest` takes: a client that already compresses a JPEG for an item sends exactly that,\nand the byte limit, the `415` and the pixel `413` are the item rules and not new ones.",
+        "required": [
+          "image"
+        ],
+        "properties": {
+          "image": {
+            "$ref": "#/components/schemas/ImageWrite"
           }
         }
       },
@@ -6305,7 +6557,7 @@
         "properties": {
           "ai": {
             "$ref": "#/components/schemas/AiInfo",
-            "description": "Which AI features this server has. `drafts`, `ask` and `generic` all false means no\nprovider is configured, which is the mode a client shows no AI at all in; `smart_search`\nis independent of a provider and may be true beside them."
+            "description": "Which AI features this server has. `drafts`, `ask`, `find` and `generic` all false means\nno provider is configured, which is the mode a client shows no AI at all in;\n`smart_search` is independent of a provider and may be true beside them."
           },
           "email": {
             "type": "boolean",

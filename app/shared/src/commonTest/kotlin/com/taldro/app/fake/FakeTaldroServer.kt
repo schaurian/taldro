@@ -262,7 +262,7 @@ class FakeTaldroServer(
             put("registration", serverRegistration)
             put("email", serverEmail)
             // `ai` is a required field of ServerInfo, so a fake that left it out would be a
-            // document no real server sends. All four false is the shape of a server with no
+            // document no real server sends. All five false is the shape of a server with no
             // provider configured, which is what this fake is by default; a test that wants one
             // with drafts says so through [setServer].
             putJsonObject("ai") {
@@ -271,6 +271,9 @@ class FakeTaldroServer(
                 // Published and answering 501 until the search PR lands, so the fake says what a
                 // real server of this version says: the flag follows the route, not the intent.
                 put("smart_search", false)
+                // `ai.find` (#342), on the same rule: false until the find lane reads it, and
+                // present because the generated `AiInfo` marks it `@Required`.
+                put("find", false)
                 put("generic", serverGeneric)
             }
         }

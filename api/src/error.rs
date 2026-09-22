@@ -157,6 +157,20 @@ pub enum AppError {
     #[error("the plan includes no AI")]
     PlanNoAi,
 
+    /// A route this server's document publishes and whose implementation has not landed yet.
+    ///
+    /// It exists so a client lane can be built and tested against the published contract while
+    /// the server is still being written, and so that window answers something a client can tell
+    /// apart from a server that is broken. It carries no `details`: there is nothing about it a
+    /// caller can act on, and `isRetryable` on the web deliberately says no -- nothing about a
+    /// 501 is a moment that passes.
+    ///
+    /// Answering it is a decision, not an accident: an unpublished path is a 404 and an
+    /// unimplemented body is a compile error, so the only way to reach this is for a handler to
+    /// return it on purpose while its contract is already in the document.
+    #[error("this route is not implemented yet")]
+    NotImplemented,
+
     #[error("service unavailable")]
     Unavailable,
     #[error("internal error")]
@@ -179,8 +193,9 @@ pub struct ErrorDetail {
     /// `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,
     /// `conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,
     /// `validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `unavailable`,
-    /// `bad_gateway`, `internal`. Each operation names the ones it can produce in its response
-    /// descriptions; `internal`, `timeout` and `unavailable` are possible on any of them.
+    /// `not_implemented`, `bad_gateway`, `internal`. Each operation names the ones it can produce
+    /// in its response descriptions; `internal`, `timeout` and `unavailable` are possible on any
+    /// of them.
     #[schema(example = "not_found")]
     pub code: String,
     pub message: String,
@@ -245,6 +260,7 @@ impl AppError {
             | PlanNoAi => StatusCode::FORBIDDEN,
             PlanConflict(_) => StatusCode::CONFLICT,
             Unavailable | EmailDisabled | AiDisabled | AiBusy => StatusCode::SERVICE_UNAVAILABLE,
+            NotImplemented => StatusCode::NOT_IMPLEMENTED,
             AiUpstream => StatusCode::BAD_GATEWAY,
             Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -284,6 +300,7 @@ impl AppError {
             | PlanNoAi => "forbidden",
             PlanConflict(_) => "conflict",
             Unavailable | EmailDisabled | AiDisabled | AiBusy => "unavailable",
+            NotImplemented => "not_implemented",
             AiUpstream => "bad_gateway",
             Internal(_) => "internal",
         }
@@ -779,6 +796,11 @@ mod tests {
                 AppError::Unavailable,
                 StatusCode::SERVICE_UNAVAILABLE,
                 "unavailable",
+            ),
+            (
+                AppError::NotImplemented,
+                StatusCode::NOT_IMPLEMENTED,
+                "not_implemented",
             ),
             (
                 AppError::Internal(anyhow::anyhow!("boom")),

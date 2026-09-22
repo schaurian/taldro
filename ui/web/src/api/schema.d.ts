@@ -229,6 +229,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventories/{inv}/ai/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find the item(s) this photograph is of, among the ones this inventory already holds.
+         * @description `Viewer` and not `Editor`, unlike `ai/draft` and like `ai/ask`: finding what you already own
+         *     is reading, and a viewer may already spend the covering plan's allowance by asking a
+         *     question. The WRITE this screen offers afterwards -- "Create it from this photo" -- is the
+         *     item routes' business and the clients gate it on `caps.write`.
+         */
+        post: operations["find"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventories/{inv}/ai/threads": {
         parameters: {
             query?: never;
@@ -793,7 +816,7 @@ export interface components {
             /** @description At most three, lowercase. */
             tags: string[];
         };
-        /** @description Which AI features this server has. Four booleans and nothing else: a client draws a button or
+        /** @description Which AI features this server has. Five booleans and nothing else: a client draws a button or
          *     it does not, and nothing here says which provider or which model -- that is the operator's
          *     business, and `generic` is the only part of it anyone needs. */
         AiInfo: {
@@ -803,6 +826,15 @@ export interface components {
             ask: boolean;
             /** @description Whether `POST /inventories/{inv}/ai/draft` exists on this server. */
             drafts: boolean;
+            /** @description Whether `POST /inventories/{inv}/ai/find` exists on this server: Look up's **AI photo**
+             *     option, which drafts a photograph and matches the draft against this inventory (#342).
+             *
+             *     The same value as `drafts` today -- both are "a provider is configured" -- and a field of
+             *     its own so the two can be gated apart without a client change. The Look up screen depends
+             *     on `find` and the create form on `drafts`: the day anything gates one and not the other --
+             *     a plan that sells drafts only, a provider whose model cannot see, an operator switch --
+             *     must be a change in one server and not in three clients. */
+            find: boolean;
             /** @description Whether the apps should show the "generic model" label beside AI results. */
             generic: boolean;
             /** @description Whether this server searches by meaning, so a client knows whether to draw the "by
@@ -988,8 +1020,9 @@ export interface components {
              *     `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,
              *     `conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,
              *     `validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `unavailable`,
-             *     `bad_gateway`, `internal`. Each operation names the ones it can produce in its response
-             *     descriptions; `internal`, `timeout` and `unavailable` are possible on any of them.
+             *     `not_implemented`, `bad_gateway`, `internal`. Each operation names the ones it can produce
+             *     in its response descriptions; `internal`, `timeout` and `unavailable` are possible on any
+             *     of them.
              * @example not_found
              */
             code: string;
@@ -1015,6 +1048,52 @@ export interface components {
         FieldError: {
             field: string;
             message: string;
+        };
+        /** @description What a photograph came back as: what it is, what of yours it could be, and whether one of
+         *     them is worth naming. */
+        FindAnswer: {
+            /** @description Best first, at most five. Empty means nothing in this inventory is close. */
+            candidates: components["schemas"]["FindCandidate"][];
+            /** @description What the provider made of the photograph -- the same object `POST …/ai/draft` returns,
+             *     from the same call. "Create it from this photo" fills the form from this and spends
+             *     nothing, because the draft is already here. */
+            draft: components["schemas"]["AiDraft"];
+            matched: components["schemas"]["FindMatch"];
+            /** @description One candidate stands clear of the rest and is worth naming. Never true on the word path,
+             *     and never true when `candidates` is empty. */
+            sure: boolean;
+        };
+        /** @description One item this could be.
+         *
+         *     It flattens a whole [`ItemDto`], exactly as `search::SearchHit` does and for the same reason:
+         *     the result list is the item row both clients already draw, so what a person sees here is byte
+         *     for byte what they see in the item list and the two cannot drift. `id`, `name`, `number` and
+         *     `image.thumb_url` are all fields of that object, which is why this struct adds only three
+         *     things to it. */
+        FindCandidate: components["schemas"]["ItemDto"] & {
+            /** @description Ancestors, root first, parent last -- the same shape `GET /items/{id}` returns. */
+            path: components["schemas"]["PathEntry"][];
+            /**
+             * Format: float
+             * @description Ranking only. A cosine similarity when `matched` is `meaning` and a reciprocal-rank score
+             *     when it is `words`; comparable inside one answer and meaningless between two.
+             */
+            score: number;
+        };
+        /**
+         * @description Which half found these candidates.
+         *
+         *     A client needs it to know what `score` means and what it may say about the answer: only the
+         *     meaning half can ever be `sure`, so a server without embeddings shows "could be one of these"
+         *     and never a false "looks like".
+         * @enum {string}
+         */
+        FindMatch: "meaning" | "words";
+        /** @description One photograph. The same `image` object item create and update take, and the same one
+         *     `DraftRequest` takes: a client that already compresses a JPEG for an item sends exactly that,
+         *     and the byte limit, the `415` and the pixel `413` are the item rules and not new ones. */
+        FindRequest: {
+            image: components["schemas"]["ImageWrite"];
         };
         ForgotRequest: {
             /** @description Looked up, never validated: an address this cannot make sense of is answered 202 like an
@@ -1450,9 +1529,9 @@ export interface components {
         };
         /** @description What a client needs before it has an account: which actions to offer at all. */
         ServerInfo: {
-            /** @description Which AI features this server has. `drafts`, `ask` and `generic` all false means no
-             *     provider is configured, which is the mode a client shows no AI at all in; `smart_search`
-             *     is independent of a provider and may be true beside them. */
+            /** @description Which AI features this server has. `drafts`, `ask`, `find` and `generic` all false means
+             *     no provider is configured, which is the mode a client shows no AI at all in;
+             *     `smart_search` is independent of a provider and may be true beside them. */
             ai: components["schemas"]["AiInfo"];
             /** @description Whether this server sends mail. "Forgot password?", "Resend verification" and "Change
              *     email" exist only when it does.
@@ -1638,6 +1717,10 @@ export type SchemaDraftRequest = components['schemas']['DraftRequest'];
 export type SchemaErrorBody = components['schemas']['ErrorBody'];
 export type SchemaErrorDetail = components['schemas']['ErrorDetail'];
 export type SchemaFieldError = components['schemas']['FieldError'];
+export type SchemaFindAnswer = components['schemas']['FindAnswer'];
+export type SchemaFindCandidate = components['schemas']['FindCandidate'];
+export type SchemaFindMatch = components['schemas']['FindMatch'];
+export type SchemaFindRequest = components['schemas']['FindRequest'];
 export type SchemaForgotRequest = components['schemas']['ForgotRequest'];
 export type SchemaGeneratedTag = components['schemas']['GeneratedTag'];
 export type SchemaHeldPlanDto = components['schemas']['HeldPlanDto'];
@@ -2683,6 +2766,126 @@ export interface operations {
                 headers: {
                     /** @description Seconds to wait before retrying */
                     "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description bad_gateway with details.reason ai_provider: the provider failed or did not answer; the reason is logged, never echoed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unavailable: with details.reason ai_disabled no provider is configured on this server; with ai_busy the server's AI budget for today is used up; or the database is at capacity */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    find: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindRequest"];
+            };
+        };
+        responses: {
+            /** @description The draft, the items it could be, and whether one of them stands clear */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindAnswer"];
+                };
+            };
+            /** @description bad_request: the inventory id is not a UUID, the body is not valid JSON, or image.base64 is not base64 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden. details.reason: ai_allowance_used, the account has spent its free AI actions; email_unverified, the address is not confirmed and this server grants the taste to confirmed accounts only; plan_allowance_used (details.resets_at), plan_seats_used (details.seats, details.used), plan_expired (details.expired_at) or plan_no_ai, from the plan that pays for AI in this inventory. NEVER plan_items_exceeded: finding what you already have works at the item limit, and that refusal belongs where the create is */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, or the caller is not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unsupported_media_type: the image is not a PNG or JPEG */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description rate_limited: more AI photographs per minute than TALDRO_AI_DRAFTS_PER_MIN, which is the same brake a draft takes; details.retry_after_seconds says how long is left */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: this server publishes the route and its implementation has not landed here yet */
+            501: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {

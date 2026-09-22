@@ -20,6 +20,8 @@ import com.taldro.app.api.generated.models.AskAnswer
 import com.taldro.app.api.generated.models.AskRequest
 import com.taldro.app.api.generated.models.DraftRequest
 import com.taldro.app.api.generated.models.ErrorBody
+import com.taldro.app.api.generated.models.FindAnswer
+import com.taldro.app.api.generated.models.FindRequest
 import com.taldro.app.api.generated.models.MyAi
 import com.taldro.app.api.generated.models.Thread
 import com.taldro.app.api.generated.models.Threads
@@ -168,6 +170,40 @@ open class AiApi : ApiClient {
         val localVariableConfig = RequestConfig<kotlin.Any?>(
             RequestMethod.POST,
             "/api/v1/inventories/{inv}/ai/draft".replace("{" + "inv" + "}", "$inv"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return jsonRequest(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
+
+
+    /**
+     * Find the item(s) this photograph is of, among the ones this inventory already holds.
+     * &#x60;Viewer&#x60; and not &#x60;Editor&#x60;, unlike &#x60;ai/draft&#x60; and like &#x60;ai/ask&#x60;: finding what you already own is reading, and a viewer may already spend the covering plan&#39;s allowance by asking a question. The WRITE this screen offers afterwards -- \&quot;Create it from this photo\&quot; -- is the item routes&#39; business and the clients gate it on &#x60;caps.write&#x60;.
+     * @param inv 
+     * @param findRequest 
+     * @return FindAnswer
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun find(inv: kotlin.String, findRequest: FindRequest): HttpResponse<FindAnswer> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = findRequest
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.POST,
+            "/api/v1/inventories/{inv}/ai/find".replace("{" + "inv" + "}", "$inv"),
             query = localVariableQuery,
             headers = localVariableHeaders,
             requiresAuthentication = true,

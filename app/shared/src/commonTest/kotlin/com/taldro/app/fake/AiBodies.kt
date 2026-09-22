@@ -10,15 +10,18 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /**
- * The `GET /api/v1/server` body, with all four AI booleans. There is one of these in the suite and not one per
- * test file: `ai.smart_search` was added by slice 2's contract and a test that spelled the object by hand would
- * go on asserting against a three-field server the API no longer has.
+ * The `GET /api/v1/server` body, with all five AI booleans. There is one of these in the suite and not one per
+ * test file: `ai.smart_search` was added by slice 2's contract and `ai.find` by the find-by-photo contract
+ * (#342), and a test that spelled the object by hand would go on asserting against a server the API no longer
+ * has. Every one of them is `@Required` on the generated `AiInfo`, so an omitted key is not a default -- it is
+ * a body that fails to deserialise.
  */
 fun serverBody(
     drafts: Boolean = false,
     ask: Boolean = false,
     generic: Boolean = false,
     smartSearch: Boolean = false,
+    find: Boolean = false,
 ): JsonObject =
     buildJsonObject {
         put("version", JsonPrimitive("0.9.0"))
@@ -29,6 +32,7 @@ fun serverBody(
             put("ask", JsonPrimitive(ask))
             put("generic", JsonPrimitive(generic))
             put("smart_search", JsonPrimitive(smartSearch))
+            put("find", JsonPrimitive(find))
         }
     }
 

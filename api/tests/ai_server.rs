@@ -21,7 +21,8 @@ async fn without_a_provider_the_server_offers_no_ai(pool: PgPool) {
         .json();
     assert_eq!(
         info["ai"],
-        json!({ "drafts": false, "ask": false, "smart_search": false, "generic": false })
+        json!({ "drafts": false, "find": false, "ask": false,
+                "smart_search": false, "generic": false })
     );
     let s = bootstrap(&app).await;
     let mine = app
@@ -48,7 +49,8 @@ async fn with_a_provider_drafts_and_ask_are_on(pool: PgPool) {
         .json();
     assert_eq!(
         info["ai"],
-        json!({ "drafts": true, "ask": true, "smart_search": false, "generic": true })
+        json!({ "drafts": true, "find": true, "ask": true,
+                "smart_search": false, "generic": true })
     );
     let mut config = Config::for_tests_with_ai();
     config.ai.as_mut().expect("ai on").generic = false;
@@ -162,4 +164,35 @@ async fn me_ai_needs_a_bearer(pool: PgPool) {
     let app = App::with_ai(pool);
     let res = app.req("GET", "/api/v1/me/ai", None, None).await;
     assert_eq!(res.status, StatusCode::UNAUTHORIZED, "{}", res.text());
+}
+
+/// `ai.find` is its own boolean, even though it equals `ai.drafts` today.
+///
+/// The Look up screen draws its **AI photo** option from `find` and the create form draws its
+/// draft action from `drafts`; the day anything gates one and not the other -- a plan that sells
+/// drafts only, a provider whose model cannot see, an operator switch -- must be a change in one
+/// server and not in three clients.
+/// Mutation (MF1, MUST-RUN): `find: true` in `AiInfo` -> the first assertion fails.
+#[sqlx::test]
+async fn a_server_with_no_provider_offers_no_find(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let info = app
+        .req("GET", "/api/v1/server", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(
+        info["ai"],
+        json!({ "drafts": false, "find": false, "ask": false,
+                "smart_search": false, "generic": false })
+    );
+
+    let app = App::with_ai(pool);
+    let info = app
+        .req("GET", "/api/v1/server", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(info["ai"]["find"], json!(true));
+    assert_eq!(info["ai"]["drafts"], json!(true));
 }

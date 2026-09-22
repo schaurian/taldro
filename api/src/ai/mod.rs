@@ -12,6 +12,7 @@ pub mod ask;
 pub mod draft;
 pub mod embed;
 pub mod fake;
+pub mod find;
 pub mod handlers;
 pub mod ledger;
 pub mod limit;
@@ -28,6 +29,9 @@ pub mod threads;
 pub fn routes(image_body_limit: usize) -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(handlers::draft))
+        // A find carries the same photograph a draft does, so it wants the same room and belongs
+        // on the same router. It is deliberately NOT on `text_routes`.
+        .routes(routes!(find::find))
         .layer(DefaultBodyLimit::max(image_body_limit))
 }
 
