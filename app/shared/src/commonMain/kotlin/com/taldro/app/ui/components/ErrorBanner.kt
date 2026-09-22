@@ -67,6 +67,7 @@ fun ErrorBanner(
                     Text("Retry")
                 }
             }
+            ErrorRequestId(error.requestId, tag)
         }
     }
 }

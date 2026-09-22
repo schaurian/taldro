@@ -44,6 +44,7 @@ import com.taldro.app.platform.shareText
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.COMPACT_TARGET_DP
 import com.taldro.app.ui.components.EmptyState
+import com.taldro.app.ui.components.ErrorLine
 import com.taldro.app.ui.components.HoldToConfirm
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.ROW_ACTION_MAX_DP
@@ -53,7 +54,6 @@ import com.taldro.app.ui.components.ThumbBar
 import com.taldro.app.ui.nav.Sections
 import com.taldro.app.ui.text.formatDate
 import com.taldro.app.ui.text.formatRelative
-import com.taldro.app.ui.theme.body
 import com.taldro.app.ui.theme.itemName
 import com.taldro.app.ui.theme.tagMono
 import com.taldro.app.vm.MembersUiState
@@ -386,15 +386,13 @@ private fun NewCode(
 @Composable
 private fun MembersBanner(state: MembersUiState) {
     val error = state.error ?: return
-    Column(Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp)) {
-        Text(
-            state.errorMessage ?: error.message,
-            Modifier.testTag(Tags.MEMBERS_ERROR),
-            color = MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.body,
-        )
-        Text(error.code, Modifier.testTag(Tags.MEMBERS_ERROR_CODE), style = MaterialTheme.typography.bodySmall)
-    }
+    ErrorLine(
+        error = error,
+        message = state.errorMessage,
+        tag = Tags.MEMBERS_ERROR,
+        codeTag = Tags.MEMBERS_ERROR_CODE,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp),
+    )
 }
 
 @Composable

@@ -38,6 +38,7 @@ import com.taldro.app.auth.role
 import com.taldro.app.platform.rememberFilePicker
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.EmptyState
+import com.taldro.app.ui.components.ErrorRequestId
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.ScreenHeader
@@ -139,6 +140,7 @@ private fun InventoriesBody(
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.testTag(Tags.INVENTORIES_ERROR_CODE),
             )
+            ErrorRequestId(state.error?.requestId, Tags.INVENTORIES_ERROR)
         }
 
         if (state.empty) {

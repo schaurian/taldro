@@ -30,10 +30,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.auth.Role
 import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.ErrorLine
 import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.icons.TaldroIcons
 import com.taldro.app.ui.text.formatRelative
-import com.taldro.app.ui.theme.body
 import com.taldro.app.vm.HubUiState
 import com.taldro.app.vm.HubViewModel
 
@@ -216,15 +216,13 @@ private fun counted(
 @Composable
 private fun HubError(state: HubUiState) {
     val error = state.error ?: return
-    Column(Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp)) {
-        Text(
-            state.errorMessage ?: error.message,
-            Modifier.testTag(Tags.HUB_ERROR),
-            color = MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.body,
-        )
-        Text(error.code, Modifier.testTag(Tags.HUB_ERROR_CODE), style = MaterialTheme.typography.bodySmall)
-    }
+    ErrorLine(
+        error = error,
+        message = state.errorMessage,
+        tag = Tags.HUB_ERROR,
+        codeTag = Tags.HUB_ERROR_CODE,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp),
+    )
 }
 
 /**

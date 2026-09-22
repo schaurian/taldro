@@ -37,12 +37,12 @@ import com.taldro.app.images.thumbRef
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.COMPACT_TARGET_DP
 import com.taldro.app.ui.components.EmptyState
+import com.taldro.app.ui.components.ErrorLine
 import com.taldro.app.ui.components.HoldToConfirm
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.components.ThumbBar
 import com.taldro.app.ui.text.formatDate
-import com.taldro.app.ui.theme.body
 import com.taldro.app.ui.theme.extended
 import com.taldro.app.vm.TrashUiState
 import com.taldro.app.vm.TrashViewModel
@@ -274,15 +274,13 @@ private fun TrashActions(
 @Composable
 private fun TrashError(state: TrashUiState) {
     val error = state.error ?: return
-    Column(Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp)) {
-        Text(
-            state.errorMessage ?: error.message,
-            Modifier.testTag(Tags.TRASH_ERROR),
-            color = MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.body,
-        )
-        Text(error.code, Modifier.testTag(Tags.TRASH_ERROR_CODE), style = MaterialTheme.typography.bodySmall)
-    }
+    ErrorLine(
+        error = error,
+        message = state.errorMessage,
+        tag = Tags.TRASH_ERROR,
+        codeTag = Tags.TRASH_ERROR_CODE,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp),
+    )
 }
 
 /** One 56 dp hold: **Empty the trash**, `purge_all` (3.10, operation 32). A viewer gets no bar at all. */

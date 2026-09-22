@@ -834,6 +834,13 @@ object Tags {
      */
     fun planLinkOf(bannerTag: String): String = "${bannerTag}Plan"
 
+    /**
+     * The API `request_id` inside the banner or error line tagged [bannerTag]: `home.error` becomes
+     * `home.errorRequestId` (#168). Derived for the same reason [planLinkOf] is -- one composable renders
+     * every one of them, and a fifteenth surface added later gets its node without a catalogue edit.
+     */
+    fun requestIdOf(bannerTag: String): String = "${bannerTag}RequestId"
+
     /** Every constant above, for `TagsTest`. Builders for qualified tags are not listed. */
     val all: List<String> =
         listOf(

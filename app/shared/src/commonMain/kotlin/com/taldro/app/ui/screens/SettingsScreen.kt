@@ -52,6 +52,7 @@ import com.taldro.app.plan.PlanCopy
 import com.taldro.app.platform.ThemeChoice
 import com.taldro.app.platform.rememberFileExporter
 import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.ErrorLine
 import com.taldro.app.ui.components.HoldToConfirm
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
@@ -706,15 +707,13 @@ private fun AboutRow(
 @Composable
 private fun SettingsBanner(state: SettingsUiState) {
     val error = state.error ?: return
-    Column(Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp)) {
-        Text(
-            state.errorMessage ?: error.message,
-            Modifier.testTag(Tags.SETTINGS_ERROR),
-            color = MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.body,
-        )
-        Text(error.code, Modifier.testTag(Tags.SETTINGS_ERROR_CODE), style = MaterialTheme.typography.bodySmall)
-    }
+    ErrorLine(
+        error = error,
+        message = state.errorMessage,
+        tag = Tags.SETTINGS_ERROR,
+        codeTag = Tags.SETTINGS_ERROR_CODE,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp),
+    )
 }
 
 private const val GUTTER_DP = 16

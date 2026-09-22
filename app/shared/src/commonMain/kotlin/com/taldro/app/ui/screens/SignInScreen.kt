@@ -43,6 +43,7 @@ import com.taldro.app.auth.AuthCopy
 import com.taldro.app.auth.SessionNotice
 import com.taldro.app.net.OriginKind
 import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.ErrorRequestId
 import com.taldro.app.ui.components.TaldroMark
 import com.taldro.app.vm.SignInMode
 import com.taldro.app.vm.SignInUiState
@@ -418,6 +419,7 @@ private fun SignInMessage(state: SignInUiState) {
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.testTag(Tags.SIGNIN_ERROR_CODE),
             )
+            ErrorRequestId(state.error?.requestId, Tags.SIGNIN_ERROR)
         }
     }
 }
