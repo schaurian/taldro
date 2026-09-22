@@ -133,9 +133,22 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           # shellcheck disable=SC2046 # the keychain list is deliberately word-split into arguments
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
-          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
-          printf '%s' "$PROFILE_B64" | base64 --decode \
-            > ~/Library/MobileDevice/Provisioning\ Profiles/taldro.mobileprovision
+          # Two directories, because Xcode moved: Xcode 16 and later read profiles from
+          # ~/Library/Developer/Xcode/UserData/Provisioning Profiles, older ones (and some
+          # xcodebuild paths still) from ~/Library/MobileDevice/Provisioning Profiles. The archive
+          # found the profile by name in the old directory; `-exportArchive` looked only in the new
+          # one, found nothing, and reported it as "requires a provisioning profile with the
+          # Associated Domains and NFC Tag Reading features" -- v0.14.0's third attempt. The file is
+          # named by its UUID, the shape both directories expect.
+          printf '%s' "$PROFILE_B64" | base64 --decode > "$RUNNER_TEMP/taldro.mobileprovision"
+          uuid=$(security cms -D -i "$RUNNER_TEMP/taldro.mobileprovision" | plutil -extract UUID raw -)
+          for dir in ~/Library/MobileDevice/Provisioning\ Profiles \
+                     ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles; do
+            mkdir -p "$dir"
+            cp "$RUNNER_TEMP/taldro.mobileprovision" "$dir/$uuid.mobileprovision"
+          done
+          rm -f "$RUNNER_TEMP/taldro.mobileprovision"
+          echo "installed provisioning profile $uuid"
           rm -f "$RUNNER_TEMP/cert.p12"
           echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
       - name: Archive
