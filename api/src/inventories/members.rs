@@ -132,10 +132,18 @@ pub async fn update_member(
     AppJson(req): AppJson<RoleWrite>,
 ) -> AppResult<Json<MemberDto>> {
     let mut tx = state.pool.begin().await?;
-    fetch_member(&mut *tx, m.inventory_id, p.user).await?;
+    let current = fetch_member(&mut *tx, m.inventory_id, p.user).await?;
     if req.role < Role::Owner {
         last_owner_guard(&mut tx, m.inventory_id, p.user, state.config.lock_timeout).await?;
     }
+    // A promotion is growth, and may bring the inventory under the member's own plan; a demotion
+    // only ever frees a seat (plans design, *Seats*).
+    let now = OffsetDateTime::now_utc();
+    let seats = if req.role > current.role {
+        Some(crate::plan::seats::before(&mut tx, &state.plans, m.inventory_id, p.user, now).await?)
+    } else {
+        None
+    };
     sqlx::query!(
         "update memberships set role = $3 where inventory_id = $1 and user_id = $2",
         m.inventory_id,
@@ -144,6 +152,9 @@ pub async fn update_member(
     )
     .execute(&mut *tx)
     .await?;
+    if let Some(seats) = &seats {
+        crate::plan::seats::after(&mut tx, &state.plans, m.inventory_id, seats, now).await?;
+    }
     let out = fetch_member(&mut *tx, m.inventory_id, p.user).await?;
     tx.commit().await?;
     Ok(Json(out))

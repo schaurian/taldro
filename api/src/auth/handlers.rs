@@ -257,7 +257,7 @@ pub async fn register(
         create_home(&mut tx, user_id).await?
     } else {
         match (invite_code, state.config.registration) {
-            (Some(code), _) => invites::redeem(&mut tx, &code, user_id).await?,
+            (Some(code), _) => invites::redeem(&mut tx, &state.plans, &code, user_id).await?,
             // Self-service: a newcomer with no invite gets a `Home` of their own, the bootstrap
             // path generalised. Read literally, the design's "`open`: as today" would make the two
             // modes differ only in the status of one refusal and leave `GET /server` saying

@@ -12,6 +12,7 @@ use crate::auth::extract::CurrentUser;
 use crate::error::{AppError, AppJson, AppPath, AppResult, ErrorBody};
 use crate::inventories::extract::{Member, Owner};
 use crate::inventories::model::{InventorySummary, Role, summaries, summary};
+use crate::plan::state::Plans;
 use crate::validate::Validator;
 
 /// No I, O, 0, 1: codes are read aloud and typed.
@@ -48,8 +49,13 @@ fn is_gone(expires_at: Option<OffsetDateTime>, max_uses: Option<i32>, uses: i32)
 /// Joins `user_id` to the invite's inventory. Idempotent: an existing member keeps their role, the
 /// use counter is not incremented, and an expired or exhausted invite still answers rather than
 /// 410. Locks the invite row so a use cap cannot be overrun.
+///
+/// A join as an editor or an owner is growth of whatever plan ends up covering the inventory, so
+/// it passes the Teams seat gate (`plan::seats`) inside the caller's transaction: refused, the
+/// membership rolls back with it -- and in `auth::handlers::register`, so does the account.
 pub async fn redeem(
     tx: &mut PgTransaction<'_>,
+    plans: &Plans,
     code: &str,
     user_id: Uuid,
 ) -> AppResult<InventorySummary> {
@@ -76,6 +82,14 @@ pub async fn redeem(
         return Err(AppError::InviteExpired);
     }
 
+    // A member who can write takes a Teams seat; a viewer never does (plans design, *Seats*).
+    let now = OffsetDateTime::now_utc();
+    let seats = if invite.role >= Role::Editor {
+        Some(crate::plan::seats::before(tx, plans, invite.inventory_id, user_id, now).await?)
+    } else {
+        None
+    };
+
     let inserted = sqlx::query!(
         "insert into memberships (inventory_id, user_id, role) values ($1, $2, $3)
          on conflict (inventory_id, user_id) do nothing",
@@ -92,6 +106,9 @@ pub async fn redeem(
         )
         .execute(&mut **tx)
         .await?;
+    }
+    if let Some(seats) = &seats {
+        crate::plan::seats::after(tx, plans, invite.inventory_id, seats, now).await?;
     }
     summary(&mut **tx, invite.inventory_id, user_id).await
 }
@@ -283,7 +300,7 @@ pub async fn accept_invite(
     let code = normalize_code(&mut v, "code", &p.code);
     v.finish()?;
     let mut tx = state.pool.begin().await?;
-    let out = redeem(&mut tx, &code, current.id).await?;
+    let out = redeem(&mut tx, &state.plans, &code, current.id).await?;
     tx.commit().await?;
     Ok(Json(out))
 }
