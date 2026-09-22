@@ -81,7 +81,7 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
 
 /// Spec section 11's code table, each code with the status it is sent with: the set a generated
 /// client branches on, so every one of them has to be readable from the document alone.
-const ERROR_CODES: [(&str, &str); 25] = [
+const ERROR_CODES: [(&str, &str); 24] = [
     ("bad_request", "400"),
     ("unauthorized", "401"),
     ("invalid_credentials", "401"),
@@ -105,7 +105,6 @@ const ERROR_CODES: [(&str, &str); 25] = [
     ("validation_failed", "422"),
     ("rate_limited", "429"),
     ("internal", "500"),
-    ("not_implemented", "501"),
     ("unavailable", "503"),
 ];
 
@@ -142,8 +141,8 @@ const RETURNS: [&str; 55] = [
     "DELETE /me/tokens/{id}                       bad_request unauthorized not_found",
     "GET    /me/ai                                bad_request unauthorized not_found",
     "GET    /me/plan                              unauthorized",
-    "POST   /me/plan/redeem                       bad_request unauthorized forbidden conflict payload_too_large rate_limited not_implemented",
-    "DELETE /me/plan                              bad_request unauthorized not_found conflict not_implemented",
+    "POST   /me/plan/redeem                       bad_request unauthorized forbidden conflict payload_too_large rate_limited",
+    "DELETE /me/plan                              bad_request unauthorized not_found conflict",
     "GET    /lookup/{tag}                         bad_request unauthorized validation_failed",
     "GET    /inventories                          unauthorized",
     "POST   /inventories                          bad_request unauthorized payload_too_large validation_failed",

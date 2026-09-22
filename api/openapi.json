@@ -4277,16 +4277,6 @@
                 }
               }
             }
-          },
-          "501": {
-            "description": "not_implemented: published ahead of its implementation",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
           }
         },
         "security": [
@@ -4386,16 +4376,6 @@
                 "description": "Seconds to wait before retrying"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "not_implemented: published ahead of its implementation",
             "content": {
               "application/json": {
                 "schema": {
@@ -5214,7 +5194,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "The machine-readable failure, the value a client branches on. One of `bad_request`,\n`unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,\n`tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,\n`conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,\n`validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `not_implemented`,\n`unavailable`, `bad_gateway`, `internal`. Each operation names the ones it can produce in\nits response descriptions; `internal`, `timeout` and `unavailable` are possible on any of\nthem.",
+            "description": "The machine-readable failure, the value a client branches on. One of `bad_request`,\n`unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,\n`tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,\n`conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,\n`validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `unavailable`,\n`bad_gateway`, `internal`. Each operation names the ones it can produce in its response\ndescriptions; `internal`, `timeout` and `unavailable` are possible on any of them.",
             "example": "not_found"
           },
           "details": {

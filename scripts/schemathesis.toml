@@ -180,6 +180,18 @@ phases.stateful.enabled = false
 include-operation-id = "delete_threads"
 phases.stateful.enabled = false
 
+# Plan redemption (#186), held out of the stateful phase for the spec's reason: it is rate-limited
+# and it writes claims, so a chain that redeems, releases and redeems again measures the limiter.
+# The other phases still send it random strings -- every one a 400 plan_key_malformed or a 403 --
+# which is the property wanted: nothing a client can paste is a 5xx.
+[[operations]]
+include-operation-id = "redeem_plan"
+phases.stateful.enabled = false
+
+[[operations]]
+include-operation-id = "release_plan"
+phases.stateful.enabled = false
+
 
 # The three operations that send a mail. Each answers 429 once the per-address cooldown is
 # reached -- 60 s between two mails to one account, and the stateful phase chains hundreds of

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update plan_claims set released_at = now() where key_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9282f794424eaa68e02e370b0034793a2b34d2616f7c93f643149e6df09b43e4"
+}

@@ -1,20 +1,24 @@
 //! `GET /me/plan`, `POST /me/plan/redeem`, `DELETE /me/plan`.
 //!
-//! Published ahead of their behaviour (PR 1). `GET /me/plan` answers for real since PR 3; the
-//! two redemption routes answer 501 behind their extractors until PR 4, so a client lane sees the
-//! real 401 and the real 400 today and the real answers when PR 4 lands.
+//! Published ahead of their behaviour (PR 1); `GET /me/plan` answers since PR 3, the two
+//! redemption routes since PR 4. The rules of a claim are `claims`; what is here is the order
+//! around them -- instance mode, the per-address limit, the account row and the session.
 
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
+use sqlx::PgTransaction;
+use time::OffsetDateTime;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::AppState;
 use crate::auth::extract::CurrentUser;
+use crate::auth::guard;
 use crate::error::{AppError, AppJson, AppQuery, AppResult, ErrorBody};
 use crate::mail::limit::ClientIp;
-use crate::plan::dto::{PlanDto, RedeemRequest, ReleaseQuery};
+use crate::plan::dto::{PlanDto, PlanMode, RedeemRequest, ReleaseQuery};
+use crate::plan::{claims, view};
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -31,14 +35,18 @@ pub async fn get_plan(
     user: CurrentUser,
 ) -> AppResult<Json<PlanDto>> {
     let mut conn = state.pool.acquire().await?;
-    let view = crate::plan::view::plan_view(
-        &mut conn,
-        &state.plans,
-        user.id,
-        time::OffsetDateTime::now_utc(),
-    )
-    .await?;
+    let view = view::plan_view(&mut conn, &state.plans, user.id, OffsetDateTime::now_utc()).await?;
     Ok(Json(view))
+}
+
+/// The account row, share-locked, then the session re-checked under it: `auth::guard`'s order for
+/// a per-account write (#312). A redemption or a release still in flight when a password change
+/// ended its session does nothing; one that took the row first makes the change wait, and the
+/// change then ends the session as usual. The customer's lock comes after this, in `claims`, and
+/// never before it -- see the lock order in `claims`' module doc.
+async fn account_then_session(tx: &mut PgTransaction<'_>, user: &CurrentUser) -> AppResult<()> {
+    guard::account_held(tx, user.id).await?;
+    guard::session_live(tx, user.id, user.token_id).await
 }
 
 /// Redeem a plan key on this account.
@@ -51,15 +59,32 @@ pub async fn get_plan(
               (status = 409, description = "conflict. details.reason: plan_key_claimed, another account holds this key or its customer's plan; plan_key_superseded, the caller holds a newer key of the same customer; plan_instance_key, this server's plan is set by its operator and nothing is redeemed here", body = ErrorBody),
               (status = 413, description = "payload_too_large", body = ErrorBody),
               (status = 429, description = "rate_limited: too many redemptions from this address (TALDRO_PLAN_REDEEM_LIMIT); details.retry_after_seconds says when to try again", body = ErrorBody,
-               headers(("Retry-After" = u32, description = "Seconds to wait before retrying"))),
-              (status = 501, description = "not_implemented: published ahead of its implementation", body = ErrorBody)))]
+               headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]
 pub async fn redeem_plan(
-    State(_state): State<AppState>,
-    _ip: ClientIp,
-    _user: CurrentUser,
-    AppJson(_req): AppJson<RedeemRequest>,
+    State(state): State<AppState>,
+    ip: ClientIp,
+    user: CurrentUser,
+    AppJson(req): AppJson<RedeemRequest>,
 ) -> AppResult<Json<PlanDto>> {
-    Err(AppError::NotImplemented)
+    // First, before the limiter: this answer costs nothing, and in instance mode there is no
+    // redemption to limit.
+    if state.plans.mode() == PlanMode::Instance {
+        return Err(AppError::PlanConflict("plan_instance_key"));
+    }
+    // Every attempt counts, good or bad: each is a signature check and, if it holds, a write.
+    state.plan_redeem_limiter.hit(&ip.0)?;
+    let now = OffsetDateTime::now_utc();
+    let mut tx = state.pool.begin().await?;
+    account_then_session(&mut tx, &user).await?;
+    let v = claims::redeem(&mut tx, &state.plans, user.id, &req.key, now).await?;
+    tx.commit().await?;
+    // Never the key: its id and its customer are enough to find it in the issuing ledger.
+    tracing::info!(key_id = %v.claims.jti, subject = %v.claims.sub,
+        plan = v.claims.plan.as_str(), status = v.status(now).as_str(), "a plan key was redeemed");
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(
+        view::plan_view(&mut conn, &state.plans, user.id, now).await?,
+    ))
 }
 
 /// Release one of the caller's plan keys. Nothing is reset: redeeming the same key again resumes
@@ -69,12 +94,25 @@ pub async fn redeem_plan(
               (status = 400, description = "bad_request: the query string cannot be read", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 404, description = "not_found: key_id names no key the caller holds", body = ErrorBody),
-              (status = 409, description = "conflict with details.reason plan_instance_key: this server's plan is set by its operator", body = ErrorBody),
-              (status = 501, description = "not_implemented: published ahead of its implementation", body = ErrorBody)))]
+              (status = 409, description = "conflict with details.reason plan_instance_key: this server's plan is set by its operator", body = ErrorBody)))]
 pub async fn release_plan(
-    State(_state): State<AppState>,
-    _user: CurrentUser,
-    AppQuery(_q): AppQuery<ReleaseQuery>,
+    State(state): State<AppState>,
+    user: CurrentUser,
+    AppQuery(q): AppQuery<ReleaseQuery>,
 ) -> AppResult<StatusCode> {
-    Err(AppError::NotImplemented)
+    if state.plans.mode() == PlanMode::Instance {
+        return Err(AppError::PlanConflict("plan_instance_key"));
+    }
+    let mut tx = state.pool.begin().await?;
+    account_then_session(&mut tx, &user).await?;
+    claims::release(
+        &mut tx,
+        &state.plans,
+        user.id,
+        q.key_id.as_deref(),
+        OffsetDateTime::now_utc(),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
 }

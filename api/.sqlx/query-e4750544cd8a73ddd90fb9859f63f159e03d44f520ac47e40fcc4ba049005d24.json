@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select subject from plan_claims\n                  where key_id = $1 and user_id = $2 and released_at is null",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "subject",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e4750544cd8a73ddd90fb9859f63f159e03d44f520ac47e40fcc4ba049005d24"
+}

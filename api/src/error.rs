@@ -121,10 +121,6 @@ pub enum AppError {
     /// lookup against the customer account, and the place it is checked does not move.
     #[error("this archive holds {items} items and at most {limit} are allowed")]
     PlanItemLimit { limit: u32, items: u32 },
-    /// A route that is published and not answered yet: between a slice's contract PR and the PR
-    /// that implements the route. Deleted with the last `501` it answers.
-    #[error("this route is not implemented yet")]
-    NotImplemented,
     /// A plan key that is not a key at all: the shape, the base64 or the JSON is wrong, or a claim
     /// is missing or out of range.
     #[error("the plan key is malformed")]
@@ -184,10 +180,9 @@ pub struct ErrorDetail {
     /// `unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,
     /// `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,
     /// `conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,
-    /// `validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `not_implemented`,
-    /// `unavailable`, `bad_gateway`, `internal`. Each operation names the ones it can produce in
-    /// its response descriptions; `internal`, `timeout` and `unavailable` are possible on any of
-    /// them.
+    /// `validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `unavailable`,
+    /// `bad_gateway`, `internal`. Each operation names the ones it can produce in its response
+    /// descriptions; `internal`, `timeout` and `unavailable` are possible on any of them.
     #[schema(example = "not_found")]
     pub code: String,
     pub message: String,
@@ -251,7 +246,6 @@ impl AppError {
             | PlanExpired { .. }
             | PlanNoAi => StatusCode::FORBIDDEN,
             PlanConflict(_) => StatusCode::CONFLICT,
-            NotImplemented => StatusCode::NOT_IMPLEMENTED,
             Unavailable | EmailDisabled | AiDisabled | AiBusy => StatusCode::SERVICE_UNAVAILABLE,
             AiUpstream => StatusCode::BAD_GATEWAY,
             Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -291,7 +285,6 @@ impl AppError {
             | PlanExpired { .. }
             | PlanNoAi => "forbidden",
             PlanConflict(_) => "conflict",
-            NotImplemented => "not_implemented",
             Unavailable | EmailDisabled | AiDisabled | AiBusy => "unavailable",
             AiUpstream => "bad_gateway",
             Internal(_) => "internal",
@@ -1010,12 +1003,6 @@ mod tests {
     fn the_plan_refusals_carry_their_reason_and_their_numbers() {
         let at = time::macros::datetime!(2026-11-14 0:00 UTC);
         let cases: Vec<(AppError, StatusCode, &str, Value)> = vec![
-            (
-                AppError::NotImplemented,
-                StatusCode::NOT_IMPLEMENTED,
-                "not_implemented",
-                Value::Null,
-            ),
             (
                 AppError::PlanKeyMalformed,
                 StatusCode::BAD_REQUEST,

@@ -1,4 +1,5 @@
 //! Plans: the published contract (PR 1), then resolution, instance mode and `GET /me/plan` (PR 3).
+//! Redemption and release are `plan_redeem.rs` (PR 4).
 
 mod common;
 
@@ -71,44 +72,6 @@ async fn me_ai_for_an_inventory_the_caller_is_not_in_is_a_404(pool: PgPool) {
     app.get("/me/ai?inventory=not-a-uuid", &owner.token)
         .await
         .expect(StatusCode::BAD_REQUEST);
-}
-
-/// The two redemption routes are published and answer 501 until their implementation lands
-/// (PR 4), and each needs a bearer like every `/me` route: a redemption is a write against an
-/// account. `GET /me/plan` answers for real since PR 3; its 401 is the anonymous row of
-/// `openapi_document_lists_every_route_with_security` and of the tests below.
-/// MUST-RUN mutation: drop the `_user: CurrentUser` argument from `redeem_plan` -> the anonymous
-/// redemption answers 501 and `assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED, …)` fails.
-/// Nothing else authenticates the route: it is mounted on the plain API router, below no auth
-/// layer -- authentication in this crate is the extractor.
-#[sqlx::test]
-async fn the_redemption_routes_are_a_contract_behind_a_bearer(pool: PgPool) {
-    let app = App::new(pool);
-    let s = bootstrap(&app).await;
-    let routes = [
-        (
-            "POST",
-            "/api/v1/me/plan/redeem",
-            Some(json!({ "key": "taldro-plan-v1.e30.AA" })),
-        ),
-        ("DELETE", "/api/v1/me/plan", None),
-    ];
-    for (method, path, body) in routes {
-        let res = app.req(method, path, Some(&s.token), body.clone()).await;
-        assert_eq!(
-            res.status,
-            StatusCode::NOT_IMPLEMENTED,
-            "{method} {path}: {}",
-            res.text()
-        );
-        assert_eq!(res.code(), "not_implemented");
-        let anonymous = app.req(method, path, None, body).await;
-        assert_eq!(
-            anonymous.status,
-            StatusCode::UNAUTHORIZED,
-            "{method} {path}"
-        );
-    }
 }
 
 /// Instance mode is derived, never configured: a server with `TALDRO_PLAN_KEY` says so on

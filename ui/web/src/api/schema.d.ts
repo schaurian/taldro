@@ -987,10 +987,9 @@ export interface components {
              *     `unauthorized`, `invalid_credentials`, `forbidden`, `not_found`, `email_taken`,
              *     `tag_taken`, `number_retired`, `numbers_exhausted`, `cycle`, `last_owner`, `not_trashed`,
              *     `conflict`, `invite_expired`, `gone`, `payload_too_large`, `unsupported_media_type`,
-             *     `validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `not_implemented`,
-             *     `unavailable`, `bad_gateway`, `internal`. Each operation names the ones it can produce in
-             *     its response descriptions; `internal`, `timeout` and `unavailable` are possible on any of
-             *     them.
+             *     `validation_failed`, `rate_limited`, `token_name_taken`, `timeout`, `unavailable`,
+             *     `bad_gateway`, `internal`. Each operation names the ones it can produce in its response
+             *     descriptions; `internal`, `timeout` and `unavailable` are possible on any of them.
              * @example not_found
              */
             code: string;
@@ -4858,15 +4857,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not_implemented: published ahead of its implementation */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
         };
     };
     redeem_plan: {
@@ -4941,15 +4931,6 @@ export interface operations {
                 headers: {
                     /** @description Seconds to wait before retrying */
                     "Retry-After"?: number;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description not_implemented: published ahead of its implementation */
-            501: {
-                headers: {
                     [name: string]: unknown;
                 };
                 content: {
