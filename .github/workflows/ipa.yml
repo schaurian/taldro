@@ -142,6 +142,12 @@ jobs:
         if: steps.signing.outputs.signing == 'yes'
         env:
           TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          # The name of the App Store profile carried in IOS_PROFILE_B64 (and named again in
+          # ExportOptions.plist). Manual signing, stated: without CODE_SIGN_STYLE=Manual and the
+          # specifier, xcodebuild looks for an *iOS App Development* profile that automatic signing
+          # would have made, finds none, and fails the archive with "No profiles for 'com.taldro.app'
+          # were found" -- v0.14.0's first two attempts did exactly that.
+          PROFILE_NAME: taldro App Store
         run: |
           set -euo pipefail
           version="${TAG#v}"
@@ -161,6 +167,9 @@ jobs:
             MARKETING_VERSION="$version" \
             CURRENT_PROJECT_VERSION="$build" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="iPhone Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
             OTHER_CODE_SIGN_FLAGS="--keychain $KEYCHAIN" \
             archive
           echo "VERSION=$version build=$build"

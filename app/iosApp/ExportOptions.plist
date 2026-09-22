@@ -11,6 +11,16 @@
   <string>__TEAM_ID__</string>
   <key>signingStyle</key>
   <string>manual</string>
+  <!-- Manual signing names its profile: the App Store profile ipa.yml installs from
+       IOS_PROFILE_B64, keyed by the bundle id. The profile's name is the one thing this file and the
+       workflow's PROFILE_NAME must agree on. -->
+  <key>signingCertificate</key>
+  <string>iPhone Distribution</string>
+  <key>provisioningProfiles</key>
+  <dict>
+    <key>com.taldro.app</key>
+    <string>taldro App Store</string>
+  </dict>
   <key>uploadSymbols</key>
   <true/>
   <!-- No bitcode (removed by Apple), no symbol upload to a third party, no thinning: one universal
