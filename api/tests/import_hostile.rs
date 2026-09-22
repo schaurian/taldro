@@ -369,27 +369,6 @@ async fn a_photograph_entry_that_is_not_a_photograph_is_refused_and_named(pool: 
     .await;
 }
 
-/// Strict both ways. An archive that half matches its own manifest is corrupted, and saying so is
-/// more use than silently importing three quarters of it.
-#[sqlx::test]
-async fn a_manifest_that_promises_a_photo_the_archive_does_not_carry_is_refused(
-    pool: sqlx::PgPool,
-) {
-    let app = App::new(pool);
-    let s = bootstrap(&app).await;
-    let id = "018f4b2c-0000-7000-8000-000000000002";
-    let items = item_with_image(id, &format!("images/{id}.png"));
-    let body = zip_of(&[("inventory.json", manifest(&items).as_bytes())]);
-    refused(
-        &app,
-        &s,
-        body,
-        StatusCode::UNPROCESSABLE_ENTITY,
-        "validation_failed",
-    )
-    .await;
-}
-
 #[sqlx::test]
 async fn a_photo_no_item_claims_is_refused(pool: sqlx::PgPool) {
     let app = App::new(pool);

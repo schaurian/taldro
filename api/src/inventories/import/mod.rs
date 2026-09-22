@@ -13,6 +13,7 @@ pub mod plan;
 pub mod replay;
 pub mod spool;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -169,15 +170,25 @@ pub async fn claim(pool: &PgPool, user_id: Uuid, cooldown_seconds: f64) -> AppRe
 /// configuration all name the same string, and a rename cannot move two of the three.
 pub const IMPORT_PATH: &str = "/api/v1/inventories/import";
 
-/// What an import made. The inventory so a client can open it; the three counts so a client can
-/// say one true sentence about what arrived without reading the whole thing back.
+/// What an import made. The inventory so a client can open it; the counts so a client can say
+/// one true sentence about what arrived; and the id map, so a client can send each photograph to
+/// the item it belongs to afterwards.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct ImportSummary {
     pub inventory: InventorySummary,
     /// Live items. A trashed item is counted in `trashed`, not here.
     pub items: i64,
+    /// Photographs this request stored from inside the archive. Deprecated: 0 for an archive of
+    /// `inventory.json` alone, which is what the clients send, and removed once the import stops
+    /// accepting photographs inside the archive (issue #281).
     pub photos: i64,
     pub trashed: i64,
+    /// The archive's item id to the id of the item this import made from it, for every item the
+    /// archive carried, trashed ones included. The photographs follow the import one request
+    /// each -- `PATCH /inventories/{inv}/items/{id}` with `image` -- and this is how each one
+    /// finds its item. Never an id the archive used: two servers importing each other's exports
+    /// would otherwise collide on a primary key.
+    pub ids: BTreeMap<Uuid, Uuid>,
 }
 
 // Why a type exists for the request body at all: the document has to say `type: string,
@@ -200,7 +211,7 @@ pub struct ImportArchive(pub Vec<u8>);
 /// carries no address, so there is nobody on this server to attach a membership to.
 #[utoipa::path(post, path = "/inventories/import", tag = "inventories", security(("bearer" = [])),
     request_body(content = inline(ImportArchive), content_type = "application/zip",
-        description = "The zip a GET /inventories/{inv}/export produced, on this server or another one"),
+        description = "The zip a GET /inventories/{inv}/export produced, on this server or another one. Send it with inventory.json alone and upload each photograph afterwards with PATCH /inventories/{inv}/items/{id}, using `ids` from the answer; photographs inside the archive are deprecated and will be refused (issue #281)."),
     responses((status = 201, description = "The new inventory and what arrived in it", body = ImportSummary),
               (status = 400, description = "bad_request: the request could not be read", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
@@ -312,6 +323,7 @@ pub async fn import_inventory(
             items: built.items,
             photos,
             trashed: built.trashed,
+            ids: built.ids,
         }),
     ))
 }

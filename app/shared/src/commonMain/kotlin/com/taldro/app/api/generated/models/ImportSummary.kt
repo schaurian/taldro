@@ -22,22 +22,27 @@ import kotlinx.serialization.descriptors.*
 import kotlinx.serialization.encoding.*
 
 /**
- * What an import made. The inventory so a client can open it; the three counts so a client can say one true sentence about what arrived without reading the whole thing back.
+ * What an import made. The inventory so a client can open it; the counts so a client can say one true sentence about what arrived; and the id map, so a client can send each photograph to the item it belongs to afterwards.
  *
+ * @param ids The archive's item id to the id of the item this import made from it, for every item the archive carried, trashed ones included. The photographs follow the import one request each -- `PATCH /inventories/{inv}/items/{id}` with `image` -- and this is how each one finds its item. Never an id the archive used: two servers importing each other's exports would otherwise collide on a primary key.
  * @param inventory 
  * @param items Live items. A trashed item is counted in `trashed`, not here.
- * @param photos 
+ * @param photos Photographs this request stored from inside the archive. Deprecated: 0 for an archive of `inventory.json` alone, which is what the clients send, and removed once the import stops accepting photographs inside the archive (issue #281).
  * @param trashed 
  */
 @Serializable
 
 data class ImportSummary (
 
+    /* The archive's item id to the id of the item this import made from it, for every item the archive carried, trashed ones included. The photographs follow the import one request each -- `PATCH /inventories/{inv}/items/{id}` with `image` -- and this is how each one finds its item. Never an id the archive used: two servers importing each other's exports would otherwise collide on a primary key. */
+    @SerialName(value = "ids") @Required val ids: kotlin.collections.Map<kotlin.String, kotlin.String>,
+
     @SerialName(value = "inventory") @Required val inventory: InventorySummary,
 
     /* Live items. A trashed item is counted in `trashed`, not here. */
     @SerialName(value = "items") @Required val items: kotlin.Long,
 
+    /* Photographs this request stored from inside the archive. Deprecated: 0 for an archive of `inventory.json` alone, which is what the clients send, and removed once the import stops accepting photographs inside the archive (issue #281). */
     @SerialName(value = "photos") @Required val photos: kotlin.Long,
 
     @SerialName(value = "trashed") @Required val trashed: kotlin.Long

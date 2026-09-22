@@ -43,15 +43,18 @@ fun inventory(
     bodyJson.decodeFromString(InventorySummary.serializer(), inventoryJson(id, name, role, itemCount).toString())
 
 /**
- * `ImportSummary`, the 201 of `POST /inventories/import`: the inventory a client opens and the three counts
- * it says one true sentence about. The numbers are `int64` on the wire, so they are Longs here.
+ * `ImportSummary`, the 201 of `POST /inventories/import`: the inventory a client opens, the counts it says
+ * one true sentence about, and the archive-id to item-id map each photograph is sent by afterwards. The
+ * numbers are `int64` on the wire, so they are Longs here.
  */
+@Suppress("LongParameterList") // One parameter per field of the answer; a holder is the same list, renamed.
 fun importSummaryJson(
     id: String,
     name: String,
     items: Long,
     photos: Long,
     trashed: Long,
+    ids: Map<String, String> = emptyMap(),
 ): JsonObject =
     buildJsonObject {
         // The inventory's own `item_count` is what the import made live, which is `items` by definition.
@@ -59,6 +62,8 @@ fun importSummaryJson(
         put("items", items)
         put("photos", photos)
         put("trashed", trashed)
+        // Required in the generated model from the id-map contract on: a body without it does not decode.
+        put("ids", buildJsonObject { ids.forEach { (from, to) -> put(from, to) } })
     }
 
 fun inventoriesJson(vararg inventories: InventorySummary): JsonArray =

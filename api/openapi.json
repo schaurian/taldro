@@ -659,7 +659,7 @@
         "description": "Never a merge: the caller becomes the sole owner of a brand new inventory, and the archive's\nother members do not come across -- an export carries display names and roles and deliberately\ncarries no address, so there is nobody on this server to attach a membership to.",
         "operationId": "import_inventory",
         "requestBody": {
-          "description": "The zip a GET /inventories/{inv}/export produced, on this server or another one",
+          "description": "The zip a GET /inventories/{inv}/export produced, on this server or another one. Send it with inventory.json alone and upload each photograph afterwards with PATCH /inventories/{inv}/items/{id}, using `ids` from the answer; photographs inside the archive are deprecated and will be refused (issue #281).",
           "content": {
             "application/zip": {
               "schema": {
@@ -5345,14 +5345,27 @@
       },
       "ImportSummary": {
         "type": "object",
-        "description": "What an import made. The inventory so a client can open it; the three counts so a client can\nsay one true sentence about what arrived without reading the whole thing back.",
+        "description": "What an import made. The inventory so a client can open it; the counts so a client can say\none true sentence about what arrived; and the id map, so a client can send each photograph to\nthe item it belongs to afterwards.",
         "required": [
           "inventory",
           "items",
           "photos",
-          "trashed"
+          "trashed",
+          "ids"
         ],
         "properties": {
+          "ids": {
+            "type": "object",
+            "description": "The archive's item id to the id of the item this import made from it, for every item the\narchive carried, trashed ones included. The photographs follow the import one request\neach -- `PATCH /inventories/{inv}/items/{id}` with `image` -- and this is how each one\nfinds its item. Never an id the archive used: two servers importing each other's exports\nwould otherwise collide on a primary key.",
+            "additionalProperties": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "propertyNames": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           "inventory": {
             "$ref": "#/components/schemas/InventorySummary"
           },
@@ -5363,7 +5376,8 @@
           },
           "photos": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Photographs this request stored from inside the archive. Deprecated: 0 for an archive of\n`inventory.json` alone, which is what the clients send, and removed once the import stops\naccepting photographs inside the archive (issue #281)."
           },
           "trashed": {
             "type": "integer",

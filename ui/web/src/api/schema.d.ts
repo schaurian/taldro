@@ -1059,16 +1059,30 @@ export interface components {
             /** @description Advisory only; the server stores the sniffed type. */
             mime?: string | null;
         };
-        /** @description What an import made. The inventory so a client can open it; the three counts so a client can
-         *     say one true sentence about what arrived without reading the whole thing back. */
+        /** @description What an import made. The inventory so a client can open it; the counts so a client can say
+         *     one true sentence about what arrived; and the id map, so a client can send each photograph to
+         *     the item it belongs to afterwards. */
         ImportSummary: {
+            /** @description The archive's item id to the id of the item this import made from it, for every item the
+             *     archive carried, trashed ones included. The photographs follow the import one request
+             *     each -- `PATCH /inventories/{inv}/items/{id}` with `image` -- and this is how each one
+             *     finds its item. Never an id the archive used: two servers importing each other's exports
+             *     would otherwise collide on a primary key. */
+            ids: {
+                [key: string]: string;
+            };
             inventory: components["schemas"]["InventorySummary"];
             /**
              * Format: int64
              * @description Live items. A trashed item is counted in `trashed`, not here.
              */
             items: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Photographs this request stored from inside the archive. Deprecated: 0 for an archive of
+             *     `inventory.json` alone, which is what the clients send, and removed once the import stops
+             *     accepting photographs inside the archive (issue #281).
+             */
             photos: number;
             /** Format: int64 */
             trashed: number;
@@ -2198,7 +2212,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The zip a GET /inventories/{inv}/export produced, on this server or another one */
+        /** @description The zip a GET /inventories/{inv}/export produced, on this server or another one. Send it with inventory.json alone and upload each photograph afterwards with PATCH /inventories/{inv}/items/{id}, using `ids` from the answer; photographs inside the archive are deprecated and will be refused (issue #281). */
         requestBody: {
             content: {
                 "application/zip": string;

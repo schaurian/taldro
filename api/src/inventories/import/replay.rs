@@ -314,6 +314,12 @@ pub async fn inventory_and_items(
 
 /// One photograph at a time, each through the same door an upload goes through.
 ///
+/// Strict one way only, from issue #281 on. A manifest that names a photograph the archive does
+/// not carry is the archive every client now sends -- `inventory.json` alone -- so the item is
+/// made without it and the photograph follows over `PATCH /inventories/{inv}/items/{id}`, found
+/// by the id map in the answer. An `images/` entry no item claims is still refused below: an
+/// archive that carries a photograph nobody asked for is not one this server wrote.
+///
 /// `images::prepare` takes a `capacity::Budget` permit sized to the decode it is about to do and
 /// releases it when the pixels are gone, so a hundred photographs is a hundred sequential decodes
 /// and never a hundred concurrent ones. It is also the only thing in this import that can say
@@ -344,14 +350,13 @@ pub async fn photos(
         };
         let field = format!("items[{index}].image");
         // The manifest names an entry; the census knows which entries exist. The two meeting here
-        // is what catches a manifest promising a photograph the archive does not carry, and a
-        // manifest naming `x.png` for an entry called `x.jpg`.
-        let (entry_index, entry_name) = census.images.get(&item.id).ok_or_else(|| {
-            AppError::field(
-                &field,
-                &format!("names {name:?}, which the archive does not carry"),
-            )
-        })?;
+        // is what catches a manifest naming `x.png` for an entry called `x.jpg`.
+        let Some((entry_index, entry_name)) = census.images.get(&item.id) else {
+            // The manifest names a photograph this archive does not carry. From issue #281 on
+            // that is what every client sends -- `inventory.json` alone -- and the item is made
+            // without it; the id map in the answer is how the photograph finds it afterwards.
+            continue;
+        };
         if entry_name != name {
             return Err(AppError::field(
                 &field,

@@ -95,6 +95,25 @@ fn entries(archive: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
     out
 }
 
+/// What both clients send from issue #281 on: the export with every photograph taken out,
+/// `inventory.json` alone, deflated, written by the `zip` crate -- a different implementation
+/// from the `async_zip` that wrote the export and the one that reads it.
+fn manifest_only(archive: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let manifest = entries(archive)
+        .remove("inventory.json")
+        .expect("an export has a manifest");
+    let mut out = std::io::Cursor::new(Vec::new());
+    {
+        let mut w = zip::ZipWriter::new(&mut out);
+        w.start_file::<_, ()>("inventory.json", zip::write::SimpleFileOptions::default())
+            .expect("the manifest writes");
+        w.write_all(&manifest).expect("the manifest writes");
+        w.finish().expect("the archive closes");
+    }
+    out.into_inner()
+}
+
 /// The path the timeout layer keys its long deadline on has to be the path the router serves and
 /// the document publishes. Three statements, one string: a rename that moves two of them and not
 /// the third would give the import a 30 s deadline in silence.
@@ -875,6 +894,113 @@ async fn a_seeded_inventory_survives_export_import_export(pool: PgPool) {
         first, second,
         "the two documents differ by more than ids and the export envelope"
     );
+}
+
+/// MUST-RUN mutation target. The id map is how every photograph finds its item after the import,
+/// so it names every item the archive carried -- the trashed one too -- by the archive's own id,
+/// and points only into the inventory this import made. On this server the archive's ids are
+/// live items of the inventory the export came from, which is exactly the inventory a map that
+/// echoed them back would send the photographs into.
+#[sqlx::test]
+async fn the_id_map_names_every_archive_item_and_only_items_of_the_new_inventory(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let box_a = create_item(&app, &s, inv, json!({ "name": "Box A" })).await;
+    let inside = create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Inside", "parent_id": box_a }),
+    )
+    .await;
+    let trashed = create_item(&app, &s, inv, json!({ "name": "Trashed" })).await;
+    app.delete(&format!("/inventories/{inv}/items/{trashed}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    let archive = export_archive(&app, &s, inv).await;
+
+    let made = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", archive)
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    let new_inv = made["inventory"]["id"].as_str().expect("an id").to_owned();
+    let ids = made["ids"].as_object().expect("ids is an object");
+
+    let keys: std::collections::BTreeSet<String> = ids.keys().cloned().collect();
+    let want: std::collections::BTreeSet<String> = [box_a, inside, trashed]
+        .iter()
+        .map(|u| u.to_string())
+        .collect();
+    assert_eq!(
+        keys, want,
+        "every archive item is mapped, the trashed one included, and nothing else"
+    );
+    for (archive_id, item_id) in ids {
+        let item_id = item_id.as_str().expect("a mapped id is a string");
+        assert_ne!(
+            item_id, archive_id,
+            "an import never reuses the archive's ids"
+        );
+        let owner: uuid::Uuid = sqlx::query_scalar("select inventory_id from items where id = $1")
+            .bind(item_id.parse::<uuid::Uuid>().expect("a uuid"))
+            .fetch_one(&app.state.pool)
+            .await
+            .expect("the mapped item exists");
+        assert_eq!(
+            owner.to_string(),
+            new_inv,
+            "every mapped id is an item of the inventory the import made"
+        );
+    }
+}
+
+/// What the clients send from now on: `inventory.json` alone. Every item arrives, with its
+/// place in the tree, and no photograph -- the id map in the answer is how each photograph
+/// finds its item afterwards, one `PATCH` at a time.
+#[sqlx::test]
+async fn an_archive_of_the_manifest_alone_imports_every_item_without_photos(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let pic = create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Pic", "image": { "base64": png_base64(), "mime": "image/png" } }),
+    )
+    .await;
+    create_item(&app, &s, inv, json!({ "name": "Plain" })).await;
+    let archive = export_archive(&app, &s, inv).await;
+    assert!(
+        entries(&archive).contains_key(&format!("images/{pic}.png")),
+        "the fixture export carries the photograph the import will not"
+    );
+
+    let made = app
+        .post_bytes(
+            "/inventories/import",
+            &s.token,
+            "application/zip",
+            manifest_only(&archive),
+        )
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    assert_eq!(made["items"], 2);
+    assert_eq!(made["photos"], 0);
+    let new_inv = made["inventory"]["id"].as_str().unwrap().to_owned();
+    let new_pic = made["ids"][pic.to_string()]
+        .as_str()
+        .expect("the photographed item is mapped")
+        .to_owned();
+    app.get(
+        &format!("/inventories/{new_inv}/items/{new_pic}/image"),
+        &s.token,
+    )
+    .await
+    .expect(StatusCode::NOT_FOUND);
 }
 
 /// What "equal apart from ids" means, made explicit, in two passes. First every `parent_id` is
