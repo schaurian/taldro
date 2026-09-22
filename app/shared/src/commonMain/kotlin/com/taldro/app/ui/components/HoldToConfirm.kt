@@ -202,6 +202,22 @@ fun HoldToConfirm(
     }
 }
 
+/**
+ * How wide a hold control inside a ROW may get, so the words beside it always have room.
+ *
+ * Both overloads above fill their own width, and a `Row` measures an unweighted child against the whole
+ * remaining width before it gives the weighted ones what is left. So an unbounded hold beside a `weight(1f)`
+ * text column takes the entire row, the column measures at ZERO, and every word in it wraps one character to a
+ * line -- the token list's Revoke did it first (`TokensBlockTest` caught it), and the item screen's property
+ * Remove did it again in 0.13.0: "Hyundai" one letter per line, with its key drawn over it.
+ *
+ * Every per-row hold clamps to this: `TokenRow`'s Revoke, `RemoveControl` (a property row and a tag row) and a
+ * member row's Remove. The clamp has to be at least as wide as the longest WORD of the label it holds, or the
+ * wrap lands inside a word -- which is why `ThreadRowView`'s "Delete this conversation" has a wider one of its
+ * own.
+ */
+const val ROW_ACTION_MAX_DP: Int = 132
+
 /** Material 3's disabled content and outline opacities, so a disabled hold reads as the system's disabled. */
 private const val DISABLED_CONTENT_ALPHA = 0.38f
 private const val DISABLED_OUTLINE_ALPHA = 0.12f

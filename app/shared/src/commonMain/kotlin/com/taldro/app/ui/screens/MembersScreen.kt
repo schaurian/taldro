@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -45,6 +46,7 @@ import com.taldro.app.ui.components.COMPACT_TARGET_DP
 import com.taldro.app.ui.components.EmptyState
 import com.taldro.app.ui.components.HoldToConfirm
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
+import com.taldro.app.ui.components.ROW_ACTION_MAX_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.components.ThumbBar
@@ -105,7 +107,9 @@ fun MembersScreen(
             Modifier.weight(1f).verticalScroll(scroll).padding(GUTTER_DP.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            state.members.forEach { member -> MemberRow(member, state, vm) }
+            state.members.forEach { member ->
+                MemberRow(member, state, onCycleRole = vm::cycleRole, onRemove = vm::remove)
+            }
             if (state.isOwner) {
                 Column(
                     Modifier
@@ -132,11 +136,17 @@ private fun countLine(state: MembersUiState): String {
     return "$people · $you"
 }
 
+/**
+ * One person: name, address and join date, then — for an owner looking at someone else — the role chip and a
+ * dense **Remove**. Public, and taking the two writes as lambdas rather than the view model, so `RowWordsTest`
+ * can compose the real row at a phone's width and measure what the name gets.
+ */
 @Composable
-private fun MemberRow(
+fun MemberRow(
     member: MemberDto,
     state: MembersUiState,
-    vm: MembersViewModel,
+    onCycleRole: (String) -> Unit,
+    onRemove: (String) -> Unit,
 ) {
     // The signed-in user's own row carries no role control and no Remove: leaving is Settings › Leave
     // inventory, the one path that runs the inventory-gone rule of 6.8. Hidden, not disabled (3.3).
@@ -176,12 +186,14 @@ private fun MemberRow(
                     label = roleWord(Role.fromWire(member.role.value)),
                     tag = Tags.membersRole(member.userId),
                     enabled = state.busyUserId == null,
-                    onClick = { vm.cycleRole(member.userId) },
+                    onClick = { onCycleRole(member.userId) },
                 )
                 HoldToConfirm(
                     label = "Remove",
-                    onConfirm = { vm.remove(member.userId) },
-                    modifier = Modifier.testTag(Tags.membersRemove(member.userId)),
+                    onConfirm = { onRemove(member.userId) },
+                    // BOUNDED, for the reason `ROW_ACTION_MAX_DP` writes out: unbounded, this hold took every
+                    // pixel the role chip left and the name column beside it measured at zero.
+                    modifier = Modifier.widthIn(max = ROW_ACTION_MAX_DP.dp).testTag(Tags.membersRemove(member.userId)),
                     enabled = state.busyUserId == null,
                     destructive = true,
                     dense = true,

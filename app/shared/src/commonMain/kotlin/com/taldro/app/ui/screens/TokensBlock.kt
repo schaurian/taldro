@@ -27,6 +27,7 @@ import com.taldro.app.auth.AuthCopy
 import com.taldro.app.platform.SecureSurface
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.HoldToConfirm
+import com.taldro.app.ui.components.ROW_ACTION_MAX_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.text.tokenBadges
 import com.taldro.app.ui.text.tokenSubtitle
@@ -269,6 +270,3 @@ private fun SecretPanel(
         ) { Text(AuthCopy.TOKEN_DONE) }
     }
 }
-
-/** How wide a row's hold control may get, so the name beside it always has room (see [TokenRow]). */
-private const val ROW_ACTION_MAX_DP = 132

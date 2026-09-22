@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -66,6 +67,7 @@ import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.ProgressHairline
 import com.taldro.app.ui.components.QuantityStepper
 import com.taldro.app.ui.components.QueuedChip
+import com.taldro.app.ui.components.ROW_ACTION_MAX_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.TagBadge
 import com.taldro.app.ui.components.ThumbBar
@@ -102,10 +104,19 @@ fun showsSeeAll(total: Long): Boolean = total > CHILDREN_SHOWN
  * The destructive **Remove** beside a property row and beside a tag badge — one composable so the two cannot
  * drift, and public so a test can measure the real one.
  *
- * It is `HoldToConfirm`'s `label:` overload, which draws its own outlined container and sizes to its content.
- * The content overload inside `Modifier.size(SECONDARY_DP)` is what this replaces: a 48 dp SQUARE, width and
- * height both, around a row that pays 16 dp of padding on each side — 16 dp of text column for the word
- * "Remove", which wrapped to one character per line and clipped after two. It rendered as "R" over "e".
+ * It is `HoldToConfirm`'s `label:` overload, which draws its own outlined container. The content overload inside
+ * `Modifier.size(SECONDARY_DP)` is what this replaced: a 48 dp SQUARE, width and height both, around a row that
+ * pays 16 dp of padding on each side — 16 dp of text column for the word "Remove", which wrapped to one character
+ * per line and clipped after two. It rendered as "R" over "e".
+ *
+ * **Its width is bounded HERE, and that is load-bearing.** The label overload fills its own width, and a `Row`
+ * measures an unweighted child against the whole remaining width before it gives the weighted cells beside it
+ * what is left — so in 0.13.0 this took the entire property row, the key and value measured at ZERO, and
+ * "Hyundai" rendered one letter per line with the dimmed "brand" drawn over it. The bound lives in the control
+ * rather than at its call sites so that no row can compose it unbounded again. `dense` is the 34 dp row form the
+ * component documents for exactly this (a per-row Revoke / Remove / Delete forever): its smaller label keeps
+ * "Remove" on one line inside the bound at a 1.3 font scale, where the bar-sized label wraps inside the word.
+ * The 48 dp floor is still the caller's `heightIn`, so the touch target does not shrink.
  */
 @Composable
 fun RemoveControl(
@@ -117,7 +128,8 @@ fun RemoveControl(
         label = "Remove",
         onConfirm = onConfirm,
         enabled = enabled,
-        modifier = modifier.heightIn(min = SECONDARY_DP),
+        dense = true,
+        modifier = modifier.widthIn(max = ROW_ACTION_MAX_DP.dp).heightIn(min = SECONDARY_DP),
     )
 }
 
@@ -780,56 +792,33 @@ private fun PropertiesBlock(
             state.properties.forEachIndexed { index, entry ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 val draft = state.property?.takeIf { it.index == index }
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag(Tags.itemProp(index)),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PropertyCell(
-                        text = draft?.key ?: entry.first,
-                        editing = draft != null,
-                        tag = Tags.itemPropKey(index),
-                        enabled = state.editable,
-                        dimmed = true,
-                        onEdit = { vm.editProperty(index) },
-                        onChange = vm::setPropertyKey,
-                    )
-                    PropertyCell(
-                        text = draft?.value ?: entry.second,
-                        editing = draft != null,
-                        tag = Tags.itemPropValue(index),
-                        enabled = state.editable,
-                        dimmed = false,
-                        onEdit = { vm.editProperty(index) },
-                        onChange = vm::setPropertyValue,
-                    )
-                    if (state.editable) {
-                        // `enabled`, like every sibling destructive control on this screen and on `Browse`:
-                        // `removeProperty` refuses while a write is in flight, so without it the 600 ms hold ran
-                        // to a full ring and then did nothing at all.
-                        RemoveControl(
-                            onConfirm = { vm.removeProperty(entry.first) },
-                            enabled = !state.busy,
-                            modifier = Modifier.testTag(Tags.itemPropRemove(index)),
-                        )
-                    }
-                }
+                PropertyRow(
+                    index = index,
+                    key = draft?.key ?: entry.first,
+                    value = draft?.value ?: entry.second,
+                    editing = draft != null,
+                    enabled = state.editable,
+                    onEdit = { vm.editProperty(index) },
+                    onKeyChange = vm::setPropertyKey,
+                    onValueChange = vm::setPropertyValue,
+                    onRemove = { vm.removeProperty(entry.first) }.takeIf { state.editable },
+                    // `enabled`, like every sibling destructive control on this screen and on `Browse`:
+                    // `removeProperty` refuses while a write is in flight, so without it the 600 ms hold ran
+                    // to a full ring and then did nothing at all.
+                    removeEnabled = !state.busy,
+                )
             }
             if (adding != null) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag(Tags.itemProp(adding.index)),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PropertyCell(adding.key, true, Tags.itemPropKey(adding.index), true, true, { }, vm::setPropertyKey)
-                    PropertyCell(
-                        adding.value,
-                        true,
-                        Tags.itemPropValue(adding.index),
-                        true,
-                        false,
-                        { },
-                        vm::setPropertyValue,
-                    )
-                }
+                PropertyRow(
+                    index = adding.index,
+                    key = adding.key,
+                    value = adding.value,
+                    editing = true,
+                    enabled = true,
+                    onEdit = { },
+                    onKeyChange = vm::setPropertyKey,
+                    onValueChange = vm::setPropertyValue,
+                )
             }
             // The property editor's own refusal (a blank key). Composed once for the whole block, not per row: a
             // server 422 names `properties.<key>` and still goes to the banner, so this node carries one message
@@ -842,6 +831,91 @@ private fun PropertiesBlock(
                     modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.ITEM_PROP_ADD),
                 ) { Text("Add detail") }
             }
+        }
+    }
+}
+
+/**
+ * One row of the properties table: the key, dimmed, and the value, each half of what [RemoveControl] leaves, with
+ * a gap between them so the two words never touch. Public, and taking plain values rather than the view model,
+ * so `RowWordsTest` can compose the real row at a phone's width and measure what its words get — the same trade
+ * [ItemActionRow] makes. [onRemove] null composes no Remove: a viewer's row, and the row being added.
+ *
+ * The cells are aligned to the TOP, not centred. A value long enough to wrap — "folding remote" beside a Remove
+ * on a 360 dp phone, a serial number with a note after it — is a paragraph, and a centred key floated halfway
+ * down it instead of reading as the label of its first line. In a one-line row every cell is 48 dp tall, so top
+ * and centre are the same place there.
+ */
+@Composable
+@Suppress("LongParameterList") // One argument per thing the two call sites differ in; each names them.
+fun PropertyRow(
+    index: Int,
+    key: String,
+    value: String,
+    editing: Boolean,
+    enabled: Boolean,
+    onEdit: () -> Unit,
+    onKeyChange: (String) -> Unit,
+    onValueChange: (String) -> Unit,
+    onRemove: (() -> Unit)? = null,
+    removeEnabled: Boolean = true,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag(Tags.itemProp(index)),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(CELL_GAP_DP.dp),
+    ) {
+        PropertyCell(
+            text = key,
+            editing = editing,
+            tag = Tags.itemPropKey(index),
+            enabled = enabled,
+            dimmed = true,
+            onEdit = onEdit,
+            onChange = onKeyChange,
+        )
+        PropertyCell(
+            text = value,
+            editing = editing,
+            tag = Tags.itemPropValue(index),
+            enabled = enabled,
+            dimmed = false,
+            onEdit = onEdit,
+            onChange = onValueChange,
+        )
+        if (onRemove != null) {
+            RemoveControl(
+                onConfirm = onRemove,
+                enabled = removeEnabled,
+                modifier = Modifier.testTag(Tags.itemPropRemove(index)),
+            )
+        }
+    }
+}
+
+/**
+ * One tag and, for an editor, its [RemoveControl]. Public for the same reason as [PropertyRow].
+ *
+ * The badge is WEIGHTED, which makes the `Row` measure it after the bounded Remove rather than before it. It came
+ * first and unweighted, so a tag as long as a QR payload — 40 to 100 characters, and the field accepts them —
+ * took the whole row and left Remove zero pixels; `fill = false` keeps a short tag at its own width, and the
+ * badge's own ellipsis handles the long one.
+ */
+@Composable
+fun TagRow(
+    index: Int,
+    tag: String,
+    onRemove: (() -> Unit)?,
+    removeEnabled: Boolean = true,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TagBadge(text = tag, modifier = Modifier.weight(1f, fill = false).testTag(Tags.itemTag(index)))
+        if (onRemove != null) {
+            RemoveControl(
+                onConfirm = onRemove,
+                enabled = removeEnabled,
+                modifier = Modifier.testTag(Tags.itemTagRemove(index)),
+            )
         }
     }
 }
@@ -896,18 +970,14 @@ private fun TagsBlock(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         state.tags.forEachIndexed { index, tag ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TagBadge(text = tag, modifier = Modifier.testTag(Tags.itemTag(index)))
-                if (state.editable) {
-                    // `enabled`, for the same reason as the property Remove above: `removeTag` refuses while a
-                    // write is in flight, and a hold that fills its ring and does nothing is a broken control.
-                    RemoveControl(
-                        onConfirm = { vm.removeTag(tag) },
-                        enabled = !state.busy,
-                        modifier = Modifier.testTag(Tags.itemTagRemove(index)),
-                    )
-                }
-            }
+            TagRow(
+                index = index,
+                tag = tag,
+                onRemove = { vm.removeTag(tag) }.takeIf { state.editable },
+                // `enabled`, for the same reason as the property Remove above: `removeTag` refuses while a write
+                // is in flight, and a hold that fills its ring and does nothing is a broken control.
+                removeEnabled = !state.busy,
+            )
         }
         // 4.5: one field, three fills. The field is composed whenever the item is editable and no other editor
         // is open — nothing opens it — and **Scan NFC tag** only while it is blank, so a typed value and an
@@ -1134,6 +1204,9 @@ private const val STOW_WEIGHT = 2f
 private const val TRASH_WEIGHT = 1f
 
 private const val ICON_DP = 20
+
+/** Between a property's key and its value, so a wrapped key never runs into the value beside it. */
+private const val CELL_GAP_DP = 8
 
 /** The photoless **Add a photo** row: one secondary target plus the dashed panel's own padding. */
 private val ADD_PHOTO_DP = 72.dp
