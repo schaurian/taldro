@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.15.0](https://github.com/schaurian/taldro/compare/v0.14.0...v0.15.0) (2026-09-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** AI allowances from the plan; TALDRO_AI_UNLIMITED_EMAILS retired ([#340](https://github.com/schaurian/taldro/issues/340))
+
+### Features
+
+* **api:** AI allowances from the plan; TALDRO_AI_UNLIMITED_EMAILS retired ([#340](https://github.com/schaurian/taldro/issues/340)) ([a14f38d](https://github.com/schaurian/taldro/commit/a14f38dbfed7eb68118c561c114bad7b5f17dcb7))
+* **api:** item limits — one guard, the Free 2 000, a plan's own, imports and restores ([#332](https://github.com/schaurian/taldro/issues/332)) ([7016996](https://github.com/schaurian/taldro/commit/70169968f50fb7f3550b31e01620791575db24e9))
+* **api:** Teams seats gate growth — invites, registrations, promotions ([#339](https://github.com/schaurian/taldro/issues/339)) ([d34fc94](https://github.com/schaurian/taldro/commit/d34fc94edd2ca1535a74443e8a1ef2d6c4975e56))
+* **api:** the import contract — a manifest-only archive and the id map ([#347](https://github.com/schaurian/taldro/issues/347)) ([64c10c6](https://github.com/schaurian/taldro/commit/64c10c68389a3205791b9d64e0cc59f29aece19c))
+* **app:** plans — the refusals where the action is, and the AI counters ([#337](https://github.com/schaurian/taldro/issues/337)) ([8b5e6e5](https://github.com/schaurian/taldro/commit/8b5e6e580a8e28ec257eac354371f27b46eedb3a))
+* **ui:** call AI if it's AI — every control that spends an action says so ([#348](https://github.com/schaurian/taldro/issues/348)) ([946754a](https://github.com/schaurian/taldro/commit/946754a8de965516e8e73e1bde9d2bf20aa86f39))
+* **ui:** the New item form, with one AI action ([#353](https://github.com/schaurian/taldro/issues/353)) ([dc43542](https://github.com/schaurian/taldro/commit/dc43542d7f0f2f3068c4edad2f08f6f8867d69cf))
+
+
+### Bug Fixes
+
+* **api:** an import re-counts under the pool lock, and three plan rules get their tests ([#354](https://github.com/schaurian/taldro/issues/354)) ([81377ec](https://github.com/schaurian/taldro/commit/81377ec0b88ed03c0b0f3bd51c0e4d2372c8e26a))
+* **ios:** the NFC entitlement asks for TAG only ([#355](https://github.com/schaurian/taldro/issues/355)) ([7e1e4cd](https://github.com/schaurian/taldro/commit/7e1e4cdaf38f17cd5eac2200d67d6fcd9ea6cc73))
+* **ui:** the import's plan refusal links to the plan ([#357](https://github.com/schaurian/taldro/issues/357)) ([472c19d](https://github.com/schaurian/taldro/commit/472c19dc4ec2cc62dd2153dbf41cb9ba2e31d85f))
+
 ## [0.14.0](https://github.com/schaurian/taldro/compare/v0.13.0...v0.14.0) (2026-09-22)
 
 
