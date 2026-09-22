@@ -10,6 +10,8 @@ import com.taldro.app.auth.Session
 import com.taldro.app.auth.isOwner
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.TaldroError
+import com.taldro.app.plan.PlanContext
+import com.taldro.app.plan.PlanCopy
 import com.taldro.app.repo.InventoryRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -214,6 +216,9 @@ class MembersViewModel(
             error = error,
             errorMessage =
                 when (error) {
+                    // #186: a promotion past the plan's seats. With its numbers, because the owner reading it is
+                    // the one person who can free a seat (web plan, decided question 5).
+                    is TaldroError.PlanRefused -> PlanCopy.refusalSentence(error.refusal, PlanContext.PROMOTE)
                     is TaldroError.LastOwner -> "Make someone else an owner first"
                     is TaldroError.Validation -> error.fields.joinToString("; ") { "${it.field}: ${it.message}" }
                     is TaldroError.Network -> "No connection"

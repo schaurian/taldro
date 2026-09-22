@@ -219,3 +219,10 @@ private fun BrowseRoute.isPick(): Boolean = pickMoveOf != null || pickAttachTag 
 
 val LocalNavigator: ProvidableCompositionLocal<Navigator> =
     staticCompositionLocalOf { error("No Navigator in this composition") }
+
+/**
+ * **See your plan** (#186): how a banner that explains a plan refusal reaches the plan screen without knowing
+ * the navigator. Provided by `TaldroApp` over the signed-in graph ONLY -- the nav host and the resolve sheet both
+ * -- so a signed-out screen, where there is no plan to see, never offers the link. Null elsewhere.
+ */
+val LocalOpenPlan: ProvidableCompositionLocal<(() -> Unit)?> = staticCompositionLocalOf { null }

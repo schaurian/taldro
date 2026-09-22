@@ -12,6 +12,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.taldro.app.api.generated.models.AiAccess
+import com.taldro.app.api.generated.models.MyAi
 import com.taldro.app.ui.screens.DraftForm
 import com.taldro.app.ui.screens.DraftFormActions
 import com.taldro.app.ui.screens.SettingsAiBlock
@@ -56,7 +58,7 @@ class AiScreenshotTest {
                             ),
                         suggestedTags = listOf("tool", "power", "4006381333931"),
                         canDraft = true,
-                        tasteRemaining = 12,
+                        myAi = MyAi(access = AiAccess.TASTE, tasteRemaining = 12),
                     ),
                     DraftFormActions(),
                 )
@@ -78,7 +80,7 @@ class AiScreenshotTest {
                             aiDrafts = true,
                             aiGeneric = false,
                             autoDraft = true,
-                            tasteRemaining = 12,
+                            myAi = MyAi(access = AiAccess.TASTE, tasteRemaining = 12),
                         ),
                         onAutoDraft = {},
                         onSpeak = {},

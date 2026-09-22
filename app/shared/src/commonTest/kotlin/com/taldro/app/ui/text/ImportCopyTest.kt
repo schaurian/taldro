@@ -1,7 +1,10 @@
 package com.taldro.app.ui.text
 
 import com.taldro.app.net.FieldError
+import com.taldro.app.net.PlanReason
+import com.taldro.app.net.PlanRefusal
 import com.taldro.app.net.TaldroError
+import com.taldro.app.plan.PlanCopy
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -91,6 +94,30 @@ class ImportCopyTest {
         assertTrue(
             ImportCopy.failure(err).startsWith("That export file is damaged: images/018f.jpg: cannot be read"),
             "the entry a person has to go and look at is the one detail worth showing",
+        )
+    }
+
+    /**
+     * An archive past the plan's item limit says what it would add against what the plan allows -- and, as every
+     * import failure, that nothing was created. The server's own cap is unchanged.
+     * Mutation: drop the `PlanRefused` arm of `failure` -> the plan refusal reads "The import did not finish."
+     */
+    @Test
+    fun anArchivePastThePlansLimitSaysWhatItWouldAdd() {
+        val refused =
+            TaldroError.PlanRefused(
+                PlanRefusal(PlanReason.ITEMS_EXCEEDED, limit = 2000, used = 1500, adding = 600),
+                403,
+                "api words",
+                "r1",
+            )
+        assertEquals(
+            PlanCopy.itemsImportRefused(600, 2000, 1500) + " " + ImportCopy.NOTHING_KEPT,
+            ImportCopy.failure(refused),
+        )
+        assertEquals(
+            ImportCopy.TOO_MANY_ITEMS + " " + ImportCopy.NOTHING_KEPT,
+            ImportCopy.failure(TaldroError.Forbidden(403, "x", "r", reason = "plan_item_limit")),
         )
     }
 }

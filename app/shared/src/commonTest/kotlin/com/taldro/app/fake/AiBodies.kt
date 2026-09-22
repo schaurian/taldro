@@ -1,5 +1,6 @@
 package com.taldro.app.fake
 
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -115,12 +116,40 @@ fun messageBody(
         put("created_at", JsonPrimitive(at))
     }
 
-/** `GET /me/ai`. `taste_remaining` absent is "no counter applies to you", never "none left". */
+/**
+ * `GET /me/ai`. `taste_remaining` absent is "no counter applies to you", never "none left". The plan fields
+ * (#186) are optional in the contract and absent unless a test names them, so every older caller is unchanged.
+ */
+@Suppress("LongParameterList") // One named parameter per optional field of the document; splitting it would hide it.
 fun myAiBody(
     access: String = "taste",
     tasteRemaining: Int? = null,
+    plan: String? = null,
+    planStatus: String? = null,
+    allowance: JsonObject? = null,
+    seat: JsonObject? = null,
 ): JsonObject =
     buildJsonObject {
         put("access", JsonPrimitive(access))
         tasteRemaining?.let { put("taste_remaining", JsonPrimitive(it)) }
+        plan?.let { put("plan", JsonPrimitive(it)) }
+        planStatus?.let { put("plan_status", JsonPrimitive(it)) }
+        allowance?.let { put("allowance", it) }
+        seat?.let { put("seat", it) }
+    }
+
+/** `MyAi.allowance`: the spec's month, with [remaining] null meaning an unbounded pool. */
+fun allowanceBody(
+    remaining: Long?,
+    resetsAt: String? = null,
+    pooled: Boolean = true,
+): JsonObject =
+    buildJsonObject {
+        put("remaining", remaining?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("granted", JsonPrimitive(2400))
+        put("rolled_over", JsonPrimitive(300))
+        put("pooled", JsonPrimitive(pooled))
+        put("period_start", JsonPrimitive("2026-10-14T12:00:00Z"))
+        put("period_end", JsonPrimitive("2026-11-14T12:00:00Z"))
+        put("resets_at", resetsAt?.let { JsonPrimitive(it) } ?: JsonNull)
     }

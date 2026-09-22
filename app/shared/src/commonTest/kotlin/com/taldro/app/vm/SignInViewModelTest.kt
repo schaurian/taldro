@@ -6,6 +6,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.taldro.app.auth.AuthCopy
 import com.taldro.app.fake.TestGraph
+import com.taldro.app.fake.planRefusalDetails
+import com.taldro.app.plan.PlanCopy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -583,6 +585,38 @@ class SignInViewModelTest {
                 g.session.current.value
                     ?.baseUrl,
             )
+            g.close()
+        }
+
+    /**
+     * A registration whose invite would take a seat that does not exist is refused WHOLE -- no account was created
+     * (API decided question 19) -- and the sentence says so, and what to ask the inviter for.
+     * Mutation: drop the `PlanRefused` arm of `message` -> the line reads the generic "Something went wrong".
+     */
+    @Test
+    fun aRegistrationWithEverySeatTakenCreatesNothingAndSaysSo() =
+        runTest(dispatcher) {
+            val g = TestGraph(scheduler = testScheduler)
+            g.server.fail(
+                "POST",
+                "/auth/register",
+                403,
+                "forbidden",
+                details = planRefusalDetails("plan_seats_used", "seats" to 1L, "used" to 1L),
+            )
+            val vm = viewModel(g)
+            fillRegister(vm, code = "invite-1")
+
+            vm.register()
+            awaitState(vm) { !it.busy }
+
+            assertEquals(PlanCopy.SEATS_REGISTER_REFUSED, vm.state.value.errorMessage)
+            assertEquals(
+                "forbidden",
+                vm.state.value.error
+                    ?.code,
+            )
+            assertNull(g.session.current.value)
             g.close()
         }
 }

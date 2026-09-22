@@ -15,6 +15,9 @@ import com.taldro.app.net.TaldroError
  * API's own message -- "entry 12: invalid utf-8 in name" is not a sentence. The one exception is a 422 that
  * names an archive ENTRY rather than `format` or `version`: there the entry is the only thing that tells a
  * person which file in their archive is the problem, so it is shown as the detail of [damaged].
+ *
+ * A plan refusal (#186) is worded by `PlanCopy`, the plans wording table, and only followed here by
+ * [NOTHING_KEPT].
  */
 object ImportCopy {
     const val TITLE: String = "Import"
@@ -60,6 +63,10 @@ object ImportCopy {
                 is TaldroError.UnsupportedMedia -> NOT_A_ZIP
                 is TaldroError.Validation -> validation(error)
                 is TaldroError.RateLimited -> onceAMinute(error.retryAfterSeconds)
+                // #186: the archive would take the plan past its item limit. The message is already the plan's
+                // sentence with the numbers (`adding`, `limit`, `used`); NOTHING_KEPT follows it like every
+                // other import failure.
+                is TaldroError.PlanRefused -> error.message
                 // `token_read_only` is the other reason a 403 lands here, and it is not a sentence about the
                 // archive: a read-only API token cannot import at all, which FAILED says without claiming
                 // the file is at fault.

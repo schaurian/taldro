@@ -11,8 +11,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.taldro.app.ai.AskTurn
 import com.taldro.app.ai.TurnRole
+import com.taldro.app.api.generated.models.AiAccess
 import com.taldro.app.api.generated.models.AskItem
 import com.taldro.app.api.generated.models.ItemDto
+import com.taldro.app.api.generated.models.MyAi
 import com.taldro.app.api.generated.models.PathEntry
 import com.taldro.app.ui.components.LocateLine
 import com.taldro.app.ui.screens.AskActions
@@ -69,7 +71,7 @@ class AskShotsTest {
                     state =
                         AskUiState(
                             canAsk = true,
-                            tasteRemaining = 11,
+                            myAi = MyAi(access = AiAccess.TASTE, tasteRemaining = 11),
                             threadId = "t-1",
                             turns =
                                 listOf(

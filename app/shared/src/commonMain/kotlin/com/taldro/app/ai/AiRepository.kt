@@ -77,6 +77,16 @@ class AiRepository(
     /** `GET /me/ai`: the caller's own allowance, asked before a photograph is taken and again after each draft. */
     suspend fun allowance(): ApiResult<MyAi> = client.call { ai.myAi() }
 
+    /**
+     * `GET /me/ai?inventory=<active>`: what pays for AI in the inventory on screen (#186) -- an AI action is
+     * charged to the plan covering the inventory it happens in, which may be somebody else's plan. The draft
+     * form and the ask screen ask this; Settings asks [allowance], the account's strongest plan.
+     */
+    suspend fun allowanceHere(): ApiResult<MyAi> {
+        val inv = active.id ?: return noInventory()
+        return client.call { ai.myAi(inventory = inv) }
+    }
+
     private fun <T> noInventory(): ApiResult<T> =
         ApiResult.Err(TaldroError.BadRequest(null, "No inventory is selected", null))
 

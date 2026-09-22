@@ -5,6 +5,8 @@ import com.taldro.app.fake.TestGraph
 import com.taldro.app.fake.bodies
 import com.taldro.app.fake.inviteBody
 import com.taldro.app.fake.memberBody
+import com.taldro.app.fake.planRefusalDetails
+import com.taldro.app.plan.PlanCopy
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -305,6 +307,49 @@ class MembersViewModelTest {
             assertTrue(
                 g.server.requests.none { it.method == "PATCH" || it.method == "DELETE" },
                 "the view model refuses admin actions it does not render",
+            )
+            g.close()
+        }
+
+    /**
+     * A promotion past the plan's seats says how many are taken and what frees one: the owner reading it is the one
+     * person who can act on it (web plan, decided question 5).
+     * Mutation: drop the `PlanRefused` arm of `withError` -> the line reads the context-free `SEATS_REFUSED`.
+     */
+    @Test
+    fun a_promotion_past_the_seats_says_how_many_are_taken() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@taldro.test")
+            val mate = g.server.addUser("mate@taldro.test")
+            val home = g.server.addInventory("Home", owner)
+            g.server.addMember(home.id, mate, "viewer")
+            g.signedIn(owner, home.id)
+            g.server.respond(
+                "GET",
+                "/inventories/${home.id}/members",
+                200,
+                bodies(memberBody(owner.id, owner.email, "owner"), memberBody(mate.id, mate.email, "viewer")),
+            )
+            g.server.respond("GET", "/inventories/${home.id}/invites", 200, bodies())
+            val vm = members(g)
+            awaitState(vm.state) { !it.loading }
+            g.server.fail(
+                "PATCH",
+                "/inventories/${home.id}/members/${mate.id}",
+                403,
+                "forbidden",
+                details = planRefusalDetails("plan_seats_used", "seats" to 8L, "used" to 8L),
+            )
+
+            vm.cycleRole(mate.id)
+            awaitState(vm.state) { it.busyUserId == null && it.error != null }
+
+            assertEquals(PlanCopy.seatsPromoteRefused(8, 8), vm.state.value.errorMessage)
+            assertEquals(
+                "forbidden",
+                vm.state.value.error
+                    ?.code,
             )
             g.close()
         }

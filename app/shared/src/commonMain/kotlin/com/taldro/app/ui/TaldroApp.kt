@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +60,7 @@ import com.taldro.app.ui.nav.BrowseRoute
 import com.taldro.app.ui.nav.GraphKey
 import com.taldro.app.ui.nav.GraphScope
 import com.taldro.app.ui.nav.ItemRoute
+import com.taldro.app.ui.nav.LocalOpenPlan
 import com.taldro.app.ui.nav.MainNavHost
 import com.taldro.app.ui.nav.Navigator
 import com.taldro.app.ui.nav.ScanRoute
@@ -98,19 +100,25 @@ fun TaldroApp(graph: AppGraph) {
                 GraphScope(GraphKey.Main) {
                     val nav = rememberNavController()
                     val navigator = remember(nav) { graph.navigatorFactory(nav) }
+                    // **See your plan** (#186), over the whole signed-in graph -- the nav host AND the resolve
+                    // sheet -- so every banner that explains a plan refusal can offer the way to the plan, and
+                    // no signed-out screen can.
+                    val openPlan: () -> Unit = remember(navigator) { { navigator.openPlan() } }
                     ArmScannerWhileResumed(graph.scanner)
                     ScanContextProvider(graph, nav)
                     LaunchScanRouter(graph, nav, navigator)
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        MainNavHost(graph, nav, navigator)
-                        ScanNavigationCollector(
-                            graph.pipeline.navigation,
-                            onOpenItem = navigator::openItemFromScan,
-                            onOpenBrowse = navigator::openBrowse,
-                            onOpenPlace = navigator::openPlaceFromScan,
-                        )
-                        val sheet by graph.scanViewModel.sheet.collectAsStateWithLifecycle()
-                        ResolveSheetHost(sheet, graph.scanViewModel, graph.images, graph.scanContext)
+                    CompositionLocalProvider(LocalOpenPlan provides openPlan) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            MainNavHost(graph, nav, navigator)
+                            ScanNavigationCollector(
+                                graph.pipeline.navigation,
+                                onOpenItem = navigator::openItemFromScan,
+                                onOpenBrowse = navigator::openBrowse,
+                                onOpenPlace = navigator::openPlaceFromScan,
+                            )
+                            val sheet by graph.scanViewModel.sheet.collectAsStateWithLifecycle()
+                            ResolveSheetHost(sheet, graph.scanViewModel, graph.images, graph.scanContext)
+                        }
                     }
                 }
         }

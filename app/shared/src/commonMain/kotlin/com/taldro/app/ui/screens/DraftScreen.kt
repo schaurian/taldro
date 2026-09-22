@@ -292,7 +292,7 @@ fun DraftForm(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        state.counter?.let {
+        state.counter.text?.let {
             Text(
                 it,
                 Modifier.testTag(Tags.DRAFT_COUNTER),

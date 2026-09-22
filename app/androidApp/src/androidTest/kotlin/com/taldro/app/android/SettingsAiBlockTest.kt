@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.taldro.app.api.generated.models.AiAccess
+import com.taldro.app.api.generated.models.MyAi
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.screens.SettingsAiBlock
 import com.taldro.app.ui.theme.TaldroTheme
@@ -44,7 +46,12 @@ class SettingsAiBlockTest {
     }
 
     private fun withAi(generic: Boolean = false) =
-        SettingsUiState(aiDrafts = true, aiGeneric = generic, autoDraft = true, tasteRemaining = 12)
+        SettingsUiState(
+            aiDrafts = true,
+            aiGeneric = generic,
+            autoDraft = true,
+            myAi = MyAi(access = AiAccess.TASTE, tasteRemaining = 12),
+        )
 
     @Test
     fun theBlockSaysTheSpecSWordsAndNamesAnthropic() {
@@ -80,7 +87,7 @@ class SettingsAiBlockTest {
     /** `taste_remaining: null` renders no line at all, and certainly not a zero. */
     @Test
     fun anUnlimitedAccountSeesNoCounter() {
-        show(withAi().copy(tasteRemaining = null))
+        show(withAi().copy(myAi = null))
         compose.onNodeWithTag(Tags.SETTINGS_AI_COUNTER).assertDoesNotExist()
         compose.onNodeWithTag(Tags.SETTINGS_AI_AUTODRAFT).assertIsDisplayed()
     }

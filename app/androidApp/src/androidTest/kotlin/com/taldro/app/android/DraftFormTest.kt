@@ -10,6 +10,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.taldro.app.ai.AiCopy
+import com.taldro.app.api.generated.models.AiAccess
+import com.taldro.app.api.generated.models.MyAi
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.screens.DraftForm
 import com.taldro.app.ui.screens.DraftFormActions
@@ -44,7 +46,7 @@ class DraftFormTest {
             properties = listOf(DraftProperty("brand", "Bosch", drafted = true), DraftProperty("note", "mine")),
             suggestedTags = listOf("tool"),
             canDraft = true,
-            tasteRemaining = 3,
+            myAi = MyAi(access = AiAccess.TASTE, tasteRemaining = 3),
         )
 
     private fun show(
@@ -117,7 +119,7 @@ class DraftFormTest {
     /** The counter sits where the action is, in the singular when there is one left. */
     @Test
     fun theCounterSitsBesideTheAction() {
-        show(drafted().copy(tasteRemaining = 1))
+        show(drafted().copy(myAi = MyAi(access = AiAccess.TASTE, tasteRemaining = 1)))
         compose.onNodeWithTag(Tags.DRAFT_COUNTER).assertIsDisplayed()
         compose.onNodeWithText("1 free AI action left").assertIsDisplayed()
     }

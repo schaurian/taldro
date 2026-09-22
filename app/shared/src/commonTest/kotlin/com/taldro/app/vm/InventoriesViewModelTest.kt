@@ -6,8 +6,10 @@ import com.taldro.app.cache.ListKeys
 import com.taldro.app.fake.TestGraph
 import com.taldro.app.fake.inventory
 import com.taldro.app.fake.inventoryJson
+import com.taldro.app.fake.planRefusalDetails
 import com.taldro.app.fake.previewJson
 import com.taldro.app.fake.user
+import com.taldro.app.plan.PlanCopy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -304,6 +306,34 @@ class InventoriesViewModelTest {
                     ?.id,
                 "the one remaining inventory is picked (6.8)",
             )
+            g.close()
+        }
+
+    /**
+     * Joining as someone who can edit, with every seat of the inventory's plan taken: the joiner is not the plan's
+     * holder, so no numbers -- what they can ask for instead.
+     * Mutation: `withError(result.error)` without `PlanContext.JOIN` in `join` -> the line reads `SEATS_REFUSED`.
+     */
+    @Test
+    fun joiningWithEverySeatTakenSaysWhatToAskFor() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val vm = viewModelOver(g, "inv-a" to "A")
+            g.server.fail(
+                "POST",
+                "/invites/FULL/accept",
+                403,
+                "forbidden",
+                details = planRefusalDetails("plan_seats_used", "seats" to 8L, "used" to 8L),
+            )
+
+            vm.toggleJoin()
+            vm.setJoinCode("full")
+            awaitUi(vm) { it.preview != null || it.error != null }
+            vm.join()
+            awaitUi(vm) { !it.busy && it.error?.code == "forbidden" }
+
+            assertEquals(PlanCopy.SEATS_JOIN_REFUSED, vm.uiState.value.errorMessage)
             g.close()
         }
 }

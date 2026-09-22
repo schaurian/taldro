@@ -239,7 +239,7 @@ class AskViewModelTest {
             g.server.fail("POST", "/inventories/$inv/ai/ask", 502, "bad_gateway", "no")
             val vm = g.graph.askViewModel(null)
             advanceUntilIdle()
-            assertEquals(AiCopy.aiActionsLeft(12), vm.state.value.counter)
+            assertEquals(AiCopy.aiActionsLeft(12), vm.state.value.counter.text)
             vm.setTyped("where is the drill?")
             vm.send()
             advanceUntilIdle()

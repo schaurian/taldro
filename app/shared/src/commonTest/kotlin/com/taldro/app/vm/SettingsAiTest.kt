@@ -149,7 +149,7 @@ class SettingsAiTest {
     /**
      * `taste_remaining: null` means "no counter applies to you", never "none left". A zero there would tell
      * somebody with unlimited access that they have run out.
-     * Mutation: make `aiCounter` read `AiCopy.aiActionsLeft(tasteRemaining ?: 0)` -> `assertNull` fails.
+     * Mutation: make `aiCounter` read `AiCopy.aiActionsLeft(myAi?.tasteRemaining ?: 0)` -> `assertNull` fails.
      */
     @Test
     fun no_allowance_means_no_counter_and_not_a_zero() =

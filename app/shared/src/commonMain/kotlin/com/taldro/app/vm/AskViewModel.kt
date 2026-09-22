@@ -3,11 +3,14 @@ package com.taldro.app.vm
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.taldro.app.ai.AiCopy
+import com.taldro.app.ai.AiCounter
 import com.taldro.app.ai.AiRepository
+import com.taldro.app.ai.AiWhere
 import com.taldro.app.ai.AskTurn
 import com.taldro.app.ai.questionTurn
 import com.taldro.app.ai.turnOfAnswer
 import com.taldro.app.ai.turnsOfThread
+import com.taldro.app.api.generated.models.MyAi
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.ServerCapabilities
 import com.taldro.app.net.TaldroError
@@ -43,8 +46,8 @@ data class AskUiState(
     val notice: String? = null,
     /** The API `code` beside it, so flows assert on codes and never on copy (spec 6.7, 9.3). */
     val noticeCode: String? = null,
-    /** `GET /me/ai`'s `taste_remaining`; null is "no counter applies to you", never "none left". */
-    val tasteRemaining: Long? = null,
+    /** `GET /me/ai`, whole (#186): the counter is decided from all of it, not from the taste alone. */
+    val myAi: MyAi? = null,
     /** A conversation opened from the list is being read back. */
     val loading: Boolean = false,
 ) {
@@ -55,8 +58,8 @@ data class AskUiState(
 
     val sendLabel: String get() = if (sending) AiCopy.ASK_SENDING else AiCopy.ASK_SEND
 
-    /** Null renders no line at all: see [tasteRemaining]. */
-    val counter: String? get() = tasteRemaining?.let { AiCopy.aiActionsLeft(it) }
+    /** The web's `aiCounter`: `text` null renders no line at all. **Ask** stays enabled either way. */
+    val counter: AiCounter get() = AiCopy.aiCounter(myAi, AiWhere.INVENTORY)
 
     val empty: Boolean get() = turns.isEmpty() && pending == null
 
@@ -192,8 +195,9 @@ class AskViewModel(
 
     /** A failed read leaves the last number alone: it is decoration beside a control that works without it. */
     private suspend fun refreshAllowance() {
-        when (val result = ai.allowance()) {
-            is ApiResult.Ok -> mutable.update { it.copy(tasteRemaining = result.value.tasteRemaining) }
+        // `allowanceHere`, not `allowance` (#186): a question is charged to the plan covering THIS inventory.
+        when (val result = ai.allowanceHere()) {
+            is ApiResult.Ok -> mutable.update { it.copy(myAi = result.value) }
             is ApiResult.Err -> Unit
         }
     }

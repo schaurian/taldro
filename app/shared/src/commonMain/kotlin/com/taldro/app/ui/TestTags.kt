@@ -822,6 +822,13 @@ object Tags {
 
     fun planHeldCancel(n: Int): String = "plan.heldCancel.$n"
 
+    /**
+     * **See your plan** inside the banner tagged [bannerTag]: `home.error` -> `home.errorPlan` (#186). Derived
+     * from the banner's own tag rather than added per screen, because `ErrorBanner` covers six of them and a
+     * seventh added later gets the link -- and its node -- without a catalogue edit.
+     */
+    fun planLinkOf(bannerTag: String): String = "${bannerTag}Plan"
+
     /** Every constant above, for `TagsTest`. Builders for qualified tags are not listed. */
     val all: List<String> =
         listOf(

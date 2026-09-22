@@ -368,7 +368,7 @@ private fun QuestionBar(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        state.counter?.let { counter ->
+        state.counter.text?.let { counter ->
             Text(
                 counter,
                 Modifier.testTag(Tags.ASK_COUNTER),
