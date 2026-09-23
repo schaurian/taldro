@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Flow 23's other half: an import needs a real archive on the device before the picker can pick one.
 #   import-fixture.sh push      builds a small export, puts it in Downloads, names it in env.pass1
+#   import-fixture.sh check     asserts the photographs flow 23 restored are on the server
 #   import-fixture.sh cleanup   removes it from the device and deletes the inventory the import made
 #
 # The archive is built from a THROWAWAY inventory this script makes, fills with three items and then
@@ -11,7 +12,8 @@
 #     archive's own shape rather than "some number of items";
 #   * deleting the source before the import makes it a real restore -- nothing on the server still holds
 #     what the archive describes.
-# Nothing personal is in it: three items called "e2e import one|two|three", no photographs, a few KiB.
+# Nothing personal is in it: three items called "e2e import one|two|three", two photographs of 69 bytes
+# and one in the trash, a few KiB.
 #
 # The archive is not committed. A fixture in git would be a v1 export frozen at the day it was made, and
 # the first format change would turn flow 23 red for a reason that is not a bug.
@@ -34,6 +36,11 @@ REMOTE="/storage/emulated/0/Download/$FIXTURE_NAME"
 # file anywhere near this means the seeding built something other than what this script thinks it did.
 MAX_FIXTURE_BYTES=204800
 IMPORT_ITEMS=3
+# A 1 x 1 PNG the API decodes and stores byte for byte. Two of the three items carry it, and a fourth
+# item that carries it is thrown away before the export -- so the archive holds what flow 23 must bring
+# across (two photographs) and what it must say it did not (one, in the trash; decided question 8).
+PNG_B64='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMQaDgAAAH0AVG6YzPlAAAAAElFTkSuQmCC'
+IMPORT_PHOTOS=2
 command -v jq >/dev/null || die "jq is required (sudo apt install jq)"
 
 # api <method> <path> <token> [json] -> body; dies on a non-2xx, naming the API error code.
@@ -73,11 +80,19 @@ push() {
   token="$(user_token)"
   name="e2e-$RUN_ID-import"
   inv="$(api POST /inventories "$token" "$(jq -nc --arg n "$name" '{name:$n}')" | jq -r .id)"
-  local n
+  local n id ids=()
   for n in one two three; do
-    api POST "/inventories/$inv/items" "$token" \
-      "$(jq -nc --arg n "e2e import $n" --arg t "e2e-import-$n-$RUN_ID" '{name:$n,tags:[$t]}')" >/dev/null
+    id="$(api POST "/inventories/$inv/items" "$token" \
+      "$(jq -nc --arg n "e2e import $n" --arg t "e2e-import-$n-$RUN_ID" '{name:$n,tags:[$t]}')" | jq -r .id)"
+    ids+=("$id")
   done
+  local photo
+  photo="$(jq -nc --arg b "$PNG_B64" '{image:{base64:$b,mime:"image/png"}}')"
+  api PATCH "/inventories/$inv/items/${ids[0]}" "$token" "$photo" >/dev/null
+  api PATCH "/inventories/$inv/items/${ids[1]}" "$token" "$photo" >/dev/null
+  id="$(api POST "/inventories/$inv/items" "$token" "$(jq -nc '{name:"e2e import gone"}')" | jq -r .id)"
+  api PATCH "/inventories/$inv/items/$id" "$token" "$photo" >/dev/null
+  api DELETE "/inventories/$inv/items/$id" "$token" >/dev/null
 
   mkdir -p "$OUT_DIR/import"
   local_zip="$OUT_DIR/import/$FIXTURE_NAME"
@@ -101,6 +116,10 @@ if doc.get("format") != "taldro-export" or doc.get("version") != 1:
 live = [i for i in doc.get("items", []) if i.get("deleted_at") is None]
 if len(live) != want:
     raise SystemExit(f"the fixture holds {len(live)} live items, not {want}")
+photographed = [i for i in live if i.get("image")]
+trashed_photos = [i for i in doc.get("items", []) if i.get("deleted_at") is not None and i.get("image")]
+if len(photographed) != 2 or len(trashed_photos) != 1:
+    raise SystemExit(f"the fixture holds {len(photographed)} live and {len(trashed_photos)} trashed photographs, not 2 and 1")
 print(len(live))
 PY
 )" || die "the fixture archive is not the export this flow expects"
@@ -127,9 +146,33 @@ PY
     echo "E2E_IMPORT_FILE=$FIXTURE_NAME"
     echo "E2E_IMPORT_NAME=$name"
     echo "E2E_IMPORT_ITEMS=$IMPORT_ITEMS"
-    echo "E2E_IMPORT_PHOTOS=0"
+    echo "E2E_IMPORT_PHOTOS=$IMPORT_PHOTOS"
   } >>"$OUT_DIR/env.pass1"
   log "import: $REMOTE is listed and named in env.pass1"
+}
+
+# After flow 23: the photographs the app says it brought across are on the server, byte for byte. The
+# notice is the app's claim; this is the API's answer to it.
+check() {
+  load_env
+  local token id items with_photo item
+  token="$(user_token)"
+  id="$(api GET /inventories "$token" |
+    jq -r --arg n "$E2E_IMPORT_NAME" '[.[] | select(.role == "owner") | select(.name == $n) | .id] | first // empty')"
+  [ -n "$id" ] || die "import: no inventory called $E2E_IMPORT_NAME after flow 23"
+  items="$(api GET "/inventories/$id/items?limit=1000" "$token")"
+  with_photo="$(printf '%s' "$items" | jq '[.items[] | select(.image != null)] | length')"
+  [ "$with_photo" -eq "$E2E_IMPORT_PHOTOS" ] ||
+    die "import: $with_photo live items carry a photograph, expected $E2E_IMPORT_PHOTOS"
+  mkdir -p "$OUT_DIR/import"
+  printf '%s' "$PNG_B64" | base64 -d >"$OUT_DIR/import/fixture.png"
+  for item in $(printf '%s' "$items" | jq -r '.items[] | select(.image != null) | .id'); do
+    curl -sS -f -H "Authorization: Bearer $token" -o "$OUT_DIR/import/$item.png" \
+      "$API/inventories/$id/items/$item/image" || die "import: could not read the photograph of $item"
+    cmp -s "$OUT_DIR/import/$item.png" "$OUT_DIR/import/fixture.png" ||
+      die "import: the photograph of $item is not the fixture's bytes"
+  done
+  log "import: $with_photo photographs arrived byte for byte"
 }
 
 cleanup() {
@@ -155,6 +198,7 @@ cleanup() {
 
 case "${1:-}" in
   push) push ;;
+  check) check ;;
   cleanup) cleanup ;;
-  *) die "usage: import-fixture.sh push|cleanup" ;;
+  *) die "usage: import-fixture.sh push|check|cleanup" ;;
 esac

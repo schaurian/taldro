@@ -274,6 +274,13 @@ if [ "$STATUS" -eq 0 ] && printf '%s\n' "${PASS1_FLOWS[@]}" | grep -q '/18-'; th
   "$E2E_DIR/check-export.sh" || STATUS=$?
 fi
 
+# 4c. Flow 23 restored photographs through the app; this asks the API whether they arrived, byte for
+# byte. Gated on the selection for the same reason step 3b is.
+if [ "$STATUS" -eq 0 ] && printf '%s\n' "${PASS1_FLOWS[@]}" | grep -q '/23-'; then
+  log "step 4c: import-fixture.sh check"
+  "$E2E_DIR/import-fixture.sh" check || STATUS=$?
+fi
+
 # 5. Seed pass 2 and run the index-sensitive flows again with FORCE_NO_INDEX=true
 #
 # The two reasons to skip this are NOT the same reason, and the run said "no index-sensitive flow in this

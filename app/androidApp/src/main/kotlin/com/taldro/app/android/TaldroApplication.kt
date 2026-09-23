@@ -13,6 +13,7 @@ import com.taldro.app.platform.SystemClock
 import com.taldro.app.platform.aiPreference
 import com.taldro.app.platform.haptics
 import com.taldro.app.platform.homePreference
+import com.taldro.app.platform.importResume
 import com.taldro.app.platform.lastBaseUrl
 import com.taldro.app.platform.speakPreference
 import com.taldro.app.platform.themePreference
@@ -100,6 +101,7 @@ class TaldroApplication : Application() {
                 },
                 launchBaseUrl = extras.baseUrl,
                 lastBaseUrl = lastBaseUrl(),
+                importResume = importResume(),
                 themePreference = themePreference(),
                 homePreference = homePreference(),
                 aiPreference = aiPreference(),

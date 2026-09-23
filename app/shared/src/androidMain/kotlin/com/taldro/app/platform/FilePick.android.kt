@@ -23,10 +23,11 @@ import java.io.InputStream
  * `into.size` bytes, -1 at the end -- so nothing here re-implements it.
  */
 private class ContentHandle(
-    private val stream: InputStream,
+    override val stream: InputStream,
     override val name: String,
     override val size: Long,
-) : FileHandle {
+) : FileHandle,
+    StreamBacked {
     override suspend fun read(into: ByteArray): Int = withContext(Dispatchers.IO) { stream.read(into, 0, into.size) }
 
     /**

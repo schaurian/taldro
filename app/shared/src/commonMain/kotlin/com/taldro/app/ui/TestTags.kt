@@ -138,6 +138,12 @@ object Tags {
     const val INVENTORIES_IMPORT = "inventories.import"
     const val INVENTORIES_IMPORT_STATUS = "inventories.importStatus"
     const val INVENTORIES_IMPORT_ERROR = "inventories.importError"
+    const val INVENTORIES_IMPORT_PENDING = "inventories.importPending"
+    const val INVENTORIES_IMPORT_CONTINUE = "inventories.importContinue"
+    const val INVENTORIES_IMPORT_FORGET = "inventories.importForget"
+
+    /** The spacer that ends the import block: the Maestro anchor under its last control (#295). */
+    const val INVENTORIES_IMPORT_END = "inventories.importEnd"
 
     /** Qualified by the server id, never by a position or a name (Global Constraints). */
     fun inventoriesRow(inventoryId: String) = "inventories.row.$inventoryId"
@@ -921,6 +927,10 @@ object Tags {
             INVENTORIES_IMPORT,
             INVENTORIES_IMPORT_STATUS,
             INVENTORIES_IMPORT_ERROR,
+            INVENTORIES_IMPORT_PENDING,
+            INVENTORIES_IMPORT_CONTINUE,
+            INVENTORIES_IMPORT_FORGET,
+            INVENTORIES_IMPORT_END,
             RESOLVE_SHEET,
             RESOLVE_SCRIM,
             RESOLVE_HANDLE,

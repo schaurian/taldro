@@ -24,6 +24,7 @@ import com.taldro.app.platform.AiPreference
 import com.taldro.app.platform.AppClock
 import com.taldro.app.platform.Haptics
 import com.taldro.app.platform.HomePreference
+import com.taldro.app.platform.ImportResume
 import com.taldro.app.platform.LastBaseUrl
 import com.taldro.app.platform.ScannerPreferences
 import com.taldro.app.platform.SpeakPreference
@@ -31,12 +32,14 @@ import com.taldro.app.platform.ThemePreference
 import com.taldro.app.platform.appVersion
 import com.taldro.app.platform.compressForUpload
 import com.taldro.app.platform.deviceModel
+import com.taldro.app.platform.exportArchives
 import com.taldro.app.repo.AccountRepository
 import com.taldro.app.repo.ExportRepository
 import com.taldro.app.repo.ImportRepository
 import com.taldro.app.repo.InventoryRepository
 import com.taldro.app.repo.ItemRepository
 import com.taldro.app.repo.LookupRepository
+import com.taldro.app.repo.PendingPhotosStore
 import com.taldro.app.repo.TrashRepository
 import com.taldro.app.scan.CodeScanner
 import com.taldro.app.scan.LaunchScanGate
@@ -101,6 +104,8 @@ class AppGraph(
     val stateDispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
     /** The last accepted origin, outside the session record every sign-out wipes (spec 4.1, 7.4). */
     private val lastBaseUrl: LastBaseUrl = LastBaseUrl.InMemory(),
+    /** Where an unfinished photo upload is remembered between runs (import plan of 2026-09-21, question 5). */
+    importResume: ImportResume = ImportResume.InMemory(),
     /** System / Light / Dark, remembered across restarts; `TaldroApp` resolves it (spec 4.8). */
     themePreference: ThemePreference = ThemePreference.InMemory(),
     homePreference: HomePreference = HomePreference.InMemory(),
@@ -163,6 +168,9 @@ class AppGraph(
 
     /** No inventory and no cache: an import always makes a NEW one (`ImportRepository`). */
     val imports: ImportRepository = ImportRepository(client)
+
+    /** The one record of an unfinished photo upload (import plan of 2026-09-21, decided question 5). */
+    val pendingPhotos: PendingPhotosStore = PendingPhotosStore(importResume)
 
     val items: ItemRepository = ItemRepository(client, itemCache, index, listCache, activeInventory)
 
@@ -267,7 +275,7 @@ class AppGraph(
     val navigatorFactory: (NavHostController) -> Navigator = { nav -> Navigator(nav) }
 
     fun inventoriesViewModel(): InventoriesViewModel =
-        InventoriesViewModel(session, inventories, activeInventory, imports)
+        InventoriesViewModel(session, inventories, activeInventory, imports, pendingPhotos, exportArchives())
 
     /**
      * Home, the body of `ScanRoute` (redesign 3.1). One per `ScanRoute` entry — which is the never-popped base,

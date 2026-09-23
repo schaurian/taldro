@@ -20,9 +20,14 @@ env:
 # The import block is the foot of the list, not a bar control: a heading, two explanatory lines, the
 # two taps and the lines under them do not fit a ThumbBar without pushing `inventories.createConfirm`
 # off the screen (see `ImportBlock`'s KDoc). So it is scrolled to, like Settings' export row.
+#
+# RULE 1 OF #295: the scroll stops on `inventories.importEnd`, the 48 dp spacer that ends the block --
+# never on a control this flow then taps. Compose reports a control below the fold as a 32 px sliver
+# under the bottom edge and Maestro taps that sliver; with the spacer under them, both import taps are
+# whole on screen. The flow sends no text, so rule 2 (the keyboard) has nothing to apply to.
 - scrollUntilVisible:
     element:
-      id: "inventories.importPick"
+      id: "inventories.importEnd"
     direction: DOWN
     timeout: 15000
 - assertVisible:
@@ -77,14 +82,20 @@ env:
 # truth while Inventories is still up, but the pop wins that race every time: measured on run
 # 20260919T233809Z, where the import succeeded and the assertion on that line timed out with the new
 # inventory already on screen behind it. `SessionNotice.Imported` is what carries the sentence across.
+#
+# Between the tap and that screen the import block shows the photo phase -- `Uploading photos: n of 2.` --
+# and the Inventories screen stays up until the last photograph has gone; only then does it close onto
+# what it made. That line is not asserted: two 69-byte photographs go up in well under a second, so a
+# wait on it would be a race, and `import-fixture.sh check` (step 4c) is what proves they arrived.
 - extendedWaitUntil:
     visible:
       id: "scan.root"
     timeout: 120000
-# The summary is the archive's own shape: `import-fixture.sh` counted the items in the file it built.
+# The summary is the archive's own shape: three live items, both live photographs brought across, and
+# the trashed one's photograph named as not brought across (decided question 8).
 - assertVisible:
     id: "scan.notice"
-    text: "Imported ${E2E_IMPORT_NAME}: ${E2E_IMPORT_ITEMS} items, ${E2E_IMPORT_PHOTOS} photos."
+    text: "Imported ${E2E_IMPORT_NAME}: ${E2E_IMPORT_ITEMS} items, ${E2E_IMPORT_PHOTOS} of ${E2E_IMPORT_PHOTOS} photos. 1 photo belongs to an item in the trash and was not brought across."
 # And the items really came across -- a summary is a number, and this is the inventory.
 - assertVisible: "${E2E_IMPORT_NAME}"
 - assertVisible: "e2e import one"

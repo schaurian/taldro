@@ -3,6 +3,7 @@ package com.taldro.app.fake
 import com.taldro.app.di.AppGraph
 import com.taldro.app.platform.AiPreference
 import com.taldro.app.platform.HomePreference
+import com.taldro.app.platform.ImportResume
 import com.taldro.app.platform.LastBaseUrl
 import com.taldro.app.platform.SpeakPreference
 import com.taldro.app.platform.ThemePreference
@@ -39,6 +40,7 @@ class TestGraph(
     val homePreference: HomePreference = HomePreference.InMemory(),
     val aiPreference: AiPreference = AiPreference.InMemory(),
     val speakPreference: SpeakPreference = SpeakPreference.InMemory(),
+    val importResume: ImportResume = ImportResume.InMemory(),
 ) {
     val dispatcher: TestDispatcher = StandardTestDispatcher(scheduler)
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -60,6 +62,7 @@ class TestGraph(
             homePreference = homePreference,
             aiPreference = aiPreference,
             speakPreference = speakPreference,
+            importResume = importResume,
         )
 
     val session get() = graph.session
@@ -78,6 +81,7 @@ class TestGraph(
     val tape get() = graph.tape
     val controllers get() = graph.controllers
     val preferences get() = graph.preferences
+    val pending get() = graph.pendingPhotos
 
     /**
      * Sets the host context and tells the pipeline about it, exactly as `ScanContextProvider` does (section 4).

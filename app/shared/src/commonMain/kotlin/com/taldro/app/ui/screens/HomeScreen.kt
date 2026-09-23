@@ -1091,7 +1091,7 @@ internal fun noticeText(notice: SessionNotice?): String? =
         is SessionNotice.AccessLost -> "You no longer have access to ${notice.inventoryName}"
         SessionNotice.Offline -> "No connection"
         // The import's own sentence, said on the screen it opened: see `SessionNotice.Imported`.
-        is SessionNotice.Imported -> ImportCopy.done(notice.inventoryName, notice.items, notice.photos)
+        is SessionNotice.Imported -> ImportCopy.summary(notice.inventoryName, notice.items, notice.tally)
         else -> null
     }
 

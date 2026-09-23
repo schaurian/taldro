@@ -4,8 +4,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -188,6 +190,14 @@ private fun InventoriesBody(
  * hand over is named on screen before they confirm it. Both lines under the button are persistent and never
  * a snackbar -- this app has no snackbar host and no dialogs (spec 3.3), and a message that removes itself
  * is one nobody who looked away can read and one no Maestro flow can assert without a race.
+ *
+ * **After the import, the photographs.** The block stays up while they go up one at a time, with the progress
+ * line and the sentence that leaving pauses; a pause or an unfinished record from an earlier run shows Continue
+ * and Stop instead of the two import taps. Continue on a record opens the picker for the same file (decided
+ * question 7).
+ *
+ * The column ends in [Tags.INVENTORIES_IMPORT_END], a spacer that is the Maestro anchor under its last control
+ * -- flow 17 (#295) measured what happens to a tap aimed at a control with nothing under it.
  */
 @Composable
 private fun ImportBlock(
@@ -195,6 +205,27 @@ private fun ImportBlock(
     vm: InventoriesViewModel,
 ) {
     val picker = rememberFilePicker()
+    ImportBlockBody(
+        state = state,
+        onPick = { vm.chooseImportFile(picker) },
+        onImport = { vm.importInventory() },
+        onContinue = { vm.continuePhotos(picker) },
+        onForget = { vm.forgetPhotos() },
+    )
+}
+
+/**
+ * The import block without a view model, so `ImportShotsTest` can compose the photo phase from fixed state.
+ * [ImportBlock] is the one caller that wires it to [InventoriesViewModel].
+ */
+@Composable
+fun ImportBlockBody(
+    state: InventoriesUiState,
+    onPick: () -> Unit,
+    onImport: () -> Unit,
+    onContinue: () -> Unit,
+    onForget: () -> Unit,
+) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -210,35 +241,69 @@ private fun ImportBlock(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        TextButton(
-            onClick = { vm.chooseImportFile(picker) },
-            enabled = !state.busy,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.INVENTORIES_IMPORT_PICK),
-        ) { Text(ImportCopy.PICK) }
-        Text(
-            text = state.importFile ?: ImportCopy.CANCELLED,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.testTag(Tags.INVENTORIES_IMPORT_FILE),
-        )
-        OutlinedButton(
-            onClick = vm::importInventory,
-            // Nothing chosen, nothing to send. The view model refuses anyway: a disabled button is a
-            // courtesy and never the guard.
-            enabled = !state.busy && state.importFile != null,
-            shape = MaterialTheme.shapes.medium,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = SECONDARY_TARGET_DP.dp)
-                    .testTag(Tags.INVENTORIES_IMPORT),
-        ) { Text(if (state.importBusy) ImportCopy.BUSY else ImportCopy.ACTION) }
+        val continuing = state.pendingName != null || state.photosPaused
+        if (continuing) {
+            state.pendingName?.let { name ->
+                Text(
+                    text = ImportCopy.pending(name),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.testTag(Tags.INVENTORIES_IMPORT_PENDING),
+                )
+            }
+            OutlinedButton(
+                onClick = onContinue,
+                enabled = !state.busy,
+                shape = MaterialTheme.shapes.medium,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = SECONDARY_TARGET_DP.dp)
+                        .testTag(Tags.INVENTORIES_IMPORT_CONTINUE),
+            ) { Text(ImportCopy.CONTINUE) }
+            TextButton(
+                onClick = onForget,
+                enabled = !state.busy,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.INVENTORIES_IMPORT_FORGET),
+            ) { Text(ImportCopy.FORGET) }
+        } else {
+            TextButton(
+                onClick = onPick,
+                enabled = !state.busy,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.INVENTORIES_IMPORT_PICK),
+            ) { Text(ImportCopy.PICK) }
+            Text(
+                text = state.importFile ?: ImportCopy.CANCELLED,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag(Tags.INVENTORIES_IMPORT_FILE),
+            )
+            OutlinedButton(
+                onClick = onImport,
+                // Nothing chosen, nothing to send. The view model refuses anyway: a disabled button is a
+                // courtesy and never the guard.
+                enabled = !state.busy && state.importFile != null,
+                shape = MaterialTheme.shapes.medium,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = SECONDARY_TARGET_DP.dp)
+                        .testTag(Tags.INVENTORIES_IMPORT),
+            ) { Text(if (state.importBusy) ImportCopy.BUSY else ImportCopy.ACTION) }
+        }
         state.importStatus?.let { status ->
             Text(
                 text = status,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.testTag(Tags.INVENTORIES_IMPORT_STATUS),
+            )
+        }
+        if (state.photosRunning) {
+            Text(
+                ImportCopy.STAY,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         state.importError?.let { message ->
@@ -249,6 +314,7 @@ private fun ImportBlock(
                 modifier = Modifier.testTag(Tags.INVENTORIES_IMPORT_ERROR),
             )
         }
+        Spacer(Modifier.fillMaxWidth().height(IMPORT_END_DP.dp).testTag(Tags.INVENTORIES_IMPORT_END))
     }
 }
 
@@ -396,6 +462,9 @@ internal fun inventoryLine(inventory: InventorySummary): String {
     val things = if (inventory.itemCount == 1L) "1 item" else "${inventory.itemCount} items"
     return "${roleWord(inventory.role())} · $things"
 }
+
+/** The import block's trailing spacer: the anchor a Maestro scroll stops on, so its taps land whole (#295). */
+private const val IMPORT_END_DP = 48
 
 private const val ROW_DP = 72
 private const val GUTTER_DP = 16
