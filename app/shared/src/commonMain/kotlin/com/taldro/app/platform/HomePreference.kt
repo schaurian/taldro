@@ -24,9 +24,16 @@ enum class HomeScope(
 }
 
 /**
- * The sort cycle. [ADDED] is the server's own `order by id` over UUIDv7 and therefore the only order that does
- * not rewrite itself as pages land; the other two are client-side over what is loaded, and the screen says so
- * whenever more pages exist.
+ * The five sorts Home offers (#167, parity row H8a). [ADDED] is the server's own `order by id` over UUIDv7 and
+ * therefore the only order that does not rewrite itself as pages land; the other four are client-side over what
+ * is loaded, and the screen says so whenever more pages exist.
+ *
+ * The order of the entries is the order they are offered in, and it is the web's `SORTS`
+ * (`ui/web/src/routes/items/ListPage.tsx`): the three shared ones first, then Number and Quantity. The labels
+ * are the web's `SORT_LABEL`, which is itself a copy of the three that were here first.
+ *
+ * There is no `next()` any more. Five values are past what a cycling chip can carry -- four taps to reach the
+ * last one, and no way to see what the choices are without making them -- so the chip opens a menu.
  */
 enum class HomeSort(
     val wire: String,
@@ -35,10 +42,9 @@ enum class HomeSort(
     ADDED("added", "As added"),
     NAME("name", "Name A–Z"),
     CHANGED("changed", "Recently changed"),
+    NUMBER("number", "Number"),
+    QUANTITY("quantity", "Quantity"),
     ;
-
-    /** The Sort button cycles; it never opens a menu, because three values do not need one. */
-    fun next(): HomeSort = entries[(ordinal + 1) % entries.size]
 
     companion object {
         fun fromWire(wire: String?): HomeSort = entries.firstOrNull { it.wire == wire } ?: ADDED

@@ -2,6 +2,7 @@
 
 package com.taldro.app.ui
 
+import com.taldro.app.platform.HomeSort
 import com.taldro.app.platform.ThemeChoice
 import com.taldro.app.vm.TokenExpiry
 
@@ -779,8 +780,14 @@ object Tags {
     const val HOME_SCOPE_ALL = "home.scopeAll"
     const val HOME_SCOPE_LEVEL = "home.scopeLevel"
 
-    /** Cycles As added / Name A–Z / Recently changed. */
+    /**
+     * Opens the sort menu, and carries the CURRENT sort's name (#167). It cycled through three until five
+     * values made a cycle a bad control.
+     */
     const val HOME_SORT = "home.sort"
+
+    /** The panel [HOME_SORT] opens: the five sorts, the current one checked. */
+    const val HOME_SORT_MENU = "home.sortMenu"
 
     /** Rows ↔ cards; the choice persists per device. */
     const val HOME_LAYOUT = "home.layout"
@@ -847,6 +854,13 @@ object Tags {
      * every one of them, and a fifteenth surface added later gets its node without a catalogue edit.
      */
     fun requestIdOf(bannerTag: String): String = "${bannerTag}RequestId"
+
+    /**
+     * One row of the sort menu, by the sort's own `wire` — `home.sortOption.quantity` (#167). Qualified like
+     * `settingsTokenExpiry`, whose qualifier is also an enum's stable wire spelling rather than its label: a
+     * flow that selects by the WORD on the control would break the day the word is translated.
+     */
+    fun homeSortOption(sort: HomeSort): String = "home.sortOption.${sort.wire}"
 
     /** Every constant above, for `TagsTest`. Builders for qualified tags are not listed. */
     val all: List<String> =
@@ -1177,6 +1191,7 @@ object Tags {
             HOME_SCOPE_ALL,
             HOME_SCOPE_LEVEL,
             HOME_SORT,
+            HOME_SORT_MENU,
             HOME_LAYOUT,
             HOME_CAP_NOTE,
             HOME_LOAD_MORE,

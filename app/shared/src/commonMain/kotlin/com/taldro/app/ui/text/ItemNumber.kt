@@ -66,3 +66,49 @@ fun numberRetiredMessage(tag: String): String =
 const val NUMBERS_EXHAUSTED_MESSAGE: String =
     "Every number up to 999-999 is used — give this item a number, " +
         "or an owner can switch numbering off in the inventory's settings"
+
+// --- the order a run of numbers is in (#167, parity row H8a) ----------------------------------------------
+
+/**
+ * Item numbers in NUMERIC order, which is the order a printed run of labels is in: `000-009` before `000-010`,
+ * and `9` before `10`.
+ *
+ * Digits are compared as digits and not as text. The counter's own numbers are zero-padded to three, so text
+ * order happens to agree with number order for those -- and that is exactly what makes the string comparison
+ * the web uses (`ui/web/src/routes/items/ListPage.tsx`, `sorted`, `case 'number'`) look right until
+ * somebody types a custom number. A custom number is any text up to [NUMBER_MAX_LENGTH]: "9" and "10" are both legal,
+ * and as text "10" sorts first, which is the one thing a person matching a shelf against a printed run would
+ * notice immediately.
+ *
+ * So: each run of digits is compared by value (leading zeros stripped, then by length and then lexically, so
+ * a number longer than `Int` cannot overflow anything), and everything between the runs is compared as text,
+ * case-insensitively. `shelf-2` before `shelf-10`, `000-004` before `000-042`.
+ */
+fun compareNumbers(
+    a: String,
+    b: String,
+): Int {
+    var i = 0
+    var j = 0
+    while (i < a.length && j < b.length) {
+        if (a[i].isDigit() && b[j].isDigit()) {
+            val startA = i
+            val startB = j
+            while (i < a.length && a[i].isDigit()) i++
+            while (j < b.length && b[j].isDigit()) j++
+            val digitsA = a.substring(startA, i).trimStart('0')
+            val digitsB = b.substring(startB, j).trimStart('0')
+            if (digitsA.length != digitsB.length) return digitsA.length - digitsB.length
+            val byValue = digitsA.compareTo(digitsB)
+            if (byValue != 0) return byValue
+        } else {
+            val byChar = a[i].lowercaseChar().compareTo(b[j].lowercaseChar())
+            if (byChar != 0) return byChar
+            i++
+            j++
+        }
+    }
+    // Whatever is left over decides: the shorter string is the smaller one. Two spellings of the same
+    // number ("000-004" and "000-0004") run out together and compare equal, which they are.
+    return (a.length - i) - (b.length - j)
+}

@@ -24,6 +24,7 @@ import com.taldro.app.ui.components.locateLineOf
 import com.taldro.app.ui.components.locateLineOfPath
 import com.taldro.app.ui.nav.BrowseRoute
 import com.taldro.app.ui.screens.numberHint
+import com.taldro.app.ui.text.compareNumbers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -226,11 +227,17 @@ class HomeViewModel(
         load(reset = true)
     }
 
-    /** The Sort button cycles rather than opening a menu: three values do not need one (3.1). */
-    fun cycleSort() {
-        val next = _state.value.sort.next()
-        preferences.setHomeSort(next)
-        _state.update { it.copy(sort = next) }
+    /**
+     * One of the five the menu offers (#167). It replaces the cycle: with five values a chip that cycles is
+     * four taps to the last one and shows nobody what the choices are.
+     *
+     * `render()` and not `load()`: every sort but [HomeSort.ADDED] is client-side over the pages already
+     * loaded, and [HomeSort.ADDED] is the order they arrived in, so no sort needs a request.
+     */
+    fun setSort(sort: HomeSort) {
+        if (sort == _state.value.sort) return
+        preferences.setHomeSort(sort)
+        _state.update { it.copy(sort = sort) }
         render()
     }
 
@@ -504,4 +511,22 @@ internal fun sorted(
         HomeSort.ADDED -> items
         HomeSort.NAME -> items.sortedBy { it.name.lowercase() }
         HomeSort.CHANGED -> items.sortedByDescending { it.updatedAt }
+        // Label order (#167). Unnumbered LAST, never first: an item with no number is not "before `000-000`",
+        // and a block of blanks at the top of a list sorted by number is the opposite of what was asked for
+        // -- the web's own reasoning, in its `case 'number'`. `compareNumbers` is where the digits are
+        // compared as digits rather than as text; see it for why that is not the same sort.
+        HomeSort.NUMBER ->
+            items.sortedWith(
+                compareBy<ItemDto> { it.number.isNullOrBlank() }
+                    .thenComparator { a, b -> compareNumbers(a.number.orEmpty(), b.number.orEmpty()) }
+                    .thenBy { it.name.lowercase() },
+            )
+        // Most of a thing first: "how many of these do I have" is the question, and the answer is at the top.
+        // Ties by name, because a list of forty items that all say 1 is otherwise in an order with no reason
+        // to it -- the web sorts on the quantity alone and leaves ties to the server's order, which is row
+        // H8a's one behaviour difference and is recorded in the checklist.
+        HomeSort.QUANTITY ->
+            items.sortedWith(
+                compareByDescending<ItemDto> { it.quantity }.thenBy { it.name.lowercase() },
+            )
     }

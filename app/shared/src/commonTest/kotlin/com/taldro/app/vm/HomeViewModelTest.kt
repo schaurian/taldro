@@ -402,7 +402,7 @@ class HomeViewModelTest {
             val vm = shelf.home()
             settle(vm) { it.rows.isNotEmpty() }
 
-            vm.cycleSort()
+            vm.setSort(HomeSort.NAME)
             val state = settle(vm) { it.sort == HomeSort.NAME }
 
             val names = state.rows.map { it.item.name.lowercase() }
@@ -416,26 +416,48 @@ class HomeViewModelTest {
             val vm = shelf().home()
             settle(vm) { it.rows.isNotEmpty() }
 
-            vm.cycleSort()
+            vm.setSort(HomeSort.NAME)
             val state = settle(vm) { it.sort == HomeSort.NAME }
 
             assertFalse(state.hasMore)
             assertNull(state.sortCaveat, "nothing is missing, so there is nothing to caveat")
         }
 
+    /**
+     * #167: the chip opens a menu of five and every one of them is a choice the screen can be put into. The
+     * cycle it replaces could only ever reach the next one.
+     */
     @Test
-    fun the_sort_button_cycles_through_all_three_and_back() =
+    fun every_sort_the_menu_offers_reaches_the_state_and_the_store() =
+        runTest(dispatcher) {
+            val store = HomePreference.InMemory()
+            val vm = shelf(homePreference = store).home()
+            settle(vm) { it.rows.isNotEmpty() }
+            assertEquals(HomeSort.ADDED, vm.state.value.sort, "the first launch ever")
+
+            HomeSort.entries.forEach { sort ->
+                vm.setSort(sort)
+                assertEquals(sort, vm.state.value.sort, "${sort.wire} reaches the screen")
+                assertEquals(sort, store.read().sort, "and the store, not just the flow")
+            }
+        }
+
+    /** Choosing the sort that is already on does not rewrite the store or re-render for nothing. */
+    @Test
+    fun choosing_the_sort_that_is_already_on_changes_nothing() =
         runTest(dispatcher) {
             val vm = shelf().home()
             settle(vm) { it.rows.isNotEmpty() }
+            vm.setSort(HomeSort.NUMBER)
+            val before = settle(vm) { it.sort == HomeSort.NUMBER }
 
-            assertEquals(HomeSort.ADDED, vm.state.value.sort)
-            vm.cycleSort()
-            assertEquals(HomeSort.NAME, vm.state.value.sort)
-            vm.cycleSort()
-            assertEquals(HomeSort.CHANGED, vm.state.value.sort)
-            vm.cycleSort()
-            assertEquals(HomeSort.ADDED, vm.state.value.sort)
+            vm.setSort(HomeSort.NUMBER)
+
+            assertEquals(
+                before.rows.map { it.item.id },
+                vm.state.value.rows
+                    .map { it.item.id },
+            )
         }
 
     // --- the persisted view ---
@@ -453,7 +475,7 @@ class HomeViewModelTest {
             settle(first) { it.rows.isNotEmpty() }
 
             first.setScope(HomeScope.LEVEL)
-            first.cycleSort()
+            first.setSort(HomeSort.NAME)
             first.toggleLayout()
             settle(first) { it.scope == HomeScope.LEVEL }
 

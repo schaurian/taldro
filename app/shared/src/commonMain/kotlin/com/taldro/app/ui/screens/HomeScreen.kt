@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -58,6 +60,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -72,6 +75,7 @@ import com.taldro.app.auth.SessionNotice
 import com.taldro.app.auth.VerificationState
 import com.taldro.app.platform.HomeLayout
 import com.taldro.app.platform.HomeScope
+import com.taldro.app.platform.HomeSort
 import com.taldro.app.scan.Resolution
 import com.taldro.app.scan.ScanState
 import com.taldro.app.scan.ScannerState
@@ -248,7 +252,12 @@ fun HomeScreen(
                 modifier = Modifier.padding(horizontal = GUTTER_DP.dp),
             )
             SearchField(state = state, onQuery = vm::setQuery)
-            ScopeSortRow(state = state, vm = vm)
+            ScopeSortRow(
+                state = state,
+                onScope = vm::setScope,
+                onSort = vm::setSort,
+                onLayout = vm::toggleLayout,
+            )
             state.sortCaveat?.let { caveat ->
                 Text(
                     text = caveat,
@@ -522,24 +531,102 @@ fun SearchField(
     )
 }
 
-/** [Everything | This level], then Sort, then rows/cards — all 34 dp, all labelled with words (3.1). */
+/**
+ * [Everything | This level], then Sort, then rows/cards — all 34 dp, all labelled with words (3.1).
+ *
+ * Takes its three gestures rather than the view model, the way `BrowseScopeSortRow` does: the sort menu is a
+ * control with a state of its own now, and a Compose test drives it from a fixed [HomeUiState] with no server.
+ */
 @Composable
-private fun ScopeSortRow(
+fun ScopeSortRow(
     state: HomeUiState,
-    vm: HomeViewModel,
+    onScope: (HomeScope) -> Unit,
+    onSort: (HomeSort) -> Unit,
+    onLayout: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ScopeButton(HomeScope.EVERYTHING, state.scope, Tags.HOME_SCOPE_ALL) {
-            vm.setScope(HomeScope.EVERYTHING)
+    // Remembered by the ROW and not by the view model: which choices are on screen is not a fact about the
+    // inventory, it does not survive leaving Home, and nothing else on the screen needs to know.
+    var menuOpen by remember { mutableStateOf(false) }
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ScopeButton(HomeScope.EVERYTHING, state.scope, Tags.HOME_SCOPE_ALL) {
+                onScope(HomeScope.EVERYTHING)
+            }
+            ScopeButton(HomeScope.LEVEL, state.scope, Tags.HOME_SCOPE_LEVEL) { onScope(HomeScope.LEVEL) }
+            Box(modifier = Modifier.weight(1f))
+            // The chip keeps the CURRENT sort's name, as it did when it cycled: the control says what the
+            // list is in, and the menu is how it is changed.
+            CompactButton(label = state.sort.label, tag = Tags.HOME_SORT) { menuOpen = !menuOpen }
+            CompactButton(label = state.layout.label, tag = Tags.HOME_LAYOUT, onClick = onLayout)
         }
-        ScopeButton(HomeScope.LEVEL, state.scope, Tags.HOME_SCOPE_LEVEL) { vm.setScope(HomeScope.LEVEL) }
-        Box(modifier = Modifier.weight(1f))
-        CompactButton(label = state.sort.label, tag = Tags.HOME_SORT, onClick = vm::cycleSort)
-        CompactButton(label = state.layout.label, tag = Tags.HOME_LAYOUT, onClick = vm::toggleLayout)
+        if (menuOpen) {
+            SortMenu(current = state.sort) { sort ->
+                menuOpen = false
+                onSort(sort)
+            }
+        }
+    }
+}
+
+/**
+ * The five sorts, the current one checked (#167, parity row H8a).
+ *
+ * Composed in THIS composition, under the chip, and not in a `DropdownMenu`. A `DropdownMenu` is a `Popup`,
+ * which is a second Compose root: `MainActivity`'s `testTagsAsResourceId` node does not reach into it and
+ * Maestro selects by `id:` only — the same reason `ResolveSheetHost` is a scrim and a `Surface` rather than a
+ * `ModalBottomSheet` (`TaldroApp.kt`). A menu no flow can ever tap is a menu that cannot be tested where it
+ * matters.
+ *
+ * Each row is a `selectable` in a `selectableGroup`, so a screen reader reads it as one choice out of five and
+ * says which one is taken; the check mark is the visible twin of that, because state is never carried by
+ * colour alone (section 10). 48 dp targets: this is a list of choices, not a dense control.
+ */
+@Composable
+private fun SortMenu(
+    current: HomeSort,
+    onPick: (HomeSort) -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.medium,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = GUTTER_DP.dp, vertical = 4.dp)
+                .testTag(Tags.HOME_SORT_MENU),
+    ) {
+        Column(modifier = Modifier.selectableGroup()) {
+            HomeSort.entries.forEach { sort ->
+                val chosen = sort == current
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = SECONDARY_TARGET_DP.dp)
+                            .selectable(selected = chosen, role = Role.RadioButton) { onPick(sort) }
+                            .padding(horizontal = 16.dp)
+                            .testTag(Tags.homeSortOption(sort)),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(modifier = Modifier.size(CHECK_DP.dp)) {
+                        if (chosen) {
+                            Icon(
+                                imageVector = TaldroIcons.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                    Text(sort.label, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
     }
 }
 
@@ -1097,6 +1184,9 @@ internal fun stateIcon(
     }
 
 private val SEGMENT_PADDING = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+
+/** The check's box in a sort menu row: the same width whether or not the row is the chosen one. */
+private const val CHECK_DP = 20
 
 /** docs/design-tokens.md, Control sizes: app bar 60 px. Drawn here for the first time. */
 private const val APP_BAR_DP = 60
