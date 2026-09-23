@@ -869,3 +869,86 @@ pub async fn wait_until_lock_blocked(pool: &PgPool, timeout: std::time::Duration
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
 }
+
+/// An inventory seeded straight into the tables, with the vectors the test chose.
+pub struct SeededInventory {
+    pub inventory_id: Uuid,
+    pub item_ids: Vec<Uuid>,
+}
+
+/// An inventory, some items, and an `item_embeddings` row per item with the vector given.
+///
+/// Written with the RUNTIME query API and never the macros, so a test helper is never a reason to
+/// re-run `cargo sqlx prepare`. No membership and no user: the three tests that use this call
+/// `retrieve::meaning_scored` directly, where the only thing that scopes an answer is the
+/// statement's own predicates -- which is the point of testing it below the route.
+pub async fn seed_inventory_with_embeddings(
+    pool: &PgPool,
+    name: &str,
+    items: &[(&str, [f32; 384])],
+) -> SeededInventory {
+    let inventory_id = Uuid::now_v7();
+    let mut conn = acquire(pool).await;
+    sqlx::query("insert into inventories (id, name) values ($1, $2)")
+        .bind(inventory_id)
+        .bind(name)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    let mut item_ids = Vec::with_capacity(items.len());
+    for (item_name, vector) in items {
+        let item_id = Uuid::now_v7();
+        sqlx::query("insert into items (id, inventory_id, name) values ($1, $2, $3)")
+            .bind(item_id)
+            .bind(inventory_id)
+            .bind(*item_name)
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+        sqlx::query(
+            "insert into item_embeddings (item_id, inventory_id, text_vec, model, text_hash)
+             values ($1, $2, $3::text::vector, 'test', $4)",
+        )
+        .bind(item_id)
+        .bind(inventory_id)
+        .bind(taldro::ai::embed::vector_literal(vector))
+        .bind(taldro::ai::embed::text_hash(item_name))
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+        item_ids.push(item_id);
+    }
+    SeededInventory {
+        inventory_id,
+        item_ids,
+    }
+}
+
+/// Points an existing embedding row at another inventory, leaving the item where it is: the one
+/// state in which the scoped query's two predicates disagree.
+pub async fn misfile_embedding(pool: &PgPool, item_id: Uuid, inventory_id: Uuid) {
+    sqlx::query("update item_embeddings set inventory_id = $2 where item_id = $1")
+        .bind(item_id)
+        .bind(inventory_id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// Trashes an item in the table, the way `DELETE …/items/{id}` leaves one.
+pub async fn trash_item(pool: &PgPool, item_id: Uuid) {
+    sqlx::query(
+        "update items set deleted_at = now(), deletion_id = gen_random_uuid() where id = $1",
+    )
+    .bind(item_id)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// The body `POST …/ai/draft` and `POST …/ai/find` take: one photograph, as the item routes take
+/// one. The 4x2 red PNG of [`png_base64`], because what a find does with the pixels is send them
+/// to a provider that is a fake in every test here.
+pub fn photo_body() -> Value {
+    serde_json::json!({ "image": { "base64": png_base64(), "mime": "image/png" } })
+}

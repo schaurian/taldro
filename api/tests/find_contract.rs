@@ -1,9 +1,12 @@
-//! `POST /inventories/{inv}/ai/find`, as a client reads it before the implementation exists.
+//! `POST /inventories/{inv}/ai/find`: the published contract, and who reaches it.
 //!
-//! The contract is published ahead of the handler on purpose: both client lanes are built and
-//! tested against exactly these types and this status while the server is still being written.
-//! What this file holds to is that the `501` is reached only where the real answer will be --
-//! behind a bearer, inside a membership, and never at the item limit's expense.
+//! Written for PR F1, when the route answered `501` and both client lanes were being built
+//! against exactly these types. PR F2 landed the handler, so the three tests that expected the
+//! `501` now expect the real answer -- what this file holds to is unchanged: the handler is
+//! reached only behind a bearer, inside a membership, and never at the item limit's expense.
+//! The document still publishes the `501` and this file no longer asserts it: the two client
+//! lanes word that status and are in flight, so it comes out of `find.rs`'s annotation in the
+//! PR that regenerates the document for them, not in the one that implements the handler.
 
 mod common;
 
@@ -22,30 +25,34 @@ fn path(inv: Uuid) -> String {
     format!("/inventories/{inv}/ai/find")
 }
 
-/// The window between this contract and the implementation: a real 501 with the code a client
-/// branches on, and no `details` -- there is nothing about it a caller can act on.
-/// Mutation: answer `AppError::AiDisabled` instead -> the status assertion fails (503 != 501).
+/// The window is closed: the handler answers, and `not_implemented` is no longer reachable on
+/// this route. Asserted on the ANSWER and not on the document, because the document still
+/// publishes the 501 for the two client lanes that word it.
+/// Mutation: put `Err(AppError::NotImplemented)` back at the top of the handler -> the status
+/// assertion fails (501 != 200).
 #[sqlx::test]
-async fn the_route_answers_501_until_it_is_implemented(pool: PgPool) {
+async fn the_501_window_is_closed_and_the_route_answers(pool: PgPool) {
     let app = App::with_ai(pool);
     let s = bootstrap(&app).await;
-    let e = app
+    let answer = app
         .post(&path(s.inventory_id), &s.token, body())
         .await
-        .expect(StatusCode::NOT_IMPLEMENTED)
+        .expect(StatusCode::OK)
         .json();
-    assert_eq!(e["error"]["code"], json!("not_implemented"));
-    assert_eq!(e["error"]["details"], json!(null));
+    assert!(answer["draft"].is_object(), "{answer}");
+    assert!(answer["candidates"].is_array(), "{answer}");
+    assert_eq!(answer["sure"], json!(false));
+    // `Config::for_tests` has embeddings off, so this server answers from words.
+    assert_eq!(answer["matched"], json!("words"));
 }
 
-/// The 501 is behind the bearer, not in front of it. A route published before its handler is
-/// still a route of this API: an anonymous caller learns nothing from it, including whether the
-/// inventory in the path exists.
-/// Mutation (MUST-RUN): take `CurrentUser` instead of `Member<Viewer>` -> the non-member below
-/// gets a 501; this test still passes, which is why both assertions are needed and why they are
+/// The handler is behind the bearer, not in front of it: an anonymous caller learns nothing
+/// from this route, including whether the inventory in the path exists.
+/// Mutation: take `CurrentUser` instead of `Member<Viewer>` -> the non-member below reaches the
+/// handler; this test still passes, which is why both assertions are needed and why they are
 /// separate tests.
 #[sqlx::test]
-async fn an_anonymous_caller_is_refused_before_the_501(pool: PgPool) {
+async fn an_anonymous_caller_is_refused_before_the_handler(pool: PgPool) {
     let app = App::with_ai(pool);
     let s = bootstrap(&app).await;
     let res = app
@@ -59,10 +66,10 @@ async fn an_anonymous_caller_is_refused_before_the_501(pool: PgPool) {
     assert_eq!(res.status, StatusCode::UNAUTHORIZED, "{}", res.text());
 }
 
-/// A member of nothing gets the 404 every inventory route gives, not the 501: the extractor runs
-/// first, and this route must not become the way to learn which inventories exist.
-/// Mutation (MUST-RUN): take `CurrentUser` instead of `Member<Viewer>` -> this gets a 501 and
-/// the assertion fails.
+/// A member of nothing gets the 404 every inventory route gives: the extractor runs first, and
+/// this route must not become the way to learn which inventories exist.
+/// Mutation (MUST-RUN): take `CurrentUser` instead of `Member<Viewer>` -> this reaches the
+/// handler and the assertion fails.
 #[sqlx::test]
 async fn a_caller_who_is_not_a_member_is_told_nothing(pool: PgPool) {
     let app = App::with_ai(pool.clone());
@@ -75,7 +82,7 @@ async fn a_caller_who_is_not_a_member_is_told_nothing(pool: PgPool) {
 }
 
 /// `Member<Viewer>`, as `ai/ask` is and unlike `ai/draft`: finding what you already own is
-/// reading. A viewer reaches the handler -- the 501 is the handler -- rather than a 403.
+/// reading. A viewer reaches the handler rather than a 403.
 /// Mutation: `Member<Editor>` -> this answers 403 and the assertion fails.
 #[sqlx::test]
 async fn a_viewer_reaches_the_route(pool: PgPool) {
@@ -84,7 +91,7 @@ async fn a_viewer_reaches_the_route(pool: PgPool) {
     let viewer = direct_member(&pool, owner.inventory_id, "viewer@example.com", "viewer").await;
     app.post(&path(owner.inventory_id), &viewer.token, body())
         .await
-        .expect(StatusCode::NOT_IMPLEMENTED);
+        .expect(StatusCode::OK);
 }
 
 /// THE rule the route's class in `plan::guard::ROUTES` exists for, held from the contract on:
@@ -93,10 +100,11 @@ async fn a_viewer_reaches_the_route(pool: PgPool) {
 /// A find saves nothing, and somebody at their limit is exactly the person who most needs to see
 /// what they already own before buying a second one; the refusal belongs where the CREATE is,
 /// which is why `ai/draft` carries `plan_items_exceeded` and this route does not. The guard runs
-/// in `Member`, BEFORE the handler, so this is testable the moment the route exists -- and an
-/// `ai/find` absent from the table would default to `Class::Create` and answer 403 here.
-/// Mutation (MUST-RUN): `Class::Exit` -> `Class::Create` in `plan::guard::ROUTES` -> this fails
-/// with 403 plan_items_exceeded where the 501 is expected.
+/// in `Member`, BEFORE the handler, so this held from the contract on -- and an `ai/find` absent
+/// from the table would default to `Class::Create` and answer 403 here.
+/// Mutation (MF8): `Class::Exit` -> `Class::Create` in `plan::guard::ROUTES` -> this fails with
+/// 403 plan_items_exceeded where the 200 is expected. `find_refusals.rs` holds the same rule
+/// against the real handler with embeddings on; this one is its twin on the word path.
 #[sqlx::test]
 async fn a_full_inventory_can_still_be_searched_by_photograph(pool: PgPool) {
     let mut config = Config::for_tests_with_ai();
@@ -125,10 +133,10 @@ async fn a_full_inventory_can_still_be_searched_by_photograph(pool: PgPool) {
         json!("plan_items_exceeded")
     );
 
-    // And the find reaches the handler.
+    // And the find answers.
     app.post(&path(s.inventory_id), &s.token, body())
         .await
-        .expect(StatusCode::NOT_IMPLEMENTED);
+        .expect(StatusCode::OK);
 }
 
 /// The document is what the clients generate from. Asserted here rather than by reading the

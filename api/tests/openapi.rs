@@ -727,6 +727,7 @@ async fn ask_is_true_where_its_route_answers(pool: PgPool) {
         .clone();
     assert_eq!(ai["drafts"], true, "slice 1 shipped this one");
     assert_eq!(ai["ask"], true, "and the route below answers");
+    assert_eq!(ai["find"], true, "and so does the find below (#342)");
     assert_eq!(
         ai["smart_search"], false,
         "Config::for_tests has embeddings off, and the flag follows the configuration"
@@ -759,8 +760,45 @@ async fn ask_is_true_where_its_route_answers(pool: PgPool) {
     );
     assert_eq!(res.json()["answer"], "In the garage.");
 
+    // The third flag, and the newest (#342). `ai.find` has been true since the contract PR, when
+    // the route still answered 501 -- Decided question 11, the one place the pair was allowed to
+    // be out of step, and it is in step from here on.
+    //
+    // `succeed()` first: the ask above left the fake answering an ASK, and a find asks for a
+    // DRAFT with the draft's own schema. Without it the provider's answer parses as nothing and
+    // the route answers 502 -- which is the route working, not the flag being wrong.
+    app.ai().succeed();
+    let res = app
+        .req(
+            "POST",
+            &format!("/api/v1/inventories/{inv}/ai/find"),
+            Some(&s.token),
+            Some(serde_json::json!({
+                "image": { "base64": png_base64(), "mime": "image/png" }
+            })),
+        )
+        .await;
+    assert_eq!(
+        res.status,
+        StatusCode::OK,
+        "ai.find is true, so the route must answer: {}",
+        res.text()
+    );
+    let answer = res.json();
+    // Embeddings are off in `Config::for_tests`, so this server answers from words and never
+    // claims -- and it still answers, which is the half of the rule the flag is about.
+    assert_eq!(answer["matched"], serde_json::json!("words"));
+    assert_eq!(answer["sure"], serde_json::json!(false));
+
     // And the document no longer promises a 501 anywhere on the five routes that used to answer
     // one. A flag that is true beside a documented 501 is the drift this pair exists to catch.
+    //
+    // `ai/find` is deliberately NOT in this list yet, and it is the one exception: its 501 is
+    // still published because PR F3 and PR F4 were built against it and word that status, and
+    // taking it out of the annotation regenerates `api/openapi.json` and both clients under two
+    // lanes in flight. The status is unreachable from here -- `the_501_window_is_closed_and_the
+    // _route_answers` in `find_contract.rs` is what says so -- and the row comes out of the
+    // document in the PR that regenerates it for those clients.
     let doc = app
         .req("GET", "/openapi.json", None, None)
         .await

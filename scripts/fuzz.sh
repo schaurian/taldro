@@ -135,11 +135,12 @@ python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_P
 # move rather than an optional one -- a name left here after the route works is a name that no
 # longer resolves, and the run goes red.
 #
-# `find` (#342) is the one here for that reason today: its contract is published and its handler
-# answers 501. The PR that implements it takes the name off this list, and it then wants a
-# stateful-phase holdout in scripts/schemathesis.toml for the reason `draft` and `ask` have one --
-# it calls a provider, and a chained scenario that finds, finds and finds again spends an
-# allowance or money.
+# `find` (#342) came off this list when its handler landed: it is fuzzed in every phase but the
+# stateful one, where scripts/schemathesis.toml holds it out for the reason `draft` and `ask` are
+# held out -- it calls a provider, and a chained scenario that finds, finds and finds again
+# spends an allowance or money. Its documented 501 is unreachable from the handler, so
+# `not_a_server_error` has nothing to fail on; the row stays in the document until the two client
+# lanes that word it have merged.
 #
 # `import_inventory` is here for a different reason, and permanently: **Schemathesis cannot send
 # its body at all.** The operation consumes `application/zip`, and the runner has no serializer
@@ -153,7 +154,6 @@ python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_P
 # which is seeded, reproducible and runs in the ordinary test suite.
 EXCLUDE=()
 for op in logout change_password delete_me revoke_token \
-          find \
           import_inventory; do
   if ! python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids={o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}; sys.exit(0 if sys.argv[2] in ids else 1)' "$SCHEMA" "$op"; then
     echo "operationId '$op' not found in /openapi.json; refusing to fuzz with a token that could be revoked" >&2
@@ -171,7 +171,7 @@ done
 # shape of failure this whole guard exists to prevent: red on a commit that changed nothing, on a
 # job that only runs when `api/`, `scripts/` or a compose file moves. Checked here rather than
 # trusted, for the same reason the exclusions above are.
-for op in restore_item draft ask delete_threads forgot resend_verification change_email \
+for op in restore_item draft ask find delete_threads forgot resend_verification change_email \
           redeem_plan release_plan; do
   if ! python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids={o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}; sys.exit(0 if sys.argv[2] in ids else 1)' "$SCHEMA" "$op"; then
     echo "operationId '$op' not found in /openapi.json; scripts/schemathesis.toml holds it out of the stateful phase by that name and would now be inert" >&2

@@ -1,0 +1,438 @@
+//! The measurement behind `api/tests/fixtures/find_calibration.json`, kept so the five numbers in
+//! `ai::find` can be re-measured rather than re-argued.
+//!
+//! `#[ignore]`d, and it is the only test in this crate that loads the REAL model: 467 MB of
+//! weights that live in the container image and in a developer's `api/models/`, never in CI. Run
+//! it after a model change, a change to `query_of`, or a change to `passage_text`, each of which
+//! moves every number in the fixture and therefore the thresholds that were chosen from them:
+//!
+//! ```bash
+//! FIND_CALIBRATION_OUT=api/tests/fixtures/find_calibration.json \
+//! TALDRO_CALIBRATION_MODEL_DIR=api/models/multilingual-e5-small \
+//!   cargo nextest run --test find_calibrate --run-ignored all
+//! ```
+//!
+//! The 17 passages are staging's smoke inventory `Haushalt (AI slice 2 smoke)`
+//! (`01a0bb07-9bbe-7683-a56c-059543267492`) as `GET /inventories/{inv}/items?limit=100` returns
+//! it: German names and descriptions, no properties, no tags, no photographs. The 35 terms are
+//! `query_of` over drafts a provider could plausibly return for a photograph -- 24 of things the
+//! inventory HOLDS (12 subjects in German and English, one of them a container and one of them a
+//! brand-less drill), 8 of things it does NOT (a coffee machine, a bicycle helmet, a banana, a
+//! running shoe, an acoustic guitar) and 3 deliberately ambiguous ones. The descriptions are
+//! written the way a model describes a photograph and are deliberately NOT the inventory's own
+//! sentences: copying those would measure string equality and call it retrieval.
+//!
+//! The score is the cosine similarity of two L2-normalised vectors, which is exactly what
+//! pgvector's `1 - (text_vec <=> $2::text::vector)` returns for the same pair -- so the numbers in
+//! the fixture are the numbers `retrieve::meaning_scored` would hand `decide`.
+
+use std::collections::BTreeMap;
+
+use taldro::ai::draft::AiDraft;
+use taldro::ai::embed::bert::{BertEmbedder, MODEL_ID};
+use taldro::ai::embed::{Embedder, passage_text, query_text};
+use taldro::ai::find::query_of;
+
+/// The inventory, name and description, exactly as the API returns it.
+const ITEMS: &[(&str, &str)] = &[
+    ("Garage", "Die Garage neben dem Haus."),
+    ("Regal B", "Das zweite Regal links, Werkzeug."),
+    ("Werkbank", "Werkbank an der Rueckwand."),
+    ("Keller", "Der Keller unter dem Haus."),
+    ("Regal A", "Vorratsregal im Keller."),
+    ("Buero", "Arbeitszimmer im ersten Stock."),
+    (
+        "Bohrmaschine",
+        "Bosch Akku-Bohrmaschine, 18 V, im blauen Koffer.",
+    ),
+    ("Akkuschrauber", "Kleiner Akkuschrauber mit Bitsatz."),
+    ("Handsaege", "Fuchsschwanz, 500 mm."),
+    (
+        "Schraubenbox",
+        "Sortimentskasten mit Schrauben und Duebeln.",
+    ),
+    ("Gluehbirnen E27", "LED, warmweiss, 9 W."),
+    ("Kerzen", "Haushaltskerzen, weiss."),
+    ("Einweckglaeser", "1 Liter, mit Gummiringen."),
+    ("Aktenordner", "Breite Ordner, schwarz."),
+    ("Drucker", "Brother Laserdrucker, schwarzweiss."),
+    ("Leiter", "Aluleiter, 3 Stufen."),
+    ("Taschenlampe", "LED-Taschenlampe, rot."),
+];
+
+/// One plausible draft, and what the photograph was of.
+struct Case {
+    /// The fixture's row id. `<subject>-<language>`; `none-*` is a thing this inventory does not
+    /// hold and `ambiguous-*` is one that could honestly be two of them.
+    q: &'static str,
+    /// The item the photograph was of, `(none)` or `(ambiguous)`.
+    truth: &'static str,
+    name: &'static str,
+    description: &'static str,
+    properties: &'static [(&'static str, &'static str)],
+}
+
+const CASES: &[Case] = &[
+    // --- 24 photographs of things this inventory holds: 12 subjects, German and English ---
+    Case {
+        q: "drill-de",
+        truth: "Bohrmaschine",
+        name: "Akku-Bohrmaschine",
+        description: "Blaue Akku-Bohrmaschine mit Schnellspannfutter, liegt im Koffer.",
+        properties: &[("brand", "Bosch"), ("farbe", "blau"), ("spannung", "18 V")],
+    },
+    // The brand-less drill: a photograph in which no name plate is readable.
+    Case {
+        q: "drill-nobrand-en",
+        truth: "Bohrmaschine",
+        name: "Cordless drill",
+        description: "A blue cordless drill with a keyless chuck, in a carrying case.",
+        properties: &[("colour", "blue"), ("voltage", "18 V")],
+    },
+    Case {
+        q: "screwdriver-de",
+        truth: "Akkuschrauber",
+        name: "Akkuschrauber",
+        description: "Kleiner kabelloser Schrauber mit einem Satz Bits.",
+        properties: &[("brand", "Bosch"), ("farbe", "gruen")],
+    },
+    Case {
+        q: "screwdriver-en",
+        truth: "Akkuschrauber",
+        name: "Cordless screwdriver",
+        description: "A small cordless screwdriver with a set of bits.",
+        properties: &[("brand", "Bosch"), ("colour", "green")],
+    },
+    Case {
+        q: "saw-de",
+        truth: "Handsaege",
+        name: "Handsaege",
+        description: "Fuchsschwanz mit Holzgriff, etwa einen halben Meter lang.",
+        properties: &[("brand", "Stanley"), ("laenge", "500 mm")],
+    },
+    Case {
+        q: "saw-en",
+        truth: "Handsaege",
+        name: "Hand saw",
+        description: "A wooden-handled hand saw about half a metre long.",
+        properties: &[("brand", "Stanley"), ("length", "500 mm")],
+    },
+    Case {
+        q: "screws-de",
+        truth: "Schraubenbox",
+        name: "Sortimentskasten",
+        description: "Durchsichtiger Kasten mit Faechern voller Schrauben und Duebel.",
+        properties: &[("brand", "Wuerth"), ("material", "Kunststoff")],
+    },
+    Case {
+        q: "screws-en",
+        truth: "Schraubenbox",
+        name: "Screw assortment box",
+        description: "A clear compartment box full of screws and wall plugs.",
+        properties: &[("brand", "Wuerth"), ("material", "plastic")],
+    },
+    Case {
+        q: "bulbs-de",
+        truth: "Gluehbirnen E27",
+        name: "LED-Lampen E27",
+        description: "Vier LED-Birnen mit E27-Sockel in der Packung.",
+        properties: &[
+            ("brand", "Osram"),
+            ("farbe", "warmweiss"),
+            ("leistung", "9 W"),
+        ],
+    },
+    Case {
+        q: "bulbs-en",
+        truth: "Gluehbirnen E27",
+        name: "LED bulbs E27",
+        description: "Four LED light bulbs with an E27 screw base in their box.",
+        properties: &[
+            ("brand", "Osram"),
+            ("colour", "warm white"),
+            ("power", "9 W"),
+        ],
+    },
+    Case {
+        q: "candles-de",
+        truth: "Kerzen",
+        name: "Haushaltskerzen",
+        description: "Ein Buendel weisser Stabkerzen.",
+        properties: &[("farbe", "weiss"), ("material", "Wachs")],
+    },
+    Case {
+        q: "candles-en",
+        truth: "Kerzen",
+        name: "Household candles",
+        description: "A bundle of plain white candles.",
+        properties: &[("colour", "white"), ("material", "wax")],
+    },
+    Case {
+        q: "jars-de",
+        truth: "Einweckglaeser",
+        name: "Einmachglaeser",
+        description: "Glaeser mit Gummiringen und Buegelverschluss zum Einkochen.",
+        properties: &[("brand", "Weck"), ("volumen", "1 Liter")],
+    },
+    Case {
+        q: "jars-en",
+        truth: "Einweckglaeser",
+        name: "Preserving jars",
+        description: "Glass jars with rubber seals and clamp lids for preserving.",
+        properties: &[("brand", "Weck"), ("volume", "1 litre")],
+    },
+    Case {
+        q: "folders-de",
+        truth: "Aktenordner",
+        name: "Aktenordner",
+        description: "Breite schwarze Ordner mit Hebelmechanik im Regal.",
+        properties: &[("brand", "Leitz"), ("farbe", "schwarz")],
+    },
+    Case {
+        q: "folders-en",
+        truth: "Aktenordner",
+        name: "Lever arch files",
+        description: "Wide black ring binders standing on a shelf.",
+        properties: &[("brand", "Leitz"), ("colour", "black")],
+    },
+    Case {
+        q: "printer-de",
+        truth: "Drucker",
+        name: "Laserdrucker",
+        description: "Schwarzweisser Laserdrucker mit Papierschacht.",
+        properties: &[("brand", "Brother"), ("farbe", "schwarz")],
+    },
+    Case {
+        q: "printer-en",
+        truth: "Drucker",
+        name: "Laser printer",
+        description: "A black and white laser printer with a paper tray.",
+        properties: &[("brand", "Brother"), ("colour", "black")],
+    },
+    Case {
+        q: "ladder-de",
+        truth: "Leiter",
+        name: "Trittleiter",
+        description: "Kleine Aluleiter mit drei Stufen, zusammengeklappt.",
+        properties: &[("material", "Aluminium"), ("stufen", "3")],
+    },
+    Case {
+        q: "ladder-en",
+        truth: "Leiter",
+        name: "Step ladder",
+        description: "A small three-step aluminium ladder, folded up.",
+        properties: &[("material", "aluminium"), ("steps", "3")],
+    },
+    Case {
+        q: "torch-de",
+        truth: "Taschenlampe",
+        name: "Taschenlampe",
+        description: "Rote LED-Taschenlampe mit Handschlaufe.",
+        properties: &[("brand", "Varta"), ("farbe", "rot")],
+    },
+    Case {
+        q: "torch-en",
+        truth: "Taschenlampe",
+        name: "Torch",
+        description: "A red LED flashlight with a wrist strap.",
+        properties: &[("brand", "Varta"), ("colour", "red")],
+    },
+    // The container: a photograph of the shelf itself rather than of a thing on it.
+    Case {
+        q: "container-de",
+        truth: "Regal A",
+        name: "Vorratsregal",
+        description: "Graues Metallregal mit fuenf Boeden voller Vorraete.",
+        properties: &[("farbe", "grau"), ("material", "Metall")],
+    },
+    Case {
+        q: "container-en",
+        truth: "Regal A",
+        name: "Storage shelving",
+        description: "A grey metal shelving unit with five shelves of supplies.",
+        properties: &[("colour", "grey"), ("material", "metal")],
+    },
+    // --- 8 photographs of things this inventory does NOT hold ---
+    Case {
+        q: "none-coffee-de",
+        truth: "(none)",
+        name: "Kaffeevollautomat",
+        description: "Silberner Kaffeevollautomat mit Milchaufschaeumer.",
+        properties: &[("brand", "DeLonghi"), ("farbe", "silber")],
+    },
+    Case {
+        q: "none-coffee-en",
+        truth: "(none)",
+        name: "Coffee machine",
+        description: "A silver bean-to-cup coffee machine with a milk frother.",
+        properties: &[("brand", "DeLonghi"), ("colour", "silver")],
+    },
+    Case {
+        q: "none-helmet-de",
+        truth: "(none)",
+        name: "Fahrradhelm",
+        description: "Weisser Fahrradhelm mit Verstellrad am Hinterkopf.",
+        properties: &[("brand", "Abus"), ("farbe", "weiss")],
+    },
+    Case {
+        q: "none-helmet-en",
+        truth: "(none)",
+        name: "Bicycle helmet",
+        description: "A white bicycle helmet with an adjustment dial at the back.",
+        properties: &[("brand", "Abus"), ("colour", "white")],
+    },
+    Case {
+        q: "none-banana-de",
+        truth: "(none)",
+        name: "Banane",
+        description: "Eine reife gelbe Banane.",
+        properties: &[("farbe", "gelb")],
+    },
+    Case {
+        q: "none-banana-en",
+        truth: "(none)",
+        name: "Banana",
+        description: "A ripe yellow banana.",
+        properties: &[("colour", "yellow")],
+    },
+    Case {
+        q: "none-shoe-en",
+        truth: "(none)",
+        name: "Running shoe",
+        description: "A blue running shoe with a mesh upper.",
+        properties: &[("brand", "Nike"), ("colour", "blue")],
+    },
+    Case {
+        q: "none-guitar-en",
+        truth: "(none)",
+        name: "Acoustic guitar",
+        description: "A wooden acoustic guitar with steel strings.",
+        properties: &[("brand", "Yamaha"), ("material", "wood")],
+    },
+    // --- 3 photographs that could honestly be two of this inventory's things ---
+    Case {
+        q: "ambiguous-tool-de",
+        truth: "(ambiguous)",
+        name: "Akku-Werkzeug",
+        description: "Ein kabelloses Elektrowerkzeug mit Akku.",
+        properties: &[("farbe", "blau")],
+    },
+    Case {
+        q: "ambiguous-tool-en",
+        truth: "(ambiguous)",
+        name: "Cordless power tool",
+        description: "A cordless power tool with a battery pack.",
+        properties: &[("colour", "blue")],
+    },
+    Case {
+        q: "ambiguous-shelf-de",
+        truth: "(ambiguous)",
+        name: "Metallregal",
+        description: "Ein Regal aus Metall mit mehreren Boeden.",
+        properties: &[("material", "Metall")],
+    },
+];
+
+fn draft_of(case: &Case) -> AiDraft {
+    AiDraft {
+        name: case.name.to_owned(),
+        description: case.description.to_owned(),
+        properties: case
+            .properties
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect::<BTreeMap<_, _>>(),
+        // Not in the term by design, and here to prove it: `query_of` drops all three.
+        tags: vec!["tool".to_owned()],
+        serial: Some("SN-99812".to_owned()),
+        barcode: Some("4006381333931".to_owned()),
+        confidence: 0.9,
+        from_image: vec!["name".to_owned()],
+        model: MODEL_ID.to_owned(),
+        generic: false,
+    }
+}
+
+/// Both vectors are L2-normalised by the embedder, so the dot product IS the cosine -- the number
+/// `1 - (a <=> b)` gives in Postgres.
+fn cosine(a: &[f32], b: &[f32]) -> f32 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+#[test]
+#[ignore = "loads the real 467 MB model: run by hand when recalibrating"]
+fn measure_the_calibration() {
+    let dir = std::env::var("TALDRO_CALIBRATION_MODEL_DIR")
+        .expect("TALDRO_CALIBRATION_MODEL_DIR: the directory holding config.json, tokenizer.json and model.safetensors");
+    let out = std::env::var("FIND_CALIBRATION_OUT")
+        .expect("FIND_CALIBRATION_OUT: where to write the fixture");
+    let embedder = BertEmbedder::load(std::path::Path::new(&dir)).expect("the model loads");
+
+    let passages: Vec<String> = ITEMS
+        .iter()
+        .map(|(name, description)| passage_text(name, description, &[], &BTreeMap::new()))
+        .collect();
+    let vectors = embedder.embed_passages(&passages).expect("the passages");
+
+    let mut queries = Vec::new();
+    for case in CASES {
+        let term = query_of(&draft_of(case));
+        let vector = embedder
+            .embed_query(&query_text(&term))
+            .expect("the search term");
+        let mut scored: Vec<(&str, f32)> = ITEMS
+            .iter()
+            .zip(&vectors)
+            .map(|((name, _), v)| (*name, cosine(v, &vector)))
+            .collect();
+        // Best first, and the name breaks a tie so two runs of this file agree.
+        scored.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(b.0)));
+        queries.push(serde_json::json!({
+            "q": case.q,
+            "term": term,
+            "truth": case.truth,
+            "top": scored
+                .iter()
+                .take(6)
+                .map(|(name, score)| serde_json::json!({
+                    "name": name,
+                    // Four decimals: `decide` compares differences of 0.03 and 0.040, so the
+                    // fourth is the last one that can change an answer.
+                    "score": (score * 10_000.0).round() / 10_000.0,
+                }))
+                .collect::<Vec<_>>(),
+        }));
+    }
+
+    // One line per query, as the plan writes it: a diff of a recalibration then names the rows
+    // that moved instead of re-flowing two thousand lines.
+    let head = serde_json::json!({
+        "model": MODEL_ID,
+        "measured": std::env::var("FIND_CALIBRATION_DATE").unwrap_or_else(|_| "unknown".to_owned()),
+        "inventory": "Haushalt (AI slice 2 smoke) 01a0bb07-9bbe-7683-a56c-059543267492",
+    });
+    let mut text = String::new();
+    for (key, value) in head.as_object().expect("an object") {
+        text.push_str(if text.is_empty() { "{" } else { ",\n " });
+        text.push_str(&format!("{}:{}", serde_json::json!(key), value));
+    }
+    text.push_str(",\n \"passages\":[\n  ");
+    text.push_str(
+        &passages
+            .iter()
+            .map(|p| serde_json::json!(p).to_string())
+            .collect::<Vec<_>>()
+            .join(",\n  "),
+    );
+    text.push_str("],\n \"queries\":[\n  ");
+    text.push_str(
+        &queries
+            .iter()
+            .map(|q| q.to_string())
+            .collect::<Vec<_>>()
+            .join(",\n  "),
+    );
+    text.push_str("]}\n");
+    std::fs::write(&out, &text).expect("the fixture is written");
+    println!("wrote {out}");
+}

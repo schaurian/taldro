@@ -374,6 +374,45 @@ pub async fn meaning(
     Ok(rows)
 }
 
+/// The nearest items AND how near, for a route that has to decide whether to make a claim.
+///
+/// [`meaning`] returns an ORDER, which is all reciprocal-rank fusion needs. Find-by-photo needs
+/// the number itself: its whole answer is "is the best one far enough ahead of the second", and
+/// a rank cannot say that. `1 - (a <=> b)` is the cosine similarity, because both vectors are
+/// L2-normalised by [`crate::ai::embed::bert::BertEmbedder`].
+///
+/// **Scoped twice, and both halves are load-bearing** -- the same two predicates [`meaning`]
+/// carries, for the same reason and with the same warning: `e.inventory_id = $1` is the
+/// denormalised column on the embedding row and `i.inventory_id = $1` is the item's own through
+/// the join; losing either carries an item into an inventory it does not belong to, which is a
+/// disclosure and not a bug. `api/tests/find_scope.rs` calls this function DIRECTLY, because
+/// through the route all three scopes hold at once and a route-level mutation goes green.
+pub async fn meaning_scored(
+    pool: &PgPool,
+    inventory_id: Uuid,
+    query_vector: &[f32],
+    limit: i64,
+) -> AppResult<Vec<(Uuid, f32)>> {
+    let rows = sqlx::query!(
+        r#"select e.item_id as "id!",
+                  (1 - (e.text_vec <=> $2::text::vector))::float4 as "score!"
+             from item_embeddings e
+             join items i on i.id = e.item_id
+            where e.inventory_id = $1
+              and i.inventory_id = $1
+              and i.deleted_at is null
+              and e.text_vec is not null
+            order by e.text_vec <=> $2::text::vector
+            limit $3"#,
+        inventory_id,
+        crate::ai::embed::vector_literal(query_vector),
+        limit
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.id, r.score)).collect())
+}
+
 /// Both lists, merged. `embeddings` is `None` when `TALDRO_EMBEDDINGS=off`, and then this is the
 /// word list and nothing else -- a narrower answer, never an error and never an empty one.
 pub async fn hits(

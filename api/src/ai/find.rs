@@ -4,9 +4,15 @@
 //! and not forked -- then the draft becomes a search term and this inventory's own embeddings
 //! answer it. Everything about money is `ai::ledger`'s and nothing about it is written here.
 //!
-//! This module is the published contract. The handler answers `501 not_implemented` until the
-//! implementation lands: both client lanes are built and tested against exactly these types in
-//! the meantime, and each words the `501` the way it words every other failure.
+//! The five numbers of the `sure` rule live here and nowhere else, beside the measurement they
+//! came from (`api/tests/fixtures/find_calibration.json`, re-measured by
+//! `api/tests/find_calibrate.rs`): they belong to `crate::ai::embed::bert::MODEL_ID` and a model
+//! change is a recalibration as well as a migration.
+//!
+//! The document still publishes a `501` for this route. It is unreachable -- the handler below
+//! answers -- and it stays in the annotation until the two client lanes that were built against
+//! the contract window have merged, because taking it out regenerates `api/openapi.json` and both
+//! generated clients underneath them.
 
 use axum::Json;
 use axum::extract::State;
@@ -14,6 +20,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::AppState;
 use crate::ai::draft::AiDraft;
+use crate::ai::ledger::Kind;
+use crate::ai::provider::Photo;
+use crate::ai::{draft, ledger, retrieve};
 use crate::error::{AppError, AppJson, AppResult, ErrorBody};
 use crate::inventories::extract::{Member, Viewer};
 use crate::items::model::{ImageWrite, ItemDto, PathEntry};
@@ -96,13 +105,342 @@ pub struct FindAnswer {
               (status = 503, description = "unavailable: with details.reason ai_disabled no provider is configured on this server; with ai_busy the server's AI budget for today is used up; or the database is at capacity", body = ErrorBody,
                headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]
 pub async fn find(
-    State(_state): State<AppState>,
-    _m: Member<Viewer>,
-    AppJson(_req): AppJson<FindRequest>,
+    State(state): State<AppState>,
+    m: Member<Viewer>,
+    AppJson(req): AppJson<FindRequest>,
 ) -> AppResult<Json<FindAnswer>> {
-    // The contract's window. The implementation PR replaces this whole body; until then both
-    // client lanes build against the published shape above and word this the way they word every
-    // other failure. The extractors run first and on purpose: an anonymous caller is a 401 and a
-    // non-member a 404, so this route never becomes the way to learn which inventories exist.
-    Err(AppError::NotImplemented)
+    // The draft handler's order, step for step, and every cheap refusal is before the expensive
+    // call: no provider means nothing to offer; the limiter is a brake on one person's phone;
+    // the image is checked by the item rules so nothing is reserved for a file this API would
+    // not store; and only then is an action reserved and the provider dialled.
+    let (ai, provider) = state.ai().ok_or(AppError::AiDisabled)?;
+    // The DRAFT's limiter, deliberately: a find is the draft's call at the draft's price, and a
+    // person alternating the two is one person photographing at one rate.
+    state
+        .ai_limiter
+        .take(m.user.id)
+        .map_err(|retry_after_seconds| AppError::RateLimited {
+            retry_after_seconds,
+        })?;
+
+    let max_bytes = state.config.max_image_bytes;
+    let image = req.image;
+    let photo = tokio::task::spawn_blocking(move || {
+        let bytes = crate::images::decode::decode_base64(&image.base64, max_bytes)?;
+        drop(image);
+        let probe = crate::images::decode::probe(&bytes)?;
+        Ok::<_, AppError>(Photo {
+            mime: probe.mime,
+            bytes,
+        })
+    })
+    .await
+    .map_err(|e| AppError::Internal(e.into()))??;
+
+    let reservation = ledger::reserve(&state, m.user.id, Some(m.inventory_id), Kind::Find).await?;
+    let raw = match provider.complete(draft::request(&photo)).await {
+        Ok((raw, usage)) => {
+            // Settled as it is read, in the one function draft and ask settle through: the tokens
+            // were spent whatever this API makes of what came back, so prose where the schema
+            // asked for a draft is `unparsed` and counted, never `ok` and never free.
+            let answered = ledger::settle_answer(
+                &state.pool,
+                reservation.id,
+                &raw,
+                usage,
+                ai,
+                Ok::<draft::RawDraft, std::convert::Infallible>,
+            )
+            .await?;
+            match answered {
+                ledger::Answered::Answer(raw_draft) => raw_draft,
+                ledger::Answered::Nothing(never) => match never {},
+                ledger::Answered::Unparsed(e) => {
+                    tracing::warn!(
+                        error = %e,
+                        answer = %crate::ai::provider::for_the_log(&raw),
+                        provider = provider.name(),
+                        "the provider drafted nothing usable for a find"
+                    );
+                    metrics::counter!("taldro_ai_failures_total").increment(1);
+                    return Err(AppError::AiUpstream);
+                }
+            }
+        }
+        Err(e) => {
+            // The message is a third party's prose about a request the caller never made: it goes
+            // to the log and nowhere near the response.
+            tracing::warn!(error = %e, provider = provider.name(), model = provider.model(), "the AI provider failed");
+            metrics::counter!("taldro_ai_failures_total").increment(1);
+            // Released only when the provider never accepted the request; kept and counted
+            // whenever it may have been billed. One function, shared with draft and ask, so the
+            // three cannot drift apart about somebody's money.
+            ledger::settle_failure(&state.pool, reservation.id, &e, ai).await?;
+            return Err(AppError::AiUpstream);
+        }
+    };
+    // The photograph's last use. Nothing below this line can write it, because nothing below
+    // this line can see it: a find makes no item, no thumbnail and no file, and the `ai_usage`
+    // row it did write holds tokens and a cost and no content.
+    drop(photo);
+
+    let draft = draft::normalise(raw, provider.model(), ai.generic).map_err(|reason| {
+        tracing::warn!(
+            reason,
+            provider = provider.name(),
+            "the provider drafted nothing usable for a find"
+        );
+        metrics::counter!("taldro_ai_failures_total").increment(1);
+        AppError::AiUpstream
+    })?;
+
+    let (scored, matched) = search(&state, m.inventory_id, &query_of(&draft)).await?;
+    let (kept, sure) = decide(scored, matched);
+    let candidates = hydrate_candidates(&state.pool, m.inventory_id, &kept).await?;
+    Ok(Json(FindAnswer {
+        draft,
+        candidates,
+        sure,
+        matched,
+    }))
+}
+
+/// The candidates and which half found them.
+///
+/// With embeddings: the MEANING list alone, scored by cosine similarity. Not the fused list
+/// `GET /search` uses -- reciprocal-rank fusion produces `1/(60+rank)`, which is 0.0164 for a
+/// first place and 0.0161 for a second, and a margin rule on those numbers is a rule about
+/// nothing. `retrieve`'s own module doc makes that argument about weighting the two lists; it
+/// applies with more force here, where the answer is a claim and not a list.
+///
+/// Without: the word list, through the retrieval both doors already share, with no embedder.
+///
+/// `CANDIDATES * 2` asked of the database: [`decide`]'s floor and spread throw some away, so
+/// asking for ten and keeping at most five is what stops a single low-scoring neighbour becoming
+/// the whole answer. It is not a second cap -- `decide` is the only thing that decides what is
+/// shown.
+async fn search(
+    state: &AppState,
+    inventory_id: uuid::Uuid,
+    term: &str,
+) -> AppResult<(Vec<Scored>, FindMatch)> {
+    match state.embeddings.as_deref() {
+        Some(embeddings) => {
+            let text = crate::ai::embed::query_text(term);
+            let embedder = embeddings.embedder_arc();
+            let vector = tokio::task::spawn_blocking(move || embedder.embed_query(&text))
+                .await
+                .map_err(|e| AppError::Internal(e.into()))?;
+            match vector {
+                Ok(v) => {
+                    let rows = retrieve::meaning_scored(
+                        &state.pool,
+                        inventory_id,
+                        &v,
+                        CANDIDATES as i64 * 2,
+                    )
+                    .await?;
+                    Ok((
+                        rows.into_iter()
+                            .map(|(id, score)| Scored { id, score })
+                            .collect(),
+                        FindMatch::Meaning,
+                    ))
+                }
+                // A model that failed on one query is a narrower answer, not a failed request --
+                // `retrieve::hits`' own rule. The person has already paid for the draft.
+                Err(err) => {
+                    tracing::warn!(error = %err, "embedding a find failed; word matches only");
+                    metrics::counter!("taldro_embedding_failures_total").increment(1);
+                    words(state, inventory_id, term).await
+                }
+            }
+        }
+        None => words(state, inventory_id, term).await,
+    }
+}
+
+async fn words(
+    state: &AppState,
+    inventory_id: uuid::Uuid,
+    term: &str,
+) -> AppResult<(Vec<Scored>, FindMatch)> {
+    let hits = retrieve::hits(&state.pool, None, inventory_id, term, CANDIDATES).await?;
+    Ok((
+        hits.into_iter()
+            .map(|h| Scored {
+                id: h.id,
+                score: h.score,
+            })
+            .collect(),
+        FindMatch::Words,
+    ))
+}
+
+/// The kept ids, as item rows. `retrieve::hydrate` is scoped a third time -- `inventory_id` and
+/// `deleted_at is null` -- so an id that reached it from anywhere still cannot name an item the
+/// caller may not read, and the caller's order survives.
+async fn hydrate_candidates(
+    pool: &sqlx::PgPool,
+    inventory_id: uuid::Uuid,
+    kept: &[Scored],
+) -> AppResult<Vec<FindCandidate>> {
+    let hits: Vec<retrieve::Hit> = kept
+        .iter()
+        .map(|s| retrieve::Hit {
+            id: s.id,
+            score: s.score,
+            matched: retrieve::Match::Meaning,
+        })
+        .collect();
+    let candidates = retrieve::hydrate(pool, inventory_id, &hits).await?;
+    Ok(candidates
+        .into_iter()
+        .map(|c| FindCandidate {
+            score: c.score,
+            item: c.item,
+            path: c.path,
+        })
+        .collect())
+}
+
+/// The longest search term this route builds. `search::QUERY_MAX`, so the word half's `ilike`
+/// pattern is the size a typed search would build and both halves read one text.
+pub const QUERY_MAX: usize = crate::search::QUERY_MAX;
+
+/// The draft as a search term: what a person would say about the thing, in that order.
+///
+/// Name, brand, the other property VALUES, then the description. That is the order the `sure`
+/// rule was calibrated in (spec, *The `sure` rule, and the numbers behind it*), and the
+/// thresholds belong to it -- changing this is recalibrating and not refactoring.
+///
+/// NOT the tags: a model's category guess, and not measured. NOT the serial and NOT the
+/// barcode: an exact string in a nearest-neighbour term pulls the nearest number-shaped noise
+/// and answers nothing. Routing a drafted barcode into the tag lookup, which IS exact, is a
+/// follow-up (spec, *Follow-ups*).
+///
+/// The keys are left out on purpose. "colour" is not what the thing is; "blue" is.
+pub fn query_of(draft: &AiDraft) -> String {
+    let mut parts: Vec<&str> = Vec::with_capacity(2 + draft.properties.len());
+    parts.push(draft.name.trim());
+    if let Some(brand) = draft.properties.get(crate::ai::draft::BRAND_KEY) {
+        parts.push(brand.trim());
+    }
+    for (key, value) in &draft.properties {
+        if key != crate::ai::draft::BRAND_KEY {
+            parts.push(value.trim());
+        }
+    }
+    let description = draft.description.trim();
+    if !description.is_empty() {
+        parts.push(description);
+    }
+    // `normalise` has already stripped NUL from every one of these; the filter is the second
+    // lock on a SQLSTATE 22021 at Bind time, which would be a 500 out of ordinary input.
+    let joined: String = parts
+        .into_iter()
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .filter(|c| *c != '\u{0}')
+        .collect();
+    joined.chars().take(QUERY_MAX).collect()
+}
+
+/// At most this many candidates in one answer. Five is a list a person reads standing in a
+/// garage; the sixth-best guess at what they are holding was never worth the line.
+pub const CANDIDATES: usize = 5;
+
+/// Below this cosine similarity nothing is offered at all.
+///
+/// A WEAK filter, and the measurement says so: an item this inventory does not hold still scores
+/// 0.80-0.87 against the nearest thing it does, and a correct English draft of a German item
+/// scores as low as 0.810. Measured over the 35 terms of
+/// `api/tests/fixtures/find_calibration.json`, 0.82 empties the list for four of the eight
+/// photographs of absent things -- and for three of the twenty-four correct ones, every one of
+/// them an English draft of a German item. That is the trade it makes, and it is the whole of
+/// what it does: it is what makes "Nothing you have matches" possible at all, and it is NOT what
+/// makes an answer trustworthy.
+pub const FLOOR: f32 = 0.82;
+
+/// `sure` needs the best candidate at least this near. The second, independent guard: two poor
+/// matches far apart clear the margin and must not clear the claim.
+///
+/// In the measurement it costs three true "Looks like" out of twenty-four -- correct English
+/// drafts at 0.850 to 0.869 whose margins are well clear of [`SURE_MARGIN`] -- and it is what
+/// refuses `ambiguous-tool-en` and three of the absent photographs on the other side. Cheap
+/// insurance in a small inventory, where two poor matches can be far apart by accident.
+pub const SURE_FLOOR: f32 = 0.87;
+
+/// ...and this far clear of the second. THE number the honesty of this feature rests on.
+///
+/// Measured 2026-09-23 over the 35 search terms of `api/tests/fixtures/find_calibration.json`:
+/// the highest margin produced by a photograph of a thing the inventory does NOT hold, among
+/// those that also clear [`SURE_FLOOR`], is 0.0138, and the highest a deliberately ambiguous one
+/// produced is 0.0179. At 0.040 the rule is `sure` for eleven of the twenty-four photographs of
+/// things it DOES hold, every one of them correct, and for none of the eleven others -- with
+/// 0.0221 of headroom on exactly the error that costs trust.
+///
+/// The other side of the threshold is tight and deliberately so: the narrowest correct claim
+/// clears it by 0.0009. A wording or model change that moves it loses a "Looks like" and gains a
+/// "Could be one of these", which is the direction this rule is allowed to be wrong in.
+pub const SURE_MARGIN: f32 = 0.040;
+
+/// A candidate this far behind the best is not part of the same question. Without it, an
+/// inventory of seventeen things answers every photograph with five rows of noise -- a
+/// nearest-neighbour query returns its k nearest whatever the distance.
+pub const SPREAD: f32 = 0.03;
+
+/// THESE FIVE NUMBERS BELONG TO `crate::ai::embed::bert::MODEL_ID` AND TO NOTHING ELSE.
+/// A model change is a recalibration as well as a migration; `api/tests/fixtures/
+/// find_calibration.json` is the measurement they came from and `api/tests/find_calibrate.rs`
+/// is how it is measured again.
+const _: () = {
+    assert!(FLOOR < SURE_FLOOR);
+    assert!(SURE_MARGIN > 0.0 && SPREAD > 0.0);
+};
+
+/// One scored id, before it is hydrated into an item.
+#[derive(Debug, Clone, Copy)]
+pub struct Scored {
+    pub id: uuid::Uuid,
+    pub score: f32,
+}
+
+/// What the answer claims. `scored` arrives best first; the ids that survive come back in that
+/// order, with whether one of them stands clear enough to be named.
+///
+/// The order is the rule: floor, cap, spread, claim.
+///
+/// 1. below [`FLOOR`] is not offered;
+/// 2. at most [`CANDIDATES`];
+/// 3. more than [`SPREAD`] behind the best is not part of the same question -- **but never
+///    fewer than two**, because "could be one of these" is a comparison and a comparison of one
+///    is a claim this function has decided not to make;
+/// 4. `sure` needs [`SURE_FLOOR`] AND [`SURE_MARGIN`] (or no second candidate at all).
+///
+/// On [`FindMatch::Words`] none of it applies: those scores are reciprocal-rank scores, about
+/// 0.016 for a first place, and the four numbers above are cosine similarities. The list is
+/// kept as it came, up to the cap, and `sure` is false -- a server without embeddings answers,
+/// and never claims.
+pub fn decide(scored: Vec<Scored>, matched: FindMatch) -> (Vec<Scored>, bool) {
+    if matched == FindMatch::Words {
+        let mut kept = scored;
+        kept.truncate(CANDIDATES);
+        return (kept, false);
+    }
+    let mut kept: Vec<Scored> = scored.into_iter().filter(|s| s.score >= FLOOR).collect();
+    kept.truncate(CANDIDATES);
+    if kept.is_empty() {
+        return (kept, false);
+    }
+    let best = kept[0].score;
+    // `take_while` and not `filter`: the list is ordered, so the first candidate that falls
+    // behind ends the run and a later one that happens to be near cannot jump back in.
+    let within = kept.iter().take_while(|s| best - s.score <= SPREAD).count();
+    let keep = within.max(2).min(kept.len());
+    kept.truncate(keep);
+    let sure = best >= SURE_FLOOR && (kept.len() == 1 || best - kept[1].score >= SURE_MARGIN);
+    (kept, sure)
 }
