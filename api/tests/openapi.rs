@@ -409,6 +409,9 @@ async fn capacity_statuses_are_documented_where_they_are_reachable(pool: PgPool)
         .expect(StatusCode::OK)
         .json();
     let budgeted = [
+        // The import first, outside the slice below: it documents its 503 (the single slot, with
+        // Retry-After) and no longer decodes a photograph, so it has no pixel budget to name.
+        ("post", "/api/v1/inventories/import"),
         ("post", "/api/v1/auth/register"),
         ("post", "/api/v1/auth/login"),
         ("post", "/api/v1/me/password"),
@@ -419,7 +422,6 @@ async fn capacity_statuses_are_documented_where_they_are_reachable(pool: PgPool)
         ("post", "/api/v1/inventories/{inv}/items"),
         ("patch", "/api/v1/inventories/{inv}/items/{id}"),
         ("post", "/api/v1/inventories/{inv}/ai/draft"),
-        ("post", "/api/v1/inventories/import"),
         ("post", "/api/v1/inventories/{inv}/ai/find"),
     ];
     for (method, path) in budgeted {
@@ -436,7 +438,7 @@ async fn capacity_statuses_are_documented_where_they_are_reachable(pool: PgPool)
             "{method} {path}: the 503 must document Retry-After"
         );
     }
-    for (method, path) in &budgeted[7..] {
+    for (method, path) in &budgeted[8..] {
         let too_large = doc["paths"][path][method]["responses"]["413"]["description"]
             .as_str()
             .unwrap_or_default();

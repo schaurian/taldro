@@ -45,17 +45,6 @@ fn rewrite_manifest(archive: &[u8], edit: impl FnOnce(&mut serde_json::Value)) -
     })
 }
 
-/// Replaces one entry's bytes and repacks, manifest first. For the archive that is good until its
-/// very last entry.
-fn replace_entry(archive: &[u8], name: &str, bytes: &[u8]) -> Vec<u8> {
-    repack(
-        archive,
-        |entry, body| {
-            if entry == name { bytes.to_vec() } else { body }
-        },
-    )
-}
-
 /// Unpacks with the `zip` crate -- a different implementation from the `async_zip` that wrote the
 /// archive -- runs every entry through `f`, and writes it back with the manifest first, which is
 /// what the census requires.
@@ -284,19 +273,18 @@ fn only_a_post_to_the_import_path_gets_the_long_deadline() {
     assert_eq!(import::IMPORT_TIMEOUT, Duration::from_secs(600));
 }
 
-/// The four numbers the whole hostile-input design rests on. A test, not a comment, because each
-/// one is load-bearing somewhere a reader cannot see from the constant: `MAX_IMPORT_BYTES`
-/// against the pod's 256 Mi `/tmp` volume, and `MAX_TOTAL_UNCOMPRESSED` as the ratio ceiling.
+/// Every size rule the import has left, pinned as a literal, each with the reason it is that
+/// number: the body from the measurement in the import plan of 2026-09-21, the manifest from the
+/// per-item budget, the item floor from the default limit.
 #[test]
 // Constants are what this test is about: clippy's "assertion has a constant value" is right in
 // general and exactly wrong here, where the value being constant is the property under test.
 #[allow(clippy::assertions_on_constants)]
 fn the_size_limits_are_the_numbers_the_pod_was_sized_for() {
-    assert_eq!(import::MAX_IMPORT_BYTES, 104_857_600, "100 MiB");
     assert_eq!(
-        import::MAX_IMPORT_ENTRIES,
-        50_001,
-        "50 000 photos plus the manifest"
+        import::MAX_IMPORT_BYTES,
+        12_582_912,
+        "12 MiB: three times the measured 20 000-item manifest, rounded down"
     );
     assert_eq!(
         import::MAX_MANIFEST_BYTES,
@@ -308,13 +296,18 @@ fn the_size_limits_are_the_numbers_the_pod_was_sized_for() {
         25_000,
         "the floor that keeps one import from holding the server"
     );
-    assert_eq!(
-        import::MAX_TOTAL_UNCOMPRESSED as usize,
-        import::MAX_IMPORT_BYTES * 4,
-        "the ratio ceiling is four, because photographs are Stored and only the manifest deflates"
-    );
-    // Two imports must fit the 256 Mi /tmp volume even if the slot ever grows to two.
-    assert!(import::MAX_IMPORT_BYTES * 2 < 256 * 1024 * 1024);
+    // Under the 13.4 MiB every image route takes: no proxy and no edge needs an exception for it.
+    // Against the DEFAULT `TALDRO_MAX_IMAGE_BYTES` of 10 MiB, which is what every taldro
+    // environment runs and what the proxy and the edge were sized for -- `Config::for_tests`
+    // deliberately runs a 1 MiB image limit so the image suites stay fast, and comparing against
+    // that would pin the test harness rather than the deployment.
+    let image_routes = taldro::config::Config {
+        max_image_bytes: 10 * 1024 * 1024,
+        ..taldro::config::Config::for_tests()
+    }
+    .body_limit();
+    assert_eq!(image_routes, 14_046_549, "13.4 MiB: Config::body_limit()");
+    assert!(import::MAX_IMPORT_BYTES < image_routes);
 }
 
 /// An archive of exactly the limit is admitted: the limit is inclusive, and the boundary is where
@@ -468,7 +461,6 @@ async fn an_item_arrives_with_everything_the_archive_said_about_it(pool: PgPool)
     let new_inv = made["inventory"]["id"].as_str().unwrap().to_owned();
     assert_eq!(made["items"], 2);
     assert_eq!(made["trashed"], 0);
-    assert_eq!(made["photos"], 0);
 
     let items = app
         .get(&format!("/inventories/{new_inv}/items?limit=100"), &s.token)
@@ -669,73 +661,14 @@ async fn an_archive_that_claims_one_string_twice_is_a_422_that_names_it(pool: Pg
     assert_eq!(app.get("/inventories", &s.token).await.json(), before);
 }
 
-/// The photograph itself, byte for byte, and a thumbnail this server made rather than one it was
-/// handed. An archive is not a trustworthy source of a thumbnail.
-#[sqlx::test]
-async fn a_photograph_arrives_byte_for_byte_with_a_fresh_thumbnail(pool: PgPool) {
-    let app = App::new(pool.clone());
-    let s = bootstrap(&app).await;
-    let inv = s.inventory_id;
-    create_item(
-        &app,
-        &s,
-        inv,
-        json!({ "name": "Pic", "image": { "base64": png_base64(), "mime": "image/png" } }),
-    )
-    .await;
-    let archive = export_archive(&app, &s, inv).await;
-
-    let made = app
-        .post_bytes("/inventories/import", &s.token, "application/zip", archive)
-        .await
-        .expect(StatusCode::CREATED)
-        .json();
-    assert_eq!(made["photos"], 1);
-    let new_inv = made["inventory"]["id"].as_str().unwrap().to_owned();
-    let items = app
-        .get(&format!("/inventories/{new_inv}/items?limit=10"), &s.token)
-        .await
-        .json();
-    let id = items["items"][0]["id"].as_str().unwrap().to_owned();
-
-    let full = app
-        .get(
-            &format!("/inventories/{new_inv}/items/{id}/image"),
-            &s.token,
-        )
-        .await
-        .expect(StatusCode::OK);
-    assert_eq!(
-        full.body.to_vec(),
-        png_bytes(),
-        "the stored bytes are the archive's"
-    );
-    assert_eq!(
-        full.headers.get("content-type").unwrap().to_str().unwrap(),
-        "image/png"
-    );
-    let thumb = app
-        .get(
-            &format!("/inventories/{new_inv}/items/{id}/image?size=thumb"),
-            &s.token,
-        )
-        .await
-        .expect(StatusCode::OK);
-    assert!(
-        !thumb.body.is_empty(),
-        "the thumbnail was made here, not carried"
-    );
-    assert_ne!(thumb.body.to_vec(), png_bytes());
-}
-
 /// MUST-RUN mutation target, and the promise the clients repeat to a person in one sentence:
 /// "nothing was created -- an import is all or nothing".
 ///
-/// The archive is fifty good items and one bad photograph at the very end, so the failure lands
-/// after every insert has already happened. If the transaction were committed anywhere earlier,
-/// this is the test that finds it.
+/// Fifty good items, and one retired number equal to the last item's number: the collision is the
+/// last write the replay makes (decided question 20), after every item row, tag and number exists.
+/// If the transaction were committed anywhere before it, this is the test that finds it.
 #[sqlx::test]
-async fn an_archive_that_fails_on_the_last_entry_leaves_nothing_behind(pool: PgPool) {
+async fn an_archive_that_fails_after_its_last_item_leaves_nothing_behind(pool: PgPool) {
     let app = App::new(pool.clone());
     let s = bootstrap(&app).await;
     let inv = s.inventory_id;
@@ -744,19 +677,15 @@ async fn an_archive_that_fails_on_the_last_entry_leaves_nothing_behind(pool: PgP
             &app,
             &s,
             inv,
-            json!({ "name": format!("Thing {n}"), "tags": [format!("t{n}")] }),
+            json!({ "name": format!("Thing {n}"), "tags": [format!("t{n}")],
+                    "number": format!("n-{n:03}") }),
         )
         .await;
     }
-    let last = create_item(
-        &app,
-        &s,
-        inv,
-        json!({ "name": "Pic", "image": { "base64": png_base64(), "mime": "image/png" } }),
-    )
-    .await;
     let archive = export_archive(&app, &s, inv).await;
-    let broken = replace_entry(&archive, &format!("images/{last}.png"), b"not a photograph");
+    let broken = manifest_only(&rewrite_manifest(&archive, |doc| {
+        doc["retired_numbers"] = json!(["n-049"]);
+    }));
 
     let before = app.get("/inventories", &s.token).await.json();
     let before_items: i64 = sqlx::query_scalar("select count(*) from items")
@@ -767,10 +696,18 @@ async fn an_archive_that_fails_on_the_last_entry_leaves_nothing_behind(pool: PgP
     let res = app
         .post_bytes("/inventories/import", &s.token, "application/zip", broken)
         .await;
+    assert_eq!(
+        res.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "a number claimed twice is a 422: {}",
+        res.text()
+    );
     assert!(
-        res.status.is_client_error(),
-        "a bad photograph is a 4xx, got {}",
-        res.status
+        field_messages(&res)
+            .iter()
+            .any(|(field, _)| field == "retired_numbers[0]"),
+        "the failure names the retired number: {:?}",
+        field_messages(&res)
     );
 
     let after = app.get("/inventories", &s.token).await.json();
@@ -795,15 +732,23 @@ async fn an_archive_that_fails_on_the_last_entry_leaves_nothing_behind(pool: PgP
     assert_eq!(orphan_tags, 0);
 }
 
-/// MUST-RUN mutation target, and issue #207's own acceptance test: export, import, export again,
-/// and the two documents are equal apart from the ids and the envelope.
+/// MUST-RUN mutation target, and issue #207's acceptance test as issue #281 reshaped it: export,
+/// import `inventory.json` alone, send each photograph of a live item to the item the id map
+/// names -- exactly what the clients do -- and export again. The two documents are equal apart
+/// from the ids, the envelope, and the two stated rules: a trashed item's photograph is not
+/// brought across (decided question 8), and an item whose photograph arrived says it was changed
+/// when it did (decided question 9).
 #[sqlx::test]
-async fn a_seeded_inventory_survives_export_import_export(pool: PgPool) {
+async fn a_seeded_inventory_survives_export_import_photos_export(pool: PgPool) {
+    use base64::Engine as _;
+    use time::format_description::well_known::Rfc3339;
+
     let app = App::new(pool.clone());
     let s = bootstrap(&app).await;
     let inv = s.inventory_id;
+    let png = || json!({ "base64": png_base64(), "mime": "image/png" });
 
-    // A box, a child in it, a trashed item, an item with a photograph, a retired number, a
+    // A box, a child in it, a trashed item, a live and a trashed photograph, a retired number, a
     // custom number, properties and tags. Everything the format can carry.
     let box_a = create_item(
         &app,
@@ -831,13 +776,17 @@ async fn a_seeded_inventory_survives_export_import_export(pool: PgPool) {
     app.delete(&format!("/inventories/{inv}/items/{trashed}"), &s.token)
         .await
         .expect(StatusCode::NO_CONTENT);
-    create_item(
+    create_item(&app, &s, inv, json!({ "name": "Pic", "image": png() })).await;
+    let trashed_pic = create_item(
         &app,
         &s,
         inv,
-        json!({ "name": "Pic", "image": { "base64": png_base64(), "mime": "image/png" } }),
+        json!({ "name": "Trashed pic", "image": png() }),
     )
     .await;
+    app.delete(&format!("/inventories/{inv}/items/{trashed_pic}"), &s.token)
+        .await
+        .expect(StatusCode::NO_CONTENT);
     let doomed = create_item(&app, &s, inv, json!({ "name": "Doomed" })).await;
     app.delete(&format!("/inventories/{inv}/items/{doomed}"), &s.token)
         .await
@@ -847,39 +796,62 @@ async fn a_seeded_inventory_survives_export_import_export(pool: PgPool) {
         .expect(StatusCode::NO_CONTENT);
 
     let first = export_archive(&app, &s, inv).await;
+    let a = entries(&first);
     let made = app
         .post_bytes(
             "/inventories/import",
             &s.token,
             "application/zip",
-            first.clone(),
+            manifest_only(&first),
         )
         .await
         .expect(StatusCode::CREATED)
         .json();
     let new_inv: uuid::Uuid = made["inventory"]["id"].as_str().unwrap().parse().unwrap();
+
+    // The client's half: every photograph of a live item, one PATCH each, to the mapped item.
+    let manifest: serde_json::Value = serde_json::from_slice(&a["inventory.json"]).unwrap();
+    let mut sent = 0;
+    for item in manifest["items"].as_array().unwrap() {
+        let Some(entry) = item["image"].as_str() else {
+            continue;
+        };
+        if !item["deleted_at"].is_null() {
+            continue;
+        }
+        let target = made["ids"][item["id"].as_str().unwrap()]
+            .as_str()
+            .expect("every item is mapped")
+            .to_owned();
+        let image = base64::engine::general_purpose::STANDARD.encode(&a[entry]);
+        app.patch(
+            &format!("/inventories/{new_inv}/items/{target}"),
+            &s.token,
+            json!({ "image": { "base64": image, "mime": "image/png" } }),
+        )
+        .await
+        .expect(StatusCode::OK);
+        sent += 1;
+    }
+    assert_eq!(sent, 1, "one live photograph in the seed");
+
     let second = export_archive(&app, &s, new_inv).await;
-
-    let a = entries(&first);
     let b = entries(&second);
-
-    // The photographs, byte for byte. Their entry names carry item ids, which change, so they are
-    // compared as a multiset of bodies.
-    let mut photos_a: Vec<Vec<u8>> = a
-        .iter()
-        .filter(|(k, _)| *k != "inventory.json")
-        .map(|(_, v)| v.clone())
-        .collect();
-    let mut photos_b: Vec<Vec<u8>> = b
-        .iter()
-        .filter(|(k, _)| *k != "inventory.json")
-        .map(|(_, v)| v.clone())
-        .collect();
-    photos_a.sort();
-    photos_b.sort();
+    let photos = |e: &std::collections::BTreeMap<String, Vec<u8>>| -> Vec<Vec<u8>> {
+        e.iter()
+            .filter(|(k, _)| *k != "inventory.json")
+            .map(|(_, v)| v.clone())
+            .collect()
+    };
     assert_eq!(
-        photos_a, photos_b,
-        "every photograph survives byte for byte"
+        photos(&a).len(),
+        2,
+        "the source has a live and a trashed photograph"
+    );
+    assert_eq!(
+        photos(&b),
+        vec![png_bytes()],
+        "the live photograph arrived byte for byte, and only it"
     );
 
     let mut first: serde_json::Value = serde_json::from_slice(&a["inventory.json"]).unwrap();
@@ -888,11 +860,34 @@ async fn a_seeded_inventory_survives_export_import_export(pool: PgPool) {
         first["retired_numbers"], second["retired_numbers"],
         "the numbers nobody holds came across"
     );
+    // Decided question 9, made visible before `normalise` erases it: the photographed item moved.
+    let pic_updated = |doc: &serde_json::Value| {
+        let at = doc["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["name"] == "Pic")
+            .expect("Pic is in the document")["updated_at"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        time::OffsetDateTime::parse(&at, &Rfc3339).expect("an RFC 3339 time")
+    };
+    assert!(
+        pic_updated(&second) > pic_updated(&first),
+        "a photograph arrives as an edit"
+    );
+    // Decided question 8: a trashed item's photograph is not brought across.
+    for item in first["items"].as_array_mut().unwrap() {
+        if !item["deleted_at"].is_null() {
+            item["image"] = json!(null);
+        }
+    }
     normalise(&mut first);
     normalise(&mut second);
     assert_eq!(
         first, second,
-        "the two documents differ by more than ids and the export envelope"
+        "the two documents differ by more than ids, the envelope and the two stated rules"
     );
 }
 
@@ -989,7 +984,6 @@ async fn an_archive_of_the_manifest_alone_imports_every_item_without_photos(pool
         .expect(StatusCode::CREATED)
         .json();
     assert_eq!(made["items"], 2);
-    assert_eq!(made["photos"], 0);
     let new_inv = made["inventory"]["id"].as_str().unwrap().to_owned();
     let new_pic = made["ids"][pic.to_string()]
         .as_str()
@@ -1003,13 +997,79 @@ async fn an_archive_of_the_manifest_alone_imports_every_item_without_photos(pool
     .expect(StatusCode::NOT_FOUND);
 }
 
+/// The web writes the import's one-entry archive itself (`ui/web/src/lib/zip.ts`, no dependency).
+/// These are that writer's exact bytes for the web fixture's manifest, produced on 2026-09-21 and
+/// pinned here, so the layout it chose -- the UTF-8 flag, a 1980 date, sizes in the local header
+/// and no data descriptor, `deflate-raw` from `CompressionStream` -- is proved against this
+/// server's reader and not only against its own. Android's is `java.util.zip`'s, which flow 23
+/// sends through the real server on every run.
+#[sqlx::test]
+async fn the_web_clients_one_entry_archive_is_one_this_server_reads(pool: PgPool) {
+    use base64::Engine as _;
+    const WEB_ZIP: &[&str] = &[
+        "UEsDBBQAAAgIAAAAIQAF0y5eeAEAADMGAAAOAAAAaW52ZW50b3J5Lmpzb27Vk01LxDAQhv+KvOdU0674kaMnQcGL",
+        "J2VZss3sGkiTmKa6y9L/Lmm7fiBoi6AYQsoM72Rmnkx3WLlQyQiBKI0KLqONdyGC4YlCrZ2FyBl6J6lFpyx4cZLx",
+        "86zIb3MueNp3eCdabiFw82wpgEHbJ7LRhS3EDlpBgOdnq+NlUWacc56dpuMsHfxt5WCwsiIIXLqKktVUSwrariEg",
+        "m+iSizZx0fshZgyBmpoGRw2xkqYmhjKQ/FQ5f195y1DREHS/g9K1N3K7GPLv+wjOJNN1ZjtP6aIOpN4S3s8ZdKSq",
+        "v2ZsqxIMXgaycZFCbGPMa+8XbgMGRXUZtI/dYwAMj420Ucdt9zR7AOjvTeSiXA/l+OA8haiphti1Y2AwNF59q1Fk",
+        "aK/pK9aVXKeSu299NKbxQ2/XaNl4VMuPqMbSHWBey8pPpVn8Lc1kTAFUfjFLN0YdlA9Sh9EM+vDfbf9Vk/MPmunj",
+        "VU4eL/Wj8bqiGA1NHbDZv/ldVc9z3r4AUEsBAhQAFAAACAgAAAAhAAXTLl54AQAAMwYAAA4AAAAAAAAAAAAAAAAA",
+        "AAAAAGludmVudG9yeS5qc29uUEsFBgAAAAABAAEAPAAAAKQBAAAAAA==",
+    ];
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let body = base64::engine::general_purpose::STANDARD
+        .decode(WEB_ZIP.concat())
+        .expect("the pinned archive is base64");
+    let made = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", body)
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    assert_eq!(made["items"], 3, "A, B and D arrive live");
+    assert_eq!(made["trashed"], 1, "C arrives in the trash");
+    assert_eq!(made["ids"].as_object().expect("ids").len(), 4);
+}
+
+/// The contract says what the route does now: 12 MiB, `inventory.json` alone, no photograph and so
+/// no pixel budget, and no `photos` count in the answer.
+#[sqlx::test]
+async fn the_document_describes_an_import_of_the_manifest_alone(pool: PgPool) {
+    let app = App::new(pool);
+    let doc = app
+        .req("GET", "/openapi.json", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let op = &doc["paths"]["/api/v1/inventories/import"]["post"];
+    let too_large = op["responses"]["413"]["description"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(too_large.contains("12 MiB"), "{too_large}");
+    assert!(!too_large.contains("pixels"), "{too_large}");
+    assert!(
+        op["requestBody"]["description"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("inventory.json alone")
+    );
+    let summary = &doc["components"]["schemas"]["ImportSummary"];
+    assert!(
+        summary["properties"]["photos"].is_null(),
+        "the photos count is gone"
+    );
+    assert!(summary["properties"]["ids"].is_object());
+}
+
 /// What "equal apart from ids" means, made explicit, in two passes. First every `parent_id` is
 /// replaced by the parent's *name*, because which item is the parent is data even though the id
 /// is not; only then are the ids erased. Erasing them first would let a flattened tree pass,
 /// which is exactly what this comparison exists to catch. The envelope's `exported_at` and the
 /// `image` entry name (which carries an id) go too; everything else -- names, descriptions,
 /// quantities, properties, tags, numbers, retired numbers, `created_at`, `updated_at`,
-/// `deleted_at`, the numbering settings -- is compared exactly.
+/// `deleted_at`, the numbering settings -- is compared exactly. The `updated_at` of an item with a
+/// photograph goes too: the photograph arrives by `PATCH` after the import, and a `PATCH` is an
+/// edit (decided question 9), which the round trip asserts moved forward before this erases it.
 fn normalise(doc: &mut serde_json::Value) {
     doc["exported_at"] = json!(null);
     doc["inventory"]["id"] = json!(null);
@@ -1027,6 +1087,11 @@ fn normalise(doc: &mut serde_json::Value) {
         let parent = item["parent_id"].as_str().unwrap_or_default().to_owned();
         item["parent_id"] = json!(names.get(&parent));
         item["id"] = json!(null);
+        // Decided question 9: a photograph arrives by PATCH after the import, and a PATCH is an
+        // edit. Asserted to have moved forward before this erases it.
+        if !item["image"].is_null() {
+            item["updated_at"] = json!(null);
+        }
         item["image"] = json!(!item["image"].is_null());
     }
     items.sort_by(|x, y| x["name"].as_str().cmp(&y["name"].as_str()));

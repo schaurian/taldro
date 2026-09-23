@@ -1,27 +1,29 @@
 //! The archive, read: first its central directory, then one entry at a time, never more.
 //!
+//! Since issue #281 the only entry an import archive may hold is `inventory.json`; a photograph is
+//! refused by name, before a byte of it is read.
+//!
 //! The census is the whole defence. It runs before a byte is extracted, on the central directory
 //! alone, and it answers every question the rest of the import would otherwise have to ask while
-//! already holding a transaction: how many entries there are, what each is called, how large each
-//! claims to be, and whether the sum of those claims is a number a real archive could produce.
-//! A zip bomb is a lie told in the central directory, so it is refused there -- not discovered
-//! two hundred megabytes into an extraction.
+//! already holding a transaction: whether the one entry allowed is there, what it is called, and
+//! whether the size it claims is one a real manifest could have. A zip bomb is a lie told in the
+//! central directory, so it is refused there -- not discovered two hundred megabytes into an
+//! extraction.
 //!
 //! The second defence is that the census's numbers are still not believed. Every extraction runs
 //! through a reader capped at the declared size, and a stream that produces one byte more than it
 //! declared is refused: a central directory and a local header that disagree is the oldest trick
 //! in the format.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use async_zip::Compression;
 use async_zip::tokio::read::seek::ZipFileReader;
 use futures_lite::io::AsyncReadExt;
-use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
 use crate::inventories::import::entry::{self, Entry, MANIFEST};
-use crate::inventories::import::{MAX_IMPORT_ENTRIES, MAX_MANIFEST_BYTES, MAX_TOTAL_UNCOMPRESSED};
+use crate::inventories::import::{MAX_MANIFEST_BYTES, PHOTOGRAPHS_GO_SEPARATELY};
 
 /// What the central directory said, once it has been believed as far as it may be.
 pub struct Census {
@@ -29,12 +31,6 @@ pub struct Census {
     /// first, so the requirement costs a real archive nothing and lets the whole shape of the
     /// import be known before an extraction begins.
     pub manifest_size: u64,
-    /// Item id to the entry's index and its name, for every `images/…` entry. A `BTreeMap`
-    /// rather than a `Vec` so that "the manifest names a photo the archive does not carry" is one
-    /// lookup, and the name is carried because the item id cannot tell `x.png` from `x.jpg` --
-    /// the manifest naming one while the archive carries the other is a disagreement worth
-    /// refusing.
-    pub images: BTreeMap<Uuid, (usize, String)>,
 }
 
 pub struct Archive {
@@ -85,35 +81,24 @@ where
 ///
 /// The whole census runs inside `guarded`, because reading a central directory is the part of
 /// this module that touches the most attacker-chosen bytes.
-pub async fn open(file: tokio::fs::File, max_image_bytes: u64) -> AppResult<(Archive, Census)> {
-    guarded(MANIFEST, async move { census(file, max_image_bytes).await }).await?
+pub async fn open(file: tokio::fs::File) -> AppResult<(Archive, Census)> {
+    guarded(MANIFEST, async move { census(file).await }).await?
 }
 
-async fn census(file: tokio::fs::File, max_image_bytes: u64) -> AppResult<(Archive, Census)> {
+async fn census(file: tokio::fs::File) -> AppResult<(Archive, Census)> {
     // Buffered: `with_tokio` wants an `AsyncBufRead`, and a central-directory scan is a great
-    // many small reads over a file that is up to a hundred megabytes long.
+    // many small reads over a file whose directory an attacker chooses the shape of.
     let reader = ZipFileReader::with_tokio(tokio::io::BufReader::new(file))
         .await
         .map_err(|e| AppError::field(MANIFEST, &format!("the file is not a zip archive: {e}")))?;
 
     let entries = reader.file().entries();
-    if entries.len() > MAX_IMPORT_ENTRIES {
-        return Err(AppError::field(
-            MANIFEST,
-            &format!(
-                "the archive holds {} entries and at most {MAX_IMPORT_ENTRIES} are read",
-                entries.len()
-            ),
-        ));
-    }
     if entries.is_empty() {
         return Err(AppError::field(MANIFEST, "the archive is empty"));
     }
 
     let mut manifest_size = None;
-    let mut images: BTreeMap<Uuid, (usize, String)> = BTreeMap::new();
     let mut seen: BTreeSet<String> = BTreeSet::new();
-    let mut total: u64 = 0;
 
     for (index, stored) in entries.iter().enumerate() {
         // A name that is not UTF-8 is not a name this grammar can match, and the raw bytes are
@@ -139,13 +124,6 @@ async fn census(file: tokio::fs::File, max_image_bytes: u64) -> AppResult<(Archi
             ));
         }
         let declared = stored.uncompressed_size();
-        total = total.saturating_add(declared);
-        if total > MAX_TOTAL_UNCOMPRESSED {
-            return Err(AppError::field(
-                &name,
-                "the archive's entries add up to more than this server unpacks",
-            ));
-        }
 
         match entry::parse(&name).map_err(|why| AppError::field(&name, &why))? {
             Entry::Manifest => {
@@ -163,16 +141,11 @@ async fn census(file: tokio::fs::File, max_image_bytes: u64) -> AppResult<(Archi
                 }
                 manifest_size = Some(declared);
             }
-            Entry::Image { item, .. } => {
-                if declared > max_image_bytes {
-                    return Err(AppError::field(&name, "is larger than a photograph may be"));
-                }
-                if images.insert(item, (index, name.clone())).is_some() {
-                    return Err(AppError::field(
-                        &name,
-                        "is a second photograph for one item",
-                    ));
-                }
+            // One entry is admitted: the manifest. Whatever comes second is refused here, from the
+            // central directory, so this loop never passes index 1 and a directory of a hundred
+            // thousand entries costs no more than two (decided question 19).
+            Entry::Image { .. } => {
+                return Err(AppError::field(&name, PHOTOGRAPHS_GO_SEPARATELY));
             }
         }
     }
@@ -183,10 +156,7 @@ async fn census(file: tokio::fs::File, max_image_bytes: u64) -> AppResult<(Archi
         Archive {
             reader: Some(reader),
         },
-        Census {
-            manifest_size,
-            images,
-        },
+        Census { manifest_size },
     ))
 }
 
@@ -297,41 +267,23 @@ mod tests {
         .expect("the fixture spools")
     }
 
-    /// MUST-RUN mutation target: the sum, which is the only rule that can see a bomb spread
-    /// across entries that are each within their own cap.
-    ///
-    /// `a_ratio_bomb_is_refused_before_a_byte_is_extracted` cannot prove this one. Its bomb is a
-    /// single enormous `inventory.json`, which `MAX_MANIFEST_BYTES` refuses on its own -- measured:
-    /// with the sum deleted, that test still passed. Forty-one entries that each declare exactly
-    /// the per-photograph maximum are inside every other rule in this file, and together they are
-    /// 410 MiB against a 400 MiB ceiling.
+    /// The census admits one entry, the manifest. A photograph after it is refused from the
+    /// central directory, before a byte of it is read, with the sentence that tells a client what
+    /// to do instead (decided question 1).
     #[tokio::test]
-    async fn entries_that_each_fit_but_together_do_not_are_refused_from_the_directory() {
-        let max_image_bytes: u32 = 10 * 1024 * 1024;
-        let mut names = vec!["inventory.json".to_owned()];
-        for n in 0..41u32 {
-            names.push(format!("images/018f4b2c-0000-7000-8000-{n:012}.png"));
-        }
-        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
-        let bytes = lying_zip(&refs, max_image_bytes);
-        assert!(
-            bytes.len() < 64 * 1024,
-            "the fixture is a lie, not a payload"
-        );
-
-        // `expect_err` would want `Debug` on the whole archive reader; the shape of the failure
-        // is what this test is about, so it matches on it.
-        let Err(err) = open(spooled(bytes).await, u64::from(max_image_bytes)).await else {
-            panic!("41 photographs of 10 MiB is more than this server unpacks");
+    async fn a_photograph_in_the_archive_is_refused_from_the_directory() {
+        let name = "images/018f4b2c-0000-7000-8000-000000000001.png";
+        let bytes = lying_zip(&["inventory.json", name], 1);
+        let Err(err) = open(spooled(bytes).await).await else {
+            panic!("a photograph in the archive is refused");
         };
         let crate::error::AppError::Validation(fields) = err else {
-            panic!("a bomb is a 422 naming the entry, not anything else");
+            panic!("a 422 naming the entry");
         };
-        assert!(
-            fields
-                .iter()
-                .any(|f| f.message.contains("add up to more than")),
-            "the refusal has to say what was wrong: {fields:?}"
+        assert_eq!(fields[0].field, name);
+        assert_eq!(
+            fields[0].message,
+            crate::inventories::import::PHOTOGRAPHS_GO_SEPARATELY
         );
     }
 
@@ -340,7 +292,7 @@ mod tests {
     #[tokio::test]
     async fn an_entry_that_holds_more_than_it_declared_is_refused() {
         let bytes = lying_zip(&["inventory.json"], 0);
-        let (mut archive, census) = open(spooled(bytes).await, 1024)
+        let (mut archive, census) = open(spooled(bytes).await)
             .await
             .expect("the census admits a one-byte manifest");
         assert_eq!(census.manifest_size, 1);
@@ -379,13 +331,7 @@ mod tests {
             state ^= state << 17;
             state
         };
-        let good = lying_zip(
-            &[
-                "inventory.json",
-                "images/018f4b2c-0000-7000-8000-000000000001.png",
-            ],
-            1024,
-        );
+        let good = lying_zip(&["inventory.json"], 1024);
 
         for case in 0..1000 {
             let bytes = match case % 4 {
@@ -424,7 +370,7 @@ mod tests {
             };
 
             let file = spooled(bytes).await;
-            let opened = open(file, 10 * 1024 * 1024).await;
+            let opened = open(file).await;
             let (mut archive, census) = match opened {
                 Ok(pair) => pair,
                 Err(e) => {

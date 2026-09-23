@@ -58,3 +58,15 @@ Same label and helper text on both: *"Everything in this inventory as one zip fi
 
 ## Rollout
 One API PR, one PR per client. No configuration.
+
+## Import, as it now works (issue #281)
+
+`POST /api/v1/inventories/import` takes an archive in this format holding **`inventory.json` alone** — at most
+12 MiB, three times the measured zipped manifest of a 20 000-item inventory — and creates the inventory and every
+item in one transaction, all or nothing. It answers with `ids`, the archive's item ids mapped to the new ones. An
+archive that still carries an `images/` entry is refused with a `422` naming it. The clients read the export the
+person chose, send its manifest, then upload each photograph of a live item to the item `ids` names, one
+`PATCH /inventories/{inv}/items/{id}` each, resumably: every run first reads which items already have their
+photograph and skips them. Photographs of items in the trash are not brought across, and an item whose photograph
+arrived carries the time it arrived as its `updated_at`. The plan is
+`docs/superpowers/plans/2026-09-21-import-manifest-then-photos.md`.

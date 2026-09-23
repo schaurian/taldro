@@ -178,7 +178,7 @@ open class InventoriesApi : ApiClient {
     /**
      * An export archive, back into a new inventory owned by the caller.
      * Never a merge: the caller becomes the sole owner of a brand new inventory, and the archive&#39;s other members do not come across -- an export carries display names and roles and deliberately carries no address, so there is nobody on this server to attach a membership to.
-     * @param body The zip a GET /inventories/{inv}/export produced, on this server or another one. Send it with inventory.json alone and upload each photograph afterwards with PATCH /inventories/{inv}/items/{id}, using &#x60;ids&#x60; from the answer; photographs inside the archive are deprecated and will be refused (issue #281).
+     * @param body The zip a GET /inventories/{inv}/export produced, on this server or another one, holding inventory.json alone: at most 12 MiB. Each photograph is uploaded afterwards with PATCH /inventories/{inv}/items/{id}, to the item &#x60;ids&#x60; names; an archive that still carries a photograph is a 422.
      * @return ImportSummary
      */
     @Suppress("UNCHECKED_CAST")

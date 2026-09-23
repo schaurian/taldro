@@ -240,8 +240,8 @@ async fn a_duplicated_entry_name_is_refused(pool: sqlx::PgPool) {
 async fn a_ratio_bomb_is_refused_before_a_byte_is_extracted(pool: sqlx::PgPool) {
     let app = App::new(pool);
     let s = bootstrap(&app).await;
-    // 500 MiB of zeros deflates to a few hundred kilobytes. That is over
-    // MAX_TOTAL_UNCOMPRESSED (400 MiB) on its own, and far over MAX_MANIFEST_BYTES.
+    // 500 MiB of zeros deflates to a few hundred kilobytes, and declares far more than
+    // `MAX_MANIFEST_BYTES`.
     let zeros = vec![0u8; 500 * 1024 * 1024];
     let body = zip_of(&[("inventory.json", &zeros)]);
     assert!(
@@ -323,20 +323,6 @@ async fn a_content_type_that_is_not_a_zip_is_a_415(pool: sqlx::PgPool) {
 }
 
 #[sqlx::test]
-async fn a_body_over_the_cap_is_a_413_and_the_rest_of_it_is_never_read(pool: sqlx::PgPool) {
-    let app = App::new(pool);
-    let s = bootstrap(&app).await;
-    let body = vec![0u8; taldro::inventories::import::MAX_IMPORT_BYTES + 1];
-    let before = app.get("/inventories", &s.token).await.json();
-    let res = app
-        .post_bytes("/inventories/import", &s.token, "application/zip", body)
-        .await
-        .expect(StatusCode::PAYLOAD_TOO_LARGE);
-    assert_eq!(res.code(), "payload_too_large");
-    assert_eq!(app.get("/inventories", &s.token).await.json(), before);
-}
-
-#[sqlx::test]
 async fn a_read_only_token_cannot_import(pool: sqlx::PgPool) {
     let app = App::new(pool);
     let s = bootstrap(&app).await;
@@ -349,36 +335,73 @@ async fn a_read_only_token_cannot_import(pool: sqlx::PgPool) {
     assert_eq!(res.json()["error"]["details"]["reason"], "token_read_only");
 }
 
+/// MUST-RUN mutation target. The ceiling, as a literal: a test that read the constant would
+/// follow it anywhere, and the rule is "12 MiB" (decided question 2), not "whatever the constant
+/// says". Twelve MiB and one byte of zeros is refused as too large before a byte of it is read as
+/// a zip; at any larger ceiling the same body reaches the archive reader and is a 422 instead.
 #[sqlx::test]
-async fn a_photograph_entry_that_is_not_a_photograph_is_refused_and_named(pool: sqlx::PgPool) {
+async fn a_body_one_byte_over_twelve_mebibytes_is_a_413_and_nothing_is_made(pool: sqlx::PgPool) {
     let app = App::new(pool);
     let s = bootstrap(&app).await;
-    let id = "018f4b2c-0000-7000-8000-000000000002";
-    let items = item_with_image(id, &format!("images/{id}.png"));
-    let body = zip_of(&[
-        ("inventory.json", manifest(&items).as_bytes()),
-        (&format!("images/{id}.png"), b"<?php echo 'hi'; ?>"),
-    ]);
-    refused(
-        &app,
-        &s,
-        body,
-        StatusCode::UNSUPPORTED_MEDIA_TYPE,
-        "unsupported_media_type",
-    )
-    .await;
+    let before = app.get("/inventories", &s.token).await.json();
+    let res = app
+        .post_bytes(
+            "/inventories/import",
+            &s.token,
+            "application/zip",
+            vec![0u8; 12 * 1024 * 1024 + 1],
+        )
+        .await;
+    assert_eq!(
+        res.status,
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "got {}: {}",
+        res.status,
+        res.text()
+    );
+    assert_eq!(res.code(), "payload_too_large");
+    assert_eq!(app.get("/inventories", &s.token).await.json(), before);
+
+    // Exactly twelve MiB is not refused for its size: it reaches the reader, which says what is
+    // wrong with it. The boundary is where an off-by-one would live.
+    let s2 = fresh_user(&app, &s).await;
+    let res = app
+        .post_bytes(
+            "/inventories/import",
+            &s2.token,
+            "application/zip",
+            vec![0u8; 12 * 1024 * 1024],
+        )
+        .await;
+    assert_eq!(
+        res.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "got {}: {}",
+        res.status,
+        res.text()
+    );
 }
 
+/// MUST-RUN mutation target. An archive that still carries photographs is what a client from
+/// before issue #281 sends. It is refused, naming the first photograph and saying what to do
+/// instead, rather than imported without them: "12 items, 0 photos" would lose every picture
+/// without a word (decided question 1).
 #[sqlx::test]
-async fn a_photo_no_item_claims_is_refused(pool: sqlx::PgPool) {
+async fn an_archive_that_still_carries_photographs_is_refused_and_names_the_first_one(
+    pool: sqlx::PgPool,
+) {
     let app = App::new(pool);
     let s = bootstrap(&app).await;
     let id = "018f4b2c-0000-7000-8000-000000000002";
+    let entry = format!("images/{id}.png");
     let body = zip_of(&[
-        ("inventory.json", manifest("").as_bytes()),
-        (&format!("images/{id}.png"), &png_bytes()),
+        (
+            "inventory.json",
+            manifest(&item_with_image(id, &entry)).as_bytes(),
+        ),
+        (&entry, &png_bytes()),
     ]);
-    refused(
+    let res = refused(
         &app,
         &s,
         body,
@@ -386,24 +409,34 @@ async fn a_photo_no_item_claims_is_refused(pool: sqlx::PgPool) {
         "validation_failed",
     )
     .await;
-}
+    let fields = field_messages(&res);
+    assert_eq!(
+        fields.first().map(|(f, _)| f.as_str()),
+        Some(entry.as_str()),
+        "the refusal names the photograph: {fields:?}"
+    );
+    assert!(
+        fields[0].1.contains("one at a time"),
+        "and says what to do instead: {fields:?}"
+    );
+    // An old client shows this message and nothing else (issue #281, 2026-09-22): a 0.14.0 app
+    // sends the whole archive and words a 422 from the API's own sentence, so the sentence is
+    // what has to tell that person the way out.
+    assert!(
+        fields[0].1.contains("update the app"),
+        "and tells a client from before #281 how to get past it: {fields:?}"
+    );
 
-/// The manifest may name `images/x.png` while the archive carries `images/x.jpg`. That is the
-/// manifest and the archive disagreeing about a name, and the census is where the two meet.
-#[sqlx::test]
-async fn a_manifest_that_names_the_wrong_extension_is_refused(pool: sqlx::PgPool) {
-    let app = App::new(pool);
-    let s = bootstrap(&app).await;
-    let id = "018f4b2c-0000-7000-8000-000000000002";
-    let items = item_with_image(id, &format!("images/{id}.jpg"));
-    let body = zip_of(&[
-        ("inventory.json", manifest(&items).as_bytes()),
-        (&format!("images/{id}.png"), &png_bytes()),
+    // A photograph no item claims is the same refusal, not a different one.
+    let s2 = fresh_user(&app, &s).await;
+    let stray = zip_of(&[
+        ("inventory.json", manifest("").as_bytes()),
+        (&entry, &png_bytes()),
     ]);
     refused(
         &app,
-        &s,
-        body,
+        &s2,
+        stray,
         StatusCode::UNPROCESSABLE_ENTITY,
         "validation_failed",
     )

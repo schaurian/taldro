@@ -1138,9 +1138,9 @@ export interface components {
             /** @description Advisory only; the server stores the sniffed type. */
             mime?: string | null;
         };
-        /** @description What an import made. The inventory so a client can open it; the counts so a client can say
-         *     one true sentence about what arrived; and the id map, so a client can send each photograph to
-         *     the item it belongs to afterwards. */
+        /** @description What an import made. The inventory so a client can open it; the counts so a client can say one
+         *     true sentence about what arrived; the id map, so a client can send each photograph to its item
+         *     afterwards. */
         ImportSummary: {
             /** @description The archive's item id to the id of the item this import made from it, for every item the
              *     archive carried, trashed ones included. The photographs follow the import one request
@@ -1156,13 +1156,6 @@ export interface components {
              * @description Live items. A trashed item is counted in `trashed`, not here.
              */
             items: number;
-            /**
-             * Format: int64
-             * @description Photographs this request stored from inside the archive. Deprecated: 0 for an archive of
-             *     `inventory.json` alone, which is what the clients send, and removed once the import stops
-             *     accepting photographs inside the archive (issue #281).
-             */
-            photos: number;
             /** Format: int64 */
             trashed: number;
         };
@@ -2295,14 +2288,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The zip a GET /inventories/{inv}/export produced, on this server or another one. Send it with inventory.json alone and upload each photograph afterwards with PATCH /inventories/{inv}/items/{id}, using `ids` from the answer; photographs inside the archive are deprecated and will be refused (issue #281). */
+        /** @description The zip a GET /inventories/{inv}/export produced, on this server or another one, holding inventory.json alone: at most 12 MiB. Each photograph is uploaded afterwards with PATCH /inventories/{inv}/items/{id}, to the item `ids` names; an archive that still carries a photograph is a 422. */
         requestBody: {
             content: {
                 "application/zip": string;
             };
         };
         responses: {
-            /** @description The new inventory and what arrived in it */
+            /** @description The new inventory, what arrived in it, and the archive's item ids mapped to the new ones */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -2329,7 +2322,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description forbidden: a read-only token; the archive holds more items than this server allows in one import (details.reason plan_item_limit); or its live items would take the caller's plan past its item limit (details.reason plan_items_exceeded, with limit, used and adding) */
+            /** @description forbidden: a read-only token, or the archive holds more items than this server allows (details.reason) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2338,7 +2331,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description payload_too_large: the body is over 100 MiB, or a photograph in it is over the 8 000 000 pixels the decoder admits */
+            /** @description payload_too_large: the body is over 12 MiB */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -2347,7 +2340,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description unsupported_media_type: the body is not declared as a zip, or a photograph in it is a format this server does not store */
+            /** @description unsupported_media_type: the body is not declared as a zip */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -2356,7 +2349,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description validation_failed: the archive is not a taldro export, is damaged, or contradicts itself; details names the entry, or `format`, or `version` */
+            /** @description validation_failed: the archive is not a taldro export, is damaged, carries more than inventory.json, or contradicts itself; details names the entry, or `format`, or `version` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2374,7 +2367,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description unavailable: another import is running, or the memory budget is spent; Retry-After says when to come back */
+            /** @description unavailable: another import is running; Retry-After says when to come back */
             503: {
                 headers: {
                     /** @description Seconds to wait */

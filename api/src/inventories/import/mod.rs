@@ -35,19 +35,27 @@ use crate::inventories::model::InventorySummary;
 /// One import per user per minute (issue #207; the shape is the export's cooldown).
 pub const COOLDOWN_SECONDS: f64 = 60.0;
 
-/// The body ceiling, 100 MiB. Not configurable, for the reason [`crate::config::SMALL_BODY_LIMIT`]
-/// and [`crate::capacity::BLOCKING_BUDGET_MIB`] are not: it is a property of the pod this binary
-/// is built for. The arithmetic behind it: `/tmp` is an `emptyDir` with `sizeLimit: 256Mi`, one
-/// import runs at a time, and 100 MiB inside [`IMPORT_TIMEOUT`] needs 1.4 Mbit/s sustained, which
-/// any connection that could have downloaded the export has. An archive larger than this is
-/// refused with a sentence; the export itself stays uncapped, so nothing is ever locked in --
-/// only the restore path is bounded, and a chunked import is the follow-up that unbounds it.
-pub const MAX_IMPORT_BYTES: usize = 104_857_600;
+/// The body ceiling: 12 MiB of `inventory.json`, zipped. Measured, not guessed (issue #281; the
+/// import plan of 2026-09-21, "The measurement"): the fullest realistic item -- every field this
+/// API stores set, a two-line name, a paragraph, six properties, four tags -- is 1 342 bytes of
+/// JSON, and 20 000 of them, the Teams limit, zip to 4 353 533 bytes. Twelve MiB is three times
+/// that rounded down to the MiB, 2.3 times the 25 000-item default limit's 5 444 133 bytes, and
+/// under the 13.4 MiB every image route already takes, so neither the UI proxy nor the edge needs
+/// an exception for this route. Not configurable, for the reason [`crate::config::SMALL_BODY_LIMIT`]
+/// is not. Photographs are never in this body: they follow, one `PATCH /inventories/{inv}/items/{id}`
+/// each, which is what lets an inventory of any size restore without one large request.
+pub const MAX_IMPORT_BYTES: usize = 12_582_912;
 
-/// Entries the census admits: fifty thousand photographs and the manifest. It is not an item
-/// limit -- that is [`plan::check_items`] -- it is what stops a hundred thousand empty entries
-/// from costing a hundred thousand central-directory reads and a hundred thousand allocations.
-pub const MAX_IMPORT_ENTRIES: usize = 50_001;
+/// The sentence an archive that still carries photographs earns: what a client from before issue
+/// #281 sends, told what to do instead rather than imported without its pictures.
+///
+/// It says "update the app" because of who reads it. Releases 0.14.0 and 0.15.0 ship the Android
+/// import that sends the whole archive, and those builds word a 422 naming an entry as
+/// `damaged("<entry>: <message>")` -- so this string is the entire instruction that person gets,
+/// and "the photographs go separately now" would leave them with no way forward (issue #281,
+/// 2026-09-22).
+pub const PHOTOGRAPHS_GO_SEPARATELY: &str = "is a photograph: this server takes inventory.json \
+     alone and each photograph after it, one at a time, so update the app and import the file again";
 
 /// `inventory.json` may declare, and may decompress to, at most 32 MiB.
 ///
@@ -62,29 +70,22 @@ pub const MAX_IMPORT_ENTRIES: usize = 50_001;
 /// **Peak memory an import may now take**, which is what this number is really for: the manifest
 /// bytes (32 MiB) plus the `ImportDocument` parsed from them, which in Rust structs is roughly
 /// one and a half times the JSON -- call it 80 MiB together -- plus two `usize` vectors the length
-/// of the item list. The 100 MiB body itself is never in memory; it is spooled to `/tmp`. So an
-/// import stays well inside the pod's 256 MiB while the single slot is held, which it did not
-/// when the ceiling was 64 MiB and the manifest was parsed twice.
+/// of the item list. The body itself is never in memory; it is spooled to `/tmp`, and it is at
+/// most 12 MiB. So an import stays well inside the pod's 256 MiB while the single slot is held.
 ///
-/// It is also the one entry in the archive that is deflated, so it is the one entry a ratio bomb
-/// can hide in; the census refuses an over-size manifest from the central directory, before a byte
-/// of it is extracted.
+/// It is the only entry an archive may have, and the one a ratio bomb would hide in; the census
+/// refuses an over-size manifest from the central directory, before a byte of it is extracted.
 pub const MAX_MANIFEST_BYTES: u64 = 33_554_432;
 
-/// Every entry's declared uncompressed size, summed, must stay under this. Photographs are
-/// `Stored` and cannot inflate, so a real archive's sum is close to its compressed size and four
-/// times the body is generous; a bomb's sum is astronomical and is refused from the central
-/// directory, before a byte is extracted.
-pub const MAX_TOTAL_UNCOMPRESSED: u64 = MAX_IMPORT_BYTES as u64 * 4;
-
 /// The one route whose deadline is not [`crate::config::REQUEST_TIMEOUT`]. Ten minutes: the
-/// upload of up to [`MAX_IMPORT_BYTES`] plus the rebuild behind it. It is deliberately the
+/// rebuild of up to [`crate::config::DEFAULT_IMPORT_ITEM_LIMIT`] items, which is database work
+/// that can outlast the 30 s every other route has -- the body itself is at most 12 MiB. It is deliberately the
 /// *innermost* of the three deadlines on this path -- the UI proxy waits 620 s and the app waits
 /// 660 s -- so that a slow import is answered by this API's own 408 document, with its request
 /// id and its code, rather than by a bare gateway timeout that says nothing.
 pub const IMPORT_TIMEOUT: Duration = Duration::from_secs(600);
 
-/// How many imports may run in this process at once. One. Two 100 MiB spools plus everything else
+/// How many imports may run in this process at once. One. Two spools and two rebuilds plus everything else
 /// the pod holds is a `/tmp` volume filling where no metric watches, and an import is not a thing
 /// people do concurrently: the per-user cooldown already says once a minute.
 pub const SLOTS: usize = 1;
@@ -170,18 +171,14 @@ pub async fn claim(pool: &PgPool, user_id: Uuid, cooldown_seconds: f64) -> AppRe
 /// configuration all name the same string, and a rename cannot move two of the three.
 pub const IMPORT_PATH: &str = "/api/v1/inventories/import";
 
-/// What an import made. The inventory so a client can open it; the counts so a client can say
-/// one true sentence about what arrived; and the id map, so a client can send each photograph to
-/// the item it belongs to afterwards.
+/// What an import made. The inventory so a client can open it; the counts so a client can say one
+/// true sentence about what arrived; the id map, so a client can send each photograph to its item
+/// afterwards.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct ImportSummary {
     pub inventory: InventorySummary,
     /// Live items. A trashed item is counted in `trashed`, not here.
     pub items: i64,
-    /// Photographs this request stored from inside the archive. Deprecated: 0 for an archive of
-    /// `inventory.json` alone, which is what the clients send, and removed once the import stops
-    /// accepting photographs inside the archive (issue #281).
-    pub photos: i64,
     pub trashed: i64,
     /// The archive's item id to the id of the item this import made from it, for every item the
     /// archive carried, trashed ones included. The photographs follow the import one request
@@ -211,16 +208,16 @@ pub struct ImportArchive(pub Vec<u8>);
 /// carries no address, so there is nobody on this server to attach a membership to.
 #[utoipa::path(post, path = "/inventories/import", tag = "inventories", security(("bearer" = [])),
     request_body(content = inline(ImportArchive), content_type = "application/zip",
-        description = "The zip a GET /inventories/{inv}/export produced, on this server or another one. Send it with inventory.json alone and upload each photograph afterwards with PATCH /inventories/{inv}/items/{id}, using `ids` from the answer; photographs inside the archive are deprecated and will be refused (issue #281)."),
-    responses((status = 201, description = "The new inventory and what arrived in it", body = ImportSummary),
+        description = "The zip a GET /inventories/{inv}/export produced, on this server or another one, holding inventory.json alone: at most 12 MiB. Each photograph is uploaded afterwards with PATCH /inventories/{inv}/items/{id}, to the item `ids` names; an archive that still carries a photograph is a 422."),
+    responses((status = 201, description = "The new inventory, what arrived in it, and the archive's item ids mapped to the new ones", body = ImportSummary),
               (status = 400, description = "bad_request: the request could not be read", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
-              (status = 403, description = "forbidden: a read-only token; the archive holds more items than this server allows in one import (details.reason plan_item_limit); or its live items would take the caller's plan past its item limit (details.reason plan_items_exceeded, with limit, used and adding)", body = ErrorBody),
-              (status = 413, description = "payload_too_large: the body is over 100 MiB, or a photograph in it is over the 8 000 000 pixels the decoder admits", body = ErrorBody),
-              (status = 415, description = "unsupported_media_type: the body is not declared as a zip, or a photograph in it is a format this server does not store", body = ErrorBody),
-              (status = 422, description = "validation_failed: the archive is not a taldro export, is damaged, or contradicts itself; details names the entry, or `format`, or `version`", body = ErrorBody),
+              (status = 403, description = "forbidden: a read-only token, or the archive holds more items than this server allows (details.reason)", body = ErrorBody),
+              (status = 413, description = "payload_too_large: the body is over 12 MiB", body = ErrorBody),
+              (status = 415, description = "unsupported_media_type: the body is not declared as a zip", body = ErrorBody),
+              (status = 422, description = "validation_failed: the archive is not a taldro export, is damaged, carries more than inventory.json, or contradicts itself; details names the entry, or `format`, or `version`", body = ErrorBody),
               (status = 429, description = "rate_limited: one import per user per 60 seconds; details.retry_after_seconds says how long is left", body = ErrorBody),
-              (status = 503, description = "unavailable: another import is running, or the memory budget is spent; Retry-After says when to come back", body = ErrorBody,
+              (status = 503, description = "unavailable: another import is running; Retry-After says when to come back", body = ErrorBody,
                   headers(("Retry-After" = String, description = "Seconds to wait")))))]
 pub async fn import_inventory(
     State(state): State<AppState>,
@@ -240,14 +237,13 @@ pub async fn import_inventory(
     }
 
     // The slot before the cooldown, and the cooldown before the body: a caller who is refused for
-    // either reason should not first have uploaded a hundred megabytes, and a caller refused by
-    // the slot must not have spent their minute on it.
+    // either reason should not first have uploaded the archive, and a caller refused by the slot
+    // must not have spent their minute on it.
     let _slot = state.import_slots.take().await?;
     claim(&state.pool, current.id, COOLDOWN_SECONDS).await?;
 
     let file = spool::to_temp_file(body, MAX_IMPORT_BYTES).await?;
-    let max_image_bytes = state.config.max_image_bytes;
-    let (mut archive, census) = archive::open(file, max_image_bytes as u64).await?;
+    let (mut archive, census) = archive::open(file).await?;
 
     let manifest = archive
         .read(
@@ -296,16 +292,7 @@ pub async fn import_inventory(
 
     let mut tx = state.pool.begin().await?;
     let built = replay::inventory_and_items(&mut tx, current.id, &doc, &order).await?;
-    let photos = replay::photos(
-        &mut tx,
-        &mut archive,
-        &census,
-        &doc,
-        &built.ids,
-        &state.budget,
-        max_image_bytes,
-    )
-    .await?;
+    replay::retired_numbers(&mut tx, built.inventory_id, &doc, built.next_number).await?;
     replay::trash(&mut tx, &doc, &built.ids).await?;
     // The pool's lock, and the count again under it, inside this transaction -- the restore's
     // rule (`items::trash::restore_item`), for the same reason: the check above ran on a
@@ -341,7 +328,6 @@ pub async fn import_inventory(
         inventory_id = %built.inventory_id,
         items = built.items,
         trashed = built.trashed,
-        photos,
         "an inventory was imported"
     );
     Ok((
@@ -349,7 +335,6 @@ pub async fn import_inventory(
         Json(ImportSummary {
             inventory,
             items: built.items,
-            photos,
             trashed: built.trashed,
             ids: built.ids,
         }),

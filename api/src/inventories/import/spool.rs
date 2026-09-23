@@ -2,8 +2,9 @@
 //!
 //! Three things had to be true at once. The archive has to be **seekable**, because the census
 //! reads the central directory at its end before anything is extracted. It must not be
-//! **buffered**, because a hundred megabytes in a pod with a 256 MiB limit is the OOM
-//! `capacity.rs` exists to close. And it must not be read *inside* the import's transaction,
+//! **buffered**, because a body of the size this used to admit -- a hundred megabytes -- in a pod
+//! with a 256 MiB limit is the OOM `capacity.rs` exists to close; the ceiling is 12 MiB now
+//! (issue #281) and the reasoning is the same one. And it must not be read *inside* the import's transaction,
 //! because that would hold the transaction open for the whole upload, idle on a network this
 //! process does not control. A spool satisfies all three: the body streams to a file, the census
 //! and the replay read it back, and the transaction only ever does database work.

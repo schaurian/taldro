@@ -74,7 +74,8 @@ pub struct AppState {
     /// enqueues anything.
     pub embeddings: Option<Arc<ai::embed::store::Embeddings>>,
     /// One import at a time in this process. Not a limiter but a gate: the spool is up to
-    /// 100 MiB of the pod's `/tmp`, and two at once is a volume filling where no metric watches.
+    /// [`inventories::import::MAX_IMPORT_BYTES`] of the pod's `/tmp`, and the rebuild behind it
+    /// pegs a worker for as long as it runs.
     pub import_slots: inventories::import::Slots,
     /// The mail a handler started without waiting for it -- `POST /auth/forgot` and nothing else
     /// today. Shared by every clone of the state, so a test holds the one list the server fills.
@@ -449,7 +450,7 @@ impl HttpBody for WatchedBody {
 /// 408 with no body: this one reads the duration from `AppState`, so a test can vary it, and it
 /// sets the `Connection: close` header above, which a `Layer` cannot do.
 /// How long this request may take. Every route gets the configured deadline; the one import route
-/// gets its own, because it uploads up to 100 MiB and rebuilds an inventory behind it.
+/// gets its own, because it rebuilds a whole inventory behind a 12 MiB body.
 ///
 /// Keyed on the method and the exact path rather than on a matched route, because this layer runs
 /// above the router and there is no match yet. `inventories::import::IMPORT_PATH` is the one

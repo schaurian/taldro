@@ -1,30 +1,27 @@
 //! The archive, written -- through the same doors an ordinary write goes through.
 //!
-//! Nothing here inserts a tag, a number or a photograph by hand. `tags::replace_tags`,
-//! `numbers::set_number` and `images::store` are what the item routes call, and calling anything
-//! else would mean a second implementation of rules that already have one. The three things this
+//! Nothing here inserts a tag or a number by hand. `tags::replace_tags` and `numbers::set_number`
+//! are what the item routes call, and calling anything else would mean a second implementation of
+//! rules that already have one. A photograph is not replayed at all any more: it arrives after the
+//! import, over `PATCH /inventories/{inv}/items/{id}`, through the same door every other upload
+//! goes through (issue #281). The three things this
 //! module does add are the three an ordinary write never has to do: order a whole tree so that
 //! parents exist before their children, replay numbers that belong to nobody, and put items back
 //! in the trash they were in.
 //!
-//! Every write is inside the caller's transaction, and the caller commits once at the end. That
-//! transaction stays open while the photographs are decoded, which is the one long thing it
-//! holds: bounded by the archive's size, not by the network, because the body is already spooled
-//! before it opens.
+//! Every write is inside the caller's transaction, and the caller commits once at the end. Nothing
+//! here waits on the network: the body is spooled before the transaction opens, and the
+//! photographs are not in it.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 
 use sqlx::types::Json as SqlJson;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::capacity::Budget;
 use crate::error::{AppError, AppResult};
-use crate::images;
-use crate::inventories::import::archive::{Archive, Census};
 use crate::inventories::import::document::ImportDocument;
 use crate::inventories::model::create_owned;
-use crate::items::model::ImageWrite;
 use crate::items::{numbers, queries, tags};
 use crate::validate::Validator;
 use sqlx::PgTransaction;
@@ -36,6 +33,8 @@ pub struct Built {
     pub ids: BTreeMap<Uuid, Uuid>,
     pub items: i64,
     pub trashed: i64,
+    /// One past the highest number the items hold: where [`retired_numbers`] carries on from.
+    pub next_number: i32,
 }
 
 /// Indices into `doc.items`, parents before children.
@@ -255,9 +254,28 @@ pub async fn inventory_and_items(
         }
     }
 
-    // The numbers nobody holds, because their item was purged. An ordinary purge leaves exactly
-    // this row behind (`kind = 'number'`, `item_id` null), which is how the export produced the
-    // list in the first place.
+    Ok(Built {
+        inventory_id,
+        ids,
+        items,
+        trashed,
+        next_number: highest_number,
+    })
+}
+
+/// The numbers nobody holds, because their item was purged -- and the counter carried past every
+/// number the archive used. A step of its own, after `inventory_and_items`, because it is the last
+/// write an import makes that can fail on what the archive says (decided question 20): every item
+/// row exists by the time it runs, so a collision here is the late failure all-or-nothing is
+/// proved against. An ordinary purge leaves exactly this row behind (`kind = 'number'`, `item_id`
+/// null), which is how the export produced the list in the first place.
+pub async fn retired_numbers(
+    tx: &mut PgTransaction<'_>,
+    inventory_id: Uuid,
+    doc: &ImportDocument,
+    highest: i32,
+) -> AppResult<()> {
+    let mut highest_number = highest;
     for (n, tag) in doc.retired_numbers.iter().enumerate() {
         let mut v = Validator::new();
         let tag = v.text(
@@ -303,93 +321,7 @@ pub async fn inventory_and_items(
     )
     .execute(&mut **tx)
     .await?;
-
-    Ok(Built {
-        inventory_id,
-        ids,
-        items,
-        trashed,
-    })
-}
-
-/// One photograph at a time, each through the same door an upload goes through.
-///
-/// Strict one way only, from issue #281 on. A manifest that names a photograph the archive does
-/// not carry is the archive every client now sends -- `inventory.json` alone -- so the item is
-/// made without it and the photograph follows over `PATCH /inventories/{inv}/items/{id}`, found
-/// by the id map in the answer. An `images/` entry no item claims is still refused below: an
-/// archive that carries a photograph nobody asked for is not one this server wrote.
-///
-/// `images::prepare` takes a `capacity::Budget` permit sized to the decode it is about to do and
-/// releases it when the pixels are gone, so a hundred photographs is a hundred sequential decodes
-/// and never a hundred concurrent ones. It is also the only thing in this import that can say
-/// whether an entry called `.png` is a PNG, is under the pixel budget, and is a format this
-/// server stores -- which is why an archive's bytes are decoded rather than believed.
-///
-/// `prepare` takes base64 because that is how an item write carries an image, and re-encoding the
-/// entry's bytes to hand them over costs a third of one photograph in memory, once, for one
-/// photograph at a time. That is the price of having exactly one image pipeline, and it is worth
-/// it.
-pub async fn photos(
-    tx: &mut PgTransaction<'_>,
-    archive: &mut Archive,
-    census: &Census,
-    doc: &ImportDocument,
-    ids: &BTreeMap<Uuid, Uuid>,
-    budget: &Budget,
-    max_image_bytes: usize,
-) -> AppResult<i64> {
-    use base64::Engine as _;
-
-    let mut claimed: BTreeSet<Uuid> = BTreeSet::new();
-    let mut stored = 0i64;
-
-    for (index, item) in doc.items.iter().enumerate() {
-        let Some(name) = item.image.as_deref() else {
-            continue;
-        };
-        let field = format!("items[{index}].image");
-        // The manifest names an entry; the census knows which entries exist. The two meeting here
-        // is what catches a manifest naming `x.png` for an entry called `x.jpg`.
-        let Some((entry_index, entry_name)) = census.images.get(&item.id) else {
-            // The manifest names a photograph this archive does not carry. From issue #281 on
-            // that is what every client sends -- `inventory.json` alone -- and the item is made
-            // without it; the id map in the answer is how the photograph finds it afterwards.
-            continue;
-        };
-        if entry_name != name {
-            return Err(AppError::field(
-                &field,
-                &format!("names {name:?} but the archive carries {entry_name:?}"),
-            ));
-        }
-        let bytes = archive
-            .read(*entry_index, max_image_bytes as u64, name)
-            .await?;
-        claimed.insert(item.id);
-
-        let write = ImageWrite {
-            base64: base64::engine::general_purpose::STANDARD.encode(&bytes),
-            mime: None,
-        };
-        let decoded = images::prepare(write, max_image_bytes, budget).await?;
-        let new_id = ids.get(&item.id).expect("every item was inserted");
-        images::store(tx, *new_id, &decoded).await?;
-        stored += 1;
-    }
-
-    // Strict the other way too: an entry no item claims means the archive and its manifest
-    // disagree, and importing three quarters of a corrupted archive silently is worse than
-    // saying so.
-    for (item, (_, name)) in &census.images {
-        if !claimed.contains(item) {
-            return Err(AppError::field(
-                name,
-                "is a photograph no item in this archive claims",
-            ));
-        }
-    }
-    Ok(stored)
+    Ok(())
 }
 
 /// Back into the trash, last, so nothing before it has to reason about a half-trashed tree.
