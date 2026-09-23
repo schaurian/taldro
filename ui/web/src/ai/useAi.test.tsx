@@ -4,7 +4,13 @@ import { HttpResponse, http } from 'msw'
 import type { ReactNode } from 'react'
 import { describe, expect, it } from 'vitest'
 
-import { useAskTaldro, useDraftFromPhoto, useMyAi, useSmartSearch } from '@/ai/useAi'
+import {
+  useAskTaldro,
+  useDraftFromPhoto,
+  useFindByPhoto,
+  useMyAi,
+  useSmartSearch,
+} from '@/ai/useAi'
 import { makeQueryClient } from '@/api/client'
 import type { ImageWrite } from '@/api/types'
 import { useServerInfo } from '@/api/useServerInfo'
@@ -12,6 +18,8 @@ import { useServerInfo } from '@/api/useServerInfo'
 import {
   aiDraft,
   askAnswer,
+  findAnswer,
+  findCandidate,
   inventory,
   myAi,
   searchResults,
@@ -280,5 +288,103 @@ describe('the smart search', () => {
     // encoding, and what matters is that the whole term survives it.
     expect(urls[0]).toContain('q=a%20hole%20maker')
     expect(urls[0]).toContain('limit=20')
+  })
+})
+
+describe('useFindByPhoto', () => {
+  /**
+   * The call, and the one thing about it that is not obvious: it is a MUTATION and not a query.
+   * A find spends money, so it must never be retried, refetched on focus, or replayed from a
+   * cache when the component remounts -- all three of which a query does by default, and each
+   * of which would be somebody's AI action.
+   * Mutation: declare it with `useQuery` -> `calls` is 1 before anything was asked for, and
+   * reaches 2 on the remount assertion.
+   */
+  it('spends nothing until it is asked to, and nothing twice', async () => {
+    let calls = 0
+    server.use(
+      http.post(`${base}/inventories/:inv/ai/find`, () => {
+        calls += 1
+        return HttpResponse.json(findAnswer({ candidates: [findCandidate()] }))
+      }),
+    )
+    const { result, rerender, unmount } = renderHook(() => useFindByPhoto(inventory.id), {
+      wrapper,
+    })
+    expect(calls).toBe(0)
+    act(() => {
+      result.current.mutate(PHOTO)
+    })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(calls).toBe(1)
+    rerender()
+    unmount()
+    renderHook(() => useFindByPhoto(inventory.id), { wrapper })
+    expect(calls).toBe(1)
+  })
+
+  /**
+   * The body is `{ image }` and nothing else -- the same `ImageWrite` a draft and an item POST
+   * send, unaltered, because the provider has to see the photograph the person is looking at.
+   * Mutation: post to `ai/draft` -> no request reaches this handler and the `toEqual` fails.
+   */
+  it('posts the photo unchanged and answers the find', async () => {
+    const bodies: unknown[] = []
+    server.use(
+      http.post(`${base}/inventories/:inv/ai/find`, async ({ request }) => {
+        bodies.push(await request.json())
+        return HttpResponse.json(
+          findAnswer({ sure: true, candidates: [findCandidate({ name: 'Bohrmaschine' })] }),
+        )
+      }),
+    )
+    const { result } = renderHook(() => useFindByPhoto(inventory.id), { wrapper })
+    act(() => {
+      result.current.mutate(PHOTO)
+    })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(bodies).toEqual([{ image: PHOTO }])
+    expect(result.current.data?.candidates[0]?.name).toBe('Bohrmaschine')
+    expect(result.current.data?.sure).toBe(true)
+  })
+
+  /**
+   * A find spends an AI action, so the counter beside it is re-read after every one --
+   * including a failure the server may still have charged for (`find_money`: one `ai_usage` row
+   * per call, whatever came back).
+   * Mutation: move the invalidation from `onSettled` to `onSuccess` -> `counts` stays 1.
+   */
+  it('re-reads the allowance after a find, successful or not', async () => {
+    let counts = 0
+    server.use(
+      http.get(`${base}/me/ai`, () => {
+        counts += 1
+        return HttpResponse.json(myAi({ access: 'taste', taste_remaining: 3 }))
+      }),
+      http.post(`${base}/inventories/:inv/ai/find`, () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'bad_gateway',
+              message: 'the provider did not answer',
+              details: { reason: 'ai_provider' },
+              request_id: 'req-test',
+            },
+          },
+          { status: 502 },
+        ),
+      ),
+    )
+    const { result } = renderHook(
+      () => ({ mine: useMyAi(true, inventory.id), find: useFindByPhoto(inventory.id) }),
+      { wrapper },
+    )
+    await waitFor(() => expect(result.current.mine.isSuccess).toBe(true))
+    expect(counts).toBe(1)
+    act(() => {
+      result.current.find.mutate(PHOTO)
+    })
+    await waitFor(() => expect(result.current.find.isError).toBe(true))
+    await waitFor(() => expect(counts).toBe(2))
   })
 })

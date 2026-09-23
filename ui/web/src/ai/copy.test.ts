@@ -12,6 +12,18 @@ import {
   DRAFT_ACTION,
   DRAFT_FAILED,
   EMAIL_UNVERIFIED,
+  FIND_AGAIN,
+  FIND_CREATE,
+  FIND_FAILED,
+  FIND_HINT,
+  FIND_LIST_LABEL,
+  FIND_MAYBE,
+  FIND_NONE_TITLE,
+  FIND_NOT_IT,
+  FIND_OPTION,
+  FIND_TITLE,
+  FIND_WORDS_NOTE,
+  FIND_WORKING,
   MEANING_HEADING,
   MEANING_MARK,
   NO_COUNTER,
@@ -20,6 +32,9 @@ import {
   aiCounter,
   askFailureLine,
   failureLine,
+  findFailureLine,
+  findNoneBody,
+  findSure,
   privacyCopy,
   threadWhen,
 } from '@/ai/copy'
@@ -381,8 +396,8 @@ describe('the naming rule: call AI if it is AI', () => {
    */
   it('every control that spends an AI action says AI', () => {
     const entries = Object.entries(AI_SPENDING_CONTROLS)
-    // Four today; the find surface adds `find.option` and makes it five.
-    expect(entries.length).toBe(4)
+    // Five: the four of the naming rule, and the find surface's option (#342).
+    expect(entries.length).toBe(5)
     for (const [id, label] of entries) {
       expect(label, `${id} spends an AI action and must say so`).toMatch(/\bAI\b/)
     }
@@ -397,6 +412,7 @@ describe('the naming rule: call AI if it is AI', () => {
     expect(AI_SPENDING_CONTROLS['draft.switch']).toBe('AI draft from photos automatically')
     expect(AI_SPENDING_CONTROLS['ask.entry']).toBe('Ask AI')
     expect(AI_SPENDING_CONTROLS['ask.send']).toBe('Ask AI')
+    expect(AI_SPENDING_CONTROLS['find.option']).toBe('AI photo')
     expect(ASK_HEADING).toBe('Ask taldro')
   })
 
@@ -406,6 +422,7 @@ describe('the naming rule: call AI if it is AI', () => {
     expect(AI_SPENDING_CONTROLS['draft.switch']).toBe(AUTO_DRAFT_LABEL)
     expect(AI_SPENDING_CONTROLS['ask.entry']).toBe(ASK_NAV)
     expect(AI_SPENDING_CONTROLS['ask.send']).toBe(ASK_SEND)
+    expect(AI_SPENDING_CONTROLS['find.option']).toBe(FIND_OPTION)
   })
 
   /**
@@ -455,11 +472,87 @@ describe('the naming rule: call AI if it is AI', () => {
       }
     }
     // The AI calls the client can make, read out of the client.
-    expect([...posted].sort()).toEqual(['ai/ask', 'ai/draft'])
+    expect([...posted].sort()).toEqual(['ai/ask', 'ai/draft', 'ai/find'])
     // Every one of them is somebody's control, and every control spends on one of them.
     expect([...new Set(Object.values(AI_SPENDING_ENDPOINTS))].sort()).toEqual([...posted].sort())
     expect(Object.keys(AI_SPENDING_ENDPOINTS).sort()).toEqual(
       Object.keys(AI_SPENDING_CONTROLS).sort(),
     )
+  })
+})
+
+describe('the find-by-photo wording (#342)', () => {
+  /**
+   * THE wording table's fourteen find entries, spelled out here so that the table, this test and
+   * `AiCopy.kt` are three copies of one list a reviewer can put side by side -- and so that a
+   * string changed on one client goes red on the other rather than drifting quietly. Android's
+   * `AiCopyMappingTest` asserts the same fourteen against these ids.
+   * Mutation: change any one of them -> that assertion fails naming the id.
+   */
+  it('is the plan’s table, character for character', () => {
+    expect(FIND_OPTION).toBe('AI photo')
+    expect(FIND_HINT).toBe('Take a photo of the thing and taldro looks for it in this inventory.')
+    expect(FIND_TITLE).toBe('Found with AI')
+    expect(FIND_WORKING).toBe('Looking for it in this inventory…')
+    expect(findSure('Bohrmaschine')).toBe('Looks like: Bohrmaschine')
+    expect(FIND_NOT_IT).toBe('Not it?')
+    expect(FIND_MAYBE).toBe('Could be one of these')
+    expect(FIND_LIST_LABEL).toBe('Things this could be')
+    expect(FIND_NONE_TITLE).toBe('Nothing you have matches')
+    expect(findNoneBody('Espressomaschine')).toBe(
+      'Nothing in this inventory is close to Espressomaschine.',
+    )
+    expect(FIND_CREATE).toBe('Create it from this photo')
+    expect(FIND_AGAIN).toBe('Try another photo')
+    expect(FIND_FAILED).toBe('No match this time')
+    expect(FIND_WORDS_NOTE).toBe('This server matches on words only, so this is a guess.')
+  })
+
+  /**
+   * The find's own last line, and the same two answerable refusals every AI surface has. The
+   * `501` matters here and nowhere else: between the contract (PR F1) and the route (PR F2) it
+   * is what this endpoint answers, and "not implemented" is not a sentence anybody is shown.
+   * Mutation: return FIND_FAILED unconditionally -> both `403` assertions fail.
+   */
+  it('tells the answerable refusals apart from every other failure, the 501 included', () => {
+    expect(findFailureLine(forbidden('ai_allowance_used'))).toBe(ALLOWANCE_USED)
+    expect(findFailureLine(forbidden('email_unverified'))).toBe(EMAIL_UNVERIFIED)
+    expect(
+      findFailureLine(
+        new ApiError({
+          status: 403,
+          code: 'forbidden',
+          message: 'x',
+          detail: { reason: 'plan_no_ai' },
+        }),
+      ),
+    ).toBe(AI_NOT_INCLUDED)
+    for (const e of [
+      new ApiError({ status: 501, code: 'not_implemented', message: 'x' }),
+      new ApiError({
+        status: 502,
+        code: 'bad_gateway',
+        message: 'x',
+        detail: { reason: 'ai_provider' },
+      }),
+      new ApiError({
+        status: 503,
+        code: 'unavailable',
+        message: 'x',
+        detail: { reason: 'ai_disabled' },
+      }),
+      new ApiError({ status: 504, code: 'timeout', message: 'x' }),
+      new ApiError({ status: 0, code: 'network', message: 'x' }),
+      forbidden('something_new'),
+    ]) {
+      expect(findFailureLine(e)).toBe(FIND_FAILED)
+    }
+    // Three surfaces, three last lines, one refusal branch.
+    const timeout = new ApiError({ status: 504, code: 'timeout', message: 'x' })
+    expect([failureLine(timeout), askFailureLine(timeout), findFailureLine(timeout)]).toEqual([
+      DRAFT_FAILED,
+      ASK_FAILED,
+      FIND_FAILED,
+    ])
   })
 })

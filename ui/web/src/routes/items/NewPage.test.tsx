@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import type { ReactNode } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   DRAFTED,
@@ -13,6 +13,7 @@ import {
   SECTION_WHERE,
   draftedClear,
 } from '@/ai/copy'
+import { dropPhoto, handPhoto } from '@/ai/photoHandoff'
 import { InventoryContext, caps } from '@/api/roles'
 import type { ImageWrite, InventorySummary } from '@/api/types'
 import * as imageWrite from '@/lib/imageWrite'
@@ -52,6 +53,10 @@ function postRecorder(bodies: unknown[]) {
     return HttpResponse.json({ ...MADE, ...(body as object) }, { status: 201 })
   })
 }
+
+afterEach(() => {
+  dropPhoto()
+})
 
 describe('NewPage', () => {
   it('creates with only a name when nothing else was touched', async () => {
@@ -652,6 +657,66 @@ describe('NewPage', () => {
     await pickPhoto()
     expect(screen.getByRole('button', { name: DRAFT_ACTION })).toBeDisabled()
     expect(drafts).toBe(0)
+  })
+
+  /**
+   * The other half of **Create it from this photo** (#342): the form has to APPLY what it was
+   * handed, marks and all, and it must not draft again on arrival even though a photo is
+   * present and the automatic switch is on.
+   *
+   * Mutation: apply the handed draft without `applyDraft` -- set `name` and `description`
+   * straight onto the form -- and the `DRAFTED` assertion fails while the values still arrive.
+   * A second mutation, dropping the effect entirely, fails the name assertion.
+   */
+  it('opens prefilled from a find, and drafts nothing on arrival', async () => {
+    withAi()
+    let drafts = 0
+    server.use(
+      http.post(`${base}/inventories/:inv/ai/draft`, () => {
+        drafts += 1
+        return HttpResponse.json(aiDraft)
+      }),
+    )
+    handPhoto(inventory.id, PHOTO)
+    await mount(
+      <NewPage
+        draft={{
+          ...aiDraft,
+          name: 'Espressomaschine',
+          description: 'A black espresso machine.',
+          properties: { colour: 'black' },
+        }}
+      />,
+    )
+
+    expect(await screen.findByLabelText(/^name$/i)).toHaveValue('Espressomaschine')
+    expect(screen.getByLabelText(/^description$/i)).toHaveValue('A black espresso machine.')
+    // The marks came with it, so every drafted value is a chip that is its own undo -- the same
+    // form a draft made here produces, because it is the same `applyDraft`.
+    expect(screen.getAllByText(DRAFTED).length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: draftedClear('Name') })).toBeInTheDocument()
+    // The photograph came with it too, in memory (`ai/photoHandoff.ts`), so the item that is
+    // created from this form carries the picture the find was made from.
+    expect(screen.getByRole('button', { name: /remove the photo/i })).toBeInTheDocument()
+    // And nothing was asked of the provider a second time: the draft was already paid for.
+    expect(drafts).toBe(0)
+  })
+
+  /**
+   * Once. A second apply -- a re-render, a `setState` elsewhere, StrictMode's double
+   * invocation -- would put the model's words back over whatever the person has since typed.
+   */
+  it('applies a handed draft once, and never over an edit', async () => {
+    withAi()
+    await mount(<NewPage draft={{ ...aiDraft, name: 'Espressomaschine' }} />)
+
+    const name = await screen.findByLabelText(/^name$/i)
+    expect(name).toHaveValue('Espressomaschine')
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Siebtraeger')
+    expect(screen.getByLabelText(/^name$/i)).toHaveValue('Siebtraeger')
+    // The mark went with the edit, which is `edited`'s rule and the reason the value stays.
+    expect(screen.queryByRole('button', { name: draftedClear('Name') })).not.toBeInTheDocument()
   })
 
   /**

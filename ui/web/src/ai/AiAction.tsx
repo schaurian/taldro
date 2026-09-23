@@ -28,6 +28,7 @@ export function AiAction({
   counter,
   generic,
   testId,
+  lineFor = failureLine,
 }: {
   label: string
   /** `null` while there is nothing to run on -- no photo has been chosen yet. */
@@ -38,12 +39,19 @@ export function AiAction({
   counter: AiCounter
   generic: boolean
   testId: string
+  /**
+   * How THIS surface words a failure. The default is the draft's line, because the draft is
+   * what this component was written for; the find passes `findFailureLine`, whose only
+   * difference is the sentence it falls through to -- "No draft this time" under a find is a
+   * line about the wrong thing.
+   */
+  lineFor?: (error: ApiError) => string
 }): ReactNode {
   // A refusal this screen can make itself: with the count at zero the request could only 403,
   // and the same sentence is what the server's own 403 produces through `failureLine` when the
   // count here is stale because another device spent the last one.
   const disabled = onRun === null || running || counter.exhausted
-  const line = error !== null ? failureLine(error) : counter.alert
+  const line = error !== null ? lineFor(error) : counter.alert
   const notes = [counter.text, generic ? GENERIC_MODEL : null].filter((s) => s !== null)
 
   return (

@@ -70,8 +70,40 @@ const SERVER = {
   version: '0.0.0-smoke',
   registration: 'open',
   email: true,
-  ai: { drafts: false, ask: false, generic: false, smart_search: false },
+  // `find` alone: the Look up screen's **AI photo** option (#342) has to mount, take a
+  // photograph and hand it over under the real policy -- data: URLs for the preview, no object
+  // URL anywhere, and nothing of the photograph in any storage the browser keeps. `drafts` stays
+  // off so the account pages below are unchanged by this.
+  ai: { drafts: false, find: true, ask: false, generic: false, smart_search: false },
   plans: { mode: 'account' },
+}
+/** The one inventory the signed-in pass needs a scope for. */
+const INV = {
+  id: '22222222-2222-7222-8222-222222222222',
+  name: 'Garage',
+  role: 'owner',
+  item_count: 1,
+  numbering: 'auto',
+  next_number: 42,
+  reuse_numbers: false,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+}
+const FIND_ANSWER = {
+  draft: {
+    name: 'Espressomaschine',
+    description: 'A black espresso machine.',
+    properties: {},
+    tags: [],
+    serial: null,
+    confidence: 0.8,
+    from_image: ['name'],
+    model: 'smoke',
+    generic: false,
+  },
+  candidates: [],
+  sure: false,
+  matched: 'meaning',
 }
 const FREE = {
   plan: 'free',
@@ -113,11 +145,14 @@ const TEAMS = {
 const SIGNED_IN_API = new Map([
   ['GET /api/v1/me', ME],
   ['GET /api/v1/server', SERVER],
-  ['GET /api/v1/inventories', []],
+  ['GET /api/v1/inventories', [INV]],
+  [`GET /api/v1/inventories/${INV.id}`, INV],
+  ['GET /api/v1/me/ai', { access: 'taste', taste_remaining: 12 }],
+  [`POST /api/v1/inventories/${INV.id}/ai/find`, FIND_ANSWER],
   ['GET /api/v1/me/plan', FREE],
   ['POST /api/v1/me/plan/redeem', TEAMS],
 ])
-const SIGNED_IN_PAGES = ['/account', '/account/plan']
+const SIGNED_IN_PAGES = ['/account', '/account/plan', `/inv/${INV.id}/lookup`]
 
 let signedIn = false
 const unexpected = []
@@ -327,6 +362,111 @@ async function redeemAndLook(page, at, logged, requests) {
   if (redeemed.length !== 1) at(`the key went out in ${redeemed.length} redeem bodies, not 1`)
 }
 
+/**
+ * **AI photo**, under the real policy (#342). The half no unit test can see: jsdom enforces no
+ * CSP and has no canvas, so "the picker previews a `data:` URL and the browser accepts it" and
+ * "the photograph reaches no storage" are both invisible there.
+ *
+ * It takes a real photograph -- a canvas, encoded as a JPEG in the page -- runs the find, hands
+ * the answer to the create form, and then looks for the photograph's own bytes everywhere the
+ * browser keeps anything: both web storages, the cookies, the address, the history state and
+ * every request the page made but the find's own body.
+ */
+async function findUnderPolicy(page, at, logged, requests) {
+  await page.getByRole('button', { name: 'AI photo' }).click()
+  await page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 320
+    canvas.height = 240
+    const g = canvas.getContext('2d')
+    g.fillStyle = '#20504f'
+    g.fillRect(0, 0, 320, 240)
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9))
+    const file = new File([blob], 'photo.jpg', { type: 'image/jpeg' })
+    const data = new DataTransfer()
+    data.items.add(file)
+    const input = document.getElementById('photoFile')
+    input.files = data.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  // The preview is the data URL the request body was built from -- never an object URL, which
+  // `img-src` does not allow and ESLint does not either.
+  const preview = await page.locator('img.hero').getAttribute('src')
+  if (preview === null || !preview.startsWith('data:image/jpeg;base64,')) {
+    at(`the picked photo previewed as ${String(preview).slice(0, 24)}…, not a data: URL`)
+    return
+  }
+  const bytes = preview.slice('data:image/jpeg;base64,'.length)
+  // A distinctive slice of the photograph, long enough that a match is not a coincidence.
+  const mark = bytes.slice(40, 120)
+
+  await page.getByRole('button', { name: 'AI photo' }).click()
+  await page.getByText('Nothing you have matches').waitFor()
+  await page.getByRole('button', { name: 'Create it from this photo' }).click()
+  // The field, not the drafted chip's dismiss beside it and not the property editor's key box:
+  // all three answer to the accessible name "Name" on this form.
+  const name = page.getByRole('textbox', { name: 'Name', exact: true })
+  await name.waitFor()
+
+  const seeded = await name.inputValue()
+  if (seeded !== 'Espressomaschine') at(`the create form opened with "${seeded}", not the draft`)
+  // The photograph came with it: the form is holding it, and the picker is showing it.
+  const carried = await page.locator('img.hero').getAttribute('src')
+  if (carried === null || !carried.includes(mark)) {
+    at('the photograph did not reach the create form')
+  }
+
+  const kept = await page.evaluate(async (needle) => {
+    const has = (v) => (typeof v === 'string' ? v : JSON.stringify(v ?? null)).includes(needle)
+    const webStorage = (store) => {
+      const values = []
+      for (let i = 0; i < store.length; i += 1) {
+        const k = store.key(i) ?? ''
+        values.push(k, store.getItem(k) ?? '')
+      }
+      return values.some(has)
+    }
+    const databases = typeof indexedDB.databases === 'function' ? await indexedDB.databases() : []
+    return {
+      localStorage: webStorage(localStorage),
+      sessionStorage: webStorage(sessionStorage),
+      databases: databases.map((d) => d.name ?? ''),
+      cookie: has(document.cookie),
+      url: has(location.href),
+      history: has(history.state),
+      violations: window.__cspViolations ?? [],
+    }
+  }, mark)
+  const carriedOut = requests.filter(
+    (r) =>
+      r.url.includes(mark) ||
+      r.headers.includes(mark) ||
+      (r.body.includes(mark) && !r.line.endsWith('/ai/find')),
+  )
+  const found = requests.filter((r) => r.line.endsWith('/ai/find') && r.body.includes(mark))
+  console.log(
+    `the find: ${JSON.stringify({ ...kept, otherRequests: carriedOut.map((r) => r.line), findBodies: found.length })}`,
+  )
+  const reached = [
+    kept.localStorage ? 'localStorage' : null,
+    kept.sessionStorage ? 'sessionStorage' : null,
+    kept.databases.length > 0 ? `indexedDB (${kept.databases.join(', ')})` : null,
+    kept.cookie ? 'cookie' : null,
+    kept.url ? 'url' : null,
+    kept.history ? 'history' : null,
+  ].filter((x) => x !== null)
+  if (reached.length > 0) at(`the photograph reached page storage: ${reached.join(', ')}`)
+  if (kept.violations.length > 0) {
+    at(`CSP violations fired during the find: ${[...new Set(kept.violations)].join(', ')}`)
+  }
+  if (carriedOut.length > 0) {
+    at(`the photograph reached another request: ${carriedOut.map((r) => r.line).join(', ')}`)
+  }
+  // The positive half: without it, a surface that sent nothing would pass every check above.
+  if (found.length !== 1) at(`the photograph went out in ${found.length} find bodies, not 1`)
+  if (logged.some((t) => t.includes(mark))) at('the photograph reached the console')
+}
+
 const browser = await chromium.launch()
 
 async function visit(path, act) {
@@ -359,8 +499,12 @@ async function visit(path, act) {
 
 for (const path of PAGES) await visit(path)
 signedIn = true
+const ACTS = new Map([
+  ['/account/plan', redeemAndLook],
+  [`/inv/${INV.id}/lookup`, findUnderPolicy],
+])
 for (const path of SIGNED_IN_PAGES) {
-  await visit(path, path === '/account/plan' ? redeemAndLook : undefined)
+  await visit(path, ACTS.get(path))
 }
 signedIn = false
 if (unexpected.length > 0) {

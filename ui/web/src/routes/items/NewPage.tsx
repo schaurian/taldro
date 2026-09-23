@@ -1,6 +1,6 @@
 import { Button, Group, Paper, Stack, Textarea, TextInput, Title } from '@mantine/core'
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { toApiError } from '@/api/errors'
@@ -19,10 +19,11 @@ import {
 import { draftedChip } from '@/ai/DraftedChip'
 import { acceptTag, applyDraft, cleared, edited } from '@/ai/draftState'
 import type { DraftState } from '@/ai/draftState'
+import { dropPhoto, peekPhoto } from '@/ai/photoHandoff'
 import { useAutoDraft } from '@/ai/prefs'
 import { useDraftFromPhoto, useMyAi } from '@/ai/useAi'
 import { useInventory } from '@/api/roles'
-import type { ImageWrite } from '@/api/types'
+import type { AiDraft, ImageWrite } from '@/api/types'
 import { useAi } from '@/api/useServerInfo'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
@@ -75,6 +76,7 @@ export function NewPage({
   parent,
   tags,
   number,
+  draft: handed,
 }: {
   parent?: string
   /**
@@ -91,6 +93,15 @@ export function NewPage({
    * tag rather than as the item's number.
    */
   number?: string
+  /**
+   * A draft handed over by **Create it from this photo** on the Look up screen (#342), read out
+   * of the router's `state` by this route and passed down like every other seed this form takes.
+   *
+   * It is applied ONCE, on arrival, and no AI call is made for it: the provider already looked
+   * at that photograph and the draft came back with the answer (MF9). The photograph itself
+   * arrives separately, in memory -- `ai/photoHandoff.ts` says why.
+   */
+  draft?: AiDraft
 }) {
   const { inventory, caps } = useInventory()
   const inv = inventory.id
@@ -101,15 +112,33 @@ export function NewPage({
    * The form, plus the two things a draft adds to it. One state object rather than three,
    * because `applyDraft` and `edited` each decide one from the others -- see `ai/draftState.ts`.
    */
-  const [state, setState] = useState<DraftState>({
-    form: {
-      ...EMPTY,
-      parentId: parent === undefined || parent === 'root' ? null : parent,
-      tags: tags === undefined ? [] : [...tags],
-      number: number ?? '',
-    },
-    marks: new Set<string>(),
-    suggested: [],
+  const [state, setState] = useState<DraftState>(() => {
+    const fresh: DraftState = {
+      form: {
+        ...EMPTY,
+        parentId: parent === undefined || parent === 'root' ? null : parent,
+        tags: tags === undefined ? [] : [...tags],
+        number: number ?? '',
+      },
+      marks: new Set<string>(),
+      suggested: [],
+    }
+    /**
+     * The hand-off, applied while this form's state is being built rather than in an effect
+     * afterwards: an effect that called `setState` would paint the empty form first and then
+     * the filled one, and React's own lint says so (`react-hooks/set-state-in-effect`).
+     *
+     * `applyDraft` is the same function `useDraftFromPhoto`'s `onSuccess` calls, so the marks,
+     * the property rules and the tag suggestions are identical -- there is exactly ONE way a
+     * draft reaches this form. Nothing here calls an AI route: the provider already looked at
+     * that photograph and the draft came back with the answer (MF9). The automatic draft fires
+     * from the picker's `onPicked` and the manual one from the AI action, and neither runs on
+     * a mount.
+     */
+    if (handed === undefined) return fresh
+    const photo = peekPhoto(inv)
+    const drafted = applyDraft(fresh, handed)
+    return photo === null ? drafted : { ...drafted, form: { ...drafted.form, image: photo } }
   })
   const { form, marks, suggested } = state
   /**
@@ -143,6 +172,13 @@ export function NewPage({
       return cleared({ ...s, form }, field)
     })
   }
+
+  /**
+   * The photograph has been read into this form's state; nothing goes on holding it. One
+   * effect, no state, so the next visit to this screen is a blank form rather than a repeat of
+   * somebody's last find.
+   */
+  useEffect(() => dropPhoto(), [])
 
   const ai = useAi()
   const [autoDraft] = useAutoDraft()

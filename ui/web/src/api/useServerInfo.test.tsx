@@ -79,9 +79,12 @@ describe('useAi', () => {
     server.use(http.get(`${base}/server`, () => HttpResponse.json(serverWithAi())))
     const { result } = renderHook(() => useServerInfo(), { wrapper })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    // `find` rides with `drafts` on the fixture, as it does on the API: both mean "a provider
+    // is configured" (#342). A test about a server that gates them apart says so with
+    // `serverWithAi({ find: false })`.
     expect(result.current.data?.ai).toEqual({
       drafts: true,
-      find: false,
+      find: true,
       ask: false,
       smart_search: false,
       generic: false,

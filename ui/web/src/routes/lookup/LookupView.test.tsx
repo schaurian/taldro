@@ -5,11 +5,20 @@ import { HttpResponse, http } from 'msw'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { FIND_HINT, FIND_OPTION } from '@/ai/copy'
 import { LookupView } from '@/routes/lookup/LookupView'
 
-import type { ItemDto } from '@/api/types'
+import type { ItemDto, ServerInfo } from '@/api/types'
 
-import { envelope, inventory, item, LOOKUP_TAG, lookupResponse, page } from '../../../test/fixtures'
+import {
+  envelope,
+  inventory,
+  item,
+  LOOKUP_TAG,
+  lookupResponse,
+  page,
+  serverWithAi,
+} from '../../../test/fixtures'
 import { base } from '../../../test/handlers'
 import { renderWithRouter } from '../../../test/renderWithRouter'
 import { server } from '../../../test/server'
@@ -764,5 +773,66 @@ describe('parity with the ResolveSheet (rows R1-R18)', () => {
     await renderWithRouter(<Lookup inv={inventory.id} />)
     expect(screen.getByLabelText('Tag or code')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Scan a QR code' })).toBeInTheDocument()
+  })
+})
+
+describe('LookupView and AI photo (#342)', () => {
+  /** The server's capability document, which is what decides whether the option exists at all. */
+  function withServer(info: ServerInfo) {
+    server.use(http.get(`${base}/server`, () => HttpResponse.json(info)))
+  }
+
+  /**
+   * Mutation (MF10): render the option without checking `ai.find` -> this fails, and a server
+   * with no provider shows a button whose only possible answer is a 503.
+   *
+   * Nothing else keeps it true: `useMyAi` is disabled on such a server too, so no request gives
+   * it away, and every other lookup test runs against the default `serverInfo()` and would go
+   * on passing with an extra button on the screen.
+   */
+  it('offers no AI photo on a server without it', async () => {
+    withServer(serverWithAi({ drafts: true, find: false }))
+    await renderWithRouter(<Lookup inv={inventory.id} />)
+
+    await screen.findByLabelText('Tag or code')
+    expect(screen.queryByRole('button', { name: FIND_OPTION })).not.toBeInTheDocument()
+    expect(screen.queryByText(FIND_HINT)).not.toBeInTheDocument()
+  })
+
+  it('offers AI photo beside the tag field when the server has it', async () => {
+    withServer(serverWithAi())
+    await renderWithRouter(<Lookup inv={inventory.id} />)
+
+    expect(await screen.findByRole('button', { name: FIND_OPTION })).toBeVisible()
+    expect(screen.getByText(FIND_HINT)).toBeVisible()
+  })
+
+  /**
+   * `/scan` is outside every inventory, and a find is scoped to one: there is nothing for the
+   * provider to match the photograph against, so the option is not there to press.
+   */
+  it('offers no AI photo on the cross-inventory screen', async () => {
+    withServer(serverWithAi())
+    await renderWithRouter(<Lookup inv={null} />)
+
+    await screen.findByLabelText('Tag or code')
+    expect(screen.queryByRole('button', { name: FIND_OPTION })).not.toBeInTheDocument()
+  })
+
+  /**
+   * The surface opens in place, under the tag form, and the opener goes when it does: its own
+   * action carries the same name -- it is the control that spends -- and two buttons called
+   * "AI photo" on one screen would be one name for two different gestures.
+   */
+  it('opens the find surface in place, with one control of that name', async () => {
+    withServer(serverWithAi())
+    await renderWithRouter(<Lookup inv={inventory.id} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: FIND_OPTION }))
+    expect(screen.getByTestId('find.surface')).toBeVisible()
+    expect(screen.getAllByRole('button', { name: FIND_OPTION })).toHaveLength(1)
+    // Nothing has been spent and nothing has been sent: the action is dark until a photograph
+    // has been chosen.
+    expect(screen.getByRole('button', { name: FIND_OPTION })).toBeDisabled()
   })
 })

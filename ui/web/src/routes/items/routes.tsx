@@ -1,5 +1,5 @@
 import type { AnyRoute } from '@tanstack/react-router'
-import { createRoute, useNavigate, useParams } from '@tanstack/react-router'
+import { createRoute, useNavigate, useParams, useRouterState } from '@tanstack/react-router'
 
 import { DetailPage } from '@/routes/items/DetailPage'
 import { ItemsView, SORTS } from '@/routes/items/ListPage'
@@ -107,11 +107,23 @@ export function itemRoutes<TParent extends AnyRoute>(parent: TParent) {
       // search is its parent's raw search merged with what the validator returned, so a
       // validator can rewrite a key but never remove one.
       const { parent: from, tag, number } = validateNewItemSearch(itemNewRoute.useSearch())
+      /**
+       * The fourth way this screen is seeded: a draft handed over by **Create it from this
+       * photo** on the Look up screen (#342).
+       *
+       * In the router's `state` and NOT in the search string (Decided question 4): a draft is
+       * prose, and a URL carrying it would be unreadable, would sit in the history and would be
+       * in every log a browser keeps. `state` is in memory and goes when the tab does. Read
+       * here, where this route already reads everything else the router says, and handed to the
+       * form as a prop like the other three.
+       */
+      const handed = useRouterState({ select: (s) => s.location.state.draft })
       return (
         <NewPage
           {...(from === undefined ? {} : { parent: from })}
           {...(tag === undefined ? {} : { tags: typeof tag === 'string' ? [tag] : tag })}
           {...(number === undefined ? {} : { number })}
+          {...(handed === undefined ? {} : { draft: handed })}
         />
       )
     },

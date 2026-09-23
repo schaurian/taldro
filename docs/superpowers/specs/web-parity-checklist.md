@@ -305,6 +305,30 @@ server (0.13.0 or earlier) still gets a `501` on `GET /me/plan`, on redeem and o
 wording table, the web answers them (row PL19), and Android mirrors them rather than treating a
 `501` as a generic failure.
 
+## Find by photo — `ui/web/src/ai/FindByPhoto.tsx` (the web half, PR F3)
+
+Issue #342. The wording both clients print is decided question 1 of
+`docs/superpowers/plans/2026-09-22-find-by-photo.md` — fourteen entries, one stable id each, in
+`ui/web/src/ai/copy.ts` and asserted there character for character. Android maps onto those ids in
+`app/shared/src/commonMain/kotlin/com/taldro/app/ai/AiCopy.kt` (PR F4) and writes no wording of its
+own; the rows comparing the two clients, and the `FP0*-android-*` captures, belong to PR F5.
+
+The web captures are `docs/superpowers/specs/web-parity-shots/find-by-photo.md`, `FP01`–`FP06`,
+light and dark. What each shows, and the rule behind it:
+
+| Shot | Surface | The rule it records |
+|---|---|---|
+| `FP01` | Look up, the **AI photo** option and its hint | The option exists only where `GET /server` says `ai.find` and only inside an inventory: `/scan` has none to match against. |
+| `FP02` | the find working | One action, its own label as the progress, disabled while it is in flight. |
+| `FP03` | `sure` | ONE item is named — **Looks like: …** — and the rest are behind **Not it?**, which is the API's decision and never the client's. |
+| `FP04` | not sure | **Could be one of these**, in the API's order, with the list named and no claim about any row. The `score` is drawn nowhere. |
+| `FP05` | nothing | **Nothing you have matches**, and the drafted NAME in the body so the reader can tell a bad photograph from a missing item. |
+| `FP06` | a refusal | A plan's refusal is the plan's own sentence with **See your plan**, in `PlanNotice`, where the action is — an explanation, not a failure. |
+
+**Create it from this photo** is in all three answer states and spends nothing: the draft came back
+with the answer and travels in the router's `state`; the photograph travels in memory
+(`ui/web/src/ai/photoHandoff.ts`). Neither is asked of the provider a second time (MF9).
+
 ## Adversary pass
 
 Every row whose **Fix** column is a bare `intentional: …` is a claim for the owner to ratify. They are listed

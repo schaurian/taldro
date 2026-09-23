@@ -79,6 +79,23 @@ export type ThreadMessage = S['ThreadMessage']
 export type Thread = S['Thread']
 export type Threads = S['Threads']
 
+// --- find by photo (#342) ---
+
+/**
+ * What a photograph came back as: the draft the provider made of it, the items of this
+ * inventory it could be, and whether one of them is worth naming.
+ */
+export type FindAnswer = S['FindAnswer']
+/**
+ * An `ItemDto` plus `path` and `score` -- the same flattening `SearchHit` uses, so the result
+ * list is the item row both clients already draw. `score` ranks within ONE answer and is
+ * meaningless between two, so nothing renders it.
+ */
+export type FindCandidate = S['FindCandidate']
+/** Which half found the candidates: only `meaning` can ever be `sure`. */
+export type FindMatch = S['FindMatch']
+export type FindRequest = S['FindRequest']
+
 // --- Plans and capacity (#186) ---
 
 /**

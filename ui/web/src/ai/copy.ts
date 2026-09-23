@@ -238,6 +238,55 @@ export function threadWhen(iso: string, now: Date = new Date()): string {
   return `Last used ${formatRelative(iso, now)}`
 }
 
+// --- find by photo (#342) ---
+
+/**
+ * The Look up option. It SPENDS, so it says AI (owner rule, 2026-09-22).
+ *
+ * Also the label of the action inside the surface, which is the control that actually spends:
+ * the button on Look up opens the photo picker and costs nothing, and two names for one gesture
+ * would be two things to learn.
+ */
+export const FIND_OPTION = 'AI photo'
+/** Under the option, before anything is taken: what it does, in one line. */
+export const FIND_HINT = 'Take a photo of the thing and taldro looks for it in this inventory.'
+/** The result surface's own name. */
+export const FIND_TITLE = 'Found with AI'
+/** While the provider is thinking. */
+export const FIND_WORKING = 'Looking for it in this inventory…'
+/**
+ * The confident answer. It names the item, because that is the whole answer: the person is
+ * holding the thing and wants to know what they called it and where it is.
+ */
+export function findSure(name: string): string {
+  return `Looks like: ${name}`
+}
+/** What opens the rest of the candidates under a confident answer. */
+export const FIND_NOT_IT = 'Not it?'
+/** The unsure answer. A comparison, which is why the API never sends a list of one here. */
+export const FIND_MAYBE = 'Could be one of these'
+/** The list's accessible name. */
+export const FIND_LIST_LABEL = 'Things this could be'
+export const FIND_NONE_TITLE = 'Nothing you have matches'
+/**
+ * …and what it looked for, because "nothing matches" without naming the thing says nothing
+ * about whether the photograph worked or the inventory is simply missing it.
+ */
+export function findNoneBody(name: string): string {
+  return `Nothing in this inventory is close to ${name}.`
+}
+/**
+ * The way forward, offered in EVERY state and not only the empty one (spec: with this model an
+ * item you do not own still scores near the nearest thing you do, so "could be one of these"
+ * is often the honest way of saying "none of these").
+ */
+export const FIND_CREATE = 'Create it from this photo'
+export const FIND_AGAIN = 'Try another photo'
+/** Every failure that is not an answerable refusal, through `findFailureLine`. */
+export const FIND_FAILED = 'No match this time'
+/** `matched === 'words'`: no embeddings here, so this is a word match and not a judgement. */
+export const FIND_WORDS_NOTE = 'This server matches on words only, so this is a guess.'
+
 // --- AI slice 2: search by meaning ---
 
 /** Above the second section of the item list. */
@@ -296,6 +345,18 @@ export function askFailureLine(error: ApiError): string {
   return answerableRefusal(error) ?? ASK_FAILED
 }
 
+/**
+ * The find's line. The same two answerable refusals as a draft, and its own fall-through.
+ *
+ * Not a second function for the refusals: `answerableRefusal` already answers every plan
+ * refusal, `ai_allowance_used` and `email_unverified`, and the `501` this route answers between
+ * the contract and the implementation falls through here like every other failure -- nobody is
+ * shown "not implemented" (Decided question 11).
+ */
+export function findFailureLine(error: ApiError): string {
+  return answerableRefusal(error) ?? FIND_FAILED
+}
+
 // --- the naming rule: call AI if it's AI (owner, 2026-09-22) ---
 
 /**
@@ -315,6 +376,7 @@ export const AI_SPENDING_CONTROLS: Readonly<Record<string, string>> = Object.fre
   'draft.switch': AUTO_DRAFT_LABEL,
   'ask.entry': ASK_NAV,
   'ask.send': ASK_SEND,
+  'find.option': FIND_OPTION,
 })
 
 /**
@@ -334,4 +396,5 @@ export const AI_SPENDING_ENDPOINTS: Readonly<Record<string, string>> = Object.fr
   'draft.switch': 'ai/draft',
   'ask.entry': 'ai/ask',
   'ask.send': 'ai/ask',
+  'find.option': 'ai/find',
 })

@@ -1,10 +1,15 @@
 import { Button, Fieldset, Stack, Text } from '@mantine/core'
+import type { ReactNode } from 'react'
 import { useRef, useState } from 'react'
 
 import type { ImageInfo, ImageWrite } from '@/api/types'
 import { toImageWrite } from '@/lib/imageWrite'
 
 import { Photo } from './Photo'
+
+/** What the create form says about the photo it is about to save. */
+const DEFAULT_NOTE =
+  'Photos are resized in your browser to 2048 px and saved as JPEG. Nothing is uploaded until you press Save.'
 
 export function ImagePicker({
   current,
@@ -13,6 +18,7 @@ export function ImagePicker({
   onRemoved,
   disabled = false,
   framed = true,
+  note = DEFAULT_NOTE,
 }: {
   /** The photo the server has stored, if any. */
   current: ImageInfo | null
@@ -24,6 +30,13 @@ export function ImagePicker({
   onPicked: (w: ImageWrite) => void
   onRemoved: () => void
   disabled?: boolean
+  /**
+   * The line under the control. The default says what the create form does with the photo --
+   * it is resized here and uploaded on Save. `null` drops it, for a surface where neither half
+   * of that sentence is true: the find sends the photograph the moment the action is pressed
+   * and saves nothing, and `FIND_HINT` above it has already said so.
+   */
+  note?: ReactNode
   /**
    * The picker draws its own bordered `Fieldset`, legend and all. `false` drops it and returns
    * the contents bare, for a form that has already put this block inside a panel with a heading
@@ -37,6 +50,16 @@ export function ImagePicker({
   const [error, setError] = useState<string | null>(null)
   /** The data URL the request body was built from — never an object URL. */
   const [preview, setPreview] = useState<string | null>(null)
+  /**
+   * What the FORM holds, as a preview, for a photo this component did not pick: the find
+   * surface hands one over to the create form, and a picker that drew "Add a photo" over an
+   * image the next Save would upload would be saying the opposite of what is about to happen.
+   * Derived, never copied into state, for the reason `removed` below is derived.
+   */
+  const handed =
+    value === null || value === undefined
+      ? null
+      : `data:${value.mime ?? 'image/jpeg'};base64,${value.base64}`
 
   const pick = async (file: File) => {
     setBusy(true)
@@ -67,13 +90,14 @@ export function ImagePicker({
    */
   const removed = value === null
   const showing = removed ? null : current
+  const shown = preview ?? handed
 
   const body = (
     <Stack gap="sm" align="flex-start">
-      {preview === null ? (
+      {shown === null ? (
         <Photo image={showing} alt="" size="full" />
       ) : (
-        <img className="hero" src={preview} alt="" decoding="async" />
+        <img className="hero" src={shown} alt="" decoding="async" />
       )}
 
       {/* A real `<input type="file">`, driven by the Mantine `Button` that LABELS it.
@@ -87,7 +111,7 @@ export function ImagePicker({
             and `:focus-within` on the wrapper drawing the ring the clipped input cannot. */}
       <div className="fileInputWrap">
         <Button component="label" htmlFor="photoFile" variant="default" disabled={disabled || busy}>
-          {showing === null ? 'Add a photo' : 'Replace the photo'}
+          {showing === null && shown === null ? 'Add a photo' : 'Replace the photo'}
         </Button>
         <input
           id="photoFile"
@@ -113,7 +137,7 @@ export function ImagePicker({
         </Text>
       )}
 
-      {showing === null && preview === null ? null : (
+      {showing === null && shown === null ? null : (
         <Button
           type="button"
           variant="default"
@@ -129,10 +153,11 @@ export function ImagePicker({
           Remove the photo
         </Button>
       )}
-      <Text size="sm" c="dimmed">
-        Photos are resized in your browser to 2048 px and saved as JPEG. Nothing is uploaded until
-        you press Save.
-      </Text>
+      {note === null ? null : (
+        <Text size="sm" c="dimmed">
+          {note}
+        </Text>
+      )}
     </Stack>
   )
 

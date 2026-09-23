@@ -8,6 +8,7 @@ import type {
   AiDraft,
   AskAnswer,
   AskRequest,
+  FindAnswer,
   ImageWrite,
   MyAi,
   SearchResults,
@@ -66,6 +67,44 @@ export function useDraftFromPhoto(inv: string): UseMutationResult<AiDraft, ApiEr
     },
     // Settled, not success: a draft that failed may still have been charged for, and a counter
     // that is too high beside a button that just failed is the worst of both answers.
+    onSettled: async () => qc.invalidateQueries({ queryKey: qk.myAi() }),
+  })
+}
+
+/**
+ * `POST /inventories/{inv}/ai/find`: one photograph, matched against this inventory. One find,
+ * when the person asks for one.
+ *
+ * A MUTATION and never a query, and that is about money: a query retries on failure, refetches
+ * on window focus and replays from cache on remount, and each of those is one AI action nobody
+ * pressed a button for. `gcTime: 0` so the answer -- which carries a draft made from somebody's
+ * photograph -- does not sit in the cache after the surface that asked for it has gone.
+ *
+ * `retry: false` is already `makeQueryClient`'s rule for every mutation; it is spelled out here
+ * because this is the one hook where a retry would be a second charge rather than a second
+ * request, and a default that moved must not move this.
+ */
+export function useFindByPhoto(inv: string): UseMutationResult<FindAnswer, ApiError, ImageWrite> {
+  const qc = useQueryClient()
+  return useMutation<FindAnswer, ApiError, ImageWrite>({
+    gcTime: 0,
+    retry: false,
+    mutationFn: (image) =>
+      unwrap(
+        api.POST('/api/v1/inventories/{inv}/ai/find', {
+          params: { path: { inv } },
+          body: { image },
+        }),
+      ),
+    onError: async (e) => {
+      // Exactly `useDraftFromPhoto`'s rule: the one answer that proves `GET /server` is stale,
+      // which is what makes every AI control disappear on the next paint instead of going on
+      // offering a 503.
+      const reason = e.code === 'unavailable' ? e.objectDetail()?.['reason'] : undefined
+      if (reason === 'ai_disabled') await qc.invalidateQueries({ queryKey: qk.server() })
+    },
+    // Settled, not success: a find that failed may still have been charged for, and a counter
+    // that is too high beside an action that just failed is the worst of both answers.
     onSettled: async () => qc.invalidateQueries({ queryKey: qk.myAi() }),
   })
 }

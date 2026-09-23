@@ -5,6 +5,8 @@ import type {
   AskAnswer,
   CreatedTokenDto,
   ErrorBody,
+  FindAnswer,
+  FindCandidate,
   HeldPlanDto,
   ImageInfo,
   InventorySummary,
@@ -269,7 +271,10 @@ export function createdToken(over: Partial<CreatedTokenDto> = {}): CreatedTokenD
  */
 export function serverWithAi(over: Partial<AiInfo> = {}): ServerInfo {
   return serverInfo({
-    ai: { drafts: true, find: false, ask: false, smart_search: false, generic: false, ...over },
+    // `find` is `drafts` on the API today -- both are "a provider is configured" -- so a server
+    // WITH a provider has the find. A test about a server that gates them apart says so:
+    // `serverWithAi({ find: false })`.
+    ai: { drafts: true, find: true, ask: false, smart_search: false, generic: false, ...over },
   })
 }
 
@@ -472,5 +477,34 @@ export function allowance(over: Partial<AllowanceDto> = {}): AllowanceDto {
     period_end: soon(20),
     resets_at: soon(20),
     ...over,
+  }
+}
+
+// --- find by photo (#342) ---
+
+/**
+ * One candidate: a whole `ItemDto` plus the two things the answer adds to it. `n` keeps the ids
+ * apart so a list of them renders distinct rows; the default `path` is empty and the default
+ * score is a plausible cosine, because nothing on the screen may render either.
+ */
+export function findCandidate(over: Partial<FindCandidate> = {}, n = 1): FindCandidate {
+  return { ...item(n), path: [], score: 0.9, ...over }
+}
+
+/**
+ * What `POST /inventories/{inv}/ai/find` answers. `draft` takes a PARTIAL draft, because the
+ * only field the surface reads out of it is the name and a test about "nothing matches" should
+ * say what it looked for and nothing else.
+ */
+export function findAnswer(
+  over: Partial<Omit<FindAnswer, 'draft'>> & { draft?: Partial<AiDraft> } = {},
+): FindAnswer {
+  const { draft, ...rest } = over
+  return {
+    draft: { ...aiDraft, ...draft },
+    candidates: [],
+    sure: false,
+    matched: 'meaning',
+    ...rest,
   }
 }

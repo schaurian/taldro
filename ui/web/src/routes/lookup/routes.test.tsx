@@ -3,10 +3,21 @@ import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
+import { DRAFTED, FIND_CREATE, FIND_NONE_TITLE, FIND_OPTION } from '@/ai/copy'
+import { dropPhoto } from '@/ai/photoHandoff'
 import type { ItemDto } from '@/api/types'
+import * as imageWrite from '@/lib/imageWrite'
 import { validateTagSearch } from '@/routes/lookup/routes'
 
-import { envelope, inventory, item, LOOKUP_TAG } from '../../../test/fixtures'
+import {
+  aiDraft,
+  envelope,
+  findAnswer,
+  inventory,
+  item,
+  LOOKUP_TAG,
+  serverWithAi,
+} from '../../../test/fixtures'
 import { base } from '../../../test/handlers'
 import { mountAt } from '../../../test/mountAt'
 import { server } from '../../../test/server'
@@ -191,5 +202,65 @@ describe('the lookup routes', () => {
 
     const nav = screen.getByRole('navigation', { name: 'Account' })
     expect(within(nav).getByRole('link', { name: 'Scan' })).toHaveAttribute('href', '/scan')
+  })
+})
+
+describe('find by photo, from Look up to the create form (#342)', () => {
+  /**
+   * The hand-off, end to end on the REAL route tree: a photograph on Look up, an answer, and
+   * **Create it from this photo** landing on `/items/new` with the draft already in the form.
+   *
+   * This is the test that holds the wiring together -- the navigation's `state`, the create
+   * route reading it, and `NewPage` applying it -- none of which a component test can see. And
+   * it counts the AI calls across the whole flow: ONE, the find, because the draft came back
+   * with the answer (MF9). The create form is mounted with the automatic draft switch in its
+   * default state and a photo attached, which is exactly the shape that would spend a second
+   * action if the form drafted on arrival.
+   */
+  it('carries the draft to the create form and spends one AI action in all', async () => {
+    let finds = 0
+    let drafts = 0
+    server.use(
+      http.get(`${base}/server`, () => HttpResponse.json(serverWithAi({ drafts: true }))),
+      http.post(`${base}/inventories/:inv/ai/find`, () => {
+        finds += 1
+        return HttpResponse.json(
+          findAnswer({ candidates: [], draft: { name: 'Espressomaschine' } }),
+        )
+      }),
+      http.post(`${base}/inventories/:inv/ai/draft`, () => {
+        drafts += 1
+        return HttpResponse.json(aiDraft)
+      }),
+    )
+    vi.spyOn(imageWrite, 'toImageWrite').mockResolvedValue({ base64: 'QUJD', mime: 'image/jpeg' })
+    onTestFinished(() => {
+      dropPhoto()
+    })
+
+    const { router } = await mountAt(`/inv/${inventory.id}/lookup`)
+
+    await userEvent.click(await screen.findByRole('button', { name: FIND_OPTION }))
+    await userEvent.upload(
+      screen.getByLabelText(/add a photo/i),
+      new File([new Uint8Array([9, 9, 9])], 'photo.jpg', { type: 'image/jpeg' }),
+    )
+    await userEvent.click(screen.getByRole('button', { name: FIND_OPTION }))
+    expect(await screen.findByText(FIND_NONE_TITLE)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: FIND_CREATE }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'New item' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe(`/inv/${inventory.id}/items/new`)
+    expect(await screen.findByLabelText(/^name$/i)).toHaveValue('Espressomaschine')
+    expect(screen.getAllByText(DRAFTED).length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: /remove the photo/i })).toBeInTheDocument()
+
+    expect(finds).toBe(1)
+    expect(drafts).toBe(0)
+    // The draft is prose and travels in the router's state; the URL stays a URL somebody could
+    // read out, and the photograph is in neither.
+    expect(router.state.location.search).toEqual({})
+    expect(JSON.stringify(router.state.location.state)).not.toContain('QUJD')
   })
 })

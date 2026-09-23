@@ -1,9 +1,13 @@
 import { Button, Card, Group, Menu, Paper, Stack, Text, TextInput, Title } from '@mantine/core'
-import type { ReactNode } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 
+import { aiCounter, FIND_HINT, FIND_OPTION } from '@/ai/copy'
+import { Box64, CandidateRow, FindByPhoto } from '@/ai/FindByPhoto'
+import { useMyAi } from '@/ai/useAi'
 import { toApiError } from '@/api/errors'
 import type { ItemDto } from '@/api/types'
+import { useAi } from '@/api/useServerInfo'
 import { Breadcrumbs } from '@/components/Breadcrumbs'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
@@ -64,6 +68,17 @@ export function LookupView({
 }) {
   const [typed, setTyped] = useState(tag)
   const [scanning, setScanning] = useState(false)
+  /**
+   * **AI photo** (#342): closed until it is asked for, because it is a camera and a provider
+   * call and neither belongs on a screen somebody opened to type a tag into.
+   */
+  const [finding, setFinding] = useState(false)
+  const ai = useAi()
+  const navigate = useNavigate()
+  // With the inventory: a find is charged to the plan covering THIS inventory (#186), which may
+  // be somebody else's, so that is the plan whose count stands beside the action.
+  const mine = useMyAi(ai.find && inv !== null, inv ?? undefined)
+  const counter = aiCounter(mine.data, 'inventory')
   const scoped = useScopedLookup(inv ?? '', inv === null ? '' : tag)
   const global = useGlobalLookup(inv === null ? tag : '')
   const restore = useRestoreItem(inv ?? '')
@@ -157,6 +172,46 @@ export function LookupView({
           </Stack>
         </form>
       </Paper>
+
+      {/* The second way in, under the one that is always right: a photograph of the thing
+          itself, matched against this inventory by the provider (#342). `inv === null` -- the
+          cross-inventory `/scan` screen -- never renders it: a find is scoped to one inventory
+          and that screen has none. The `ai.find` guard is what makes the option disappear on a
+          server with no provider, where its only possible answer would be a 503. */}
+      {inv !== null && ai.find ? (
+        <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)">
+          <Stack gap="sm">
+            {/* The opener is replaced by the surface rather than standing beside it: the
+                surface's own action carries the same name -- it is the control that spends --
+                and two buttons called "AI photo" on one screen is one name for two gestures. */}
+            {finding ? null : (
+              <Group>
+                <Button type="button" variant="default" onClick={() => setFinding(true)}>
+                  {FIND_OPTION}
+                </Button>
+              </Group>
+            )}
+            <Text size="sm" c="dimmed">
+              {FIND_HINT}
+            </Text>
+            {finding ? (
+              <FindByPhoto
+                inv={inv}
+                canWrite={canWrite}
+                generic={ai.generic}
+                counter={counter}
+                onCreate={(draft) => {
+                  // The draft travels in the router's STATE and never in the search string: it
+                  // is prose, and a URL carrying it would be unreadable, would be in the
+                  // history and would be in every log the browser keeps (Decided question 4).
+                  // The photograph travels in memory; see `ai/photoHandoff.ts`.
+                  void navigate({ to: '/inv/$inv/items/new', params: { inv }, state: { draft } })
+                }}
+              />
+            ) : null}
+          </Stack>
+        </Paper>
+      ) : null}
 
       <QrScanner
         open={scanning}
@@ -264,35 +319,18 @@ export function LookupView({
 
       {inv === null && global.isSuccess && global.data.matches.length > 0 ? (
         <Stack component="ul" gap="sm" p={0} style={{ listStyle: 'none' }} aria-label="Matches">
+          {/* The same row a find's candidate is drawn with (`ai/FindByPhoto.tsx`): one row for
+              "an item you could mean", wherever the screen found it. */}
           {global.data.matches.map((m) => (
-            <Card
-              component="li"
+            <CandidateRow
               key={`${m.inventory.id}:${m.item.id}`}
-              withBorder
-              radius="md"
-              padding="sm"
-              bg="var(--taldro-surface)"
-            >
-              <Group gap="md" wrap="nowrap" align="center">
-                <Box64>
-                  <Photo image={m.item.image ?? null} alt={m.item.name} size="thumb" />
-                </Box64>
-                <Stack gap={2} style={{ flex: '1 1 12rem', minWidth: 0 }}>
-                  <AnchorLink
-                    to="/inv/$inv/items/$id"
-                    params={{ inv: m.inventory.id, id: m.item.id }}
-                    fw={600}
-                  >
-                    {m.item.name}
-                  </AnchorLink>
-                  <ItemNumberLine number={m.item.number} />
-                  <Text size="sm" c="dimmed">
-                    in {m.inventory.name}
-                    {m.item.deleted_at == null ? null : ' · in the trash'}
-                  </Text>
-                </Stack>
-              </Group>
-            </Card>
+              inv={m.inventory.id}
+              id={m.item.id}
+              name={m.item.name}
+              number={m.item.number}
+              image={m.item.image ?? null}
+              where={`in ${m.inventory.name}${m.item.deleted_at == null ? '' : ' · in the trash'}`}
+            />
           ))}
         </Stack>
       ) : null}
@@ -336,15 +374,6 @@ function CreateElsewhere({ tag }: { tag: string }) {
       </Menu.Dropdown>
     </Menu>
   )
-}
-
-/**
- * The 64px square a row's photo sits in. `Photo` writes width=256 height=256, and a 256px square
- * beside two lines of text is a row as tall as a phone screen. A plain `div` rather than a
- * Mantine `Box`, because there is nothing here for a style prop to do.
- */
-function Box64({ children }: { children: ReactNode }) {
-  return <div style={{ width: 64, flex: '0 0 auto' }}>{children}</div>
 }
 
 /**
