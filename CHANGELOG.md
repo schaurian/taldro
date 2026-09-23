@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.16.0](https://github.com/schaurian/taldro/compare/v0.15.0...v0.16.0) (2026-09-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** an import is 12 MiB of manifest, and never carries photographs ([#371](https://github.com/schaurian/taldro/issues/371))
+
+### Features
+
+* **api:** an import is 12 MiB of manifest, and never carries photographs ([#371](https://github.com/schaurian/taldro/issues/371)) ([ef217f9](https://github.com/schaurian/taldro/commit/ef217f9565abc61dadb816a4bc36f18b174eb2a1))
+* **api:** find by photo — the draft's words through the search by meaning ([#367](https://github.com/schaurian/taldro/issues/367)) ([d451827](https://github.com/schaurian/taldro/commit/d451827fff6416d04f9300e3eb8170cefaa2dcde))
+* **api:** the find-by-photo contract — POST /inventories/{inv}/ai/find ([#363](https://github.com/schaurian/taldro/issues/363)) ([b4147e2](https://github.com/schaurian/taldro/commit/b4147e2ed0a326ba753c5d24adcc821fbdff5ab9))
+* **app:** answer a restore in the row it changed ([#364](https://github.com/schaurian/taldro/issues/364)) ([15ddbe0](https://github.com/schaurian/taldro/commit/15ddbe081a8dfb075e0297e02578381c4eaa5a2a))
+* **app:** import sends inventory.json, then each photograph, resumably ([#368](https://github.com/schaurian/taldro/issues/368)) ([6fd5b53](https://github.com/schaurian/taldro/commit/6fd5b53da6d22abc8129e53e5efc944f788d21db))
+* **app:** New item — one AI action, drafted chips that undo themselves, sections ([#358](https://github.com/schaurian/taldro/issues/358)) ([d957475](https://github.com/schaurian/taldro/commit/d957475f48189bdb08ca0f0028c2e4b01b12a8d1))
+* **app:** show the request id on error banners ([#362](https://github.com/schaurian/taldro/issues/362)) ([a915ae8](https://github.com/schaurian/taldro/commit/a915ae8d908e51c51806c79d84050abe4e0ad710))
+* **app:** sort Home by number and quantity ([#365](https://github.com/schaurian/taldro/issues/365)) ([10aa0b9](https://github.com/schaurian/taldro/commit/10aa0b940e11ac84b8ff7b4fb5ddf9122101a493))
+* **ui:** find by photo — AI photo in Look up, and Create it from this photo ([#369](https://github.com/schaurian/taldro/issues/369)) ([60168da](https://github.com/schaurian/taldro/commit/60168dae075cedbcd0237a8c2c46d0c2c0bbe497))
+* **ui:** import sends inventory.json, then each photograph, resumably ([#360](https://github.com/schaurian/taldro/issues/360)) ([edef154](https://github.com/schaurian/taldro/commit/edef1546e1db052aa04f96fa8b3462baaf650906))
+
+
+### Bug Fixes
+
+* **ios:** answer export compliance in Info.plist ([#359](https://github.com/schaurian/taldro/issues/359)) ([e099af3](https://github.com/schaurian/taldro/commit/e099af35248bd9181ce2d1917f303c0126f720c5))
+
 ## [0.15.0](https://github.com/schaurian/taldro/compare/v0.14.0...v0.15.0) (2026-09-22)
 
 
