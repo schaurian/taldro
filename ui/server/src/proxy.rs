@@ -96,25 +96,25 @@ fn length_limit_hit(err: &(dyn std::error::Error + 'static)) -> bool {
 /// under it is one wildcard -- so this string is the only handle on "which request is this".
 pub const IMPORT_PATH: &str = "/api/v1/inventories/import";
 
-/// How long the import may take, upstream. Deliberately *outside* the API's own 600 s import
-/// deadline, so a slow import is answered by the API's own `408 timeout` document, with its code
-/// and its request id, rather than by this proxy's bare 504. The edge sits outside both
-/// (Traefik's `websecure` `readTimeout`, 660 s), so the innermost deadline is the one that fires.
+/// How long the import may take, upstream. Its body is small now -- `inventory.json` alone, at
+/// most 12 MiB, under the ceiling every path has -- but the rebuild behind it is not: a
+/// 25 000-item replay is database work that can outlast the ordinary deadline, and a proxy that
+/// gives up before the API commits tells a person the import failed while the inventory exists,
+/// so a retry makes a second one (import plan of 2026-09-21, decided question 16). Deliberately
+/// *outside* the API's own 600 s, so a slow import is answered by the API's own `408` document,
+/// with its code and its request id, rather than by this proxy's bare 504.
 pub const IMPORT_UPSTREAM_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(620);
 
-/// The body ceiling and the upstream deadline for one request.
-///
-/// Keyed on the exact method and path, and deliberately not by raising the defaults twice over:
-/// the pre-flight refusal in [`forward`] is what keeps an oversized upload off the API entirely,
-/// and a global 100 MiB would hand every route a hundred megabytes to stream before anything
-/// refused it. The deadline is the same argument in time: 620 s on every route would let one
-/// wedged upstream hold a browser connection for ten minutes, which is the thing the configured
-/// timeout exists to stop.
-pub fn limits_for(method: &Method, path: &str, cfg: &Config) -> (usize, std::time::Duration) {
+/// The upstream deadline for one request: the import's for a `POST` to the import path, the
+/// configured one for everything else. Keyed on the exact method and path: 620 s on every route
+/// would let one wedged upstream hold a browser connection for ten minutes, which is the thing the
+/// configured timeout exists to stop. The body ceiling is no longer per path -- every request,
+/// the import included, has `max_body_bytes`.
+pub fn deadline_for(method: &Method, path: &str, cfg: &Config) -> std::time::Duration {
     if method == Method::POST && path == IMPORT_PATH {
-        (cfg.max_import_bytes, IMPORT_UPSTREAM_TIMEOUT)
+        IMPORT_UPSTREAM_TIMEOUT
     } else {
-        (cfg.max_body_bytes, cfg.upstream_timeout)
+        cfg.upstream_timeout
     }
 }
 
@@ -135,9 +135,9 @@ pub async fn forward(
     let (mut parts, body) = req.into_parts();
     let uri = upstream_uri(&state.cfg.api_url, &parts.uri)?;
     // Read off the INBOUND method and path, before `parts.uri` is replaced with the upstream one.
-    // One import route carries an archive and gets its own ceiling and its own deadline; every
-    // other path keeps the global pair, unchanged.
-    let (max_bytes, wait) = limits_for(&parts.method, parts.uri.path(), &state.cfg);
+    // One import route keeps its own deadline; every path, that one included, has the one ceiling.
+    let max_bytes = state.cfg.max_body_bytes;
+    let wait = deadline_for(&parts.method, parts.uri.path(), &state.cfg);
 
     // A length known before a byte is read is refused right here, which is what keeps an
     // oversized upload from reaching the API at all. Two sources say so and either is enough:

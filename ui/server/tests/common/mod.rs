@@ -13,7 +13,7 @@ use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, Request, StatusCode};
 use http_body_util::BodyExt;
-use taldro_ui::config::{Config, DEFAULT_MAX_BODY_BYTES, DEFAULT_MAX_IMPORT_BYTES, LogFormat};
+use taldro_ui::config::{Config, DEFAULT_MAX_BODY_BYTES, LogFormat};
 use taldro_ui::{AppState, proxy};
 use tower::ServiceExt;
 use wiremock::MockServer;
@@ -33,8 +33,9 @@ pub async fn harness() -> Harness {
 }
 
 /// The production defaults, with an api_url nothing listens on. `harness_with` points it at
-/// wiremock; a pure test that only needs the numbers (`proxy::limits_for`) uses it as it stands,
-/// so there is one Config literal in the test suite rather than one per test that wants a field.
+/// wiremock; a pure test that only needs the numbers (`proxy::deadline_for`) uses it as it
+/// stands, so there is one Config literal in the test suite rather than one per test that wants
+/// a field.
 pub fn test_config() -> Config {
     Config {
         bind: "127.0.0.1:0".parse().expect("bind"),
@@ -42,7 +43,6 @@ pub fn test_config() -> Config {
         public_origin: ORIGIN.to_string(),
         apple_app_id: None,
         max_body_bytes: DEFAULT_MAX_BODY_BYTES,
-        max_import_bytes: DEFAULT_MAX_IMPORT_BYTES,
         upstream_timeout: taldro_ui::config::DEFAULT_UPSTREAM_TIMEOUT,
         log_format: LogFormat::Text,
         cookie_key: vec![7u8; 64],

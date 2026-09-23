@@ -599,21 +599,21 @@ async fn a_configured_timeout_still_turns_a_wedged_upstream_into_a_504() {
 
 // --- the import route: one path, one exception ---------------------------------------------
 
-/// One path, and only one, gets the import's ceiling and the import's deadline. A pure function,
-/// because the alternative is asserting a ten-minute timeout by waiting for it.
+/// One path, and only one, gets the import's deadline (import plan of 2026-09-21, decided
+/// question 16). A pure function, because the alternative is asserting a ten-minute timeout by
+/// waiting for it.
 ///
-/// Mutation: drop the `method == Method::POST` clause in `limits_for` -> fails on the
+/// Mutation: drop the `method == Method::POST` clause in `deadline_for` -> fails on the
 /// `(Method::GET, IMPORT_PATH)` row. Mutation: return `IMPORT_UPSTREAM_TIMEOUT` for every path ->
-/// fails on the `wait` assertion of the first other row.
+/// fails on the first other row.
 #[test]
-fn only_a_post_to_the_import_path_gets_the_import_limits() {
+fn only_a_post_to_the_import_path_gets_the_import_deadline() {
     use axum::http::Method;
     let cfg = test_config();
-    let (bytes, wait) =
-        taldro_ui::proxy::limits_for(&Method::POST, taldro_ui::proxy::IMPORT_PATH, &cfg);
-    assert_eq!(bytes, cfg.max_import_bytes);
-    assert_eq!(wait, taldro_ui::proxy::IMPORT_UPSTREAM_TIMEOUT);
-
+    assert_eq!(
+        taldro_ui::proxy::deadline_for(&Method::POST, taldro_ui::proxy::IMPORT_PATH, &cfg),
+        taldro_ui::proxy::IMPORT_UPSTREAM_TIMEOUT
+    );
     for (method, path) in [
         (Method::GET, taldro_ui::proxy::IMPORT_PATH),
         (Method::POST, "/api/v1/inventories"),
@@ -621,9 +621,11 @@ fn only_a_post_to_the_import_path_gets_the_import_limits() {
         (Method::POST, "/api/v1/inventories/import/"),
         (Method::PATCH, "/api/v1/inventories/import"),
     ] {
-        let (bytes, wait) = taldro_ui::proxy::limits_for(&method, path, &cfg);
-        assert_eq!(bytes, cfg.max_body_bytes, "{method} {path}");
-        assert_eq!(wait, cfg.upstream_timeout, "{method} {path}");
+        assert_eq!(
+            taldro_ui::proxy::deadline_for(&method, path, &cfg),
+            cfg.upstream_timeout,
+            "{method} {path}"
+        );
     }
 }
 
@@ -644,34 +646,39 @@ fn the_import_deadline_is_outside_the_apis_own() {
     );
 }
 
-/// The ceiling is the number the API's own `MAX_IMPORT_BYTES` is, written out in the other crate.
-/// The two ship as two containers and neither can read the other's constant, so the literal is
-/// asserted on both sides: a change made to one and not the other goes red here.
+/// The one ceiling, pinned as a literal with the reason it is that number -- because the import
+/// has no ceiling of its own any more, and this is the number its 12 MiB has to stay under for
+/// that to hold (decided question 16). The API pins the same pair from its side
+/// (`the_size_limits_are_the_numbers_the_pod_was_sized_for`): the two ship as two containers and
+/// neither can read the other's constant, so each asserts the literal and a change made to one
+/// and not to the other goes red here or there.
 ///
-/// Mutation: change `DEFAULT_MAX_IMPORT_BYTES` to `10_485_760` -> this fails on the literal.
+/// Mutation: change `DEFAULT_MAX_BODY_BYTES` to `1_048_576` -> this fails on the literal, and the
+/// const block below stops compiling, which is the stronger half.
 #[test]
-fn the_import_ceiling_is_the_hundred_mebibytes_the_api_accepts() {
-    assert_eq!(taldro_ui::config::DEFAULT_MAX_IMPORT_BYTES, 104_857_600);
+fn the_ordinary_ceiling_is_the_thirteen_and_a_bit_mebibytes_the_api_takes() {
+    assert_eq!(
+        taldro_ui::config::DEFAULT_MAX_BODY_BYTES,
+        14_046_549,
+        "13.4 MiB: the API's Config::body_limit() at its default TALDRO_MAX_IMAGE_BYTES"
+    );
     // A const block, because clippy is right that two constants compare at compile time -- and
     // that is the stronger assertion anyway: this one cannot be built, not merely cannot pass.
     const {
-        assert!(
-            taldro_ui::config::DEFAULT_MAX_IMPORT_BYTES > taldro_ui::config::DEFAULT_MAX_BODY_BYTES
-        )
+        // `api/src/inventories/import/mod.rs`'s `MAX_IMPORT_BYTES`, written out in this crate.
+        assert!(12_582_912 < taldro_ui::config::DEFAULT_MAX_BODY_BYTES)
     };
 }
 
-/// The ceiling still exists on the import path; it is only higher. A body over it is refused
-/// before the upstream connection opens, exactly as every other oversized body is -- and a body
-/// BETWEEN the two ceilings, which every other route refuses, goes through.
-///
-/// Mutation: keep `state.cfg.max_body_bytes` in `Limited::new` and in the pre-flight comparison
-/// -> the 128-byte half fails, because a body the import route accepts is refused.
+/// MUST-RUN mutation target (P1). The import path has no ceiling of its own any more: 12 MiB of
+/// manifest is under the one every path has, so a body over `max_body_bytes` is refused here,
+/// before the upstream connection opens, on the import path exactly as on every other -- and the
+/// hundred megabytes this path used to let through reach nobody. The first half is what says the
+/// path was narrowed and not closed: a body under the one ceiling still reaches the API.
 #[tokio::test]
-async fn an_import_body_over_the_import_ceiling_is_refused_before_upstream_sees_it() {
+async fn the_import_path_keeps_the_ordinary_body_ceiling() {
     let h = harness_with(|mut c| {
         c.max_body_bytes = 64;
-        c.max_import_bytes = 256;
         c
     })
     .await;
@@ -681,26 +688,17 @@ async fn an_import_body_over_the_import_ceiling_is_refused_before_upstream_sees_
         .mount(&h.upstream)
         .await;
 
-    // Between the two ceilings: over the global limit, under the import's. It goes through.
-    let (status, _, body) = send(&h.app, import_post(vec![b'z'; 128])).await;
+    // Under the one ceiling: an import is still an import.
+    let (status, _, body) = send(&h.app, import_post(vec![b'z'; 32])).await;
     assert_eq!(
         status,
         StatusCode::CREATED,
         "{}",
         String::from_utf8_lossy(&body)
     );
-    assert_eq!(
-        h.upstream
-            .received_requests()
-            .await
-            .expect("requests")
-            .len(),
-        1,
-        "a body the import route accepts must reach the API"
-    );
 
-    // Over the import's own ceiling: refused here, and the upstream count does not move.
-    let (status, _, body) = send(&h.app, import_post(vec![b'z'; 512])).await;
+    // Over it: refused here, and the upstream count does not move.
+    let (status, _, body) = send(&h.app, import_post(vec![b'z'; 128])).await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
     assert!(String::from_utf8_lossy(&body).contains(r#""code":"payload_too_large""#));
     assert_eq!(
@@ -710,19 +708,19 @@ async fn an_import_body_over_the_import_ceiling_is_refused_before_upstream_sees_
             .expect("requests")
             .len(),
         1,
-        "the oversized archive reached upstream"
+        "the oversized body reached upstream"
     );
 }
 
-/// And the ordinary ceiling still governs everything else: the exception is keyed on one method
-/// and one path, so a 128-byte POST to the route next door is still a 413 from this container.
+/// And that ceiling governs everything else exactly as it did: the import path lost an exception,
+/// it did not hand one to the rest, so a 128-byte POST to the route next door is still a 413 from
+/// this container (#285's promise: every other path is byte for byte what it was).
 ///
-/// Mutation: make `limits_for` return the import pair for every path -> this fails on the 413.
+/// Mutation: in `forward`, `let max_bytes = 104_857_600;` -> this fails on the 413.
 #[tokio::test]
 async fn the_ordinary_ceiling_still_governs_every_other_route() {
     let h = harness_with(|mut c| {
         c.max_body_bytes = 64;
-        c.max_import_bytes = 256;
         c
     })
     .await;
@@ -752,13 +750,14 @@ async fn the_ordinary_ceiling_still_governs_every_other_route() {
     );
 }
 
-/// The deadline half, in both directions, against one wedged upstream. The configured timeout is
-/// 150 ms and the upstream takes 400 ms: the import path waits and gets its answer, and the route
-/// next door is a 504. This is the measured staging failure in miniature -- a slow import through
-/// this proxy died at the global timeout with a gateway 504 that carried no import in it.
+/// MUST-RUN mutation target (P2). The deadline half, in both directions, against one wedged
+/// upstream. The configured timeout is 150 ms and the upstream takes 400 ms: the import path
+/// waits and gets its answer, and the route next door is a 504. This is the measured staging
+/// failure in miniature -- a slow import through this proxy died at the global timeout with a
+/// gateway 504 that carried no import in it.
 ///
-/// Mutation: drop the `wait` binding and time out on `state.cfg.upstream_timeout` again -> the
-/// import half fails with 504 instead of 201.
+/// Mutation: make `deadline_for` return `cfg.upstream_timeout` for every path -> the import half
+/// fails with 504 instead of 201.
 #[tokio::test]
 async fn the_import_path_waits_past_the_timeout_that_still_bites_every_other_path() {
     let h = harness_with(|mut c| {

@@ -376,8 +376,6 @@ spec:
               value: "https://taldro.example.com"
             - name: TALDRO_UI_MAX_BODY_BYTES
               value: "14046549"
-            - name: TALDRO_UI_MAX_IMPORT_BYTES
-              value: "104857600"
             - name: TALDRO_UI_LOG_FORMAT
               value: "json"
             - name: RUST_LOG
@@ -424,7 +422,7 @@ metadata:
     app.kubernetes.io/version: "0.0.0"
     app.kubernetes.io/managed-by: Helm
   annotations:
-    nginx.ingress.kubernetes.io/proxy-body-size: 100m
+    nginx.ingress.kubernetes.io/proxy-body-size: 14m
     nginx.ingress.kubernetes.io/proxy-read-timeout: "620"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "620"
 spec:
@@ -456,7 +454,7 @@ metadata:
     app.kubernetes.io/version: "0.0.0"
     app.kubernetes.io/managed-by: Helm
   annotations:
-    nginx.ingress.kubernetes.io/proxy-body-size: 100m
+    nginx.ingress.kubernetes.io/proxy-body-size: 14m
     nginx.ingress.kubernetes.io/proxy-read-timeout: "620"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "620"
 spec:

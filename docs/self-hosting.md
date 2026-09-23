@@ -223,12 +223,21 @@ On Kubernetes the chart reads the key from the key `plan-key` of `existingSecret
 
 ## Restoring a big archive
 
-An import is the one request that can ask this server for an unbounded amount of work in a single
-body, and it holds the one import slot, a database connection and a transaction until it is done.
-So it has a floor: **`TALDRO_IMPORT_ITEM_LIMIT` defaults to 25 000 items**, and an archive above
-it is refused with `403 forbidden`, `details.reason = "plan_item_limit"`, before anything is read
-into the database. `inventory.json` itself may be at most 32 MiB, which is what 25 000 generous
-items come to; a larger one is `422` and names the entry.
+An import request is the archive's `inventory.json` and nothing else — **at most 12 MiB**, zipped,
+which is three times what a 20 000-item inventory comes to. The photographs follow it afterwards,
+one `PATCH` per item, which the app and the web do for you; an archive that still carries an
+`images/` entry is refused with `422` naming it, and a body over 12 MiB is `413`. So no request on
+this route is bigger than an item photograph already was, and a reverse proxy in front of taldro
+needs no exception for it: the chart's ingress annotations allow 14 MiB on every route.
+
+What the request does ask for is work. The rebuild behind it holds the one import slot, a database
+connection and a transaction until it is done, so a proxy in front of taldro must let the *answer*
+take minutes even though the body was small — the chart's `proxy-read-timeout` and
+`proxy-send-timeout` are 620 s for that reason. And it has a limit:
+**`TALDRO_IMPORT_ITEM_LIMIT` defaults to 25 000 items**, and an archive above it is refused with
+`403 forbidden`, `details.reason = "plan_item_limit"`, before anything is read into the database.
+`inventory.json` itself may be at most 32 MiB once unzipped, which is what 25 000 generous items
+come to; a larger one is `422` and names the entry.
 
 An import also counts against your plan's item limit (see *Your plan*): the archive's live items
 must fit beside what you already have, or it is refused with `403 forbidden`,
