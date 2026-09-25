@@ -39,9 +39,18 @@ BUILD="$(printf '%s' "${VERSION%%-*}" | awk -F. '{print $1*1000000 + $2*1000 + $
 if [ "$DESTINATION_KIND" = "device" ]; then
   GRADLE_TASK=":shared:linkReleaseFrameworkIosArm64"
   DESTINATION="generic/platform=iOS"
+  # Nothing here signs a device build, so this is green on a machine with no certificate and no Apple
+  # account. Signing lives in ipa.yml and runs on tags only.
+  SIGNING=(CODE_SIGNING_ALLOWED=NO)
 else
   GRADLE_TASK=":shared:linkDebugFrameworkIosSimulatorArm64"
   DESTINATION="generic/platform=iOS Simulator"
+  # Signed "to run locally" (identity `-`): an ad-hoc signature, which needs no certificate and no Apple
+  # account either. It is what embeds the entitlements -- `application-identifier` above all -- in a
+  # simulator binary, and without them every Keychain write answers errSecMissingEntitlement and is dropped:
+  # an unsigned build could never keep a session across a restart, whatever the app did (e2e flow 02,
+  # run ios-b5, with the Keychain read already fixed).
+  SIGNING=(CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual)
 fi
 
 echo "[ios] linking $GRADLE_TASK"
@@ -51,8 +60,7 @@ echo "[ios] generating taldro.xcodeproj from project.yml"
 (cd "$IOS_DIR" && "$XCODEGEN" generate --quiet)
 
 echo "[ios] xcodebuild $CONFIGURATION for $DESTINATION (version $VERSION build $BUILD)"
-# CODE_SIGNING_ALLOWED=NO: nothing here signs, so this is green on a machine with no certificate and
-# no Apple account. Signing lives in ipa.yml and runs on tags only.
+# SIGNING: see above -- ad-hoc for the simulator, none for a device.
 xcodebuild \
   -project "$IOS_DIR/taldro.xcodeproj" \
   -scheme taldro \
@@ -61,5 +69,5 @@ xcodebuild \
   -derivedDataPath "$IOS_DIR/build" \
   MARKETING_VERSION="$VERSION" \
   CURRENT_PROJECT_VERSION="$BUILD" \
-  CODE_SIGNING_ALLOWED=NO \
+  "${SIGNING[@]}" \
   build

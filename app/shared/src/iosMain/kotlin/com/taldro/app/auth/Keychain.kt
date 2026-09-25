@@ -7,16 +7,18 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.value
 import platform.CoreFoundation.CFDictionaryRef
+import platform.CoreFoundation.CFDictionarySetValue
 import platform.CoreFoundation.CFRetain
 import platform.CoreFoundation.CFStringRef
 import platform.CoreFoundation.CFTypeRefVar
+import platform.CoreFoundation.kCFBooleanTrue
 import platform.Foundation.CFBridgingRelease
 import platform.Foundation.CFBridgingRetain
 import platform.Foundation.NSData
 import platform.Foundation.NSMutableDictionary
-import platform.Foundation.NSNumber
 import platform.Foundation.NSString
 import platform.Security.SecItemAdd
 import platform.Security.SecItemCopyMatching
@@ -81,16 +83,34 @@ object SystemKeychain : Keychain {
 
     override fun read(account: String): String? =
         memScoped {
-            val query =
-                identity(account).apply {
-                    setObject(NSNumber(bool = true), kSecReturnData.bridged())
-                    setObject(kSecMatchLimitOne.bridged(), kSecMatchLimit.bridged())
-                }
             val out = alloc<CFTypeRefVar>()
-            val status = query.useCF { SecItemCopyMatching(it, out.ptr) }
+            val status = withReadQuery(account) { SecItemCopyMatching(it, out.ptr) }
             if (status != errSecSuccess) return@memScoped null
             (CFBridgingRelease(out.value) as? NSData)?.decodeUtf8()
         }
+
+    /**
+     * The lookup [read] makes, handed to [block] for exactly as long as the call needs it.
+     *
+     * `kSecReturnData` is set through CoreFoundation, to `kCFBooleanTrue` itself, never through `setObject`.
+     * Kotlin/Native turns `NSNumber(bool = true)` into a Kotlin `Boolean` and boxes it back into the dictionary
+     * as a CFNumber, not a CFBoolean (type id 22, not 21: `readAsksForTheDataWithTheCoreFoundationTrue`), and
+     * `SecItemCopyMatching` answers such a query with `errSecParam` (-50). Measured in the app on the
+     * simulator: every read failed with -50, so [KeychainTokenStore.read] saw no session, every cold start came
+     * up signed out, and e2e flow 02's restart landed on SignIn. `kCFBooleanTrue` through `CFBridgingRelease`
+     * takes the same round trip, so it has to be set on the CF side of the toll-free bridge.
+     */
+    @OptIn(ExperimentalForeignApi::class)
+    internal fun <R> withReadQuery(
+        account: String,
+        block: (CFDictionaryRef?) -> R,
+    ): R =
+        identity(account)
+            .apply { setObject(kSecMatchLimitOne.bridged(), kSecMatchLimit.bridged()) }
+            .useCF { query ->
+                CFDictionarySetValue(query?.reinterpret(), kSecReturnData, kCFBooleanTrue)
+                block(query)
+            }
 
     override fun write(
         account: String,

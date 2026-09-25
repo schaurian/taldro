@@ -1,6 +1,12 @@
 package com.taldro.app.auth
 
+import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.test.runTest
+import platform.CoreFoundation.CFBooleanGetTypeID
+import platform.CoreFoundation.CFDictionaryGetValue
+import platform.CoreFoundation.CFGetTypeID
+import platform.CoreFoundation.kCFBooleanTrue
+import platform.Security.kSecReturnData
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -23,6 +29,7 @@ private class FakeKeychain : Keychain {
     }
 }
 
+@OptIn(ExperimentalForeignApi::class)
 class KeychainTokenStoreTest {
     private val session = StoredSession("https://api.example.com", "tal_secret", "u1", "inv1")
 
@@ -101,6 +108,21 @@ class KeychainTokenStoreTest {
         assertEquals("value-2", SystemKeychain.read(ACCOUNT_UNDER_TEST), "a second write must update, not fail")
         SystemKeychain.delete(ACCOUNT_UNDER_TEST)
         assertNull(SystemKeychain.read(ACCOUNT_UNDER_TEST))
+    }
+
+    /**
+     * The read's `kSecReturnData` must be `kCFBooleanTrue` itself. Anything else -- which is what
+     * `setObject(NSNumber(bool = true), ...)` put there -- makes `SecItemCopyMatching` answer `errSecParam`, and
+     * every cold start of the app came up signed out. Needs no Keychain, so unlike the round trip above it runs
+     * in this bare test binary.
+     */
+    @Test
+    fun readAsksForTheDataWithTheCoreFoundationTrue() {
+        SystemKeychain.withReadQuery(ACCOUNT_UNDER_TEST) { query ->
+            val value = CFDictionaryGetValue(query, kSecReturnData)
+            assertEquals(CFBooleanGetTypeID(), CFGetTypeID(value), "kSecReturnData must be a CFBoolean")
+            assertEquals(kCFBooleanTrue?.rawValue, value?.rawValue, "kSecReturnData must be true")
+        }
     }
 
     @AfterTest
