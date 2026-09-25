@@ -160,6 +160,61 @@ describe('ItemsView', () => {
     expect(names).toEqual(['Skis', 'Stove', 'Drill', 'Tent'])
   })
 
+  /** The loaded tiles' names, top to bottom. */
+  function tileNames() {
+    const list = screen.getByRole('list', { name: /items/i })
+    return within(list)
+      .getAllByRole('link')
+      .map((a) => a.textContent ?? '')
+  }
+
+  it('sorts custom numbers by their digits, not as text (#366)', async () => {
+    // As text "10" sorts before "9"; a person matching a shelf against a printed run would not.
+    // Equal numbers ("7" and "007" are the same number) fall back to the name.
+    server.use(
+      http.get(`${base}/inventories/:inv/items`, () =>
+        HttpResponse.json(
+          page(
+            [
+              item(1, { name: 'Ten', number: '10' }),
+              item(2, { name: 'Nine', number: '9' }),
+              item(3, { name: 'Zed seven', number: '007' }),
+              item(4, { name: 'Blank', number: null }),
+              item(5, { name: 'Seven', number: '7' }),
+            ],
+            null,
+            100,
+          ),
+        ),
+      ),
+    )
+    await view({ parent: 'root', sort: 'number' })
+    await screen.findByText('Ten')
+    expect(tileNames()).toEqual(['Seven', 'Zed seven', 'Nine', 'Ten', 'Blank'])
+  })
+
+  it('sorts by quantity, most first, ties by name (#366)', async () => {
+    server.use(
+      http.get(`${base}/inventories/:inv/items`, () =>
+        HttpResponse.json(
+          page(
+            [
+              item(1, { name: 'pegs', quantity: 1 }),
+              item(2, { name: 'Bolts', quantity: 40 }),
+              item(3, { name: 'Anchor', quantity: 1 }),
+              item(4, { name: 'nails', quantity: 40 }),
+            ],
+            null,
+            100,
+          ),
+        ),
+      ),
+    )
+    await view({ parent: 'root', sort: 'quantity' })
+    await screen.findByText('Bolts')
+    expect(tileNames()).toEqual(['Bolts', 'nails', 'Anchor', 'pegs'])
+  })
+
   it('sends a number typed into the search box to the lookup, which is what can find it', async () => {
     // `GET /items?q=` reads the name and the description and nothing else, so typing a number
     // off a label into this box matches nothing and reports it as an absence. The lookup finds

@@ -26,6 +26,7 @@ import { ErrorBanner } from '@/components/ErrorBanner'
 import { ItemCard } from '@/components/ItemCard'
 import { SearchBox } from '@/components/SearchBox'
 import { AnchorLink, ButtonLink } from '@/components/links'
+import { compareNumbers } from '@/lib/itemNumber'
 import { useDebounced } from '@/lib/useDebounced'
 import { useInfiniteItems } from '@/lib/useInfiniteItems'
 
@@ -55,6 +56,13 @@ function without<K extends keyof ItemsSearch>(search: ItemsSearch, key: K): Item
   return next
 }
 
+/** The app's tiebreak, `name.lowercase()` compared as text, so a tie orders the same on both. */
+function byName(a: ItemDto, b: ItemDto): number {
+  const an = a.name.toLowerCase()
+  const bn = b.name.toLowerCase()
+  return an < bn ? -1 : an > bn ? 1 : 0
+}
+
 function sorted(items: ItemDto[], key: SortKey): ItemDto[] {
   if (key === 'server') return items
   const copy = [...items]
@@ -64,18 +72,19 @@ function sorted(items: ItemDto[], key: SortKey): ItemDto[] {
     case 'number':
       // Unnumbered last, never first: an item with no number is not "before `000-000`", and a
       // block of blanks at the top of a list sorted by number is the opposite of what was asked
-      // for. Counter numbers are zero-padded, so comparing them as text is comparing them as
-      // numbers -- and a custom number is text that was never a number to begin with.
+      // for. The digits are compared as digits (`compareNumbers`), so a custom `9` comes before
+      // a custom `10` (#366); equal numbers fall back to the name. The app's `sorted` in
+      // `HomeViewModel.kt` is the same three keys in the same order.
       return copy.sort((a, b) => {
-        const an = a.number ?? ''
-        const bn = b.number ?? ''
-        if (an === bn) return 0
-        if (an === '') return 1
-        if (bn === '') return -1
-        return an.localeCompare(bn)
+        const aBlank = (a.number ?? '').trim() === ''
+        const bBlank = (b.number ?? '').trim() === ''
+        if (aBlank !== bBlank) return aBlank ? 1 : -1
+        return compareNumbers(a.number ?? '', b.number ?? '') || byName(a, b)
       })
     case 'quantity':
-      return copy.sort((a, b) => b.quantity - a.quantity)
+      // Most of a thing first, ties by name: forty items that all say 1 are otherwise in the
+      // server's order, which has no reason to it on this sort (#366, as the app does).
+      return copy.sort((a, b) => b.quantity - a.quantity || byName(a, b))
     case 'updated':
       return copy.sort((a, b) => b.updated_at.localeCompare(a.updated_at))
     // The route re-validates its search, but `ItemsView` is exported and is what every test and
