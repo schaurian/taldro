@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update mail_tokens set used_at = now()\n         where user_id = $1 and used_at is null and kind <> 'reset'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e309b7bb9dbd5c934d70613dca7312d12052bcd7571809c89a7a36ced582c8c4"
+}

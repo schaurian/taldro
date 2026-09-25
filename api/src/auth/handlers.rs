@@ -55,7 +55,9 @@ pub(crate) enum Authority<'a> {
 }
 
 /// A new password on an account, and the end of everything the old one could have opened: every
-/// bearer token of the account but the one `authority` keeps, and every open mail link.
+/// bearer token of the account but the one `authority` keeps, and every open mail link -- except,
+/// on a `Session` change, the reset links (#319: a thief's session must not be able to void the
+/// owner's recovery; see `link::invalidate_all_but_resets`).
 ///
 /// The one place a password is replaced. Three copies of these statements were how one of them
 /// could forget a step -- and a forgotten `delete` here is a stolen session that outlives the very
@@ -99,6 +101,10 @@ pub(crate) async fn replace_password(
             )
             .execute(&mut **tx)
             .await?;
+            // Every open link but the reset links: a session that knows the password must not be
+            // able to take the owner's way back in away from them, and spending one ends this
+            // very session (#319, `link::invalidate_all_but_resets`).
+            crate::mail::link::invalidate_all_but_resets(tx, user_id).await?;
         }
         Authority::Account => {
             sqlx::query!(
@@ -112,9 +118,9 @@ pub(crate) async fn replace_password(
             sqlx::query!("delete from api_tokens where user_id = $1", user_id)
                 .execute(&mut **tx)
                 .await?;
+            crate::mail::link::invalidate_all(tx, user_id).await?;
         }
     }
-    crate::mail::link::invalidate_all(tx, user_id).await?;
     Ok(())
 }
 

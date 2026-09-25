@@ -92,6 +92,12 @@ Clients use it to show or hide "Register", "Forgot password?", "Resend verificat
   documented remedy — reset the password — must end that link, and equally a reset link left in the *old* mailbox must
   not survive the address moving. A plain first-time verification is not a credential change and still ends only the
   other `verify` links: it proves control of the address the account already names and changes no secret.
+  **Decision (security, #319):** the one exception is `POST /me/password`, which ends every open link *but the reset
+  links*. A thief with the password and a live session can make that change in a loop, and ending the reset link let
+  them void the owner's way back in as fast as it was mailed. A reset link sits in the mailbox the account names, whose
+  holder can ask for another at any time, and spending it revokes every session — the thief's too — so keeping it
+  gives nobody anything they did not have. For the same reason a reset link whose mail was in flight across such a
+  change is still stored: its store re-checks only the address, not the password.
 
 Three mails:
 
@@ -142,7 +148,9 @@ Three mails:
 
 ## Rate limits
 
-- Per address: the cooldown between two mails (all kinds combined) — DB-backed via the newest `mail_tokens` row.
+- Per address: the cooldown between two mails — DB-backed via the newest `mail_tokens` row. Verify and email-change
+  mails count every kind combined; `POST /auth/forgot` counts only reset mails (#319), so a thief's email change cannot
+  mute the owner's reset, and the account's mailbox still gets at most one reset mail per cooldown.
 - Per IP: `TALDRO_MAIL_IP_LIMIT` on register, forgot, resend and email change, in-memory (one API replica today; if
   that changes the limit becomes per replica, which is acceptable for a nuisance limiter). The client IP comes from
   the existing forwarded-header handling of the UI server / ingress.
@@ -212,8 +220,9 @@ link to.
   or answer the taken case like a success.
 - Tokens hashed at rest, single use, short TTL; reset revokes all sessions; email change needs the password.
 - A credential change ends **every** open mail link of the account, of every kind (see *Mail*): a password reset,
-  `POST /me/password` and a completed email change each close the window in which a held link could be spent
-  against the account afterwards.
+  `taldro set-password` and a completed email change each close the window in which a held link could be spent
+  against the account afterwards. `POST /me/password` ends every kind but reset links (#319), so a session that
+  knows the password cannot take the owner's recovery away.
 - Read-only enforcement is by method in one place (the extractor), not per handler, so a new write route cannot
   forget it.
 - `GET /api/v1/server` exposes only the three values above.

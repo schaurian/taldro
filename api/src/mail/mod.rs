@@ -122,6 +122,13 @@ pub enum Still<'a> {
         password_hash: &'a str,
         session: Option<Uuid>,
     },
+    /// The account still has the address `email`: a reset link from `POST /auth/forgot`. Its
+    /// password is not re-checked, because the change a reset link has to survive is exactly a
+    /// password change -- a thief's `POST /me/password` no longer ends one (#319), and one landing
+    /// while the mail was in flight must not keep it from being stored either. The address is:
+    /// an email change still ends every link, and a link stored after it would sit in the mailbox
+    /// the account just left.
+    Address { email: &'a str },
 }
 
 /// Sends one link mail and, only if it went out and `still` holds, stores the link token.
@@ -185,6 +192,16 @@ pub async fn send_link(state: &AppState, out: Outgoing<'_>, still: Still<'_>) ->
             crate::auth::guard::session_live(&mut tx, out.user_id, session).await?;
         }
     }
+    if let Still::Address { email } = still {
+        sqlx::query_scalar!(
+            "select id from users where id = $1 and email = $2 for share",
+            out.user_id,
+            email
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(AppError::InvalidCredentials)?;
+    }
     sqlx::query!(
         "insert into mail_tokens (id, user_id, kind, token_hash, new_email, expires_at)
          values ($1, $2, $3, $4, $5, now() + make_interval(secs => $6))",
@@ -217,6 +234,30 @@ pub async fn cooldown_remaining(
     let remaining = sqlx::query_scalar!(
         r#"select extract(epoch from (max(created_at) + make_interval(secs => $2) - now()))::float8 as "remaining"
            from mail_tokens where user_id = $1"#,
+        user_id,
+        cooldown.as_secs_f64()
+    )
+    .fetch_one(exec)
+    .await?;
+    Ok(remaining.filter(|r| *r > 0.0).map(|r| r.ceil() as u64))
+}
+
+/// [`cooldown_remaining`] over the account's reset links alone: the cooldown `POST /auth/forgot`
+/// answers to (#319).
+///
+/// Its own bucket, because the account-wide one can be started by a session: a thief with the
+/// password asks for an email change -- a mail to the thief's own address -- and forgot sent the
+/// owner nothing until the cooldown ran out, again and again. Only forgot stores reset links, and
+/// forgot is anonymous and mails the account's own address, so this still bounds that mailbox to
+/// one reset mail per cooldown.
+pub async fn reset_cooldown_remaining(
+    exec: impl PgExecutor<'_>,
+    user_id: Uuid,
+    cooldown: Duration,
+) -> AppResult<Option<u64>> {
+    let remaining = sqlx::query_scalar!(
+        r#"select extract(epoch from (max(created_at) + make_interval(secs => $2) - now()))::float8 as "remaining"
+           from mail_tokens where user_id = $1 and kind = 'reset'"#,
         user_id,
         cooldown.as_secs_f64()
     )

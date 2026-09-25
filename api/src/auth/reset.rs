@@ -66,7 +66,7 @@ pub async fn forgot(
         return Ok(StatusCode::ACCEPTED);
     };
     let Some(user) = sqlx::query!(
-        "select id, display_name, password_hash from users
+        "select id, display_name from users
          where email = $1 and email_verified_at is not null",
         email
     )
@@ -76,9 +76,11 @@ pub async fn forgot(
         return Ok(StatusCode::ACCEPTED);
     };
     let sender = state.clone();
-    let (user_id, display_name, password_hash) = (user.id, user.display_name, user.password_hash);
+    let (user_id, display_name) = (user.id, user.display_name);
     state.mail_tasks.spawn(async move {
-        match mail::cooldown_remaining(&sender.pool, user_id, cooldown).await {
+        // The reset links' own cooldown, not the account's: an email change a thief's session
+        // asks for must not mute the owner's way back in (#319).
+        match mail::reset_cooldown_remaining(&sender.pool, user_id, cooldown).await {
             Ok(None) => {}
             // Within the cooldown: the caller was already told 202, and nothing more is owed.
             Ok(Some(_)) => return,
@@ -87,15 +89,12 @@ pub async fn forgot(
                 return;
             }
         }
-        // The link is stored only while the account still has the address it was mailed to and
-        // the password it had when this read it. The send can take seconds, and an email change
-        // completed meanwhile ends every open link of the account: a reset link stored after
-        // that, in the mailbox the account just left, would reset an account it no longer names.
-        let still = Still::Unchanged {
-            email: &email,
-            password_hash: &password_hash,
-            session: None,
-        };
+        // The link is stored only while the account still has the address it was mailed to. The
+        // send can take seconds, and an email change completed meanwhile ends every open link of
+        // the account: a reset link stored after that, in the mailbox the account just left,
+        // would reset an account it no longer names. The password is not re-checked: a thief's
+        // password change landing in that window must not cost the owner the link (#319).
+        let still = Still::Address { email: &email };
         match mail::send_link(
             &sender,
             Outgoing {

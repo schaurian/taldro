@@ -168,9 +168,10 @@ pub async fn consume(
 
 /// Marks every open mail token of `user_id` used, whatever its kind.
 ///
-/// The rule every credential change answers to: a completed password reset, a password change
-/// through `POST /me/password` and a completed email change each end *every* link still sitting
-/// in a mailbox for that account, in the transaction that changes the credential.
+/// The rule every credential change answers to: a completed password reset, `taldro set-password`
+/// and a completed email change each end *every* link still sitting in a mailbox for that account,
+/// in the transaction that changes the credential. A password change through `POST /me/password`
+/// ends every link but the reset links ([`invalidate_all_but_resets`], #319).
 ///
 /// Why kind-blind. A leaked password lets the thief ask for an email change towards an address of
 /// their own and simply hold the confirmation link, which lives as long as `TALDRO_MAIL_VERIFY_TTL`.
@@ -187,6 +188,26 @@ pub async fn consume(
 pub async fn invalidate_all(tx: &mut PgTransaction<'_>, user_id: Uuid) -> AppResult<()> {
     sqlx::query!(
         "update mail_tokens set used_at = now() where user_id = $1 and used_at is null",
+        user_id
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Marks every open mail token of `user_id` used except its reset links: what a password change
+/// made through `POST /me/password` ends (#319).
+///
+/// The reset link is the one exception because of who can make that change. A thief with the
+/// password and a live session can, as often as they like, and a change that ended the reset link
+/// let them void the owner's way back in as fast as it was mailed. Keeping it costs nothing: the
+/// link sits in the mailbox the account names, whose holder can ask for a new one at any time
+/// anyway, and spending it ends every session -- the thief's with the rest. Every other kind is
+/// still ended, the email-change link a thief may be holding first among them.
+pub async fn invalidate_all_but_resets(tx: &mut PgTransaction<'_>, user_id: Uuid) -> AppResult<()> {
+    sqlx::query!(
+        "update mail_tokens set used_at = now()
+         where user_id = $1 and used_at is null and kind <> 'reset'",
         user_id
     )
     .execute(&mut **tx)

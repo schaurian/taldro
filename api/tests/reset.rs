@@ -79,7 +79,9 @@ async fn forgot_answers_202_for_anything_and_says_nothing_about_the_relay(pool: 
     assert_eq!(stored, 0, "no token for a mail that never left");
 }
 
-/// The cooldown holds here too, silently: a 429 would say the address exists.
+/// The cooldown holds here too, silently: a 429 would say the address exists. It is the reset
+/// links' own (#319): the verify mail registration sent seconds ago does not hold the first reset
+/// mail back, and the first reset mail holds the second.
 /// Mutation: drop the cooldown check in `forgot` -> a second reset mail appears.
 #[sqlx::test]
 async fn forgot_within_the_cooldown_sends_nothing_and_still_answers_202(pool: PgPool) {
@@ -90,8 +92,16 @@ async fn forgot_within_the_cooldown_sends_nothing_and_still_answers_202(pool: Pg
         .expect(StatusCode::ACCEPTED);
     assert_eq!(
         reset_mails(&app, "owner@example.com"),
-        0,
-        "the verify mail was seconds ago"
+        1,
+        "a verify mail does not start the reset links' cooldown"
+    );
+    forgot(&app, "owner@example.com")
+        .await
+        .expect(StatusCode::ACCEPTED);
+    assert_eq!(
+        reset_mails(&app, "owner@example.com"),
+        1,
+        "the first reset mail was seconds ago"
     );
 }
 
