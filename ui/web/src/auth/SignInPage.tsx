@@ -70,14 +70,23 @@ export function SignInPage({ onSignedIn }: { onSignedIn: () => void }) {
 
           {/* Hidden, not disabled, and absent rather than explained: a server with no SMTP host
               cannot honour this at all, and `useMailEnabled` answers false while the capability
-              query is still in flight, so the link cannot appear and then vanish. */}
-          {mail ? (
-            <Text size="sm">
+              query is still in flight, so the link cannot appear and then vanish. Its PLACE is
+              kept either way (#336, as the app's `ForgotLinkPlace` in #333): the answer lands
+              after the first paint, and a link that pushed the fields and the button below it
+              down moved them out from under a click already on its way. The placeholder is the
+              same words in the same line, invisible and out of the accessibility tree, so it
+              has the link's height and nothing to click. */}
+          <Text size="sm" data-testid="forgot-place">
+            {mail ? (
               <AnchorLink to="/forgot" size="sm">
                 {FORGOT_LINK}
               </AnchorLink>
-            </Text>
-          ) : null}
+            ) : (
+              <Text component="span" size="sm" aria-hidden style={{ visibility: 'hidden' }}>
+                {FORGOT_LINK}
+              </Text>
+            )}
+          </Text>
 
           <div>
             <TextInput

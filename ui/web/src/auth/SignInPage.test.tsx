@@ -158,4 +158,44 @@ describe('SignInPage', () => {
     await new Promise((r) => setTimeout(r, 0))
     expect(screen.queryByRole('link', { name: 'Forgot password?' })).not.toBeInTheDocument()
   })
+
+  /**
+   * #336: nothing below the reset link's place moves when `GET /server` answers. jsdom has no
+   * layout, so the claim is made on the column itself: the same children, in the same order,
+   * before and after the answer, with the slot occupied by a placeholder that has nothing to
+   * click. Mutation: drop the placeholder (render null while mail is unknown) -> red on the
+   * child count, because the link's line then arrives as a new row above the device field.
+   */
+  it('keeps the reset link’s place from the first paint, so nothing below it moves', async () => {
+    let answer: () => void = () => {}
+    const answered = new Promise<void>((r) => {
+      answer = r
+    })
+    server.use(
+      http.get(`${base}/server`, async () => {
+        await answered
+        return HttpResponse.json(serverInfo({ email: true }))
+      }),
+    )
+    await wrap(<SignInPage onSignedIn={() => {}} />)
+    const button = await screen.findByRole('button', { name: 'Sign in' })
+    const column = button.parentElement as HTMLElement
+    const shape = () =>
+      [...column.children].map((c) => `${c.tagName}${c.getAttribute('data-testid') ?? ''}`)
+    const before = shape()
+    const indexBefore = [...column.children].indexOf(button)
+
+    // Unanswered: the slot is there, holds no link, and is invisible to a screen reader.
+    const place = screen.getByTestId('forgot-place')
+    expect(place.parentElement).toBe(column)
+    expect(screen.queryByRole('link', { name: 'Forgot password?' })).not.toBeInTheDocument()
+    expect(place).toHaveTextContent('Forgot password?')
+    expect(place.querySelector('[aria-hidden="true"]')).toHaveStyle({ visibility: 'hidden' })
+
+    answer()
+    expect(await screen.findByRole('link', { name: 'Forgot password?' })).toBeInTheDocument()
+    expect(shape()).toEqual(before)
+    expect([...column.children].indexOf(button)).toBe(indexBefore)
+    expect(screen.getByTestId('forgot-place')).toBe(place)
+  })
 })
