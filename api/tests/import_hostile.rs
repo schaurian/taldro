@@ -234,8 +234,19 @@ async fn a_duplicated_entry_name_is_refused(pool: sqlx::PgPool) {
 }
 
 /// MUST-RUN mutation target. One entry of zeros that deflates to almost nothing and declares
-/// gigabytes. The assertion that matters is not only the status: it is that the answer arrives
-/// without the process ever allocating what the archive declared.
+/// hundreds of megabytes. The assertion that matters is not only the status: it is that the answer
+/// comes from the census -- the central directory's declared size -- and that not one byte of the
+/// entry was inflated to reach it.
+///
+/// That is asserted by what was done, not by how long it took (#351): this test used to time the
+/// request against 2 s, and went red once on a loaded build host whose single fsync has been
+/// measured at 32 s. Instead the bomb's deflate stream is replaced by bytes no inflater accepts
+/// (`0xFF`: a final block of the reserved type 3), keeping every header and the directory intact.
+/// Any extraction, even of a single byte, now fails as "cannot be read", so the census's own
+/// sentence is only reachable if nothing was extracted.
+/// Mutation: delete the `declared > MAX_MANIFEST_BYTES` refusal in `archive::census` -> the entry
+/// is read, the inflater meets the reserved block, and the field message reads "cannot be read: ..."
+/// instead of "is larger than this server reads".
 #[sqlx::test]
 async fn a_ratio_bomb_is_refused_before_a_byte_is_extracted(pool: sqlx::PgPool) {
     let app = App::new(pool);
@@ -243,13 +254,24 @@ async fn a_ratio_bomb_is_refused_before_a_byte_is_extracted(pool: sqlx::PgPool) 
     // 500 MiB of zeros deflates to a few hundred kilobytes, and declares far more than
     // `MAX_MANIFEST_BYTES`.
     let zeros = vec![0u8; 500 * 1024 * 1024];
-    let body = zip_of(&[("inventory.json", &zeros)]);
+    let mut body = zip_of(&[("inventory.json", &zeros)]);
     assert!(
         body.len() < 1024 * 1024,
         "the fixture is the bomb, not the payload"
     );
+    // The local header: signature, then the compressed size at 18 and the name and extra lengths at
+    // 26 and 28; the entry's data follows the 30-byte header, its name and its extra field.
+    assert_eq!(
+        &body[..4],
+        b"PK\x03\x04",
+        "the archive starts with its one entry"
+    );
+    let le16 = |at: usize| u16::from_le_bytes([body[at], body[at + 1]]) as usize;
+    let compressed = u32::from_le_bytes([body[18], body[19], body[20], body[21]]) as usize;
+    let data = 30 + le16(26) + le16(28);
+    assert!(compressed > 0 && data + compressed < body.len());
+    body[data..data + compressed].fill(0xFF);
 
-    let started = std::time::Instant::now();
     let res = refused(
         &app,
         &s,
@@ -258,11 +280,14 @@ async fn a_ratio_bomb_is_refused_before_a_byte_is_extracted(pool: sqlx::PgPool) 
         "validation_failed",
     )
     .await;
-    assert!(
-        started.elapsed() < std::time::Duration::from_secs(2),
+    assert_eq!(
+        field_messages(&res),
+        vec![(
+            "inventory.json".to_owned(),
+            "is larger than this server reads".to_owned()
+        )],
         "the census reads the central directory; it must not decompress the bomb to find out"
     );
-    assert!(!field_messages(&res).is_empty());
 }
 
 #[sqlx::test]
