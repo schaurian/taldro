@@ -1,0 +1,51 @@
+appId: ${APP_ID}
+---
+# Types VALUE into the field whose id is FIELD, and -- when CHECK is "true" -- proves the field then reads
+# exactly VALUE before the caller goes on (#370). Callers pass all three through `runFlow: env:`.
+#
+# WHY. Under heavy w0 load the sign-in subflow typed the first keystroke of the email twice (runs
+# 20260922T215404Z and 20260922T223245Z): the flow signed in as `ee2e-...@taldro.test`, the API answered
+# `invalid_credentials`, and the failure surfaced two steps later as a picker that never came. Two defences:
+#
+# 1. The settled state before typing (#333, applied to the IME). A tap returns when the touch was sent, not
+#    when the field holds focus and the keyboard is attached to it; typing into that gap is where a key event
+#    gets delivered twice. On Android this waits for the keyboard window before the first character.
+# 2. The field's content, read back. Compose exposes a text field's value as its node text, so a selector on
+#    id AND text matches only when the field reads exactly VALUE (Maestro compares the whole string). If it
+#    does not, the field is cleared and typed again ONCE -- `eraseText` deletes backwards from the caret, and
+#    after `inputText` the caret is at the end, so 200 backspaces empty any field a flow types into -- and
+#    the assertion that follows is what fails the flow if the second attempt is wrong too. A duplicated
+#    keystroke can therefore delay a sign-in, never change which account it signs in as.
+#
+# CHECK is off for a password: its node text is the masked value, which cannot be compared with VALUE. It still
+# gets defence 1. Android only, both halves: the iOS driver reports a field's text differently, and the
+# duplicate has only ever been seen on the emulator.
+- tapOn:
+    id: ${FIELD}
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "com.google.android.inputmethod.latin:id/.*"
+          timeout: 10000
+- inputText: ${VALUE}
+- runFlow:
+    when:
+      platform: Android
+      true: ${CHECK == 'true'}
+      notVisible:
+        id: ${FIELD}
+        text: ${VALUE}
+    commands:
+      - eraseText: 200
+      - inputText: ${VALUE}
+- runFlow:
+    when:
+      platform: Android
+      true: ${CHECK == 'true'}
+    commands:
+      - assertVisible:
+          id: ${FIELD}
+          text: ${VALUE}

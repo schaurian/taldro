@@ -13,12 +13,19 @@ appId: ${APP_ID}
     visible:
       id: "signin.root"
     timeout: 15000
-- tapOn:
-    id: "signin.email"
-- inputText: ${E2E_PLAN_EMAIL}
-- tapOn:
-    id: "signin.password"
-- inputText: ${E2E_PLAN_PASSWORD}
+# Both fields through type-into.yaml (#370): the keyboard settled before typing, and the address read back.
+- runFlow:
+    file: type-into.yaml
+    env:
+      FIELD: "signin.email"
+      VALUE: ${E2E_PLAN_EMAIL}
+      CHECK: "true"
+- runFlow:
+    file: type-into.yaml
+    env:
+      FIELD: "signin.password"
+      VALUE: ${E2E_PLAN_PASSWORD}
+      CHECK: "false"
 - hideKeyboard
 - tapOn:
     id: "signin.submit"
