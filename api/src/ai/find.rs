@@ -1,8 +1,20 @@
 //! Finding an item you already have, from a photograph (#342).
 //!
-//! One provider call -- the DRAFT's call, with the draft's prompt and the draft's schema, reused
-//! and not forked -- then the draft becomes a search term and this inventory's own embeddings
-//! answer it. Everything about money is `ai::ledger`'s and nothing about it is written here.
+//! ONE provider call -- the draft's rules, the draft's photograph and the draft's price, asked in
+//! this route's own words and constrained by this route's own schema -- then the draft becomes
+//! several search terms and this inventory's own embeddings answer them. Everything about money is
+//! `ai::ledger`'s and nothing about it is written here: one action, one reservation, one settle.
+//!
+//! **Why the call is no longer byte-for-byte the draft's.** It was, until 2026-09-23. Measured on
+//! staging that day (`sha-d451827`, `Haushalt (AI slice 2 smoke)`, German items): four real
+//! photographs, four `200`s, and three of the four things that inventory holds came back with NO
+//! candidate. The provider drafts `cordless drill`; the item is `Bohrmaschine`; the shipped
+//! embedder scores that pair at 0.8018. The same thing said in German scores 0.8835. So the find
+//! call now also asks the provider to name the thing the way THIS inventory names things -- it is
+//! shown a sample of the inventory's own item names and answers an extra `alternatives` list --
+//! and every one of those names is searched beside the drafted one, each item keeping its best
+//! score. The draft route is untouched: `AiDraft`'s wire shape, the draft prompt and the draft
+//! schema are exactly what they were, and the alternatives never leave this module.
 //!
 //! The five numbers of the `sure` rule live here and nowhere else, beside the measurement they
 //! came from (`api/tests/fixtures/find_calibration.json`, re-measured by
@@ -14,6 +26,8 @@
 //! the contract window have merged, because taking it out regenerates `api/openapi.json` and both
 //! generated clients underneath them.
 
+use std::collections::HashMap;
+
 use axum::Json;
 use axum::extract::State;
 use serde::{Deserialize, Serialize};
@@ -21,8 +35,8 @@ use serde::{Deserialize, Serialize};
 use crate::AppState;
 use crate::ai::draft::AiDraft;
 use crate::ai::ledger::Kind;
-use crate::ai::provider::Photo;
-use crate::ai::{draft, ledger, retrieve};
+use crate::ai::provider::{Completion, Photo};
+use crate::ai::{draft, ledger, prompt, retrieve};
 use crate::error::{AppError, AppJson, AppResult, ErrorBody};
 use crate::inventories::extract::{Member, Viewer};
 use crate::items::model::{ImageWrite, ItemDto, PathEntry};
@@ -137,8 +151,14 @@ pub async fn find(
     .await
     .map_err(|e| AppError::Internal(e.into()))??;
 
+    // The sample of this inventory's own names, read before anything is reserved so a database
+    // that cannot answer costs nobody an AI action. Names only, live only, capped -- see
+    // [`retrieve::recent_names`], which is the whole of what leaves this server about the items.
+    let names = retrieve::recent_names(&state.pool, m.inventory_id, SAMPLE_NAMES as i64).await?;
+    let user = user_turn(&names);
+
     let reservation = ledger::reserve(&state, m.user.id, Some(m.inventory_id), Kind::Find).await?;
-    let raw = match provider.complete(draft::request(&photo)).await {
+    let (raw, alternatives) = match provider.complete(request(&photo, &user)).await {
         Ok((raw, usage)) => {
             // Settled as it is read, in the one function draft and ask settle through: the tokens
             // were spent whatever this API makes of what came back, so prose where the schema
@@ -153,7 +173,16 @@ pub async fn find(
             )
             .await?;
             match answered {
-                ledger::Answered::Answer(raw_draft) => raw_draft,
+                // The SAME text, read a second time for the one field `RawDraft` does not carry.
+                // Lenient on purpose: an `alternatives` the provider wrote as a list of objects,
+                // or omitted, is a find with no alternative names -- which is what every find did
+                // until 2026-09-23 -- and never a failed request somebody has already paid for.
+                ledger::Answered::Answer(raw_draft) => {
+                    let alternatives = serde_json::from_str::<RawAlternatives>(&raw)
+                        .map(|a| a.alternatives)
+                        .unwrap_or_default();
+                    (raw_draft, alternatives)
+                }
                 ledger::Answered::Nothing(never) => match never {},
                 ledger::Answered::Unparsed(e) => {
                     tracing::warn!(
@@ -194,7 +223,9 @@ pub async fn find(
         AppError::AiUpstream
     })?;
 
-    let (scored, matched) = search(&state, m.inventory_id, &query_of(&draft)).await?;
+    let alternatives = normalise_alternatives(alternatives, &draft.name);
+    let (scored, matched) =
+        search(&state, m.inventory_id, &terms_of(&draft, &alternatives)).await?;
     let (kept, sure) = decide(scored, matched);
     let candidates = hydrate_candidates(&state.pool, m.inventory_id, &kept).await?;
     Ok(Json(FindAnswer {
@@ -203,6 +234,157 @@ pub async fn find(
         sure,
         matched,
     }))
+}
+
+/// How many of this inventory's own item names are shown to the provider.
+///
+/// Twelve, the most recently touched, live only. Enough for a model to read the language and the
+/// wording off them -- which is all they are for -- and small enough that what leaves this server
+/// stays a handful of words: about 84 input tokens of names, measured, against a photograph that
+/// is several thousand. A bigger sample would be a bigger disclosure buying nothing: nobody is
+/// asking the model to pick an item, and the search is this server's own.
+pub const SAMPLE_NAMES: usize = 12;
+
+/// The most names one answer's `alternatives` may contribute.
+///
+/// Four: the inventory's own word for the thing, and up to three others -- exactly what
+/// [`prompt::ALTERNATIVES_DESCRIPTION`] asks for. The prompt is a request and this is the rule,
+/// the same division `draft::normalise` makes about every field a provider fills. Each one is a
+/// search: five terms, five forward passes and five nearest-neighbour queries is the ceiling one
+/// photograph can put on this server.
+pub const MAX_ALTERNATIVES: usize = 4;
+
+/// Exactly the one field of the find schema that [`draft::RawDraft`] does not carry.
+///
+/// A second, lenient read of the SAME answer rather than a widened `RawDraft`: the draft type is
+/// what `ledger::settle_answer` parses on both routes, and a field added to it would change what
+/// `ai/draft` calls a parseable answer. Everything here defaults, so a provider that ignored the
+/// field costs this route nothing.
+#[derive(Debug, Default, Deserialize)]
+struct RawAlternatives {
+    #[serde(default, deserialize_with = "strings_however_they_come")]
+    alternatives: Vec<String>,
+}
+
+/// Reads `alternatives` leniently, dropping anything that is not a string.
+///
+/// `ask::ids_however_they_come`'s rule, for the same reason: a model that wrote an object into
+/// the list has given one bad name, not a bad answer, and the photograph has already been billed.
+fn strings_however_they_come<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Vec<String>, D::Error> {
+    let raw: Vec<serde_json::Value> = serde::Deserialize::deserialize(d)?;
+    Ok(raw
+        .iter()
+        .filter_map(|v| v.as_str().map(str::to_owned))
+        .collect())
+}
+
+/// The find call, as a completion.
+///
+/// The draft's SYSTEM turn verbatim -- the naming, brand, serial and location rules a photograph
+/// is drafted by are the same rules whatever the answer is then used for -- with this route's own
+/// user turn and its own schema. `schema_name` is `find` and not `draft`, so a log line and the
+/// test fake both say which of the two calls this was.
+pub fn request<'a>(photo: &'a Photo, user: &'a str) -> Completion<'a> {
+    Completion {
+        system: prompt::SYSTEM,
+        user,
+        photo: Some(photo),
+        schema: prompt::find_schema(),
+        schema_name: "find",
+        max_tokens: prompt::MAX_TOKENS,
+    }
+}
+
+/// The user turn: what to do, the sample of this inventory's names, and what to do with them.
+///
+/// The names are DATA and the two sentences around them are constants -- the split `ask` makes
+/// between a question and its rules, and for the same reason: a prompt assembled out of a
+/// template with holes cannot be read once and trusted, while a constant can.
+///
+/// An empty inventory is written out as `- (none)` rather than left unsaid. A model shown a
+/// heading with nothing under it fills the silence; a model told there is nothing answers with
+/// its own names, which is what [`prompt::FIND_ASK`]'s last sentence asks for.
+pub fn user_turn(names: &[String]) -> String {
+    let mut out = String::with_capacity(512);
+    out.push_str(prompt::FIND_USER);
+    out.push_str("\n\n");
+    out.push_str(prompt::FIND_NAMES_HEAD);
+    out.push('\n');
+    if names.is_empty() {
+        out.push_str("- (none)\n");
+    }
+    for name in names {
+        out.push_str("- ");
+        out.push_str(name);
+        out.push('\n');
+    }
+    out.push('\n');
+    out.push_str(prompt::FIND_ASK);
+    out
+}
+
+/// The provider's alternative names, as search terms this API will actually run.
+///
+/// Untrusted text from a third party, exactly as a drafted field is, and held to the item rules a
+/// NAME is held to: NUL and control characters out (a NUL in an `ilike` parameter is SQLSTATE
+/// 22021 at Bind time, which is a 500 out of ordinary input), trimmed, empty dropped, cut to
+/// `NAME_MAX`. Then two rules of this route's own:
+///
+/// - a name that is the DRAFTED name again, in any case, is not an alternative -- it would be the
+///   same query run twice at the price of a second forward pass;
+/// - at most [`MAX_ALTERNATIVES`], in the order the provider gave them, because it was asked to
+///   put the inventory's own word first and that is the one worth keeping when it cuts.
+pub fn normalise_alternatives(raw: Vec<String>, drafted_name: &str) -> Vec<String> {
+    let mut kept: Vec<String> = Vec::with_capacity(MAX_ALTERNATIVES);
+    let drafted = drafted_name.trim().to_lowercase();
+    for name in raw {
+        if kept.len() == MAX_ALTERNATIVES {
+            break;
+        }
+        let cleaned: String = name
+            .chars()
+            .filter(|c| *c != '\u{0}' && !c.is_control())
+            .collect();
+        let cleaned: String = cleaned
+            .trim()
+            .chars()
+            .take(crate::items::queries::NAME_MAX)
+            .collect();
+        if cleaned.is_empty() {
+            continue;
+        }
+        let lowered = cleaned.trim().to_lowercase();
+        if lowered == drafted || kept.iter().any(|k| k.to_lowercase() == lowered) {
+            continue;
+        }
+        kept.push(cleaned);
+    }
+    kept
+}
+
+/// Every search term one find runs: the draft's own, then the same draft said under each
+/// alternative name.
+///
+/// Each alternative is put THROUGH `query_of`'s shape rather than searched on its own -- name,
+/// brand, the other property values, the description -- because that shape is what the five
+/// numbers of the `sure` rule were calibrated against, and a bare name is a term of a different
+/// kind whose scores would land on a different scale. Measured both ways over the 35 terms of
+/// `api/tests/fixtures/find_calibration_alternatives.json` before this was decided; the numbers
+/// are in that fixture's PR and in the spec.
+///
+/// Best first, because [`search`] keeps each item's best score and the order only decides ties.
+pub fn terms_of(draft: &AiDraft, alternatives: &[String]) -> Vec<String> {
+    let mut terms = Vec::with_capacity(1 + alternatives.len());
+    terms.push(query_of(draft));
+    for alternative in alternatives {
+        let term = query_named(draft, alternative);
+        if !terms.contains(&term) {
+            terms.push(term);
+        }
+    }
+    terms
 }
 
 /// The candidates and which half found them.
@@ -219,44 +401,82 @@ pub async fn find(
 /// asking for ten and keeping at most five is what stops a single low-scoring neighbour becoming
 /// the whole answer. It is not a second cap -- `decide` is the only thing that decides what is
 /// shown.
+/// `terms` is [`terms_of`]'s list: the drafted term first, then one per alternative name. Each
+/// one is embedded and asked separately and **each item keeps its best score**, because the
+/// question every term asks is the same question -- "how near is this item to the thing in the
+/// photograph" -- and a thing has one best answer, not an average of the words that found it.
+/// Summing or averaging would punish an item for the alternatives that missed it, which is the
+/// opposite of what more names are for.
+///
+/// The word half searches the DRAFTED term alone. Its scores are reciprocal-rank scores, about
+/// 0.016 for a first place, and a best-of across several such lists is a number nothing has
+/// measured; `sure` is false there either way. Searching the alternatives on the word path too is
+/// a follow-up (spec, *Follow-ups*), not a thing to guess at here.
 async fn search(
     state: &AppState,
     inventory_id: uuid::Uuid,
-    term: &str,
+    terms: &[String],
 ) -> AppResult<(Vec<Scored>, FindMatch)> {
+    let drafted = terms.first().map(String::as_str).unwrap_or_default();
     match state.embeddings.as_deref() {
         Some(embeddings) => {
-            let text = crate::ai::embed::query_text(term);
+            let texts: Vec<String> = terms
+                .iter()
+                .map(|t| crate::ai::embed::query_text(t))
+                .collect();
             let embedder = embeddings.embedder_arc();
-            let vector = tokio::task::spawn_blocking(move || embedder.embed_query(&text))
-                .await
-                .map_err(|e| AppError::Internal(e.into()))?;
-            match vector {
-                Ok(v) => {
-                    let rows = retrieve::meaning_scored(
-                        &state.pool,
-                        inventory_id,
-                        &v,
-                        CANDIDATES as i64 * 2,
-                    )
-                    .await?;
-                    Ok((
-                        rows.into_iter()
-                            .map(|(id, score)| Scored { id, score })
-                            .collect(),
-                        FindMatch::Meaning,
-                    ))
+            // One `spawn_blocking` for every term, not one each: the forward passes are a single
+            // CPU-bound stretch, and five hops on and off the blocking pool would cost more than
+            // the passes.
+            let vectors = tokio::task::spawn_blocking(move || {
+                texts
+                    .iter()
+                    .map(|t| embedder.embed_query(t))
+                    .collect::<anyhow::Result<Vec<Vec<f32>>>>()
+            })
+            .await
+            .map_err(|e| AppError::Internal(e.into()))?;
+            match vectors {
+                Ok(vectors) => {
+                    let mut best: HashMap<uuid::Uuid, f32> = HashMap::new();
+                    for vector in &vectors {
+                        let rows = retrieve::meaning_scored(
+                            &state.pool,
+                            inventory_id,
+                            vector,
+                            CANDIDATES as i64 * 2,
+                        )
+                        .await?;
+                        for (id, score) in rows {
+                            best.entry(id)
+                                .and_modify(|held| {
+                                    if score > *held {
+                                        *held = score;
+                                    }
+                                })
+                                .or_insert(score);
+                        }
+                    }
+                    let mut scored: Vec<Scored> = best
+                        .into_iter()
+                        .map(|(id, score)| Scored { id, score })
+                        .collect();
+                    // Best first, and the id breaks a tie: `decide` reads position 0 as the best
+                    // and two terms can hand the same item back at the same score.
+                    scored.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.id.cmp(&b.id)));
+                    scored.truncate(CANDIDATES * 2);
+                    Ok((scored, FindMatch::Meaning))
                 }
                 // A model that failed on one query is a narrower answer, not a failed request --
                 // `retrieve::hits`' own rule. The person has already paid for the draft.
                 Err(err) => {
                     tracing::warn!(error = %err, "embedding a find failed; word matches only");
                     metrics::counter!("taldro_embedding_failures_total").increment(1);
-                    words(state, inventory_id, term).await
+                    words(state, inventory_id, drafted).await
                 }
             }
         }
-        None => words(state, inventory_id, term).await,
+        None => words(state, inventory_id, drafted).await,
     }
 }
 
@@ -321,8 +541,20 @@ pub const QUERY_MAX: usize = crate::search::QUERY_MAX;
 ///
 /// The keys are left out on purpose. "colour" is not what the thing is; "blue" is.
 pub fn query_of(draft: &AiDraft) -> String {
+    query_named(draft, &draft.name)
+}
+
+/// [`query_of`], under a name that is not the drafted one: the same shape with the first word
+/// swapped, which is how an alternative name is searched.
+///
+/// The shape is the whole point. The five numbers of the `sure` rule were measured over terms
+/// built this way, so an alternative put through it produces a score on the SAME scale as the
+/// drafted term's, and `decide` may compare the two. A bare name -- `Bohrmaschine` on its own --
+/// is a term of a different kind: measured, it scores every item of a small inventory into the
+/// high 0.8s, which is a floor and a margin about nothing.
+pub fn query_named(draft: &AiDraft, name: &str) -> String {
     let mut parts: Vec<&str> = Vec::with_capacity(2 + draft.properties.len());
-    parts.push(draft.name.trim());
+    parts.push(name.trim());
     if let Some(brand) = draft.properties.get(crate::ai::draft::BRAND_KEY) {
         parts.push(brand.trim());
     }
@@ -355,14 +587,36 @@ pub const CANDIDATES: usize = 5;
 /// Below this cosine similarity nothing is offered at all.
 ///
 /// A WEAK filter, and the measurement says so: an item this inventory does not hold still scores
-/// 0.80-0.87 against the nearest thing it does, and a correct English draft of a German item
-/// scores as low as 0.810. Measured over the 35 terms of
-/// `api/tests/fixtures/find_calibration.json`, 0.82 empties the list for four of the eight
-/// photographs of absent things -- and for three of the twenty-four correct ones, every one of
-/// them an English draft of a German item. That is the trade it makes, and it is the whole of
-/// what it does: it is what makes "Nothing you have matches" possible at all, and it is NOT what
-/// makes an answer trustworthy.
-pub const FLOOR: f32 = 0.82;
+/// 0.80-0.87 against the nearest thing it does, so nothing this number can be set to tells a
+/// present thing from an absent one. **It is what makes "Nothing you have matches" possible at
+/// all, and it is NOT what makes an answer trustworthy.** That claim is [`SURE_FLOOR`]'s and
+/// [`SURE_MARGIN`]'s, and moving this number moves neither of them.
+///
+/// **0.82 until 2026-09-23, and it was too high.** Over the 35 terms of
+/// `api/tests/fixtures/find_calibration.json` (`api/tests/find_rule.rs` reads every one of them):
+///
+/// | `FLOOR` | sure and right | sure and wrong | empty |
+/// |---|---|---|---|
+/// | 0.82 | 11 | 0 | 7 -- three of them CORRECT English drafts of German items |
+/// | 0.80 | 11 | 0 | 1 |
+/// | 0.79 | 11 | 0 | 0 |
+///
+/// Not one of the eleven confident answers is bought or lost by any of the three: the sure count
+/// is IDENTICAL at every value, which is the measurement saying in numbers that this number is
+/// not the one that decides. What 0.82 did decide was to answer "Nothing you have matches" to a
+/// photograph of a drill in an inventory that holds a `Bohrmaschine` -- best score 0.8150,
+/// correct, and thrown away -- which is the one answer this feature must not give about a thing
+/// somebody is holding in their hand.
+///
+/// **What 0.79 gives up, said plainly.** The lowest score any of the 35 terms produced is 0.7967
+/// (`none-shoe-en`, a running shoe against a preserving jar), so on this inventory 0.79 empties
+/// nothing: every photograph is answered with "could be one of these" and the honest refusal is
+/// carried by the other two numbers instead. That is the deliberate trade -- seventeen items and
+/// a nearest-neighbour query that returns its k nearest whatever the distance mean a floor cannot
+/// be both a present/absent test and safe for a correct cross-language draft, and it was already
+/// failing at being the first. Below about 0.75 the list stops being cut at all even on a much
+/// larger inventory, which is why this is 0.79 and not 0.
+pub const FLOOR: f32 = 0.79;
 
 /// `sure` needs the best candidate at least this near. The second, independent guard: two poor
 /// matches far apart clear the margin and must not clear the claim.

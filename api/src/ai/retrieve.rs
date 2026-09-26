@@ -503,6 +503,44 @@ pub async fn recent(pool: &PgPool, inventory_id: Uuid, limit: i64) -> AppResult<
         .collect())
 }
 
+/// The item NAMES a find shows the provider, most recently touched first (#342).
+///
+/// The whole of what this feature tells a third party about an inventory, and it is deliberately
+/// the thinnest read in this module: **names only** -- no id, no description, no property, no
+/// quantity, no path, no photograph -- **live only**, and **capped by the caller**
+/// (`find::SAMPLE_NAMES`). It is what lets the provider answer "this inventory would call that a
+/// Bohrmaschine"; it is not enough for it to answer anything else about the inventory, and that
+/// is the point.
+///
+/// `deleted_at is null` is load-bearing and not hygiene: a trashed item is not a thing you have,
+/// so its name must not steer a search for what you do have, and a name in the trash is the one
+/// thing about an inventory somebody has already asked to stop seeing. `inventory_id = $1` is the
+/// same rule as everywhere else in this module -- a name that reached a prompt has left its
+/// inventory whatever the model then did with it.
+///
+/// `updated_at desc, id desc` and not `updated_at desc` alone: two items saved in the same
+/// millisecond would otherwise make the prompt -- and so the provider's answer, and so the
+/// search -- depend on which row Postgres felt like returning first.
+pub async fn recent_names(pool: &PgPool, inventory_id: Uuid, limit: i64) -> AppResult<Vec<String>> {
+    let names = sqlx::query_scalar!(
+        r#"select name as "name!" from items_view
+            where inventory_id = $1 and deleted_at is null
+            order by updated_at desc, id desc limit $2"#,
+        inventory_id,
+        limit
+    )
+    .fetch_all(pool)
+    .await?;
+    // Trimmed, empties dropped, each distinct name once: a prompt line per duplicate spends
+    // tokens to tell the model the same thing twice. The order of first appearance is kept.
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    Ok(names
+        .into_iter()
+        .map(|n| n.trim().to_owned())
+        .filter(|n| !n.is_empty() && seen.insert(n.clone()))
+        .collect())
+}
+
 /// The top level of the inventory: what a person would see opening it. The block that answers
 /// "what is at the top level", which is a question about shape and not about words.
 pub async fn roots(pool: &PgPool, inventory_id: Uuid, limit: i64) -> AppResult<Vec<Hit>> {

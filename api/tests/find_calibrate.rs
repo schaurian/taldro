@@ -12,6 +12,22 @@
 //!   cargo nextest run --test find_calibrate --run-ignored all
 //! ```
 //!
+//! **With alternative names (#342's follow-up).** `FIND_CALIBRATION_ALTERNATIVES` names a JSON
+//! object mapping each case's `q` to the names a REAL provider gave for it -- the second fixture,
+//! `find_calibration_alternatives.json`, is this file run that way. Every alternative becomes a
+//! term of its own (`find::terms_of`) and each item keeps its BEST score across the terms, which
+//! is exactly what `find::search` does at runtime. `FIND_CALIBRATION_ALTERNATIVE_SHAPE` decides
+//! how an alternative becomes a term and exists so the choice can be re-measured rather than
+//! re-argued: `term` (the default, and what ships -- `query_named`, the drafted term with its
+//! first word swapped) or `bare` (the alternative name on its own).
+//!
+//! ```bash
+//! FIND_CALIBRATION_OUT=api/tests/fixtures/find_calibration_alternatives.json \
+//! FIND_CALIBRATION_ALTERNATIVES=/path/to/alternatives.json \
+//! TALDRO_CALIBRATION_MODEL_DIR=api/models/multilingual-e5-small \
+//!   cargo nextest run --test find_calibrate --run-ignored all
+//! ```
+//!
 //! The 17 passages are staging's smoke inventory `Haushalt (AI slice 2 smoke)`
 //! (`01a0bb07-9bbe-7683-a56c-059543267492`) as `GET /inventories/{inv}/items?limit=100` returns
 //! it: German names and descriptions, no properties, no tags, no photographs. The 35 terms are
@@ -31,7 +47,7 @@ use std::collections::BTreeMap;
 use taldro::ai::draft::AiDraft;
 use taldro::ai::embed::bert::{BertEmbedder, MODEL_ID};
 use taldro::ai::embed::{Embedder, passage_text, query_text};
-use taldro::ai::find::query_of;
+use taldro::ai::find::{normalise_alternatives, query_of, terms_of};
 
 /// The inventory, name and description, exactly as the API returns it.
 const ITEMS: &[(&str, &str)] = &[
@@ -374,22 +390,66 @@ fn measure_the_calibration() {
         .collect();
     let vectors = embedder.embed_passages(&passages).expect("the passages");
 
+    // The provider's alternative names per case, when this run is measuring them.
+    let alternatives: BTreeMap<String, Vec<String>> =
+        match std::env::var("FIND_CALIBRATION_ALTERNATIVES") {
+            Ok(path) => serde_json::from_str(
+                &std::fs::read_to_string(&path).expect("the alternatives file reads"),
+            )
+            .expect("the alternatives file is {\"<q>\": [\"name\", ...]}"),
+            Err(_) => BTreeMap::new(),
+        };
+    let bare = std::env::var("FIND_CALIBRATION_ALTERNATIVE_SHAPE").as_deref() == Ok("bare");
+
     let mut queries = Vec::new();
     for case in CASES {
-        let term = query_of(&draft_of(case));
-        let vector = embedder
-            .embed_query(&query_text(&term))
-            .expect("the search term");
+        let draft = draft_of(case);
+        // Through the route's own normalisation, not raw: the cap, the drafted name dropped and
+        // the duplicates dropped are all things that change what is searched, and a measurement
+        // of terms the handler would not have run is a measurement of nothing. (It bites: of the
+        // 35 answers measured on 2026-09-23 one came back with five names and six repeated the
+        // drafted name.)
+        let names = normalise_alternatives(
+            alternatives.get(case.q).cloned().unwrap_or_default(),
+            &draft.name,
+        );
+        // The runtime's own list, so this measures what the route does and not what this file
+        // thinks it does -- except under `bare`, which is the variant being compared against it.
+        let terms: Vec<String> = if bare {
+            let mut terms = vec![query_of(&draft)];
+            for name in &names {
+                if !terms.contains(name) {
+                    terms.push(name.clone());
+                }
+            }
+            terms
+        } else {
+            terms_of(&draft, &names)
+        };
+        // Each item keeps its BEST score across the terms: `find::search`'s merge.
+        let mut best: Vec<f32> = vec![f32::MIN; ITEMS.len()];
+        for term in &terms {
+            let vector = embedder
+                .embed_query(&query_text(term))
+                .expect("the search term");
+            for (i, v) in vectors.iter().enumerate() {
+                let score = cosine(v, &vector);
+                if score > best[i] {
+                    best[i] = score;
+                }
+            }
+        }
         let mut scored: Vec<(&str, f32)> = ITEMS
             .iter()
-            .zip(&vectors)
-            .map(|((name, _), v)| (*name, cosine(v, &vector)))
+            .zip(&best)
+            .map(|((name, _), score)| (*name, *score))
             .collect();
         // Best first, and the name breaks a tie so two runs of this file agree.
         scored.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(b.0)));
         queries.push(serde_json::json!({
             "q": case.q,
-            "term": term,
+            "term": terms[0],
+            "alternatives": names,
             "truth": case.truth,
             "top": scored
                 .iter()
@@ -410,6 +470,13 @@ fn measure_the_calibration() {
         "model": MODEL_ID,
         "measured": std::env::var("FIND_CALIBRATION_DATE").unwrap_or_else(|_| "unknown".to_owned()),
         "inventory": "Haushalt (AI slice 2 smoke) 01a0bb07-9bbe-7683-a56c-059543267492",
+        "alternatives_shape": if alternatives.is_empty() {
+            "none"
+        } else if bare {
+            "bare"
+        } else {
+            "term"
+        },
     });
     let mut text = String::new();
     for (key, value) in head.as_object().expect("an object") {

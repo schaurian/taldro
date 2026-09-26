@@ -45,9 +45,11 @@ same screen, and splitting them would mean two tables:
 2. The person takes or picks a photograph. The client compresses it exactly as it does for a new item's photo.
 3. `POST /inventories/{inv}/ai/find` — one multipart-free JSON body carrying the same `image` object item
    create takes, the same limits, the same 415 and the same pixel 413.
-4. The server drafts the item with the **existing** draft prompt and schema (the same provider call
-   `POST …/ai/draft` makes — reused, not forked), builds a search term from that draft, runs the inventory's
-   own **search by meaning**, and answers with the draft, the candidates and whether it is sure.
+4. The server drafts the item in **one** provider call — the draft's rules and the draft's photograph, in
+   this route's own user turn and under this route's own schema, which also asks what **this inventory**
+   would call the thing (see *The draft names the thing in the inventory's language too*, 2026-09-23) —
+   builds a search term per name, runs the inventory's own **search by meaning** for each and keeps every
+   item's best score, and answers with the draft, the candidates and whether it is sure.
 5. The client shows one of three states (below) and, in every one of them, offers **Create it from this photo**,
    which opens the new-item form with the draft already applied. No second AI call: the draft came back with
    the answer.
@@ -144,13 +146,15 @@ Every cheap refusal is before the expensive call, exactly as `draft` orders them
    API would not store. Not a full decode: a find stores nothing.
 4. `ledger::reserve(&state, user, Some(inv), Kind::Find)` — the taste, the plan's allowance, the seat, the
    instance's daily cap, all of it, unchanged. This route writes **no money code**.
-5. The provider call: `draft::request(&photo)`, the same `Completion`, the same schema, the same
-   `schema_name = "draft"`.
+5. The provider call: `find::request(&photo, &user)` — `prompt::SYSTEM` unchanged, `find::user_turn(&names)`
+   carrying the sample, `prompt::find_schema()` (the draft's plus `alternatives`), `schema_name = "find"`.
+   Still exactly one call, at exactly the draft's price plus 386 input tokens.
 6. `ledger::settle_answer(…)` reads the answer once, in the one function draft and ask settle through, and
    `ledger::settle_failure(…)` decides what a failure does to the reservation — #293's rule, released only
    when the provider never accepted the request; #299/#313's `unparsed` and `degenerate` outcomes.
-7. `draft::normalise(…)` — the same rules, including the refusal of a drafted location.
-8. The query, the search, the candidates, the `sure` rule.
+7. `draft::normalise(…)` — the same rules, including the refusal of a drafted location — and
+   `find::normalise_alternatives(…)` beside it, which holds the extra names to the rules a name is held to.
+8. The queries (`find::terms_of`), the searches, the best score per item, the candidates, the `sure` rule.
 
 The **item-limit guard does not apply to this route.** Finding what you already have must keep working when
 the covering plan is full; the refusal belongs where the create is. `ai/find` is therefore not in the guarded
@@ -170,6 +174,72 @@ pub fn query_of(draft: &AiDraft) -> String
 Cut to `search::QUERY_MAX` (200 characters, on a char boundary) so the word half's `ilike` pattern stays
 bounded and both halves see the same text a typed search would. `normalise` has already stripped NUL from
 every field it returns, so the term cannot carry one.
+
+### The draft names the thing in the inventory's language too (2026-09-23, #342)
+
+**The finding.** On staging (`sha-d451827`, the smoke inventory `Haushalt (AI slice 2 smoke)`, German
+items) four real photographs all answered `200` and all answered `sure: false` — and **three of the four
+things that inventory holds came back with no candidate at all**. The provider drafts `cordless drill`;
+the item is `Bohrmaschine`; the shipped embedder scores that pair at **0.8018**, under the `FLOOR` of 0.82.
+The same thing said in German scores 0.8835 and would be `sure`. The design's own *Follow-ups* named this
+as "cross-language retrieval, the limit this design shares with ask taldro"; it is not a limit anyone can
+live with on a German household's inventory, so it is fixed here.
+
+**The change.** The find call — still **one** provider call, at the draft's price — also asks the provider
+to name the thing the way THIS inventory names things:
+
+- the request carries a sample of the inventory's own item names: `retrieve::recent_names`, **names only**,
+  **live only**, **the twelve most recently touched** (`find::SAMPLE_NAMES`), in the user turn;
+- the response schema is the draft's schema **plus one field**, `alternatives: [string]`, required, last
+  (`prompt::find_schema`). Closed object throughout, #250's rule. The **draft route's own schema and prompt
+  are byte-identical to what they were** and `AiDraft`'s wire shape does not change — the alternatives are
+  a search term and they die in the handler, so neither generated client nor `api/openapi.json` moves;
+- `find::normalise_alternatives` holds the answer to the item rules a name is held to (NUL and control
+  characters out, trimmed, cut to `NAME_MAX`), drops the drafted name repeated and duplicates, and caps at
+  four (`find::MAX_ALTERNATIVES`);
+- `find::terms_of` makes one search term per surviving name, **in `query_of`'s shape with the first word
+  swapped** (`query_named`), so every term's score lands on the scale the `sure` rule was calibrated
+  against. Each term is embedded and asked separately and **each item keeps its best score** — a thing has
+  one best answer, not an average of the words that found it.
+
+**The cost, measured** (`POST /v1/messages/count_tokens`, `claude-sonnet-5`, as #313 measured):
+**+386 input tokens per find**, whatever the photograph — +142 for the schema's new field and its
+description, +160 for the instruction, +84 for the twelve names — and about **+45 output tokens** for the
+list itself (measured over 35 real answers). Against a 1024×768 photograph that is 2 670 input tokens
+instead of 2 284. Money is otherwise untouched: one action, one reservation, one settle, #293's rule.
+
+**Privacy.** The twelve names go to the provider. That is inside this spec's data flow and strictly thinner
+than what is already there: *Ask taldro* (#282) sends up to forty items' **name, description, path,
+quantity and timestamp** to the same provider. A find sends a dozen names and nothing else — no
+description, no property, no id, no path, no quantity — scoped to the one inventory being searched and
+excluding the trash. It is not a list the model picks an item from; it is how it learns what language the
+inventory is written in. The Settings paragraph needs no new sentence: photographs and questions already go
+to the configured provider and nothing is stored there.
+
+**The measurement** (`api/tests/fixtures/find_calibration_alternatives.json` — the same 35 terms and 17
+passages, with the alternatives a REAL provider gave for each; 35 calls, **0.1175 USD**):
+
+| | sure and right | sure and wrong | empty | best candidate is the right one |
+|---|---|---|---|---|
+| before, `FLOOR` 0.82 (what shipped) | 11 | 0 | 7 | 23/24 |
+| before, `FLOOR` 0.79 | 11 | 0 | 0 | 23/24 |
+| **after, `FLOOR` 0.79** | **15** | **0** | **0** | **24/24** |
+
+Four more confident, correct answers, and **every one of the four is an English draft of a German item** —
+`screwdriver-en`, `saw-en`, `ladder-en`, `torch-en`. `container-en`'s best candidate stops being the wrong
+one (`Aktenordner`, 0.8100) and becomes the right one (`Regal A`, 0.8267). Nothing is bought on the other
+side: not one of the eleven photographs of a thing the inventory does not hold, or could honestly hold two
+of, is answered `sure`, and the absent ones move by hundredths (`none-shoe-en` 0.7967 → 0.7993).
+
+**Why `query_named` and not the bare name.** Measured both ways over the same 35 (`find_calibrate.rs`,
+`FIND_CALIBRATION_ALTERNATIVE_SHAPE`): the bare alternative gives **13 sure / 0 false-sure / 0 empty and
+22/24**, which is *worse than doing nothing* on the retrieval itself — a bare name scores every item of a
+seventeen-item inventory into the high 0.8s and two photographs that were already found stop being found.
+The drafted shape gives 15 and 24/24.
+
+**Not done here, on purpose.** The word half (`TALDRO_EMBEDDINGS=off`) still searches the drafted term
+alone: its scores are reciprocal-rank scores and a best-of across several such lists is a number nothing
+has measured. See *Follow-ups*.
 
 ### Matching
 
@@ -201,8 +271,8 @@ never true**. A self-hosted instance without pgvector gets "Could be one of thes
 ```rust
 /// At most this many candidates in one answer.
 pub const CANDIDATES: usize = 5;
-/// Below this cosine similarity nothing is offered at all.
-pub const FLOOR: f32 = 0.82;
+/// Below this cosine similarity nothing is offered at all. 0.82 until 2026-09-23; see below.
+pub const FLOOR: f32 = 0.79;
 /// `sure` needs the best candidate at least this near…
 pub const SURE_FLOOR: f32 = 0.87;
 /// …and this far clear of the second.
@@ -245,8 +315,16 @@ staging.
 Read the second column first, because it is the finding that shapes the whole design: **an absolute score
 cannot tell an item you own from one you do not.** A coffee machine scores 0.867 against a laser printer and a
 bicycle helmet 0.895 against a torch, while a correct English draft of a German candle scores 0.841. The
-floor is therefore a weak filter — at 0.82 it removes one of the eight absent items and none of the 24 correct
-ones, with 0.019 to spare below the lowest correct score — and it is not what carries the answer.
+floor is therefore a weak filter, and it is not what carries the answer.
+
+> **Superseded for `FLOOR` only, 2026-09-23.** The numbers in this paragraph and the two tables above are the
+> 2026-09-22 measurement, made by hand before `find_calibrate.rs` existed. The committed fixture
+> `api/tests/fixtures/find_calibration.json` is the re-measurement made by that harness on 2026-09-23 and it
+> is what `api/tests/find_rule.rs` asserts; on it, 0.82 emptied the list for **seven** of the 35 photographs,
+> **three of them correct English drafts of German items**. `FLOOR` is therefore **0.79** and not 0.82 — see
+> *The draft names the thing in the inventory's language too* above, and `find::FLOOR`, for the table. Nothing
+> in it moves `SURE_FLOOR` or `SURE_MARGIN`: the count of confident answers is identical at 0.82, 0.80 and
+> 0.79, which is the measurement saying the floor was never the number carrying the claim.
 
 **The margin is.** At 0.040 the rule is `sure` for 13 of the 24 queries whose item the inventory holds, every
 one of them correct, and `sure` for **none** of the 8 absent items and **none** of the 3 ambiguous ones. The
@@ -403,4 +481,9 @@ structure and never wording — a model's words differ on every run.
 - **Tags in the search term**, measured rather than assumed.
 - **A nameless draft should settle `degenerate`, not `ok`** — in `ai/draft` and `ai/find` together, so the two
   handlers cannot drift.
-- **Cross-language retrieval**, the limit this design shares with ask taldro.
+- **Cross-language retrieval on the WORD half.** The meaning half is answered (2026-09-23, above): the
+  provider names the thing in the inventory's language and every name is searched. `TALDRO_EMBEDDINGS=off`
+  still searches the drafted term alone, because a best-of across several reciprocal-rank lists is a number
+  nothing has measured. An `ilike` for a German alternative name would be exact and free; measure it first.
+- **Image-to-image similarity is still the largest improvement available**, and it is the one thing the
+  alternatives cannot reach: a photograph of a thing whose name nobody would guess.

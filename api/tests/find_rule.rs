@@ -4,7 +4,9 @@
 use std::collections::BTreeMap;
 
 use taldro::ai::draft::AiDraft;
-use taldro::ai::find::{QUERY_MAX, query_of};
+use taldro::ai::find::{
+    MAX_ALTERNATIVES, QUERY_MAX, normalise_alternatives, query_named, query_of, terms_of,
+};
 
 fn draft(name: &str, description: &str, properties: &[(&str, &str)]) -> AiDraft {
     AiDraft {
@@ -89,6 +91,90 @@ fn the_term_holds_no_nul() {
     assert!(!q.contains('\u{0}'), "{q:?}");
 }
 
+/// An alternative name is searched in the SAME shape the drafted name is -- name, brand, the
+/// other property values, then the description -- so its score lands on the scale the five
+/// numbers of the `sure` rule were calibrated against. Only the first word changes.
+/// Mutation: search the bare alternative (`terms.push(alternative.clone())`) -> the equality
+/// below fails on the missing brand, values and sentence.
+#[test]
+fn an_alternative_is_searched_in_the_drafted_terms_shape() {
+    let d = draft(
+        "Cordless drill",
+        "A blue drill with a keyless chuck.",
+        &[("brand", "Bosch"), ("colour", "blue")],
+    );
+    assert_eq!(
+        query_named(&d, "Bohrmaschine"),
+        "Bohrmaschine Bosch blue A blue drill with a keyless chuck."
+    );
+    // And `query_of` IS `query_named` under the drafted name: one shape, not two.
+    assert_eq!(query_of(&d), query_named(&d, "Cordless drill"));
+}
+
+/// The drafted term first, then one per alternative, and never the same term twice: a repeated
+/// term is a second forward pass and a second nearest-neighbour query that answer what the first
+/// one already answered.
+/// **MUST-RUN mutation:** `terms_of` returns `vec![query_of(draft)]` -> the length assertion
+/// fails; and `a_find_searches_the_alternative_names_too` goes red with it.
+#[test]
+fn every_alternative_becomes_a_term_and_no_term_is_searched_twice() {
+    let d = draft("Cordless drill", "A blue drill.", &[("brand", "Bosch")]);
+    let terms = terms_of(&d, &["Bohrmaschine".to_owned(), "Akkuschrauber".to_owned()]);
+    assert_eq!(terms.len(), 3, "{terms:?}");
+    assert_eq!(terms[0], query_of(&d), "the drafted term leads");
+    assert!(terms[1].starts_with("Bohrmaschine "), "{terms:?}");
+    assert!(terms[2].starts_with("Akkuschrauber "), "{terms:?}");
+
+    // A term that is already in the list is not searched again.
+    let terms = terms_of(&d, &["Bohrmaschine".to_owned(), "Bohrmaschine".to_owned()]);
+    assert_eq!(terms.len(), 2, "{terms:?}");
+    // No alternatives at all -- a provider that ignored the field -- is the drafted term alone,
+    // which is exactly what every find did before #342's follow-up.
+    assert_eq!(terms_of(&d, &[]), vec![query_of(&d)]);
+}
+
+/// The provider's names are untrusted text held to the rules a NAME is held to, plus this
+/// route's two: the drafted name again is not an alternative, and at most `MAX_ALTERNATIVES`
+/// survive -- in the order given, because the prompt asks for the inventory's own word first.
+/// **MUST-RUN mutation:** drop the NUL/control filter -> the `no_nul` assertion fails, and a NUL
+/// in an `ilike` parameter is SQLSTATE 22021 at Bind time, which is a 500 out of ordinary input.
+/// Mutation: drop the cap -> the length assertion fails.
+#[test]
+fn an_alternative_name_is_cleaned_deduplicated_and_capped() {
+    let kept = normalise_alternatives(
+        vec![
+            "  Bohrmaschine  ".to_owned(),
+            "cordless drill".to_owned(), // the drafted name again, in another case
+            "BOHRMASCHINE".to_owned(),   // an alternative already kept, in another case
+            String::new(),
+            "   ".to_owned(),
+            "Akkuschrauber".to_owned(),
+            "Schlagbohrer".to_owned(),
+            "Bohrer".to_owned(),
+            "Bohrgeraet".to_owned(), // the fifth: over the cap
+        ],
+        "Cordless drill",
+    );
+    assert_eq!(
+        kept,
+        vec![
+            "Bohrmaschine".to_owned(),
+            "Akkuschrauber".to_owned(),
+            "Schlagbohrer".to_owned(),
+            "Bohrer".to_owned(),
+        ]
+    );
+    assert_eq!(kept.len(), MAX_ALTERNATIVES);
+
+    let cleaned = normalise_alternatives(vec!["Bohr\u{0}masch\tine".to_owned()], "Drill");
+    assert_eq!(cleaned, vec!["Bohrmaschine".to_owned()], "no_nul");
+
+    // Bounded, because a "name" of ten thousand characters is a provider ignoring its schema and
+    // an `ilike` pattern nobody asked for.
+    let long = normalise_alternatives(vec!["ä".repeat(1000)], "Drill");
+    assert_eq!(long[0].chars().count(), 200, "NAME_MAX");
+}
+
 mod decide {
     use taldro::ai::find::{CANDIDATES, FLOOR, FindMatch, SURE_FLOOR, SURE_MARGIN, Scored, decide};
     use uuid::Uuid;
@@ -114,6 +200,10 @@ mod decide {
         q: String,
         truth: String,
         top: Vec<Hit>,
+        /// The names the real provider gave for this photograph. Empty in the 2026-09-23 baseline
+        /// fixture, which was measured before there were any.
+        #[serde(default)]
+        alternatives: Vec<String>,
     }
     #[derive(serde::Deserialize)]
     struct Hit {
@@ -123,6 +213,15 @@ mod decide {
 
     fn calibration() -> Calibration {
         serde_json::from_str(include_str!("fixtures/find_calibration.json")).expect("the fixture")
+    }
+
+    /// The same 35 photographs, with the alternative names a REAL provider gave for each one
+    /// (`api/tests/fixtures/find_calibration_alternatives.json`, measured 2026-09-23 through
+    /// `find_calibrate.rs` with `FIND_CALIBRATION_ALTERNATIVES`). Every alternative is a term of
+    /// its own and each item keeps its best score, which is what `find::search` does.
+    fn with_alternatives() -> Calibration {
+        serde_json::from_str(include_str!("fixtures/find_calibration_alternatives.json"))
+            .expect("the fixture")
     }
 
     fn scores(q: &Query) -> Vec<f32> {
@@ -188,23 +287,127 @@ mod decide {
             Vec::<String>::new(),
             "a confident answer that is wrong"
         );
-        // What `FLOOR` costs and what it buys, named row by row: four of the eight photographs
-        // of things this inventory does not hold are answered "Nothing you have matches" -- and
-        // so are three correct ones, every one of them an English draft of a German item, which
-        // is the limit the spec records rather than a bug in this rule.
+        // `FLOOR` was 0.82 until 2026-09-23 and threw seven of these away, three of them CORRECT
+        // English drafts of German items -- `drill-nobrand-en` among them, a real photograph of a
+        // real drill in an inventory that holds one. At 0.79 nothing is emptied on this
+        // inventory, and the eleven confident answers are the SAME eleven: the sure count does
+        // not move between 0.82, 0.80 and 0.79, which is this measurement saying that the floor
+        // was never the number carrying the claim. See `find::FLOOR` for the table.
         assert_eq!(
             empty,
-            vec![
-                "drill-nobrand-en".to_owned(),
-                "candles-en".to_owned(),
-                "container-en".to_owned(),
-                "none-coffee-en".to_owned(),
-                "none-helmet-en".to_owned(),
-                "none-shoe-en".to_owned(),
-                "none-guitar-en".to_owned(),
-            ],
-            "the photographs nothing you have is near"
+            Vec::<String>::new(),
+            "at 0.79 no photograph is answered `Nothing you have matches` on this inventory"
         );
+    }
+
+    /// **The measurement this feature's second half exists for**, over the same 35 photographs
+    /// with the names a real provider gave for each (cost: 0.1175 USD, 35 calls).
+    ///
+    /// | | sure and right | sure and wrong | empty | best candidate is the right one |
+    /// |---|---|---|---|---|
+    /// | before, `FLOOR` 0.82 | 11 | 0 | 7 | 23/24 |
+    /// | before, `FLOOR` 0.79 | 11 | 0 | 0 | 23/24 |
+    /// | **after, `FLOOR` 0.79** | **15** | **0** | **0** | **24/24** |
+    ///
+    /// Four more confident, correct answers, and every one of the four is an ENGLISH draft of a
+    /// German item -- `screwdriver-en`, `saw-en`, `ladder-en`, `torch-en` -- which is #342's
+    /// finding answered. `container-en`'s best candidate stops being the wrong one (`Aktenordner`
+    /// at 0.8100) and becomes the right one (`Regal A` at 0.8267), which is the 24th.
+    ///
+    /// And nothing is bought on the other side: not one of the eleven photographs of a thing this
+    /// inventory does not hold, or could honestly hold two of, is answered `sure` -- the absent
+    /// ones move by hundredths (`none-shoe-en` 0.7967 -> 0.7993, `none-helmet-en` 0.8082 ->
+    /// 0.8086), because an alternative name for a shoe is still a name for a shoe.
+    /// **MUST-RUN mutation:** `terms_of` returns `vec![query_of(draft)]` -> the sure count falls
+    /// to 11 and this fails naming it; the four English rows below fail with it.
+    #[test]
+    fn the_alternative_names_are_what_make_an_english_draft_of_a_german_item_sure() {
+        let before = calibration();
+        let after = with_alternatives();
+        assert_eq!(after.queries.len(), 35);
+
+        let judge = |c: &Calibration| {
+            let (mut sure, mut wrong, mut empty, mut top1) =
+                (Vec::new(), Vec::new(), Vec::new(), 0usize);
+            for q in &c.queries {
+                let held = q.truth != "(none)" && q.truth != "(ambiguous)";
+                if held && q.top[0].name == q.truth {
+                    top1 += 1;
+                }
+                let (kept, is_sure) = decide(scored(&scores(q)), FindMatch::Meaning);
+                if kept.is_empty() {
+                    empty.push(q.q.clone());
+                } else if is_sure {
+                    if q.top[0].name == q.truth {
+                        sure.push(q.q.clone())
+                    } else {
+                        wrong.push(q.q.clone())
+                    }
+                }
+            }
+            (sure, wrong, empty, top1)
+        };
+        let (sure_before, _, _, top1_before) = judge(&before);
+        let (sure_after, wrong_after, empty_after, top1_after) = judge(&after);
+
+        assert_eq!(
+            sure_before.len(),
+            11,
+            "the measured baseline, at this floor"
+        );
+        assert_eq!(sure_after.len(), 15, "what the alternative names bought");
+        assert_eq!(
+            wrong_after,
+            Vec::<String>::new(),
+            "a confident answer that is wrong"
+        );
+        assert_eq!(empty_after, Vec::<String>::new());
+        assert_eq!((top1_before, top1_after), (23, 24), "the retrieval itself");
+
+        // Named, so a future change says WHICH photograph it cost: the four English drafts of
+        // German items that the inventory's own word for the thing made confident.
+        let gained: Vec<&String> = sure_after
+            .iter()
+            .filter(|q| !sure_before.contains(q))
+            .collect();
+        assert_eq!(
+            gained,
+            vec!["screwdriver-en", "saw-en", "ladder-en", "torch-en"],
+            "the English drafts an inventory-language name made sure"
+        );
+        assert!(
+            sure_before.iter().all(|q| sure_after.contains(q)),
+            "an answer that was confident before stopped being so: {sure_before:?} -> {sure_after:?}"
+        );
+
+        // The provider really did answer in the inventory's language: `drill-nobrand-en`'s
+        // alternatives are German, for an English draft. Without that, none of the above happens.
+        let drill = after
+            .queries
+            .iter()
+            .find(|q| q.q == "drill-nobrand-en")
+            .expect("the row");
+        assert!(
+            drill.alternatives.contains(&"Bohrmaschine".to_owned()),
+            "{:?}",
+            drill.alternatives
+        );
+    }
+
+    /// The claim still refuses every photograph it refused before, WITH the alternatives in the
+    /// search: more names must not buy confidence about a thing this inventory does not hold.
+    /// **MUST-RUN mutation (MF5's twin):** drop the margin from `decide` -> this fails naming
+    /// `none-banana-de`, exactly as its baseline twin does.
+    #[test]
+    fn the_alternative_names_never_make_an_absent_thing_sure() {
+        for q in with_alternatives()
+            .queries
+            .iter()
+            .filter(|q| q.truth == "(ambiguous)" || q.truth == "(none)")
+        {
+            let (_, sure) = decide(scored(&scores(q)), FindMatch::Meaning);
+            assert!(!sure, "{} was answered as a sure match", q.q);
+        }
     }
 
     /// The ambiguous ones and the absent ones, named. A photograph of "a metal shelf" in an
@@ -279,6 +482,12 @@ mod decide {
     }
 
     /// The spread cut, and the floor that comes before it.
+    ///
+    /// **MUST-RUN mutation (the floor, downwards):** `FLOOR = 0.75` -> the "everything below the
+    /// floor" assertion below fails, because `[0.78, 0.77]` is then offered as two candidates.
+    /// The calibration test above does NOT catch that move -- 0.75 and 0.79 give the same 11/0/0
+    /// over the 35 measured terms -- so this is the assertion that holds the bottom, and
+    /// `the_measured_calibration_is_what_the_rule_claims` holds the top.
     #[test]
     fn the_list_is_cut_by_the_spread_and_never_below_two() {
         // Five above the floor, but only two within 0.03 of the best -> two, not five.
@@ -290,8 +499,8 @@ mod decide {
         assert_eq!(kept.len(), 2);
         assert!(sure, "the second is far behind, so this one IS a claim");
         // Everything below the floor: nothing at all.
-        let (kept, sure) = decide(scored(&[0.81, 0.80]), FindMatch::Meaning);
-        assert!(kept.is_empty());
+        let (kept, sure) = decide(scored(&[0.78, 0.77]), FindMatch::Meaning);
+        assert!(kept.is_empty(), "{FLOOR} is the floor and 0.78 is under it");
         assert!(!sure);
         // Never more than the cap, however many clear the floor and the spread.
         let (kept, _) = decide(

@@ -72,16 +72,41 @@ async fn a_photograph_finds_the_thing_you_already_have(pool: PgPool) {
     assert_eq!(body["sure"], json!(true), "{body}");
 }
 
-/// The one provider call is the DRAFT's call: the same prompt, the same schema and the same
-/// schema name, because a second prompt is a second thing to keep in step and a second thing to
-/// pay for.
-/// Mutation: give `find` its own `Completion` with a different `schema_name` -> the
-/// `last_schema_name` assertion fails.
+/// A draft with no description and no properties, so `query_of` builds a term that is the NAME
+/// and nothing else -- and so does `query_named` for each alternative. `FakeEmbedder` is a bag of
+/// hashed words, so two terms that share no word share no score, which is what lets a test say
+/// "only the alternative could have found this".
+fn drafted(name: &str, alternatives: &[&str]) -> String {
+    json!({
+        "name": name,
+        "description": "",
+        "properties": {},
+        "tags": [],
+        "confidence": 0.8,
+        "from_image": ["name"],
+        "alternatives": alternatives,
+    })
+    .to_string()
+}
+
+/// The one provider call is still ONE call, with the draft's rules and the draft's photograph --
+/// and with this route's own user turn and its own schema, which is what the alternatives are
+/// asked for in. The draft route's call is unchanged, and this is where the two are compared.
+/// **MUST-RUN mutation:** point `find::request` at `prompt::schema()` and `prompt::USER` -> the
+/// `last_schema_name`, the schema and the prompt assertions all fail; point `draft::request` at
+/// `prompt::find_schema()` -> the last assertion fails.
 #[sqlx::test]
-async fn a_find_asks_the_provider_exactly_what_a_draft_asks(pool: PgPool) {
+async fn a_find_asks_for_the_draft_plus_the_names_this_inventory_uses(pool: PgPool) {
     let (app, _embedder) = App::with_ai_and_embeddings(pool);
     let s = bootstrap(&app).await;
     let inv = create_inventory(&app, &s, "Haushalt").await;
+    create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Bohrmaschine", "description": "Akku-Bohrmaschine" }),
+    )
+    .await;
 
     app.post(
         &format!("/inventories/{inv}/ai/find"),
@@ -90,10 +115,23 @@ async fn a_find_asks_the_provider_exactly_what_a_draft_asks(pool: PgPool) {
     )
     .await
     .expect(StatusCode::OK);
-    let find_prompt = app.ai().last_prompt();
-    let find_schema = app.ai().last_schema();
+    let find_prompt = app.ai().last_prompt().expect("a prompt");
+    let find_schema = app.ai().last_schema().expect("a schema");
     let find_photo = app.ai().last_photo();
-    assert_eq!(app.ai().last_schema_name(), Some("draft"));
+    assert_eq!(app.ai().last_schema_name(), Some("find"));
+    // The drafting rules are the draft's, verbatim: a photograph is drafted by the same rules
+    // whatever the answer is then used for.
+    assert!(
+        find_prompt.starts_with(taldro::ai::prompt::SYSTEM),
+        "{find_prompt}"
+    );
+    // ...and this route's own user turn: the sample, and the ask.
+    assert!(find_prompt.contains("- Bohrmaschine\n"), "{find_prompt}");
+    assert!(
+        find_prompt.contains(taldro::ai::prompt::FIND_ASK),
+        "{find_prompt}"
+    );
+    assert!(find_schema.contains("\"alternatives\""), "{find_schema}");
 
     app.post(
         &format!("/inventories/{inv}/ai/draft"),
@@ -102,9 +140,123 @@ async fn a_find_asks_the_provider_exactly_what_a_draft_asks(pool: PgPool) {
     )
     .await
     .expect(StatusCode::OK);
-    assert_eq!(app.ai().last_prompt(), find_prompt);
-    assert_eq!(app.ai().last_schema(), find_schema);
-    assert_eq!(app.ai().last_photo(), find_photo, "and the same photograph");
+    assert_eq!(app.ai().last_schema_name(), Some("draft"));
+    assert_eq!(
+        app.ai().last_photo(),
+        find_photo,
+        "and the same photograph either way"
+    );
+    let draft_prompt = app.ai().last_prompt().expect("a prompt");
+    let draft_schema = app.ai().last_schema().expect("a schema");
+    assert!(
+        !draft_prompt.contains("Bohrmaschine"),
+        "an item name reached the DRAFT route's prompt: {draft_prompt}"
+    );
+    assert!(
+        !draft_schema.contains("alternatives"),
+        "the draft route asked for the find route's field: {draft_schema}"
+    );
+}
+
+/// The alternative names are searched beside the drafted one.
+///
+/// `Bohrmaschine` shares no word with `Cordless drill`, so the bag-of-words embedder scores that
+/// item at 0 against the drafted term: the ONLY way it can be in the answer is that the
+/// alternative was searched too. This is #342's whole finding, as a test.
+/// **MUST-RUN mutation:** `terms_of` returns `vec![query_of(draft)]` -> the German item is not in
+/// the answer and the ids assertion fails.
+#[sqlx::test]
+async fn a_find_searches_the_alternative_names_too(pool: PgPool) {
+    let (app, _embedder) = App::with_ai_and_embeddings(pool);
+    let s = bootstrap(&app).await;
+    let inv = create_inventory(&app, &s, "Haushalt").await;
+    let german = create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Bohrmaschine", "description": "Bohrmaschine" }),
+    )
+    .await;
+    create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Kerzen", "description": "Kerzen" }),
+    )
+    .await;
+    app.settle_embeddings().await;
+    app.ai()
+        .set_body(&drafted("Cordless drill", &["Bohrmaschine"]));
+
+    let body = app
+        .post(
+            &format!("/inventories/{inv}/ai/find"),
+            &s.token,
+            photo_body(),
+        )
+        .await
+        .expect(StatusCode::OK)
+        .json();
+
+    assert_eq!(app.ai().calls(), 1, "still one provider call per find");
+    let ids: Vec<String> = body["candidates"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|c| c["id"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(ids, vec![german.to_string()], "{body}");
+    assert_eq!(body["sure"], json!(true), "{body}");
+    // And the draft a client receives is the drafted name, not the alternative: the alternatives
+    // are a search term and they never leave the handler.
+    assert_eq!(body["draft"]["name"], json!("Cordless drill"));
+    assert!(
+        body["draft"]["alternatives"].is_null(),
+        "the alternatives are internal to the search: {body}"
+    );
+    assert!(body.get("alternatives").is_none(), "{body}");
+}
+
+/// Each item keeps its BEST score across the terms, not the first one and not an average.
+///
+/// The item's passage is `Bohrmaschine Bohrmaschine drill`: the drafted term (`Cordless drill`)
+/// scores it 0.32 and the alternative (`Bohrmaschine`) scores it 0.89. Best-of offers it; first
+/// wins -- the drafted term runs first -- leaves it under the floor and offers nothing.
+/// **MUST-RUN mutation:** replace the `and_modify(max)` merge in `find::search` with a plain
+/// `or_insert` (first term wins) -> the candidates list is empty and the length assertion fails.
+#[sqlx::test]
+async fn an_item_keeps_its_best_score_across_the_terms(pool: PgPool) {
+    let (app, _embedder) = App::with_ai_and_embeddings(pool);
+    let s = bootstrap(&app).await;
+    let inv = create_inventory(&app, &s, "Haushalt").await;
+    let german = create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Bohrmaschine", "description": "Bohrmaschine drill" }),
+    )
+    .await;
+    app.settle_embeddings().await;
+    app.ai()
+        .set_body(&drafted("Cordless drill", &["Bohrmaschine"]));
+
+    let body = app
+        .post(
+            &format!("/inventories/{inv}/ai/find"),
+            &s.token,
+            photo_body(),
+        )
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let candidates = body["candidates"].as_array().expect("a list");
+    assert_eq!(candidates.len(), 1, "{body}");
+    assert_eq!(candidates[0]["id"], json!(german.to_string()));
+    let score = candidates[0]["score"].as_f64().expect("a number");
+    assert!(
+        score > 0.85,
+        "the best of the two terms is 0.894 and the first is 0.316; got {score}"
+    );
 }
 
 /// Nothing near enough: an empty list, `sure` false, and the draft still there -- which is what

@@ -92,6 +92,14 @@ const STRING_ARRAY: Node = Node::Obj(&[
     ("items", Node::Obj(&[("type", STRING)])),
 ]);
 
+/// The leaves the two schemas share, named rather than repeated: the find schema below is the
+/// draft schema plus one field, and every node it copies is copied by reference so only the
+/// KEY NAMES are written twice. What holds the two together is not this -- it is
+/// `the_find_schema_is_the_draft_schema_plus_alternatives`, which compares the two byte strings.
+const OBJ_STRING: Node = Node::Obj(&[("type", STRING)]);
+const OBJ_NUMBER: Node = Node::Obj(&[("type", Node::Str("number"))]);
+const PROPERTY_LIST: Node = Node::Obj(&[("type", Node::Str("array")), ("items", PROPERTY_PAIR)]);
+
 const SCHEMA: Node = Node::Obj(&[
     ("type", Node::Str("object")),
     ("additionalProperties", Node::Bool(false)),
@@ -110,17 +118,75 @@ const SCHEMA: Node = Node::Obj(&[
         "properties",
         // FIELD_ORDER, and a test holds the two together.
         Node::Obj(&[
-            ("name", Node::Obj(&[("type", STRING)])),
-            ("description", Node::Obj(&[("type", STRING)])),
-            (
-                "properties",
-                Node::Obj(&[("type", Node::Str("array")), ("items", PROPERTY_PAIR)]),
-            ),
+            ("name", OBJ_STRING),
+            ("description", OBJ_STRING),
+            ("properties", PROPERTY_LIST),
             ("tags", STRING_ARRAY),
-            ("serial", Node::Obj(&[("type", STRING)])),
-            ("barcode", Node::Obj(&[("type", STRING)])),
-            ("confidence", Node::Obj(&[("type", Node::Str("number"))])),
+            ("serial", OBJ_STRING),
+            ("barcode", OBJ_STRING),
+            ("confidence", OBJ_NUMBER),
             ("from_image", STRING_ARRAY),
+        ]),
+    ),
+]);
+
+/// What `alternatives` is, said in the schema itself.
+///
+/// The schema is the only place a rule can be stated that a provider ignoring the system turn
+/// still reads, and `ask::ANSWER_DESCRIPTION` is the precedent: a `description` is inside the
+/// structured-output subset where `minItems` and `maxItems` are not. The CAP is not a promise the
+/// model can be held to -- [`crate::ai::find::normalise_alternatives`] enforces it -- and this is
+/// the request.
+pub const ALTERNATIVES_DESCRIPTION: &str = "Other names for this same thing, best first. Lead \
+     with the name this inventory would use for it, in the language and the wording of the names \
+     listed in the question, then up to three more names people call it. Short names only, the \
+     way a label reads; never a sentence, never a description, never the name already given \
+     above. An empty list is allowed.";
+
+const ALTERNATIVES: Node = Node::Obj(&[
+    ("type", Node::Str("array")),
+    ("items", OBJ_STRING),
+    ("description", Node::Str(ALTERNATIVES_DESCRIPTION)),
+]);
+
+/// The find call's schema: the draft's, plus `alternatives`, and nothing else.
+///
+/// **A separate schema and not a widened one.** `POST …/ai/draft` must keep asking for exactly
+/// what it asked for yesterday -- its answer is `AiDraft`, which two generated clients and
+/// `api/openapi.json` are built from -- so the extra field cannot go into [`SCHEMA`]. The
+/// alternatives never reach a client: they are a search term and they die in the handler.
+///
+/// `alternatives` is LAST, after `from_image`, so the eight fields the 2026-09-19 measurement was
+/// made on sit in exactly the positions it measured them in (see [`FIELD_ORDER`]). It is REQUIRED
+/// for the reason every other answerable field is: an optional field is one the model is entitled
+/// to omit, and it did. An empty list is always available to it.
+const FIND_SCHEMA: Node = Node::Obj(&[
+    ("type", Node::Str("object")),
+    ("additionalProperties", Node::Bool(false)),
+    (
+        "required",
+        Node::List(&[
+            "name",
+            "description",
+            "properties",
+            "tags",
+            "confidence",
+            "from_image",
+            "alternatives",
+        ]),
+    ),
+    (
+        "properties",
+        Node::Obj(&[
+            ("name", OBJ_STRING),
+            ("description", OBJ_STRING),
+            ("properties", PROPERTY_LIST),
+            ("tags", STRING_ARRAY),
+            ("serial", OBJ_STRING),
+            ("barcode", OBJ_STRING),
+            ("confidence", OBJ_NUMBER),
+            ("from_image", STRING_ARRAY),
+            ("alternatives", ALTERNATIVES),
         ]),
     ),
 ]);
@@ -151,6 +217,40 @@ pub fn schema() -> Box<serde_json::value::RawValue> {
 pub fn schema_value() -> serde_json::Value {
     serde_json::from_str(schema().get()).expect("valid JSON")
 }
+
+/// The find call's schema as the bytes it is sent as. See [`FIND_SCHEMA`].
+pub fn find_schema() -> Box<serde_json::value::RawValue> {
+    crate::ai::schema::to_raw(&FIND_SCHEMA)
+}
+
+/// The find schema as a `Value`, for tests. Parsed from the very bytes [`find_schema`] produces.
+pub fn find_schema_value() -> serde_json::Value {
+    serde_json::from_str(find_schema().get()).expect("valid JSON")
+}
+
+/// The find call's user turn, first line. The draft's sentence with the naming job added to it:
+/// a provider that ignores the system turn entirely still reads this one.
+pub const FIND_USER: &str =
+    "Draft the inventory item in this photograph, and name it the way this inventory names things.";
+
+/// The heading above the sampled names.
+pub const FIND_NAMES_HEAD: &str = "The names in this inventory look like these:";
+
+/// What is asked for beside the draft.
+///
+/// The ONE thing this adds to a draft, and the reason the find call is no longer the draft call:
+/// the provider names the thing in the language and the wording of the inventory that is being
+/// searched. Measured on staging (#342, `sha-d451827`): the provider drafts `cordless drill`, the
+/// item is `Bohrmaschine`, and the shipped embedder scores that pair at 0.8018 -- while the same
+/// thing said in German scores 0.8835. Three of the four things that smoke inventory holds came
+/// back with no candidate at all. An alternative name is what closes that gap, and it costs one
+/// list in an answer this API was already paying for.
+pub const FIND_ASK: &str = "\
+Besides your own name for the thing, fill alternatives with the name this inventory would use for
+it -- the language and the wording of the names above -- and then up to three other names people
+call this thing. Short names only, the way a label reads: no sentences, no descriptions, no
+brands or sizes. If the names above tell you nothing about this thing, answer with the closest
+names you would use for it yourself. An empty list is allowed.";
 
 #[cfg(test)]
 mod tests {
@@ -343,5 +443,105 @@ mod tests {
             pair_at.is_some(),
             "a property pair must serialise key before value: {text}"
         );
+    }
+
+    /// The find schema is the draft schema plus `alternatives`, **to the byte**.
+    ///
+    /// Two schemas written out separately would drift: a field added to a draft would silently
+    /// stop being asked for on the find route, and the two calls would describe different things
+    /// while sharing a name. This is the whole of what keeps them together -- the expected string
+    /// is BUILT from `schema()`'s own bytes, so a change to the draft schema is either mirrored
+    /// here or it fails, and the two edits `FIND_SCHEMA` needs are named in one place.
+    ///
+    /// It also pins the position: `alternatives` is LAST, after `from_image`, so the eight fields
+    /// the 2026-09-19 token measurement was made on keep the positions it measured.
+    /// **MUST-RUN mutation:** move `alternatives` ahead of `from_image` in `FIND_SCHEMA` -> this
+    /// fails on the byte comparison, while every structural assertion below stays green.
+    #[test]
+    fn the_find_schema_is_the_draft_schema_plus_alternatives() {
+        let draft = schema();
+        let draft = draft.get();
+        let alternatives = crate::ai::schema::to_raw(&ALTERNATIVES);
+        // The two closing braces are the `properties` object and the schema object; the new field
+        // goes just inside them.
+        let head = draft
+            .strip_suffix("}}")
+            .expect("the schema closes its properties object and itself");
+        let expected = format!("{head},\"alternatives\":{}}}}}", alternatives.get()).replace(
+            "\"confidence\",\"from_image\"]",
+            "\"confidence\",\"from_image\",\"alternatives\"]",
+        );
+        assert_eq!(find_schema().get(), expected);
+    }
+
+    /// The draft route's own call is untouched by any of this. `AiDraft` is what two generated
+    /// clients and `api/openapi.json` are built from, and a field added to the draft schema is a
+    /// field a client would have to be regenerated for.
+    /// **MUST-RUN mutation:** point `draft::request` at `find_schema()` -> the first assertion
+    /// fails with `the draft schema must not carry the find route's field`.
+    #[test]
+    fn the_draft_schema_never_learned_about_alternatives() {
+        assert!(
+            !schema().get().contains("alternatives"),
+            "the draft schema must not carry the find route's field"
+        );
+        assert!(!REQUIRED.contains(&"alternatives"));
+        let s = schema_value();
+        assert!(s["properties"]["alternatives"].is_null());
+    }
+
+    /// The one rule the schema itself states, because a provider that ignores the system turn
+    /// still reads the schema: what an alternative IS, and what it is not.
+    /// Mutation: drop the `description` from `ALTERNATIVES` -> the first assertion fails.
+    #[test]
+    fn the_find_schema_says_what_an_alternative_is() {
+        let s = find_schema_value();
+        let alt = &s["properties"]["alternatives"];
+        assert_eq!(alt["type"], "array");
+        assert_eq!(alt["items"]["type"], "string");
+        let described = alt["description"]
+            .as_str()
+            .unwrap_or_default()
+            .to_lowercase();
+        assert!(
+            described.contains("lead with the name this inventory would use"),
+            "the schema must say the first alternative is the inventory's own word: {described}"
+        );
+        assert!(
+            described.contains("short names only"),
+            "an alternative is a name and not a sentence: {described}"
+        );
+        // Required, for the reason every answerable field is required: a field the schema calls
+        // optional is a field the model is entitled to omit.
+        let required: Vec<&str> = s["required"]
+            .as_array()
+            .expect("required is a list")
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert!(required.contains(&"alternatives"), "{required:?}");
+    }
+
+    /// The find call's user turn carries the sample and asks for the alternatives. The sample is
+    /// data and the ask is a constant, exactly as `ask` splits its question from its rules.
+    /// **MUST-RUN mutation:** drop `FIND_ASK` from `find::user_turn` -> the `alternatives`
+    /// assertion fails; drop the names loop -> the `Bohrmaschine` assertion fails.
+    #[test]
+    fn the_find_user_turn_carries_the_names_and_asks_for_the_alternatives() {
+        let names = ["Bohrmaschine".to_owned(), "Handsaege".to_owned()];
+        let turn = crate::ai::find::user_turn(&names);
+        assert!(turn.starts_with(FIND_USER), "{turn}");
+        assert!(turn.contains(FIND_NAMES_HEAD), "{turn}");
+        assert!(turn.contains("- Bohrmaschine\n- Handsaege"), "{turn}");
+        assert!(turn.contains(FIND_ASK), "{turn}");
+        assert!(
+            turn.to_lowercase().contains("alternatives"),
+            "the turn must name the field it is asking to be filled: {turn}"
+        );
+        // An empty inventory is written out as such rather than left unsaid: a model shown a
+        // heading and nothing under it invents the names it was not given.
+        let empty = crate::ai::find::user_turn(&[]);
+        assert!(empty.contains("- (none)"), "{empty}");
+        assert!(empty.contains(FIND_ASK), "{empty}");
     }
 }
