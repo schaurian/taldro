@@ -340,6 +340,34 @@ describe('LookupView', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  /**
+   * Two writable inventories make the create a menu. Its entries were hand-built `href`s, and the router
+   * JSON-parses `?tag=4006381333931` into a number — which the create screen's validator dropped, so the new
+   * item lost the barcode it was made for. A router link quotes a value that would parse as something else.
+   */
+  it.each(['4006381333931', 'true'])(
+    'keeps a tag that looks like JSON (%s) through the inventory menu',
+    async (tag) => {
+      server.use(
+        http.get(`${base}/lookup/:tag`, () => HttpResponse.json(lookupResponse([]))),
+        http.get(`${base}/inventories`, () =>
+          HttpResponse.json([
+            inventory,
+            { ...inventory, id: 'i2', name: 'Garage', role: 'editor' },
+          ]),
+        ),
+      )
+      await renderWithRouter(<Lookup inv={null} tag={tag} />)
+
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Create item with this tag' }),
+      )
+      const garage = await screen.findByRole('menuitem', { name: 'Garage' })
+      expect(garage).toHaveAttribute('href', expect.stringMatching(/^\/inv\/i2\/items\/new\?/))
+      expect(searchOf(garage)).toEqual({ tag })
+    },
+  )
+
   it('names the inventory each cross-inventory match belongs to', async () => {
     await renderWithRouter(<Lookup inv={null} tag={LOOKUP_TAG} />)
 

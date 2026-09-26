@@ -39,8 +39,8 @@ describe('validateItemsSearch', () => {
 /**
  * `/items/new` carries two hand-editable keys: the level it was opened at, and the tags the
  * lookup screen sends when a scanned label needs a new item -- one string, or the list of every
- * tag a trashed item holds. Same JSON parsing applies, so `?tag=123` arrives as the NUMBER 123
- * and is not a tag.
+ * tag a trashed item holds. Same JSON parsing applies, so `?tag=123` arrives as the NUMBER 123,
+ * which is turned back into the text `123` rather than dropped.
  */
 describe('validateNewItemSearch', () => {
   it('keeps a parent and a tag, together or alone', () => {
@@ -49,6 +49,12 @@ describe('validateNewItemSearch', () => {
       tag: 'shelf-b-3',
     })
     expect(validateNewItemSearch({ tag: 'shelf-b-3' })).toEqual({ tag: 'shelf-b-3' })
+  })
+
+  it('turns a lone number or boolean back into the tag it was typed as', () => {
+    // An EAN-13 is all digits, so a hand-built `?tag=4006381333931` arrives JSON-parsed.
+    expect(validateNewItemSearch({ tag: 4006381333931 })).toEqual({ tag: '4006381333931' })
+    expect(validateNewItemSearch({ tag: true })).toEqual({ tag: 'true' })
   })
 
   it('keeps a list of tags, without blanks, non-strings or repeats', () => {
@@ -64,8 +70,6 @@ describe('validateNewItemSearch', () => {
   it.each([
     { tag: '' },
     { tag: '   ' },
-    { tag: 123 },
-    { tag: true },
     { tag: null },
     { tag: [] },
     { tag: ['', 4] },

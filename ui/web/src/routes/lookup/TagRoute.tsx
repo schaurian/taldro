@@ -9,7 +9,8 @@ import { useGlobalLookup } from '@/routes/lookup/useLookup'
  *
  * A cross-inventory lookup, because the label answers "where is this" and the answer is not confined to
  * whichever inventory was last on screen. Exactly one match opens the item straight away: the reader pointed
- * a camera at a label and the thing they want is the item, not a list of one.
+ * a camera at a label and the thing they want is the item, not a list of one. A trashed one opens its
+ * inventory's lookup of the tag instead, which is the screen that offers the restore.
  *
  * `replace: true` on that navigation, so Back from the item leaves the app rather than bouncing through the
  * resolver — which would immediately send them forward again.
@@ -21,12 +22,24 @@ export function TagRoute({ tag }: { tag: string }) {
 
   useEffect(() => {
     if (only === null || only === undefined) return
+    // A trashed item has no item screen — `GET …/items/{id}` does not return one, so the jump landed on
+    // "That item is not here". Its inventory's lookup of the same tag is where the trash is said and the
+    // restore is offered.
+    if (only.item.deleted_at != null) {
+      void navigate({
+        to: '/inv/$inv/lookup',
+        params: { inv: only.inventory.id },
+        search: { tag },
+        replace: true,
+      })
+      return
+    }
     void navigate({
       to: '/inv/$inv/items/$id',
       params: { inv: only.inventory.id, id: only.item.id },
       replace: true,
     })
-  }, [navigate, only])
+  }, [navigate, only, tag])
 
   return (
     <LookupView

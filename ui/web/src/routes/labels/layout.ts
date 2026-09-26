@@ -14,6 +14,12 @@ export const LABEL_MM = 25
 
 export const A4_MM = { width: 210, height: 297 } as const
 
+/**
+ * The most labels one request may ask for: the largest sheet `clampSpec` allows, which is A4 with no margins —
+ * 8 × 11 = 88. Every label mints a tag on its item, so a longer `?items=` list is refused rather than printed.
+ */
+export const MAX_LABELS = Math.floor(A4_MM.width / LABEL_MM) * Math.floor(A4_MM.height / LABEL_MM)
+
 export interface SheetSpec {
   columns: number
   rows: number

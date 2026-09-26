@@ -8,7 +8,7 @@ import { QrCode } from '@/components/QrCode'
 import { BrandMark } from '@/components/BrandMark'
 import { useItemQuery } from '@/routes/items/useItem'
 
-import { DEFAULT_SHEET, LABEL_MM, clampSpec, pageCount, place } from './layout'
+import { DEFAULT_SHEET, LABEL_MM, MAX_LABELS, clampSpec, pageCount, place } from './layout'
 import type { SheetSpec } from './layout'
 import { useGenerateTag } from './useLabels'
 
@@ -24,6 +24,10 @@ export function LabelsPage({ items }: { items: string[] }) {
   const { inventory, caps } = useInventory()
   const [spec, setSpec] = useState<SheetSpec>(DEFAULT_SHEET)
   const [showLogo, setShowLogo] = useState(false)
+  // Opening the link mints nothing: a `?items=` URL can be sent to anyone, or prefetched, and every label is
+  // a tag written onto an item. The tags are generated only once the reader presses the button, which is the
+  // confirmation.
+  const [started, setStarted] = useState(false)
 
   if (!caps.write) {
     return (
@@ -38,6 +42,15 @@ export function LabelsPage({ items }: { items: string[] }) {
       <EmptyState
         title="Nothing to print"
         body="Pick the things you want labels for, then come back."
+      />
+    )
+  }
+
+  if (items.length > MAX_LABELS) {
+    return (
+      <EmptyState
+        title="Too many labels"
+        body={`One sheet holds at most ${MAX_LABELS} labels, and this link asks for ${items.length}. Pick fewer things and print them in batches.`}
       />
     )
   }
@@ -100,9 +113,15 @@ export function LabelsPage({ items }: { items: string[] }) {
             checked={showLogo}
             onChange={(event) => setShowLogo(event.currentTarget.checked)}
           />
-          <Button type="button" onClick={() => window.print()}>
-            Print
-          </Button>
+          {started ? (
+            <Button type="button" onClick={() => window.print()}>
+              Print
+            </Button>
+          ) : (
+            <Button type="button" onClick={() => setStarted(true)}>
+              {items.length === 1 ? 'Create the tag' : `Create ${items.length} tags`}
+            </Button>
+          )}
         </Group>
       </div>
 
@@ -118,6 +137,7 @@ export function LabelsPage({ items }: { items: string[] }) {
                 xMm={p.xMm}
                 yMm={p.yMm}
                 showLogo={showLogo}
+                started={started}
               />
             ))}
         </div>
@@ -129,7 +149,7 @@ export function LabelsPage({ items }: { items: string[] }) {
 /**
  * One 25 mm square: the item's own `tags/generate` call, its QR, its number and its name.
  *
- * The generate runs once per item — `useRef` and not the mutation's own `isIdle`, which resets on every
+ * The generate runs once per item, and only after `started` — `useRef` and not the mutation's own `isIdle`, which resets on every
  * re-render of a component that has just been remounted by a spec change. The endpoint is idempotent, so a
  * repeat would mint nothing new; it would still be a round trip and an inventory lock per label.
  */
@@ -139,12 +159,14 @@ function LabelBox({
   xMm,
   yMm,
   showLogo,
+  started,
 }: {
   inv: string
   id: string
   xMm: number
   yMm: number
   showLogo: boolean
+  started: boolean
 }) {
   const item = useItemQuery(inv, id)
   const generate = useGenerateTag(inv)
@@ -152,10 +174,10 @@ function LabelBox({
   const mutate = generate.mutate
 
   useEffect(() => {
-    if (asked.current) return
+    if (!started || asked.current) return
     asked.current = true
     mutate(id)
-  }, [mutate, id])
+  }, [mutate, id, started])
 
   // The link when the server has a public UI URL, else the bare tag: a label with the bare tag still scans
   // in the apps and opens nothing in a phone's camera, which is better than a label with nothing on it.

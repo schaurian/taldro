@@ -1,5 +1,11 @@
-import { Anchor, Button, NavLink } from '@mantine/core'
-import type { AnchorProps, ButtonProps, ElementProps, NavLinkProps } from '@mantine/core'
+import { Anchor, Button, Menu, NavLink } from '@mantine/core'
+import type {
+  AnchorProps,
+  ButtonProps,
+  ElementProps,
+  MenuItemProps,
+  NavLinkProps,
+} from '@mantine/core'
 import { createLink } from '@tanstack/react-router'
 import type { Ref } from 'react'
 
@@ -43,9 +49,22 @@ function MantineNavLinkAnchor(props: NavLinkLinkProps) {
   return <NavLink component="a" {...props} />
 }
 
+type MenuItemLinkProps = MenuItemProps &
+  ElementProps<'a', keyof MenuItemProps> & { ref?: Ref<HTMLAnchorElement> }
+
+function MantineMenuItemAnchor(props: MenuItemLinkProps) {
+  return <Menu.Item component="a" {...props} />
+}
+
 /** A text link. */
 export const AnchorLink = createLink(MantineAnchor)
 /** A link that looks like a button -- a primary action that navigates rather than submits. */
 export const ButtonLink = createLink(MantineButtonAnchor)
 /** One row of the inventory nav. */
 export const NavLinkLink = createLink(MantineNavLinkAnchor)
+/**
+ * One entry of a `Menu` that navigates. A hand-built `href` is not the same thing: the router writes a search
+ * value JSON-quoted when it would otherwise parse back as something else, so `?tag=4006381333931` built by
+ * hand arrives as a NUMBER and a validator that wants a string drops it.
+ */
+export const MenuItemLink = createLink(MantineMenuItemAnchor)

@@ -42,7 +42,8 @@ export function validateItemsSearch(search: Record<string, unknown>): ItemsSearc
  * rule is that the old item is not found "with the NFC or QR code or number", and moving only
  * the one that was scanned would leave it findable by the other two. Blanks, non-strings and
  * repeats are dropped (a repeated tag in one POST is a 422), and a list that ends up empty is no
- * key at all.
+ * key at all. A lone number or boolean is the router's parse of a hand-built link and is turned back
+ * into its text (an EAN-13 barcode is all digits); inside a list it is still dropped.
  *
  * `?number=` is the third, and it is NOT one of the tags: the lookup screen sends it when a
  * retired number may be claimed again, and it seeds the number box. Putting it through `tag`
@@ -66,6 +67,11 @@ export function validateNewItemSearch(search: Record<string, unknown>): {
 }
 
 function tagSearch(raw: unknown): { tag?: string | string[] } {
+  // A hand-built `?tag=4006381333931` (an EAN-13 on a product) or `?tag=true` reaches here as the number or
+  // the boolean the router JSON-parsed it into. It was a label somebody scanned, so it goes back to its text
+  // rather than being dropped — which lost the tag the reader came here to put on the new item.
+  if (typeof raw === 'number' && Number.isFinite(raw)) return { tag: String(raw) }
+  if (typeof raw === 'boolean') return { tag: String(raw) }
   if (typeof raw === 'string') return raw.trim() === '' ? {} : { tag: raw.trim() }
   if (!Array.isArray(raw)) return {}
   const trimmed = raw.filter((t): t is string => typeof t === 'string').map((t) => t.trim())

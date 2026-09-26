@@ -43,6 +43,20 @@ describe('normaliseCodePayload', () => {
     expect(tag('shelf')).toBe(`REFUSED:${CONTROL}`)
   })
 
+  it('refuses a C1 control as the API does, not only C0 and DEL', () => {
+    // U+0085 NEXT LINE: Rust's `char::is_control` is true for it, and JS's `trim` does not strip it.
+    // The same case as `TagHygieneTest.kt`.
+    expect(tag('shelf\u0085b')).toBe(`REFUSED:${CONTROL}`)
+    expect(tag('\u0085')).toBe(`REFUSED:${CONTROL}`)
+  })
+
+  it('needs the whole tag part to be a generated tag, not just its start', () => {
+    // `tt-` + 16 base32 characters and then more is not a label of ours: the link is left whole.
+    const junk = 'https://x/t/tt-abcdefghijklmn23junk'
+    expect(tag(junk)).toBe(junk)
+    expect(isTaldroLink(junk)).toBe(false)
+  })
+
   it('counts unicode scalars, not utf-16 units', () => {
     // 128 emoji is 256 UTF-16 units and exactly the API's limit.
     expect(tag('🙂'.repeat(MAX_LENGTH))).toBe('🙂'.repeat(MAX_LENGTH))

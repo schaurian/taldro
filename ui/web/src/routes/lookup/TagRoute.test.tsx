@@ -32,6 +32,17 @@ describe('TagRoute', () => {
     )
   })
 
+  it('opens the lookup, not the item, when the one match is in the trash', async () => {
+    const trashed = lookupMatch(1, { deleted_at: '2026-03-01T09:00:00Z' })
+    answers([trashed])
+    const { router } = await renderWithRouter(<TagRoute tag={TAG} />)
+
+    await vi.waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/inv/${trashed.inventory.id}/lookup`),
+    )
+    expect(router.state.location.search).toEqual({ tag: TAG })
+  })
+
   it('lists every match when several carry it', async () => {
     answers([lookupMatch(1), lookupMatch(2)])
     const { router } = await renderWithRouter(<TagRoute tag={TAG} />)

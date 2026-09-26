@@ -13,7 +13,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { ItemNumberLine } from '@/components/ItemNumber'
 import { ItemPicker } from '@/components/ItemPicker'
-import { AnchorLink, ButtonLink } from '@/components/links'
+import { AnchorLink, ButtonLink, MenuItemLink } from '@/components/links'
 import { Photo } from '@/components/Photo'
 import { QrScanner } from '@/components/QrScanner'
 import { useToast } from '@/components/Toasts'
@@ -363,13 +363,9 @@ function CreateElsewhere({ tag }: { tag: string }) {
       </Menu.Target>
       <Menu.Dropdown>
         {writable.map((i) => (
-          <Menu.Item
-            key={i.id}
-            component="a"
-            href={`/inv/${i.id}/items/new?tag=${encodeURIComponent(tag)}`}
-          >
+          <MenuItemLink key={i.id} to="/inv/$inv/items/new" params={{ inv: i.id }} search={{ tag }}>
             {i.name}
-          </Menu.Item>
+          </MenuItemLink>
         ))}
       </Menu.Dropdown>
     </Menu>

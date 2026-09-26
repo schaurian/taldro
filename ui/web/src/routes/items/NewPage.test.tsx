@@ -39,7 +39,7 @@ const PARENT = '33333333-3333-7333-8333-000000000042'
 
 function mount(node: ReactNode, inv: InventorySummary = inventory) {
   return renderWithRouter(
-    <InventoryContext.Provider value={{ inventory: inv, caps: caps('owner') }}>
+    <InventoryContext.Provider value={{ inventory: inv, caps: caps(inv.role) }}>
       {node}
     </InventoryContext.Provider>,
   )
@@ -59,6 +59,17 @@ afterEach(() => {
 })
 
 describe('NewPage', () => {
+  it('gives a viewer the empty state rather than a form that 403s', async () => {
+    const bodies: unknown[] = []
+    server.use(postRecorder(bodies))
+    await mount(<NewPage tags={['shelf-b-3']} />, { ...inventory, role: 'viewer' })
+
+    expect(await screen.findByText('Viewer in this inventory')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/^name$/i)).toBeNull()
+    expect(screen.queryByRole('button', { name: /create item/i })).toBeNull()
+    expect(bodies).toEqual([])
+  })
+
   it('creates with only a name when nothing else was touched', async () => {
     // Absent means the API's documented default for every one of these, so sending
     // `description: ""`, `quantity: 1`, `[]` and `{}` would be noise on every create.
@@ -363,7 +374,8 @@ describe('NewPage', () => {
   /**
    * A viewer cannot create an item at all, so a viewer is never offered an AI action on the
    * form. Role gating hides; it never disables.
-   * Mutation: drop `caps.write` from the guard -> the `queryByRole` fails.
+   * Mutation: drop the `caps.write` early return in `NewPage` and `caps.write` from the draft guard
+   * -> the `queryByRole` fails.
    */
   it('never offers the action to a viewer', async () => {
     withAi()
@@ -372,7 +384,8 @@ describe('NewPage', () => {
         <NewPage />
       </InventoryContext.Provider>,
     )
-    await screen.findByLabelText(/^name$/i)
+    // A viewer gets the screen's own empty state, and so no form and no draft action on it.
+    await screen.findByText('Viewer in this inventory')
     expect(screen.queryByRole('button', { name: DRAFT_ACTION })).not.toBeInTheDocument()
   })
 

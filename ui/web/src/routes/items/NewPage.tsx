@@ -25,6 +25,7 @@ import { useDraftFromPhoto, useMyAi } from '@/ai/useAi'
 import { useInventory } from '@/api/roles'
 import type { AiDraft, ImageWrite } from '@/api/types'
 import { useAi } from '@/api/useServerInfo'
+import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { ImagePicker } from '@/components/ImagePicker'
@@ -72,12 +73,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-export function NewPage({
-  parent,
-  tags,
-  number,
-  draft: handed,
-}: {
+type NewPageProps = {
   parent?: string
   /**
    * The tags the new item should start with, from `?tag=` -- what the lookup screen sends: the
@@ -102,7 +98,26 @@ export function NewPage({
    * arrives separately, in memory -- `ai/photoHandoff.ts` says why.
    */
   draft?: AiDraft
-}) {
+}
+
+/**
+ * The create screen, or — for a viewer — the same early "no" `LabelsPage` gives. A viewer who reaches the URL
+ * would otherwise get a working form whose Create answers 403 after everything has been typed.
+ */
+export function NewPage(props: NewPageProps) {
+  const { caps } = useInventory()
+  if (!caps.write) {
+    return (
+      <EmptyState
+        title="Viewer in this inventory"
+        body="Only an editor can add things here. Ask an owner to make you an editor."
+      />
+    )
+  }
+  return <NewItemForm {...props} />
+}
+
+function NewItemForm({ parent, tags, number, draft: handed }: NewPageProps) {
   const { inventory, caps } = useInventory()
   const inv = inventory.id
   const create = useCreateItem(inv)

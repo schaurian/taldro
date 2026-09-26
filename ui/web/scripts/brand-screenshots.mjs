@@ -58,6 +58,7 @@ try {
     })
     await page.goto(`http://127.0.0.1:5174/inv/${inv.id}/labels?items=${item.id}`)
     await page.getByText('Coffee grinder', { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Create the tag' }).click()
     await page.locator('.qr').waitFor()
     await page.getByRole('checkbox', { name: 'Show logo' }).check()
     await page

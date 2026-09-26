@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { InventoryContext, caps } from '@/api/roles'
 import type { ItemDto } from '@/api/types'
 import { LabelsPage } from '@/routes/labels/LabelsPage'
+import { MAX_LABELS } from '@/routes/labels/layout'
 
 import { inventory, item } from '../../../test/fixtures'
 import { base } from '../../../test/handlers'
@@ -53,6 +54,7 @@ describe('LabelsPage', () => {
       http.get(`${base}/inventories/:inv/items/:id`, () => HttpResponse.json(asDetail(only))),
     )
     const { container } = await renderWithRouter(inInventory(<LabelsPage items={[only.id]} />))
+    await userEvent.click(await screen.findByRole('button', { name: 'Create the tag' }))
     const toggle = await screen.findByRole('checkbox', { name: 'Show logo' })
     expect(toggle).not.toBeChecked()
     expect(container.querySelector('.taldro-mark-print')).toBeNull()
@@ -78,6 +80,7 @@ describe('LabelsPage', () => {
     )
 
     await renderWithRouter(inInventory(<LabelsPage items={[a.id, b.id]} />))
+    await userEvent.click(await screen.findByRole('button', { name: 'Create 2 tags' }))
 
     const boxes = await screen.findAllByTestId(/^label-/)
     expect(boxes).toHaveLength(2)
@@ -137,10 +140,96 @@ describe('LabelsPage', () => {
     const box = await screen.findByTestId(`label-${only.id}`)
     expect(box.style.width).toBe('25mm')
     expect(box.style.height).toBe('25mm')
+    await userEvent.click(screen.getByRole('button', { name: 'Create the tag' }))
     expect(box.closest('.taldro-labels')).not.toBeNull()
     // The controls are inside the element `@media print { .taldro-print-hidden { display: none } }` hides.
     const print = screen.getByRole('button', { name: 'Print' })
     expect(print.closest('.taldro-print-hidden')).not.toBeNull()
     expect(container.querySelectorAll('.taldro-labels')).toHaveLength(1)
+  })
+
+  it('mints nothing on opening the link, only when the button is pressed', async () => {
+    const asked: string[] = []
+    generates(asked)
+    const only = item(5, { number: '000-005' })
+    server.use(
+      http.get(`${base}/inventories/:inv/items/:id`, () => HttpResponse.json(asDetail(only))),
+    )
+
+    await renderWithRouter(inInventory(<LabelsPage items={[only.id]} />))
+
+    // The label is drawn — its name has been read — and still no tag has been asked for.
+    expect(await screen.findByText('000-005')).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(asked).toEqual([])
+    expect(screen.queryByRole('button', { name: 'Print' })).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Create the tag' }))
+    await vi.waitFor(() => expect(asked).toEqual([only.id]))
+    expect(await screen.findByRole('button', { name: 'Print' })).toBeInTheDocument()
+  })
+
+  it('refuses more labels than the largest sheet holds, and mints nothing', async () => {
+    expect(MAX_LABELS).toBe(88)
+    const asked: string[] = []
+    generates(asked)
+    const ids = Array.from({ length: MAX_LABELS + 1 }, (_, n) => item(n + 1).id)
+
+    await renderWithRouter(inInventory(<LabelsPage items={ids} />))
+
+    expect(await screen.findByText('Too many labels')).toBeInTheDocument()
+    expect(screen.getByText(/at most 88 labels, and this link asks for 89/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Create/ })).toBeNull()
+    expect(asked).toEqual([])
+  })
+
+  it('draws a full sheet of 88', async () => {
+    const ids = Array.from({ length: MAX_LABELS }, (_, n) => item(n + 1).id)
+    server.use(
+      http.get(`${base}/inventories/:inv/items/:id`, ({ params }) =>
+        HttpResponse.json(asDetail(item(Number(String(params.id).slice(-12))))),
+      ),
+    )
+    await renderWithRouter(inInventory(<LabelsPage items={ids} />))
+    expect(await screen.findByRole('button', { name: 'Create 88 tags' })).toBeInTheDocument()
+  })
+
+  /**
+   * Each success used to invalidate the whole inventory, which refetched every item query on the sheet —
+   * one per label — per success: 20 labels cost 20 POSTs and 230 item GETs. A success now writes its tag
+   * into its own item's cache and nothing else is refetched.
+   */
+  it('costs one POST and at most one GET per label', async () => {
+    const posts: string[] = []
+    const gets: string[] = []
+    const items = Array.from({ length: 20 }, (_, n) => item(n + 1, { number: `000-${n + 1}` }))
+    server.use(
+      http.post(`${base}/inventories/:inv/items/:id/tags/generate`, ({ params }) => {
+        const id = params.id as string
+        posts.push(id)
+        const tag = `tt-${'a'.repeat(4)}${id.slice(-12).replace(/\d/g, (d) => 'bcdefghijk'[Number(d)] ?? 'a')}`
+        return HttpResponse.json({ tag, url: `https://ui.example/t/${tag}` }, { status: 201 })
+      }),
+      http.get(`${base}/inventories/:inv/items/:id`, ({ params }) => {
+        const id = params.id as string
+        gets.push(id)
+        const found = items.find((i) => i.id === id)
+        return found === undefined
+          ? HttpResponse.json({ code: 'not_found', message: 'no' }, { status: 404 })
+          : HttpResponse.json(asDetail(found))
+      }),
+    )
+
+    const { container } = await renderWithRouter(
+      inInventory(<LabelsPage items={items.map((i) => i.id)} />),
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'Create 20 tags' }))
+
+    await vi.waitFor(() => expect(container.querySelectorAll('.qr')).toHaveLength(20))
+    await vi.waitFor(() => expect(posts).toHaveLength(20))
+    // Let any refetch a success would have set off land before counting.
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(posts).toHaveLength(20)
+    expect(gets.length).toBeLessThanOrEqual(21)
   })
 })
