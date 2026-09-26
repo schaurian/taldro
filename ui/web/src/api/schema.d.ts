@@ -1035,7 +1035,7 @@ export interface components {
              *     `plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`), a `conflict`
              *     (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`), an `unauthorized`
              *     (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
-             *     (`email_disabled`, `ai_disabled`, `ai_busy`), a `bad_gateway` (`ai_provider`) and a
+             *     (`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`), a `bad_gateway` (`ai_provider`) and a
              *     `token_name_taken`; the numbers a plan refusal needs (`limit`, `used`, `adding`,
              *     `seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited`.
              *     Free-form on purpose -- a schema that pinned it to an object would make the 422 body
@@ -1142,6 +1142,15 @@ export interface components {
          *     true sentence about what arrived; the id map, so a client can send each photograph to its item
          *     afterwards. */
         ImportSummary: {
+            /**
+             * Format: int64
+             * @description Items whose parent the archive did not carry, placed at the top level instead of refusing
+             *     the archive: an export is not a snapshot, and a box deleted while it was being written
+             *     leaves its contents behind it. Counted in `items` or `trashed` as well; 0 for any archive
+             *     written while nothing moved. Not `required` in the document: a client built before it
+             *     existed reads the summary exactly as it did, and one that knows it can say so.
+             */
+            detached?: number;
             /** @description The archive's item id to the id of the item this import made from it, for every item the
              *     archive carried, trashed ones included. The photographs follow the import one request
              *     each -- `PATCH /inventories/{inv}/items/{id}` with `image` -- and this is how each one
@@ -3151,6 +3160,17 @@ export interface operations {
             /** @description rate_limited: one export per inventory per 60 seconds; details.retry_after_seconds says how long is left */
             429: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unavailable: details.reason export_busy, as many exports as this server runs at once are running; Retry-After says when to come back */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {

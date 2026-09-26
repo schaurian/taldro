@@ -13,7 +13,7 @@
 //! here waits on the network: the body is spooled before the transaction opens, and the
 //! photographs are not in it.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use sqlx::types::Json as SqlJson;
 use time::OffsetDateTime;
@@ -35,6 +35,21 @@ pub struct Built {
     pub trashed: i64,
     /// One past the highest number the items hold: where [`retired_numbers`] carries on from.
     pub next_number: i32,
+    /// Items whose parent the archive did not carry, placed at the top level ([`Order::detached`]).
+    pub detached: i64,
+}
+
+/// The replay order, and which items arrive without the parent the archive named.
+#[derive(Debug)]
+pub struct Order {
+    /// Indices into `doc.items`, parents before children.
+    pub indices: Vec<usize>,
+    /// Items whose `parent_id` names an item this archive does not carry. They are placed at the
+    /// top level and counted, not refused: an export is not a snapshot, so a box deleted or purged
+    /// while its contents were being written produces exactly this archive, and refusing it would
+    /// refuse a person's only copy for a box that no longer exists. A loop is still refused -- it
+    /// has no top to place anything at, and no export produces one.
+    pub detached: BTreeSet<usize>,
 }
 
 /// Indices into `doc.items`, parents before children.
@@ -55,7 +70,7 @@ pub struct Built {
 /// Every error sentence here is word for word the one the counting version produced, because a
 /// client branches on them and an archive that was refused yesterday must be refused the same way
 /// today.
-pub fn order(doc: &ImportDocument) -> AppResult<Vec<usize>> {
+pub fn order(doc: &ImportDocument) -> AppResult<Order> {
     let mut by_id: BTreeMap<Uuid, usize> = BTreeMap::new();
     for (index, item) in doc.items.iter().enumerate() {
         if by_id.insert(item.id, index).is_some() {
@@ -66,21 +81,19 @@ pub fn order(doc: &ImportDocument) -> AppResult<Vec<usize>> {
         }
     }
 
-    // Parent index -> its children, and the items that have no parent at all. One pass, and the
-    // dangling-parent refusal happens in it: a parent this archive does not carry has no index to
-    // hang a child on, which is the same statement the separate pass used to make.
+    // Parent index -> its children, and the items that have no parent at all -- which includes an
+    // item whose parent this archive does not carry (see `Order::detached`).
     let mut children: Vec<Vec<usize>> = vec![Vec::new(); doc.items.len()];
     let mut roots: Vec<usize> = Vec::new();
+    let mut detached = BTreeSet::new();
     for (index, item) in doc.items.iter().enumerate() {
         match item.parent_id {
             None => roots.push(index),
             Some(parent) => match by_id.get(&parent) {
                 Some(&at) => children[at].push(index),
                 None => {
-                    return Err(AppError::field(
-                        &format!("items[{index}].parent_id"),
-                        "names an item this archive does not carry",
-                    ));
+                    roots.push(index);
+                    detached.insert(index);
                 }
             },
         }
@@ -112,7 +125,10 @@ pub fn order(doc: &ImportDocument) -> AppResult<Vec<usize>> {
             "is part of a loop: an item cannot be inside itself",
         ));
     }
-    Ok(out)
+    Ok(Order {
+        indices: out,
+        detached,
+    })
 }
 
 /// The inventory and every item, live, with its tags and its number.
@@ -123,7 +139,7 @@ pub async fn inventory_and_items(
     tx: &mut PgTransaction<'_>,
     owner: Uuid,
     doc: &ImportDocument,
-    order: &[usize],
+    order: &Order,
 ) -> AppResult<Built> {
     let mut v = Validator::new();
     let name = v.text("inventory.name", &doc.inventory.name, 1, 100);
@@ -170,7 +186,7 @@ pub async fn inventory_and_items(
     let mut trashed = 0i64;
     let mut highest_number: i32 = 0;
 
-    for &index in order {
+    for &index in &order.indices {
         let item = &doc.items[index];
         let field = |suffix: &str| format!("items[{index}].{suffix}");
 
@@ -197,9 +213,12 @@ pub async fn inventory_and_items(
         v.finish()?;
 
         let new_id = Uuid::now_v7();
-        let parent = item
-            .parent_id
-            .map(|old| *ids.get(&old).expect("order() placed the parent first"));
+        let parent = if order.detached.contains(&index) {
+            None
+        } else {
+            item.parent_id
+                .map(|old| *ids.get(&old).expect("order() placed the parent first"))
+        };
         if let Some(parent) = parent {
             // The same check `POST /items` makes. It cannot fail here -- `order` put the parent
             // in first -- and it is made anyway, because "the import goes through the same rules"
@@ -260,6 +279,7 @@ pub async fn inventory_and_items(
         items,
         trashed,
         next_number: highest_number,
+        detached: i64::try_from(order.detached.len()).unwrap_or(i64::MAX),
     })
 }
 
@@ -415,7 +435,7 @@ mod tests {
             item(2, Some(1)),
             item(1, None)
         ));
-        let order = order(&d).expect("a tree orders");
+        let order = order(&d).expect("a tree orders").indices;
         let position = |id: u8| {
             let want = format!("018f4b2c-0000-7000-8000-0000000000{id:02}");
             order
@@ -428,14 +448,22 @@ mod tests {
         assert_eq!(order.len(), 3, "every item is ordered exactly once");
     }
 
+    /// The archive an export produces when a box is purged while its contents are being written:
+    /// the child is in it, the parent is not. It arrives at the top level and is counted, and its
+    /// own children stay inside it.
     #[test]
-    fn a_parent_that_is_not_in_the_archive_is_named_and_refused() {
-        let d = doc(&item(2, Some(9)));
-        let err = order(&d).expect_err("a dangling parent is refused");
-        assert!(
-            matches!(&err, AppError::Validation(e)
-                if e.iter().any(|f| f.field.contains("parent_id"))),
-            "the failure has to name the field: {err:?}"
+    fn a_parent_that_is_not_in_the_archive_leaves_its_child_at_the_top_level() {
+        let d = doc(&format!("{},{}", item(3, Some(2)), item(2, Some(9))));
+        let order = order(&d).expect("a missing parent is not a refusal");
+        assert_eq!(
+            order.detached,
+            BTreeSet::from([1]),
+            "item 2, and only item 2"
+        );
+        assert_eq!(
+            order.indices,
+            vec![1, 0],
+            "the orphan first, then what is inside it"
         );
     }
 
@@ -496,7 +524,7 @@ mod tests {
             .collect();
 
         let started = std::time::Instant::now();
-        let order = order(&d).expect("a chain orders");
+        let order = order(&d).expect("a chain orders").indices;
         let took = started.elapsed();
         assert_eq!(order.len(), N, "every item is ordered exactly once");
         // Parents first: the list was child-first, so the order has to be the reverse of it.

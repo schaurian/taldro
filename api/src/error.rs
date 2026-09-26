@@ -171,6 +171,11 @@ pub enum AppError {
     #[error("this route is not implemented yet")]
     NotImplemented,
 
+    /// Every export slot is taken (`export::SLOTS`): the server is streaming as many archives as
+    /// the pod has memory for. A 503 with a reason, like `AiBusy`: not the caller's fault and not
+    /// permanent, and the reason is what lets a client say which of the two it was.
+    #[error("the server is busy with other exports; try again in a minute")]
+    ExportBusy,
     #[error("service unavailable")]
     Unavailable,
     #[error("internal error")]
@@ -208,7 +213,7 @@ pub struct ErrorDetail {
     /// `plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`), a `conflict`
     /// (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`), an `unauthorized`
     /// (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
-    /// (`email_disabled`, `ai_disabled`, `ai_busy`), a `bad_gateway` (`ai_provider`) and a
+    /// (`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`), a `bad_gateway` (`ai_provider`) and a
     /// `token_name_taken`; the numbers a plan refusal needs (`limit`, `used`, `adding`,
     /// `seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited`.
     /// Free-form on purpose -- a schema that pinned it to an object would make the 422 body
@@ -259,7 +264,9 @@ impl AppError {
             | PlanExpired { .. }
             | PlanNoAi => StatusCode::FORBIDDEN,
             PlanConflict(_) => StatusCode::CONFLICT,
-            Unavailable | EmailDisabled | AiDisabled | AiBusy => StatusCode::SERVICE_UNAVAILABLE,
+            Unavailable | EmailDisabled | AiDisabled | AiBusy | ExportBusy => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
             NotImplemented => StatusCode::NOT_IMPLEMENTED,
             AiUpstream => StatusCode::BAD_GATEWAY,
             Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -299,7 +306,7 @@ impl AppError {
             | PlanExpired { .. }
             | PlanNoAi => "forbidden",
             PlanConflict(_) => "conflict",
-            Unavailable | EmailDisabled | AiDisabled | AiBusy => "unavailable",
+            Unavailable | EmailDisabled | AiDisabled | AiBusy | ExportBusy => "unavailable",
             NotImplemented => "not_implemented",
             AiUpstream => "bad_gateway",
             Internal(_) => "internal",
@@ -327,6 +334,7 @@ impl AppError {
             AppError::AiUpstream => json!({ "reason": "ai_provider" }),
             AppError::AiAllowanceUsed => json!({ "reason": "ai_allowance_used" }),
             AppError::AiBusy => json!({ "reason": "ai_busy" }),
+            AppError::ExportBusy => json!({ "reason": "export_busy" }),
             AppError::EmailUnverified => json!({ "reason": "email_unverified" }),
             AppError::PlanItemLimit { limit, items } => {
                 json!({ "reason": "plan_item_limit", "limit": limit, "items": items })

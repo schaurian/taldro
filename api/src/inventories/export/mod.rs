@@ -3,11 +3,22 @@
 pub mod archive;
 pub mod model;
 
-use axum::body::Body;
+use std::future::Future;
+use std::io;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::task::{Context, Poll};
+use std::time::Duration;
+
+use axum::body::{Body, Bytes};
 use axum::extract::State;
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
+use futures_lite::StreamExt;
 use sqlx::PgPool;
+use tokio::io::AsyncWrite;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::time::Sleep;
 use tokio_util::io::ReaderStream;
 use uuid::Uuid;
 
@@ -24,6 +35,167 @@ pub const COOLDOWN_SECONDS: f64 = 60.0;
 /// window, not a buffer -- the writer blocks here whenever the client stops reading, which is what
 /// keeps a slow phone from turning a large inventory into a large allocation.
 pub const PIPE_BYTES: usize = 64 * 1024;
+
+/// How long one write into the pipe may make no progress before the export gives up. The client
+/// stopped reading: a phone that lost its network, or somebody holding the socket open on purpose.
+/// Either way the writer is holding up to one photograph (`TALDRO_MAX_IMAGE_BYTES`, plus sqlx's
+/// copy of the row) and a slot, and the request timeout does not reach it -- that covers the
+/// handler, which returned long ago, not the body. A minute is far longer than any network that is
+/// still delivering takes to drain 64 KiB, and short against how long a stalled export would
+/// otherwise live: for ever.
+pub const STALL_LIMIT: Duration = Duration::from_secs(60);
+
+/// How many exports this process streams at once. Three. Each holds at most one photograph and
+/// sqlx's copy of it -- 20 MiB at the default 10 MiB image limit -- plus one item page and the
+/// pipe, so three are 60-odd MiB of the half of the pod's 256 MiB that `capacity` leaves for
+/// everything that is not blocking work. The cooldown does not bound this: it limits how often one
+/// inventory starts an export, and a member of several inventories starts one in each.
+///
+/// A cap of its own and not permits from [`crate::capacity::Budget`]: an export holds its photo for
+/// as long as the client takes to read it -- up to [`STALL_LIMIT`] -- and budget held that long
+/// would turn one slow phone into every login on the server answering 503.
+pub const SLOTS: usize = 3;
+
+/// The export gate. Refuses at once rather than waiting: an export lasts minutes, so a waiter
+/// would almost never get in within any wait worth making, and the refusal is a 503 with
+/// `Retry-After` and a reason the clients can put a sentence to.
+#[derive(Clone, Debug)]
+pub struct Slots {
+    permits: Arc<Semaphore>,
+}
+
+impl Default for Slots {
+    fn default() -> Self {
+        Slots::new()
+    }
+}
+
+impl Slots {
+    pub fn new() -> Slots {
+        Slots {
+            permits: Arc::new(Semaphore::new(SLOTS)),
+        }
+    }
+
+    pub fn take(&self) -> AppResult<OwnedSemaphorePermit> {
+        self.permits.clone().try_acquire_owned().map_err(|_| {
+            tracing::info!(
+                slots = SLOTS,
+                "an export was refused: every export slot is taken"
+            );
+            AppError::ExportBusy
+        })
+    }
+
+    /// How many slots are free. For tests, which need to see a slot come back.
+    pub fn available(&self) -> usize {
+        self.permits.available_permits()
+    }
+}
+
+/// The archive as a response body, written by a task of its own behind a pipe.
+///
+/// **How it ends is the contract.** A body that simply stops is a complete download to every
+/// browser and to Android's `ContentResolver`, so a writer that failed half way would hand the
+/// person a truncated zip saved as a success. So the writer's result is the body's last word: when
+/// the pipe runs dry the body asks the task how it went, and a failure is yielded as an error --
+/// which hyper answers by cutting the connection instead of terminating the chunked body, and every
+/// client reports as a failed download.
+///
+/// `slot` is held by the writer, not by the body: a stalled reader keeps only the pipe and its
+/// socket once [`STALL_LIMIT`] has ended the writer, never a slot or a photograph.
+pub fn stream(
+    pool: PgPool,
+    inventory_id: Uuid,
+    head: model::ExportHead,
+    slot: OwnedSemaphorePermit,
+    stall: Duration,
+) -> Body {
+    let (writer, reader) = tokio::io::duplex(PIPE_BYTES);
+    // Spawned, not awaited: the response head goes out now, and the archive is produced behind it.
+    // When the client disappears the body is dropped, `reader` with it, and the next write here
+    // fails -- which ends this task and returns its pooled connection.
+    let task = tokio::spawn(async move {
+        let _slot = slot;
+        let written = archive::write(Stalled::new(writer, stall), pool, inventory_id, head).await;
+        if let Err(e) = &written {
+            tracing::warn!(error = format!("{e:#}"), %inventory_id, "the export stream ended early");
+        }
+        written
+    });
+    let verdict = futures_lite::stream::once_future(async move {
+        let failure = match task.await {
+            Ok(Ok(())) => return None,
+            Ok(Err(e)) => format!("the export failed: {e:#}"),
+            Err(e) => format!("the export task died: {e}"),
+        };
+        Some(Err::<Bytes, _>(io::Error::other(failure)))
+    })
+    .filter_map(|last| last);
+    Body::from_stream(ReaderStream::new(reader).chain(verdict))
+}
+
+/// A writer whose every write must make progress within `limit`. The pipe is the only place the
+/// export waits on its client, so this is the one clock the stalled reader runs into.
+pub struct Stalled<W> {
+    inner: W,
+    limit: Duration,
+    /// Armed by the first `Pending`, disarmed by any progress.
+    deadline: Option<Pin<Box<Sleep>>>,
+}
+
+impl<W> Stalled<W> {
+    pub fn new(inner: W, limit: Duration) -> Stalled<W> {
+        Stalled {
+            inner,
+            limit,
+            deadline: None,
+        }
+    }
+
+    fn wait<T>(
+        &mut self,
+        cx: &mut Context<'_>,
+        polled: Poll<io::Result<T>>,
+    ) -> Poll<io::Result<T>> {
+        if polled.is_ready() {
+            self.deadline = None;
+            return polled;
+        }
+        let limit = self.limit;
+        let deadline = self
+            .deadline
+            .get_or_insert_with(|| Box::pin(tokio::time::sleep(limit)));
+        match deadline.as_mut().poll(cx) {
+            Poll::Ready(()) => Poll::Ready(Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!("the client read nothing for {}s", limit.as_secs_f64()),
+            ))),
+            Poll::Pending => Poll::Pending,
+        }
+    }
+}
+
+impl<W: AsyncWrite + Unpin> AsyncWrite for Stalled<W> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let polled = Pin::new(&mut self.inner).poll_write(cx, buf);
+        self.wait(cx, polled)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let polled = Pin::new(&mut self.inner).poll_flush(cx);
+        self.wait(cx, polled)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let polled = Pin::new(&mut self.inner).poll_shutdown(cx);
+        self.wait(cx, polled)
+    }
+}
 
 /// Takes this inventory's export slot, or says how long is left.
 ///
@@ -75,31 +247,25 @@ pub async fn claim(pool: &PgPool, inventory_id: Uuid, cooldown_seconds: f64) -> 
               (status = 400, description = "bad_request: the inventory id is not a UUID", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
-              (status = 429, description = "rate_limited: one export per inventory per 60 seconds; details.retry_after_seconds says how long is left", body = ErrorBody)))]
+              (status = 429, description = "rate_limited: one export per inventory per 60 seconds; details.retry_after_seconds says how long is left", body = ErrorBody),
+              (status = 503, description = "unavailable: details.reason export_busy, as many exports as this server runs at once are running; Retry-After says when to come back", body = ErrorBody,
+                  headers(("Retry-After" = String, description = "Seconds to wait")))))]
 pub async fn export_inventory(
     State(state): State<AppState>,
     m: Member<Viewer>,
 ) -> AppResult<Response> {
     // Before the cooldown is spent: a head that cannot be read is a failure this route can still
-    // answer with a document, and spending the slot on it would lock the inventory out for a
+    // answer with a document, and spending the cooldown on it would lock the inventory out for a
     // minute for nothing.
+    //
+    // The slot before both: a caller refused because the server is busy must not have spent the
+    // inventory's minute on it either.
+    let slot = state.export_slots.take()?;
     let head = model::head(&state.pool, m.inventory_id, m.user.id).await?;
     claim(&state.pool, m.inventory_id, COOLDOWN_SECONDS).await?;
     let file_name = model::file_name(&head.inventory.name, head.exported_at);
 
-    let (writer, reader) = tokio::io::duplex(PIPE_BYTES);
-    let pool = state.pool.clone();
-    let inventory_id = m.inventory_id;
-    // Spawned, not awaited: the response head goes out now, and the archive is produced behind it.
-    // When the client disappears the body is dropped, `reader` with it, and the next write here
-    // fails -- which ends this task and returns its pooled connection. That is the only stop
-    // condition it needs.
-    tokio::spawn(async move {
-        if let Err(e) = archive::write(writer, pool, inventory_id, head).await {
-            tracing::warn!(error = format!("{e:#}"), %inventory_id, "the export stream ended early");
-        }
-    });
-
+    let body = stream(state.pool.clone(), m.inventory_id, head, slot, STALL_LIMIT);
     Ok((
         [
             (header::CONTENT_TYPE, "application/zip".to_owned()),
@@ -108,7 +274,7 @@ pub async fn export_inventory(
                 format!("attachment; filename=\"{file_name}\""),
             ),
         ],
-        Body::from_stream(ReaderStream::new(reader)),
+        body,
     )
         .into_response())
 }

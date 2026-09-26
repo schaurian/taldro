@@ -28,6 +28,7 @@ import kotlinx.serialization.encoding.*
  * @param inventory 
  * @param items Live items. A trashed item is counted in `trashed`, not here.
  * @param trashed 
+ * @param detached Items whose parent the archive did not carry, placed at the top level instead of refusing the archive: an export is not a snapshot, and a box deleted while it was being written leaves its contents behind it. Counted in `items` or `trashed` as well; 0 for any archive written while nothing moved. Not `required` in the document: a client built before it existed reads the summary exactly as it did, and one that knows it can say so.
  */
 @Serializable
 
@@ -41,7 +42,10 @@ data class ImportSummary (
     /* Live items. A trashed item is counted in `trashed`, not here. */
     @SerialName(value = "items") @Required val items: kotlin.Long,
 
-    @SerialName(value = "trashed") @Required val trashed: kotlin.Long
+    @SerialName(value = "trashed") @Required val trashed: kotlin.Long,
+
+    /* Items whose parent the archive did not carry, placed at the top level instead of refusing the archive: an export is not a snapshot, and a box deleted while it was being written leaves its contents behind it. Counted in `items` or `trashed` as well; 0 for any archive written while nothing moved. Not `required` in the document: a client built before it existed reads the summary exactly as it did, and one that knows it can say so. */
+    @SerialName(value = "detached") val detached: kotlin.Long? = null
 
 ) {
 

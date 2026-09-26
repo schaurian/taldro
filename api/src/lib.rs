@@ -77,6 +77,9 @@ pub struct AppState {
     /// [`inventories::import::MAX_IMPORT_BYTES`] of the pod's `/tmp`, and the rebuild behind it
     /// pegs a worker for as long as it runs.
     pub import_slots: inventories::import::Slots,
+    /// How many exports stream at once in this process ([`inventories::export::SLOTS`]). Shared by
+    /// every clone of the state, so a test holds the one gate the route takes from.
+    pub export_slots: inventories::export::Slots,
     /// The mail a handler started without waiting for it -- `POST /auth/forgot` and nothing else
     /// today. Shared by every clone of the state, so a test holds the one list the server fills.
     pub mail_tasks: mail::Background,
@@ -191,6 +194,7 @@ impl AppState {
             ai_ask_limiter,
             embeddings,
             import_slots: inventories::import::Slots::new(),
+            export_slots: inventories::export::Slots::new(),
             mail_tasks: mail::Background::default(),
             plans,
             plan_redeem_limiter,

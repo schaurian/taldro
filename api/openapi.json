@@ -1834,6 +1834,24 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "unavailable: details.reason export_busy, as many exports as this server runs at once are running; Retry-After says when to come back",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds to wait"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -5371,7 +5389,7 @@
             "example": "not_found"
           },
           "details": {
-            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,\n`token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,\n`plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,\n`plan_expired`, `plan_no_ai`, `plan_key_signature`, `plan_key_unknown_version`,\n`plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`), a `conflict`\n(`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`, `ai_disabled`, `ai_busy`), a `bad_gateway` (`ai_provider`) and a\n`token_name_taken`; the numbers a plan refusal needs (`limit`, `used`, `adding`,\n`seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited`.\nFree-form on purpose -- a schema that pinned it to an object would make the 422 body\ninvalid."
+            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,\n`token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,\n`plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,\n`plan_expired`, `plan_no_ai`, `plan_key_signature`, `plan_key_unknown_version`,\n`plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`), a `conflict`\n(`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`), a `bad_gateway` (`ai_provider`) and a\n`token_name_taken`; the numbers a plan refusal needs (`limit`, `used`, `adding`,\n`seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited`.\nFree-form on purpose -- a schema that pinned it to an object would make the 422 body\ninvalid."
           },
           "message": {
             "type": "string"
@@ -5605,6 +5623,11 @@
           "ids"
         ],
         "properties": {
+          "detached": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Items whose parent the archive did not carry, placed at the top level instead of refusing\nthe archive: an export is not a snapshot, and a box deleted while it was being written\nleaves its contents behind it. Counted in `items` or `trashed` as well; 0 for any archive\nwritten while nothing moved. Not `required` in the document: a client built before it\nexisted reads the summary exactly as it did, and one that knows it can say so."
+          },
           "ids": {
             "type": "object",
             "description": "The archive's item id to the id of the item this import made from it, for every item the\narchive carried, trashed ones included. The photographs follow the import one request\neach -- `PATCH /inventories/{inv}/items/{id}` with `image` -- and this is how each one\nfinds its item. Never an id the archive used: two servers importing each other's exports\nwould otherwise collide on a primary key.",

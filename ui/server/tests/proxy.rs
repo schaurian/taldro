@@ -804,3 +804,57 @@ fn import_post(body: Vec<u8>) -> Request<Body> {
         .body(Body::from(body))
         .expect("request")
 }
+
+// --- a body that fails upstream fails here too --------------------------------------------------
+
+/// An API export that fails half way ends its chunked body with an error -- the connection is cut
+/// before the terminating chunk -- and that is the only thing that tells a browser the download is
+/// not complete. The proxy must pass the failure through: a proxy that turned it into a clean end
+/// would save a truncated zip as a finished file. The upstream here is a raw socket, because
+/// wiremock only answers whole bodies.
+///
+/// Mutation: in `forward`, collect the upstream body with errors mapped to an empty end (e.g.
+/// `rbody.map_err(...)` replaced by a stream that stops at the first error) -> this body ends Ok.
+#[tokio::test]
+async fn an_upstream_body_that_breaks_off_breaks_off_downstream_too() {
+    use std::io::{Read, Write};
+    use tower::ServiceExt;
+
+    // A plain thread and std sockets: nothing about this upstream is async, and it needs no
+    // tokio feature the crate does not already build with.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    std::thread::spawn(move || {
+        let (mut socket, _) = listener.accept().expect("accept");
+        let mut request = [0u8; 4096];
+        let _ = socket.read(&mut request);
+        socket
+            .write_all(
+                b"HTTP/1.1 200 OK\r\ncontent-type: application/zip\r\n\
+                  transfer-encoding: chunked\r\n\r\n4\r\nPK\x03\x04\r\n",
+            )
+            .expect("write the head and one chunk");
+        // No terminating `0\r\n\r\n`: the API's writer failed, and hyper cut the connection.
+        drop(socket);
+    });
+    let h = harness_with(|mut c| {
+        c.api_url = format!("http://{addr}");
+        c
+    })
+    .await;
+
+    let res = h
+        .app
+        .clone()
+        .oneshot(get(
+            "/api/v1/inventories/0190f6a4-0000-7000-8000-000000000001/export",
+        ))
+        .await
+        .expect("router is infallible");
+    assert_eq!(res.status(), StatusCode::OK);
+    let collected = res.into_body().collect().await;
+    assert!(
+        collected.is_err(),
+        "an upstream body that broke off reached the browser as a complete download"
+    );
+}

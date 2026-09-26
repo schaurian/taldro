@@ -33,6 +33,15 @@ Trashed items are included with `deleted_at` set. Retired numbers (numbers whose
 
 Cooldown: one export per inventory per 60 s → `429 rate_limited` with `details.retry_after_seconds`.
 
+Bounds (adversarial review, 2026-09-25): at most 3 exports stream at once per process — the fourth is
+`503 unavailable` with `details.reason: export_busy` and `Retry-After`, and spends no cooldown; a write the client
+does not drain for 60 s ends the export. An export that fails after its head has gone out ends its body with an
+error (the connection is cut), never a clean end, so no client saves a truncated zip as a finished file.
+
+An export is not a snapshot: an item deleted or moved while the archive is written can leave a child whose parent
+the archive does not carry. Import places such an item at the top level and counts it in the summary's `detached`;
+a loop is still refused.
+
 ## Clients
 - Web: Settings → *Export inventory* → the browser downloads the file (a plain link, no JS blob).
 - Android: Settings → *Export inventory* → system file picker (`ACTION_CREATE_DOCUMENT`) with the suggested filename,

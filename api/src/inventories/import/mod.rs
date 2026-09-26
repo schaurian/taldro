@@ -180,6 +180,13 @@ pub struct ImportSummary {
     /// Live items. A trashed item is counted in `trashed`, not here.
     pub items: i64,
     pub trashed: i64,
+    /// Items whose parent the archive did not carry, placed at the top level instead of refusing
+    /// the archive: an export is not a snapshot, and a box deleted while it was being written
+    /// leaves its contents behind it. Counted in `items` or `trashed` as well; 0 for any archive
+    /// written while nothing moved. Not `required` in the document: a client built before it
+    /// existed reads the summary exactly as it did, and one that knows it can say so.
+    #[schema(required = false)]
+    pub detached: i64,
     /// The archive's item id to the id of the item this import made from it, for every item the
     /// archive carried, trashed ones included. The photographs follow the import one request
     /// each -- `PATCH /inventories/{inv}/items/{id}` with `image` -- and this is how each one
@@ -328,6 +335,7 @@ pub async fn import_inventory(
         inventory_id = %built.inventory_id,
         items = built.items,
         trashed = built.trashed,
+        detached = built.detached,
         "an inventory was imported"
     );
     Ok((
@@ -336,6 +344,7 @@ pub async fn import_inventory(
             inventory,
             items: built.items,
             trashed: built.trashed,
+            detached: built.detached,
             ids: built.ids,
         }),
     ))

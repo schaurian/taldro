@@ -492,6 +492,65 @@ async fn an_item_arrives_with_everything_the_archive_said_about_it(pool: PgPool)
     assert!(inside["number"].is_string(), "the number came across");
 }
 
+/// The reviewer's probe 2: an export is not a snapshot, so a box purged while its contents were
+/// being written leaves an archive whose child names a parent the archive does not carry. That
+/// archive is a person's only copy; it arrives, the orphan at the top level with what is inside
+/// it still inside it, and the summary says how many were placed there.
+/// Mutation: refuse a missing parent again (`order`) -> this is a 422, not a 201.
+#[sqlx::test]
+async fn an_item_whose_parent_the_archive_lacks_arrives_at_the_top_level(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let gone = create_item(&app, &s, inv, json!({ "name": "Purged box" })).await;
+    let middle = create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Middle", "parent_id": gone }),
+    )
+    .await;
+    create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Inner", "parent_id": middle }),
+    )
+    .await;
+    let archive = rewrite_manifest(&export_archive(&app, &s, inv).await, |doc| {
+        let items = doc["items"].as_array_mut().unwrap();
+        items.retain(|i| i["id"] != json!(gone));
+    });
+
+    let made = app
+        .post_bytes("/inventories/import", &s.token, "application/zip", archive)
+        .await
+        .expect(StatusCode::CREATED)
+        .json();
+    assert_eq!(made["items"], 2);
+    assert_eq!(
+        made["detached"], 1,
+        "the summary says one item lost its box"
+    );
+    let new_inv = made["inventory"]["id"].as_str().unwrap().to_owned();
+    let items = app
+        .get(&format!("/inventories/{new_inv}/items?limit=100"), &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let items = items["items"].as_array().expect("an items array");
+    let by_name = |name: &str| items.iter().find(|i| i["name"] == name).unwrap().clone();
+    assert!(
+        by_name("Middle")["parent_id"].is_null(),
+        "the orphan is top-level"
+    );
+    assert_eq!(
+        by_name("Inner")["parent_id"],
+        by_name("Middle")["id"],
+        "what was inside the orphan stays inside it"
+    );
+}
+
 /// Two servers importing each other's archives must never collide on a primary key, so nothing
 /// the archive calls an id is ever written as one.
 #[sqlx::test]
