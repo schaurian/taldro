@@ -8,7 +8,8 @@
 //! start the one per-account cooldown `POST /auth/forgot` also answers to).
 //!
 //! What still ends a reset link is unchanged: a completed reset, `taldro set-password` and a
-//! completed email change (tests/credential_change.rs, tests/credential_race.rs).
+//! completed email change (tests/credential_change.rs, tests/credential_race.rs) -- the link
+//! still in the mail when one of them completes included.
 
 mod common;
 
@@ -100,7 +101,8 @@ async fn a_thiefs_password_changes_do_not_void_the_owners_reset_link(pool: PgPoo
 /// answered 404 -- and a thief changing the password in a loop kept every send in that window.
 ///
 /// Mutation: re-check the password for a reset link again (`Still::Unchanged` in `forgot`) -> "the
-/// owner's reset link" reads 404 not_found.
+/// owner's reset link" reads 404 not_found. MUST-RUN mutation: `POST /me/password` moves
+/// `credential_resets` too (the `Session` update in `replace_password`) -> the same 404.
 #[sqlx::test]
 async fn a_reset_link_mailed_across_a_thiefs_password_change_is_still_stored(pool: PgPool) {
     let app = App::with_mail_no_cooldown(pool);

@@ -57,7 +57,8 @@ pub(crate) enum Authority<'a> {
 /// A new password on an account, and the end of everything the old one could have opened: every
 /// bearer token of the account but the one `authority` keeps, and every open mail link -- except,
 /// on a `Session` change, the reset links (#319: a thief's session must not be able to void the
-/// owner's recovery; see `link::invalidate_all_but_resets`).
+/// owner's recovery; see `link::invalidate_all_but_resets`). An `Account` change also moves
+/// `users.credential_resets`, which ends the reset links still in the mail (`mail::Still::Address`).
 ///
 /// The one place a password is replaced. Three copies of these statements were how one of them
 /// could forget a step -- and a forgotten `delete` here is a stolen session that outlives the very
@@ -108,12 +109,16 @@ pub(crate) async fn replace_password(
         }
         Authority::Account => {
             sqlx::query!(
-                "update users set password_hash = $2, updated_at = now() where id = $1",
+                "update users set password_hash = $2, updated_at = now(),
+                                  credential_resets = credential_resets + 1
+                 where id = $1",
                 user_id,
                 new_hash
             )
             .execute(&mut **tx)
             .await?;
+            // `credential_resets` moves here and nowhere else: it is what stops a reset link whose
+            // mail was still in flight from being stored after this (`mail::Still::Address`).
             // Both kinds, sessions and API tokens alike.
             sqlx::query!("delete from api_tokens where user_id = $1", user_id)
                 .execute(&mut **tx)
@@ -424,8 +429,10 @@ pub async fn change_password(
     }
     let new_hash = password::hash_async(&state.budget, req.new_password).await?;
     let mut tx = state.pool.begin().await?;
-    // Every other token goes, and every open mail link -- the email-change confirmation a thief
-    // with the old password may be holding included. The session that asked stays -- if it still
+    // Every other token goes, and every open mail link but the reset links -- the email-change
+    // confirmation a thief with the old password may be holding included. The reset links stay,
+    // stored or still in the mail: a session that knows the password must not be able to take the
+    // owner's way back in away from them (#319). The session that asked stays -- if it still
     // exists, and if the password it proved is still the account's: see `replace_password`.
     replace_password(
         &mut tx,

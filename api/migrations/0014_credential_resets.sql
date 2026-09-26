@@ -1,0 +1,13 @@
+-- `users.credential_resets` counts the password replacements made on the account's own authority:
+-- a completed reset and `taldro set-password`. Nothing else moves it -- in particular not `POST
+-- /me/password`, which a thief holding the password can make (#319).
+--
+-- `POST /auth/forgot` reads it when it looks the account up and stores the link it mailed only
+-- while it is unchanged (`mail::Still::Address`). A reset or `set-password` that committed while
+-- that mail was in flight ended every link already stored; this is what ends the one that was not
+-- stored yet. A counter rather than a timestamp: two changes can never compare equal, and there is
+-- no NULL to reason about.
+--
+-- Additive: a constant default, so no row is rewritten. `0013_ai_usage_find.sql` is the highest on
+-- main; 0004 stays reserved.
+alter table users add column credential_resets bigint not null default 0;

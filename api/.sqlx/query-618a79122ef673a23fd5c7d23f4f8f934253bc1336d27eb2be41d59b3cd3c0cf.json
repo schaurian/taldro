@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update users set password_hash = $2, updated_at = now(),\n                                  credential_resets = credential_resets + 1\n                 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "618a79122ef673a23fd5c7d23f4f8f934253bc1336d27eb2be41d59b3cd3c0cf"
+}

@@ -223,6 +223,11 @@ link to.
   `taldro set-password` and a completed email change each close the window in which a held link could be spent
   against the account afterwards. `POST /me/password` ends every kind but reset links (#319), so a session that
   knows the password cannot take the owner's recovery away.
+- The same holds for a reset link whose mail is still in flight (the send takes up to `SEND_TIMEOUT`, and the link
+  is stored only after it). `forgot` reads the account's address and `users.credential_resets` when it looks the
+  account up, and the store re-checks both under a share lock on the account row: a completed email change moves
+  the address, a completed reset or `taldro set-password` moves the counter, and either means the link is never
+  stored. `POST /me/password` moves neither, so a thief's change landing mid-send does not cost the owner the link.
 - Read-only enforcement is by method in one place (the extractor), not per handler, so a new write route cannot
   forget it.
 - `GET /api/v1/server` exposes only the three values above.

@@ -122,13 +122,18 @@ pub enum Still<'a> {
         password_hash: &'a str,
         session: Option<Uuid>,
     },
-    /// The account still has the address `email`: a reset link from `POST /auth/forgot`. Its
-    /// password is not re-checked, because the change a reset link has to survive is exactly a
-    /// password change -- a thief's `POST /me/password` no longer ends one (#319), and one landing
-    /// while the mail was in flight must not keep it from being stored either. The address is:
-    /// an email change still ends every link, and a link stored after it would sit in the mailbox
-    /// the account just left.
-    Address { email: &'a str },
+    /// The account still has the address `email` and the count `credential_resets` the request
+    /// read: a reset link from `POST /auth/forgot`. Its password hash is not re-checked, because
+    /// the change a reset link has to survive is exactly a password change -- a thief's `POST
+    /// /me/password` no longer ends one (#319), and one landing while the mail was in flight must
+    /// not keep it from being stored either. The address is: an email change still ends every
+    /// link, and a link stored after it would sit in the mailbox the account just left. And so is
+    /// `credential_resets`, which only a completed reset and `taldro set-password` move: each of
+    /// those ends every link, reset links included, and a link stored after one would outlive it.
+    Address {
+        email: &'a str,
+        credential_resets: i64,
+    },
 }
 
 /// Sends one link mail and, only if it went out and `still` holds, stores the link token.
@@ -145,7 +150,7 @@ pub enum Still<'a> {
 /// for as long as the relay takes, and storing first would need a delete for every failed send to
 /// keep the rule above. What the order costs is one mail in a race: a change that committed while
 /// it was on its way leaves it carrying a link that was never stored, which answers 404. The
-/// caller learns that too -- `invalid_credentials` when the address or the password moved,
+/// caller learns that too -- `invalid_credentials` when what `still` names moved,
 /// `unauthorized` when the session was revoked -- because the answer it was about to give, 202,
 /// would say a link is on its way.
 pub async fn send_link(state: &AppState, out: Outgoing<'_>, still: Still<'_>) -> AppResult<()> {
@@ -192,11 +197,16 @@ pub async fn send_link(state: &AppState, out: Outgoing<'_>, still: Still<'_>) ->
             crate::auth::guard::session_live(&mut tx, out.user_id, session).await?;
         }
     }
-    if let Still::Address { email } = still {
+    if let Still::Address {
+        email,
+        credential_resets,
+    } = still
+    {
         sqlx::query_scalar!(
-            "select id from users where id = $1 and email = $2 for share",
+            "select id from users where id = $1 and email = $2 and credential_resets = $3 for share",
             out.user_id,
-            email
+            email,
+            credential_resets
         )
         .fetch_optional(&mut *tx)
         .await?

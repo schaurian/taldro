@@ -66,7 +66,7 @@ pub async fn forgot(
         return Ok(StatusCode::ACCEPTED);
     };
     let Some(user) = sqlx::query!(
-        "select id, display_name from users
+        "select id, display_name, credential_resets from users
          where email = $1 and email_verified_at is not null",
         email
     )
@@ -76,7 +76,8 @@ pub async fn forgot(
         return Ok(StatusCode::ACCEPTED);
     };
     let sender = state.clone();
-    let (user_id, display_name) = (user.id, user.display_name);
+    let (user_id, display_name, credential_resets) =
+        (user.id, user.display_name, user.credential_resets);
     state.mail_tasks.spawn(async move {
         // The reset links' own cooldown, not the account's: an email change a thief's session
         // asks for must not mute the owner's way back in (#319).
@@ -92,9 +93,15 @@ pub async fn forgot(
         // The link is stored only while the account still has the address it was mailed to. The
         // send can take seconds, and an email change completed meanwhile ends every open link of
         // the account: a reset link stored after that, in the mailbox the account just left,
-        // would reset an account it no longer names. The password is not re-checked: a thief's
-        // password change landing in that window must not cost the owner the link (#319).
-        let still = Still::Address { email: &email };
+        // would reset an account it no longer names. Nor after a completed reset or `taldro
+        // set-password`, read here as `credential_resets`: each ends every link, reset links
+        // included, and a link stored after one would outlive it. The password hash is not
+        // re-checked: a thief's `POST /me/password` landing in that window must not cost the owner
+        // the link (#319), and it does not move `credential_resets`.
+        let still = Still::Address {
+            email: &email,
+            credential_resets,
+        };
         match mail::send_link(
             &sender,
             Outgoing {
@@ -110,8 +117,8 @@ pub async fn forgot(
         {
             Ok(()) => {}
             Err(AppError::InvalidCredentials | AppError::Unauthorized) => tracing::info!(
-                "forgot: the account's address or password changed while the mail was on its way; \
-                 its link was not stored"
+                "forgot: the account's address changed, or a reset or set-password completed, \
+                 while the mail was on its way; its link was not stored"
             ),
             // `send_link` swallows a failed send itself; this is the token insert behind it.
             Err(e) => tracing::error!(error = %e, "forgot: the reset token could not be stored"),

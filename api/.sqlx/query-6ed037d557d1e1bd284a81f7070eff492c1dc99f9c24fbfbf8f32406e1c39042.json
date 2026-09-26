@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id from users where id = $1 and email = $2 for share",
+  "query": "select id from users where id = $1 and email = $2 and credential_resets = $3 for share",
   "describe": {
     "columns": [
       {
@@ -12,12 +12,13 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Text"
+        "Text",
+        "Int8"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "875c118670f092432ae2143689b4b727b2a4ede803f3110f32727ba0fd4876a9"
+  "hash": "6ed037d557d1e1bd284a81f7070eff492c1dc99f9c24fbfbf8f32406e1c39042"
 }

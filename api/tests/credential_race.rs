@@ -761,6 +761,153 @@ async fn a_reset_link_mailed_across_an_email_change_is_never_stored(pool: PgPool
     assert!(password_is(&pool, "new@example.com", LEAKED).await);
 }
 
+/// Spends `link` as the reset it names and returns the answer.
+async fn spend_reset(app: &App, link: &str, password: &str) -> Resp {
+    app.post_anon(
+        "/auth/reset",
+        json!({ "token": link, "new_password": password }),
+    )
+    .await
+}
+
+/// Asks `POST /auth/forgot` for a reset mail and holds that mail at the sink's shut gate.
+async fn forgot_held_in_send(app: &App) {
+    app.mail().hold();
+    app.post_anon("/auth/forgot", json!({ "email": OWNER }))
+        .await
+        .expect(StatusCode::ACCEPTED);
+    parked_in_send(app, 1).await;
+}
+
+/// `taldro set-password` completes while a reset mail is on its way. It ends every open link, reset
+/// links included, but only those already stored; the one in flight used to be stored after it and
+/// reset the account the operator had just taken back (the adversary's
+/// `probe_inflight_reset_survives_set_password`, against #389).
+///
+/// MUST-RUN mutation: `set_password` takes back the `credential_resets` move `replace_password`
+/// made -> "the reset link mailed across set-password" reads 204 against 404.
+#[sqlx::test]
+async fn a_reset_link_mailed_across_set_password_is_never_stored(pool: PgPool) {
+    let app = App::with_mail_no_cooldown(pool.clone());
+    bootstrap_verified(&app).await;
+
+    forgot_held_in_send(&app).await;
+    taldro::auth::set_password::set_password(&pool, OWNER, OPERATOR)
+        .await
+        .expect("set-password");
+    app.mail().release();
+    app.settle().await;
+
+    let stale = link_token(&app.mail().last_to(OWNER).expect("the reset mail went out"));
+    let res = spend_reset(&app, &stale, "stale link's pass").await;
+    assert_eq!(
+        res.status,
+        StatusCode::NOT_FOUND,
+        "the reset link mailed across set-password: {}",
+        res.text()
+    );
+    assert!(password_is(&pool, OWNER, OPERATOR).await);
+}
+
+/// The same across a completed reset: the owner spends an earlier link while a second reset mail
+/// is on its way. The second link used to be stored after the reset had ended every link (the
+/// adversary's `probe_inflight_reset_survives_completed_reset`, against #389).
+///
+/// MUST-RUN mutation: `reset` takes back the `credential_resets` move `replace_password` made ->
+/// "the reset link mailed across a completed reset" reads 204 against 404. MUST-RUN mutation:
+/// `send_link` does not compare `credential_resets` -> the same, and in the set-password test.
+#[sqlx::test]
+async fn a_reset_link_mailed_across_a_completed_reset_is_never_stored(pool: PgPool) {
+    let app = App::with_mail_no_cooldown(pool.clone());
+    bootstrap_verified(&app).await;
+    let earlier = reset_link(&app).await;
+
+    forgot_held_in_send(&app).await;
+    spend_reset(&app, &earlier, OWNERS_NEW)
+        .await
+        .expect(StatusCode::NO_CONTENT);
+    app.mail().release();
+    app.settle().await;
+
+    let stale = link_token(&app.mail().last_to(OWNER).expect("the reset mail went out"));
+    assert_ne!(stale, earlier, "the second reset mail went out");
+    let res = spend_reset(&app, &stale, "stale link's pass").await;
+    assert_eq!(
+        res.status,
+        StatusCode::NOT_FOUND,
+        "the reset link mailed across a completed reset: {}",
+        res.text()
+    );
+    assert!(password_is(&pool, OWNER, OWNERS_NEW).await);
+}
+
+/// The store's re-check reads the account row `for share`, which is what makes it wait for an
+/// email change that is between its `update users` and its commit. A plain read saw the old
+/// address, which that change had not committed yet, and stored the link after the change's own
+/// `invalidate_all` had run: a live reset link in the mailbox the account had just left.
+///
+/// The test holds an open reset link's row, which the email change has to end, so the change stops
+/// there with the account row taken and the new address written; the held reset mail is let go,
+/// its store queues on the account row; the link row is let go.
+///
+/// MUST-RUN mutation: drop `for share` from `Still::Address`'s re-check -> "the reset link mailed
+/// while an email change held the account" reads 204 against 404.
+#[sqlx::test]
+async fn a_reset_link_stored_while_an_email_change_commits_waits_for_it(pool: PgPool) {
+    let app = Arc::new(App::with_mail_no_cooldown(pool.clone()));
+    let s = bootstrap_verified(&app).await;
+    reset_link(&app).await;
+    let open_reset: Uuid = sqlx::query_scalar(
+        "select id from mail_tokens where user_id = $1 and kind = 'reset' and used_at is null",
+    )
+    .bind(s.user_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    app.post(
+        "/me/email",
+        &s.token,
+        json!({ "new_email": "new@example.com", "current_password": LEAKED }),
+    )
+    .await
+    .expect(StatusCode::ACCEPTED);
+    let confirm = link_token(&app.mail().last_to("new@example.com").unwrap());
+
+    forgot_held_in_send(&app).await;
+    let mut conn = acquire(&pool).await;
+    let mut blocker = conn.begin().await.unwrap();
+    sqlx::query("select id from mail_tokens where id = $1 for share")
+        .bind(open_reset)
+        .execute(&mut *blocker)
+        .await
+        .unwrap();
+    let change = {
+        let app = app.clone();
+        tokio::spawn(async move {
+            app.post_anon("/auth/verify", json!({ "token": confirm }))
+                .await
+        })
+    };
+    lock_waiters(&pool, 1).await;
+    app.mail().release();
+    // With `for share` the store waits at its re-check; without it, at the insert's foreign-key
+    // check on the same row, after the re-check already passed on the old address.
+    lock_waiters(&pool, 2).await;
+    blocker.commit().await.unwrap();
+    change.await.unwrap().expect(StatusCode::NO_CONTENT);
+    app.settle().await;
+
+    let stale = link_token(&app.mail().last_to(OWNER).expect("the reset mail went out"));
+    let res = spend_reset(&app, &stale, "old mailbox's pass").await;
+    assert_eq!(
+        res.status,
+        StatusCode::NOT_FOUND,
+        "the reset link mailed while an email change held the account: {}",
+        res.text()
+    );
+    assert!(password_is(&pool, "new@example.com", LEAKED).await);
+}
+
 /// A password change holds the account row while it ends the account's tokens and links; an
 /// email-change link redeemed at that moment must queue behind it and find itself ended -- not
 /// take its own link row first and deadlock with the change, which would let Postgres pick which

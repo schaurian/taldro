@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, display_name from users\n         where email = $1 and email_verified_at is not null",
+  "query": "select id, display_name, credential_resets from users\n         where email = $1 and email_verified_at is not null",
   "describe": {
     "columns": [
       {
@@ -12,6 +12,11 @@
         "ordinal": 1,
         "name": "display_name",
         "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "credential_resets",
+        "type_info": "Int8"
       }
     ],
     "parameters": {
@@ -21,8 +26,9 @@
     },
     "nullable": [
       false,
+      false,
       false
     ]
   },
-  "hash": "cfc7f981be2c57c0329ae5c0ea3d5311ae2ae5ac136e71513bfd035f4ae095e6"
+  "hash": "ffeb274d2975fd96ecf321c33b5607cb6d2b41181e5b0fea925d4ec55dbb6acb"
 }

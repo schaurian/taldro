@@ -171,7 +171,8 @@ pub async fn consume(
 /// The rule every credential change answers to: a completed password reset, `taldro set-password`
 /// and a completed email change each end *every* link still sitting in a mailbox for that account,
 /// in the transaction that changes the credential. A password change through `POST /me/password`
-/// ends every link but the reset links ([`invalidate_all_but_resets`], #319).
+/// ends every link but the reset links ([`invalidate_all_but_resets`], #319). A link whose mail was
+/// still in flight is not stored yet; the store's re-check ends it (`mail::Still`).
 ///
 /// Why kind-blind. A leaked password lets the thief ask for an email change towards an address of
 /// their own and simply hold the confirmation link, which lives as long as `TALDRO_MAIL_VERIFY_TTL`.
