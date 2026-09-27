@@ -17,7 +17,8 @@
 //! queue rather than deadlock. Nothing here takes any other lock: no `users` row (the rule
 //! `claims` keeps), no item-pool lock (class 4, `guard::lock_pools`), no inventory row. The
 //! caller's own locks are taken before this one -- the registration lock (class 1) in `register`,
-//! the inventory row in `update_member`'s last-owner guard -- and never after it.
+//! the inventory row in `update_member`'s last-owner guard, the account, inventory and invite rows
+//! in `invites::redeem` -- and never after it (the full order is in `plan::claims`, #352).
 
 use std::sync::Arc;
 

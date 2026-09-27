@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select inventory_id from invites where code = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "inventory_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b99cb2e552f84deda1a4a90e800de249fd5c1a6d2170896c4fee5a4b10dc627c"
+}

@@ -14,14 +14,27 @@
 //! either of them, and neither can a later writer that takes an account row and then a customer's
 //! lock.
 //!
-//! That is a rule of THIS module, not a property of class 3 everywhere, though this comment used
-//! to say the latter. Two other writers take the customer's lock and then touch rows another
-//! transaction may hold FOR UPDATE: `ai::ledger::reserve_on_plan`, whose `ai_usage` insert takes
-//! FOR KEY SHARE on a `users` row and an `inventories` row, and `inventories::invites::redeem`,
-//! whose `memberships` insert takes the same two. One narrow three-way cycle follows -- a members
-//! PATCH promotion, a `DELETE /me` and a reservation -- which Postgres breaks with 40P01, mapped
-//! to a retryable 503. Described where it lives (`ai::ledger::reserve_on_plan`) and fixed by issue
-//! #352, which puts one row-lock order in front of class 3 for every writer that takes it.
+//! **One order for every writer that takes class 3** (#352): account row -> inventory row ->
+//! (invite row) -> class 3 (customer, ascending `sub`) -> class 4 (item pools). A row a writer
+//! will touch under the customer's lock -- including the FOR KEY SHARE a foreign key takes on
+//! insert -- is locked BEFORE `lock_subject`, so nothing ever waits for a row while holding a
+//! customer's lock. The writers:
+//!
+//! - this module: the caller share-locks the account row (`auth::guard`); nothing under class 3
+//!   touches another row but `plan_claims`.
+//! - `ai::ledger::reserve_on_plan`: the `ai_usage` insert references the account and the
+//!   inventory, so both are taken FOR KEY SHARE first.
+//! - `inventories::invites::redeem`: the `memberships` insert references the same two; both, then
+//!   the invite row, then `seats::before`.
+//! - `inventories::members::update_member`: `last_owner_guard` takes the inventory row FOR UPDATE,
+//!   then `seats::before`.
+//! - `auth::handlers::register`: class 1, then the account row it inserts, then as `invites::redeem`.
+//!
+//! This comment used to say the rule held for class 3 everywhere when only this module kept it:
+//! `reserve_on_plan` and `invites::redeem` waited for those rows under the customer's lock, and a
+//! members PATCH (inventory row, then class 3), a `DELETE /me` (account row, then inventory rows)
+//! and a reservation (class 3, then the account row) closed a three-way cycle that Postgres broke
+//! with 40P01. `tests/plan_lock_order.rs` holds each row and checks the customer's lock is free.
 //!
 //! **Uniqueness is the database's.** The customer's lock orders two redemptions of one customer so
 //! that each reads what the other wrote, and answers accordingly; it is not what keeps a key or a

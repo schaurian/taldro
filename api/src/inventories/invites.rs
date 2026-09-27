@@ -53,16 +53,45 @@ fn is_gone(expires_at: Option<OffsetDateTime>, max_uses: Option<i32>, uses: i32)
 /// A join as an editor or an owner is growth of whatever plan ends up covering the inventory, so
 /// it passes the Teams seat gate (`plan::seats`) inside the caller's transaction: refused, the
 /// membership rolls back with it -- and in `auth::handlers::register`, so does the account.
+///
+/// **The lock order** (`plan::claims` keeps the whole list): account row -> inventory row -> invite
+/// row -> class 3. The `memberships` insert takes FOR KEY SHARE on the account and the inventory
+/// through its foreign keys, and `seats::before` takes the customer's lock (class 3) before it; a
+/// `DELETE /me` holds the account row and then the inventory rows FOR UPDATE, and a members PATCH
+/// holds the inventory row and then waits for class 3. Waiting for either row under class 3 closed
+/// a cycle (#352), and waiting for the inventory row while holding the invite row closed another
+/// with an inventory or account deletion that cascades into `invites`. So both rows come first, at
+/// the strength the insert takes, then the invite row, then the seat gate.
 pub async fn redeem(
     tx: &mut PgTransaction<'_>,
     plans: &Plans,
     code: &str,
     user_id: Uuid,
 ) -> AppResult<InventorySummary> {
+    // Unlocked: only to learn which inventory row to take first. An invite never moves between
+    // inventories, and the locked read below re-reads it by code AND inventory.
+    let inventory_id =
+        sqlx::query_scalar!("select inventory_id from invites where code = $1", code)
+            .fetch_optional(&mut **tx)
+            .await?
+            .ok_or(AppError::NotFound("invite"))?;
+    sqlx::query!(
+        "select 1 as one from users where id = $1 for key share",
+        user_id
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    sqlx::query!(
+        "select 1 as one from inventories where id = $1 for key share",
+        inventory_id
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
     let invite = sqlx::query!(
         r#"select id, inventory_id, role as "role: Role", expires_at, max_uses, uses
-           from invites where code = $1 for update"#,
-        code
+           from invites where code = $1 and inventory_id = $2 for update"#,
+        code,
+        inventory_id
     )
     .fetch_optional(&mut **tx)
     .await?

@@ -243,22 +243,31 @@ async fn reserve_on_plan(
     // Per customer, not per instance: a plan's allowance is a count over one plan, so this lock is
     // exact where the taste's instance-wide one would be a queue (decided question 20).
     //
-    // What this comment used to claim -- that nothing under the lock touches a `users` row, which
-    // would keep it out of every other lock order -- is false. `ai_usage.user_id` and
-    // `ai_usage.inventory_id` are foreign keys, so the insert below takes FOR KEY SHARE on that
-    // account row and on that inventory row; FOR UPDATE conflicts with both, and `DELETE /me`
-    // takes the account row that way while `members::last_owner_guard` takes the inventory row
-    // that way. So this transaction can hold the customer's lock and then wait for an account row,
-    // and one narrow three-way cycle exists: a members PATCH promotion holds the inventory row and
-    // waits for this lock (`seats::before`), this waits for the account row, and a `DELETE /me` on
-    // that account holds the account row and waits for the inventory row. Postgres breaks it with
-    // 40P01, which `error.rs` maps to a retryable 503; the loser writes nothing.
-    //
-    // Not closed here, deliberately: locking the account row first would only move the cycle to
-    // the inventory row, which the same PATCH holds. Closing it means one documented row-lock
-    // order in front of class 3 for every writer that takes it -- this one and `invites::redeem`,
-    // whose membership insert takes the same two key-share locks under the same lock -- which is
-    // issue #352.
+    // **The lock order** (`plan::claims` keeps the whole list): account row -> inventory row ->
+    // class 3 -> class 4. The `ai_usage` insert below takes FOR KEY SHARE on its `users` row and its
+    // `inventories` row through the two foreign keys, and `DELETE /me` holds the first FOR UPDATE
+    // while `members::last_owner_guard` holds the second FOR UPDATE and then waits for class 3
+    // (`seats::before`). Taken only by the insert, both waits would happen UNDER the customer's
+    // lock, and a members PATCH, a `DELETE /me` and this reservation closed a three-way cycle that
+    // Postgres broke with 40P01 (#352). So both rows are taken here, first, and the customer's lock
+    // is never held while this transaction waits for a row. Locking only the account row would
+    // have left the inventory edge, which the same PATCH holds: a two-way cycle for a three-way.
+    // FOR KEY SHARE on both, exactly the strength the insert takes: taking them early adds no wait
+    // this transaction did not already have, it only moves it in front of the customer's lock.
+    sqlx::query!(
+        "select 1 as one from users where id = $1 for key share",
+        user_id
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(inventory_id) = inventory_id {
+        sqlx::query!(
+            "select 1 as one from inventories where id = $1 for key share",
+            inventory_id
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+    }
     crate::plan::lock_subject(&mut tx, &claims.sub).await?;
     let acct = charge::account(&mut tx, &state.plans, plan, now)
         .await?
