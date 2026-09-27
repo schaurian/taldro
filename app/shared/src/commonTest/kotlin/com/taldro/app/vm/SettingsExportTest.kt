@@ -5,6 +5,7 @@ import com.taldro.app.fake.bodies
 import com.taldro.app.platform.FileExporter
 import com.taldro.app.platform.FileSink
 import com.taldro.app.platform.RecordingSink
+import com.taldro.app.repo.ExportRepository
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -118,4 +119,38 @@ class SettingsExportTest {
             assertEquals(false, vm.state.value.exportBusy)
             g.close()
         }
+
+    /**
+     * The provider the person picked will not open the document (`openOutputStream` threw, or answered
+     * null). On `viewModelScope` that used to be the app dying; it is a failed save with a sentence, and
+     * the request -- and with it the cooldown -- is never spent.
+     * Mutation: drop the catch around `exporter.create` -> the exception escapes the test.
+     */
+    @Test
+    fun aDocumentThatCannotBeOpenedIsAFailedSaveNotACrash() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val vm = harness(g)
+            advanceUntilIdle()
+
+            vm.exportInventory(ThrowingExporter())
+            advanceUntilIdle()
+
+            assertEquals(ExportRepository.SAVE_FAILED, vm.state.value.errorMessage)
+            assertNull(vm.state.value.exportStatus)
+            assertEquals(false, vm.state.value.exportBusy)
+            assertTrue(g.server.calls().none { it.endsWith("/export") }, "${g.server.calls()}")
+            g.close()
+        }
 }
+
+private class ThrowingExporter : FileExporter {
+    override suspend fun create(
+        suggestedName: String,
+        mimeType: String,
+    ): FileSink? = throw UnopenableDocument("the chosen location could not be opened for writing")
+}
+
+private class UnopenableDocument(
+    message: String,
+) : Exception(message)

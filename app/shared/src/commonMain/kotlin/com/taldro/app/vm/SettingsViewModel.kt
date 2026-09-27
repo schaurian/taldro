@@ -33,6 +33,7 @@ import com.taldro.app.ui.text.COUNTER_EXHAUSTED
 import com.taldro.app.ui.text.counterNumber
 import com.taldro.app.ui.text.exportFileName
 import com.taldro.app.ui.text.formatBytes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -715,6 +716,7 @@ class SettingsViewModel(
      * cooldown is spent by the request, and a person who opens the picker and changes their mind
      * must not have locked their own inventory out for a minute.
      */
+    @Suppress("TooGenericExceptionCaught", "SwallowedException")
     fun exportInventory(exporter: FileExporter) {
         val name = mutable.value.inventoryName ?: return
         if (mutable.value.exportBusy) return
@@ -723,7 +725,22 @@ class SettingsViewModel(
                 it.copy(exportBusy = true, exportStatus = null, error = null, errorMessage = null)
             }
             val fileName = exportFileName(name, clock.now())
-            val sink = exporter.create(fileName, ZIP_MIME)
+            val sink =
+                try {
+                    exporter.create(fileName, ZIP_MIME)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    // The provider the person picked would not open the document for writing; its message is
+                    // a platform's wording about a URI, so the sentence replaces it. On
+                    // `viewModelScope` an uncaught throw here is the app dying; it is a failed save.
+                    mutable.update {
+                        it
+                            .copy(exportBusy = false)
+                            .withError(TaldroError.Refused(ExportRepository.SAVE_FAILED))
+                    }
+                    return@launch
+                }
             if (sink == null) {
                 // Cancelled. Not an error, and not a message either: the person already knows.
                 mutable.update { it.copy(exportBusy = false) }

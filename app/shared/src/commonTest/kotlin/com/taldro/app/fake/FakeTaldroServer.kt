@@ -88,6 +88,8 @@ class FakeTaldroServer(
          * changed its deadline and that no other call did.
          */
         val requestTimeoutMillis: Long? = null,
+        /** The longest gap between two reads the call allows; null when nothing set one. */
+        val socketTimeoutMillis: Long? = null,
     )
 
     /** Thrown by `failNetwork`. `ErrorParser` maps anything that is not a timeout to `TaldroError.Network`. */
@@ -641,6 +643,7 @@ class FakeTaldroServer(
             bodyBytes = bytesOf(request),
             contentType = request.body.contentType?.toString() ?: request.headers[HttpHeaders.ContentType],
             requestTimeoutMillis = request.getCapabilityOrNull(HttpTimeoutCapability)?.requestTimeoutMillis,
+            socketTimeoutMillis = request.getCapabilityOrNull(HttpTimeoutCapability)?.socketTimeoutMillis,
         )
 
     /**

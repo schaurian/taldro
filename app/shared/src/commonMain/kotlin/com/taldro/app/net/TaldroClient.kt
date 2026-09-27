@@ -16,6 +16,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.logging.DEFAULT
@@ -63,6 +64,12 @@ class TaldroClient(
      * plan key is in none of them (#186); every production caller keeps the default.
      */
     private val logger: Logger = Logger.DEFAULT,
+    /**
+     * How long [download] waits for the next byte before calling the server stalled. A parameter so
+     * `DownloadTimeoutTest` can prove the rule with a real socket in a second rather than a minute; every
+     * production caller keeps the default.
+     */
+    private val downloadStallMillis: Long = DOWNLOAD_STALL_MS,
 ) {
     /** The one Json instance; `patchBody` and every decode below use it. */
     val json: Json =
@@ -185,10 +192,12 @@ class TaldroClient(
      * `ByteArray`: an export is unbounded by design, and `bodyAsText()` on one would be the whole
      * archive in the phone's heap.
      *
-     * The per-request timeout replaces the client's 30 s `requestTimeoutMillis`, which bounds the
-     * WHOLE exchange, body included -- a perfectly healthy export of a few hundred megabytes over a
-     * phone connection runs past it. `DOWNLOAD_TIMEOUT_MS` is the backstop for a stalled server, not
-     * a budget for a large file.
+     * No overall deadline. Ktor's `requestTimeoutMillis` bounds the WHOLE exchange, body included, so
+     * any number there -- the client's 30 s, or the ten minutes this used to set -- is a size limit in
+     * disguise: a healthy export of a few hundred megabytes over a phone connection runs past it and
+     * fails every time. What catches a dead server instead is `socketTimeoutMillis`, the longest gap
+     * between two reads: [DOWNLOAD_STALL_MS], which is the API's own stall limit on its side of the
+     * pipe. A download that keeps moving runs for as long as it needs to.
      */
     @Suppress("TooGenericExceptionCaught")
     suspend fun download(
@@ -200,7 +209,10 @@ class TaldroClient(
             http
                 .prepareGet(path) {
                     accept(ContentType.Application.OctetStream)
-                    timeout { requestTimeoutMillis = DOWNLOAD_TIMEOUT_MS }
+                    timeout {
+                        requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+                        socketTimeoutMillis = downloadStallMillis
+                    }
                 }.execute { response ->
                     val requestId = response.headers[REQUEST_ID]
                     if (!response.status.isSuccess()) {
@@ -317,8 +329,8 @@ class TaldroClient(
         private const val REQUEST_TIMEOUT_MS = 30_000L
         private const val CONNECT_TIMEOUT_MS = 10_000L
 
-        /** Ten minutes, and it bounds a STALLED server, not a large file: see `download`. */
-        private const val DOWNLOAD_TIMEOUT_MS = 600_000L
+        /** A minute without a byte is a stalled download, however large the file: see `download`. */
+        const val DOWNLOAD_STALL_MS = 60_000L
         private const val DOWNLOAD_CHUNK = 64 * 1024
 
         /**
