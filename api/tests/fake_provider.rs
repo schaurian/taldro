@@ -54,7 +54,13 @@ fn config(kind: AiProviderKind, endpoint: String, key: Option<&str>) -> AiConfig
         endpoint,
         api_key: key.map(str::to_owned),
         model: "test-model".to_owned(),
-        timeout: Duration::from_secs(5),
+        // Generous on purpose. Nothing here is about the deadline: every server answers at once,
+        // and on an idle machine a test takes milliseconds. But the timer is wall time, and a
+        // loaded CI runner once took 38-66 s to schedule these few milliseconds of work; a 5 s
+        // deadline then failed the Anthropic ask with `Timeout(5s)` and turned the 404 test's
+        // `Refused` into a `Timeout`. None of this changes production: `TALDRO_AI_TIMEOUT` still
+        // defaults to 25 s and is still bounded below `REQUEST_TIMEOUT` by `config::ai_config`.
+        timeout: Duration::from_secs(120),
         ..AiConfig::for_tests()
     }
 }
