@@ -193,9 +193,9 @@ pub async fn reserve(
             // NULL, so it is written here from the first day the column exists -- the counters
             // that read it, and `attach` for a second provider call of the same action, arrive
             // with the rest of the accounting.
-            "insert into ai_usage (id, action_id, user_id, inventory_id, kind, provider, model,
-                                   taste, outcome)
-             values ($1, $1, $2, $3, $4, $5, $6, false, 'reserved')",
+            "insert into ai_usage (id, action_id, user_id, spender, inventory_id, kind, provider,
+                                   model, taste, outcome)
+             values ($1, $1, $2, $2, $3, $4, $5, $6, false, 'reserved')",
             id,
             user_id,
             inventory_id,
@@ -300,9 +300,13 @@ async fn reserve_on_plan(
     }
     let period_start = acct.slots[acct.k].start;
     sqlx::query!(
-        "insert into ai_usage (id, action_id, user_id, inventory_id, kind, provider, model,
-                               taste, outcome, plan_subject, plan_key_id, plan_period_start)
-         values ($1, $1, $2, $3, $4, $5, $6, false, 'reserved', $7, $8, $9)",
+        // `spender` is `user_id` again, and the column the per-person bucket and the Home seat
+        // are counted by (migration 0015): `user_id` goes null when the account is deleted, and
+        // a seat that vanished with its holder would hand the next account on the same key a
+        // fresh month (#349).
+        "insert into ai_usage (id, action_id, user_id, spender, inventory_id, kind, provider,
+                               model, taste, outcome, plan_subject, plan_key_id, plan_period_start)
+         values ($1, $1, $2, $2, $3, $4, $5, $6, false, 'reserved', $7, $8, $9)",
         id,
         user_id,
         inventory_id,
@@ -386,9 +390,9 @@ async fn reserve_taste(
     }
     sqlx::query!(
         // The reservation row names itself as its own action; see the comment above.
-        "insert into ai_usage (id, action_id, user_id, inventory_id, kind, provider, model,
-                               taste, outcome)
-         values ($1, $1, $2, $3, $4, $5, $6, true, 'reserved')",
+        "insert into ai_usage (id, action_id, user_id, spender, inventory_id, kind, provider,
+                               model, taste, outcome)
+         values ($1, $1, $2, $2, $3, $4, $5, $6, true, 'reserved')",
         id,
         user_id,
         inventory_id,
@@ -596,10 +600,10 @@ pub async fn sweep_abandoned(pool: &PgPool) -> AppResult<u64> {
 /// This release makes exactly one provider call per action. The function exists, and is tested,
 /// because the accounting has to be right before the second call is added rather than after.
 ///
-/// The action's own `user_id`, `inventory_id`, `kind` and `taste` are COPIED from the reservation
-/// row rather than taken as arguments, deliberately: an attached row that disagreed with its
-/// action about whether it counted against the allowance would be a row that quietly changed what
-/// somebody spent.
+/// The action's own `user_id`, `spender`, `inventory_id`, `kind` and `taste` are COPIED from the
+/// reservation row rather than taken as arguments, deliberately: an attached row that disagreed
+/// with its action about whether it counted against the allowance would be a row that quietly
+/// changed what somebody spent.
 pub async fn attach(
     pool: &PgPool,
     reservation: &Reservation,
@@ -611,11 +615,11 @@ pub async fn attach(
     sqlx::query!(
         // `outcome` is written explicitly rather than left to the column default: this row is
         // inserted AFTER its call, so it is settled the moment it exists.
-        "insert into ai_usage (id, action_id, user_id, inventory_id, kind, provider, model,
+        "insert into ai_usage (id, action_id, user_id, spender, inventory_id, kind, provider, model,
                                input_tokens, output_tokens, cost_micro_usd, taste, outcome,
                                plan_subject, plan_key_id, plan_period_start)
-         select $1, a.action_id, a.user_id, a.inventory_id, a.kind, $3, $4, $5, $6, $7, a.taste,
-                'ok', a.plan_subject, a.plan_key_id, a.plan_period_start
+         select $1, a.action_id, a.user_id, a.spender, a.inventory_id, a.kind, $3, $4, $5, $6, $7,
+                a.taste, 'ok', a.plan_subject, a.plan_key_id, a.plan_period_start
            from ai_usage a where a.id = $2",
         id,
         reservation.id,

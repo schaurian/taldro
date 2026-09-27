@@ -190,9 +190,9 @@ async fn two_calls_cannot_both_spend_a_plans_last_action(pool: PgPool) {
     wait_until_lock_blocked(&pool, LOCK_WAIT).await;
     for _ in 0..2 {
         sqlx::query(
-            "insert into ai_usage (id, action_id, user_id, kind, provider, model, taste,
+            "insert into ai_usage (id, action_id, user_id, spender, kind, provider, model, taste,
                                    plan_subject, plan_key_id, plan_period_start)
-             values ($1, $1, $2, 'draft', 'fake', 'fake-vision', false, $3, $4, $5)",
+             values ($1, $1, $2, $2, 'draft', 'fake', 'fake-vision', false, $3, $4, $5)",
         )
         .bind(Uuid::now_v7())
         .bind(s.user_id)

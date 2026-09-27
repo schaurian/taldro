@@ -125,10 +125,15 @@ pub fn slot_of(slots: &[Slot], at: OffsetDateTime) -> Option<usize> {
     slots.iter().rposition(|s| s.start <= at)
 }
 
-/// Actions one person (or a deleted account, `None`) spent in one slot.
+/// Actions one spender spent in one slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Spend {
-    pub user_id: Option<Uuid>,
+    /// `ai_usage.spender`: the account as the row named it at reservation. It has no foreign key
+    /// (migration 0015), so it outlives the account -- which is what makes a per-person bucket
+    /// and a Home seat survive a deletion (#349). `None` is a row written before that migration
+    /// whose account was already gone: nothing can attribute it now, so it counts in no
+    /// per-person bucket and holds no seat.
+    pub spender: Option<Uuid>,
     pub slot: usize,
     pub actions: u64,
 }
@@ -153,7 +158,7 @@ pub fn bucket(
     let mut grants = vec![0u64; k + 1];
     let mut spent = vec![0u64; k + 1];
     for s in spends {
-        if s.slot <= k && (pooled || s.user_id == Some(user)) {
+        if s.slot <= k && (pooled || s.spender == Some(user)) {
             spent[s.slot] = spent[s.slot].saturating_add(s.actions);
         }
     }
@@ -172,12 +177,16 @@ pub fn bucket(
     (grants, spent)
 }
 
-/// The people holding a per-person seat in slot `k`: everyone who spent there, once each.
+/// The people holding a per-person seat in slot `k`: every spender there, once each.
+///
+/// A spender whose account has since been deleted still holds the seat it spent in, exactly as a
+/// member who was merely removed does -- the seat is sold by the period, to whoever sat in it
+/// (#349). The uuid is then a name with no row behind it, which is all a seat count needs.
 pub fn seat_holders(spends: &[Spend], k: usize) -> Vec<Uuid> {
     let mut holders: Vec<Uuid> = spends
         .iter()
         .filter(|s| s.slot == k && s.actions > 0)
-        .filter_map(|s| s.user_id)
+        .filter_map(|s| s.spender)
         .collect();
     holders.sort();
     holders.dedup();
@@ -335,7 +344,7 @@ mod tests {
 
     fn spend(user: Uuid, slot: usize, actions: u64) -> Spend {
         Spend {
-            user_id: Some(user),
+            spender: Some(user),
             slot,
             actions,
         }
@@ -523,27 +532,73 @@ mod tests {
         assert_eq!(balance(&slots, 2, &ledger, true, u).unwrap().remaining, 200);
     }
 
-    /// The seats in use are the distinct people who spent in this period, and a deleted account
-    /// (`user_id` null) is nobody.
-    /// Mutation: count rows instead of people -> `len()` reads 3.
+    /// The seats in use are the distinct spenders of this period. A spender whose ACCOUNT is gone
+    /// is one of them: the seat was sold by the period, to whoever sat in it, and deleting the
+    /// account does not hand it back (#349) -- this is where the test used to say the opposite,
+    /// that an anonymised row was nobody, which is the hole issue #349 names. Only a row from
+    /// before migration 0015, which has no spender at all, is nobody.
+    /// MUST-RUN mutation: `filter_map(|s| s.user_id)` -- read the foreign key again -- no longer
+    /// compiles; through the ledger it is `bucket`/`seat_holders` reading `user_id`, which the
+    /// integration twin `a_home_seat_and_its_allowance_outlive_the_account_that_spent_them`
+    /// catches. Mutation: count rows instead of people -> `len()` reads 4.
     #[test]
     fn seat_holders_are_the_distinct_spenders_of_the_period() {
-        let (a, b) = (Uuid::now_v7(), Uuid::now_v7());
+        let (a, b, gone) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
         let ledger = [
             spend(a, 1, 2),
             spend(a, 1, 1),
             spend(b, 1, 4),
             spend(b, 0, 9),
+            // The account is deleted: `ai_usage.user_id` is null now, `spender` is not.
+            spend(gone, 1, 3),
+            // Written before 0015 by an account that was already gone: attributable to nobody.
             Spend {
-                user_id: None,
+                spender: None,
                 slot: 1,
-                actions: 3,
+                actions: 7,
             },
         ];
-        let mut want = vec![a, b];
+        let mut want = vec![a, b, gone];
         want.sort();
         assert_eq!(seat_holders(&ledger, 1), want);
         assert_eq!(seat_holders(&ledger, 0), vec![b]);
+    }
+
+    /// And the bucket counts what that spender spent: a Home plan whose one seat was used by an
+    /// account that has since been deleted has that period's actions spent and that seat taken,
+    /// so the next account to redeem the key finds neither waiting.
+    /// MUST-RUN mutation: `bucket` filtering on a `user_id` that the deletion nulled (the state
+    /// before this fix, modelled here by the unattributable row) -> `gone`'s remaining reads 100
+    /// instead of 60 and `seat_holders` is empty. Batched as mutation (a) through
+    /// `plan_deleted_account.rs`.
+    #[test]
+    fn a_spender_whose_account_is_gone_keeps_its_bucket_and_its_seat() {
+        let gone = Uuid::now_v7();
+        let slots = [slot(
+            datetime!(2026-01-14 0:00 UTC),
+            datetime!(2026-02-14 0:00 UTC),
+            Some(100),
+        )];
+        let ledger = [
+            spend(gone, 0, 40),
+            Spend {
+                spender: None,
+                slot: 0,
+                actions: 9,
+            },
+        ];
+        assert_eq!(
+            balance(&slots, 0, &ledger, false, gone).unwrap().remaining,
+            60,
+            "the account is gone; what it spent is still spent"
+        );
+        assert_eq!(seat_holders(&ledger, 0), vec![gone]);
+        let fresh = Uuid::now_v7();
+        assert_eq!(
+            balance(&slots, 0, &ledger, false, fresh).unwrap().remaining,
+            100,
+            "and a different person still has their own bucket"
+        );
     }
 
     /// `resets_at` is the next slot's start, and `null` in the last one -- no later period of

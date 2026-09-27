@@ -578,6 +578,11 @@ create index ai_usage_plan_period_idx on ai_usage (plan_subject, plan_period_sta
 deleted account must not take the cost of its calls out of the ledger, and an invoice must still be
 reconstructable a year later.
 
+`ai_usage.spender` (migration 0015, #349) is the acting account's id copied at reservation, also without a
+foreign key: the per-person bucket and the Home seat are counted by it, not by `user_id`. A deleted account
+therefore behaves like a removed member -- what it spent stays spent and the seat it sat in stays held until the
+period ends -- so deleting an account and redeeming the key again does not refill a Home allowance.
+
 ## Clients
 
 Both clients show the same things with the same words. **The web is written first and owns the one wording

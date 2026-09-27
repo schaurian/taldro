@@ -156,11 +156,17 @@ pub async fn account(
     };
     // EVERY action row that was not deleted counts, whatever its `outcome`: a timeout the
     // provider may have billed is an action spent, exactly as for the taste (#293).
+    //
+    // By `spender`, never by `user_id`: `user_id` is a foreign key that goes null when the account
+    // is deleted, and grouping by it let the same Home key, redeemed by a fresh account after a
+    // delete, open a second month's allowance and a second seat in one period (#349). `spender`
+    // is the same uuid with no row behind it (migration 0015), so what was spent stays spent and
+    // the seat stays held -- as it does for a member who was merely removed.
     let rows = sqlx::query!(
-        r#"select user_id, plan_period_start as "start!", count(*) as "actions!"
+        r#"select spender, plan_period_start as "start!", count(*) as "actions!"
              from ai_usage
             where plan_subject = $1 and id = action_id
-            group by user_id, plan_period_start"#,
+            group by spender, plan_period_start"#,
         v.claims.sub
     )
     .fetch_all(&mut *conn)
@@ -173,7 +179,7 @@ pub async fn account(
             // charged to this one.
             let slot = allowance::slot_of(&slots, r.start)?;
             Some(Spend {
-                user_id: r.user_id,
+                spender: r.spender,
                 slot: slot.min(k),
                 actions: u64::try_from(r.actions).unwrap_or(0),
             })
@@ -184,6 +190,11 @@ pub async fn account(
 
 /// A plan's AI for `user_id`'s bucket, as `GET /me/plan` shows it, and who holds a per-person seat
 /// this period. `(None, [])` when the key sells no AI -- which is the one thing `ai: null` says.
+///
+/// A holder is a SPENDER, so the list can name an account that no longer exists: it held the seat
+/// for the period it spent in and goes on holding it (#349). Nothing renders a holder's name --
+/// `seats.used` is a number and `seat.held` is about the caller -- so a departed spender's seat
+/// reads exactly like a removed member's, which is a seat held by nobody you can see.
 pub async fn plan_ai(
     conn: &mut PgConnection,
     plans: &Plans,

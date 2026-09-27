@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select user_id, plan_period_start as \"start!\", count(*) as \"actions!\"\n             from ai_usage\n            where plan_subject = $1 and id = action_id\n            group by user_id, plan_period_start",
+  "query": "select spender, plan_period_start as \"start!\", count(*) as \"actions!\"\n             from ai_usage\n            where plan_subject = $1 and id = action_id\n            group by spender, plan_period_start",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "user_id",
+        "name": "spender",
         "type_info": "Uuid"
       },
       {
@@ -30,5 +30,5 @@
       null
     ]
   },
-  "hash": "ca7a00d7ca266cd69d039600d69c1574b085e956c19dca5767d83ca26856a1b9"
+  "hash": "c874a2716e977ed1f392d27e5fb786998745f27c6413651712666a86334cb758"
 }

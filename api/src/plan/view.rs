@@ -61,6 +61,9 @@ pub async fn plan_view(
     let c = &verified.claims;
     let (plan, seats, items, ai) = if cover::in_force(&verified, now) {
         // The plan's AI and, on Home, who uses it this period -- only where this server counts AI.
+        // A holder there is a spender, which may be an account that has since been deleted: its
+        // seat is one of `seats.used` for the rest of the period, as a removed member's is, and
+        // nothing here names a holder, so the two render alike (#349).
         let (ai, holders) = if ai_counted {
             crate::plan::charge::plan_ai(&mut *conn, plans, &verified, user_id, now).await?
         } else {

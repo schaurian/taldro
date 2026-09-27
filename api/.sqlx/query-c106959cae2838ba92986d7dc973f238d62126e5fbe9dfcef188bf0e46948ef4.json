@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into ai_usage (id, action_id, user_id, spender, inventory_id, kind, provider,\n                               model, taste, outcome, plan_subject, plan_key_id, plan_period_start)\n         values ($1, $1, $2, $2, $3, $4, $5, $6, false, 'reserved', $7, $8, $9)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c106959cae2838ba92986d7dc973f238d62126e5fbe9dfcef188bf0e46948ef4"
+}
