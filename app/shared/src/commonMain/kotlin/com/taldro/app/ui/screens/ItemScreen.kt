@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,6 +43,7 @@ import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -993,6 +995,12 @@ private fun TagsBlock(
                 // Not singleLine: a QR payload is a URL 40-100 characters long, and the whole reason it lands in
                 // the field rather than being written is that you can read and trim it before **Save**.
                 maxLines = 3,
+                // Done, not the multi-line default of a return key. A tag never holds a line break, and on iOS
+                // return was the only key there was: it adds a line and closes nothing, iOS has no system Back
+                // to take the keyboard down, and Save leaves the field focused -- so the keyboard stayed over
+                // the screen with no way to close it (e2e flow 13 on the simulator, run ios-b3). Done's default
+                // action hides it (flow 13 green with this line, run ios-b4).
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 shape = MaterialTheme.shapes.medium,
                 label = { Text("Tag") },
                 modifier = Modifier.fillMaxWidth().testTag(Tags.ITEM_TAG_FIELD),
