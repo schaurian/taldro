@@ -5,10 +5,12 @@ import com.taldro.app.fake.FakeReader
 import com.taldro.app.fake.PNG
 import com.taldro.app.fake.fixtureEntries
 import com.taldro.app.net.ApiResult
+import com.taldro.app.net.ErrorParser
 import com.taldro.app.net.TaldroError
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 
 class PhotoLoopTest {
     private val ids = mapOf("arc-a" to "itm-a", "arc-b" to "itm-b", "arc-c" to "itm-c", "arc-d" to "itm-d")
@@ -120,6 +122,25 @@ class PhotoLoopTest {
             val end = loop(io).run { _, _ -> }
             assertEquals(LoopEnd.Stopped(StopReason.NO_ACCESS, tally(0)), end)
             assertEquals(listOf("itm-a"), io.attempts)
+        }
+
+    /**
+     * MUST-RUN. A plan's 403 -- the envelope as the API sends it, through the parser, so the parse and the
+     * verdict are tested together -- is a stop like any 403 (decided question 11), never a retry that
+     * pauses and keeps the resume record forever.
+     */
+    @Test
+    fun aPlanRefusalStopsTheRunLikeAnyForbidden() =
+        runTest {
+            val body =
+                """{"error":{"code":"forbidden","message":"The plan has expired",""" +
+                    """"details":{"reason":"plan_expired","expired_at":"2026-09-01T00:00:00Z"}}}"""
+            val refused = ErrorParser.parse(403, body, null)
+            assertIs<TaldroError.PlanRefused>(refused, "the parser's half")
+            val io = FakeIo(fail = { id, _ -> if (id == "itm-a") refused else null })
+            val end = loop(io).run { _, _ -> }
+            assertEquals(LoopEnd.Stopped(StopReason.NO_ACCESS, tally(0)), end)
+            assertEquals(listOf("itm-a"), io.attempts, "never retried")
         }
 
     @Test

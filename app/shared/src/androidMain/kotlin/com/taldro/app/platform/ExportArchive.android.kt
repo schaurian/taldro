@@ -13,6 +13,7 @@ import java.util.zip.DataFormatException
 import java.util.zip.Inflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlin.coroutines.cancellation.CancellationException
 
 actual fun exportArchives(): ExportArchives = ZipExportArchives
 
@@ -110,6 +111,9 @@ private class ZipArchiveReader(
                 compressed = declaredCompressed
             }
         }
+        // A ZIP64 size is eight bytes read into a signed Long: one with the top bit set is negative, slips
+        // under the cap below, and would reach `ByteArray(-1)`. A file is refused for it, never trusted.
+        if (plain < 0 || compressed < 0) throw ArchiveUnreadable("$name declares a size it cannot have")
         if (flag and HAS_DESCRIPTOR != 0) return deflatedUntilItEnds(name, method, maxBytes, zip64)
         if (plain > maxBytes || compressed > maxBytes) {
             skip(compressed)
@@ -248,7 +252,7 @@ private class ZipArchiveReader(
         while (at + EXTRA_HEADER <= extra.size) {
             val id = u16(extra, at)
             val size = u16(extra, at + 2)
-            if (id == ZIP64_EXTRA && size >= ZIP64_SIZES) {
+            if (id == ZIP64_EXTRA && size >= ZIP64_SIZES && at + EXTRA_HEADER + ZIP64_SIZES <= extra.size) {
                 return u64(extra, at + EXTRA_HEADER) to u64(extra, at + EXTRA_HEADER + 8)
             }
             at += EXTRA_HEADER + size
@@ -343,11 +347,23 @@ private class ZipArchiveReader(
         at: Int,
     ): Long = u32(bytes, at) or (u32(bytes, at + 4) shl 32)
 
+    /**
+     * Every failure of a read is the file's, and a sentence: an I/O error, and -- defence in depth -- any
+     * runtime exception, because the bytes being parsed are whoever made the file's and a crash the
+     * checks above missed must still be a refusal, never the process dying (no caller up to the view
+     * model catches more than [ArchiveUnreadable]). A provider's `SecurityException` for a revoked grant
+     * is one such. Cancellation is not a failure and goes through untouched.
+     */
+    @Suppress("TooGenericExceptionCaught")
     private inline fun <T> unreadable(read: () -> T): T =
         try {
             read()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (failure: IOException) {
             throw ArchiveUnreadable(failure.message ?: "the file is not a zip archive", failure)
+        } catch (failure: RuntimeException) {
+            throw ArchiveUnreadable("the file is not a zip archive", failure)
         }
 
     private companion object {

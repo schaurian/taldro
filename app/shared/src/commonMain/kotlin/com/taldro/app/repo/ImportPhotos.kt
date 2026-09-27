@@ -218,6 +218,8 @@ private fun verdictOf(error: TaldroError): Verdict =
         is TaldroError.NotFound ->
             if (error.resource == "item") Verdict.Miss(PhotoReason.GONE) else Verdict.Stop(StopReason.INVENTORY_GONE)
         is TaldroError.Forbidden -> Verdict.Stop(StopReason.NO_ACCESS)
+        // A plan's 403 is its own variant (#186), and still a 403: the web's `case 'forbidden'` covers both.
+        is TaldroError.PlanRefused -> Verdict.Stop(StopReason.NO_ACCESS)
         is TaldroError.Unauthorized -> Verdict.Pause
         else -> Verdict.Retry
     }
