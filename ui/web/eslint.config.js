@@ -5,7 +5,9 @@ import tseslint from 'typescript-eslint'
 export default tseslint.config(
   // `scripts/` is the screenshot runner: a hand-run node script, outside the tsconfig project,
   // so the type-checked rules have nothing to check it against.
-  { ignores: ['dist', 'src/api/schema.d.ts', 'scripts'] },
+  // `.stryker-tmp` is StrykerJS's sandbox copy of this project, mutated, while a run is going on,
+  // and `reports` is what it leaves behind; neither is source.
+  { ignores: ['dist', 'src/api/schema.d.ts', 'scripts', '.stryker-tmp', 'reports'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   reactHooks.configs['recommended-latest'],

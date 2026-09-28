@@ -8,3 +8,6 @@ coverage
 .vite
 playwright-report
 test-results
+# StrykerJS: its sandbox copy of the project while it runs, and the reports it leaves behind.
+.stryker-tmp
+reports
