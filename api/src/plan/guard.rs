@@ -81,6 +81,50 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
         "/api/v1/inventories/{inv}/invites/{id}",
         Class::Exit,
     ),
+    // Label printers (docs/superpowers/plans/2026-09-28-label-printers.md, decided question 25).
+    // Setting printers up and cancelling jobs add no item: exits, so an inventory over its limit
+    // can still clear its queue. Printing may mint a tag, as `tags/generate` does: a write.
+    (
+        "POST",
+        "/api/v1/inventories/{inv}/printers/pairings",
+        Class::Exit,
+    ),
+    ("POST", "/api/v1/inventories/{inv}/printers", Class::Exit),
+    (
+        "PATCH",
+        "/api/v1/inventories/{inv}/printers/{id}",
+        Class::Exit,
+    ),
+    (
+        "DELETE",
+        "/api/v1/inventories/{inv}/printers/{id}",
+        Class::Exit,
+    ),
+    (
+        "POST",
+        "/api/v1/inventories/{inv}/printers/{id}/test",
+        Class::Exit,
+    ),
+    (
+        "DELETE",
+        "/api/v1/inventories/{inv}/printers/{id}/jobs",
+        Class::Exit,
+    ),
+    (
+        "DELETE",
+        "/api/v1/inventories/{inv}/printer-agents/{id}",
+        Class::Exit,
+    ),
+    (
+        "DELETE",
+        "/api/v1/inventories/{inv}/print-jobs/{job}",
+        Class::Exit,
+    ),
+    (
+        "POST",
+        "/api/v1/inventories/{inv}/items/{id}/print",
+        Class::Write,
+    ),
     ("POST", "/api/v1/inventories/{inv}/items", Class::Create),
     (
         "PATCH",

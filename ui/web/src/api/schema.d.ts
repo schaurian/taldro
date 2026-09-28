@@ -4,6 +4,76 @@
  */
 
 export interface paths {
+    "/api/v1/agent/jobs/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The next job for this agent's printers, held open up to `wait` seconds and answered the
+         *     moment one arrives. */
+        get: operations["next_job"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/jobs/{id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What became of a job this agent took. */
+        post: operations["report_result"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pair an agent with the inventory a pairing code belongs to. Five wrong codes per address per
+         *     ten minutes, then 429. */
+        post: operations["pair_agent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/printers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Every CUPS queue the agent can print to and what is loaded, replacing the last report. */
+        put: operations["report_queues"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/forgot": {
         parameters: {
             query?: never;
@@ -394,6 +464,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventories/{inv}/items/{id}/print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Print the item's label on the default printer, or on `printer_id`. Gives the item a taldro QR
+         *     tag if it has none (as `tags/generate` does), draws the label for the printer's loaded labels
+         *     and queues it. */
+        post: operations["print_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventories/{inv}/items/{id}/restore": {
         parameters: {
             query?: never;
@@ -496,6 +585,131 @@ export interface paths {
          *     written, nothing is billed, nothing moves -- the client pre-fills a field and the person saves.
          */
         post: operations["suggest_placement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventories/{inv}/print-jobs/{job}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One job's state, for the note after a save. */
+        get: operations["get_print_job"];
+        put?: never;
+        post?: never;
+        /** Cancel a waiting job. */
+        delete: operations["cancel_job"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventories/{inv}/printer-agents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** **Remove agent**: revoke its credential at once and remove its printers and their jobs. */
+        delete: operations["delete_agent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventories/{inv}/printers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The inventory's printers, and its agents with the queues they reported. */
+        get: operations["list_printers"];
+        put?: never;
+        /** **Use this printer**: a printer from one of an agent's reported queues. The inventory's first
+         *     printer becomes its default. */
+        post: operations["use_printer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventories/{inv}/printers/pairings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A single-use pairing code for a new print agent, valid ten minutes. */
+        post: operations["create_pairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventories/{inv}/printers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a printer and its jobs. When it was its agent's last printer, the agent's credential is
+         *     revoked at once. */
+        delete: operations["delete_printer"];
+        options?: never;
+        head?: never;
+        /** Rename, make default, choose what goes on the label, or choose the loaded labels by hand. */
+        patch: operations["update_printer"];
+        trace?: never;
+    };
+    "/api/v1/inventories/{inv}/printers/{id}/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A printer's waiting jobs and those that finished in the last 30 days, newest first, at most 200. */
+        get: operations["list_printer_jobs"];
+        put?: never;
+        post?: never;
+        /** **Cancel all**: every waiting job of this printer. */
+        delete: operations["cancel_all_jobs"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventories/{inv}/printers/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** **Test print**: a sample label (a QR code for the inventory's page and the words "taldro test"). */
+        post: operations["test_print"];
         delete?: never;
         options?: never;
         head?: never;
@@ -801,6 +1015,40 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description A job for the agent: the PDF and the media it was drawn for, nothing else. */
+        AgentJob: {
+            /** Format: uuid */
+            job_id: string;
+            media: components["schemas"]["Media"];
+            /** @description `manual` media cannot be checked by the agent; `printer` and `cups` can. */
+            media_source: components["schemas"]["MediaSource"];
+            /**
+             * Format: float
+             * @description The PDF page's length along the feed, in millimetres: the die-cut length, or the length the
+             *     API chose on a roll. The agent names the CUPS media from it (`Custom.62x26mm`).
+             */
+            page_length_mm: number;
+            /** @description One PDF page at the media's size. */
+            pdf_base64: string;
+            queue: string;
+        };
+        /**
+         * @description What an agent reports about a job it took.
+         * @enum {string}
+         */
+        AgentOutcome: "printed" | "failed" | "media_changed";
+        /** @description A CUPS queue an agent reported. */
+        AgentQueue: {
+            make_model?: string | null;
+            media?: null | components["schemas"]["Media"];
+            media_source?: null | components["schemas"]["MediaSource"];
+            /**
+             * Format: uuid
+             * @description The printer made from this queue, or null while nobody chose **Use this printer**.
+             */
+            printer_id?: string | null;
+            queue: string;
+        };
         /**
          * @description Who pays for AI that no plan pays for. `All`: the instance pays its own provider bill, so
          *     nothing is counted -- the self-hosted case. `Taste`: an account no plan covers gets a fixed
@@ -1053,8 +1301,9 @@ export interface components {
              *     `token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,
              *     `plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,
              *     `plan_expired`, `plan_no_ai`, `plan_key_signature`, `plan_key_unknown_version`,
-             *     `plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`), a `conflict`
-             *     (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`), an `unauthorized`
+             *     `plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a
+             *     `conflict` (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`, `no_printer`,
+             *     `label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`
              *     (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
              *     (`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`), a `bad_gateway` (`ai_provider`) and a
              *     `token_name_taken`; the numbers a plan refusal needs (`limit`, `used`, `adding`,
@@ -1315,6 +1564,24 @@ export interface components {
             /** Format: uuid */
             next_cursor?: string | null;
         };
+        /** @description `POST /agent/jobs/{id}/result`. */
+        JobResult: {
+            media?: null | components["schemas"]["Media"];
+            /** @description With `failed`: 1 to 100 characters of `a-z`, `0-9`, `-`, `_`. */
+            reason?: string | null;
+            state: components["schemas"]["AgentOutcome"];
+        };
+        /**
+         * @description `waiting` until its agent takes it, `sent` while the agent prints it, then `printed`,
+         *     `failed` or `cancelled`, which are final.
+         * @enum {string}
+         */
+        JobState: "waiting" | "sent" | "printed" | "failed" | "cancelled";
+        /**
+         * @description What goes on a label. With item numbering off, "number" means the name.
+         * @enum {string}
+         */
+        LabelContent: "qr_and_number" | "qr_only" | "number_only";
         LoginRequest: {
             /** @description Verified, not validated: this route looks the address up rather than checking its shape,
              *     so one it cannot make sense of is the same 401 as a wrong password. No `format` and no
@@ -1337,6 +1604,32 @@ export interface components {
         LookupResponse: {
             matches: components["schemas"]["LookupMatch"][];
         };
+        /** @description The labels loaded in a printer. */
+        Media: {
+            kind: components["schemas"]["MediaKind"];
+            /**
+             * Format: float
+             * @description Along the feed, in millimetres, 6 to 300, for die-cut labels; null for a continuous roll
+             *     or tape.
+             */
+            length_mm?: number | null;
+            /**
+             * Format: float
+             * @description Across the feed, in millimetres, 6 to 120.
+             */
+            width_mm: number;
+        };
+        /**
+         * @description A continuous roll or tape (the API chooses the length) or die-cut labels of a fixed size.
+         * @enum {string}
+         */
+        MediaKind: "continuous" | "die_cut";
+        /**
+         * @description Where a printer's media came from: the printer's own sensor, the CUPS queue's configured
+         *     default, or the owner's choice on the settings page.
+         * @enum {string}
+         */
+        MediaSource: "printer" | "cups" | "manual";
         MemberDto: {
             display_name: string;
             email: string;
@@ -1366,12 +1659,48 @@ export interface components {
              */
             taste_remaining?: number | null;
         };
+        /** @description **Use this printer**: a printer from an agent's reported queue. */
+        NewPrinter: {
+            /** Format: uuid */
+            agent_id: string;
+            /** @description One of the agent's reported queues. */
+            queue: string;
+        };
         /**
          * @description Whether an inventory numbers the items it creates: `auto` gives every item created without a
          *     number the next one from the counter, `off` numbers nothing unless a number is given.
          * @enum {string}
          */
         Numbering: "auto" | "off";
+        /** @description `POST /agent/pair`. */
+        PairRequest: {
+            /** @description The agent's host name, shown on the settings page. */
+            agent_name: string;
+            /** @description Case and dashes do not matter. */
+            code: string;
+            version: string;
+        };
+        /** @description The agent's credential, shown once. */
+        PairResponse: {
+            /** Format: uuid */
+            agent_id: string;
+            /** @description `tpa_` and 43 characters. Accepted on `/api/v1/agent/*` only. */
+            credential: string;
+            inventory_name: string;
+        };
+        /** @description A pairing code for `taldro-print pair <api url> <code>`. */
+        Pairing: {
+            /** @description `TALDRO_PUBLIC_API_URL`, the address the agent must reach; null when the server does not
+             *     know its own public address. */
+            api_url?: string | null;
+            /** @description 8 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. Single use. */
+            code: string;
+            /**
+             * Format: date-time
+             * @description Ten minutes after it was made.
+             */
+            expires_at: string;
+        };
         PathEntry: {
             /** Format: uuid */
             id: string;
@@ -1509,6 +1838,116 @@ export interface components {
         /** @description The one plan fact that is nobody's private business: a property of the deployment. */
         PlansInfo: {
             mode: components["schemas"]["PlanMode"];
+        };
+        /** @description One print job, as the clients and the settings page see it. */
+        PrintJob: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Null for a test print.
+             */
+            item_id?: string | null;
+            item_name?: string | null;
+            /** Format: uuid */
+            printer_id: string;
+            printer_name: string;
+            /** @description Why a job failed: CUPS's reason without its severity (`media-empty`, `offline`), or
+             *     `media_changed`, `label_too_small`. */
+            reason?: string | null;
+            /** Format: date-time */
+            sent_at?: string | null;
+            state: components["schemas"]["JobState"];
+        };
+        /** @description A printer's waiting and recent jobs, newest first. */
+        PrintJobs: {
+            jobs: components["schemas"]["PrintJob"][];
+        };
+        /** @description The job a print created. */
+        PrintQueued: {
+            job: components["schemas"]["PrintJob"];
+        };
+        /** @description `POST …/items/{id}/print`. Every field is optional: the default printer and its settings. */
+        PrintRequest: {
+            content?: null | components["schemas"]["LabelContent"];
+            /** @description On a continuous roll, the QR code at the full printable width. */
+            large?: boolean | null;
+            /** Format: uuid */
+            printer_id?: string | null;
+            show_name?: boolean | null;
+        };
+        /** @description A printer of the inventory: one CUPS queue of one agent. */
+        Printer: {
+            /** Format: uuid */
+            agent_id: string;
+            content: components["schemas"]["LabelContent"];
+            /** @description Whether the printer's content fits the loaded labels. False means every print answers
+             *     `409 label_too_small`; the settings page says why. */
+            fits: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description The one the New item switch prints on. Exactly one printer of an inventory is the default. */
+            is_default: boolean;
+            manual_media?: null | components["schemas"]["Media"];
+            media?: null | components["schemas"]["Media"];
+            media_source?: null | components["schemas"]["MediaSource"];
+            name: string;
+            /** @description Its agent's last request was less than 90 seconds ago. */
+            online: boolean;
+            queue: string;
+            show_name: boolean;
+            /**
+             * Format: int64
+             * @description Jobs waiting for this printer.
+             */
+            waiting: number;
+        };
+        /** @description A paired agent and what it last reported. */
+        PrinterAgent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            last_seen_at?: string | null;
+            name: string;
+            /** @description Its last request was less than 90 seconds ago. */
+            online: boolean;
+            queues: components["schemas"]["AgentQueue"][];
+            version: string;
+        };
+        /** @description Any subset; absent fields stay as they are. */
+        PrinterPatch: {
+            content?: components["schemas"]["LabelContent"];
+            /** @description Only `true`: make this the inventory's default. `false` is refused. */
+            is_default?: boolean;
+            manual_media?: null | components["schemas"]["Media"];
+            /** @description 1 to 100 characters. */
+            name?: string;
+            show_name?: boolean;
+        };
+        /** @description `GET /inventories/{inv}/printers`. */
+        PrintersView: {
+            /** @description Agents that are paired and not revoked, with their reported queues. */
+            agents: components["schemas"]["PrinterAgent"][];
+            printers: components["schemas"]["Printer"][];
+            /** @description The web page where printers are set up, `<TALDRO_PUBLIC_UI_URL>/inv/<inv>/printers`; null
+             *     without a public UI URL. */
+            setup_url?: string | null;
+        };
+        /** @description One CUPS queue and what is loaded in it. */
+        QueueReport: {
+            make_model?: string | null;
+            media?: null | components["schemas"]["Media"];
+            media_source?: null | components["schemas"]["MediaSource"];
+            queue: string;
+        };
+        /** @description `PUT /agent/printers`: every queue the agent can print to, replacing the last report. */
+        QueuesReport: {
+            /** @description At most 50. */
+            queues: components["schemas"]["QueueReport"][];
         };
         RedeemRequest: {
             /** @description The key as it was mailed. Whitespace and line breaks anywhere in it are removed first:
@@ -1763,6 +2202,9 @@ export interface components {
     headers: never;
     pathItems: never;
 }
+export type SchemaAgentJob = components['schemas']['AgentJob'];
+export type SchemaAgentOutcome = components['schemas']['AgentOutcome'];
+export type SchemaAgentQueue = components['schemas']['AgentQueue'];
 export type SchemaAiAccess = components['schemas']['AiAccess'];
 export type SchemaAiDraft = components['schemas']['AiDraft'];
 export type SchemaAiInfo = components['schemas']['AiInfo'];
@@ -1802,12 +2244,22 @@ export type SchemaItemDetail = components['schemas']['ItemDetail'];
 export type SchemaItemDto = components['schemas']['ItemDto'];
 export type SchemaItemsDto = components['schemas']['ItemsDto'];
 export type SchemaItemsPage = components['schemas']['ItemsPage'];
+export type SchemaJobResult = components['schemas']['JobResult'];
+export type SchemaJobState = components['schemas']['JobState'];
+export type SchemaLabelContent = components['schemas']['LabelContent'];
 export type SchemaLoginRequest = components['schemas']['LoginRequest'];
 export type SchemaLookupMatch = components['schemas']['LookupMatch'];
 export type SchemaLookupResponse = components['schemas']['LookupResponse'];
+export type SchemaMedia = components['schemas']['Media'];
+export type SchemaMediaKind = components['schemas']['MediaKind'];
+export type SchemaMediaSource = components['schemas']['MediaSource'];
 export type SchemaMemberDto = components['schemas']['MemberDto'];
 export type SchemaMyAi = components['schemas']['MyAi'];
+export type SchemaNewPrinter = components['schemas']['NewPrinter'];
 export type SchemaNumbering = components['schemas']['Numbering'];
+export type SchemaPairRequest = components['schemas']['PairRequest'];
+export type SchemaPairResponse = components['schemas']['PairResponse'];
+export type SchemaPairing = components['schemas']['Pairing'];
 export type SchemaPathEntry = components['schemas']['PathEntry'];
 export type SchemaPlacement = components['schemas']['Placement'];
 export type SchemaPlacementAnswer = components['schemas']['PlacementAnswer'];
@@ -1821,6 +2273,16 @@ export type SchemaPlanName = components['schemas']['PlanName'];
 export type SchemaPlanSource = components['schemas']['PlanSource'];
 export type SchemaPlanStatus = components['schemas']['PlanStatus'];
 export type SchemaPlansInfo = components['schemas']['PlansInfo'];
+export type SchemaPrintJob = components['schemas']['PrintJob'];
+export type SchemaPrintJobs = components['schemas']['PrintJobs'];
+export type SchemaPrintQueued = components['schemas']['PrintQueued'];
+export type SchemaPrintRequest = components['schemas']['PrintRequest'];
+export type SchemaPrinter = components['schemas']['Printer'];
+export type SchemaPrinterAgent = components['schemas']['PrinterAgent'];
+export type SchemaPrinterPatch = components['schemas']['PrinterPatch'];
+export type SchemaPrintersView = components['schemas']['PrintersView'];
+export type SchemaQueueReport = components['schemas']['QueueReport'];
+export type SchemaQueuesReport = components['schemas']['QueuesReport'];
 export type SchemaRedeemRequest = components['schemas']['RedeemRequest'];
 export type SchemaRegisterRequest = components['schemas']['RegisterRequest'];
 export type SchemaRegisterResponse = components['schemas']['RegisterResponse'];
@@ -1847,6 +2309,277 @@ export type SchemaUserDto = components['schemas']['UserDto'];
 export type SchemaVerifyRequest = components['schemas']['VerifyRequest'];
 export type $defs = Record<string, never>;
 export interface operations {
+    next_job: {
+        parameters: {
+            query?: {
+                /** @description Seconds to hold the request open when no job is waiting, 0 to 25; default 25. */
+                wait?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A job */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentJob"];
+                };
+            };
+            /** @description No job within `wait` seconds */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description bad_request: `wait` is not a whole number of seconds */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized: no agent credential, or a revoked one */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: until PR P2 of the label printers plan */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    report_result: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobResult"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description bad_request: the path segment is not a UUID, or the body is not valid JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized: no agent credential, or a revoked one */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such job being printed by this agent */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: until PR P2 of the label printers plan */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    pair_agent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairRequest"];
+            };
+        };
+        responses: {
+            /** @description The agent's credential, shown once */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairResponse"];
+                };
+            };
+            /** @description bad_request: details.reason pairing_invalid -- the code is wrong, used or expired; or the body is not valid JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description rate_limited: too many wrong codes from this address */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: until PR P2 of the label printers plan */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    report_queues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QueuesReport"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description bad_request: the body is not valid JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized: no agent credential, or a revoked one */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: until PR P2 of the label printers plan */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     forgot: {
         parameters: {
             query?: never;
@@ -3889,6 +4622,105 @@ export interface operations {
             };
         };
     };
+    print_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrintRequest"];
+            };
+        };
+        responses: {
+            /** @description The job, waiting for its agent */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintQueued"];
+                };
+            };
+            /** @description bad_request: a path segment is not a UUID, or the body is not valid JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: editor or owner required; with details.reason plan_items_exceeded the inventory is over its plan's item limit */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, item or printer */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: details.reason no_printer, media_unknown, label_too_small or print_queue_full */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed: the item already holds the maximum number of tags */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: until PR P2 of the label printers plan */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     restore_item: {
         parameters: {
             query?: never;
@@ -4342,6 +5174,787 @@ export interface operations {
             };
             /** @description payload_too_large: the body exceeds the default body limit */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_print_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                job: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintJob"];
+                };
+            };
+            /** @description bad_request: a path segment is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory or job */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: until PR P2 of the label printers plan */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    cancel_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                job: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description bad_request: a path segment is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: editor or owner required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory or job */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: details.reason job_not_waiting */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: until PR P2 of the label printers plan */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_agent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked and removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description bad_request: a path segment is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: owner required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory or agent */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: until PR P2 of the label printers plan */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_printers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Printers and agents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintersView"];
+                };
+            };
+            /** @description bad_request: a path segment is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, or the caller is not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: until PR P2 of the label printers plan */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    use_printer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPrinter"];
+            };
+        };
+        responses: {
+            /** @description The printer */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Printer"];
+                };
+            };
+            /** @description bad_request: a path segment is not a UUID, or the body is not valid JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: owner required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory or agent, or the agent did not report that queue */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: that queue is already a printer */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: until PR P2 of the label printers plan */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_pairing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The code and where the agent must reach this server */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pairing"];
+                };
+            };
+            /** @description bad_request: a path segment is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: owner required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, or the caller is not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: until PR P2 of the label printers plan */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_printer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description bad_request: a path segment is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: owner required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory or printer */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: until PR P2 of the label printers plan */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    update_printer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrinterPatch"];
+            };
+        };
+        responses: {
+            /** @description The printer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Printer"];
+                };
+            };
+            /** @description bad_request: a path segment is not a UUID, or the body is not valid JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: owner required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory or printer */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed: a name out of bounds, `is_default: false`, or media out of bounds */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: until PR P2 of the label printers plan */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_printer_jobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The jobs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintJobs"];
+                };
+            };
+            /** @description bad_request: a path segment is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory or printer */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: until PR P2 of the label printers plan */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    cancel_all_jobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description bad_request: a path segment is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: owner required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory or printer */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: until PR P2 of the label printers plan */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    test_print: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintJob"];
+                };
+            };
+            /** @description bad_request: a path segment is not a UUID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: owner required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory or printer */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: details.reason media_unknown, label_too_small or print_queue_full */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: until PR P2 of the label printers plan */
+            501: {
                 headers: {
                     [name: string]: unknown;
                 };

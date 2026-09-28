@@ -53,7 +53,13 @@ use utoipa::{Modify, OpenApi};
             `400 bad_request` with `plan_key_malformed`, `403 forbidden` with \
             `plan_key_signature`, `plan_key_unknown_version` or `plan_key_not_yet_valid`, and \
             `409 conflict` with `plan_key_claimed`, `plan_key_superseded` or \
-            `plan_instance_key`."
+            `plan_instance_key`.\n\n\
+            Label printers: an owner makes a pairing code (`POST /inventories/{inv}/printers/pairings`) \
+            and a print agent exchanges it for a credential at `POST /api/v1/agent/pair`. The agent \
+            credential is accepted on `/api/v1/agent/*` only (security scheme `agent`), and a user's \
+            bearer is never accepted there. Printing answers `409 conflict` with `details.reason` \
+            `no_printer`, `media_unknown`, `label_too_small`, `print_queue_full` or \
+            `job_not_waiting`, and pairing `400 bad_request` with `pairing_invalid`."
     ),
     servers((url = "/", description = "The host this document was served from")),
     modifiers(&BearerScheme),
@@ -82,6 +88,21 @@ impl Modify for BearerScheme {
                 HttpBuilder::new()
                     .scheme(HttpAuthScheme::Bearer)
                     .bearer_format("tal_...")
+                    .build(),
+            ),
+        );
+        // A print agent's credential (`tpa_…`, from `POST /api/v1/agent/pair`). A scheme of its
+        // own so the document says, route by route, which of the two credentials a route takes:
+        // the four `/agent/*` routes take this and nothing else, every other route never takes it.
+        components.add_security_scheme(
+            "agent",
+            SecurityScheme::Http(
+                HttpBuilder::new()
+                    .scheme(HttpAuthScheme::Bearer)
+                    .description(Some(
+                        "A print agent's credential, `tpa_…`, from `POST /api/v1/agent/pair`. \
+                         Accepted on `/api/v1/agent/*` only.",
+                    ))
                     .build(),
             ),
         );

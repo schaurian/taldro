@@ -157,6 +157,27 @@ pub enum AppError {
     #[error("the plan includes no AI")]
     PlanNoAi,
 
+    /// `POST /agent/pair` with a code that is wrong, already used or expired. One answer for all
+    /// three, so a guesser learns nothing about which codes exist.
+    #[error("the pairing code is not valid")]
+    PairingInvalid,
+    /// A print with no printer to print on: the inventory has none.
+    #[error("this inventory has no printer")]
+    NoPrinter,
+    /// The loaded labels cannot hold what was asked at a readable size -- a QR code under 12 mm or
+    /// a number under 2.5 mm. Refused before anything is stored or printed.
+    #[error("the loaded labels are too small for this label")]
+    LabelTooSmall,
+    /// The printer reported no media and nobody chose one for it, so there is nothing to draw for.
+    #[error("the printer's loaded labels are unknown")]
+    PrinterMediaUnknown,
+    /// 500 labels are already waiting in this inventory.
+    #[error("too many labels are waiting to be printed")]
+    PrintQueueFull,
+    /// A cancel of a job that is being printed or is finished.
+    #[error("the job is no longer waiting")]
+    PrintJobNotWaiting,
+
     /// A route this server's document publishes and whose implementation has not landed yet.
     ///
     /// It exists so a client lane can be built and tested against the published contract while
@@ -210,8 +231,9 @@ pub struct ErrorDetail {
     /// `token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,
     /// `plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,
     /// `plan_expired`, `plan_no_ai`, `plan_key_signature`, `plan_key_unknown_version`,
-    /// `plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`), a `conflict`
-    /// (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`), an `unauthorized`
+    /// `plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a
+    /// `conflict` (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`, `no_printer`,
+    /// `label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`
     /// (`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`
     /// (`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`), a `bad_gateway` (`ai_provider`) and a
     /// `token_name_taken`; the numbers a plan refusal needs (`limit`, `used`, `adding`,
@@ -267,6 +289,9 @@ impl AppError {
             Unavailable | EmailDisabled | AiDisabled | AiBusy | ExportBusy => {
                 StatusCode::SERVICE_UNAVAILABLE
             }
+            PairingInvalid => StatusCode::BAD_REQUEST,
+            NoPrinter | LabelTooSmall | PrinterMediaUnknown | PrintQueueFull
+            | PrintJobNotWaiting => StatusCode::CONFLICT,
             NotImplemented => StatusCode::NOT_IMPLEMENTED,
             AiUpstream => StatusCode::BAD_GATEWAY,
             Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -307,6 +332,9 @@ impl AppError {
             | PlanNoAi => "forbidden",
             PlanConflict(_) => "conflict",
             Unavailable | EmailDisabled | AiDisabled | AiBusy | ExportBusy => "unavailable",
+            PairingInvalid => "bad_request",
+            NoPrinter | LabelTooSmall | PrinterMediaUnknown | PrintQueueFull
+            | PrintJobNotWaiting => "conflict",
             NotImplemented => "not_implemented",
             AiUpstream => "bad_gateway",
             Internal(_) => "internal",
@@ -363,6 +391,12 @@ impl AppError {
                 json!({ "reason": "plan_expired", "expired_at": rfc3339(*expired_at) })
             }
             AppError::PlanNoAi => json!({ "reason": "plan_no_ai" }),
+            AppError::PairingInvalid => json!({ "reason": "pairing_invalid" }),
+            AppError::NoPrinter => json!({ "reason": "no_printer" }),
+            AppError::LabelTooSmall => json!({ "reason": "label_too_small" }),
+            AppError::PrinterMediaUnknown => json!({ "reason": "media_unknown" }),
+            AppError::PrintQueueFull => json!({ "reason": "print_queue_full" }),
+            AppError::PrintJobNotWaiting => json!({ "reason": "job_not_waiting" }),
             AppError::Validation(errors) => json!(errors),
             _ => Value::Null,
         }
@@ -1135,5 +1169,60 @@ mod tests {
             AppError::from(KeyError::UnknownVersion),
             AppError::PlanKeyRefused("plan_key_unknown_version")
         ));
+    }
+}
+
+#[cfg(test)]
+mod printing_tests {
+    use super::AppError;
+    use axum::http::StatusCode;
+
+    /// Label printers (docs/superpowers/plans/2026-09-28-label-printers.md, decided question 15).
+    /// Mutation (MC4): `PrintQueueFull => StatusCode::BAD_REQUEST` -> the status assertion fails.
+    #[test]
+    fn printing_refusals_carry_their_reasons() {
+        let cases = [
+            (
+                AppError::PairingInvalid,
+                StatusCode::BAD_REQUEST,
+                "bad_request",
+                "pairing_invalid",
+            ),
+            (
+                AppError::NoPrinter,
+                StatusCode::CONFLICT,
+                "conflict",
+                "no_printer",
+            ),
+            (
+                AppError::LabelTooSmall,
+                StatusCode::CONFLICT,
+                "conflict",
+                "label_too_small",
+            ),
+            (
+                AppError::PrinterMediaUnknown,
+                StatusCode::CONFLICT,
+                "conflict",
+                "media_unknown",
+            ),
+            (
+                AppError::PrintQueueFull,
+                StatusCode::CONFLICT,
+                "conflict",
+                "print_queue_full",
+            ),
+            (
+                AppError::PrintJobNotWaiting,
+                StatusCode::CONFLICT,
+                "conflict",
+                "job_not_waiting",
+            ),
+        ];
+        for (error, status, code, reason) in cases {
+            assert_eq!(error.status(), status, "{reason}");
+            assert_eq!(error.code(), code, "{reason}");
+            assert_eq!(error.details()["reason"], reason);
+        }
     }
 }

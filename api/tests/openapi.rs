@@ -57,6 +57,10 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
         "/api/v1/inventories/{inv}/trash",
         "/api/v1/inventories/{inv}/trash/{id}",
         "/api/v1/inventories/{inv}/lookup/{tag}",
+        "/api/v1/inventories/{inv}/printers",
+        "/api/v1/inventories/{inv}/items/{id}/print",
+        "/api/v1/agent/pair",
+        "/api/v1/agent/jobs/next",
     ] {
         assert!(paths.contains_key(p), "missing {p}");
     }
@@ -69,6 +73,8 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
         ("post", "/api/v1/auth/forgot"),
         ("post", "/api/v1/auth/reset"),
         ("get", "/api/v1/invites/{code}"),
+        // A print agent pairs before it has a credential (label printers, decided question 3).
+        ("post", "/api/v1/agent/pair"),
     ];
     for (path, item) in paths {
         for (method, op) in item.as_object().unwrap() {
@@ -78,6 +84,7 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
         }
     }
     assert!(doc["components"]["securitySchemes"]["bearer"].is_object());
+    assert!(doc["components"]["securitySchemes"]["agent"].is_object());
     assert!(doc["components"]["schemas"]["ErrorBody"].is_object());
 }
 
@@ -128,7 +135,7 @@ const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
 /// extractor rejects before the handler runs. That is the "unparsable path value" row of spec
 /// section 11 and it is now on their rows;
 /// `a_path_segment_that_is_not_utf8_is_a_documented_400` holds the behaviour to it.
-const RETURNS: [&str; 57] = [
+const RETURNS: [&str; 73] = [
     "GET    /server                               ",
     "POST   /auth/register                        bad_request forbidden not_found email_taken invite_expired payload_too_large validation_failed rate_limited",
     "POST   /auth/login                           bad_request invalid_credentials payload_too_large validation_failed",
@@ -186,6 +193,24 @@ const RETURNS: [&str; 57] = [
     "DELETE /inventories/{inv}/trash/{id}         bad_request unauthorized forbidden not_found not_trashed",
     "GET    /inventories/{inv}/lookup/{tag}       bad_request unauthorized not_found validation_failed",
     "POST   /inventories/{inv}/items/{id}/tags/generate bad_request unauthorized forbidden not_found validation_failed",
+    // Label printers (docs/superpowers/plans/2026-09-28-label-printers.md): the contract window of
+    // PR P1, every route answering 501 after its role or credential check until PR P2.
+    "POST   /inventories/{inv}/printers/pairings  bad_request unauthorized forbidden not_found not_implemented",
+    "GET    /inventories/{inv}/printers           bad_request unauthorized not_found not_implemented",
+    "POST   /inventories/{inv}/printers           bad_request unauthorized forbidden not_found conflict payload_too_large validation_failed not_implemented",
+    "PATCH  /inventories/{inv}/printers/{id}      bad_request unauthorized forbidden not_found payload_too_large validation_failed not_implemented",
+    "DELETE /inventories/{inv}/printers/{id}      bad_request unauthorized forbidden not_found not_implemented",
+    "POST   /inventories/{inv}/printers/{id}/test bad_request unauthorized forbidden not_found conflict not_implemented",
+    "GET    /inventories/{inv}/printers/{id}/jobs bad_request unauthorized not_found not_implemented",
+    "DELETE /inventories/{inv}/printers/{id}/jobs bad_request unauthorized forbidden not_found not_implemented",
+    "DELETE /inventories/{inv}/printer-agents/{id} bad_request unauthorized forbidden not_found not_implemented",
+    "GET    /inventories/{inv}/print-jobs/{job}   bad_request unauthorized not_found not_implemented",
+    "DELETE /inventories/{inv}/print-jobs/{job}   bad_request unauthorized forbidden not_found conflict not_implemented",
+    "POST   /inventories/{inv}/items/{id}/print   bad_request unauthorized forbidden not_found conflict payload_too_large validation_failed not_implemented",
+    "POST   /agent/pair                           bad_request payload_too_large validation_failed rate_limited not_implemented",
+    "PUT    /agent/printers                       bad_request unauthorized payload_too_large validation_failed not_implemented",
+    "GET    /agent/jobs/next                      bad_request unauthorized not_implemented",
+    "POST   /agent/jobs/{id}/result               bad_request unauthorized not_found payload_too_large validation_failed not_implemented",
 ];
 
 /// True when `text` carries `code` as a word of its own, not merely inside a longer one. The codes

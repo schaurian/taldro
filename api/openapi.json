@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "taldro",
-    "description": "Home inventory with NFC and QR tags.\n\nEvery failure answers the `ErrorBody` shape, and each operation lists the statuses it can produce. Two are exceptions, possible on any operation and not repeated on each: `500 internal`, an unexpected failure, and `503 unavailable`, the database at capacity (no pooled connection free, or a lock or statement past its timeout). Operations that hash a password or decode an image list their 503 because they can also meet the server's memory budget. Every 503 carries `Retry-After`.\n\nThe operational routes — `/healthz`, `/readyz`, `/metrics`, `/docs` and `/openapi.json` — are deliberately outside this document.\n\nShort text — a name, a display or token name, an item number, a tag, a property key, an address, a link token — is trimmed of leading and trailing whitespace before it is stored or looked up. Its `maxLength` counts the value as sent, whitespace included, so a value over it is `422 validation_failed` whatever the trim would leave; its `minLength` counts what the trim leaves, so a value of nothing but whitespace is refused as empty.\n\nA query parameter that an operation does not declare is ignored, on every operation, the way an undeclared member of a JSON body is: it is never refused and changes nothing in the answer. A client may add one — a cache key on an image URL, say — and a server older than the client answers as though it were absent.\n\nTwo more answers are possible on every operation that takes a bearer, and are stated here rather than on each: `401 unauthorized` with `details.reason` `token_expired` when the token is past its `expires_at` (it is deleted on that request), and `403 forbidden` with `details.reason` `token_read_only` on any method but GET and HEAD when the token is read-only. `GET /api/v1/server` says which of the optional features — invite-only registration, mail, AI — this server has.\n\nAI, when this server has a provider configured (`GET /api/v1/server` says so in `ai.drafts`), answers three failures with a reason in `details`: `503 unavailable` with `ai_disabled` when no provider is configured and `ai_busy` when the server's AI budget for the day is used up; `502 bad_gateway` with `ai_provider` when the provider failed or did not answer, whose cause is logged and never echoed; and `403 forbidden` with `ai_allowance_used` when the account has spent its free AI actions or `email_unverified` when this server grants AI to confirmed addresses only. `GET /api/v1/me/ai` is where a client reads how many actions are left.\n\nAn answer from `POST /inventories/{inv}/ai/ask` cites the items it rests on by id, and every id it cites is an item of that inventory that the caller may read; the server drops any other. `GET /inventories/{inv}/search` is not an AI route: it dials no provider, sends nothing anywhere and is billed to nobody.\n\nPlans (`GET /api/v1/me/plan`) add refusals with a reason in `details`. On inventory routes, all `403 forbidden`: `plan_items_exceeded` (with `limit` and `used`, and `adding` on an import) when a write would add an item past the covering plan's item limit, or when any write but a delete, the trash, members, invites and export is made while the inventory is over it; `plan_seats_used` (with `seats` and `used`) when a member who can write, or a person who uses AI, would take a seat the plan does not have; and on the AI routes `plan_allowance_used` (with `resets_at`), `plan_expired` (with `expired_at`) and `plan_no_ai`. Redeeming a key answers `400 bad_request` with `plan_key_malformed`, `403 forbidden` with `plan_key_signature`, `plan_key_unknown_version` or `plan_key_not_yet_valid`, and `409 conflict` with `plan_key_claimed`, `plan_key_superseded` or `plan_instance_key`.",
+    "description": "Home inventory with NFC and QR tags.\n\nEvery failure answers the `ErrorBody` shape, and each operation lists the statuses it can produce. Two are exceptions, possible on any operation and not repeated on each: `500 internal`, an unexpected failure, and `503 unavailable`, the database at capacity (no pooled connection free, or a lock or statement past its timeout). Operations that hash a password or decode an image list their 503 because they can also meet the server's memory budget. Every 503 carries `Retry-After`.\n\nThe operational routes — `/healthz`, `/readyz`, `/metrics`, `/docs` and `/openapi.json` — are deliberately outside this document.\n\nShort text — a name, a display or token name, an item number, a tag, a property key, an address, a link token — is trimmed of leading and trailing whitespace before it is stored or looked up. Its `maxLength` counts the value as sent, whitespace included, so a value over it is `422 validation_failed` whatever the trim would leave; its `minLength` counts what the trim leaves, so a value of nothing but whitespace is refused as empty.\n\nA query parameter that an operation does not declare is ignored, on every operation, the way an undeclared member of a JSON body is: it is never refused and changes nothing in the answer. A client may add one — a cache key on an image URL, say — and a server older than the client answers as though it were absent.\n\nTwo more answers are possible on every operation that takes a bearer, and are stated here rather than on each: `401 unauthorized` with `details.reason` `token_expired` when the token is past its `expires_at` (it is deleted on that request), and `403 forbidden` with `details.reason` `token_read_only` on any method but GET and HEAD when the token is read-only. `GET /api/v1/server` says which of the optional features — invite-only registration, mail, AI — this server has.\n\nAI, when this server has a provider configured (`GET /api/v1/server` says so in `ai.drafts`), answers three failures with a reason in `details`: `503 unavailable` with `ai_disabled` when no provider is configured and `ai_busy` when the server's AI budget for the day is used up; `502 bad_gateway` with `ai_provider` when the provider failed or did not answer, whose cause is logged and never echoed; and `403 forbidden` with `ai_allowance_used` when the account has spent its free AI actions or `email_unverified` when this server grants AI to confirmed addresses only. `GET /api/v1/me/ai` is where a client reads how many actions are left.\n\nAn answer from `POST /inventories/{inv}/ai/ask` cites the items it rests on by id, and every id it cites is an item of that inventory that the caller may read; the server drops any other. `GET /inventories/{inv}/search` is not an AI route: it dials no provider, sends nothing anywhere and is billed to nobody.\n\nPlans (`GET /api/v1/me/plan`) add refusals with a reason in `details`. On inventory routes, all `403 forbidden`: `plan_items_exceeded` (with `limit` and `used`, and `adding` on an import) when a write would add an item past the covering plan's item limit, or when any write but a delete, the trash, members, invites and export is made while the inventory is over it; `plan_seats_used` (with `seats` and `used`) when a member who can write, or a person who uses AI, would take a seat the plan does not have; and on the AI routes `plan_allowance_used` (with `resets_at`), `plan_expired` (with `expired_at`) and `plan_no_ai`. Redeeming a key answers `400 bad_request` with `plan_key_malformed`, `403 forbidden` with `plan_key_signature`, `plan_key_unknown_version` or `plan_key_not_yet_valid`, and `409 conflict` with `plan_key_claimed`, `plan_key_superseded` or `plan_instance_key`.\n\nLabel printers: an owner makes a pairing code (`POST /inventories/{inv}/printers/pairings`) and a print agent exchanges it for a credential at `POST /api/v1/agent/pair`. The agent credential is accepted on `/api/v1/agent/*` only (security scheme `agent`), and a user's bearer is never accepted there. Printing answers `409 conflict` with `details.reason` `no_printer`, `media_unknown`, `label_too_small`, `print_queue_full` or `job_not_waiting`, and pairing `400 bad_request` with `pairing_invalid`.",
     "version": "0.0.0"
   },
   "servers": [
@@ -12,6 +12,338 @@
     }
   ],
   "paths": {
+    "/api/v1/agent/jobs/next": {
+      "get": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "The next job for this agent's printers, held open up to `wait` seconds and answered the\nmoment one arrives.",
+        "operationId": "next_job",
+        "parameters": [
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Seconds to hold the request open when no job is waiting, 0 to 25; default 25.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentJob"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No job within `wait` seconds"
+          },
+          "400": {
+            "description": "bad_request: `wait` is not a whole number of seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized: no agent credential, or a revoked one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: until PR P2 of the label printers plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "agent": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agent/jobs/{id}/result": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "What became of a job this agent took.",
+        "operationId": "report_result",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobResult"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Recorded"
+          },
+          "400": {
+            "description": "bad_request: the path segment is not a UUID, or the body is not valid JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized: no agent credential, or a revoked one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such job being printed by this agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: until PR P2 of the label printers plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "agent": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agent/pair": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "Pair an agent with the inventory a pairing code belongs to. Five wrong codes per address per\nten minutes, then 429.",
+        "operationId": "pair_agent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The agent's credential, shown once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: details.reason pairing_invalid -- the code is wrong, used or expired; or the body is not valid JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: too many wrong codes from this address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: until PR P2 of the label printers plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/printers": {
+      "put": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "Every CUPS queue the agent can print to and what is loaded, replacing the last report.",
+        "operationId": "report_queues",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueuesReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Recorded"
+          },
+          "400": {
+            "description": "bad_request: the body is not valid JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized: no agent credential, or a revoked one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: until PR P2 of the label printers plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "agent": []
+          }
+        ]
+      }
+    },
     "/api/v1/auth/forgot": {
       "post": {
         "tags": [
@@ -2777,6 +3109,142 @@
         ]
       }
     },
+    "/api/v1/inventories/{inv}/items/{id}/print": {
+      "post": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Print the item's label on the default printer, or on `printer_id`. Gives the item a taldro QR\ntag if it has none (as `tags/generate` does), draws the label for the printer's loaded labels\nand queues it.",
+        "operationId": "print_item",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrintRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The job, waiting for its agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintQueued"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: a path segment is not a UUID, or the body is not valid JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: editor or owner required; with details.reason plan_items_exceeded the inventory is over its plan's item limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, item or printer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: details.reason no_printer, media_unknown, label_too_small or print_queue_full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed: the item already holds the maximum number of tags",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: until PR P2 of the label printers plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/inventories/{inv}/items/{id}/restore": {
       "post": {
         "tags": [
@@ -3409,6 +3877,1059 @@
           },
           "413": {
             "description": "payload_too_large: the body exceeds the default body limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventories/{inv}/print-jobs/{job}": {
+      "get": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "One job's state, for the note after a save.",
+        "operationId": "get_print_job",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "job",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintJob"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: a path segment is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory or job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: until PR P2 of the label printers plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Cancel a waiting job.",
+        "operationId": "cancel_job",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "job",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cancelled"
+          },
+          "400": {
+            "description": "bad_request: a path segment is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: editor or owner required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory or job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: details.reason job_not_waiting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: until PR P2 of the label printers plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventories/{inv}/printer-agents/{id}": {
+      "delete": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "**Remove agent**: revoke its credential at once and remove its printers and their jobs.",
+        "operationId": "delete_agent",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revoked and removed"
+          },
+          "400": {
+            "description": "bad_request: a path segment is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: owner required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory or agent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: until PR P2 of the label printers plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventories/{inv}/printers": {
+      "get": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "The inventory's printers, and its agents with the queues they reported.",
+        "operationId": "list_printers",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Printers and agents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintersView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: a path segment is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, or the caller is not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: until PR P2 of the label printers plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "**Use this printer**: a printer from one of an agent's reported queues. The inventory's first\nprinter becomes its default.",
+        "operationId": "use_printer",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPrinter"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The printer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Printer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: a path segment is not a UUID, or the body is not valid JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: owner required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory or agent, or the agent did not report that queue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: that queue is already a printer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: until PR P2 of the label printers plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventories/{inv}/printers/pairings": {
+      "post": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "A single-use pairing code for a new print agent, valid ten minutes.",
+        "operationId": "create_pairing",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The code and where the agent must reach this server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pairing"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: a path segment is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: owner required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, or the caller is not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: until PR P2 of the label printers plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventories/{inv}/printers/{id}": {
+      "delete": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Remove a printer and its jobs. When it was its agent's last printer, the agent's credential is\nrevoked at once.",
+        "operationId": "delete_printer",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "400": {
+            "description": "bad_request: a path segment is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: owner required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory or printer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: until PR P2 of the label printers plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "Rename, make default, choose what goes on the label, or choose the loaded labels by hand.",
+        "operationId": "update_printer",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrinterPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The printer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Printer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: a path segment is not a UUID, or the body is not valid JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: owner required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory or printer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed: a name out of bounds, `is_default: false`, or media out of bounds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: until PR P2 of the label printers plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventories/{inv}/printers/{id}/jobs": {
+      "get": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "A printer's waiting jobs and those that finished in the last 30 days, newest first, at most 200.",
+        "operationId": "list_printer_jobs",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The jobs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintJobs"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: a path segment is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory or printer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: until PR P2 of the label printers plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "**Cancel all**: every waiting job of this printer.",
+        "operationId": "cancel_all_jobs",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cancelled"
+          },
+          "400": {
+            "description": "bad_request: a path segment is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: owner required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory or printer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: until PR P2 of the label printers plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventories/{inv}/printers/{id}/test": {
+      "post": {
+        "tags": [
+          "printers"
+        ],
+        "summary": "**Test print**: a sample label (a QR code for the inventory's page and the words \"taldro test\").",
+        "operationId": "test_print",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintJob"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: a path segment is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: owner required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory or printer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: details.reason media_unknown, label_too_small or print_queue_full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: until PR P2 of the label printers plan",
             "content": {
               "application/json": {
                 "schema": {
@@ -4952,6 +6473,98 @@
   },
   "components": {
     "schemas": {
+      "AgentJob": {
+        "type": "object",
+        "description": "A job for the agent: the PDF and the media it was drawn for, nothing else.",
+        "required": [
+          "job_id",
+          "queue",
+          "media",
+          "media_source",
+          "page_length_mm",
+          "pdf_base64"
+        ],
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "media": {
+            "$ref": "#/components/schemas/Media"
+          },
+          "media_source": {
+            "$ref": "#/components/schemas/MediaSource",
+            "description": "`manual` media cannot be checked by the agent; `printer` and `cups` can."
+          },
+          "page_length_mm": {
+            "type": "number",
+            "format": "float",
+            "description": "The PDF page's length along the feed, in millimetres: the die-cut length, or the length the\nAPI chose on a roll. The agent names the CUPS media from it (`Custom.62x26mm`)."
+          },
+          "pdf_base64": {
+            "type": "string",
+            "description": "One PDF page at the media's size."
+          },
+          "queue": {
+            "type": "string"
+          }
+        }
+      },
+      "AgentOutcome": {
+        "type": "string",
+        "description": "What an agent reports about a job it took.",
+        "enum": [
+          "printed",
+          "failed",
+          "media_changed"
+        ]
+      },
+      "AgentQueue": {
+        "type": "object",
+        "description": "A CUPS queue an agent reported.",
+        "required": [
+          "queue"
+        ],
+        "properties": {
+          "make_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "media": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Media"
+              }
+            ]
+          },
+          "media_source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MediaSource"
+              }
+            ]
+          },
+          "printer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The printer made from this queue, or null while nobody chose **Use this printer**."
+          },
+          "queue": {
+            "type": "string"
+          }
+        }
+      },
       "AiAccess": {
         "type": "string",
         "description": "Who pays for AI that no plan pays for. `All`: the instance pays its own provider bill, so\nnothing is counted -- the self-hosted case. `Taste`: an account no plan covers gets a fixed\nnumber of AI actions for its lifetime, and the instance has a daily ceiling on them -- the\ntaldro.com case. A plan's own allowance is counted in either mode except `All`.",
@@ -5477,7 +7090,7 @@
             "example": "not_found"
           },
           "details": {
-            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,\n`token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,\n`plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,\n`plan_expired`, `plan_no_ai`, `plan_key_signature`, `plan_key_unknown_version`,\n`plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`), a `conflict`\n(`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`), a `bad_gateway` (`ai_provider`) and a\n`token_name_taken`; the numbers a plan refusal needs (`limit`, `used`, `adding`,\n`seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited`.\nFree-form on purpose -- a schema that pinned it to an object would make the 422 body\ninvalid."
+            "description": "Whatever the code carries, `null` when it carries nothing: an object for `not_found`,\n`tag_taken`, `number_retired` and `last_owner`, an array of `FieldError` for\n`validation_failed`. It also carries `reason` for a `forbidden` (`registration_closed`,\n`token_read_only`, `session_required`, `ai_allowance_used`, `email_unverified`,\n`plan_item_limit`, `plan_items_exceeded`, `plan_seats_used`, `plan_allowance_used`,\n`plan_expired`, `plan_no_ai`, `plan_key_signature`, `plan_key_unknown_version`,\n`plan_key_not_yet_valid`), a `bad_request` (`plan_key_malformed`, `pairing_invalid`), a\n`conflict` (`plan_key_claimed`, `plan_key_superseded`, `plan_instance_key`, `no_printer`,\n`label_too_small`, `media_unknown`, `print_queue_full`, `job_not_waiting`), an `unauthorized`\n(`token_expired`), a `gone` (`token_expired`, `token_used`), an `unavailable`\n(`email_disabled`, `ai_disabled`, `ai_busy`, `export_busy`), a `bad_gateway` (`ai_provider`) and a\n`token_name_taken`; the numbers a plan refusal needs (`limit`, `used`, `adding`,\n`seats`, `resets_at`, `expired_at`); and `retry_after_seconds` for `rate_limited`.\nFree-form on purpose -- a schema that pinned it to an object would make the 422 body\ninvalid."
           },
           "message": {
             "type": "string"
@@ -6075,6 +7688,56 @@
           }
         }
       },
+      "JobResult": {
+        "type": "object",
+        "description": "`POST /agent/jobs/{id}/result`.",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "media": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Media",
+                "description": "With `media_changed`: what is loaded now."
+              }
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "With `failed`: 1 to 100 characters of `a-z`, `0-9`, `-`, `_`."
+          },
+          "state": {
+            "$ref": "#/components/schemas/AgentOutcome"
+          }
+        }
+      },
+      "JobState": {
+        "type": "string",
+        "description": "`waiting` until its agent takes it, `sent` while the agent prints it, then `printed`,\n`failed` or `cancelled`, which are final.",
+        "enum": [
+          "waiting",
+          "sent",
+          "printed",
+          "failed",
+          "cancelled"
+        ]
+      },
+      "LabelContent": {
+        "type": "string",
+        "description": "What goes on a label. With item numbering off, \"number\" means the name.",
+        "enum": [
+          "qr_and_number",
+          "qr_only",
+          "number_only"
+        ]
+      },
       "LoginRequest": {
         "type": "object",
         "required": [
@@ -6126,6 +7789,53 @@
             }
           }
         }
+      },
+      "Media": {
+        "type": "object",
+        "description": "The labels loaded in a printer.",
+        "required": [
+          "width_mm",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/MediaKind"
+          },
+          "length_mm": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Along the feed, in millimetres, 6 to 300, for die-cut labels; null for a continuous roll\nor tape.",
+            "maximum": 300,
+            "minimum": 6
+          },
+          "width_mm": {
+            "type": "number",
+            "format": "float",
+            "description": "Across the feed, in millimetres, 6 to 120.",
+            "maximum": 120,
+            "minimum": 6
+          }
+        }
+      },
+      "MediaKind": {
+        "type": "string",
+        "description": "A continuous roll or tape (the API chooses the length) or die-cut labels of a fixed size.",
+        "enum": [
+          "continuous",
+          "die_cut"
+        ]
+      },
+      "MediaSource": {
+        "type": "string",
+        "description": "Where a printer's media came from: the printer's own sensor, the CUPS queue's configured\ndefault, or the owner's choice on the settings page.",
+        "enum": [
+          "printer",
+          "cups",
+          "manual"
+        ]
       },
       "MemberDto": {
         "type": "object",
@@ -6207,6 +7917,26 @@
           }
         }
       },
+      "NewPrinter": {
+        "type": "object",
+        "description": "**Use this printer**: a printer from an agent's reported queue.",
+        "required": [
+          "agent_id",
+          "queue"
+        ],
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "queue": {
+            "type": "string",
+            "description": "One of the agent's reported queues.",
+            "maxLength": 127,
+            "minLength": 1
+          }
+        }
+      },
       "Numbering": {
         "type": "string",
         "description": "Whether an inventory numbers the items it creates: `auto` gives every item created without a\nnumber the next one from the counter, `off` numbers nothing unless a number is given.",
@@ -6214,6 +7944,82 @@
           "auto",
           "off"
         ]
+      },
+      "PairRequest": {
+        "type": "object",
+        "description": "`POST /agent/pair`.",
+        "required": [
+          "code",
+          "agent_name",
+          "version"
+        ],
+        "properties": {
+          "agent_name": {
+            "type": "string",
+            "description": "The agent's host name, shown on the settings page.",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "code": {
+            "type": "string",
+            "description": "Case and dashes do not matter.",
+            "maxLength": 32,
+            "minLength": 1
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1
+          }
+        }
+      },
+      "PairResponse": {
+        "type": "object",
+        "description": "The agent's credential, shown once.",
+        "required": [
+          "agent_id",
+          "credential",
+          "inventory_name"
+        ],
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "credential": {
+            "type": "string",
+            "description": "`tpa_` and 43 characters. Accepted on `/api/v1/agent/*` only."
+          },
+          "inventory_name": {
+            "type": "string"
+          }
+        }
+      },
+      "Pairing": {
+        "type": "object",
+        "description": "A pairing code for `taldro-print pair <api url> <code>`.",
+        "required": [
+          "code",
+          "expires_at"
+        ],
+        "properties": {
+          "api_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`TALDRO_PUBLIC_API_URL`, the address the agent must reach; null when the server does not\nknow its own public address."
+          },
+          "code": {
+            "type": "string",
+            "description": "8 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. Single use."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Ten minutes after it was made."
+          }
+        }
       },
       "PathEntry": {
         "type": "object",
@@ -6557,6 +8363,383 @@
         "properties": {
           "mode": {
             "$ref": "#/components/schemas/PlanMode"
+          }
+        }
+      },
+      "PrintJob": {
+        "type": "object",
+        "description": "One print job, as the clients and the settings page see it.",
+        "required": [
+          "id",
+          "printer_id",
+          "printer_name",
+          "state",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Null for a test print."
+          },
+          "item_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "printer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "printer_name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a job failed: CUPS's reason without its severity (`media-empty`, `offline`), or\n`media_changed`, `label_too_small`."
+          },
+          "sent_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          }
+        }
+      },
+      "PrintJobs": {
+        "type": "object",
+        "description": "A printer's waiting and recent jobs, newest first.",
+        "required": [
+          "jobs"
+        ],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrintJob"
+            }
+          }
+        }
+      },
+      "PrintQueued": {
+        "type": "object",
+        "description": "The job a print created.",
+        "required": [
+          "job"
+        ],
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/PrintJob"
+          }
+        }
+      },
+      "PrintRequest": {
+        "type": "object",
+        "description": "`POST …/items/{id}/print`. Every field is optional: the default printer and its settings.",
+        "properties": {
+          "content": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LabelContent"
+              }
+            ]
+          },
+          "large": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "On a continuous roll, the QR code at the full printable width."
+          },
+          "printer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "show_name": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
+      "Printer": {
+        "type": "object",
+        "description": "A printer of the inventory: one CUPS queue of one agent.",
+        "required": [
+          "id",
+          "agent_id",
+          "queue",
+          "name",
+          "is_default",
+          "content",
+          "show_name",
+          "online",
+          "fits",
+          "waiting"
+        ],
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "content": {
+            "$ref": "#/components/schemas/LabelContent"
+          },
+          "fits": {
+            "type": "boolean",
+            "description": "Whether the printer's content fits the loaded labels. False means every print answers\n`409 label_too_small`; the settings page says why."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_default": {
+            "type": "boolean",
+            "description": "The one the New item switch prints on. Exactly one printer of an inventory is the default."
+          },
+          "manual_media": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Media",
+                "description": "The owner's choice, used only while the agent reports no media."
+              }
+            ]
+          },
+          "media": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Media",
+                "description": "What is loaded: the agent's latest report, else the owner's choice, else null."
+              }
+            ]
+          },
+          "media_source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MediaSource"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "online": {
+            "type": "boolean",
+            "description": "Its agent's last request was less than 90 seconds ago."
+          },
+          "queue": {
+            "type": "string"
+          },
+          "show_name": {
+            "type": "boolean"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Jobs waiting for this printer."
+          }
+        }
+      },
+      "PrinterAgent": {
+        "type": "object",
+        "description": "A paired agent and what it last reported.",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "online",
+          "queues"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_seen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "online": {
+            "type": "boolean",
+            "description": "Its last request was less than 90 seconds ago."
+          },
+          "queues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentQueue"
+            }
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "PrinterPatch": {
+        "type": "object",
+        "description": "Any subset; absent fields stay as they are.",
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/LabelContent"
+          },
+          "is_default": {
+            "type": "boolean",
+            "description": "Only `true`: make this the inventory's default. `false` is refused."
+          },
+          "manual_media": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Media",
+                "description": "The labels loaded, for a printer whose agent reports none; `null` clears the choice."
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "1 to 100 characters.",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "show_name": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PrintersView": {
+        "type": "object",
+        "description": "`GET /inventories/{inv}/printers`.",
+        "required": [
+          "printers",
+          "agents"
+        ],
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrinterAgent"
+            },
+            "description": "Agents that are paired and not revoked, with their reported queues."
+          },
+          "printers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Printer"
+            }
+          },
+          "setup_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The web page where printers are set up, `<TALDRO_PUBLIC_UI_URL>/inv/<inv>/printers`; null\nwithout a public UI URL."
+          }
+        }
+      },
+      "QueueReport": {
+        "type": "object",
+        "description": "One CUPS queue and what is loaded in it.",
+        "required": [
+          "queue"
+        ],
+        "properties": {
+          "make_model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "media": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Media"
+              }
+            ]
+          },
+          "media_source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MediaSource",
+                "description": "`printer` or `cups`; required with `media`."
+              }
+            ]
+          },
+          "queue": {
+            "type": "string",
+            "maxLength": 127,
+            "minLength": 1
+          }
+        }
+      },
+      "QueuesReport": {
+        "type": "object",
+        "description": "`PUT /agent/printers`: every queue the agent can print to, replacing the last report.",
+        "required": [
+          "queues"
+        ],
+        "properties": {
+          "queues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueueReport"
+            },
+            "description": "At most 50."
           }
         }
       },
@@ -7132,6 +9315,11 @@
       }
     },
     "securitySchemes": {
+      "agent": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A print agent's credential, `tpa_…`, from `POST /api/v1/agent/pair`. Accepted on `/api/v1/agent/*` only."
+      },
       "bearer": {
         "type": "http",
         "scheme": "bearer",

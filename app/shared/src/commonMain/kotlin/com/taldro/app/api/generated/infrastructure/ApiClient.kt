@@ -51,6 +51,7 @@ open class ApiClient(
 
     private val authentications: kotlin.collections.Map<String, Authentication> by lazy {
         mapOf(
+                "agent" to HttpBearerAuth("bearer"), 
                 "bearer" to HttpBearerAuth("bearer"))
     }
 

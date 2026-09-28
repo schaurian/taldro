@@ -12,6 +12,7 @@ pub mod mail;
 pub mod metrics;
 pub mod openapi;
 pub mod plan;
+pub mod printing;
 pub mod search;
 pub mod tasks;
 pub mod validate;
@@ -541,6 +542,7 @@ fn api_routes(image_body_limit: usize) -> OpenApiRouter<AppState> {
         .merge(ai::text_routes())
         .merge(ai::user_routes())
         .merge(plan::handlers::routes())
+        .merge(printing::routes())
 }
 
 async fn healthz() -> Json<Value> {
