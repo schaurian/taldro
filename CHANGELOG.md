@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.1](https://github.com/schaurian/taldro/compare/v0.17.0...v0.17.1) (2026-09-28)
+
+
+### Bug Fixes
+
+* **api:** placement answers typed names — the nearest like's lead, recalibrated ([#414](https://github.com/schaurian/taldro/issues/414)) ([6f65bf5](https://github.com/schaurian/taldro/commit/6f65bf509acec7f6fb9d2c155959904d3544c8aa))
+
 ## [0.17.0](https://github.com/schaurian/taldro/compare/v0.16.0...v0.17.0) (2026-09-28)
 
 
