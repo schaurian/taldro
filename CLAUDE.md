@@ -37,6 +37,15 @@ Home inventory with NFC and QR tags: a Rust API (`api/`), a web UI (`ui/` — a 
   its three quick checks are green; nobody copies a plan out of a transcript.
 - **Formatting.** `w0-fmt <git-ref> <path>… | git apply` formats on the build host and hands the diff back; nothing
   heavy and no formatter runs on the workstation.
+- **A database per build-host run.** Each `w0-build` slot has its own Postgres, `taldro-postgres-slot<N>` on
+  `127.0.0.1:544<N>` (the shared `taldro-postgres` image, CI's settings, data on tmpfs). A run empties it, exports
+  `DATABASE_URL` to a fresh `taldro` database with the ref's migrations applied, and empties it again at the end,
+  even on failure or Ctrl-C; `$W0_BUILD_PG` names the container.
+  sqlx names a `#[sqlx::test]` database after the test path alone, so two lanes on one server dropped each other's
+  databases mid-test (#396) whatever master database they chose. Do not `createdb` on `taldro-postgres`: a command
+  that still does, or exports `DATABASE_URL` at `localhost:5432`, is redirected to the run's own server, and a
+  `DATABASE_URL` line in the worktree's `.env` is commented out because mise lets it override the export.
+  `W0_BUILD_SHARED_PG=1` opts out. `MAILPIT_URL` / `MAILPIT_SMTP` are set to the shared `taldro-mailpit`.
 - **iOS is parked.** The Mac job runs nightly and on changes under `app/iosApp/`; the two Apple compile tasks in the
   `app` job are the PR gate for shared code.
 
