@@ -25,20 +25,20 @@ object PlaceCopy {
         likes: Int,
         of: Int,
     ): String =
-        if (likes == of) {
-            "All $of things most like this are in it"
-        } else {
-            "$likes of the $of things most like this are in it"
+        when (likes) {
+            1 -> "The thing most like this is in it"
+            of -> "All $of things most like this are in it"
+            else -> "$likes of the $of things most like this are in it"
         }
 
     fun topLikes(
         likes: Int,
         of: Int,
     ): String =
-        if (likes == of) {
-            "All $of things most like this are not in a box"
-        } else {
-            "$likes of the $of things most like this are not in a box"
+        when (likes) {
+            1 -> "The thing most like this is not in a box"
+            of -> "All $of things most like this are not in a box"
+            else -> "$likes of the $of things most like this are not in a box"
         }
 
     fun path(path: List<PathEntry>): String = path.joinToString(" › ") { it.name }

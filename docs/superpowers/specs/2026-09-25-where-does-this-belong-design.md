@@ -91,7 +91,9 @@ runner-up would be a second control on a form the owner asked to make calmer.
 6. **The top level can win.** When most of the likes are not in a box, the answer is "top level" with its
    reason, which stops rule 3 from filing a thing into the newest box when its kind lives loose.
 
-The answer's reason is the count: "7 of the 8 things most like this are in it".
+The answer's reason is the count: "7 of the 8 things most like this are in it". One like is said in the
+singular, "The thing most like this is in it" (the nearest thing alone decides, so the API answers 1 of 2),
+and every like agreeing is "All 3 things most like this are in it"; the wording is `placeCopy.ts`.
 
 ### What a box is, and the newest box
 

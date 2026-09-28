@@ -25,6 +25,11 @@ class PlaceCopyMappingTest {
         assertEquals("All 3 things most like this are in it", PlaceCopy.likes(3, 3))
         assertEquals("2 of the 3 things most like this are not in a box", PlaceCopy.topLikes(2, 3))
         assertEquals("All 4 things most like this are not in a box", PlaceCopy.topLikes(4, 4))
+        assertEquals("3 of the 4 things most like this are in it", PlaceCopy.likes(3, 4))
+        // #414: the nearest thing alone can decide -- `likes: 1, of: 2`, in the singular.
+        // Mutation: drop the `likes == 1` branch of `PlaceCopy.likes` -> this line fails.
+        assertEquals("The thing most like this is in it", PlaceCopy.likes(1, 2))
+        assertEquals("The thing most like this is not in a box", PlaceCopy.topLikes(1, 2))
         assertEquals("Garage › Shelf 2", PlaceCopy.path(listOf(PathEntry("g", "Garage"), PathEntry("s", "Shelf 2"))))
         assertEquals("", PlaceCopy.path(emptyList()))
         assertEquals("Put it here — Shelf", PlaceCopy.pickConfirm("Shelf"))

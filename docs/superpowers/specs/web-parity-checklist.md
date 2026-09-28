@@ -352,6 +352,22 @@ is true on Android through `FindHandoff` (MF11).
 | FP13 | every other failure, the `501` window included, is `AiCopy.noticeForFind` → `FIND_FAILED`, one line with its wire code beside it | `findFailureLine` → `FIND_FAILED`, one line | = | none | — |
 | FP14 | the app asks for the camera permission when the surface opens, and the surface is an overlay with a scrim and a `BackHandler` | the web has neither | `platform` | none | `intentional: rows I2 and R5's shape — permissions and Back are Android's, and a browser has no equivalent to ask for` |
 
+## Where does this belong? — `DraftScreen.kt` (`PlaceRow`, `PlacePicker`) ↔ `ui/web/src/routes/items/NewPage.tsx` (`PlaceField`, `ItemPicker`)
+
+Issue #374. The wording is decided question 1 of `docs/superpowers/plans/2026-09-25-where-does-this-belong.md`,
+in `ui/web/src/routes/items/placeCopy.ts`; Android maps onto it in `vm/Placement.kt` (`PlaceCopyMappingTest`).
+Captures `WB01`–`WB04`, both clients, both schemes (`web-parity-shots/placement.md`).
+
+| Row | Android | Web | Difference | Fix | Task |
+|---|---|---|---|---|---|
+| WB-1 | **Goes in** row under *Description* | **Goes in** row first in *Where and how many* | intentional: Android's form has no *Where* section (no quantity there) | — | 12, 16 |
+| WB-2 | the row is not drawn for a place given at open | the same | = | — | 12, 16 |
+| WB-3 | in-screen picker, select then confirm | `ItemPicker` modal, select then confirm | intentional: Maestro reaches one Compose root, the web has a dialog | — | 12, 16 |
+| WB-4 | the picker opens on the top level's rows | the picker opens on the flat listing | intentional: the web's picker is a search over the flat listing (row B12) | — | 12, 15 |
+| WB-5 | the reason line, polite live region | the same | = | — | 12, 16 |
+| WB-6 | asks after 500 ms, 3 characters | the same | = | — | 11, 15 |
+| WB-7 | one like in the singular: *The thing most like this is in it* | the same | = | — | 18 |
+
 ## Adversary pass
 
 Every row whose **Fix** column is a bare `intentional: …` is a claim for the owner to ratify. They are listed

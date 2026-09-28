@@ -263,6 +263,29 @@ E2E_TAG_NEW=e2e-new-$RUN_ID
 EOF
 }
 
+# The inventory flow 22 files its draft in (#374): a box holding two televisions and one unrelated thing at the
+# top level, so the placement of the drafted TV answers from its likes -- "2 of the 3 things most like this
+# are in it" -- rather than falling back to the newest box. The emulator's scene camera always faces the same
+# flat-screen TV on a media console, and the draft names it so. Probed on staging 2026-09-28 against the drafts
+# of runs 20260928T090427Z and pr402: likes 2 of 3 for both, and for a plain "Television" too.
+#
+# An inventory of its own, not the shared fixtures: flow 25 finds by photo in E2E_INVENTORY_ID, and two
+# televisions there would change what it finds. Named e2e-<RUN_ID>-place, so teardown and prune_old take it.
+# Prints the KEY=VALUE lines flow 22 reads.
+seed_place() {
+  local inv box
+  inv="$(new_inventory "e2e-$RUN_ID-place")"
+  box="$(api POST "/inventories/$inv/items" "$SEED_TOKEN" '{"name":"e2e living room"}' | jq -r .id)"
+  api POST "/inventories/$inv/items" "$SEED_TOKEN" "$(jq -nc --arg p "$box" \
+    '{name:"Flat-screen television",description:"A flat-screen TV on a wooden media console",parent_id:$p}')" >/dev/null
+  api POST "/inventories/$inv/items" "$SEED_TOKEN" "$(jq -nc --arg p "$box" \
+    '{name:"TV",description:"A television showing a test pattern",parent_id:$p}')" >/dev/null
+  api POST "/inventories/$inv/items" "$SEED_TOKEN" '{"name":"Kochtopf","description":"A stainless steel cooking pot"}' >/dev/null
+  log "pass 1: placement inventory $inv"
+  # The box's name is not written here: env.pass1 is sourced by teardown, and a value with spaces would run.
+  echo "E2E_PLACE_INVENTORY_ID=$inv"
+}
+
 # Inventories named e2e-* older than a day, from a run that failed and left its fixtures behind.
 prune_old() {
   local cutoff id
@@ -307,6 +330,8 @@ pass1() {
     # and fail flow 22 twenty seconds later on a picker that never appears, instead of at its selection.
     [ -z "$OWNER_EMAIL" ] || echo "E2E_OWNER_EMAIL=$OWNER_EMAIL"
     [ -z "$OWNER_PASSWORD" ] || echo "E2E_OWNER_PASSWORD=$OWNER_PASSWORD"
+    # Only flow 22 reads it, and flow 22 runs only with the owner's credentials.
+    [ -z "$OWNER_EMAIL" ] || seed_place
     echo "E2E_EMAIL_B=e2e-$RUN_ID-b@taldro.test"
     echo "E2E_INVITE_CODE=$invite_a"
     echo "E2E_INVITE_CODE_B=$invite_b"

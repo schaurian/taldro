@@ -17,11 +17,17 @@ appId: ${APP_ID}
 #     (`DraftUiState.nameDrafted` is `draft.name.isNotBlank()`), so its presence IS the assertion that a name
 #     arrived and that it carries the mark;
 #   - `draft.preview` is still on screen -- the photograph is kept whatever the provider did;
+#   - the place is the seeded box with a `likes` reason (#374) -- a fixture's name and a sentence's shape;
 #   - **Add** makes an item and that item carries the photograph -- one POST, the text and the picture.
 env:
   FORCE_NO_INDEX: "false"
 ---
-- runFlow: subflows/sign-in-owner.yaml
+# The placement inventory seed.sh made for this flow (`seed_place`): a box holding two televisions, so the
+# drafted TV's place is answered from its likes (#374). Its own inventory, not E2E_INVENTORY_ID -- see seed.sh.
+- runFlow:
+    file: subflows/sign-in-owner.yaml
+    env:
+      E2E_INVENTORY_ID: ${E2E_PLACE_INVENTORY_ID}
 # The way in: **New item** opens the create panel, and the camera control inside it is composed only when
 # `GET /server` said `ai.drafts` is true. If this tap fails, staging has no AI configured -- which is the
 # other thing this flow is a gate for.
@@ -73,12 +79,27 @@ env:
     visible:
       id: "draft.markName"
     timeout: 90000
-# #374: every open form draws where the item goes -- a suggestion or Top level. Structure only: the words
-# depend on staging's inventory.
-- assertVisible:
-    id: "draft.place"
+# Before the place checks below, which may scroll the form and take the photograph off screen.
 - assertVisible:
     id: "draft.preview"
+# #374, answered for real: the drafted TV goes in the box its likes live in, and the row says why. The box's
+# name is fixed by seed.sh; the reason is matched on its shape, not its count -- the count is the model's (the
+# probe of 2026-09-28 answered 2 of 3). 30 s: the 500 ms debounce, one embedding on staging and a hierarchy
+# dump under load. "most like this .* in it" is a `likes` reason (singular, "All N" or "k of the N"); the
+# newest box's reason and a Top level row both fail it.
+- extendedWaitUntil:
+    visible:
+      id: "draft.placeName"
+      text: "e2e living room"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "draft.placeReason"
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: "draft.placeReason"
+    text: ".*most like this.* in it"
 - takeScreenshot: app/e2e/out/${RUN_ID}/draft-filled
 - tapOn:
     id: "draft.save"

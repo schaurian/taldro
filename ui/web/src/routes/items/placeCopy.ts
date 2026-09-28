@@ -23,15 +23,21 @@ export const PLACE_PICK_SEARCH = 'Search for the destination'
 /** `place.pickConfirm` — `ItemPicker` appends ` — <name>` once something is picked. */
 export const PLACE_PICK_CONFIRM = 'Put it here'
 
-/** `place.likes` */
+/**
+ * `place.likes`. The API's likes are the neighbours in a row, nearest first, in one place, and
+ * `of` adds the first one elsewhere (#414) -- so it answers 1 of 2, 2 of 3, ... and all of N. One
+ * like is the single nearest thing, and "1 of the 2 things" reads like a count of nothing.
+ */
 export function placeLikes(likes: number, of: number): string {
+  if (likes === 1) return 'The thing most like this is in it'
   return likes === of
     ? `All ${of} things most like this are in it`
     : `${likes} of the ${of} things most like this are in it`
 }
 
-/** `place.topLikes` */
+/** `place.topLikes` -- the same counts as `place.likes`, for the top level. */
 export function placeTopLikes(likes: number, of: number): string {
+  if (likes === 1) return 'The thing most like this is not in a box'
   return likes === of
     ? `All ${of} things most like this are not in a box`
     : `${likes} of the ${of} things most like this are not in a box`
@@ -63,8 +69,10 @@ export const PLACE_WORDS: readonly string[] = [
   PLACE_PICK_TITLE,
   PLACE_PICK_SEARCH,
   PLACE_PICK_CONFIRM,
+  placeLikes(1, 2),
   placeLikes(2, 3),
   placeLikes(3, 3),
+  placeTopLikes(1, 2),
   placeTopLikes(2, 3),
   placeTopLikes(3, 3),
 ]

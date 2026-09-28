@@ -18,8 +18,8 @@ fn body() -> serde_json::Value {
     json!({ "name": "HDMI cable" })
 }
 
-/// The window is closed: an editor gets an answer. The `501` stays in the document until P5
-/// (Decided question 13); this is the test that says it is unreachable.
+/// The window is closed: an editor gets an answer. P5 took the `501` out of the document too
+/// (Decided question 13); `the_document_publishes_the_route_and_its_answer` says so.
 #[sqlx::test]
 async fn the_501_window_is_closed(pool: PgPool) {
     let app = App::new(pool);
@@ -121,12 +121,18 @@ async fn the_document_publishes_the_route_and_its_answer(pool: PgPool) {
         .json();
     let route = &doc["paths"]["/api/v1/inventories/{inv}/placement"]["post"];
     assert!(route.is_object(), "the route is not in the document");
-    for status in ["200", "400", "401", "403", "404", "413", "501"] {
+    for status in ["200", "400", "401", "403", "404", "413"] {
         assert!(
             route["responses"][status].is_object(),
             "no {status} documented"
         );
     }
+    // Both client lanes have merged (Decided question 13): the window is closed in the document too.
+    // Mutation: put the 501 line back in the annotation -> this fails.
+    assert!(
+        route["responses"]["501"].is_null(),
+        "the document still promises a 501"
+    );
     let schemas = &doc["components"]["schemas"];
     for (schema, fields) in [
         (

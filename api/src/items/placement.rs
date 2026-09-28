@@ -84,8 +84,7 @@ pub struct PlacementAnswer {
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
-              (status = 413, description = "payload_too_large: the body exceeds the default body limit", body = ErrorBody),
-              (status = 501, description = "not_implemented: this server publishes the route and its implementation has not landed here yet", body = ErrorBody)))]
+              (status = 413, description = "payload_too_large: the body exceeds the default body limit", body = ErrorBody)))]
 pub async fn suggest_placement(
     State(state): State<AppState>,
     m: Member<Editor>,

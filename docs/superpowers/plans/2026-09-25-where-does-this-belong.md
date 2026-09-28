@@ -175,8 +175,8 @@ Android maps onto these ids in `PlaceCopy` and writes nothing of its own. The co
 | `place.label` | `PLACE_LABEL` | `LABEL` | Goes in |
 | `place.top` | `PLACE_TOP` | `TOP` | Top level |
 | `place.change` | `PLACE_CHANGE` | `CHANGE` | Change |
-| `place.likes` | `placeLikes(likes, of)` | `likes(likes, of)` | `{likes} of the {of} things most like this are in it` — and when `likes == of`: `All {of} things most like this are in it` |
-| `place.topLikes` | `placeTopLikes(likes, of)` | `topLikes(likes, of)` | `{likes} of the {of} things most like this are not in a box` — and when `likes == of`: `All {of} things most like this are not in a box` |
+| `place.likes` | `placeLikes(likes, of)` | `likes(likes, of)` | `{likes} of the {of} things most like this are in it` — when `likes == 1`: `The thing most like this is in it`; when `likes == of`: `All {of} things most like this are in it` |
+| `place.topLikes` | `placeTopLikes(likes, of)` | `topLikes(likes, of)` | `{likes} of the {of} things most like this are not in a box` — when `likes == 1`: `The thing most like this is not in a box`; when `likes == of`: `All {of} things most like this are not in a box` |
 | `place.newest` | `PLACE_NEWEST` | `NEWEST` | The newest box in this inventory |
 | `place.path` | `placePath(path)` | `path(path)` | the ancestors' names joined by ` › `, empty for none |
 | `place.pickTitle` | `PLACE_PICK_TITLE` | `PICK_TITLE` | Where does it go? |
@@ -184,6 +184,8 @@ Android maps onto these ids in `PlaceCopy` and writes nothing of its own. The co
 | `place.pickConfirm` | `PLACE_PICK_CONFIRM` | `PICK_CONFIRM` | Put it here |
 | `place.pickConfirmNamed` | *(ItemPicker renders `${confirmLabel} — ${name}`)* | `pickConfirm(name)` | `Put it here — {name}`; `Put it here` when nothing is picked |
 | `place.pickCancel` | *(ItemPicker's own `Cancel`)* | `PICK_CANCEL` | Cancel |
+
+Since #414 the meaning path answers `likes` = the neighbours in a row in one place and `of` = those plus the first one elsewhere, so the counts the API produces are 1 of 2, 2 of 3, 3 of 4, … and all of N (N ≥ 2); the word path adds k of N with k ≥ 2 and k > N/2. `likes == 1` is checked first: "1 of the 2 things" read like a count of nothing (P5, 2026-09-28).
 
 `place.pickSearch` and `place.pickCancel` are the literals `ItemPicker.tsx` already renders; the web keeps them where they are (the picker serves moves too) and the table records them so Android's picker says the same.
 

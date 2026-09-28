@@ -28,9 +28,21 @@ describe('placeCopy — THE table of #374', () => {
 
   it('counts the likes, and says All when every one of them agrees', () => {
     expect(placeLikes(7, 8)).toBe('7 of the 8 things most like this are in it')
+    expect(placeLikes(2, 3)).toBe('2 of the 3 things most like this are in it')
+    expect(placeLikes(3, 4)).toBe('3 of the 4 things most like this are in it')
     expect(placeLikes(3, 3)).toBe('All 3 things most like this are in it')
     expect(placeTopLikes(2, 3)).toBe('2 of the 3 things most like this are not in a box')
+    expect(placeTopLikes(3, 4)).toBe('3 of the 4 things most like this are not in a box')
     expect(placeTopLikes(4, 4)).toBe('All 4 things most like this are not in a box')
+  })
+
+  /**
+   * #414: the nearest thing alone can decide, so the API answers `likes: 1, of: 2`.
+   * Mutation: drop the `likes === 1` line in `placeLikes` -> "1 of the 2 things ..." fails here.
+   */
+  it('says one like in the singular', () => {
+    expect(placeLikes(1, 2)).toBe('The thing most like this is in it')
+    expect(placeTopLikes(1, 2)).toBe('The thing most like this is not in a box')
   })
 
   it('names the rule that chose the place', () => {
