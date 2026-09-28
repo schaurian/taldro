@@ -523,8 +523,7 @@ internal fun sorted(
             )
         // Most of a thing first: "how many of these do I have" is the question, and the answer is at the top.
         // Ties by name, because a list of forty items that all say 1 is otherwise in an order with no reason
-        // to it -- the web sorts on the quantity alone and leaves ties to the server's order, which is row
-        // H8a's one behaviour difference and is recorded in the checklist.
+        // to it -- the same order as the web's Quantity sort (ListPage.tsx).
         HomeSort.QUANTITY ->
             items.sortedWith(
                 compareByDescending<ItemDto> { it.quantity }.thenBy { it.name.lowercase() },

@@ -27,8 +27,9 @@ Home inventory with NFC and QR tags: a Rust API (`api/`), a web UI (`ui/` — a 
   mutation. Per PR a lane RUNS the ones the plan marks must-run — at most about five, the rules whose failure would
   cost money, data, privacy or a security boundary — plus any it doubts, batched into one script and one build-host
   call: apply, run the named test, record red or green, revert, next. The rest are listed in the PR as "not run". The
-  nightly `cargo-mutants` job (`.github/workflows/mutants-nightly.yml`) covers the Rust API; the web and the app have
-  no such net yet, so their must-run lists err on the generous side.
+  nightly `cargo-mutants` job (`.github/workflows/mutants-nightly.yml`) covers the Rust API and the nightly Stryker
+  job (`.github/workflows/stryker-nightly.yml`) the web; the app has no such net yet, so its must-run lists err on
+  the generous side.
 - **The emulator.** Per PR only the flows the change can affect, once, at the end of the PR's work — never per task.
   The full Android suite runs nightly on the build host against main and files an issue when it fails, and once
   before every release.

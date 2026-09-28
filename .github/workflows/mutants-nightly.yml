@@ -11,7 +11,7 @@ name: Mutants
 # Only the diff, never the whole crate: a full run of 221 tests against every mutant in `api/src`
 # is days of build host, and a line nobody touched this week is not news.
 #
-# The web and the app have no equivalent yet; see the two follow-up issues labelled `nightly`.
+# The web has its own net in stryker-nightly.yml; the app has no equivalent yet.
 
 on:
   schedule:
