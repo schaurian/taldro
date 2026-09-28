@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.17.0](https://github.com/schaurian/taldro/compare/v0.16.0...v0.17.0) (2026-09-28)
+
+
+### Features
+
+* **api:** find by photo names the thing in the inventory's language, floor 0.79 ([#393](https://github.com/schaurian/taldro/issues/393)) ([038c409](https://github.com/schaurian/taldro/commit/038c40963cc344d375374334859ba1e02c24ad5b))
+* **api:** the placement contract — POST /inventories/{inv}/placement ([#407](https://github.com/schaurian/taldro/issues/407)) ([e4b86d6](https://github.com/schaurian/taldro/commit/e4b86d69142d31a2cc898be5c02c9868c84d50f3))
+* **api:** where does this belong — the box a new item's likes live in ([#412](https://github.com/schaurian/taldro/issues/412)) ([edd5d62](https://github.com/schaurian/taldro/commit/edd5d629bcd1936b1e723e296e97cb52cb8e7828))
+* **app:** find by photo — AI photo in Look up, and Create it from this photo ([#373](https://github.com/schaurian/taldro/issues/373)) ([76d263d](https://github.com/schaurian/taldro/commit/76d263d41d5da13deff51075f40eec56ff5276e9))
+* **app:** the draft screen says where the item goes — the box its likes live in ([#413](https://github.com/schaurian/taldro/issues/413)) ([f48bde3](https://github.com/schaurian/taldro/commit/f48bde3313c628777c778188424f4562b4312d7f))
+* **ui:** New item says where the item goes — the box its likes live in ([#411](https://github.com/schaurian/taldro/issues/411)) ([4e427aa](https://github.com/schaurian/taldro/commit/4e427aabd83728c67d2b2ea819ff87ab1c38b79f))
+
+
+### Bug Fixes
+
+* **api,app:** measure find's absence (no rule has headroom, [#408](https://github.com/schaurian/taldro/issues/408)); a create leaves no answer behind ([#410](https://github.com/schaurian/taldro/issues/410)) ([b554b43](https://github.com/schaurian/taldro/commit/b554b43857a5fb82381608692cbe842cb65b5175))
+* **api:** a Home seat and its allowance outlive the account that spent them ([#382](https://github.com/schaurian/taldro/issues/382)) ([9da55cc](https://github.com/schaurian/taldro/commit/9da55cc161f9e95f316cfe17b6d422e188db7203))
+* **api:** a reset or set-password also ends the reset link still in the mail ([#397](https://github.com/schaurian/taldro/issues/397)) ([2f77dc5](https://github.com/schaurian/taldro/commit/2f77dc5debf18297fe5e8c44554e58517b32a6a4))
+* **api:** a thief's session can no longer void or mute the owner's reset link ([#389](https://github.com/schaurian/taldro/issues/389)) ([04bbae2](https://github.com/schaurian/taldro/commit/04bbae2ee9619da4fbef1efbabd7e338b38e728c))
+* **api:** an export that fails says so, and a stalled reader cannot hold the server ([#394](https://github.com/schaurian/taldro/issues/394)) ([69473b3](https://github.com/schaurian/taldro/commit/69473b3b892b51a84e821add88e227acf09e7829))
+* **api:** give the fake-provider transport tests a generous client timeout ([#400](https://github.com/schaurian/taldro/issues/400)) ([01b04a3](https://github.com/schaurian/taldro/commit/01b04a3cf9c6bf89fbcc7a6ac41a7e8274366fd0))
+* **api:** make imported items findable and give find its own deadline ([#409](https://github.com/schaurian/taldro/issues/409)) ([abe2066](https://github.com/schaurian/taldro/commit/abe2066e1fe422c0c67b838ff8364088f6c2fc6c))
+* **api:** one row-lock order in front of the customer's lock ([#383](https://github.com/schaurian/taldro/issues/383)) ([2e088e0](https://github.com/schaurian/taldro/commit/2e088e0e74f8dda2743f8671bbb090a64df19fbd))
+* **app:** a hostile archive cannot crash an import, and a plan refusal stops the photo run ([#392](https://github.com/schaurian/taldro/issues/392)) ([c0a34f2](https://github.com/schaurian/taldro/commit/c0a34f235575ee7919805585d52d38ac93451e7d))
+* **app:** exports finish, fail loudly, and never crash ([#399](https://github.com/schaurian/taldro/issues/399)) ([7cdc043](https://github.com/schaurian/taldro/commit/7cdc04332b54b9f8b5ce79a4241bc9f0ef31494a))
+* **app:** iOS keeps its session across a restart ([#385](https://github.com/schaurian/taldro/issues/385)) ([875356e](https://github.com/schaurian/taldro/commit/875356ee5182d7db53f4d950172e2e708b380212))
+* **app:** the tag field's keyboard has Done ([#387](https://github.com/schaurian/taldro/issues/387)) ([e89ff98](https://github.com/schaurian/taldro/commit/e89ff9839d6489bcac16a4fcf6ffe6b51023ed10))
+* **web:** keep the reset link's place on the sign-in page from the first paint ([#384](https://github.com/schaurian/taldro/issues/384)) ([deac8f3](https://github.com/schaurian/taldro/commit/deac8f37c9974ea8f79efc534d75dc494663fd6e))
+* **web:** labels mint on request and cost one GET each; tag menu, trashed label, viewer create ([#390](https://github.com/schaurian/taldro/issues/390)) ([82ad0ac](https://github.com/schaurian/taldro/commit/82ad0ac63366febf40a7380a3b842c6bbce72bcc))
+* **web:** sort numbers by their digits and break quantity ties by name ([#375](https://github.com/schaurian/taldro/issues/375)) ([d0d57ab](https://github.com/schaurian/taldro/commit/d0d57abfa8716a97ad947e503bb41fa09d81cc41))
+
 ## [0.16.0](https://github.com/schaurian/taldro/compare/v0.15.0...v0.16.0) (2026-09-23)
 
 
