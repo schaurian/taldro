@@ -5,45 +5,21 @@
 SIM_NAME="${IOS_SIM_NAME:-taldro-e2e}"
 SIM_DEVICE="${IOS_SIM_DEVICE:-iPhone 17}"
 IOS_APP_ID="com.taldro.app.debug"
-# 05, 09 and 22 need a camera, which no simulator has; 18 needs a document picker, and iOS's
-# `rememberFileExporter` is still the stub that answers "cancelled" (FileExport.ios.kt). 22 is the
-# photo-draft flow and its whole subject is a capture, so there is nothing of it left on a simulator.
-# 23 imports an inventory: the same document picker as 18, from the other side, and iOS's
-# `rememberFilePicker` is the stub that answers "cancelled" (FilePick.ios.kt). The SHARED code it drives
-# does compile for Apple -- `:shared:compileKotlinIosArm64` is what proves the `expect`/`actual` pair is
-# whole -- so what is skipped is the picker and not the feature.
-# 21 asks taldro: it needs the owner's credentials and a real provider, and iOS's `SpeechRecogniser` and
-# `Speaker` actuals are stubs while iOS is parked -- so the surfaces it stands in for are verified by hand
-# on a device before a TestFlight build, like the other two.
-# They stay Android-only, and the surfaces they stand in for are verified by hand on a device before a
-# TestFlight build. iOS is parked at the owner's request; nothing in the AI slice is iOS-specific, and
-# `:shared:compileKotlinIosArm64` is what proves the shared code still builds there.
-# 24 redeems a plan key: it relies on Android's BACK-based `hideKeyboard` rule and has never run on a simulator.
-IOS_SKIP_FLOWS="${IOS_SKIP_FLOWS:-05,09,18,19,21,22,23,24}"
-
-# NOT skipped, and deliberately not added to the list above: seven flows still FAIL on the simulator
-# and the run is red because of them. They are left failing, and named here with what each one is
-# actually blocked on, because a skip would say "a simulator cannot do this" -- which is true of 05,
-# 09 and 18 and false of every line below. Last measured on run ios-r5 (7 of 14 passed: 01, 03, 08,
-# 10, 11b, 12, 14; the 3 that passed before this branch were 01, 03, 12).
+# What a simulator cannot do, and nothing else. 05, 09 and 22 need a camera, which no simulator has (22 is
+# the photo-draft flow and its whole subject is a capture). 18 and 23 need a document picker: iOS's
+# `rememberFileExporter` and `rememberFilePicker` are still the stubs that answer "cancelled"
+# (FileExport.ios.kt, FilePick.ios.kt). The SHARED code they drive does compile for Apple --
+# `:shared:compileKotlinIosArm64` proves the `expect`/`actual` pairs are whole -- so what is skipped is the
+# picker and not the feature. The surfaces these five stand in for are verified by hand on a device before a
+# TestFlight build.
 #
-#   02  The cold restart does not bring the session back. `launchApp: clearState: false, stopApp:
-#       true` relaunches signed OUT and the flow fails on `scan.root` with SignIn up, so either the
-#       Keychain item or KeychainTokenStore's install-id rule does not survive what Maestro's
-#       `clearState` did to the container earlier in the same flow. App side, not flow side.
-#   04  `item.back` is tapped but the app stays on Item: the flow has just scrolled to
-#       `item.prop.0`, so the top bar is off screen. The node is still in the semantics tree, so
-#       Maestro reports the tap COMPLETED and the tap lands nowhere -- the same "the node is real but
-#       off screen" shape flow 02 hit on `signin.displayName`. Needs a scroll back up first.
-#   06  The drag on `resolve.handle` (3.3) loses the sheet: after `swipe ... direction: UP` on the
-#       handle, `resolve.create` is gone. On Android the same drag expands the sheet and keeps it.
-#   07  The Here sheet's `resolve.parent` is visible but does not contain the box name the flow
-#       asserts, so the parent crumb renders differently here.
-#   11a `resolve.create` is gone by the time it is tapped, right after the iOS keyboard-hide Enter:
-#       the Done action appears to take the Unknown sheet with it, or to let its 8 s timer resume.
-#   13  No back target at all on that screen (`Element not found: .*\.back`), so the iOS substitute
-#       for Back has nothing to tap there.
-#   15  The injected scan of the new number tag never resolves to `In this inventory`.
+# Every other flow runs on the simulator and passed in run ios-a1 (2026-09-25: 01-04, 06-08, 10-17, 19-21,
+# 24, and 07 + 08 again without the index). NFC is not in this list because no flow needs a reader: tags
+# arrive through the debug build's `taldro-debug://scan` injector on both platforms. What the flows do
+# differently on iOS lives in their `when: platform: iOS` blocks and in subflows/ios-back.yaml and
+# subflows/ios-settle.yaml; what the app needed is in #145's PRs (the Keychain read, the ad-hoc signed
+# simulator build, the tag field's Done).
+IOS_SKIP_FLOWS="${IOS_SKIP_FLOWS:-05,09,18,22,23}"
 
 # The udid of the named simulator, or the empty string. `simctl create` is idempotent only in the
 # sense that a second call makes a SECOND device with the same name, so the lookup comes first.

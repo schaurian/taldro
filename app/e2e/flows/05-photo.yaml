@@ -24,8 +24,15 @@ env:
 - tapOn:
     id: "browse.createName"
 - inputText: "e2e photo ${RUN_ID}"
-- hideKeyboard
-# `hideKeyboard` is a no-op on a simulator; the focused field's own Done action is what closes the
+# Android ONLY. Maestro 1.41's iOS `hideKeyboard` is not a no-op: it flicks the middle of the screen, and on
+# the sign-in screen that lands on "Forgot password?" (run ios-b1: 18 of 20 flows ended on the reset form with
+# `signin.submit` not found). iOS closes the keyboard with the field's own Done action instead, below.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+# iOS has no `hideKeyboard` here; the focused field's own Done action is what closes the
 # keyboard there. See subflows/sign-in.yaml for the measurement. Android skips this block.
 - runFlow:
     when:

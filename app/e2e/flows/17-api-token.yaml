@@ -51,6 +51,10 @@ env:
       id: "settings.(aiBlock|theme)"
     direction: DOWN
     timeout: 20000
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/ios-settle.yaml
 - tapOn:
     id: "settings.tokenCreate"
 - extendedWaitUntil:
@@ -64,6 +68,10 @@ env:
       id: "settings.tokenExpiry.never"
     direction: DOWN
     timeout: 20000
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/ios-settle.yaml
 - tapOn:
     id: "settings.tokenName"
 - inputText: "e2e-${RUN_ID}"
@@ -102,6 +110,10 @@ env:
       id: "settings.tokenExpiry.year"
     direction: DOWN
     timeout: 20000
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/ios-settle.yaml
 - tapOn:
     id: "settings.tokenExpiry.days30"
 - scrollUntilVisible:
@@ -109,6 +121,10 @@ env:
       id: "settings.tokenSubmit"
     direction: DOWN
     timeout: 20000
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/ios-settle.yaml
 - tapOn:
     id: "settings.tokenReadOnly"
 - scrollUntilVisible:
@@ -116,6 +132,10 @@ env:
       id: "settings.(aiBlock|theme)"
     direction: DOWN
     timeout: 20000
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/ios-settle.yaml
 - tapOn:
     id: "settings.tokenSubmit"
 # The one moment a live bearer is on screen anywhere in this app -- and it is ABOVE the fold, not under the
@@ -142,6 +162,10 @@ env:
       id: "settings.(aiBlock|theme)"
     direction: DOWN
     timeout: 20000
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/ios-settle.yaml
 - tapOn:
     id: "settings.tokenSecretCopy"
 - tapOn:

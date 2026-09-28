@@ -1,0 +1,11 @@
+appId: ${APP_ID}
+---
+# iOS only (callers gate it with `when: platform: iOS`): let a scroll come to rest before the next tap.
+#
+# Maestro's `scrollUntilVisible` is a swipe, and on the simulator Compose lets the list keep gliding after it --
+# the element is reported visible while it is still moving. A tap in that window stops the glide instead of
+# pressing anything, or presses whatever has slid under the old point: run ios-b3 tapped `settings.tokenCreate`
+# and `settings.planOpen` with nothing happening, and `item.printContents` landed on **Move…**. The same tap after
+# `waitForAnimationToEnd` opened the token form every time it was probed.
+- waitForAnimationToEnd:
+    timeout: 5000

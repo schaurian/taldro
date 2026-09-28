@@ -110,8 +110,8 @@ Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN, and optionally TALDRO_E
              TALDRO_E2E_LOCKED=1 if the caller already holds the lock,
              TALDRO_E2E_QEMU_EXIT_TIMEOUT_S (default 120) to wait for a dying emulator to free the AVD,
              IOS_SIM_NAME (default taldro-e2e), IOS_SIM_DEVICE (default "iPhone 17"),
-             IOS_SKIP_FLOWS (default 05,09,18,19,21,22,23,24 -- no camera, no document picker, no
-#                       printing and no AI provider on iOS yet).
+             IOS_SKIP_FLOWS (default 05,09,18,22,23 -- no camera and no document picker on a
+                            simulator; see lib.ios.sh).
 Flow 16 asks the target instance for a password-reset mail for an address under the reserved TLD
 `.invalid`, so no account can exist and no relay can deliver. It still spends ONE of the instance's
 per-IP mail slots (TALDRO_MAIL_IP_LIMIT, default 10/1h): more than ten full-suite runs from the same

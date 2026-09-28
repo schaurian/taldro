@@ -18,8 +18,9 @@ appId: ${APP_ID}
 # -- see subflows/sign-in-owner.yaml for why the throwaway user cannot be used. Without the owner credentials the default selection leaves this flow out, and
 # says so in one loud line.
 #
-# Android only (IOS_SKIP_FLOWS in app/e2e/lib.ios.sh): iOS is parked, its `SpeechRecogniser`/`Speaker` actuals
-# are stubs and no simulator is booted in this lane at all.
+# Runs on the iOS simulator too (run ios-b2): it types the question and never touches the microphone, so the
+# stub `SpeechRecogniser`/`Speaker` actuals there are not in its way. Voice itself is verified by hand on a
+# device.
 - runFlow: subflows/sign-in-owner.yaml
 
 # The way in: the second control in the place bar, composed only when `GET /server` said `ai.ask`. If this tap
@@ -39,7 +40,15 @@ appId: ${APP_ID}
 # A question about the seeded inventory that any retrieval can answer, phrased as a person would. The ANSWER
 # is not asserted; that it came back, and cites something openable, is.
 - inputText: "where is the e2e box?"
-- hideKeyboard
+# Android ONLY. Maestro 1.41's iOS `hideKeyboard` is not a no-op: it flicks the middle of the screen, and on
+# the sign-in screen that lands on "Forgot password?" (run ios-b1: 18 of 20 flows ended on the reset form with
+# `signin.submit` not found). Nothing replaces it on iOS: the question is multi-line, so Enter would only add a
+# line; run ios-b2 reached Send and had its answer without closing the keyboard at all.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn:
     id: "ask.send"
 

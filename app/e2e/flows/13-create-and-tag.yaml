@@ -21,8 +21,15 @@ env:
 - tapOn:
     id: "browse.createName"
 - inputText: "e2e untagged ${RUN_ID}"
-- hideKeyboard
-# `hideKeyboard` is a no-op on a simulator; the focused field's own Done action is what closes the
+# Android ONLY. Maestro 1.41's iOS `hideKeyboard` is not a no-op: it flicks the middle of the screen, and on
+# the sign-in screen that lands on "Forgot password?" (run ios-b1: 18 of 20 flows ended on the reset form with
+# `signin.submit` not found). iOS closes the keyboard with the field's own Done action instead, below.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+# iOS has no `hideKeyboard` here; the focused field's own Done action is what closes the
 # keyboard there. See subflows/sign-in.yaml for the measurement. Android skips this block.
 - runFlow:
     when:
@@ -48,11 +55,32 @@ env:
       id: "item.tagField"
     direction: DOWN
     timeout: 15000
+# iOS: on to the middle of the screen, as flow 19 does for `item.printLabel`. The simulator reports the field
+# visible while it still sits under the bottom bar: with RUN_ID `pr388-ios` the name wraps to two lines, the
+# field lands behind **Move…**, the tap goes to the bar, nothing is typed, and `item.save` never appears (run
+# pr388-ios, twice). With the shorter `ios-a1` the name fit one line and the field cleared the bar. Centred, it
+# is clear of the bar whatever the name's length.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "item.tagField"
+          direction: DOWN
+          centerElement: true
+          timeout: 15000
+      - runFlow: subflows/ios-settle.yaml
 - tapOn:
     id: "item.tagField"
 - inputText: ${output.typedTag}
-- hideKeyboard
-# `hideKeyboard` is a no-op on a simulator; the focused field's own Done action is what closes the
+# Android ONLY; see the first `hideKeyboard` in this file.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+# iOS has no `hideKeyboard` here; the focused field's own Done action is what closes the
 # keyboard there. See subflows/sign-in.yaml for the measurement. Android skips this block.
 - runFlow:
     when:
@@ -76,10 +104,8 @@ env:
     when:
       platform: iOS
     commands:
-      # Maestro's iOS Back is a no-op; every pushed screen's own back target is the iOS equivalent.
-      # See 07-open-known-tag.yaml.
-      - tapOn:
-          id: ".*\\.back"
+      # Maestro's iOS Back is a no-op; see subflows/ios-back.yaml, which scrolls the target back on screen.
+      - runFlow: subflows/ios-back.yaml
 - extendedWaitUntil:
     visible:
       id: "scan.root"

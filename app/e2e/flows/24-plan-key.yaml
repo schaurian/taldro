@@ -41,6 +41,10 @@ env:
       id: "settings.tokenCreate"
     direction: DOWN
     timeout: 20000
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/ios-settle.yaml
 - assertVisible:
     id: "settings.planAbout"
     text: "Free, for personal use"
@@ -58,6 +62,10 @@ env:
       id: "plan.end"
     direction: DOWN
     timeout: 20000
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/ios-settle.yaml
 - tapOn:
     id: "plan.keyField"
 - inputText: "taldro-plan-v1.bm90.a2V5"
@@ -89,6 +97,10 @@ env:
       id: "plan.end"
     direction: DOWN
     timeout: 20000
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/ios-settle.yaml
 - tapOn:
     id: "plan.keySubmit"
 - extendedWaitUntil:
@@ -111,6 +123,11 @@ env:
 - assertNotVisible:
     id: "com.google.android.inputmethod.latin:id/.*"
 - back
+# Maestro's iOS Back is a no-op; see subflows/ios-back.yaml.
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/ios-back.yaml
 - extendedWaitUntil:
     visible:
       id: "settings.root"
@@ -120,6 +137,10 @@ env:
       id: "settings.tokenCreate"
     direction: DOWN
     timeout: 20000
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/ios-settle.yaml
 - tapOn:
     id: "settings.planOpen"
 - extendedWaitUntil:
@@ -135,6 +156,10 @@ env:
       id: "plan.end"
     direction: DOWN
     timeout: 20000
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/ios-settle.yaml
 - tapOn:
     id: "plan.keyField"
 - inputText: ${E2E_PLAN_KEY}
@@ -159,6 +184,10 @@ env:
       id: "plan.end"
     direction: DOWN
     timeout: 20000
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/ios-settle.yaml
 - tapOn:
     id: "plan.keySubmit"
 # A `scrollUntilVisible` rather than an `extendedWaitUntil`, because the answer moves this line: a redemption
@@ -191,16 +220,31 @@ env:
 - assertNotVisible:
     id: "com.google.android.inputmethod.latin:id/.*"
 - back
+# Maestro's iOS Back is a no-op; see subflows/ios-back.yaml.
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/ios-back.yaml
 - extendedWaitUntil:
     visible:
       id: "settings.root"
     timeout: 10000
 - back
+# Maestro's iOS Back is a no-op; see subflows/ios-back.yaml.
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/ios-back.yaml
 - extendedWaitUntil:
     visible:
       id: "hub.root"
     timeout: 10000
 - back
+# Maestro's iOS Back is a no-op; see subflows/ios-back.yaml.
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/ios-back.yaml
 - extendedWaitUntil:
     visible:
       id: "scan.root"
@@ -228,6 +272,13 @@ env:
           notVisible:
             id: "com.google.android.inputmethod.latin:id/.*"
           timeout: 10000
+# iOS closes the keyboard with the name field's own Done action (see subflows/sign-in.yaml); left up, it covers
+# Create and the tap below lands on a key (run ios-b4).
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
 - assertVisible:
     id: "browse.createName"
 - tapOn:
@@ -256,6 +307,10 @@ env:
       id: "plan.keyField"
     direction: DOWN
     timeout: 20000
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/ios-settle.yaml
 - tapOn:
     id: "plan.heldRemove.0"
 - scrollUntilVisible:

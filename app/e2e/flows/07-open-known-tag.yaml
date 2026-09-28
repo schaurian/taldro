@@ -92,10 +92,25 @@ env:
     visible:
       id: "resolve.parent"
     timeout: 20000
-- assertVisible:
-    id: "resolve.parent"
-    containsChild:
-      text: ".*e2e box A.*"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: "resolve.parent"
+          containsChild:
+            text: ".*e2e box A.*"
+# iOS: the same assertion on the node iOS has. Compose's iOS accessibility tree folds the chip's Text into the
+# chip, so `resolve.parent` carries "e2e box A" as its own label and has no child to filter on (run ios-b2 failed
+# on the Android form with the chip on screen). `id` + `text` there matches that one node, and a probe with box
+# B in the pattern did not match, so the name is still what is checked.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: "resolve.parent"
+          text: ".*e2e box A.*"
 - tapOn:
     id: "resolve.parent"
 - extendedWaitUntil:

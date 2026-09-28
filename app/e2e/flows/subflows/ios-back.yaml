@@ -1,0 +1,19 @@
+appId: ${APP_ID}
+---
+# iOS's stand-in for Back on a pushed screen, run by the flows' `when: platform: iOS` blocks.
+#
+# Maestro's iOS `back` is a no-op, and its synthesized drag in from the left edge never reaches the app's edge-pan
+# recognizer (probed on the simulator: not on Item, not on the Hub, not on the resolve sheet -- where a drag that
+# STARTS on the scrim does dismiss, as a tap outside). So the flow taps the screen's own back target, the 48 dp
+# `*.back` every pushed destination carries (TestTags.kt), which lands on the screen Back lands on.
+#
+# The top bar scrolls with the screen, so after a flow has scrolled down to a property or the tag field the
+# target is off screen -- and off screen on iOS means absent from the hierarchy (runs ios-b2, flows 04 and 13:
+# `Element not found: .*\.back`). Scroll back up to it first; when it is already visible this returns at once.
+- scrollUntilVisible:
+    element:
+      id: ".*\\.back"
+    direction: UP
+    timeout: 15000
+- tapOn:
+    id: ".*\\.back"

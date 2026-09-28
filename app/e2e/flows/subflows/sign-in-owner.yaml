@@ -32,7 +32,20 @@ appId: ${APP_ID}
       FIELD: "signin.password"
       VALUE: ${E2E_OWNER_PASSWORD}
       CHECK: "false"
-- hideKeyboard
+# Android ONLY. Maestro 1.41's iOS `hideKeyboard` is not a no-op: it flicks the middle of the screen, and on
+# the sign-in screen that lands on "Forgot password?" (run ios-b1: 18 of 20 flows ended on the reset form with
+# `signin.submit` not found). iOS closes the keyboard with the field's own Done action instead, below.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+# iOS closes the keyboard with the password field's own Done action (see subflows/sign-in.yaml).
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
 - tapOn:
     id: "signin.submit"
 # Two round trips before the picker, as `subflows/sign-in.yaml` explains at length: `Session.signIn`
@@ -47,6 +60,21 @@ appId: ${APP_ID}
       id: "inventories.row.${E2E_INVENTORY_ID}"
     direction: DOWN
     timeout: 20000
+# iOS: centre the row and let the list come to rest before the tap, as flow 19 does for `item.printLabel`. The
+# owner is a member of every e2e inventory a failed run left in place, so this list scrolls; in runs
+# pr388-ios-r3 and -r4 the tap on a row the plain scroll had just brought to the bottom opened nothing and left
+# the picker on screen (`scan.root` not visible); settling alone did not fix it (r4), centring did (r5).
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "inventories.row.${E2E_INVENTORY_ID}"
+          direction: DOWN
+          centerElement: true
+          timeout: 20000
+      - runFlow: ios-settle.yaml
 - tapOn:
     id: "inventories.row.${E2E_INVENTORY_ID}"
 - extendedWaitUntil:

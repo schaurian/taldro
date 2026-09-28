@@ -28,6 +28,20 @@ env:
       id: "item.printContents"
     direction: DOWN
     timeout: 20000
+# iOS: on to the middle of the screen. The simulator reports this control visible while its bounds still run
+# past the bottom of Item's list, where the bottom bar (**Move…**) is: run ios-b4 tapped it after the list had
+# settled and opened the Move picker. Centred, it is clear of the bar.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "item.printContents"
+          direction: DOWN
+          centerElement: true
+          timeout: 20000
+      - runFlow: subflows/ios-settle.yaml
 - tapOn:
     id: "item.printContents"
 - extendedWaitUntil:
@@ -58,6 +72,20 @@ env:
       id: "item.printLabel"
     direction: DOWN
     timeout: 20000
+# iOS: on to the middle of the screen. The simulator reports this control visible while its bounds still run
+# past the bottom of Item's list, where the bottom bar (**Move…**) is: run ios-b4 tapped it after the list had
+# settled and opened the Move picker. Centred, it is clear of the bar.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "item.printLabel"
+          direction: DOWN
+          centerElement: true
+          timeout: 20000
+      - runFlow: subflows/ios-settle.yaml
 - tapOn:
     id: "item.printLabel"
 - extendedWaitUntil:
@@ -82,6 +110,11 @@ env:
 #    Into Browse through the sheet's parent chip, the way flow 07 goes: `item.browseChildren` is composed only
 #    when a box holds more than the six cards the Inside block draws, and `e2e box A` holds two.
 - back
+# Maestro's iOS Back is a no-op; see subflows/ios-back.yaml.
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/ios-back.yaml
 - extendedWaitUntil:
     visible:
       id: "scan.root"
@@ -102,6 +135,10 @@ env:
       id: "browse.printLabels"
     direction: DOWN
     timeout: 20000
+- runFlow:
+    when:
+      platform: iOS
+    file: subflows/ios-settle.yaml
 - tapOn:
     id: "browse.printLabels"
 - extendedWaitUntil:

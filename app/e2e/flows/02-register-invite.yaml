@@ -60,13 +60,10 @@ name: 02 register with an invite
             id: "com.google.android.inputmethod.latin:id/.*"
           timeout: 10000
       - hideKeyboard
-# `hideKeyboard` is a no-op on a simulator; the focused field's own Done action is what closes the
-# keyboard there. See subflows/sign-in.yaml for the measurement. Android skips this block.
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - pressKey: Enter
+# NO Enter on iOS here, unlike the fields below: the invite code's action is Next, not Done, so Enter does not
+# close the keyboard -- it moves focus down to the name field, the column scrolls to bring that field in, and the
+# `signin.email` tap below landed on the moving layout. Run ios-b2 typed the address into "Your name" and failed
+# on the name assertion. The fields this flow types into next are all above the keyboard.
 - assertVisible:
     id: "signin.invitePreview"
 - tapOn:
@@ -94,7 +91,7 @@ name: 02 register with an invite
             id: "com.google.android.inputmethod.latin:id/.*"
           timeout: 10000
       - hideKeyboard
-# `hideKeyboard` is a no-op on a simulator; the focused field's own Done action is what closes the
+# iOS has no `hideKeyboard` here; the focused field's own Done action is what closes the
 # keyboard there. See subflows/sign-in.yaml for the measurement. Android skips this block.
 - runFlow:
     when:
@@ -124,7 +121,7 @@ name: 02 register with an invite
             id: "com.google.android.inputmethod.latin:id/.*"
           timeout: 10000
       - hideKeyboard
-# `hideKeyboard` is a no-op on a simulator; the focused field's own Done action is what closes the
+# iOS has no `hideKeyboard` here; the focused field's own Done action is what closes the
 # keyboard there. See subflows/sign-in.yaml for the measurement. Android skips this block.
 - runFlow:
     when:
