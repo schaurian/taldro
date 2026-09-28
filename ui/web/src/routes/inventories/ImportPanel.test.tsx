@@ -187,15 +187,23 @@ describe('ImportPanel', () => {
         throw new Error('unreachable')
       },
     })
+    let arrived = false
     server.use(
       http.post(`${base}/inventories/import`, async () => {
+        arrived = true
         await delay('infinite')
         return HttpResponse.json({})
       }),
     )
     await renderWithRouter(<ImportPanel />)
     await importIt()
-    expect(await screen.findByText(copy.WORKING)).toBeInTheDocument()
+    // Wait for the request itself, not just the "building" line: the panel zips the manifest
+    // before it posts, so the line is up before anything is in flight. A test that ended there
+    // left its zip running past its own cleanup, and the POST then landed in the NEXT test's
+    // server, which answered it and left a pending-photos record behind -- that test then found
+    // "Continue" where it expected "Import" (3 runs in 10 under vitest 4's timing).
+    await waitFor(() => expect(arrived).toBe(true))
+    expect(screen.getByText(copy.WORKING)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: copy.BUSY })).toBeDisabled()
   })
 
