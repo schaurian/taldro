@@ -443,6 +443,7 @@ async fn search(
                             &state.pool,
                             inventory_id,
                             vector,
+                            embeddings.embedder().model(),
                             CANDIDATES as i64 * 2,
                         )
                         .await?;

@@ -460,12 +460,32 @@ impl HttpBody for WatchedBody {
 /// above the router and there is no match yet. `inventories::import::IMPORT_PATH` is the one
 /// string that says so, and `the_import_path_constant_is_the_route_the_document_publishes` ties
 /// it to what the router serves and the document publishes.
+///
+/// `POST /inventories/{inv}/ai/find` gets [`FIND_TIMEOUT`]: its budget holds the photograph's
+/// upload, the provider call (`TALDRO_AI_TIMEOUT`, at most 25 s) and the search after it, and at
+/// the configured 30 s a slow upload plus a slow provider answered 408 for a find whose action was
+/// already spent.
 pub fn deadline_for(method: &Method, path: &str, configured: Duration) -> Duration {
     if method == Method::POST && path == crate::inventories::import::IMPORT_PATH {
         crate::inventories::import::IMPORT_TIMEOUT
+    } else if method == Method::POST && is_find_path(path) {
+        FIND_TIMEOUT.max(configured)
     } else {
         configured
     }
+}
+
+/// The find route's deadline. Above the API's own 30 s, for the reason [`deadline_for`] gives,
+/// and under the UI proxy's 45 s upstream timeout (`ui/server/src/config.rs`,
+/// `DEFAULT_UPSTREAM_TIMEOUT`), so the API still writes the answer a browser sees rather than the
+/// proxy deciding it with a 504.
+pub const FIND_TIMEOUT: Duration = Duration::from_secs(40);
+
+/// `/api/v1/inventories/<one segment>/ai/find`, and nothing longer or shorter.
+fn is_find_path(path: &str) -> bool {
+    path.strip_prefix("/api/v1/inventories/")
+        .and_then(|rest| rest.strip_suffix("/ai/find"))
+        .is_some_and(|inv| !inv.is_empty() && !inv.contains('/'))
 }
 
 async fn timeout_layer(State(state): State<AppState>, req: Request, next: Next) -> Response {

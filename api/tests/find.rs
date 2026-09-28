@@ -259,6 +259,49 @@ async fn an_item_keeps_its_best_score_across_the_terms(pool: PgPool) {
     );
 }
 
+/// The best score wins wherever the best name sits. Above, the best name is also the LAST term,
+/// so "the last term wins" passed it; here the best name is in the middle, between two that
+/// score the item low, so neither "first wins" nor "last wins" keeps it above the floor.
+/// Mutation (A3): replace the `and_modify(max)` merge in `find::search` with `best.insert(id,
+/// score)` (last term wins) -> `Akkuschrauber` scores it near 0 last, and the length assertion
+/// fails.
+#[sqlx::test]
+async fn an_item_keeps_its_best_score_when_the_best_name_is_not_last(pool: PgPool) {
+    let (app, _embedder) = App::with_ai_and_embeddings(pool);
+    let s = bootstrap(&app).await;
+    let inv = create_inventory(&app, &s, "Haushalt").await;
+    let german = create_item(
+        &app,
+        &s,
+        inv,
+        json!({ "name": "Bohrmaschine", "description": "Bohrmaschine drill" }),
+    )
+    .await;
+    app.settle_embeddings().await;
+    app.ai().set_body(&drafted(
+        "Cordless drill",
+        &["Bohrmaschine", "Akkuschrauber"],
+    ));
+
+    let body = app
+        .post(
+            &format!("/inventories/{inv}/ai/find"),
+            &s.token,
+            photo_body(),
+        )
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let candidates = body["candidates"].as_array().expect("a list");
+    assert_eq!(candidates.len(), 1, "{body}");
+    assert_eq!(candidates[0]["id"], json!(german.to_string()));
+    let score = candidates[0]["score"].as_f64().expect("a number");
+    assert!(
+        score > 0.85,
+        "the middle term's 0.894 is the best; got {score}"
+    );
+}
+
 /// Nothing near enough: an empty list, `sure` false, and the draft still there -- which is what
 /// makes "Create it from this photo" possible without a second AI call.
 /// Mutation: answer the candidates below `FLOOR` anyway -> the length assertion fails.

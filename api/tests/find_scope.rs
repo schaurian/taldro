@@ -24,7 +24,7 @@ async fn each_scope_of_the_scored_meaning_query_holds_on_its_own(pool: PgPool) {
     let b = seed_inventory_with_embeddings(&pool, "B", &[("Drill", [1.0f32; 384])]).await;
 
     // Asked about A: only A's item, and its score is a similarity and not a distance.
-    let hits = meaning_scored(&pool, a.inventory_id, &[1.0f32; 384], 10)
+    let hits = meaning_scored(&pool, a.inventory_id, &[1.0f32; 384], "test", 10)
         .await
         .unwrap();
     assert_eq!(hits.len(), 1, "B's item must not be here");
@@ -38,14 +38,14 @@ async fn each_scope_of_the_scored_meaning_query_holds_on_its_own(pool: PgPool) {
     // The row whose two columns disagree: the embedding says A, the item says B. Each predicate
     // excludes it on its own, so with both in place it can reach neither inventory's answer.
     misfile_embedding(&pool, b.item_ids[0], a.inventory_id).await;
-    let hits = meaning_scored(&pool, a.inventory_id, &[1.0f32; 384], 10)
+    let hits = meaning_scored(&pool, a.inventory_id, &[1.0f32; 384], "test", 10)
         .await
         .unwrap();
     assert!(
         hits.iter().all(|(id, _)| *id != b.item_ids[0]),
         "an item of another inventory reached A's candidates"
     );
-    let hits = meaning_scored(&pool, b.inventory_id, &[1.0f32; 384], 10)
+    let hits = meaning_scored(&pool, b.inventory_id, &[1.0f32; 384], "test", 10)
         .await
         .unwrap();
     assert!(
@@ -68,7 +68,7 @@ async fn a_trashed_item_is_not_something_you_have(pool: PgPool) {
     )
     .await;
     trash_item(&pool, a.item_ids[0]).await;
-    let hits = meaning_scored(&pool, a.inventory_id, &[1.0f32; 384], 10)
+    let hits = meaning_scored(&pool, a.inventory_id, &[1.0f32; 384], "test", 10)
         .await
         .unwrap();
     assert_eq!(hits.len(), 1);
@@ -85,9 +85,39 @@ async fn the_nearest_comes_first(pool: PgPool) {
     let mut far = [0.0f32; 384];
     far[1] = 1.0;
     let a = seed_inventory_with_embeddings(&pool, "A", &[("near", near), ("far", far)]).await;
-    let hits = meaning_scored(&pool, a.inventory_id, &near, 10)
+    let hits = meaning_scored(&pool, a.inventory_id, &near, "test", 10)
         .await
         .unwrap();
     assert_eq!(hits[0].0, a.item_ids[0]);
     assert!(hits[0].1 > hits[1].1, "{hits:?}");
+}
+
+/// A row another model wrote is not a candidate. Its vector lives in another space, so its cosine
+/// to this query is a number that means nothing -- and here it would be the best one.
+/// Mutation (drop `and e.model = $4` from `meaning_scored`) -> the stale row comes back first and
+/// the length assertion fails.
+#[sqlx::test]
+async fn a_row_from_another_model_is_not_a_candidate(pool: PgPool) {
+    let mut near = [0.0f32; 384];
+    near[0] = 1.0;
+    let mut far = [0.0f32; 384];
+    far[1] = 1.0;
+    let a = seed_inventory_with_embeddings(&pool, "A", &[("stale", near), ("current", far)]).await;
+    sqlx::query("update item_embeddings set model = 'a-retired-model' where item_id = $1")
+        .bind(a.item_ids[0])
+        .execute(&pool)
+        .await
+        .unwrap();
+    let hits = meaning_scored(&pool, a.inventory_id, &near, "test", 10)
+        .await
+        .unwrap();
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    assert_eq!(hits[0].0, a.item_ids[1]);
+
+    // The unscored list, for the same reason: smart search ranks by the same vectors.
+    // Mutation (drop `and e.model = $4` from `meaning`) -> this assertion fails.
+    let ids = taldro::ai::retrieve::meaning(&pool, a.inventory_id, &near, "test", 10)
+        .await
+        .unwrap();
+    assert_eq!(ids, vec![a.item_ids[1]]);
 }

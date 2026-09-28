@@ -342,7 +342,7 @@ async fn each_scope_of_the_meaning_query_holds_on_its_own(pool: PgPool) {
     let vector = embeddings.embedder().embed_query(&text).expect("a vector");
     let item_id = Uuid::parse_str(&id).unwrap();
 
-    let in_a = taldro::ai::retrieve::meaning(&pool, a, &vector, 10)
+    let in_a = taldro::ai::retrieve::meaning(&pool, a, &vector, embeddings.embedder().model(), 10)
         .await
         .expect("the meaning list answers");
     assert!(
@@ -350,7 +350,7 @@ async fn each_scope_of_the_meaning_query_holds_on_its_own(pool: PgPool) {
         "the join predicate is what keeps B's item out of A's results: {in_a:?}"
     );
 
-    let in_b = taldro::ai::retrieve::meaning(&pool, b, &vector, 10)
+    let in_b = taldro::ai::retrieve::meaning(&pool, b, &vector, embeddings.embedder().model(), 10)
         .await
         .expect("the meaning list answers");
     assert!(
@@ -365,9 +365,10 @@ async fn each_scope_of_the_meaning_query_holds_on_its_own(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    let honest = taldro::ai::retrieve::meaning(&pool, b, &vector, 10)
-        .await
-        .expect("the meaning list answers");
+    let honest =
+        taldro::ai::retrieve::meaning(&pool, b, &vector, embeddings.embedder().model(), 10)
+            .await
+            .expect("the meaning list answers");
     assert!(
         honest.contains(&item_id),
         "an honest row IS a meaning hit, so the two assertions above mean something"

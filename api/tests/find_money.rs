@@ -200,3 +200,84 @@ async fn a_find_and_a_draft_share_one_brake(pool: PgPool) {
     .await
     .expect(StatusCode::TOO_MANY_REQUESTS);
 }
+
+/// The plan that covers the INVENTORY pays for a find in it -- not the finder's own standing. B
+/// holds no plan; A's Teams plan covers A's inventory, so B's find there is A's plan's action.
+/// Mutation (A1): reserve the find with no inventory (`ledger::reserve(.., None, Kind::Find)`) ->
+/// nothing covers B, the find spends B's taste, and the attribution assertion fails.
+#[sqlx::test]
+async fn the_inventorys_plan_pays_for_a_find_in_it(pool: PgPool) {
+    use taldro::plan::key::{Ai, Plan};
+    use taldro::plan::testing::TestSigner;
+    let signer = TestSigner::new();
+    let mut config = plan::trusting(Config::for_tests_with_ai(), &signer);
+    let ai = config.ai.as_mut().expect("ai on");
+    ai.access = AiAccess::Taste;
+    ai.taste_actions = 25;
+    let app = App::with_ai_config(pool.clone(), config);
+    let a = bootstrap(&app).await;
+    let b = direct_member(&pool, a.inventory_id, "b@example.com", "editor").await;
+    let mut claims = signer.claims(Plan::Teams);
+    claims.seats = 2;
+    claims.ai = Some(Ai {
+        per_seat: 10,
+        pooled: true,
+        gateway: true,
+    });
+    plan::hold(&pool, &signer, a.user_id, &claims).await;
+
+    app.post(
+        &format!("/inventories/{}/ai/find", a.inventory_id),
+        &b.token,
+        photo_body(),
+    )
+    .await
+    .expect(StatusCode::OK);
+
+    let (taste, subject, inventory): (bool, Option<String>, Option<uuid::Uuid>) = sqlx::query_as(
+        "select taste, plan_subject, inventory_id from ai_usage where kind = 'find'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        !taste,
+        "a covered inventory never spends the finder's taste"
+    );
+    assert_eq!(subject.as_deref(), Some(claims.sub.as_str()));
+    assert_eq!(inventory, Some(a.inventory_id));
+}
+
+/// A find is one of the free actions `GET /me/ai` counts down: a counter that skipped finds would
+/// promise a person actions the next photograph would refuse.
+/// Mutation (A2): add `and kind <> 'find'` to `ledger::taste_remaining`'s count -> 3 != 2.
+#[sqlx::test]
+async fn a_find_counts_down_the_free_actions_me_ai_shows(pool: PgPool) {
+    let mut config = Config::for_tests_with_ai();
+    let ai = config.ai.as_mut().expect("ai on");
+    ai.access = AiAccess::Taste;
+    ai.taste_actions = 3;
+    let app = App::with_ai_config(pool, config);
+    let s = bootstrap(&app).await;
+    let before = app
+        .get("/me/ai", &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(before["taste_remaining"], 3);
+
+    app.post(
+        &format!("/inventories/{}/ai/find", s.inventory_id),
+        &s.token,
+        photo_body(),
+    )
+    .await
+    .expect(StatusCode::OK);
+
+    let after = app
+        .get("/me/ai", &s.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(after["taste_remaining"], 2, "a find costs one free action");
+}

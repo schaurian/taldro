@@ -333,6 +333,11 @@ fn patterns_for(term: &str) -> Vec<String> {
 
 /// The meaning list: pgvector's nearest neighbours, scoped and live.
 ///
+/// `model` is the embedder's own id, and only its rows are read (`e.model = $4`). A row another
+/// model wrote is a vector in a different space: its distance to this query is a number that
+/// means nothing, and until the boot backfill rewrites it such a row would be ranked as though it
+/// did.
+///
 /// `$2::text::vector` rather than a bound vector type, which is what keeps the `pgvector` crate
 /// out of this crate; nothing here ever SELECTs a vector column, so `cargo sqlx prepare` never
 /// meets its OID.
@@ -353,6 +358,7 @@ pub async fn meaning(
     pool: &PgPool,
     inventory_id: Uuid,
     query_vector: &[f32],
+    model: &str,
     limit: i64,
 ) -> AppResult<Vec<Uuid>> {
     let rows = sqlx::query_scalar!(
@@ -363,11 +369,13 @@ pub async fn meaning(
               and i.inventory_id = $1
               and i.deleted_at is null
               and e.text_vec is not null
+              and e.model = $4
             order by e.text_vec <=> $2::text::vector
             limit $3"#,
         inventory_id,
         crate::ai::embed::vector_literal(query_vector),
-        limit
+        limit,
+        model
     )
     .fetch_all(pool)
     .await?;
@@ -387,10 +395,14 @@ pub async fn meaning(
 /// the join; losing either carries an item into an inventory it does not belong to, which is a
 /// disclosure and not a bug. `api/tests/find_scope.rs` calls this function DIRECTLY, because
 /// through the route all three scopes hold at once and a route-level mutation goes green.
+///
+/// Only `model`'s rows, for [`meaning`]'s reason -- and more so here, where the score itself is
+/// the answer and a stale model's cosine would be compared against `find::FLOOR`.
 pub async fn meaning_scored(
     pool: &PgPool,
     inventory_id: Uuid,
     query_vector: &[f32],
+    model: &str,
     limit: i64,
 ) -> AppResult<Vec<(Uuid, f32)>> {
     let rows = sqlx::query!(
@@ -402,11 +414,13 @@ pub async fn meaning_scored(
               and i.inventory_id = $1
               and i.deleted_at is null
               and e.text_vec is not null
+              and e.model = $4
             order by e.text_vec <=> $2::text::vector
             limit $3"#,
         inventory_id,
         crate::ai::embed::vector_literal(query_vector),
-        limit
+        limit,
+        model
     )
     .fetch_all(pool)
     .await?;
@@ -431,7 +445,9 @@ pub async fn hits(
                 .await
                 .map_err(|e| AppError::Internal(e.into()))?;
             match vector {
-                Ok(v) => meaning(pool, inventory_id, &v, limit as i64).await?,
+                Ok(v) => {
+                    meaning(pool, inventory_id, &v, e.embedder().model(), limit as i64).await?
+                }
                 // A model that failed on one query is a narrower search, not a failed request:
                 // the word half already has an answer and the person is waiting for it.
                 Err(err) => {

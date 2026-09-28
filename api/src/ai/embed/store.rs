@@ -41,6 +41,8 @@ pub struct Embeddings {
     enqueued: Arc<AtomicU64>,
     processed: Arc<AtomicU64>,
     progress: watch::Receiver<u64>,
+    /// The catch-ups [`Embeddings::spawn_catch_up`] started, so a test can wait for them.
+    catch_ups: crate::mail::Background,
 }
 
 impl Embeddings {
@@ -60,6 +62,7 @@ impl Embeddings {
             enqueued: Arc::new(AtomicU64::new(0)),
             processed: processed.clone(),
             progress,
+            catch_ups: crate::mail::Background::default(),
         });
         let worker = Arc::downgrade(&me);
         tokio::spawn(async move {
@@ -112,6 +115,10 @@ impl Embeddings {
     /// | `items::trash::delete_item` | *nothing* — the text did not change, and the `deleted_at is null` join is what keeps a trashed item out of an answer |
     /// | `items::trash::restore_item` | *nothing* — same reason, which is what makes a restore instant |
     /// | `items::trash::purge_*` | *nothing* — `item_embeddings.item_id` is `on delete cascade` |
+    ///
+    /// The one bulk item write, `POST /inventories/import`, does not enqueue: it writes up to a
+    /// plan's item limit in one transaction, far past [`QUEUE`], and calls
+    /// [`Embeddings::spawn_catch_up`] after its commit instead.
     pub fn enqueue(&self, item_id: Uuid) {
         match self.tx.try_send(item_id) {
             Ok(()) => {
@@ -196,16 +203,69 @@ impl Embeddings {
     ///
     /// Under `pg_try_advisory_lock`, not `pg_advisory_lock`: two replicas booting together should
     /// give the work to one of them, not queue the second behind a job that will be finished by
-    /// the time it starts.
+    /// the time it starts. This is the BOOT backfill; a write that has just made rows the queue
+    /// never saw wants [`Embeddings::catch_up`] instead.
     pub async fn backfill(self: Arc<Self>) -> anyhow::Result<u64> {
+        self.walk(false).await
+    }
+
+    /// The backfill, for a write that has just committed items the queue was never told about --
+    /// an import, which writes up to the plan's item limit in one transaction and would overflow
+    /// [`QUEUE`] if it enqueued them one by one.
+    ///
+    /// It WAITS for the lock rather than trying it. A backfill already running when the import
+    /// commits may have run its last, empty `select` a moment before the import's rows became
+    /// visible; with a try-lock this call would give up to that run, the run would finish without
+    /// them, and the imported items would stay invisible to every meaning search until the next
+    /// boot. Waiting costs one pooled connection for as long as the other run takes, once per
+    /// import, and imports are one at a time per process (`import::Slots`).
+    pub async fn catch_up(self: Arc<Self>) -> anyhow::Result<u64> {
+        self.walk(true).await
+    }
+
+    /// Starts [`Embeddings::catch_up`] off the request path, keeping its handle so a test can wait
+    /// for it ([`Embeddings::settle_catch_ups`]). A failure is logged and counted: the rows it did
+    /// not write are found by the next catch-up or the next boot, because the state is the table.
+    pub fn spawn_catch_up(self: &Arc<Self>) {
+        let me = self.clone();
+        self.catch_ups.spawn(async move {
+            if let Err(e) = me.catch_up().await {
+                metrics::counter!("taldro_embedding_failures_total").increment(1);
+                tracing::error!(error = %e, "the embedding catch-up failed");
+            }
+        });
+    }
+
+    /// Waits for every catch-up started so far. For tests, and for nothing else.
+    pub async fn settle_catch_ups(&self) {
+        self.catch_ups.join().await;
+    }
+
+    async fn walk(self: Arc<Self>, wait: bool) -> anyhow::Result<u64> {
         let mut conn = self.pool.acquire().await?;
-        let locked: bool = sqlx::query_scalar!(
-            r#"select pg_try_advisory_lock($1, $2) as "locked!""#,
-            crate::ai::ledger::ADVISORY_CLASS,
-            BACKFILL_LOCK
-        )
-        .fetch_one(&mut *conn)
-        .await?;
+        // The lock is a SESSION lock on a pooled connection. Returned to the pool after an error
+        // between the lock and the unlock below, the connection would go on holding it, and every
+        // later catch-up would wait on it forever. Closing the connection instead ends the session,
+        // which is the one release that cannot be skipped.
+        conn.close_on_drop();
+        let locked: bool = if wait {
+            sqlx::query_scalar!(
+                r#"select true as "locked!" from (select pg_advisory_lock($1, $2)) l"#,
+                crate::ai::ledger::ADVISORY_CLASS,
+                BACKFILL_LOCK
+            )
+            .fetch_one(&mut *conn)
+            .await?;
+            true
+        } else {
+            sqlx::query_scalar!(
+                r#"select pg_try_advisory_lock($1, $2) as "locked!""#,
+                crate::ai::ledger::ADVISORY_CLASS,
+                BACKFILL_LOCK
+            )
+            .fetch_one(&mut *conn)
+            .await?
+        };
         if !locked {
             tracing::info!("another replica is backfilling embeddings");
             return Ok(0);

@@ -330,6 +330,14 @@ pub async fn import_inventory(
     // promise the clients repeat ("nothing was created") true by construction rather than by
     // cleanup code somebody has to remember to write.
     tx.commit().await?;
+    // The imported items are rows no item write enqueued, and with embeddings on a meaning search
+    // reads `item_embeddings` alone: without this they stay invisible to find-by-photo and to the
+    // meaning half of search until the next boot's backfill. After the commit, because the
+    // catch-up reads what is committed; off the request path, because a whole inventory is minutes
+    // of forward passes.
+    if let Some(embeddings) = &state.embeddings {
+        embeddings.spawn_catch_up();
+    }
 
     tracing::info!(
         inventory_id = %built.inventory_id,

@@ -203,3 +203,42 @@ async fn the_document_publishes_the_find_route_and_its_answer(pool: PgPool) {
         json!(["meaning", "words"])
     );
 }
+
+/// A find's deadline is longer than the default: its budget holds the photograph's upload, the
+/// provider call (up to 25 s) and the search, and at the default 30 s a slow find answered 408
+/// after its action was spent. Still under the UI proxy's 45 s, so the API writes the answer.
+/// Mutation: drop the find arm from `deadline_for` -> the first assertion fails (30s == 30s).
+#[test]
+fn a_find_gets_a_longer_deadline_than_the_default() {
+    use http::Method;
+    use std::time::Duration;
+    let configured = taldro::config::REQUEST_TIMEOUT;
+    let inv = uuid::Uuid::now_v7();
+    let find = format!("/api/v1/inventories/{inv}/ai/find");
+
+    let deadline = taldro::deadline_for(&Method::POST, &find, configured);
+    assert!(deadline > configured, "{deadline:?}");
+    assert_eq!(deadline, Duration::from_secs(40));
+    assert!(
+        deadline < Duration::from_secs(45),
+        "the UI proxy's upstream timeout must stay the outer one"
+    );
+
+    // Only that route, and only a POST to it.
+    assert_eq!(
+        taldro::deadline_for(&Method::GET, &find, configured),
+        configured
+    );
+    for other in [
+        format!("/api/v1/inventories/{inv}/ai/draft"),
+        format!("/api/v1/inventories/{inv}/ai/find/x"),
+        format!("/api/v1/inventories/{inv}/x/ai/find"),
+        "/api/v1/inventories//ai/find".to_owned(),
+    ] {
+        assert_eq!(
+            taldro::deadline_for(&Method::POST, &other, configured),
+            configured,
+            "{other}"
+        );
+    }
+}
