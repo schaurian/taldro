@@ -202,9 +202,14 @@ class PlanCopyTest {
             "A person takes a seat with their first AI action this month.",
             PlanCopy.planView(home(), NOW).seatsNote,
         )
+        // A yearly key's seat is the month's too (the allowance is the year's, the seat is not).
         assertEquals(
-            "2 of 2 people using AI this year",
+            "2 of 2 people using AI this month",
             PlanCopy.planView(home(period = BillingPeriod.YEAR), NOW).seats,
+        )
+        assertEquals(
+            "A person takes a seat with their first AI action this month.",
+            PlanCopy.planView(home(period = BillingPeriod.YEAR), NOW).seatsNote,
         )
         assertEquals("0 of 1 person using AI this month", PlanCopy.planView(home(of = 1, used = 0), NOW).seats)
         assertNull(PlanCopy.planView(home(withAi = false), NOW).seats)

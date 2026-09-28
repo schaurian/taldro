@@ -1,6 +1,5 @@
 package com.taldro.app.plan
 
-import com.taldro.app.api.generated.models.BillingPeriod
 import com.taldro.app.api.generated.models.HeldPlanDto
 import com.taldro.app.api.generated.models.PlanDto
 import com.taldro.app.api.generated.models.PlanName
@@ -140,7 +139,6 @@ object PlanCopy {
     const val SEATS_HEADING: String = "Seats"
     const val SEATS_MEMBERS_NOTE: String = "A seat is a member who can edit. Viewers are free."
     const val THIS_MONTH: String = "this month"
-    const val THIS_YEAR: String = "this year"
 
     fun membersSeats(
         used: Long,
@@ -296,9 +294,10 @@ object PlanCopy {
         // A Home seat is taken by USING AI. Where AI is not counted (`ai` null: an `all` server, or a key sold
         // without AI) the number means nothing, and a key with no seat limit has nothing to say.
         val ai = p.ai
+        // The seat is held for a month on every key, a yearly one included: the server frees it when the key's
+        // month ends (plans design, *Seats*), so "this year" would be false.
         if (ai == null || of == 0L) return null to null
-        val period = if (ai.period == BillingPeriod.YEAR) THIS_YEAR else THIS_MONTH
-        return aiUsersSeats(s.used, of, period) to aiUsersNote(period)
+        return aiUsersSeats(s.used, of, THIS_MONTH) to aiUsersNote(THIS_MONTH)
     }
 
     private fun itemsOf(p: PlanDto): Triple<String, Int?, String?> {

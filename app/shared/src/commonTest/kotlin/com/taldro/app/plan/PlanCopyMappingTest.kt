@@ -109,11 +109,10 @@ class PlanCopyMappingTest {
             PlanCopy.aiUsersSeats(0, 1, PlanCopy.THIS_MONTH),
         ) // plan.seats.ai_users_one_seat
         assertEquals(
-            "A person takes a seat with their first AI action this year.",
-            PlanCopy.aiUsersNote(PlanCopy.THIS_YEAR),
+            "A person takes a seat with their first AI action this month.",
+            PlanCopy.aiUsersNote(PlanCopy.THIS_MONTH),
         ) // plan.seats.ai_users_note
         assertEquals("this month", PlanCopy.THIS_MONTH) // plan.period.this_month
-        assertEquals("this year", PlanCopy.THIS_YEAR) // plan.period.this_year
     }
 
     @Test

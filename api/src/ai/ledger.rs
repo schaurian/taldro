@@ -254,12 +254,17 @@ async fn reserve_on_plan(
     // have left the inventory edge, which the same PATCH holds: a two-way cycle for a three-way.
     // FOR KEY SHARE on both, exactly the strength the insert takes: taking them early adds no wait
     // this transaction did not already have, it only moves it in front of the customer's lock.
+    //
+    // No row is an account deleted between the extractor and here: there is no session any more,
+    // so the answer is `401` as in `reserve_taste` -- not the `500` the insert's foreign key would
+    // turn it into further down.
     sqlx::query!(
         "select 1 as one from users where id = $1 for key share",
         user_id
     )
     .fetch_optional(&mut *tx)
-    .await?;
+    .await?
+    .ok_or(AppError::Unauthorized)?;
     if let Some(inventory_id) = inventory_id {
         sqlx::query!(
             "select 1 as one from inventories where id = $1 for key share",
@@ -274,9 +279,10 @@ async fn reserve_on_plan(
         .ok_or_else(|| {
             AppError::Internal(anyhow::anyhow!("a plan in force with no current period"))
         })?;
-    // Home: a seat is taken by spending, first come in the period (plans design, *Seats*).
+    // Home: a seat is taken by spending, first come in the seat's window -- the month, on every
+    // key (plans design, *Seats*).
     if !plan_ai.pooled && claims.seats > 0 {
-        let holders = allowance::seat_holders(&acct.spends, acct.k);
+        let holders = allowance::seat_holders(&acct.slots, acct.k, &acct.spends, now);
         let used = u64::try_from(holders.len()).unwrap_or(u64::MAX);
         if !holders.contains(&user_id) && used >= u64::from(claims.seats) {
             return Err(AppError::PlanSeatsUsed {
@@ -298,7 +304,10 @@ async fn reserve_on_plan(
             });
         }
     }
-    let period_start = acct.slots[acct.k].start;
+    // The seat window's start: the slot's own start, except in a yearly Home slot, where it is the
+    // month's -- which is what lets the seat free when the month ends. The row still maps to the
+    // yearly slot (`allowance::slot_of`), so the allowance sees one year.
+    let period_start = allowance::seat_window(&acct.slots[acct.k], now).0;
     sqlx::query!(
         // `spender` is `user_id` again, and the column the per-person bucket and the Home seat
         // are counted by (migration 0015): `user_id` goes null when the account is deleted, and

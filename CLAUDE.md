@@ -79,3 +79,5 @@ Home inventory with NFC and QR tags: a Rust API (`api/`), a web UI (`ui/` — a 
   `externalDatabase.secretName` together fail the render on purpose. The bundled Postgres stays for
   compose and local installs and is covered by `deploy/helm/goldens/bundled.yaml`.
 - Rollback: set `spec.source.targetRevision` in that ArgoCD Application to the previous chart version and push; ArgoCD reverts the Deployment. The database is not rolled back, so migrations stay additive.
+  Additive also means the previous release's binary can still read and write during the rolling deploy: no new
+  `NOT NULL` or `CHECK` that its inserts cannot satisfy — fill a new column with a default or a trigger instead.

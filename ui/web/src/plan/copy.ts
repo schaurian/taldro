@@ -90,7 +90,6 @@ export function notYetValidStatus(startsAt: string, now: Date = new Date()): str
 export const SEATS_HEADING = 'Seats'
 export const SEATS_MEMBERS_NOTE = 'A seat is a member who can edit. Viewers are free.'
 export const THIS_MONTH = 'this month'
-export const THIS_YEAR = 'this year'
 
 export function membersSeats(used: number, of: number): string {
   return `${formatCount(used)} of ${formatCount(of)} seats taken`
@@ -209,9 +208,10 @@ function seatsOf(p: PlanDto): Pick<PlanView, 'seats' | 'seatsNote'> {
   }
   // A Home seat is taken by USING AI. Where AI is not counted (`ai` null: an `all` server, or a
   // key without AI) the number means nothing, and a key with no seat limit has nothing to say.
+  // The seat is held for a month on every key, a yearly one included: the server frees it when
+  // the key's month ends (plans design, *Seats*), so "this year" would be false.
   if (ai === null || s.of === 0) return { seats: null, seatsNote: null }
-  const period = ai.period === 'year' ? THIS_YEAR : THIS_MONTH
-  return { seats: aiUsersSeats(s.used, s.of, period), seatsNote: aiUsersNote(period) }
+  return { seats: aiUsersSeats(s.used, s.of, THIS_MONTH), seatsNote: aiUsersNote(THIS_MONTH) }
 }
 
 function itemsOf(p: PlanDto): Pick<PlanView, 'items' | 'itemsPercent' | 'itemsWarning'> {

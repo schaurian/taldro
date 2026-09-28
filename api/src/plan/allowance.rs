@@ -13,6 +13,9 @@
 //! - A pooled plan (Teams) has one bucket; a plan counted per person (Home) has one bucket per
 //!   seat-holder, and a person's grant exists only in a period they hold a seat.
 //! - A term paid by the year is one period, granting twelve months on day one (`period::grant`).
+//!   Its per-person seats are still counted by the month ([`seat_window`]), and the whole key's
+//!   spending in that year is capped at every seat's year (`period::yearly_cap`), so a seat that
+//!   frees monthly cannot hand each new person a fresh year.
 //! - Periods chain across renewals: a later key of the same customer cuts the earlier key's
 //!   periods at its own `nbf`, and unused grants roll across the join.
 
@@ -90,6 +93,10 @@ pub struct Slot {
     pub grant: Option<u64>,
     /// The key this period belongs to.
     pub key_id: String,
+    /// Per-person seats counted by the month inside this (yearly) period: `period::seats_by_month`.
+    pub by_month: bool,
+    /// What ALL spenders together may spend in this period: `period::yearly_cap`.
+    pub cap: Option<u64>,
 }
 
 /// The periods of a customer's keys, in order. A later key cuts the earlier one at its own
@@ -104,6 +111,7 @@ pub fn timeline(chain: &[Claims]) -> Vec<Slot> {
     let mut slots = Vec::new();
     for (i, claims) in keys.iter().enumerate() {
         let cut = keys.get(i + 1).map(|next| next.nbf);
+        let (by_month, cap) = (period::seats_by_month(claims), period::yearly_cap(claims));
         for span in period::periods(claims) {
             if cut.is_some_and(|c| span.start >= c) {
                 break;
@@ -113,6 +121,8 @@ pub fn timeline(chain: &[Claims]) -> Vec<Slot> {
                 end: cut.map_or(span.end, |c| span.end.min(c)),
                 grant: span.grant,
                 key_id: claims.jti.clone(),
+                by_month,
+                cap,
             });
         }
     }
@@ -125,6 +135,34 @@ pub fn slot_of(slots: &[Slot], at: OffsetDateTime) -> Option<usize> {
     slots.iter().rposition(|s| s.start <= at)
 }
 
+/// The window a per-person seat taken at `at` is held for, `[start, end)`: the slot itself, or --
+/// in a slot whose seats are counted [`Slot::by_month`] -- the month of it `at` falls in, counted
+/// from the slot's start (which is the key's `nbf`, so the months are the key's own). Past the
+/// slot's end, the grace, it is the slot's last month: "in grace nothing changes".
+///
+/// A reservation writes the window's start as the row's `plan_period_start`, and a row maps back
+/// to its slot with [`slot_of`] as before, so the allowance still sees one yearly period.
+pub fn seat_window(slot: &Slot, at: OffsetDateTime) -> (OffsetDateTime, OffsetDateTime) {
+    if !slot.by_month {
+        return (slot.start, slot.end);
+    }
+    let mut start = slot.start;
+    let mut end = slot.end;
+    // A year is twelve months; a cut short or odd slot has fewer. The bound is only a bound.
+    for i in 1..=24u32 {
+        let next = period::add_months(slot.start, i);
+        if next >= slot.end {
+            break;
+        }
+        if next > at {
+            end = next;
+            break;
+        }
+        start = next;
+    }
+    (start, end)
+}
+
 /// Actions one spender spent in one slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Spend {
@@ -135,6 +173,9 @@ pub struct Spend {
     /// per-person bucket and holds no seat.
     pub spender: Option<Uuid>,
     pub slot: usize,
+    /// `ai_usage.plan_period_start` as the row recorded it: the start of the seat window it was
+    /// spent in ([`seat_window`]), which on a slot not counted by the month is the slot's start.
+    pub window: OffsetDateTime,
     pub actions: u64,
 }
 
@@ -177,15 +218,21 @@ pub fn bucket(
     (grants, spent)
 }
 
-/// The people holding a per-person seat in slot `k`: every spender there, once each.
+/// The people holding a per-person seat at `at`, in slot `k`: every spender in the seat window
+/// `at` falls in ([`seat_window`]), once each.
 ///
 /// A spender whose account has since been deleted still holds the seat it spent in, exactly as a
 /// member who was merely removed does -- the seat is sold by the period, to whoever sat in it
-/// (#349). The uuid is then a name with no row behind it, which is all a seat count needs.
-pub fn seat_holders(spends: &[Spend], k: usize) -> Vec<Uuid> {
+/// (#349). The uuid is then a name with no row behind it, which is all a seat count needs. It
+/// holds it to the end of that window -- a month, on every key -- and no longer.
+pub fn seat_holders(slots: &[Slot], k: usize, spends: &[Spend], at: OffsetDateTime) -> Vec<Uuid> {
+    let Some(slot) = slots.get(k) else {
+        return Vec::new();
+    };
+    let now = seat_window(slot, at).0;
     let mut holders: Vec<Uuid> = spends
         .iter()
-        .filter(|s| s.slot == k && s.actions > 0)
+        .filter(|s| s.slot == k && s.actions > 0 && seat_window(slot, s.window).0 == now)
         .filter_map(|s| s.spender)
         .collect();
     holders.sort();
@@ -215,10 +262,22 @@ pub fn balance(
     let slot = slots.get(k)?;
     let (grants, spent) = bucket(slots, k, spends, pooled, user);
     let w = walk(&grants, &spent);
+    // The key's year, whoever spent it: a person's own year never reaches past what the key has
+    // left, so the people who pass through one seat share that seat's year between them.
+    let remaining = match slot.cap {
+        None => w.remaining,
+        Some(cap) => {
+            let used = spends
+                .iter()
+                .filter(|s| s.slot == k)
+                .fold(0u64, |sum, s| sum.saturating_add(s.actions));
+            w.remaining.min(cap.saturating_sub(used))
+        }
+    };
     Some(Balance {
         granted: w.granted,
         rolled_over: w.rolled_over,
-        remaining: w.remaining,
+        remaining,
         period_start: slot.start,
         period_end: slot.end,
         resets_at: slots.get(k + 1).map(|next| next.start),
@@ -339,13 +398,17 @@ mod tests {
             end,
             grant,
             key_id: "k".to_owned(),
+            by_month: false,
+            cap: None,
         }
     }
 
+    /// A spend in a slot not counted by the month, where the window is the slot whatever it says.
     fn spend(user: Uuid, slot: usize, actions: u64) -> Spend {
         Spend {
             spender: Some(user),
             slot,
+            window: OffsetDateTime::UNIX_EPOCH,
             actions,
         }
     }
@@ -555,13 +618,16 @@ mod tests {
             Spend {
                 spender: None,
                 slot: 1,
+                window: OffsetDateTime::UNIX_EPOCH,
                 actions: 7,
             },
         ];
         let mut want = vec![a, b, gone];
         want.sort();
-        assert_eq!(seat_holders(&ledger, 1), want);
-        assert_eq!(seat_holders(&ledger, 0), vec![b]);
+        let t = datetime!(2026-01-14 0:00 UTC);
+        let slots = [slot(t, t, Some(1)), slot(t, t, Some(1))];
+        assert_eq!(seat_holders(&slots, 1, &ledger, t), want);
+        assert_eq!(seat_holders(&slots, 0, &ledger, t), vec![b]);
     }
 
     /// And the bucket counts what that spender spent: a Home plan whose one seat was used by an
@@ -584,6 +650,7 @@ mod tests {
             Spend {
                 spender: None,
                 slot: 0,
+                window: OffsetDateTime::UNIX_EPOCH,
                 actions: 9,
             },
         ];
@@ -592,12 +659,112 @@ mod tests {
             60,
             "the account is gone; what it spent is still spent"
         );
-        assert_eq!(seat_holders(&ledger, 0), vec![gone]);
+        assert_eq!(seat_holders(&slots, 0, &ledger, slots[0].start), vec![gone]);
         let fresh = Uuid::now_v7();
         assert_eq!(
             balance(&slots, 0, &ledger, false, fresh).unwrap().remaining,
             100,
             "and a different person still has their own bucket"
+        );
+    }
+
+    fn yearly_home(seats: u32) -> Vec<Slot> {
+        let mut y = key(
+            "y",
+            datetime!(2026-01-31 0:00 UTC),
+            datetime!(2027-01-31 0:00 UTC),
+            false,
+        );
+        y.period = Period::Year;
+        y.seats = seats;
+        timeline(&[y])
+    }
+
+    fn spent_in(user: Uuid, window: OffsetDateTime, actions: u64) -> Spend {
+        Spend {
+            spender: Some(user),
+            slot: 0,
+            window,
+            actions,
+        }
+    }
+
+    /// A yearly Home key is still one slot with the year's grant on it, but its seat windows are
+    /// the key's months: the 31st clamps like a monthly key's periods, the window ends where the
+    /// next month starts, and the grace is the last month.
+    /// MUST-RUN mutation (M1, through its integration twin): `seat_window` returning the slot for
+    /// every slot -> February reads the whole year.
+    #[test]
+    fn a_yearly_home_seat_window_is_the_month_of_the_key() {
+        let slots = yearly_home(1);
+        assert_eq!(slots.len(), 1);
+        assert_eq!(slots[0].grant, Some(1200), "the year on day one");
+        assert!(slots[0].by_month);
+        assert_eq!(slots[0].cap, Some(1200));
+        let s = &slots[0];
+        assert_eq!(
+            seat_window(s, datetime!(2026-01-31 0:00 UTC)),
+            (
+                datetime!(2026-01-31 0:00 UTC),
+                datetime!(2026-02-28 0:00 UTC)
+            )
+        );
+        assert_eq!(
+            seat_window(s, datetime!(2026-03-15 12:00 UTC)),
+            (
+                datetime!(2026-02-28 0:00 UTC),
+                datetime!(2026-03-31 0:00 UTC)
+            )
+        );
+        assert_eq!(
+            seat_window(s, datetime!(2027-02-05 0:00 UTC)),
+            (
+                datetime!(2026-12-31 0:00 UTC),
+                datetime!(2027-01-31 0:00 UTC)
+            ),
+            "in grace, the last month goes on"
+        );
+    }
+
+    /// The seat is the month's: A spent in January and holds January's seat; in February nobody
+    /// holds it, and B who spends in February holds February's.
+    #[test]
+    fn a_yearly_home_seat_frees_when_its_month_ends() {
+        let slots = yearly_home(1);
+        let (a, b) = (Uuid::now_v7(), Uuid::now_v7());
+        let jan = datetime!(2026-01-31 0:00 UTC);
+        let feb = datetime!(2026-02-28 0:00 UTC);
+        let ledger = [spent_in(a, jan, 3)];
+        assert_eq!(seat_holders(&slots, 0, &ledger, jan), vec![a]);
+        assert_eq!(seat_holders(&slots, 0, &ledger, feb), Vec::<Uuid>::new());
+        let ledger = [spent_in(a, jan, 3), spent_in(b, feb, 1)];
+        assert_eq!(seat_holders(&slots, 0, &ledger, feb), vec![b]);
+    }
+
+    /// **Churn cannot mint years.** One seat, 1200 for the year: A spends 300 and leaves, B takes
+    /// the seat the next month and has 900 -- the key's rest of the year, not a fresh 1200 -- and
+    /// C, a month later, has what B left. A person alone on the key has the whole year at once.
+    /// MUST-RUN mutation (M5): drop the cap (`remaining = w.remaining`) -> B reads 1200.
+    #[test]
+    fn people_through_one_yearly_seat_share_its_year() {
+        let slots = yearly_home(1);
+        let (a, b, c) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+        let jan = datetime!(2026-01-31 0:00 UTC);
+        let feb = datetime!(2026-02-28 0:00 UTC);
+        assert_eq!(balance(&slots, 0, &[], false, a).unwrap().remaining, 1200);
+        let ledger = [spent_in(a, jan, 300)];
+        let bb = balance(&slots, 0, &ledger, false, b).unwrap();
+        assert_eq!((bb.granted, bb.remaining), (1200, 900));
+        let ledger = [spent_in(a, jan, 300), spent_in(b, feb, 900)];
+        assert_eq!(balance(&slots, 0, &ledger, false, c).unwrap().remaining, 0);
+        assert_eq!(balance(&slots, 0, &ledger, false, a).unwrap().remaining, 0);
+
+        let two = yearly_home(2);
+        let ledger = [spent_in(a, jan, 1200)];
+        assert_eq!(
+            balance(&two, 0, &ledger, false, b).unwrap().remaining,
+            1200,
+            "two seats, two years: A's spent year leaves the other seat's whole"
         );
     }
 

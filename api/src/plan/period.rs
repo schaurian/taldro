@@ -66,6 +66,29 @@ pub fn grant(claims: &Claims) -> Option<u64> {
     }
 }
 
+/// Whether a term's per-person seats are counted by the MONTH inside its one yearly period: a
+/// plan counted per seat-holder (Home) and paid by the year.
+///
+/// A Home seat is taken by spending and held for the period it was taken in. Held for a yearly
+/// period, the seat of a person who left -- or of an account that was deleted -- would stay taken
+/// for the rest of the year, so the seat is held for the month instead, on every key (#349's
+/// adversary, MEDIUM-1). The ALLOWANCE stays the year's, granted at once ("paying yearly unlocks
+/// the whole year's allowance at once"); what stops a seat that frees every month from minting a
+/// fresh year for each person who takes it is [`yearly_cap`].
+pub fn seats_by_month(claims: &Claims) -> bool {
+    claims.period == Period::Year && claims.ai.is_some_and(|ai| !ai.pooled)
+}
+
+/// The most the whole key may spend in its yearly period when [`seats_by_month`]: every seat's
+/// year, `seats × 12 × per_seat`, however many people passed through those seats. `None` when
+/// the seats are not counted by the month, or are unlimited (`seats: 0`).
+pub fn yearly_cap(claims: &Claims) -> Option<u64> {
+    if !seats_by_month(claims) || claims.seats == 0 {
+        return None;
+    }
+    grant(claims).map(|g| g.saturating_mul(u64::from(claims.seats)))
+}
+
 /// Every period of the term, in order. A yearly term is exactly one period: that is what makes a
 /// year's allowance available on day one and leaves a yearly plan with no rollover question.
 pub fn periods(claims: &Claims) -> Vec<PeriodSpan> {
@@ -254,5 +277,42 @@ mod tests {
             Some(1200),
             "twelve months of one person's hundred"
         );
+    }
+
+    /// A yearly Home key keeps its one period and its year on day one, counts its seats by the
+    /// month, and caps the whole key's year at every seat's year. A monthly Home key and a
+    /// yearly pool do neither.
+    /// Mutation: `yearly_cap` without the `seats` factor -> the two-seat assertion reads 1200.
+    #[test]
+    fn a_yearly_home_key_counts_seats_by_the_month_and_caps_its_year() {
+        let mut home = monthly();
+        home.plan = Plan::Home;
+        home.seats = 2;
+        home.ai = Some(Ai {
+            per_seat: 100,
+            pooled: false,
+            gateway: true,
+        });
+        assert!(
+            !seats_by_month(&home),
+            "a monthly key's period is a month already"
+        );
+        assert_eq!(yearly_cap(&home), None);
+        home.period = Billing::Year;
+        home.exp = add_months(home.nbf, 12);
+        assert_eq!(periods(&home).len(), 1, "still one period, the year");
+        assert!(seats_by_month(&home));
+        assert_eq!(yearly_cap(&home), Some(2400), "two seats' years");
+        home.seats = 0;
+        assert_eq!(
+            yearly_cap(&home),
+            None,
+            "unlimited seats, nothing to cap by"
+        );
+
+        let mut pool = monthly();
+        pool.period = Billing::Year;
+        assert!(!seats_by_month(&pool), "a pool has no per-person seat");
+        assert_eq!(yearly_cap(&pool), None);
     }
 }

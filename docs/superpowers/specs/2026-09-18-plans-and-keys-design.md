@@ -306,7 +306,12 @@ The two plans count seats differently because the strategy sells them differentl
 **Home — a seat is a person who uses AI.** **Decision: the seat is occupied by spending**, not by being assigned:
 a person occupies a Home seat in a period the moment they spend their first AI action in that period. When a new
 person would push the number of distinct spenders in the current period past `seats`, their action is refused with
-`403 forbidden`, `details.reason = "plan_seats_used"`. Seats reset at the period boundary. With no admin UI there
+`403 forbidden`, `details.reason = "plan_seats_used"`. Seats reset at the period boundary, and **a Home seat's
+period is a month on every key, a yearly one included** (#349's adversary, MEDIUM-1): a seat taken by spending is
+held to the end of the key's month it was taken in — `[nbf + k months, nbf + (k+1) months)` — and then frees. Held
+for a yearly period, the seat of a person who left, or of an account that was deleted, would stay taken for the rest
+of the year. The row records that month as its `plan_period_start`; the allowance still reads it as the yearly
+period (see *Allowances*). With no admin UI there
 is nothing to assign seats with, and first-come is the only rule a household can understand without one. The
 accepted wrinkle: a seat cannot be taken back mid-period. In the by-hand phase the owner reissues the key with
 more seats, which starts a new term; that is cheap and it is a phone call.
@@ -336,6 +341,16 @@ start, never from the calendar, so a term that starts on the 14th has periods th
 the whole year's allowance at once", expressed as a boundary rather than as a special case: a yearly plan's grant
 is `12 × per_seat × seats` (pooled) or `12 × per_seat` (per seat-holder), available on day one, and a plan with
 one period has no rollover question to answer.
+
+**The yearly cap (per seat-holder, yearly).** Because a Home seat frees every month (*Seats*), a yearly per-person
+key would otherwise hand a fresh `12 × per_seat` to every person who ever took a seat: churn through one seat would
+mint a year per person. So on such a key **everything all spenders spend in the yearly period together is at most
+`seats × 12 × per_seat`**, and a person's remaining is `min(their own remaining, the key's remaining for the year)`.
+A person who replaces a deleted account, or takes a freed seat, spends what is left of the key's year, never a fresh
+one: one seat, A spends 300 of 1 200 and leaves, and B, next month, has 900. One person alone on the key still has the
+whole year on day one, which is what keeps the strategy's point 3 true. Reaching the cap is the ordinary
+`plan_allowance_used`; `GET /me/plan` and `GET /me/ai` show the capped number. Monthly keys and pools have no such cap
+and need none: a monthly Home seat and its grant share one month, and a pool is one bucket already.
 
 **Grants.** For a pooled plan there is one grant series for the plan: `grant(k) = seats × ai.per_seat`. For a
 non-pooled plan there is one grant series **per seat-holder**, `grant(k) = ai.per_seat`, and a seat-holder's
@@ -581,7 +596,10 @@ reconstructable a year later.
 `ai_usage.spender` (migration 0015, #349) is the acting account's id copied at reservation, also without a
 foreign key: the per-person bucket and the Home seat are counted by it, not by `user_id`. A deleted account
 therefore behaves like a removed member -- what it spent stays spent and the seat it sat in stays held until the
-period ends -- so deleting an account and redeeming the key again does not refill a Home allowance.
+period ends -- so deleting an account and redeeming the key again does not refill a Home allowance. The seat's period
+is the month it was taken in, on a yearly key as on a monthly one (*Seats*), so the next account on the key waits for
+the month to turn, not the year; and on a yearly key what the deleted account spent stays counted against the key's
+year (*The yearly cap*), so the next account inherits the rest of that year rather than a new one.
 
 ## Clients
 

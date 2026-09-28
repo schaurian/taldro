@@ -197,11 +197,13 @@ describe('the seats', () => {
   })
 
   /**
-   * A Home seat is a person who uses AI, and it resets with the plan's period -- this month, or
-   * this year on a yearly key. Where AI is not counted, "0 of 2 people using AI" is false.
+   * A Home seat is a person who uses AI, and it frees when the key's month ends -- on a yearly key
+   * too, whose allowance is the year's but whose seat is the month's. Where AI is not counted,
+   * "0 of 2 people using AI" is false.
    * Mutation: drop the `p.ai === null` guard -> the last assertion reads a sentence.
+   * Mutation: word a yearly key's seat "this year" again -> the yearly assertion fails.
    */
-  it('counts the people who use AI on Home, in the period that resets it', () => {
+  it('counts the people who use AI on Home, this month on every key', () => {
     const home = (over: Parameters<typeof teams>[0]) =>
       teams({
         plan: 'home',
@@ -213,9 +215,9 @@ describe('the seats', () => {
     expect(planView(home({}), NOW).seatsNote).toBe(
       'A person takes a seat with their first AI action this month.',
     )
-    expect(planView(home({ ai: planAi({ pooled: false, period: 'year' }) }), NOW).seats).toBe(
-      '2 of 2 people using AI this year',
-    )
+    const yearly = planView(home({ ai: planAi({ pooled: false, period: 'year' }) }), NOW)
+    expect(yearly.seats).toBe('2 of 2 people using AI this month')
+    expect(yearly.seatsNote).toBe('A person takes a seat with their first AI action this month.')
     expect(planView(home({ seats: { of: 1, used: 0, counts: 'ai_users' } }), NOW).seats).toBe(
       '0 of 1 person using AI this month',
     )

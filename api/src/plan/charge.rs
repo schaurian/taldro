@@ -181,6 +181,7 @@ pub async fn account(
             Some(Spend {
                 spender: r.spender,
                 slot: slot.min(k),
+                window: r.start,
                 actions: u64::try_from(r.actions).unwrap_or(0),
             })
         })
@@ -208,7 +209,7 @@ pub async fn plan_ai(
     let Some(acct) = account(conn, plans, v, now).await? else {
         return Ok((None, Vec::new()));
     };
-    let holders = allowance::seat_holders(&acct.spends, acct.k);
+    let holders = allowance::seat_holders(&acct.slots, acct.k, &acct.spends, now);
     let slot = &acct.slots[acct.k];
     // An unbounded pool (Enterprise, pooled, `seats: 0`) has no number to count or show.
     let balance = period::grant(&v.claims)
