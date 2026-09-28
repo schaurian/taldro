@@ -80,11 +80,14 @@ runner-up would be a second control on a form the owner asked to make calmer.
 3. **Who votes.** A neighbour votes for its **direct parent** — the innermost box it is in — or for the top
    level. A neighbour that is **itself a box** (holds a live item) does not vote: its words describe its
    contents, and it would vote for the shelf it stands on. A neighbour whose parent is trashed does not vote.
-4. **The weight.** Cosine similarity on the meaning path, and only for neighbours at or above
-   `NEIGHBOUR_FLOOR` (0.85, provisional until the calibration task measures it). On the word path every
-   neighbour weighs 1 and there is no floor — reciprocal-rank scores are not similarities.
-5. **The winner.** The place with the most weight wins if it holds **at least two** of the neighbours and
-   **more than half** of the weight. One neighbour is an anecdote; half is a tie.
+4. **The nearest like decides** (meaning path; revised 2026-09-28, see *The evaluation set*). The nearest
+   neighbour must be at least `NEIGHBOUR_FLOOR` (0.86) alike, and at least `NEIGHBOUR_MARGIN` (0.01) more
+   alike than the nearest neighbour in any other place; at least two neighbours must exist to compare. The
+   answer counts the neighbours in a row, nearest first, that are in that place, out of those plus the first
+   one elsewhere: "3 of the 4 things most like this are in it".
+5. **The word path** keeps a vote: every neighbour weighs 1, there is no floor (reciprocal-rank scores are
+   not similarities), and the place with the most votes wins with **at least two** of them and **more than
+   half**.
 6. **The top level can win.** When most of the likes are not in a box, the answer is "top level" with its
    reason, which stops rule 3 from filing a thing into the newest box when its kind lives loose.
 
@@ -136,6 +139,15 @@ person's final choice — accepted or changed — so the evaluation needs no rec
 For each item in a box, hide it, run the vote with its own words against the rest, and compare with where it
 actually is. `api/tests/placement_calibrate.rs` does exactly that with the real model over a fixture household,
 and it is how `NEIGHBOUR_FLOOR` is chosen and later re-checked. No table, no log line, no new data about anybody.
+
+**Revised 2026-09-28.** Leave-one-out alone over a household of near duplicates ("HDMI-Kabel 2 m" beside
+"HDMI-Kabel 5 m") chose a rule that never answered a name as a person types it: on staging "Suppentopf",
+"Wasserpumpenzange" and "Teddybär" against a kitchen cupboard and a toolbox all got the newest box. The model's
+cosines are compressed -- 0.76-0.82 against unrelated things, 0.85-0.90 against the nearest like, and the second
+like back in the 0.80s -- so "two likes at or above 0.85" happens only for near duplicates. The calibration now
+also asks short typed names, including things that belong in no box (any answer but none is wrong), and the rule
+is the lead of the nearest like over the nearest thing elsewhere. The table is in `NEIGHBOUR_FLOOR`'s comment;
+at 0.86 / 0.01 it is 29 right, 0 wrong, 69 abstained of 98 German probes, against 19 / 0 / 79 for the old rule.
 
 ## The route
 

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use taldro::ai::find::{FindMatch, term};
-use taldro::items::placement::{NEIGHBOUR_FLOOR, Neighbour, Vote, vote};
+use taldro::items::placement::{NEIGHBOUR_FLOOR, NEIGHBOUR_MARGIN, Neighbour, Vote, vote};
 use uuid::Uuid;
 
 fn a() -> Uuid {
@@ -16,8 +16,8 @@ fn n(score: f32, parent: Option<Uuid>) -> Neighbour {
     Neighbour { score, parent }
 }
 
-/// The owner's cables: most of the things most like this are in one box, and the answer says how
-/// many of how many.
+/// The owner's cables: the things most like this are in one box, and the answer says how many
+/// in a row, nearest first, before the first one somewhere else.
 #[test]
 fn the_likes_live_in_one_box() {
     let ns = [
@@ -30,37 +30,81 @@ fn the_likes_live_in_one_box() {
         vote(&ns, FindMatch::Meaning),
         Vote::Box {
             id: a(),
+            likes: 2,
+            of: 3
+        }
+    );
+}
+
+/// Staging, 2026-09-28: "Suppentopf" against a kitchen cupboard and a toolbox, the real model's
+/// numbers. Only the nearest like clears the floor; the rule used to want two and answered the
+/// newest box.
+/// Mutation (MP11, MUST-RUN): the old rule back (two likes at or above the floor, majority of
+/// the weight) -> `Nothing` where `Box { a, 3, 4 }` was expected.
+#[test]
+fn one_clear_nearest_like_places_a_typed_name() {
+    let ns = [
+        n(0.8661, Some(a())),
+        n(0.8114, Some(a())),
+        n(0.7994, Some(a())),
+        n(0.7984, Some(b())),
+        n(0.7658, Some(b())),
+        n(0.7502, Some(b())),
+    ];
+    assert_eq!(
+        vote(&ns, FindMatch::Meaning),
+        Vote::Box {
+            id: a(),
             likes: 3,
             of: 4
         }
     );
 }
 
-/// Below the floor a neighbour is noise, not a like: an item the inventory does not hold still
-/// scores 0.80-0.87 against the nearest thing it does (the find calibration).
-/// Mutation (MP8): drop the floor filter -> `Box { a, 3, 3 }` where `Nothing` was expected.
+/// Below the floor the nearest thing is noise, not a like: an item the inventory does not hold
+/// still scores 0.76-0.85 against the nearest thing it does ("Fahrradhelm": the toolbox's
+/// screwdriver at 0.8515, then the kitchen at 0.8117).
+/// Mutation (MP8, MUST-RUN): drop the floor test -> `Box { a, 2, 3 }` where `Nothing` was expected.
 #[test]
 fn below_the_floor_nothing_votes() {
     let low = NEIGHBOUR_FLOOR - 0.01;
-    let ns = [n(low, Some(a())), n(low, Some(a())), n(low, Some(a()))];
-    assert_eq!(vote(&ns, FindMatch::Meaning), Vote::Nothing);
-}
-
-/// Half is a tie, and a tie is not a place.
-/// Mutation (MP9): drop the `weight <= total * MAJORITY` test -> `Box { a, 2, 4 }`.
-#[test]
-fn a_split_neighbourhood_decides_nothing() {
     let ns = [
-        n(0.99, Some(a())),
-        n(0.99, Some(b())),
-        n(0.99, Some(a())),
-        n(0.99, Some(b())),
+        n(low, Some(a())),
+        n(low - 0.03, Some(a())),
+        n(low - 0.04, Some(b())),
     ];
     assert_eq!(vote(&ns, FindMatch::Meaning), Vote::Nothing);
 }
 
-/// One neighbour is an anecdote.
-/// Mutation (MP10): `MIN_LIKES = 1` -> `Box { a, 1, 1 }`.
+/// A near tie between two places is not a place: the model is saying it cannot tell.
+/// Mutation (MP9, MUST-RUN): drop the margin test -> `Box { a, 1, 2 }` where `Nothing` was
+/// expected.
+#[test]
+fn a_near_tie_between_places_decides_nothing() {
+    let top = NEIGHBOUR_FLOOR + 0.02;
+    let ns = [
+        n(top, Some(a())),
+        n(top - NEIGHBOUR_MARGIN / 2.0, Some(b())),
+        n(top - 0.05, Some(a())),
+    ];
+    assert_eq!(vote(&ns, FindMatch::Meaning), Vote::Nothing);
+    // ...and one margin apart it is one.
+    let ns = [
+        n(top, Some(a())),
+        n(top - NEIGHBOUR_MARGIN - 0.001, Some(b())),
+    ];
+    assert_eq!(
+        vote(&ns, FindMatch::Meaning),
+        Vote::Box {
+            id: a(),
+            likes: 1,
+            of: 2
+        }
+    );
+}
+
+/// One item in the whole inventory is an anecdote with nothing to compare it against.
+/// Mutation (MP10): `MIN_OF = 1` -> `Box { a, 1, 1 }`.
 #[test]
 fn one_like_is_an_anecdote() {
     assert_eq!(
@@ -76,6 +120,19 @@ fn one_like_is_an_anecdote() {
 fn the_top_level_can_win() {
     let ns = [n(0.99, None), n(0.98, None), n(0.97, Some(a()))];
     assert_eq!(vote(&ns, FindMatch::Meaning), Vote::Top { likes: 2, of: 3 });
+}
+
+/// On the word path half is still a tie, and a tie is not a place.
+/// Mutation: drop the `MAJORITY` test in `by_count` -> `Box { a, 2, 4 }`.
+#[test]
+fn a_split_word_neighbourhood_decides_nothing() {
+    let ns = [
+        n(0.0164, Some(a())),
+        n(0.0161, Some(b())),
+        n(0.0159, Some(a())),
+        n(0.0156, Some(b())),
+    ];
+    assert_eq!(vote(&ns, FindMatch::Words), Vote::Nothing);
 }
 
 /// The word path's scores are reciprocal-rank scores, about 0.016: no floor, one vote each.

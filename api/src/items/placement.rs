@@ -222,26 +222,65 @@ async fn by_words(
     ))
 }
 
-/// How many nearest items are asked. The issue's "7 of the 8": enough that one misfiled thing
-/// cannot decide, few enough that the eighth is still about the same kind of thing.
+/// How many nearest items are asked. The issue's "7 of the 8": enough that the nearest thing
+/// somewhere else is usually in view to measure the lead against, few enough that the eighth is
+/// still about the same kind of thing.
 pub const NEIGHBOURS: i64 = 8;
 
-/// Below this cosine similarity a neighbour is not a like. Measured 2026-09-28 by
-/// `api/tests/placement_calibrate.rs` (leave one out, 36 German items in six boxes and five loose,
-/// six English names): at 0.85, 9 right, 0 wrong, 27 abstained in German; 2/0/4 in English.
+/// The nearest thing must be at least this alike, as a cosine similarity of THIS model, or
+/// nothing is alike enough to say where the new one goes.
 ///
-/// Chosen as the floor with the most right answers and at most one wrong one, not as the lowest
-/// such floor: the table is not monotonic. A low floor lets the far neighbours in, they split the
-/// weight, and the majority fails -- 0.80 has one wrong answer too and only 6 + 2 right. 0.83 is
-/// 10 + 1 right with one wrong; 0.84 is 14 + 2 right but two wrong; 0.85 is 9 + 2 right and none
-/// wrong. Wrong is the error that costs trust; abstaining costs a tap and hands over to the newest
-/// box. Like `find`'s numbers it belongs to `crate::ai::embed::bert::MODEL_ID` and to nothing else.
-pub const NEIGHBOUR_FLOOR: f32 = 0.85;
+/// Measured 2026-09-28 by `api/tests/placement_calibrate.rs`, real model, the handler's own
+/// embedding path (`query: ` probe against `passage: ` rows, boxes taking a neighbour slot and not
+/// voting): 98 German probes -- 52 items left out of three households, 46 short names typed as a
+/// person types them, 11 of those for things that belong in none of the boxes -- and 6 English
+/// names. The households: six boxes of cables, batteries, tools, kitchen things, first aid and
+/// Christmas; the kitchen cupboard and toolbox staging answered `newest` for; a shelf of near
+/// duplicates ("Bohrmaschine 2"). Right / wrong / abstained, German:
+///
+/// ```text
+/// floor  margin  right wrong none   English
+/// 0.850  0.010     33     5   60    3/0/3
+/// 0.855  0.010     30     1   67    3/0/3
+/// 0.860  0.000     29     1   68    2/0/4
+/// 0.860  0.005     29     0   69    2/0/4
+/// 0.860  0.010     29     0   69    2/0/4   <- chosen
+/// 0.860  0.015     27     0   71    2/0/4
+/// 0.865  0.010     25     0   73    2/0/4
+/// 0.870  0.010     24     0   74    2/0/4
+/// the rule #412 shipped (two likes at or above 0.85, most weight, more than half):
+///                  19     0   79    2/0/4   -- 0 of the 9 kitchen/toolbox names
+/// ```
+///
+/// Chosen as the cell with the most right answers and no wrong one whose neighbours hold at most
+/// one wrong answer: it sits on a plateau (0.86 at margin 0.005 is the same, 0.855 is one wrong).
+/// Wrong is the error that costs trust; abstaining costs a tap and hands over to the newest box.
+///
+/// Why the rule changed and not just the number: this model's cosines are compressed. A short
+/// German name scores 0.76-0.82 against things it has nothing to do with and 0.85-0.90 against
+/// its nearest like, and its SECOND like is usually back in the 0.80s ("Suppentopf": Kochtopf
+/// 0.866, Bratpfanne 0.811, Schraubendreher 0.798). Two likes at or above 0.85 happens only for
+/// near duplicates, which is what the first calibration measured (items left out of a household
+/// of "HDMI-Kabel 2 m" and "HDMI-Kabel 5 m"); for a name as a person types it the old rule never
+/// answered. What does separate is the gap between the nearest thing and the nearest thing
+/// somewhere else: [`NEIGHBOUR_MARGIN`].
+///
+/// Like `find`'s numbers they belong to `crate::ai::embed::bert::MODEL_ID` and to nothing else.
+pub const NEIGHBOUR_FLOOR: f32 = 0.86;
 
-/// A place needs at least this many likes. One is an anecdote.
+/// ...and at least this much more alike than the nearest thing in any OTHER place. A tie between
+/// two places is not a place; "Wasserpumpenzange" is 0.8218 from the pliers and 0.8200 from the
+/// whisk, and the model is saying it cannot tell.
+pub const NEIGHBOUR_MARGIN: f32 = 0.01;
+
+/// At least this many neighbours must have been looked at. One item in the whole inventory is an
+/// anecdote with nothing to compare it against.
+pub const MIN_OF: u32 = 2;
+
+/// The word path's rule: a place needs at least this many likes. One is an anecdote.
 pub const MIN_LIKES: u32 = 2;
 
-/// ...and strictly more than this share of the weight. Half is a tie.
+/// ...and strictly more than this share of the votes. Half is a tie.
 pub const MAJORITY: f32 = 0.5;
 
 /// One nearest item, reduced to what the vote needs: how near, and where it is.
@@ -259,40 +298,62 @@ pub enum Vote {
     Nothing,
 }
 
-/// [`vote_with`] at [`NEIGHBOUR_FLOOR`].
+/// [`vote_with`] at [`NEIGHBOUR_FLOOR`] and [`NEIGHBOUR_MARGIN`].
 pub fn vote(neighbours: &[Neighbour], matched: FindMatch) -> Vote {
-    vote_with(neighbours, matched, NEIGHBOUR_FLOOR)
+    vote_with(neighbours, matched, NEIGHBOUR_FLOOR, NEIGHBOUR_MARGIN)
 }
 
-/// Where the likes live, if anywhere clearly.
+/// Where the likes live, if anywhere clearly. `neighbours` arrive nearest first, as
+/// `retrieve::meaning_scored` returns them, and hold only the ones that may vote (`places`).
 ///
-/// Meaning: only neighbours at or above `floor` count, each weighing its similarity. Words: no
-/// floor and one vote each -- reciprocal-rank scores are not similarities. The place with the
-/// most weight wins if it holds at least [`MIN_LIKES`] and strictly more than [`MAJORITY`] of
-/// the weight. `floor` is a parameter only so the calibration can sweep it.
-pub fn vote_with(neighbours: &[Neighbour], matched: FindMatch, floor: f32) -> Vote {
-    let words = matched == FindMatch::Words;
-    let kept: Vec<(Option<Uuid>, f32)> = neighbours
-        .iter()
-        .take(NEIGHBOURS as usize)
-        .filter(|n| words || n.score >= floor)
-        .map(|n| (n.parent, if words { 1.0 } else { n.score }))
-        .collect();
-    if kept.is_empty() {
+/// Meaning: the nearest neighbour decides, if it is at least `floor` alike and at least `margin`
+/// more alike than the nearest neighbour in any other place. `likes` is how many neighbours in a
+/// row, nearest first, are in that place; `of` is those plus the first one elsewhere -- "3 of the
+/// 4 things most like this are in it". Words: no floor and one vote each (reciprocal-rank scores
+/// are not similarities); the place with the most votes wins with at least [`MIN_LIKES`] of them
+/// and strictly more than [`MAJORITY`]. `floor` and `margin` are parameters only so the
+/// calibration can sweep them.
+pub fn vote_with(neighbours: &[Neighbour], matched: FindMatch, floor: f32, margin: f32) -> Vote {
+    let near = &neighbours[..neighbours.len().min(NEIGHBOURS as usize)];
+    if matched == FindMatch::Words {
+        return by_count(near);
+    }
+    let Some(nearest) = near.first() else {
+        return Vote::Nothing;
+    };
+    if nearest.score < floor {
         return Vote::Nothing;
     }
-    let of = kept.len() as u32;
-    let total: f32 = kept.iter().map(|(_, w)| w).sum();
-    // First seen first: the neighbours arrive nearest first, so on equal weight the place the
+    let rival = near.iter().find(|n| n.parent != nearest.parent);
+    if let Some(r) = rival
+        && nearest.score - r.score < margin
+    {
+        return Vote::Nothing;
+    }
+    let likes = near
+        .iter()
+        .take_while(|n| n.parent == nearest.parent)
+        .count() as u32;
+    let of = likes + u32::from(rival.is_some());
+    if of < MIN_OF {
+        return Vote::Nothing;
+    }
+    winner(nearest.parent, likes, of)
+}
+
+/// The word path's vote: one each, the most votes wins with a clear majority.
+fn by_count(near: &[Neighbour]) -> Vote {
+    if near.is_empty() {
+        return Vote::Nothing;
+    }
+    let of = near.len() as u32;
+    // First seen first: the neighbours arrive nearest first, so on equal votes the place the
     // nearest one named stays in front.
-    let mut tally: Vec<(Option<Uuid>, f32, u32)> = Vec::new();
-    for (place, weight) in &kept {
-        match tally.iter_mut().find(|(p, _, _)| p == place) {
-            Some(t) => {
-                t.1 += weight;
-                t.2 += 1;
-            }
-            None => tally.push((*place, *weight, 1)),
+    let mut tally: Vec<(Option<Uuid>, u32)> = Vec::new();
+    for n in near {
+        match tally.iter_mut().find(|(p, _)| *p == n.parent) {
+            Some(t) => t.1 += 1,
+            None => tally.push((n.parent, 1)),
         }
     }
     let mut best = tally[0];
@@ -301,10 +362,14 @@ pub fn vote_with(neighbours: &[Neighbour], matched: FindMatch, floor: f32) -> Vo
             best = *t;
         }
     }
-    let (place, weight, likes) = best;
-    if likes < MIN_LIKES || weight <= total * MAJORITY {
+    let (place, likes) = best;
+    if likes < MIN_LIKES || likes as f32 <= of as f32 * MAJORITY {
         return Vote::Nothing;
     }
+    winner(place, likes, of)
+}
+
+fn winner(place: Option<Uuid>, likes: u32, of: u32) -> Vote {
     match place {
         Some(id) => Vote::Box { id, likes, of },
         None => Vote::Top { likes, of },

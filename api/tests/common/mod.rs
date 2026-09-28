@@ -194,6 +194,21 @@ impl App {
         (app, embedder)
     }
 
+    /// Embeddings on with THIS embedder and no provider: the real model, for the `#[ignore]`d
+    /// tests that run on the build host where the 467 MB model lives.
+    pub fn with_embedder(pool: PgPool, embedder: Arc<dyn Embedder>) -> App {
+        let config = Config::for_tests();
+        let app_pool = app_pool(&pool, &config);
+        let embeddings = Embeddings::new(app_pool.clone(), embedder);
+        let state = AppState::with_parts(app_pool, config, None, None, Some(embeddings));
+        App {
+            router: router(state.clone()),
+            state,
+            mail: None,
+            ai: None,
+        }
+    }
+
     /// The fake this app drafts with. Panics on an app built without AI, which is a test
     /// asserting about drafts on a server that has none.
     pub fn ai(&self) -> &FakeProvider {

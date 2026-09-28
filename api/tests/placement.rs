@@ -81,9 +81,10 @@ async fn the_box_its_likes_live_in_is_offered_with_no_provider(pool: PgPool) {
         s_["place"]["path"],
         json!([{ "id": garage, "name": "Garage" }])
     );
+    // The three cables in a row, then the first thing elsewhere (the spoon) they lead: 3 of 4.
     assert_eq!(
         (s_["likes"].clone(), s_["of"].clone()),
-        (json!(3), json!(3))
+        (json!(3), json!(4))
     );
     assert_eq!(count(&pool, "ai_usage").await, 0, "a placement was billed");
 }
