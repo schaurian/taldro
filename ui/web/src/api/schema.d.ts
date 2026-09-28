@@ -2885,15 +2885,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not_implemented: this server publishes the route and its implementation has not landed here yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description bad_gateway with details.reason ai_provider: the provider failed or did not answer; the reason is logged, never echoed */
             502: {
                 headers: {

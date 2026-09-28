@@ -172,7 +172,7 @@ const RETURNS: [&str; 56] = [
     "POST   /inventories/{inv}/items/{id}/restore bad_request unauthorized forbidden not_found not_trashed",
     "GET    /inventories/{inv}/items/{id}/image   bad_request unauthorized not_found",
     "POST   /inventories/{inv}/ai/draft           bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type rate_limited bad_gateway",
-    "POST   /inventories/{inv}/ai/find            bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type rate_limited not_implemented bad_gateway",
+    "POST   /inventories/{inv}/ai/find            bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type rate_limited bad_gateway",
     "GET    /inventories/{inv}/search             bad_request unauthorized not_found validation_failed",
     "POST   /inventories/{inv}/ai/ask             bad_request unauthorized forbidden not_found payload_too_large validation_failed rate_limited bad_gateway",
     "GET    /inventories/{inv}/ai/threads         bad_request unauthorized not_found",
@@ -285,6 +285,28 @@ async fn every_response_is_described_and_every_error_code_is_named(pool: PgPool)
             assert!(
                 names(anywhere, code),
                 "{code} is possible on any operation, but ErrorDetail.code does not say so: {anywhere:?}"
+            );
+        } else if code == "not_implemented"
+            && !rows.iter().any(|(_, _, codes)| codes.contains(&code))
+        {
+            // No contract window is open (the last one, `ai/find`'s, closed in #342's PR F5), so
+            // no row names this code -- and then no operation may document a 501 either: a 501 in
+            // the document that RETURNS does not list is a window nobody is tracking.
+            let open: Vec<String> = doc["paths"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .flat_map(|(path, item)| {
+                    item.as_object()
+                        .unwrap()
+                        .iter()
+                        .filter(|(_, op)| !op["responses"]["501"].is_null())
+                        .map(move |(method, _)| format!("{method} {path}"))
+                })
+                .collect();
+            assert!(
+                open.is_empty(),
+                "these document a 501 that RETURNS does not list: {open:?}"
             );
         } else {
             assert!(
@@ -792,15 +814,11 @@ async fn ask_is_true_where_its_route_answers(pool: PgPool) {
     assert_eq!(answer["matched"], serde_json::json!("words"));
     assert_eq!(answer["sure"], serde_json::json!(false));
 
-    // And the document no longer promises a 501 anywhere on the five routes that used to answer
-    // one. A flag that is true beside a documented 501 is the drift this pair exists to catch.
-    //
-    // `ai/find` is deliberately NOT in this list yet, and it is the one exception: its 501 is
-    // still published because PR F3 and PR F4 were built against it and word that status, and
-    // taking it out of the annotation regenerates `api/openapi.json` and both clients under two
-    // lanes in flight. The status is unreachable from here -- `the_501_window_is_closed_and_the
-    // _route_answers` in `find_contract.rs` is what says so -- and the row comes out of the
-    // document in the PR that regenerates it for those clients.
+    // And the document no longer promises a 501 anywhere on the six routes that used to answer
+    // one, `ai/find` included since PR F5. A flag that is true beside a documented 501 is the
+    // drift this pair exists to catch.
+    // Mutation: put the `501` row back into `find.rs`'s annotation -> the `ai/find` line fails
+    // with "post /api/v1/inventories/{inv}/ai/find still documents a 501".
     let doc = app
         .req("GET", "/openapi.json", None, None)
         .await
@@ -812,6 +830,7 @@ async fn ask_is_true_where_its_route_answers(pool: PgPool) {
         ("/api/v1/inventories/{inv}/ai/threads", "delete"),
         ("/api/v1/inventories/{inv}/ai/threads/{id}", "get"),
         ("/api/v1/inventories/{inv}/ai/threads/{id}", "delete"),
+        ("/api/v1/inventories/{inv}/ai/find", "post"),
     ] {
         let responses = &doc["paths"][path][method]["responses"];
         assert!(

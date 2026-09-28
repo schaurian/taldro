@@ -1,0 +1,90 @@
+appId: ${APP_ID}
+# Find by photo (#342), end to end against the real route. Android only (IOS_SKIP_FLOWS in
+# app/e2e/lib.ios.sh): an iOS simulator has no camera.
+#
+# THIS FLOW CALLS A REAL AI PROVIDER (see 22-photo-draft.yaml for the whole argument). It signs in as the
+# STAGING OWNER (subflows/sign-in-owner.yaml), whose AI is uncounted, and it is left out of the default
+# selection without the owner's credentials exactly as 21 and 22 are (lib.sh). One find, about a cent.
+#
+# IT ASSERTS STRUCTURE AND NEVER WORDING. What comes back is a model's words about whatever the emulator's
+# camera is pointed at, matched against the e2e inventory, so neither the drafted name nor which of the three
+# states the answer lands in can be asserted. What it asserts:
+#   - `find.heading` appeared -- it is composed in all three answer states and in none of the failures, so
+#     its presence IS the assertion that the route answered 200;
+#   - `find.preview` is still on screen: the photograph stays whatever the answer was;
+#   - **Create it from this photo** reaches the draft screen with a NAME already in it (`draft.markName` is
+#     composed only for a non-empty drafted name), which is the assertion that the draft travelled with the
+#     answer and was not asked for a second time (MF11 is the unit-level proof of "second time").
+#
+# NEEDS: `ai.find` true on the target (GET /server) -- the option is composed only then.
+env:
+  FORCE_NO_INDEX: "false"
+---
+- runFlow: subflows/sign-in-owner.yaml
+- tapOn:
+    id: "scan.lookup"
+# The option is composed only where `GET /server` said `ai.find`. If this wait fails, the target has no
+# find -- which is the other thing this flow is a gate for.
+- extendedWaitUntil:
+    visible:
+      id: "find.option"
+    timeout: 10000
+- tapOn:
+    id: "find.option"
+# The find surface asks for the camera permission the moment it opens (FindPanel's entry effect); the one
+# system control the flows touch (spec 9.4), in both of its shapes.
+- runFlow:
+    when:
+      visible:
+        id: "com.android.permissioncontroller:id/permission_allow_foreground_only_button"
+    commands:
+      - tapOn:
+          id: "com.android.permissioncontroller:id/permission_allow_foreground_only_button"
+- runFlow:
+    when:
+      visible:
+        id: "com.android.permissioncontroller:id/permission_allow_button"
+    commands:
+      - tapOn:
+          id: "com.android.permissioncontroller:id/permission_allow_button"
+- extendedWaitUntil:
+    visible:
+      id: "find.shutter"
+    timeout: 20000
+- tapOn:
+    id: "find.shutter"
+# The photograph is taken; the ONE control that spends is `find.action`, and nothing is spent until it is
+# pressed.
+- extendedWaitUntil:
+    visible:
+      id: "find.action"
+    timeout: 20000
+- tapOn:
+    id: "find.action"
+# 90 s: TALDRO_AI_TIMEOUT is 25 s, plus the emulator's own compression and a hierarchy dump under load --
+# the same budget flow 22 arrived at.
+- extendedWaitUntil:
+    visible:
+      id: "find.heading"
+    timeout: 90000
+- assertVisible:
+    id: "find.preview"
+- takeScreenshot: app/e2e/out/${RUN_ID}/find-answered
+- scrollUntilVisible:
+    element:
+      id: "find.create"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "find.create"
+- extendedWaitUntil:
+    visible:
+      id: "draft.root"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "draft.markName"
+    timeout: 20000
+- assertVisible:
+    id: "draft.preview"
+- takeScreenshot: app/e2e/out/${RUN_ID}/find-handed-off

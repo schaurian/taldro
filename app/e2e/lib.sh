@@ -52,7 +52,7 @@ ensure_sdk() {
   export ANDROID_HOME="$SDK"
 }
 
-# True when .env.e2e carries the staging owner's credentials, which is what flows 21 and 22 sign in as.
+# True when .env.e2e carries the staging owner's credentials, which is what flows 21, 22 and 25 sign in as.
 owner_credentials_present() {
   [ -n "${TALDRO_E2E_OWNER_EMAIL:-}" ] && [ -n "${TALDRO_E2E_OWNER_PASSWORD:-}" ]
 }
@@ -72,13 +72,13 @@ select_flows() {
   if [ -z "$csv" ]; then
     local all
     all="$(printf '%s\n' "$E2E_DIR"/flows/[0-9]*.yaml)"
-    # Flows 21 and 22 call a real AI provider and cost money, so they are NOT in the default selection
+    # Flows 21, 22 and 25 call a real AI provider and cost money, so they are NOT in the default selection
     # unless this host has the owner's credentials. A provider outage or a spend limit must not be able to
     # turn every other lane's full-suite run red for a reason that is nothing to do with their change; the
     # lane that owns the AI slice, and the release gate, set the two variables and get them.
     if ! owner_credentials_present; then
-      log "flows 21 and 22 SKIPPED: no owner credentials in .env.e2e (TALDRO_E2E_OWNER_EMAIL/PASSWORD)"
-      all="$(printf '%s\n' "$all" | grep -vE '/(21|22)-')"
+      log "flows 21, 22 and 25 SKIPPED: no owner credentials in .env.e2e (TALDRO_E2E_OWNER_EMAIL/PASSWORD)"
+      all="$(printf '%s\n' "$all" | grep -vE '/(21|22|25)-')"
     fi
     # Flow 24 redeems a real plan key as a fixed account (#186); without that account there is nothing to redeem.
     if ! plan_account_present; then
@@ -93,7 +93,7 @@ select_flows() {
     number="$(printf '%s' "$number" | tr -d '[:space:]')"
     # Asked for by name, it is an error rather than a skip: somebody who typed `--flows 21` wants the AI
     # flow, and quietly running nothing would be a green run that never asked whether AI works.
-    if { [ "$number" = "21" ] || [ "$number" = "22" ]; } && ! owner_credentials_present; then
+    if { [ "$number" = "21" ] || [ "$number" = "22" ] || [ "$number" = "25" ]; } && ! owner_credentials_present; then
       die "flow $number needs TALDRO_E2E_OWNER_EMAIL and TALDRO_E2E_OWNER_PASSWORD in .env.e2e (Bitwarden: taldro staging seed owner)"
     fi
     if [ "$number" = "24" ] && ! plan_account_present; then

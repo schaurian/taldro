@@ -4,9 +4,8 @@
 //! against exactly these types. PR F2 landed the handler, so the three tests that expected the
 //! `501` now expect the real answer -- what this file holds to is unchanged: the handler is
 //! reached only behind a bearer, inside a membership, and never at the item limit's expense.
-//! The document still publishes the `501` and this file no longer asserts it: the two client
-//! lanes word that status and are in flight, so it comes out of `find.rs`'s annotation in the
-//! PR that regenerates the document for them, not in the one that implements the handler.
+//! PR F5 took the `501` out of the document once both client lanes had merged; the document
+//! test below asserts it is gone.
 
 mod common;
 
@@ -26,8 +25,8 @@ fn path(inv: Uuid) -> String {
 }
 
 /// The window is closed: the handler answers, and `not_implemented` is no longer reachable on
-/// this route. Asserted on the ANSWER and not on the document, because the document still
-/// publishes the 501 for the two client lanes that word it.
+/// this route. Asserted on the ANSWER here; the document's side is
+/// `the_document_publishes_the_find_route_and_its_answer`.
 /// Mutation: put `Err(AppError::NotImplemented)` back at the top of the handler -> the status
 /// assertion fails (501 != 200).
 #[sqlx::test]
@@ -154,13 +153,19 @@ async fn the_document_publishes_the_find_route_and_its_answer(pool: PgPool) {
     let route = &doc["paths"]["/api/v1/inventories/{inv}/ai/find"]["post"];
     assert!(route.is_object(), "the route is not in the document");
     for status in [
-        "200", "400", "401", "403", "404", "413", "415", "429", "501", "502", "503",
+        "200", "400", "401", "403", "404", "413", "415", "429", "502", "503",
     ] {
         assert!(
             route["responses"][status].is_object(),
             "no {status} documented"
         );
     }
+    // The contract window is closed and the document says so: a 501 beside `ai.find: true` is
+    // the drift `ask_is_true_where_its_route_answers` exists to catch.
+    assert!(
+        route["responses"]["501"].is_null(),
+        "the find route still documents a 501"
+    );
 
     let answer = &doc["components"]["schemas"]["FindAnswer"]["properties"];
     for field in ["draft", "candidates", "sure", "matched"] {

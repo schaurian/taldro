@@ -136,14 +136,16 @@ every_runflow_reference_resolves() {
   [ "$missing" -eq 0 ]
 }
 
-# Flow 22 is in the default selection only where the owner's credentials are.
+# Flows 21, 22 and 25 are in the default selection only where the owner's credentials are.
 #
 # They call a REAL AI provider and cost money, so a provider outage or a spend limit must not be able to
 # turn every other lane's full-suite run red for a reason that is nothing to do with their change
-# (coordinator ruling, 2026-09-18). Without the two variables the default selection leaves BOTH 21 and 22
+# (coordinator ruling, 2026-09-18). Without the two variables the default selection leaves 21, 22 and 25
 # out and says so in one loud line; asked for BY NAME either is an error instead, because somebody who
 # typed `--flows 21` wants the AI flow and a silent skip would be a green run that never asked whether AI
 # works.
+#
+# Mutation: drop `25` from `select_flows`' owner-credential grep -> the first assertion fails for 25.
 #
 # Device-free: this sources run.sh's selection only. `E2E_DIR` is what `select_flows` reads, and nothing
 # below boots, installs or dials anything.
@@ -151,7 +153,7 @@ the_ai_flow_is_opt_in() {
   E2E_DIR="$PWD"
 
   local number
-  for number in 21 22; do
+  for number in 21 22 25; do
     TALDRO_E2E_OWNER_EMAIL="" TALDRO_E2E_OWNER_PASSWORD="" \
       select_flows "" | grep -q "/$number-" && return 1
     TALDRO_E2E_OWNER_EMAIL=owner@taldro.test TALDRO_E2E_OWNER_PASSWORD=secret \
@@ -168,7 +170,7 @@ the_ai_flow_is_opt_in() {
   local said
   said="$(TALDRO_E2E_OWNER_EMAIL="" TALDRO_E2E_OWNER_PASSWORD="" select_flows "" 2>&1 >/dev/null)"
   case "$said" in
-    *"flows 21 and 22 SKIPPED"*) return 0 ;;
+    *"flows 21, 22 and 25 SKIPPED"*) return 0 ;;
     *) return 1 ;;
   esac
 }

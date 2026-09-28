@@ -1454,16 +1454,6 @@
               }
             }
           },
-          "501": {
-            "description": "not_implemented: this server publishes the route and its implementation has not landed here yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "502": {
             "description": "bad_gateway with details.reason ai_provider: the provider failed or did not answer; the reason is logged, never echoed",
             "content": {

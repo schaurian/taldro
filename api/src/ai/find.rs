@@ -21,10 +21,10 @@
 //! `api/tests/find_calibrate.rs`): they belong to `crate::ai::embed::bert::MODEL_ID` and a model
 //! change is a recalibration as well as a migration.
 //!
-//! The document still publishes a `501` for this route. It is unreachable -- the handler below
-//! answers -- and it stays in the annotation until the two client lanes that were built against
-//! the contract window have merged, because taking it out regenerates `api/openapi.json` and both
-//! generated clients underneath them.
+//! The contract window's `501` is gone from the annotation (PR F5): both clients were built
+//! against it, both have merged, and `ai.find` on `GET /server` is true exactly where this handler
+//! answers -- `ask_is_true_where_its_route_answers` holds the flag, the route and the document
+//! together.
 
 use std::collections::HashMap;
 
@@ -114,7 +114,6 @@ pub struct FindAnswer {
               (status = 415, description = "unsupported_media_type: the image is not a PNG or JPEG", body = ErrorBody),
               (status = 429, description = "rate_limited: more AI photographs per minute than TALDRO_AI_DRAFTS_PER_MIN, which is the same brake a draft takes; details.retry_after_seconds says how long is left", body = ErrorBody,
                headers(("Retry-After" = u32, description = "Seconds to wait before retrying"))),
-              (status = 501, description = "not_implemented: this server publishes the route and its implementation has not landed here yet", body = ErrorBody),
               (status = 502, description = "bad_gateway with details.reason ai_provider: the provider failed or did not answer; the reason is logged, never echoed", body = ErrorBody),
               (status = 503, description = "unavailable: with details.reason ai_disabled no provider is configured on this server; with ai_busy the server's AI budget for today is used up; or the database is at capacity", body = ErrorBody,
                headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]

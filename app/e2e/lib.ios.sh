@@ -5,12 +5,13 @@
 SIM_NAME="${IOS_SIM_NAME:-taldro-e2e}"
 SIM_DEVICE="${IOS_SIM_DEVICE:-iPhone 17}"
 IOS_APP_ID="com.taldro.app.debug"
-# What a simulator cannot do, and nothing else. 05, 09 and 22 need a camera, which no simulator has (22 is
-# the photo-draft flow and its whole subject is a capture). 18 and 23 need a document picker: iOS's
+# What a simulator cannot do, and nothing else. 05, 09, 22 and 25 need a camera, which no simulator has (22
+# is the photo-draft flow and 25 the find by photo; the whole subject of each is a capture). 18 and 23 need
+# a document picker: iOS's
 # `rememberFileExporter` and `rememberFilePicker` are still the stubs that answer "cancelled"
 # (FileExport.ios.kt, FilePick.ios.kt). The SHARED code they drive does compile for Apple --
 # `:shared:compileKotlinIosArm64` proves the `expect`/`actual` pairs are whole -- so what is skipped is the
-# picker and not the feature. The surfaces these five stand in for are verified by hand on a device before a
+# picker and not the feature. The surfaces these six stand in for are verified by hand on a device before a
 # TestFlight build.
 #
 # Every other flow runs on the simulator and passed in run ios-a1 (2026-09-25: 01-04, 06-08, 10-17, 19-21,
@@ -19,7 +20,7 @@ IOS_APP_ID="com.taldro.app.debug"
 # differently on iOS lives in their `when: platform: iOS` blocks and in subflows/ios-back.yaml and
 # subflows/ios-settle.yaml; what the app needed is in #145's PRs (the Keychain read, the ad-hoc signed
 # simulator build, the tag field's Done).
-IOS_SKIP_FLOWS="${IOS_SKIP_FLOWS:-05,09,18,22,23}"
+IOS_SKIP_FLOWS="${IOS_SKIP_FLOWS:-05,09,18,22,23,25}"
 
 # The udid of the named simulator, or the empty string. `simctl create` is idempotent only in the
 # sense that a second call makes a SECOND device with the same name, so the lookup comes first.
