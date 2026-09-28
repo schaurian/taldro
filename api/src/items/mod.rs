@@ -3,6 +3,7 @@ pub mod handlers;
 pub mod lookup;
 pub mod model;
 pub mod numbers;
+pub mod placement;
 pub mod queries;
 pub mod tags;
 pub mod trash;
@@ -36,6 +37,8 @@ pub fn routes(image_body_limit: usize) -> OpenApiRouter<AppState> {
         .routes(routes!(trash::purge_item))
         .routes(routes!(lookup::lookup_in_inventory))
         .routes(routes!(crate::search::search))
+        // #374. A sentence of words, never an image: the small default body limit, like search.
+        .routes(routes!(placement::suggest_placement))
 }
 
 /// Routes that are not scoped to one inventory.

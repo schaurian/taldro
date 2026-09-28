@@ -21,6 +21,8 @@ import com.taldro.app.api.generated.models.GeneratedTag
 import com.taldro.app.api.generated.models.ItemDetail
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.ItemsPage
+import com.taldro.app.api.generated.models.PlacementAnswer
+import com.taldro.app.api.generated.models.PlacementRequest
 import com.taldro.app.api.generated.models.SearchResults
 import com.taldro.app.api.generated.models.UpdateItem
 
@@ -331,6 +333,40 @@ open class ItemsApi : ApiClient {
             localVariableAuthNames
         ).wrap()
     }
+
+
+    /**
+     * Where a new item with these words most likely belongs, in this inventory.
+     * &#x60;Editor&#x60;, because only an editor creates and the answer has no other use. A read: nothing is written, nothing is billed, nothing moves -- the client pre-fills a field and the person saves.
+     * @param inv 
+     * @param placementRequest 
+     * @return PlacementAnswer
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun suggestPlacement(inv: kotlin.String, placementRequest: PlacementRequest): HttpResponse<PlacementAnswer> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = placementRequest
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.POST,
+            "/api/v1/inventories/{inv}/placement".replace("{" + "inv" + "}", "$inv"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return jsonRequest(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
 
 
     /**

@@ -71,6 +71,11 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
         Class::Exit,
     ),
     ("POST", "/api/v1/inventories/{inv}/invites", Class::Exit),
+    // Where a new item goes (#374). An `Exit` for the reason `ai/find` is one: it reads, writes
+    // nothing and spends nothing, and the refusal belongs where the CREATE is. Absent from this
+    // table it would default to `Create`, and a full inventory's form would lose its suggestion
+    // to a 403 that says nothing the create itself will not say.
+    ("POST", "/api/v1/inventories/{inv}/placement", Class::Exit),
     (
         "DELETE",
         "/api/v1/inventories/{inv}/invites/{id}",

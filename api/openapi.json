@@ -3327,6 +3327,114 @@
         ]
       }
     },
+    "/api/v1/inventories/{inv}/placement": {
+      "post": {
+        "tags": [
+          "items"
+        ],
+        "summary": "Where a new item with these words most likely belongs, in this inventory.",
+        "description": "`Editor`, because only an editor creates and the answer has no other use. A read: nothing is\nwritten, nothing is billed, nothing moves -- the client pre-fills a field and the person saves.",
+        "operationId": "suggest_placement",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlacementRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The place to pre-fill and why, or null when this inventory has no box",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlacementAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: the inventory id is not a UUID or the body is not valid JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: editor or owner required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, or the caller is not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large: the body exceeds the default body limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: this server publishes the route and its implementation has not landed here yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/inventories/{inv}/search": {
       "get": {
         "tags": [
@@ -6132,6 +6240,124 @@
             "type": "string"
           }
         }
+      },
+      "Placement": {
+        "type": "object",
+        "description": "The place to pre-fill, and why.",
+        "required": [
+          "rule",
+          "likes",
+          "of"
+        ],
+        "properties": {
+          "likes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many of the neighbours that counted are in the chosen place. 0 for `newest`.",
+            "minimum": 0
+          },
+          "of": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many neighbours counted at all. 0 for `newest`.",
+            "minimum": 0
+          },
+          "place": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlacementBox",
+                "description": "The box. Null only when `rule` is `top`."
+              }
+            ]
+          },
+          "rule": {
+            "$ref": "#/components/schemas/PlacementRule"
+          }
+        }
+      },
+      "PlacementAnswer": {
+        "type": "object",
+        "properties": {
+          "suggestion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Placement",
+                "description": "Null when this inventory has no box: the form keeps the top level."
+              }
+            ]
+          }
+        }
+      },
+      "PlacementBox": {
+        "type": "object",
+        "description": "A box, as the new-item form shows it: its name, its number, and where it is.",
+        "required": [
+          "id",
+          "name",
+          "path"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PathEntry"
+            },
+            "description": "The box's ancestors, root first, parent last -- `GET /items/{id}`'s shape. Empty for a box\nat the top level."
+          }
+        }
+      },
+      "PlacementRequest": {
+        "type": "object",
+        "description": "The new item's words, as the form holds them right now. Nothing else: the place is what is\nbeing asked for, and the photograph is not needed -- a draft has already turned it into words.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "May be empty: empty words skip the likes and answer the newest box."
+          },
+          "properties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PlacementRule": {
+        "type": "string",
+        "description": "Which rule chose the place, and therefore which sentence explains it.",
+        "enum": [
+          "likes",
+          "top",
+          "newest"
+        ]
       },
       "PlanAiDto": {
         "type": "object",

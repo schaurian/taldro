@@ -481,6 +481,27 @@ export interface paths {
         patch: operations["update_member"];
         trace?: never;
     };
+    "/api/v1/inventories/{inv}/placement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Where a new item with these words most likely belongs, in this inventory.
+         * @description `Editor`, because only an editor creates and the answer has no other use. A read: nothing is
+         *     written, nothing is billed, nothing moves -- the client pre-fills a field and the person saves.
+         */
+        post: operations["suggest_placement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventories/{inv}/search": {
         parameters: {
             query?: never;
@@ -1356,6 +1377,49 @@ export interface components {
             id: string;
             name: string;
         };
+        /** @description The place to pre-fill, and why. */
+        Placement: {
+            /**
+             * Format: int32
+             * @description How many of the neighbours that counted are in the chosen place. 0 for `newest`.
+             */
+            likes: number;
+            /**
+             * Format: int32
+             * @description How many neighbours counted at all. 0 for `newest`.
+             */
+            of: number;
+            place?: null | components["schemas"]["PlacementBox"];
+            rule: components["schemas"]["PlacementRule"];
+        };
+        PlacementAnswer: {
+            suggestion?: null | components["schemas"]["Placement"];
+        };
+        /** @description A box, as the new-item form shows it: its name, its number, and where it is. */
+        PlacementBox: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            number?: string | null;
+            /** @description The box's ancestors, root first, parent last -- `GET /items/{id}`'s shape. Empty for a box
+             *     at the top level. */
+            path: components["schemas"]["PathEntry"][];
+        };
+        /** @description The new item's words, as the form holds them right now. Nothing else: the place is what is
+         *     being asked for, and the photograph is not needed -- a draft has already turned it into words. */
+        PlacementRequest: {
+            description?: string;
+            /** @description May be empty: empty words skip the likes and answer the newest box. */
+            name: string;
+            properties?: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * @description Which rule chose the place, and therefore which sentence explains it.
+         * @enum {string}
+         */
+        PlacementRule: "likes" | "top" | "newest";
         /** @description The plan's AI, for the caller's bucket: the whole plan's when `pooled`, the caller's own when
          *     the plan counts AI per person. */
         PlanAiDto: {
@@ -1745,6 +1809,11 @@ export type SchemaMemberDto = components['schemas']['MemberDto'];
 export type SchemaMyAi = components['schemas']['MyAi'];
 export type SchemaNumbering = components['schemas']['Numbering'];
 export type SchemaPathEntry = components['schemas']['PathEntry'];
+export type SchemaPlacement = components['schemas']['Placement'];
+export type SchemaPlacementAnswer = components['schemas']['PlacementAnswer'];
+export type SchemaPlacementBox = components['schemas']['PlacementBox'];
+export type SchemaPlacementRequest = components['schemas']['PlacementRequest'];
+export type SchemaPlacementRule = components['schemas']['PlacementRule'];
 export type SchemaPlanAiDto = components['schemas']['PlanAiDto'];
 export type SchemaPlanDto = components['schemas']['PlanDto'];
 export type SchemaPlanMode = components['schemas']['PlanMode'];
@@ -4202,6 +4271,86 @@ export interface operations {
             };
             /** @description payload_too_large */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    suggest_placement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlacementRequest"];
+            };
+        };
+        responses: {
+            /** @description The place to pre-fill and why, or null when this inventory has no box */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlacementAnswer"];
+                };
+            };
+            /** @description bad_request: the inventory id is not a UUID or the body is not valid JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: editor or owner required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, or the caller is not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large: the body exceeds the default body limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: this server publishes the route and its implementation has not landed here yet */
+            501: {
                 headers: {
                     [name: string]: unknown;
                 };
