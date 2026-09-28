@@ -79,6 +79,25 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // The Compose screen tests run on the JVM under Robolectric (issue #230), in `testDebugUnitTest` beside the
+    // plain unit tests; the emulator keeps only what needs a device. `sharedTest` holds the fixtures both halves
+    // compose over. NATIVE graphics so `captureToImage()` and every pixel assertion see real rendering.
+    sourceSets {
+        getByName("androidTest").kotlin.srcDir("src/sharedTest/kotlin")
+        getByName("testDebug").kotlin.srcDir("src/sharedTest/kotlin")
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.systemProperty("robolectric.graphicsMode", "NATIVE")
+            it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+            // Each fork holds its own Robolectric runtime (~1 GB); two keeps the w0 build slice under its cap.
+            it.maxParallelForks = 2
+            it.maxHeapSize = "2g"
+        }
+    }
+
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/LICENSE.md", "META-INF/LICENSE-notice.md")
     }
@@ -98,6 +117,13 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
 
     testImplementation(libs.junit)
+    // The Robolectric screen tests (src/testDebug): debug only, because `ui-test-manifest` -- which declares the
+    // ComponentActivity `createComposeRule()` launches -- is a debugImplementation.
+    testDebugImplementation(libs.robolectric)
+    testDebugImplementation(libs.androidx.compose.ui.test.junit4)
+    testDebugImplementation(libs.androidx.test.core.ktx)
+    testDebugImplementation(libs.navigation.compose)
+    testDebugImplementation(libs.lifecycle.viewmodel.compose)
 
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)

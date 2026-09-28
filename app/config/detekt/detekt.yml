@@ -13,6 +13,19 @@ complexity:
 naming:
   FunctionNaming:
     ignoreAnnotated: ['Composable']
+    # detekt's default test excludes plus the two source sets the Robolectric screen tests live in (#230):
+    # a test named as a sentence was fine in androidTest and must stay fine after the move.
+    excludes:
+      - '**/test/**'
+      - '**/androidTest/**'
+      - '**/commonTest/**'
+      - '**/jvmTest/**'
+      - '**/androidUnitTest/**'
+      - '**/androidInstrumentedTest/**'
+      - '**/jsTest/**'
+      - '**/iosTest/**'
+      - '**/testDebug/**'
+      - '**/sharedTest/**'
   TopLevelPropertyNaming:
     active: false
   MatchingDeclarationName:
