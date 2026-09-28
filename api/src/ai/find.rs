@@ -26,7 +26,7 @@
 //! answers -- `ask_is_true_where_its_route_answers` holds the flag, the route and the document
 //! together.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use axum::Json;
 use axum::extract::State;
@@ -528,11 +528,13 @@ async fn hydrate_candidates(
 /// pattern is the size a typed search would build and both halves read one text.
 pub const QUERY_MAX: usize = crate::search::QUERY_MAX;
 
-/// The draft as a search term: what a person would say about the thing, in that order.
+/// Words as a search term: what a person would say about the thing, in that order.
 ///
 /// Name, brand, the other property VALUES, then the description. That is the order the `sure`
 /// rule was calibrated in (spec, *The `sure` rule, and the numbers behind it*), and the
-/// thresholds belong to it -- changing this is recalibrating and not refactoring.
+/// thresholds belong to it -- changing this is recalibrating and not refactoring. Placement
+/// (#374) builds its words here too, so a new item typed by hand and a drafted one are searched
+/// the same way.
 ///
 /// NOT the tags: a model's category guess, and not measured. NOT the serial and NOT the
 /// barcode: an exact string in a nearest-neighbour term pulls the nearest number-shaped noise
@@ -540,6 +542,35 @@ pub const QUERY_MAX: usize = crate::search::QUERY_MAX;
 /// follow-up (spec, *Follow-ups*).
 ///
 /// The keys are left out on purpose. "colour" is not what the thing is; "blue" is.
+pub fn term(name: &str, description: &str, properties: &BTreeMap<String, String>) -> String {
+    let mut parts: Vec<&str> = Vec::with_capacity(2 + properties.len());
+    parts.push(name.trim());
+    if let Some(brand) = properties.get(crate::ai::draft::BRAND_KEY) {
+        parts.push(brand.trim());
+    }
+    for (key, value) in properties {
+        if key != crate::ai::draft::BRAND_KEY {
+            parts.push(value.trim());
+        }
+    }
+    let description = description.trim();
+    if !description.is_empty() {
+        parts.push(description);
+    }
+    // NUL filtered: a draft's `normalise` has already stripped it, a typed name has not, and a
+    // SQLSTATE 22021 at Bind time would be a 500 out of ordinary input.
+    let joined: String = parts
+        .into_iter()
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .filter(|c| *c != '\u{0}')
+        .collect();
+    joined.chars().take(QUERY_MAX).collect()
+}
+
+/// The draft as a search term: [`term`] over its name, description and properties.
 pub fn query_of(draft: &AiDraft) -> String {
     query_named(draft, &draft.name)
 }
@@ -553,31 +584,7 @@ pub fn query_of(draft: &AiDraft) -> String {
 /// is a term of a different kind: measured, it scores every item of a small inventory into the
 /// high 0.8s, which is a floor and a margin about nothing.
 pub fn query_named(draft: &AiDraft, name: &str) -> String {
-    let mut parts: Vec<&str> = Vec::with_capacity(2 + draft.properties.len());
-    parts.push(name.trim());
-    if let Some(brand) = draft.properties.get(crate::ai::draft::BRAND_KEY) {
-        parts.push(brand.trim());
-    }
-    for (key, value) in &draft.properties {
-        if key != crate::ai::draft::BRAND_KEY {
-            parts.push(value.trim());
-        }
-    }
-    let description = draft.description.trim();
-    if !description.is_empty() {
-        parts.push(description);
-    }
-    // `normalise` has already stripped NUL from every one of these; the filter is the second
-    // lock on a SQLSTATE 22021 at Bind time, which would be a 500 out of ordinary input.
-    let joined: String = parts
-        .into_iter()
-        .filter(|p| !p.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .filter(|c| *c != '\u{0}')
-        .collect();
-    joined.chars().take(QUERY_MAX).collect()
+    term(name, &draft.description, &draft.properties)
 }
 
 /// At most this many candidates in one answer. Five is a list a person reads standing in a

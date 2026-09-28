@@ -1,5 +1,5 @@
-//! The contract of `POST /inventories/{inv}/placement` (#374), as a client reads it before the
-//! implementation exists: who may ask, what the window answers, and what the document promises.
+//! The contract of `POST /inventories/{inv}/placement` (#374), as a client reads it: who may ask,
+//! that the 501 window is closed, and what the document promises.
 
 mod common;
 
@@ -18,25 +18,28 @@ fn body() -> serde_json::Value {
     json!({ "name": "HDMI cable" })
 }
 
-/// The window between this contract and PR P2: a real 501 with the code a client branches on,
-/// reached only AFTER the role check, so a client testing roles already sees the real refusals.
-/// Mutation: answer `AppError::Forbidden` instead -> the status assertion fails (403 != 501).
+/// The window is closed: an editor gets an answer. The `501` stays in the document until P5
+/// (Decided question 13); this is the test that says it is unreachable.
 #[sqlx::test]
-async fn an_editor_gets_the_501_until_it_is_implemented(pool: PgPool) {
+async fn the_501_window_is_closed(pool: PgPool) {
     let app = App::new(pool);
     let s = bootstrap(&app).await;
-    let e = app
+    let got = app
         .post(&path(s.inventory_id), &s.token, body())
         .await
-        .expect(StatusCode::NOT_IMPLEMENTED)
+        .expect(StatusCode::OK)
         .json();
-    assert_eq!(e["error"]["code"], json!("not_implemented"));
+    assert!(
+        got.as_object()
+            .expect("an object")
+            .contains_key("suggestion")
+    );
 }
 
 /// Only an editor creates, so only an editor is told where a new item goes: the answer names the
 /// inventory's boxes, and the only use of it is a create a viewer may not make.
 /// Mutation (MP1, MUST-RUN): `Member<Viewer>` in `suggest_placement` -> the viewer reaches the
-/// handler and gets the 501, and `expect(StatusCode::FORBIDDEN)` fails.
+/// handler and gets a 200, and `expect(StatusCode::FORBIDDEN)` fails.
 #[sqlx::test]
 async fn a_viewer_is_refused(pool: PgPool) {
     let app = App::new(pool.clone());
@@ -51,7 +54,7 @@ async fn a_viewer_is_refused(pool: PgPool) {
 }
 
 /// A member of another inventory is told nothing: the 404 every inventory route gives.
-/// Mutation: take `CurrentUser` instead of `Member<Editor>` -> this gets a 501 and fails.
+/// Mutation: take `CurrentUser` instead of `Member<Editor>` -> this gets a 200 and fails.
 #[sqlx::test]
 async fn a_stranger_is_told_nothing(pool: PgPool) {
     let app = App::new(pool.clone());
@@ -65,9 +68,10 @@ async fn a_stranger_is_told_nothing(pool: PgPool) {
 
 /// An inventory at its item limit is still told where a new item would go: the route reads and
 /// writes nothing, so the item-limit guard classes it an `Exit` and the refusal stays on the
-/// create. Asserted on the 501, which only the handler answers, so the guard let it through.
+/// create. Asserted on the 200 and its `suggestion`, which only the handler answers, so the guard
+/// let it through.
 /// Mutation: `Class::Exit` -> `Class::Create` for `/placement` in `plan::guard::ROUTES` -> this
-/// gets a 403 `plan_items_exceeded` where the 501 is expected.
+/// gets a 403 `plan_items_exceeded` where the 200 is expected.
 #[sqlx::test]
 async fn a_full_inventory_is_still_answered(pool: PgPool) {
     let mut config = Config::for_tests();
@@ -92,12 +96,16 @@ async fn a_full_inventory_is_still_answered(pool: PgPool) {
         json!("plan_items_exceeded")
     );
 
-    let e = app
+    let got = app
         .post(&path(inv), &s.token, body())
         .await
-        .expect(StatusCode::NOT_IMPLEMENTED)
+        .expect(StatusCode::OK)
         .json();
-    assert_eq!(e["error"]["code"], json!("not_implemented"));
+    assert!(
+        got.as_object()
+            .expect("an object")
+            .contains_key("suggestion")
+    );
 }
 
 /// What the clients generate from, read off the running document rather than the file, because

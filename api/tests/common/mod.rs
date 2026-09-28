@@ -176,6 +176,24 @@ impl App {
         (app, embedder)
     }
 
+    /// Embeddings on (fake), and NO provider: the server placement (#374) must work on, because
+    /// nothing about it is an AI action. `App::new` is the other half -- no provider and no
+    /// embeddings, the word path.
+    pub fn with_embeddings(pool: PgPool) -> (App, Arc<FakeEmbedder>) {
+        let config = Config::for_tests();
+        let embedder = Arc::new(FakeEmbedder::new());
+        let app_pool = app_pool(&pool, &config);
+        let embeddings = Embeddings::new(app_pool.clone(), embedder.clone() as Arc<dyn Embedder>);
+        let state = AppState::with_parts(app_pool, config, None, None, Some(embeddings));
+        let app = App {
+            router: router(state.clone()),
+            state,
+            mail: None,
+            ai: None,
+        };
+        (app, embedder)
+    }
+
     /// The fake this app drafts with. Panics on an app built without AI, which is a test
     /// asserting about drafts on a server that has none.
     pub fn ai(&self) -> &FakeProvider {

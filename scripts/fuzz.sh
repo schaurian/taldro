@@ -142,10 +142,10 @@ python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_P
 # `not_a_server_error` has nothing to fail on; the row stays in the document until the two client
 # lanes that word it have merged.
 #
-# `suggest_placement` (#374) is here for that reason today: its contract is published and its
-# handler answers 501. PR P2 of docs/superpowers/plans/2026-09-25-where-does-this-belong.md takes
-# the name off this list when the handler lands. It needs no stateful-phase holdout after that: it
-# reads, calls no provider and spends nothing.
+# `suggest_placement` (#374) came off this list when its handler landed (PR P2 of
+# docs/superpowers/plans/2026-09-25-where-does-this-belong.md). It is fuzzed in every phase,
+# the stateful one included: it reads, calls no provider and spends nothing. Its documented 501
+# is unreachable from the handler and stays in the document until the client lanes have merged.
 #
 # `import_inventory` is here for a different reason, and permanently: **Schemathesis cannot send
 # its body at all.** The operation consumes `application/zip`, and the runner has no serializer
@@ -159,7 +159,6 @@ python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_P
 # which is seeded, reproducible and runs in the ordinary test suite.
 EXCLUDE=()
 for op in logout change_password delete_me revoke_token \
-          suggest_placement \
           import_inventory; do
   if ! python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids={o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}; sys.exit(0 if sys.argv[2] in ids else 1)' "$SCHEMA" "$op"; then
     echo "operationId '$op' not found in /openapi.json; refusing to fuzz with a token that could be revoked" >&2

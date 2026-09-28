@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select b.id as \"id!\"\n             from items c\n             join items b on b.id = c.parent_id\n            where c.inventory_id = $1\n              and b.inventory_id = $1\n              and c.deleted_at is null\n              and b.deleted_at is null\n            group by b.id, b.created_at\n            order by b.created_at desc, max(c.updated_at) desc, b.id desc\n            limit 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6d760010cffe89def5aa54d6c0fa493596b71d7d889b764f739b4a5081f3a7ce"
+}
