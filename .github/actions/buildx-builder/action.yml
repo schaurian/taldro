@@ -1,0 +1,72 @@
+name: taldro buildx builder
+description: >-
+  Selects the runner's one long-lived docker-container builder, `taldro`, creating it on first use
+  and recreating it when it is broken. Sets BUILDX_BUILDER for the rest of the job.
+
+# Why not a plain docker/setup-buildx-action step, which is what every image job had until
+# 2026-09-28: without `name:` it creates a NEW builder per job (container buildx_buildkit_builder-<uuid>0
+# plus a named volume ..._state with 3-4 GB of BuildKit cache) and removes it in its post step. A job
+# that is cancelled, times out or loses its runner never runs that post step, and `docker volume prune`
+# never removes a named volume -- ~110 of them, ~400 GB, had piled up across the four w0 dinds.
+#
+# Here every job on a runner shares one builder with a fixed name and never removes it:
+# - `cleanup: false` turns the post-step `buildx rm` off; the builder outlives the job by design.
+# - setup-buildx-action itself skips `buildx create` when a builder of that name exists
+#   ("Builder taldro already exists, skipping creation") and then bootstraps it, which restarts a
+#   stopped buildkit container and recreates a missing one. It does NOT `buildx use` an existing one,
+#   hence the BUILDX_BUILDER step at the end.
+# - The builder's metadata lives in the runner's home volume and its container in the runner's own
+#   dind, so each of the four runners gets exactly one. A runner runs one job at a time.
+# - BuildKit's GC caps the state volume at maxUsedSpace, so the cache cannot grow without bound.
+#   buildkitd reads this config only when the container is created: to change it (or the image),
+#   rename the builder here -- the host cleanup on w0 removes the old one.
+# - The buildkit image is pinned: a long-lived builder would otherwise run whatever
+#   buildx-stable-1 meant on the day it was created, and the GC keys below need BuildKit >= 0.17.
+#
+# type=gha cache-from/cache-to work unchanged: the gha exporter is a property of the
+# docker-container driver, not of the builder's lifetime, and its credentials travel with each
+# build request, not with the builder.
+
+runs:
+  using: composite
+  steps:
+    # A builder whose buildkitd is wedged (killed mid-write, a corrupt state volume) answers neither
+    # a bootstrap nor `du`. Remove it -- container and state volume -- so the step below creates a
+    # fresh one, instead of every job on this runner failing at its first build. The timeouts are
+    # generous on purpose: w0's disk has stalled single fsyncs for 30 s under load, and a false
+    # positive costs one cold cache, not a failed job.
+    - name: Repair the taldro builder if it is broken
+      shell: bash
+      run: |
+        if ! docker buildx inspect taldro >/dev/null 2>&1; then
+          echo "no builder named taldro on this runner yet; the next step creates it"
+          exit 0
+        fi
+        if timeout 300 docker buildx inspect --bootstrap taldro >/dev/null \
+          && timeout 120 docker buildx du --builder taldro >/dev/null; then
+          echo "builder taldro is healthy; reusing it"
+          exit 0
+        fi
+        echo "::warning::builder taldro did not answer; removing it and its state so it is recreated"
+        docker buildx rm --force taldro || true
+        # `buildx rm` can fail on exactly the wedged daemon this step exists for; make sure.
+        docker rm --force buildx_buildkit_taldro0 >/dev/null 2>&1 || true
+        docker volume rm --force buildx_buildkit_taldro0_state >/dev/null 2>&1 || true
+    - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      with:
+        name: taldro
+        driver: docker-container
+        driver-opts: image=moby/buildkit:v0.32.2@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8
+        buildkitd-config-inline: |
+          [worker.oci]
+            gc = true
+            reservedSpace = "5GB"
+            maxUsedSpace = "20GB"
+        cleanup: false
+    # Every build in the job -- build-push-action, the `docker buildx build` retry loops, and
+    # `docker compose build` in fuzz.sh and the selfhost smoke -- resolves its builder from this.
+    - name: Use the taldro builder for the rest of the job
+      shell: bash
+      run: |
+        docker buildx use taldro
+        echo "BUILDX_BUILDER=taldro" >> "$GITHUB_ENV"
