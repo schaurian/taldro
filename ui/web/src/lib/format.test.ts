@@ -43,6 +43,15 @@ describe('formatRelative (the mirror of Dates.kt)', () => {
   it('says an hour past 45 minutes', () => {
     expect(formatRelative(ago(60 * 60_000), now)).toBe('an hour ago')
   })
+  it('says an hour, never 1 hours, up to two hours', () => {
+    // `hours` truncates: with "an hour" ending at 90 minutes, 90-119 minutes read "1 hours ago".
+    expect(formatRelative(ago(90 * 60_000), now)).toBe('an hour ago')
+    expect(formatRelative(ago(119 * 60_000), now)).toBe('an hour ago')
+    expect(formatRelative(ago(120 * 60_000), now)).toBe('2 hours ago')
+    expect(formatRelative(new Date(now.getTime() + 100 * 60_000).toISOString(), now)).toBe(
+      'in an hour',
+    )
+  })
   it('counts hours up to 22', () => {
     expect(formatRelative(ago(5 * 3_600_000), now)).toBe('5 hours ago')
   })

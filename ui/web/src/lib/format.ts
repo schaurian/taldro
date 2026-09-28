@@ -39,7 +39,8 @@ const MONTHS = [
  * minute count a reader believes, and past that "an hour" is nearer the truth than "52 minutes".
  * The 45 s–2 min band says "a minute" rather than "1 minutes", which is the bug `Dates.kt:36`
  * records — every screen showing `updated_at` lands in that band the moment you change something
- * and look at it.
+ * and look at it. The hour is the same band one unit up: "an hour" runs to two hours, because
+ * `hours` truncates and 90–119 minutes would otherwise read "1 hours".
  *
  * Day granularity is by CALENDAR day in the reader's own zone, not by 24-hour multiples: 23:00
  * last night is "yesterday" at 09:00 today.
@@ -57,7 +58,7 @@ export function formatRelative(iso: string | null | undefined, now: Date = new D
   if (ms < 45_000) return 'just now'
   else if (ms < 120_000) phrase = 'a minute'
   else if (ms < 45 * 60_000) phrase = `${minutes} minutes`
-  else if (ms < 90 * 60_000) phrase = 'an hour'
+  else if (ms < 120 * 60_000) phrase = 'an hour'
   else if (ms < 22 * 3_600_000) phrase = `${hours} hours`
   else {
     const days = calendarDays(then, now, past)

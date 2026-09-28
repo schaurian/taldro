@@ -54,6 +54,19 @@ class DatesTest {
         assertEquals("in 2 minutes", ahead(121.seconds))
     }
 
+    /**
+     * The same band one unit up. `inWholeHours` truncates too, so while "an hour" stopped at 90 minutes the
+     * 90-119 minute band rendered "**1 hours** ago". The plural starts at two, where it is true.
+     */
+    @Test
+    fun theSingularHourRunsToTwoHoursSoItIsNeverOneHours() {
+        assertEquals("an hour ago", ago(90.minutes))
+        assertEquals("an hour ago", ago(119.minutes))
+        assertEquals("2 hours ago", ago(120.minutes))
+        assertEquals("in an hour", ahead(100.minutes))
+        assertEquals("in 2 hours", ahead(120.minutes))
+    }
+
     @Test
     fun daysAreCalendarDaysNotMultiplesOfTwentyFourHours() {
         // 23:00 the evening before, ten hours back: still the hours branch.

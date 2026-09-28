@@ -89,6 +89,9 @@ private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Au
 private val JUST_NOW = 45.seconds
 private val ONE_MINUTE_UPPER = 2.minutes
 private val MINUTES_UPPER = 45.minutes
-private val ONE_HOUR_UPPER = 90.minutes
+
+// Two hours, not 90 minutes, for the same reason as ONE_MINUTE_UPPER: `inWholeHours` truncates, so 90-119
+// minutes rendered "1 hours ago".
+private val ONE_HOUR_UPPER = 2.hours
 private val HOURS_UPPER = 22.hours
 private const val DAYS_UPPER = 7
