@@ -181,6 +181,44 @@ class FindViewModelTest {
             g.close()
         }
 
+    /**
+     * **The create leaves nothing behind for the next find.** This view model belongs to the scan screen and
+     * outlives the surface, so an answer it kept after **Create it from this photo** was on screen again the
+     * next time the surface opened -- after an inventory switch too, the previous inventory's candidates.
+     * And it must empty itself WITHOUT dropping the hand-off, which the draft screen has not read yet.
+     *
+     * Mutation (M1): drop `clear()` from `createFromPhoto` -> the answer assertion fails.
+     * Mutation (M2): call `closed()` there instead -> the draft-screen assertion fails, on an empty form.
+     */
+    @Test
+    fun creating_from_the_photo_empties_the_surface_but_not_the_hand_off() =
+        runTest(dispatcher) {
+            val g = TestGraph(scheduler = testScheduler)
+            val vm = ready(g)
+            g.server.respond("POST", findPath(g), 200, findAnswerBody(draftName = "Espressomaschine"))
+            vm.captured(shot)
+            advanceUntilIdle()
+            vm.findNow()
+            advanceUntilIdle()
+            assertNotNull(vm.state.value.answer)
+
+            var handed = 0
+            vm.onCreate = { handed += 1 }
+            vm.createFromPhoto()
+            advanceUntilIdle()
+
+            assertEquals(1, handed)
+            assertNull(vm.state.value.answer, "the next find opens on a camera, not on this answer")
+            assertNull(vm.state.value.photo, "and holds no photograph")
+            assertEquals("3 free AI actions left", vm.state.value.counter.text)
+
+            val draft = g.graph.draftViewModel(parentId = null, fromFind = true)
+            advanceUntilIdle()
+            assertEquals("Espressomaschine", draft.state.value.name, "the draft screen still got the hand-off")
+            assertContentEqualsBytes(shot, draft.state.value.photo)
+            g.close()
+        }
+
     /** One call per press, and never a retry: a retry is somebody's AI action, spent without a press. */
     @Test
     fun a_find_is_never_retried_on_its_own() =

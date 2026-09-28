@@ -410,6 +410,51 @@ mod decide {
         }
     }
 
+    /// The same-prefix inventory (`api/tests/fixtures/find_calibration_e2e.json`, measured
+    /// 2026-09-28, #408): every item is named `e2e ...`, nothing in it is what the photographs are
+    /// of, and a provider asked for "the name this inventory would use" copies the prefix onto its
+    /// first alternative. That prefix lifts EVERY item by 0.027-0.046 -- the `+prefix` rows reach
+    /// 0.8770 -- so this is the inventory where two near-equal noise scores sit closest to
+    /// `SURE_FLOOR`. The claim must refuse all thirty rows, drafted alone, with the prefix and
+    /// without it.
+    ///
+    /// What this fixture does NOT support, and why no absence rule ships (#408): the absent rows
+    /// are still answered "could be one of these" -- their margins run 0.0000-0.0089 here and up to
+    /// 0.0138 in Haushalt, while a present and correct photograph there clears its second by 0.0014
+    /// (`container-de`) or 0.0156 (`container-en`). No threshold has headroom on both sides.
+    /// **MUST-RUN mutation (MF5's third twin):** drop the margin from `decide` -> this fails
+    /// naming `e2e-banana-en+prefix` (0.8770 against 0.8746).
+    #[test]
+    fn the_same_prefix_inventory_is_never_sure() {
+        let c: Calibration =
+            serde_json::from_str(include_str!("fixtures/find_calibration_e2e.json"))
+                .expect("the fixture");
+        assert_eq!(c.queries.len(), 30, "ten photographs, three ways each");
+        for q in &c.queries {
+            assert!(
+                q.truth == "(none)" || q.truth == "(ambiguous)",
+                "{}: this inventory holds none of these",
+                q.q
+            );
+            let (_, sure) = decide(scored(&scores(q)), FindMatch::Meaning);
+            assert!(!sure, "{} was answered as a sure match", q.q);
+        }
+        // The prefix is what puts these rows near the claim at all: every `+prefix` row scores
+        // above its `+plain` twin. If a model or prompt change removes that, this fixture is
+        // measuring something else and should be re-read, not just kept green.
+        for q in c.queries.iter().filter(|q| q.q.ends_with("+prefix")) {
+            let plain = q.q.replace("+prefix", "+plain");
+            let twin = c.queries.iter().find(|p| p.q == plain).expect("the twin");
+            assert!(
+                q.top[0].score > twin.top[0].score + 0.02,
+                "{}: {} is not clearly above {}",
+                q.q,
+                q.top[0].score,
+                twin.top[0].score
+            );
+        }
+    }
+
     /// The ambiguous ones and the absent ones, named. A photograph of "a metal shelf" in an
     /// inventory holding `Regal A` and `Regal B` is the case the margin exists for:
     /// `ambiguous-shelf-de` scores 0.8824 against 0.8645, which clears the sure floor and misses

@@ -346,6 +346,49 @@ German items. The practical effect of photographing a German household with an E
 "Could be one of these" where a German draft would have said "Looks like" — a weaker answer, never a wrong
 one. That is the same limit the ask design records, and the same fix would fix both.
 
+### Absence: no rule, measured (2026-09-28, #408)
+
+**The finding.** An adversary pass before 0.17.0 (MEDIUM) showed that with embeddings on, **Nothing you have
+matches** is practically unreachable. Every absent photograph in `find_calibration_alternatives.json` comes
+back as "Could be one of these" with 4–5 rows. A second cause turned up in an inventory whose names all share
+a prefix (the e2e flows' `e2e …`): the provider copies the prefix onto the name it is asked for (`e2e TV`),
+and that lifts every item.
+
+**Re-measured on w0 with the real model.** The two Haushalt fixtures reproduce byte-identical. A third
+fixture, `api/tests/fixtures/find_calibration_e2e.json`, covers the same-prefix inventory: 16 items as
+`app/e2e/seed.sh` and the flows create them, and ten photographs each measured three ways (drafted term
+alone, `+prefix`, `+plain`).
+
+| | absent photographs: best | absent: margin | present and correct: lowest margins |
+|---|---|---|---|
+| Haushalt, with alternatives (production) | 0.7993 – 0.8707 | 0.0005 – **0.0138** | 0.0014 (`container-de`), **0.0156** (`container-en`), 0.0160 |
+| Haushalt, drafted term alone | 0.7967 – 0.8707 | 0.0005 – 0.0148 | 0.0022, 0.0033, 0.0099 |
+| e2e inventory, `+prefix` | 0.8334 – 0.8770 | 0.0003 – 0.0066 | — |
+| e2e inventory, `+plain` | 0.7941 – 0.8310 | 0.0000 – 0.0075 | — |
+
+**What was considered, and why none of it ships.** The target was at least 0.005 of headroom on both
+sides, and never a wrong `sure`.
+
+- **A margin rule** (best − second below ~0.015 → no candidates) has **0.0018** of headroom on the production
+  path: 0.0138 against 0.0156. It also loses `container-de` and `ambiguous-tool-de`. With no alternatives,
+  which the prompt allows, the two classes overlap completely. Best − third, best − sixth and best − the
+  mean of the next five do no better (≤ 0.0020, or overlapping).
+- **Keeping the inventory's wording out of the alternatives** removes the prefix lift (0.027–0.046 on every
+  e2e row) but not the noise: without the prefix every absent e2e photo still scores 0.79–0.83 and none
+  becomes "nothing". The instruction is also what made four English drafts of German items `sure` (above),
+  so dropping it costs exactly what #342 bought.
+- **Dropping `max(2)`** moves no absent verdict, because every absent margin is inside `SPREAD`. As `decide`
+  is written it would make `jars-en` `sure` through the one-candidate branch at a margin below
+  `SURE_MARGIN`.
+- **A floor on the word path** has nothing to stand on. Those are reciprocal-rank scores, and every
+  word-path hit is already a literal substring match.
+
+**So `decide` is unchanged.** What holds is the claim: not one of the 30 e2e rows is `sure`, even the
+`+prefix` rows at up to 0.8770 (`find_rule.rs`, `the_same_prefix_inventory_is_never_sure`). The honest
+answer to an absent photograph stays "Could be one of these", with **Create it from this photo** on the same
+screen. That is why *The three states* offers it in all three. #408 lists the options that remain: a
+per-inventory baseline over all scores, a reranker, and wording for a flat list.
+
 ## Money, limits and refusals
 
 One AI action per call, under its own word.

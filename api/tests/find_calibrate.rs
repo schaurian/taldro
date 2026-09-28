@@ -38,6 +38,21 @@
 //! written the way a model describes a photograph and are deliberately NOT the inventory's own
 //! sentences: copying those would measure string equality and call it retrieval.
 //!
+//! **The same-prefix inventory (2026-09-28).** `FIND_CALIBRATION_INVENTORY=e2e` measures a second
+//! inventory instead: the one the end-to-end flows leave behind, where EVERY item's name starts with
+//! `e2e` (`app/e2e/seed.sh` and the flows' own items) and no name says what a thing is. Every case is a
+//! photograph of something it does not hold, and each is measured three ways, one row each:
+//! `<q>` is the drafted term alone; `<q>+prefix` adds the alternatives the way a provider asked for
+//! "the name this inventory would use" answers them (`e2e TV` first, then plain names); `<q>+plain` is
+//! the same list with the inventory's prefix taken off. It is `find_calibration_e2e.json`:
+//!
+//! ```bash
+//! FIND_CALIBRATION_INVENTORY=e2e \
+//! FIND_CALIBRATION_OUT=api/tests/fixtures/find_calibration_e2e.json \
+//! TALDRO_CALIBRATION_MODEL_DIR=api/models/multilingual-e5-small \
+//!   cargo nextest run --test find_calibrate --run-ignored all
+//! ```
+//!
 //! The score is the cosine similarity of two L2-normalised vectors, which is exactly what
 //! pgvector's `1 - (text_vec <=> $2::text::vector)` returns for the same pair -- so the numbers in
 //! the fixture are the numbers `retrieve::meaning_scored` would hand `decide`.
@@ -349,12 +364,135 @@ const CASES: &[Case] = &[
     },
 ];
 
+/// The e2e inventory: names, descriptions (none) and tags, as `app/e2e/seed.sh` and the flows
+/// create them. A run id is a timestamp (`run.sh`), the same one in every name a run leaves.
+const E2E_ITEMS: &[(&str, &str, &[&str])] = &[
+    ("e2e box A", "", &["e2e-box-a"]),
+    ("e2e box B", "", &["e2e-box-b"]),
+    ("e2e in B", "", &["e2e-item-in-b"]),
+    ("e2e item A", "", &["e2e-item-a"]),
+    ("e2e item C", "", &["e2e-item-c"]),
+    ("e2e item D", "", &["e2e-item-d"]),
+    ("e2e qr", "", &["TALDRO/e2e?run=20260927T101500Z"]),
+    ("e2e created 20260927T101500Z", "", &[]),
+    ("e2e photo 20260927T101500Z", "", &[]),
+    ("e2e numbered 20260927T101500Z", "", &[]),
+    ("e2e untagged 20260927T101500Z", "", &[]),
+    ("e2e import one", "", &[]),
+    ("e2e import two", "", &[]),
+    ("e2e import three", "", &[]),
+    ("e2e link 04A1B2C3D4E5F6", "", &["04A1B2C3D4E5F6"]),
+    ("e2e drag 04F6E5D4C3B2A1", "", &["04F6E5D4C3B2A1"]),
+];
+
+/// The inventory's shared prefix, as a provider copies it onto the name it is asked for.
+const E2E_PREFIX: &str = "e2e ";
+
+/// A photograph of a thing the e2e inventory does not hold, with the names a provider gives for
+/// it when it is asked to name it "the way this inventory names things": the inventory's prefix on
+/// the first, plain names after.
+struct E2eCase {
+    q: &'static str,
+    truth: &'static str,
+    name: &'static str,
+    description: &'static str,
+    properties: &'static [(&'static str, &'static str)],
+    alternatives: &'static [&'static str],
+}
+
+const E2E_CASES: &[E2eCase] = &[
+    E2eCase {
+        q: "e2e-tv-en",
+        truth: "(none)",
+        name: "Flat-screen TV",
+        description: "A black flat-screen television on a stand.",
+        properties: &[("brand", "Samsung"), ("colour", "black")],
+        alternatives: &["e2e TV", "Television", "Fernseher", "Monitor"],
+    },
+    E2eCase {
+        q: "e2e-banana-en",
+        truth: "(none)",
+        name: "Banana",
+        description: "A ripe yellow banana.",
+        properties: &[("colour", "yellow")],
+        alternatives: &["e2e banana", "Fruit", "Snack"],
+    },
+    E2eCase {
+        q: "e2e-mug-en",
+        truth: "(none)",
+        name: "Coffee mug",
+        description: "A white ceramic coffee mug with a handle.",
+        properties: &[("colour", "white"), ("material", "ceramic")],
+        alternatives: &["e2e mug", "Cup", "Tasse"],
+    },
+    E2eCase {
+        q: "e2e-keyboard-en",
+        truth: "(none)",
+        name: "Computer keyboard",
+        description: "A black wireless computer keyboard.",
+        properties: &[("brand", "Logitech"), ("colour", "black")],
+        alternatives: &["e2e keyboard", "Keyboard", "Tastatur"],
+    },
+    E2eCase {
+        q: "e2e-plant-en",
+        truth: "(none)",
+        name: "Houseplant",
+        description: "A green potted plant in a terracotta pot.",
+        properties: &[("colour", "green")],
+        alternatives: &["e2e plant", "Potted plant", "Zimmerpflanze"],
+    },
+    E2eCase {
+        q: "e2e-headphones-en",
+        truth: "(none)",
+        name: "Headphones",
+        description: "Black over-ear wireless headphones.",
+        properties: &[("brand", "Sony"), ("colour", "black")],
+        alternatives: &["e2e headphones", "Headset", "Kopfhoerer"],
+    },
+    E2eCase {
+        q: "e2e-bottle-en",
+        truth: "(none)",
+        name: "Water bottle",
+        description: "A steel water bottle with a screw cap.",
+        properties: &[("material", "steel")],
+        alternatives: &["e2e bottle", "Drinking bottle", "Flasche"],
+    },
+    E2eCase {
+        q: "e2e-book-en",
+        truth: "(none)",
+        name: "Paperback book",
+        description: "A paperback novel with a blue cover.",
+        properties: &[("colour", "blue")],
+        alternatives: &["e2e book", "Novel", "Buch"],
+    },
+    E2eCase {
+        q: "e2e-drill-de",
+        truth: "(none)",
+        name: "Akku-Bohrmaschine",
+        description: "Blaue Akku-Bohrmaschine mit Schnellspannfutter, liegt im Koffer.",
+        properties: &[("brand", "Bosch"), ("farbe", "blau")],
+        alternatives: &["e2e Bohrmaschine", "Bohrschrauber", "Akkubohrer"],
+    },
+    // The one thing this inventory could honestly be said to hold: its two boxes.
+    E2eCase {
+        q: "e2e-box-en",
+        truth: "(ambiguous)",
+        name: "Cardboard box",
+        description: "A brown cardboard storage box with a lid.",
+        properties: &[("material", "cardboard")],
+        alternatives: &["e2e box", "Storage box", "Karton"],
+    },
+];
+
 fn draft_of(case: &Case) -> AiDraft {
+    draft_from(case.name, case.description, case.properties)
+}
+
+fn draft_from(name: &str, description: &str, properties: &[(&str, &str)]) -> AiDraft {
     AiDraft {
-        name: case.name.to_owned(),
-        description: case.description.to_owned(),
-        properties: case
-            .properties
+        name: name.to_owned(),
+        description: description.to_owned(),
+        properties: properties
             .iter()
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect::<BTreeMap<_, _>>(),
@@ -384,10 +522,29 @@ fn measure_the_calibration() {
         .expect("FIND_CALIBRATION_OUT: where to write the fixture");
     let embedder = BertEmbedder::load(std::path::Path::new(&dir)).expect("the model loads");
 
-    let passages: Vec<String> = ITEMS
-        .iter()
-        .map(|(name, description)| passage_text(name, description, &[], &BTreeMap::new()))
-        .collect();
+    let e2e = std::env::var("FIND_CALIBRATION_INVENTORY").as_deref() == Ok("e2e");
+    let (names_of_items, passages): (Vec<&str>, Vec<String>) = if e2e {
+        E2E_ITEMS
+            .iter()
+            .map(|(name, description, tags)| {
+                let tags: Vec<String> = tags.iter().map(|t| (*t).to_owned()).collect();
+                (
+                    *name,
+                    passage_text(name, description, &tags, &BTreeMap::new()),
+                )
+            })
+            .unzip()
+    } else {
+        ITEMS
+            .iter()
+            .map(|(name, description)| {
+                (
+                    *name,
+                    passage_text(name, description, &[], &BTreeMap::new()),
+                )
+            })
+            .unzip()
+    };
     let vectors = embedder.embed_passages(&passages).expect("the passages");
 
     // The provider's alternative names per case, when this run is measuring them.
@@ -401,18 +558,35 @@ fn measure_the_calibration() {
         };
     let bare = std::env::var("FIND_CALIBRATION_ALTERNATIVE_SHAPE").as_deref() == Ok("bare");
 
+    // (row id, truth, draft, the provider's names before normalisation)
+    let mut rows: Vec<(String, &str, AiDraft, Vec<String>)> = Vec::new();
+    if e2e {
+        for case in E2E_CASES {
+            let draft = || draft_from(case.name, case.description, case.properties);
+            let prefixed: Vec<String> = case.alternatives.iter().map(|a| (*a).to_owned()).collect();
+            let plain: Vec<String> = prefixed
+                .iter()
+                .map(|a| a.strip_prefix(E2E_PREFIX).unwrap_or(a).to_owned())
+                .collect();
+            rows.push((case.q.to_owned(), case.truth, draft(), Vec::new()));
+            rows.push((format!("{}+prefix", case.q), case.truth, draft(), prefixed));
+            rows.push((format!("{}+plain", case.q), case.truth, draft(), plain));
+        }
+    } else {
+        for case in CASES {
+            let names = alternatives.get(case.q).cloned().unwrap_or_default();
+            rows.push((case.q.to_owned(), case.truth, draft_of(case), names));
+        }
+    }
+
     let mut queries = Vec::new();
-    for case in CASES {
-        let draft = draft_of(case);
+    for (q, truth, draft, raw) in rows {
         // Through the route's own normalisation, not raw: the cap, the drafted name dropped and
         // the duplicates dropped are all things that change what is searched, and a measurement
         // of terms the handler would not have run is a measurement of nothing. (It bites: of the
         // 35 answers measured on 2026-09-23 one came back with five names and six repeated the
         // drafted name.)
-        let names = normalise_alternatives(
-            alternatives.get(case.q).cloned().unwrap_or_default(),
-            &draft.name,
-        );
+        let names = normalise_alternatives(raw, &draft.name);
         // The runtime's own list, so this measures what the route does and not what this file
         // thinks it does -- except under `bare`, which is the variant being compared against it.
         let terms: Vec<String> = if bare {
@@ -427,7 +601,7 @@ fn measure_the_calibration() {
             terms_of(&draft, &names)
         };
         // Each item keeps its BEST score across the terms: `find::search`'s merge.
-        let mut best: Vec<f32> = vec![f32::MIN; ITEMS.len()];
+        let mut best: Vec<f32> = vec![f32::MIN; names_of_items.len()];
         for term in &terms {
             let vector = embedder
                 .embed_query(&query_text(term))
@@ -439,18 +613,18 @@ fn measure_the_calibration() {
                 }
             }
         }
-        let mut scored: Vec<(&str, f32)> = ITEMS
+        let mut scored: Vec<(&str, f32)> = names_of_items
             .iter()
             .zip(&best)
-            .map(|((name, _), score)| (*name, *score))
+            .map(|(name, score)| (*name, *score))
             .collect();
         // Best first, and the name breaks a tie so two runs of this file agree.
         scored.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(b.0)));
         queries.push(serde_json::json!({
-            "q": case.q,
+            "q": q,
             "term": terms[0],
             "alternatives": names,
-            "truth": case.truth,
+            "truth": truth,
             "top": scored
                 .iter()
                 .take(6)
@@ -469,8 +643,14 @@ fn measure_the_calibration() {
     let head = serde_json::json!({
         "model": MODEL_ID,
         "measured": std::env::var("FIND_CALIBRATION_DATE").unwrap_or_else(|_| "unknown".to_owned()),
-        "inventory": "Haushalt (AI slice 2 smoke) 01a0bb07-9bbe-7683-a56c-059543267492",
-        "alternatives_shape": if alternatives.is_empty() {
+        "inventory": if e2e {
+            "the e2e flows' inventory, every name prefixed `e2e` (app/e2e/seed.sh)"
+        } else {
+            "Haushalt (AI slice 2 smoke) 01a0bb07-9bbe-7683-a56c-059543267492"
+        },
+        "alternatives_shape": if e2e {
+            "term; each case as drafted alone, +prefix and +plain"
+        } else if alternatives.is_empty() {
             "none"
         } else if bare {
             "bare"

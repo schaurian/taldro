@@ -181,7 +181,8 @@ fun ScanScreen(
                         findNow = find::findNow,
                         createFromPhoto = {
                             // The view model hands the draft and the photograph over and makes NO request;
-                            // this closes the surface and the host navigates (MF11).
+                            // this closes the surface and the host navigates (MF11). It empties itself after the
+                            // hand-off; NOT `find.closed()`, which drops the slot the draft screen is about to read.
                             findOpen = false
                             find.createFromPhoto()
                         },

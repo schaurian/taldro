@@ -204,6 +204,12 @@ class FindViewModel(
      *
      * The draft came back WITH the answer, so the hand-off is an object: the draft and the photograph go into
      * [FindHandoff] and the screen navigates. Nothing here reaches the network.
+     *
+     * Then the surface's own copy goes, exactly as [closed] clears it -- but NOT the hand-off slot, which the
+     * draft screen has not read yet ([closed] drops it, and a create that called it would open an empty
+     * form). This view model outlives the surface: it belongs to the scan screen, so an answer left here was
+     * shown again the next time the surface opened, after an inventory switch too -- the previous
+     * inventory's candidates under the new one's name.
      */
     fun createFromPhoto() {
         val st = mutable.value
@@ -212,16 +218,19 @@ class FindViewModel(
         val inv = active.id ?: return
         handoff.hand(inv, draft, photo)
         onCreate?.invoke()
+        clear()
     }
 
     /** A new photograph is a new question: the answer goes, the line goes, the camera comes back. */
-    fun tryAnother() {
-        mutable.update { FindUiState(myAi = it.myAi, generic = it.generic, canWrite = it.canWrite) }
-    }
+    fun tryAnother() = clear()
 
     /** The surface is leaving. Nothing is left holding a photograph -- neither this nor the hand-off slot. */
     fun closed() {
         handoff.drop()
+        clear()
+    }
+
+    private fun clear() {
         mutable.update { FindUiState(myAi = it.myAi, generic = it.generic, canWrite = it.canWrite) }
     }
 
