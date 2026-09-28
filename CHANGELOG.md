@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.17.2](https://github.com/schaurian/taldro/compare/v0.17.1...v0.17.2) (2026-09-28)
+
+
+### Bug Fixes
+
+* **api:** a Home seat frees monthly on every key, a yearly key's year is capped per key, a deleted account reserving gets 401 ([#424](https://github.com/schaurian/taldro/issues/424)) ([fa3b008](https://github.com/schaurian/taldro/commit/fa3b008c0be8ce582a7fb07652c8be28bec532f2))
+* **ci:** cap vitest forks, race-free permit tests, main CI never cancels itself, one runner for nightlies ([#418](https://github.com/schaurian/taldro/issues/418)) ([51500ae](https://github.com/schaurian/taldro/commit/51500ae278a241e62009f47c173af4eebf255f26))
+* **web,app:** "an hour ago" runs to two hours, never "1 hours ago" ([#417](https://github.com/schaurian/taldro/issues/417)) ([e935604](https://github.com/schaurian/taldro/commit/e93560450ae3b7b4a9b6edc6a2be16aa17384628))
+
 ## [0.17.1](https://github.com/schaurian/taldro/compare/v0.17.0...v0.17.1) (2026-09-28)
 
 
