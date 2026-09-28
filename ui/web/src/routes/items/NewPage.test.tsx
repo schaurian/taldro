@@ -19,6 +19,8 @@ import type { ImageWrite, InventorySummary } from '@/api/types'
 import * as imageWrite from '@/lib/imageWrite'
 import { actionsLeft, noActionsLeft } from '@/plan/copy'
 import { NewPage } from '@/routes/items/NewPage'
+import { PLACEMENT_DEBOUNCE_MS } from '@/routes/items/place'
+import { PLACE_CHANGE, PLACE_TOP } from '@/routes/items/placeCopy'
 import {
   aiDraft,
   allowance,
@@ -27,6 +29,8 @@ import {
   item,
   LOOKUP_TAG,
   myAi,
+  placementAnswer,
+  placementBox,
   serverWithAi,
   soon,
 } from '../../../test/fixtures'
@@ -780,6 +784,109 @@ describe('NewPage', () => {
     expect(
       screen.getByRole('button', { name: 'Clear the drafted Description' }),
     ).toBeInTheDocument()
+  })
+
+  const settle = () => new Promise((r) => setTimeout(r, PLACEMENT_DEBOUNCE_MS + 400))
+
+  /**
+   * The owner's ruling: the place is pre-filled, and saving without touching it files the item
+   * there. Mutation (MW3): submit `form.parentId` instead of `place.parentId` -> no `parent_id`.
+   */
+  it('files the item where its likes live when nothing was touched', async () => {
+    const bodies: unknown[] = []
+    server.use(
+      postRecorder(bodies),
+      http.post(`${base}/inventories/:inv/placement`, () => HttpResponse.json(placementAnswer())),
+    )
+    await mount(<NewPage />)
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'HDMI cable')
+    await screen.findByText('Video cables', undefined, { timeout: 3000 })
+    expect(screen.getByTestId('new.placeReason')).toHaveTextContent(
+      '7 of the 8 things most like this are in it',
+    )
+    expect(screen.getByTestId('new.place')).toHaveTextContent('Garage')
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({ name: 'HDMI cable', parent_id: placementBox().id })
+  })
+
+  /**
+   * Until the API half lands the route answers 501 (the contract), and an older server 404s:
+   * both are "no suggestion". The row still draws Top level, says no reason, and the item is
+   * created at the top level -- the form as it was before #374.
+   */
+  it('reads a refusal as no suggestion and keeps Top level', async () => {
+    const bodies: unknown[] = []
+    let asked = 0
+    server.use(
+      postRecorder(bodies),
+      http.post(`${base}/inventories/:inv/placement`, () => {
+        asked += 1
+        return HttpResponse.json(envelope('not_implemented', 'not implemented'), { status: 501 })
+      }),
+    )
+    await mount(<NewPage />)
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'HDMI cable')
+    await vi.waitFor(() => expect(asked).toBe(1), { timeout: 3000 })
+    await settle()
+    expect(asked).toBe(1)
+    expect(within(screen.getByTestId('new.place')).getByText(PLACE_TOP)).toBeInTheDocument()
+    expect(screen.queryByTestId('new.placeReason')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).not.toHaveProperty('parent_id')
+  })
+
+  /** The wiring of MW1: opened inside a box, the form draws no row and asks nothing. */
+  it('asks nothing when opened inside a box, and keeps that box', async () => {
+    const bodies: unknown[] = []
+    let asked = 0
+    server.use(
+      postRecorder(bodies),
+      http.post(`${base}/inventories/:inv/placement`, () => {
+        asked += 1
+        return HttpResponse.json(placementAnswer())
+      }),
+    )
+    await mount(<NewPage parent={PARENT} />)
+    expect(screen.queryByTestId('new.place')).toBeNull()
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'HDMI cable')
+    await settle()
+    expect(asked).toBe(0)
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({ parent_id: PARENT })
+  })
+
+  /** The wiring of MW2: after a pick, more typing asks nothing and moves nothing. */
+  it('a place picked in the form stays picked', async () => {
+    const bodies: unknown[] = []
+    let asked = 0
+    server.use(
+      postRecorder(bodies),
+      http.post(`${base}/inventories/:inv/placement`, () => {
+        asked += 1
+        return HttpResponse.json(placementAnswer())
+      }),
+    )
+    await mount(<NewPage />)
+    await userEvent.type(screen.getByLabelText(/^name$/i), 'HDMI')
+    await screen.findByText('Video cables', undefined, { timeout: 3000 })
+    await userEvent.click(
+      within(screen.getByTestId('new.place')).getByRole('button', { name: PLACE_CHANGE }),
+    )
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByText(PLACE_TOP))
+    await userEvent.click(within(dialog).getByRole('button', { name: /^put it here/i }))
+    await userEvent.type(screen.getByLabelText(/^name$/i), ' cable')
+    await settle()
+    expect(asked).toBe(1)
+    expect(within(screen.getByTestId('new.place')).getByText(PLACE_TOP)).toBeInTheDocument()
+    expect(screen.queryByTestId('new.placeReason')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /create item/i }))
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).not.toHaveProperty('parent_id')
   })
 })
 

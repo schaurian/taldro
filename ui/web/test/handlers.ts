@@ -254,6 +254,10 @@ export const handlers = [
   // meaning says so with
   // `server.use(http.get(`${base}/server`, () => HttpResponse.json(serverWithAi({ ask: true }))))`.
   http.get(`${base}/inventories/:inv/search`, () => HttpResponse.json(searchResults())),
+  // #374. Every open New item form asks where the item goes once a name is typed; `null` is "no
+  // box in this inventory", which draws Top level -- the form as it was before this feature. A
+  // test about the suggestion answers with `placementAnswer()` through `server.use`.
+  http.post(`${base}/inventories/:inv/placement`, () => HttpResponse.json({ suggestion: null })),
   http.post(`${base}/inventories/:inv/ai/ask`, () => HttpResponse.json(askAnswer())),
   http.get(`${base}/inventories/:inv/ai/threads`, () =>
     HttpResponse.json({ threads: [threadSummary()] }),

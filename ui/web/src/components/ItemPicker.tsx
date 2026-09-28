@@ -41,9 +41,10 @@ export function ItemPicker({
   title: string
   /**
    * What the primary says, before the chosen name is appended to it.
-   * `BrowseScreen.kt:741` — **Move here** for a move, **Attach here** for a tag.
+   * `BrowseScreen.kt:741` — **Move here** for a move, **Attach here** for a tag; **Put it here**
+   * for the place of an item that does not exist yet (#374, `routes/items/placeCopy.ts`).
    */
-  confirmLabel?: 'Move here' | 'Attach here'
+  confirmLabel?: 'Move here' | 'Attach here' | 'Put it here'
   /**
    * The chosen destination. The ROW comes with the id because the caller may need what is on it
    * and the picker already has it: attaching a tag replaces the whole `tags` array, so the

@@ -19,6 +19,9 @@ import type {
   LookupResponse,
   MemberDto,
   MyAi,
+  Placement,
+  PlacementAnswer,
+  PlacementBox,
   PlanAiDto,
   PlanDto,
   SearchHit,
@@ -507,4 +510,20 @@ export function findAnswer(
     matched: 'meaning',
     ...rest,
   }
+}
+
+/** The owner's cable box, on a shelf in the garage (#374). */
+export function placementBox(over: Partial<PlacementBox> = {}): PlacementBox {
+  return {
+    id: '33333333-3333-7333-8333-000000000077',
+    name: 'Video cables',
+    number: '000-012',
+    path: [{ id: '33333333-3333-7333-8333-000000000076', name: 'Garage' }],
+    ...over,
+  }
+}
+
+/** "7 of the 8 things most like this are in it", unless the test says otherwise. */
+export function placementAnswer(over: Partial<Placement> = {}): PlacementAnswer {
+  return { suggestion: { rule: 'likes', place: placementBox(), likes: 7, of: 8, ...over } }
 }

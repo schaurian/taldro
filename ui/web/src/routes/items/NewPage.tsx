@@ -29,12 +29,17 @@ import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { ImagePicker } from '@/components/ImagePicker'
+import { ItemPicker } from '@/components/ItemPicker'
 import { ItemNumberField } from '@/components/ItemNumber'
 import { PropertiesEditor } from '@/components/PropertiesEditor'
 import { TagInput } from '@/components/TagInput'
 import { useToast } from '@/components/Toasts'
 import { counterNumber } from '@/lib/itemNumber'
 
+import { applySuggestion, choose, initialPlace, placementBody } from './place'
+import { PLACE_PICK_CONFIRM, PLACE_PICK_TITLE } from './placeCopy'
+import { PlaceField } from './PlaceField'
+import { usePlacement } from './usePlacement'
 import { useCreateItem } from './useItem'
 
 const EMPTY: ItemForm = {
@@ -208,6 +213,18 @@ function NewItemForm({ parent, tags, number, draft: handed }: NewPageProps) {
   const canDraft = ai.drafts && caps.write
   const counter = aiCounter(mine.data, 'inventory')
 
+  /**
+   * Where the item goes (#374). `chosen` holds what the form opened with or the person picked;
+   * `place` is DERIVED from it and the latest answer rather than written by an effect -- a
+   * suggestion that arrives is shown on the next render, and React's own lint forbids the
+   * effect (`react-hooks/set-state-in-effect`). A pinned `chosen` is returned unchanged by
+   * `applySuggestion`, and the query is off for it, so a given or picked place cannot move.
+   */
+  const [chosen, setChosen] = useState(() => initialPlace(parent))
+  const [picking, setPicking] = useState(false)
+  const placement = usePlacement(inv, placementBody(form), !chosen.pinned && caps.write)
+  const place = applySuggestion(chosen, placement.data)
+
   const runDraft = (image: ImageWrite) => {
     // A previous failure's line belongs to a previous attempt. Clearing it here is what makes
     // the retry read as a retry rather than as a second failure that arrived instantly.
@@ -292,7 +309,7 @@ function NewItemForm({ parent, tags, number, draft: handed }: NewPageProps) {
         noValidate
         onSubmit={(e) => {
           e.preventDefault()
-          create.mutate(buildCreateItem(form), {
+          create.mutate(buildCreateItem({ ...form, parentId: place.parentId }), {
             onSuccess: (made) => {
               toast(`${made.name} created.`)
               void navigate({
@@ -371,6 +388,14 @@ function NewItemForm({ parent, tags, number, draft: handed }: NewPageProps) {
           </Section>
 
           <Section title={SECTION_WHERE}>
+            {place.fixed ? null : (
+              <PlaceField
+                place={place}
+                onChange={() => setPicking(true)}
+                disabled={create.isPending}
+              />
+            )}
+
             {/* `TextInput type="number"`, not Mantine's `NumberInput`: `NumberInput` is a text
                 box with `inputMode="numeric"` and its own parser, so the value comes back as a
                 formatted string and the browser's own numeric keypad, min/max and step handling
@@ -430,6 +455,17 @@ function NewItemForm({ parent, tags, number, draft: handed }: NewPageProps) {
           </Group>
         </Stack>
       </form>
+      <ItemPicker
+        open={picking}
+        inv={inv}
+        title={PLACE_PICK_TITLE}
+        confirmLabel={PLACE_PICK_CONFIRM}
+        onPick={(id, picked) => {
+          setChosen((c) => choose(c, id, picked?.name ?? null))
+          setPicking(false)
+        }}
+        onCancel={() => setPicking(false)}
+      />
     </Stack>
   )
 }

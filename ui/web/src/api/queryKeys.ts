@@ -17,6 +17,12 @@ export const qk = {
   plan: () => ['plan'] as const,
   /** One inventory's hits for one term. Inventory-scoped, so it is in `contentKeys` below. */
   search: (inv: string, q: string) => ['search', inv, q] as const,
+  /**
+   * Where a new item with these words would go (#374). `words` is the request body as JSON: the
+   * answer is about words nobody has saved, so it is inventory-scoped and never invalidated -- it
+   * goes stale with the words, not with the data.
+   */
+  placement: (inv: string, words: string) => ['placement', inv, words] as const,
   /** This person's conversations about one inventory. */
   threads: (inv: string) => ['askThreads', inv] as const,
   /** One conversation, with its turns. */
