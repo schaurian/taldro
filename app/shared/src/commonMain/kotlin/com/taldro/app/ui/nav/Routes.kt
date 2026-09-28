@@ -28,6 +28,18 @@ data class PhotoRoute(
 @Serializable
 data class DraftRoute(
     val parentId: String? = null,
+    /**
+     * This entry was opened by **Create it from this photo** (#342), so the form seeds itself from
+     * `FindHandoff` instead of opening the camera.
+     *
+     * A BOOLEAN and not the draft. A typed route's arguments are written into the back stack's saved state,
+     * which Android may put on disk when the process is killed in the background -- a draft is prose and a
+     * photograph is a megabyte, and neither belongs there (`FindPhotoNotKeptTest`). The hand-off itself is one
+     * in-memory slot, read ONCE on first composition (`FindHandoff.take`), which is the treatment `AskRoute`
+     * already gives `threadId`: a seed, not a binding, so a rotation does not put the model's words back over
+     * the person's edits.
+     */
+    val fromFind: Boolean = false,
 )
 
 @Serializable

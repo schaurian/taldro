@@ -569,6 +569,60 @@ object Tags {
     const val DRAFT_ERROR = "draft.error"
     const val DRAFT_ERROR_CODE = "draft.errorCode"
 
+    // --- find by photo (#342): the option on Look up, and the surface it opens ---
+
+    /** The **AI photo** option on the look-up panel. Composed only where `GET /server` said `ai.find`. */
+    const val FIND_OPTION = "find.option"
+
+    /** The one-line hint under the option, before any photograph is taken. */
+    const val FIND_HINT = "find.hint"
+
+    /** The find surface itself, an in-composition overlay of the look-up panel. */
+    const val FIND_ROOT = "find.root"
+
+    /** The dim behind it: a tap closes the surface, so it is an interactive node (9.3). */
+    const val FIND_SCRIM = "find.scrim"
+    const val FIND_CLOSE = "find.close"
+    const val FIND_SHUTTER = "find.shutter"
+    const val FIND_PICK = "find.pick"
+
+    /** The photograph, on screen for as long as it exists -- whatever the provider answered. */
+    const val FIND_PREVIEW = "find.preview"
+
+    /** The control that SPENDS, carrying `AiCopy.FIND_OPTION` and, while it is in flight, `FIND_WORKING`. */
+    const val FIND_ACTION = "find.action"
+    const val FIND_ACTION_NOTES = "find.actionNotes"
+    const val FIND_COUNTER = "find.counter"
+    const val FIND_GENERIC = "find.generic"
+
+    /** "Found with AI": the answer surface's own name, above whichever of the three states is drawn. */
+    const val FIND_TITLE = "find.title"
+
+    /** The state's own heading: the named `Looks like: …`, or `Could be one of these`. */
+    const val FIND_HEADING = "find.heading"
+
+    /** `matched: words`: this server has no embeddings, so the answer is a guess and says so. */
+    const val FIND_WORDS_NOTE = "find.wordsNote"
+
+    /** The candidate list. Named `AiCopy.FIND_LIST_LABEL` for a screen reader. */
+    const val FIND_LIST = "find.list"
+
+    /** Opens the rest of the candidates under a confident answer; they are composed only when it is open. */
+    const val FIND_NOT_IT = "find.notIt"
+
+    /** "Nothing you have matches", with the drafted name it looked for. */
+    const val FIND_NONE = "find.none"
+    const val FIND_CREATE = "find.create"
+    const val FIND_AGAIN = "find.again"
+
+    /** The one line a failed find leaves; its sibling carries the API code a flow asserts on. */
+    const val FIND_NOTICE = "find.notice"
+    const val FIND_NOTICE_CODE = "find.noticeCode"
+
+    /** A plan refusal, as the plan's own banner where the action is (#186): `planLinkOf` derives its link. */
+    const val FIND_REFUSAL = "find.refusal"
+    const val FIND_REFUSAL_CODE = "find.refusalCode"
+
     /** The camera control in the create panel, on Home and in a Place. */
     const val BROWSE_CREATE_PHOTO = "browse.createPhoto"
     const val SETTINGS_INVENTORY_NAME = "settings.inventoryName"
@@ -835,6 +889,16 @@ object Tags {
 
     /** One label of the preview, by its zero-based position on the sheet. */
     fun labelAt(n: Int): String = "labels.label.$n"
+
+    /**
+     * One candidate row of a find answer, by its zero-based position in the API's ranking. By POSITION and not
+     * by item id, because the rows are what the answer ORDERED and a flow that tapped an id would be asserting
+     * on a model's output; and because an item id is not a qualifier this catalogue allows.
+     */
+    fun findRow(n: Int): String = "find.row.$n"
+
+    /** The enter target [Tags.findRow]'s row would carry; a find never composes one, and never shares a name. */
+    fun findRowOpen(n: Int): String = "find.rowOpen.$n"
 
     /** Row `n` of the keys held, by position: a key id is not a qualifier this catalogue allows. */
     fun planHeld(n: Int): String = "plan.held.$n"
@@ -1111,6 +1175,30 @@ object Tags {
             DRAFT_ERROR,
             DRAFT_ERROR_CODE,
             BROWSE_CREATE_PHOTO,
+            FIND_OPTION,
+            FIND_HINT,
+            FIND_ROOT,
+            FIND_SCRIM,
+            FIND_CLOSE,
+            FIND_SHUTTER,
+            FIND_PICK,
+            FIND_PREVIEW,
+            FIND_ACTION,
+            FIND_ACTION_NOTES,
+            FIND_COUNTER,
+            FIND_GENERIC,
+            FIND_TITLE,
+            FIND_HEADING,
+            FIND_WORDS_NOTE,
+            FIND_LIST,
+            FIND_NOT_IT,
+            FIND_NONE,
+            FIND_CREATE,
+            FIND_AGAIN,
+            FIND_NOTICE,
+            FIND_NOTICE_CODE,
+            FIND_REFUSAL,
+            FIND_REFUSAL_CODE,
             HOME_VERIFY_BANNER,
             HOME_VERIFY_RESEND,
             HOME_VERIFY_NOTICE,

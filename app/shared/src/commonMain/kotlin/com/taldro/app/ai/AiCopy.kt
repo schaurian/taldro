@@ -257,6 +257,77 @@ object AiCopy {
                 else -> ASK_FAILED
             }
 
+    // --- find by photo (#342) ---
+
+    /**
+     * The Look up option. It SPENDS, so it says AI (owner rule, 2026-09-22).
+     *
+     * Also the label of the action inside the surface, which is the control that actually spends: the button
+     * on Look up opens the camera and costs nothing, and two names for one gesture would be two things to
+     * learn.
+     */
+    const val FIND_OPTION: String = "AI photo"
+
+    /** Under the option, before anything is taken: what it does, in one line. */
+    const val FIND_HINT: String = "Take a photo of the thing and taldro looks for it in this inventory."
+
+    /** The result surface's own name. */
+    const val FIND_TITLE: String = "Found with AI"
+
+    /** While the provider is thinking. */
+    const val FIND_WORKING: String = "Looking for it in this inventory…"
+
+    /**
+     * The confident answer. It names the item, because that is the whole answer: the person is holding the
+     * thing and wants to know what they called it and where it is.
+     */
+    fun findSure(name: String): String = "Looks like: $name"
+
+    /** What opens the rest of the candidates under a confident answer. */
+    const val FIND_NOT_IT: String = "Not it?"
+
+    /** The unsure answer. A comparison, which is why the API never sends a list of one here. */
+    const val FIND_MAYBE: String = "Could be one of these"
+
+    /** The list's accessible name. */
+    const val FIND_LIST_LABEL: String = "Things this could be"
+    const val FIND_NONE_TITLE: String = "Nothing you have matches"
+
+    /**
+     * …and what it looked for, because "nothing matches" without naming the thing says nothing about whether
+     * the photograph worked or the inventory is simply missing it.
+     */
+    fun findNoneBody(name: String): String = "Nothing in this inventory is close to $name."
+
+    /**
+     * The way forward, offered in EVERY state and not only the empty one (spec: with this model an item you
+     * do not own still scores near the nearest thing you do, so "could be one of these" is often the honest
+     * way of saying "none of these").
+     */
+    const val FIND_CREATE: String = "Create it from this photo"
+    const val FIND_AGAIN: String = "Try another photo"
+
+    /** Every failure that is not an answerable refusal, through [noticeForFind]. */
+    const val FIND_FAILED: String = "No match this time"
+
+    /** `matched == words`: no embeddings here, so this is a word match and not a judgement. */
+    const val FIND_WORDS_NOTE: String = "This server matches on words only, so this is a guess."
+
+    /**
+     * The find's line. The same two answerable refusals a draft has, and its own fall-through.
+     *
+     * Not a second function for the refusals: [PlanCopy.planRefusalLine] already answers every plan refusal,
+     * and the `501` this route answers between the contract and the implementation falls through here like
+     * every other failure -- nobody is shown "not implemented" (plan, decided question 11).
+     */
+    fun noticeForFind(error: TaldroError): String =
+        PlanCopy.planRefusalLine(error, PlanContext.AI)
+            ?: when {
+                error is TaldroError.Forbidden && error.reason == REASON_ALLOWANCE_USED -> EXHAUSTED
+                error is TaldroError.Forbidden && error.reason == REASON_EMAIL_UNVERIFIED -> UNVERIFIED
+                else -> FIND_FAILED
+            }
+
     // --- the naming rule: call AI if it's AI (owner, 2026-09-22) ---
 
     /**
@@ -265,7 +336,7 @@ object AiCopy {
      * `ui/web/src/ai/copy.ts`'s `AI_SPENDING_CONTROLS` is the reference; `AiCopyMappingTest` asserts this map
      * equals it entry for entry, so a control renamed on one client and not the other is a red test rather
      * than two products. The LOCAL search by meaning is deliberately absent: it is computed on the server,
-     * needs no provider and bills nothing. The find surface adds `"find.option"` here.
+     * needs no provider and bills nothing. The find surface's own option is the fifth entry.
      */
     val AI_SPENDING_CONTROLS: Map<String, String> =
         mapOf(
@@ -273,5 +344,6 @@ object AiCopy {
             "draft.switch" to SWITCH,
             "ask.entry" to ASK_NAV,
             "ask.send" to ASK_SEND,
+            "find.option" to FIND_OPTION,
         )
 }

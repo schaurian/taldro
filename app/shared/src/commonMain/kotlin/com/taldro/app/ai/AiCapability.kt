@@ -17,15 +17,27 @@ data class AiCapability(
     val ask: Boolean,
     val generic: Boolean,
     val smartSearch: Boolean,
+    /**
+     * `POST /inventories/{inv}/ai/find` (#342): Look up's **AI photo** option.
+     *
+     * Its own boolean even though it equals [drafts] on today's API -- both mean "a provider is configured".
+     * The Look up screen depends on FIND and the draft screen on DRAFTS, so the day anything gates one and
+     * not the other (a plan that sells drafts only, a model that cannot see, an operator switch) is a change
+     * in one server and not in three clients.
+     *
+     * It defaults to false wherever the field is missing, which is [NONE] and an older server: a client that
+     * guessed true would draw a button whose only possible answer is a 404.
+     */
+    val find: Boolean = false,
 ) {
     companion object {
         val NONE: AiCapability =
-            AiCapability(drafts = false, ask = false, generic = false, smartSearch = false)
+            AiCapability(drafts = false, ask = false, generic = false, smartSearch = false, find = false)
     }
 }
 
 fun AiInfo.toCapability(): AiCapability =
-    AiCapability(drafts = drafts, ask = ask, generic = generic, smartSearch = smartSearch)
+    AiCapability(drafts = drafts, ask = ask, generic = generic, smartSearch = smartSearch, find = find)
 
 /**
  * The Settings switch, resolved against the server.

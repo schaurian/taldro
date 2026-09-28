@@ -6,6 +6,7 @@ import com.taldro.app.ai.AiCopy
 import com.taldro.app.ai.AiCounter
 import com.taldro.app.ai.AiRepository
 import com.taldro.app.ai.AiWhere
+import com.taldro.app.ai.FindHandoff
 import com.taldro.app.ai.autoDraftEnabled
 import com.taldro.app.api.generated.models.AiDraft
 import com.taldro.app.api.generated.models.CreateItem
@@ -117,6 +118,12 @@ class DraftViewModel(
     private val preferences: ScannerPreferences,
     private val active: ActiveInventory,
     private val haptics: Haptics,
+    /**
+     * Where **Create it from this photo** left the draft and the photograph (#342). Read ONCE, in `init`, and
+     * only when [fromFind]; reading clears it, so the next visit to this screen is a fresh camera.
+     */
+    private val findHandoff: FindHandoff = FindHandoff(),
+    private val fromFind: Boolean = false,
     private val compress: suspend (ByteArray, Int, Int) -> ByteArray = { bytes, edge, quality ->
         compressForUpload(bytes, edge, quality)
     },
@@ -128,6 +135,20 @@ class DraftViewModel(
     val events: SharedFlow<DraftEvent> = channel.asSharedFlow()
 
     init {
+        /**
+         * A find already paid for a draft, so this screen opens with it APPLIED and asks for nothing.
+         *
+         * Through [apply], which is the function the screen's own success path calls: the marks, the property
+         * rules and the tag acceptance are therefore identical, and there is exactly ONE way a draft reaches
+         * this form. `captured` is deliberately NOT used -- it is what starts an automatic draft, and a
+         * second provider call here would charge somebody twice for one photograph (MF11).
+         */
+        if (fromFind) {
+            findHandoff.take(active.id)?.let { handed ->
+                mutable.update { it.copy(stage = DraftStage.Editing, photo = handed.photo) }
+                apply(handed.draft)
+            }
+        }
         viewModelScope.launch {
             capabilities.refresh()
             val capability = capabilities.ai.value

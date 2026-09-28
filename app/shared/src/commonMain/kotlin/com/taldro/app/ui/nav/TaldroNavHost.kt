@@ -129,6 +129,12 @@ fun MainNavHost(
                     onResendVerification = graph.verification::resend,
                     aiDrafts = ai.drafts,
                     onDraftFromPhoto = { navigator.openDraft(null) },
+                    aiFind = ai.find,
+                    find = viewModel { graph.findViewModel() },
+                    imageSource = rememberImageSource(),
+                    // The draft and the photograph are already in `FindHandoff`; the route carries only the
+                    // fact that there is something to read (#342).
+                    onFindDraft = navigator::openDraftFromFind,
                 )
             }
             composable<BrowseRoute> { entry ->
@@ -185,7 +191,12 @@ fun MainNavHost(
             }
             composable<DraftRoute> { entry ->
                 val route = entry.toRoute<DraftRoute>()
-                val vm = viewModel(key = "draft:${route.parentId}") { graph.draftViewModel(route.parentId) }
+                // `fromFind` is in the key: a form seeded by a find and an empty one started from the same
+                // level are two different screens, and typed Navigation matches an entry on every argument.
+                val vm =
+                    viewModel(key = "draft:${route.parentId}:${route.fromFind}") {
+                        graph.draftViewModel(route.parentId, fromFind = route.fromFind)
+                    }
                 DraftScreen(
                     vm = vm,
                     imageSource = rememberImageSource(),

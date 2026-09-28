@@ -305,13 +305,18 @@ server (0.13.0 or earlier) still gets a `501` on `GET /me/plan`, on redeem and o
 wording table, the web answers them (row PL19), and Android mirrors them rather than treating a
 `501` as a generic failure.
 
-## Find by photo — `ui/web/src/ai/FindByPhoto.tsx` (the web half, PR F3)
+## Find by photo — `FindPanel.kt` ↔ `ui/web/src/ai/FindByPhoto.tsx`
 
 Issue #342. The wording both clients print is decided question 1 of
 `docs/superpowers/plans/2026-09-22-find-by-photo.md` — fourteen entries, one stable id each, in
 `ui/web/src/ai/copy.ts` and asserted there character for character. Android maps onto those ids in
 `app/shared/src/commonMain/kotlin/com/taldro/app/ai/AiCopy.kt` (PR F4) and writes no wording of its
-own; the rows comparing the two clients, and the `FP0*-android-*` captures, belong to PR F5.
+own; `AiCopyMappingTest::every_word_of_finding_by_photo_is_the_web_s_word` asserts all fourteen against
+the web's strings, and the spending map is now FIVE entries on both clients.
+
+The captures are `find-by-photo.md` (web, `FP01`–`FP06`) and `find-by-photo-android.md` (Android, the
+same six rows). A row closes when both columns are filled and the strings are `=`; where the two differ
+the row says why, and stays, because a later edit to either side has to be noticed.
 
 The web captures are `docs/superpowers/specs/web-parity-shots/find-by-photo.md`, `FP01`–`FP06`,
 light and dark. What each shows, and the rule behind it:
@@ -327,7 +332,25 @@ light and dark. What each shows, and the rule behind it:
 
 **Create it from this photo** is in all three answer states and spends nothing: the draft came back
 with the answer and travels in the router's `state`; the photograph travels in memory
-(`ui/web/src/ai/photoHandoff.ts`). Neither is asked of the provider a second time (MF9).
+(`ui/web/src/ai/photoHandoff.ts`). Neither is asked of the provider a second time (MF9), and the same
+is true on Android through `FindHandoff` (MF11).
+
+| Row | Android | Web | Difference | Fix | Task |
+|---|---|---|---|---|---|
+| FP1 | **AI photo** on the look-up panel, under **Look up** and **Scan a QR code**, with `FIND_HINT` beneath (`FP01`) | **AI photo** under the tag form on `/inv/{inv}/lookup`, with `FIND_HINT` beneath (`FP01`) | `surface`: the app's look-up is an overlay of Home, the web's is a route | none | `intentional: row R1's shape — the app has no look-up page, and the panel is where a tag is typed on this client` |
+| FP2 | absent on the Home strip outside an inventory: `LookupPanel` is only ever composed inside one | absent on `/scan`, which has no inventory to match against | = | none | — |
+| FP3 | composed only when `caps.aiFind` (`LookupPanelTest`, MF12) | composed only when `ai.find` (`LookupView.test.tsx`, MF10) | = | none | — |
+| FP4 | the camera `DraftScreen` already uses — `CameraPreview` + the platform `ImageSource` + `compressForUpload` (`FP02`) | `ImagePicker`, the create form's own resize (`FP02`) | `gesture`: the app opens a viewfinder, the browser opens a file picker | none | `intentional: a phone has a camera and a desktop browser does not; both send the same compressed JPEG` |
+| FP5 | `DraftAiBlock` with `FIND_OPTION` / `FIND_WORKING`, the counter and the model note beneath (`FP02`) | `AiAction` with the same two labels and the same note line (`FP02`) | = | none | — |
+| FP6 | `sure`: `FIND_TITLE`, `findSure(name)`, one `LocateRow`, the rest composed only when **Not it?** is open (`FP03`) | `sure`: the same, the rest rendered only when the disclosure is open (`FP03`) | = | none | — |
+| FP7 | not sure: `FIND_MAYBE`, every candidate in the API's order, the list named `FIND_LIST_LABEL` through `contentDescription`, `score` drawn nowhere (`FP04`) | not sure: the same, the list named through `aria-label` (`FP04`) | = | none | — |
+| FP8 | `matched: words` adds `FIND_WORDS_NOTE` under the heading (`FindPanelTest`) | the same (`FindByPhoto.test.tsx`) | = | none | — |
+| FP9 | nothing: `EmptyState(FIND_NONE_TITLE, findNoneBody(name))` (`FP05`) | nothing: `EmptyState` with the same two strings (`FP05`) | = | none | — |
+| FP10 | the result row is `LocateRow` with the server's own `path` — the row Home and the meaning section already draw | the row `LookupView` draws for a cross-inventory match, extracted as `CandidateRow` | = (both are the client's existing mixed-location row) | none | — |
+| FP11 | **Create it from this photo** in all three, `state.canWrite` only; the draft AND the photograph go through `FindHandoff`, an in-memory slot read once, and `DraftRoute.fromFind` is a BOOLEAN (`FindViewModelTest`, `FindPanelTest`) | the same three states, `canWrite` only; the draft in the router's `state`, the photograph in `photoHandoff.ts` | `mechanism`: Android has no URL to carry a hand-off and uses a route seed plus one in-memory slot | none | `intentional: a typed Navigation argument is written to saved state, which is exactly where a photograph must not go (FindPhotoNotKeptTest, MF13's twin)` |
+| FP12 | a plan refusal is `ErrorBanner` on a `PlanRefused` where the action is — the plan's sentence, the wire code, **See your plan**, no Retry (`FP06`) | a plan refusal is `PlanNotice` where the action is — the plan's sentence, **See your plan**, the request id (`FP06`) | `content`: the app shows the API code where the web shows the request id | none | `intentional: row E1, unchanged` |
+| FP13 | every other failure, the `501` window included, is `AiCopy.noticeForFind` → `FIND_FAILED`, one line with its wire code beside it | `findFailureLine` → `FIND_FAILED`, one line | = | none | — |
+| FP14 | the app asks for the camera permission when the surface opens, and the surface is an overlay with a scrim and a `BackHandler` | the web has neither | `platform` | none | `intentional: rows I2 and R5's shape — permissions and Back are Android's, and a browser has no equivalent to ask for` |
 
 ## Adversary pass
 

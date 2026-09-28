@@ -157,3 +157,79 @@ fun allowanceBody(
         put("period_end", JsonPrimitive("2026-11-14T12:00:00Z"))
         put("resets_at", resetsAt?.let { JsonPrimitive(it) } ?: JsonNull)
     }
+
+// --- find by photo (#342) ---
+
+/**
+ * `AiDraft`, the object a find comes back carrying. Only [name] and [description] are ever asserted by the
+ * find tests -- what "Create it from this photo" has to arrive with -- so everything else is the empty shape
+ * a nameless answer would have, and a test that wants more says so.
+ */
+fun aiDraftBody(
+    name: String,
+    description: String = "",
+): JsonObject =
+    buildJsonObject {
+        put("name", JsonPrimitive(name))
+        put("description", JsonPrimitive(description))
+        putJsonObject("properties") {}
+        putJsonArray("tags") {}
+        putJsonArray("from_image") {}
+        put("confidence", JsonPrimitive(0.8))
+        put("model", JsonPrimitive("claude-sonnet-5"))
+        put("generic", JsonPrimitive(false))
+    }
+
+/**
+ * One `FindCandidate`: a whole `ItemDto` flattened, plus `path` and `score`. Every field the generated model
+ * marks `@Required` is here, because an omitted one is not a default but a body that fails to deserialise --
+ * which is exactly the drift these tests exist to catch.
+ */
+@Suppress("LongParameterList") // One named parameter per field a find test ever varies.
+fun findCandidateBody(
+    id: String,
+    name: String,
+    score: Double,
+    path: List<Pair<String, String>> = emptyList(),
+    number: String? = null,
+    inventoryId: String = "inv_1",
+    at: String = "2026-09-22T10:00:00Z",
+): JsonObject =
+    buildJsonObject {
+        put("child_count", JsonPrimitive(0))
+        put("created_at", JsonPrimitive(at))
+        put("description", JsonPrimitive(""))
+        put("id", JsonPrimitive(id))
+        put("inventory_id", JsonPrimitive(inventoryId))
+        put("name", JsonPrimitive(name))
+        putJsonObject("properties") {}
+        put("quantity", JsonPrimitive(1))
+        putJsonArray("tags") {}
+        put("updated_at", JsonPrimitive(at))
+        putJsonArray("path") {
+            path.forEach { (pid, pname) ->
+                add(
+                    buildJsonObject {
+                        put("id", JsonPrimitive(pid))
+                        put("name", JsonPrimitive(pname))
+                    },
+                )
+            }
+        }
+        put("score", JsonPrimitive(score))
+        number?.let { put("number", JsonPrimitive(it)) }
+    }
+
+/** `POST /inventories/{inv}/ai/find`'s answer: what it is, what of yours it could be, and whether one is sure. */
+fun findAnswerBody(
+    draftName: String,
+    candidates: List<JsonObject> = emptyList(),
+    sure: Boolean = false,
+    matched: String = "meaning",
+): JsonObject =
+    buildJsonObject {
+        putJsonArray("candidates") { candidates.forEach { add(it) } }
+        put("draft", aiDraftBody(draftName))
+        put("matched", JsonPrimitive(matched))
+        put("sure", JsonPrimitive(sure))
+    }

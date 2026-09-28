@@ -399,6 +399,18 @@ fun DraftForm(
 }
 
 /**
+ * Which nodes [DraftAiBlock] tags. One bundle rather than four parameters: the two surfaces that compose the
+ * block have four nodes each, every one of them already named in [Tags], and a caller that passed three of
+ * the four would leave one node wearing the other screen's name.
+ */
+data class AiActionTags(
+    val action: String = Tags.DRAFT_ACTION,
+    val notes: String = Tags.DRAFT_ACTION_NOTES,
+    val counter: String = Tags.DRAFT_COUNTER,
+    val generic: String = Tags.DRAFT_GENERIC,
+)
+
+/**
  * One AI action, and everything it has to say underneath it.
  *
  * `ui/web/src/ai/AiAction.tsx`, composable for composable. What it replaces: an outline button that came LAST,
@@ -413,6 +425,11 @@ fun DraftForm(
  * [PRIMARY_TARGET_DP] rather than [SECONDARY_TARGET_DP]: this is now the primary action of the screen it is on,
  * and the target size says so.
  *
+ * The find surface reuses it whole (#342), which is why [label], [runningLabel] and [tags] exist: **AI
+ * photo** is the same shape of control -- one filled primary that spends, one quiet line of notes under it --
+ * and a second copy of it would be a second place for the counter rule to be got wrong. The defaults are the
+ * draft screen's, so every existing call site and `DraftActionTest` are unchanged.
+ *
  * Public, not `internal`, for the reason [DraftForm] is: `androidApp`'s instrumented source set is a different
  * module, and `DraftActionTest` composes this from fixed state -- which is also the only way to reach the
  * `counter.exhausted` arm, since [DraftUiState.canDraftNow] keeps the whole block off the screen at zero. That
@@ -426,6 +443,9 @@ fun DraftAiBlock(
     drafting: Boolean,
     onDraftNow: () -> Unit,
     modifier: Modifier = Modifier,
+    label: String = AiCopy.ACTION,
+    runningLabel: String = AiCopy.PROGRESS,
+    tags: AiActionTags = AiActionTags(),
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Button(
@@ -438,19 +458,19 @@ fun DraftAiBlock(
                     .fillMaxWidth()
                     .heightIn(min = PRIMARY_TARGET_DP.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite }
-                    .testTag(Tags.DRAFT_ACTION),
-        ) { Text(if (drafting) AiCopy.PROGRESS else AiCopy.ACTION) }
+                    .testTag(tags.action),
+        ) { Text(if (drafting) runningLabel else label) }
         if (counter.text != null || generic) {
             // A `FlowRow`, not a `Row`: a plan's counter sentence can be long, and an unweighted sibling in a
             // `Row` is measured against the whole remaining width first -- the wrap that took a property row
             // from its words in 0.13.0 (`ROW_ACTION_MAX_DP`). Here the second span moves to its own line
             // instead. The two spans keep their own tags rather than being one joined string, so every flow
             // and test that already reads `draft.counter` or `draft.generic` is unchanged.
-            FlowRow(Modifier.testTag(Tags.DRAFT_ACTION_NOTES)) {
+            FlowRow(Modifier.testTag(tags.notes)) {
                 counter.text?.let {
                     Text(
                         it,
-                        Modifier.testTag(Tags.DRAFT_COUNTER),
+                        Modifier.testTag(tags.counter),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -465,7 +485,7 @@ fun DraftAiBlock(
                 if (generic) {
                     Text(
                         AiCopy.GENERIC_MODEL,
-                        Modifier.testTag(Tags.DRAFT_GENERIC),
+                        Modifier.testTag(tags.generic),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -17,12 +19,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.auth.SessionNotice
 import com.taldro.app.auth.VerificationState
+import com.taldro.app.platform.ImageSource
 import com.taldro.app.platform.KeepScreenOn
 import com.taldro.app.scan.ScanInput
 import com.taldro.app.scan.ScanState
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.QueuedChip
 import com.taldro.app.ui.nav.Navigator
+import com.taldro.app.vm.FindViewModel
 import com.taldro.app.vm.HomeViewModel
 import com.taldro.app.vm.ScanViewModel
 
@@ -68,11 +72,28 @@ fun ScanScreen(
     /** Forwarded to Home's create panel; defaulted so this screen's other callers are unchanged. */
     aiDrafts: Boolean = false,
     onDraftFromPhoto: () -> Unit = {},
+    /**
+     * **AI photo** (#342). The option appears on the look-up panel only when the server has the route AND this
+     * screen was given what it takes to run one -- a view model and a picture source. All three are defaulted,
+     * so every existing caller of this screen composes exactly what it composed before.
+     */
+    aiFind: Boolean = false,
+    find: FindViewModel? = null,
+    imageSource: ImageSource? = null,
+    /** **Create it from this photo**: the draft and the photograph are already handed over; this navigates. */
+    onFindDraft: () -> Unit = {},
 ) {
     // Keep the screen on while this route is visible, in every mode it has (3.3); Settings owns the switch (4.8).
     KeepScreenOn(enabled = keepAwake)
+    // The view model hands over an OBJECT, never a destination; this is the screen that knows where the draft
+    // form is. In a `SideEffect` so the binding happens once a composition has actually been applied, and is
+    // re-bound whenever either changes rather than left pointing at a host that has gone.
+    SideEffect { find?.onCreate = onFindDraft }
     val state by vm.state.collectAsStateWithLifecycle()
     var cameraOpen by rememberSaveable { mutableStateOf(false) }
+    // Not `rememberSaveable`: the answer belongs to a photograph this app keeps only in memory, so a surface
+    // restored after process death would come back empty and claim to be mid-find (plan, decided question 2).
+    var findOpen by remember { mutableStateOf(false) }
     val codeScanner = vm.codeScanner
     // 5.9: a scan queued behind the rename field keeps the Stow session it interrupted, and so keeps the panel.
     val stow =
@@ -145,6 +166,40 @@ fun ScanScreen(
                 onResendVerification = onResendVerification,
                 aiDrafts = aiDrafts,
                 onDraftFromPhoto = onDraftFromPhoto,
+                aiFind = aiFind && find != null && imageSource != null,
+                onFindByPhoto = { findOpen = true },
+            )
+        }
+        if (findOpen && find != null && imageSource != null) {
+            val findState by find.state.collectAsStateWithLifecycle()
+            FindPanel(
+                state = findState,
+                actions =
+                    FindActions(
+                        captured = find::captured,
+                        captureFailed = find::captureFailed,
+                        findNow = find::findNow,
+                        createFromPhoto = {
+                            // The view model hands the draft and the photograph over and makes NO request;
+                            // this closes the surface and the host navigates (MF11).
+                            findOpen = false
+                            find.createFromPhoto()
+                        },
+                        tryAnother = find::tryAnother,
+                        openItem = { id ->
+                            findOpen = false
+                            find.closed()
+                            onOpenItem(id)
+                        },
+                        close = {
+                            findOpen = false
+                            find.closed()
+                        },
+                    ),
+                imageSource = imageSource,
+                codeScanner = codeScanner,
+                onDirtyChanged = vm::setDirty,
+                modifier = Modifier.fillMaxSize(),
             )
         }
         if (cameraOpen && codeScanner != null) {

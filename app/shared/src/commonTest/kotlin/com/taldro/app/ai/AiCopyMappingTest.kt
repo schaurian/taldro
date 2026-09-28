@@ -122,11 +122,69 @@ class AiCopyMappingTest {
                 "draft.switch" to "AI draft from photos automatically",
                 "ask.entry" to "Ask AI",
                 "ask.send" to "Ask AI",
+                // FIVE since the find surface (#342). The option on Look up opens a camera and a provider
+                // call, so it says AI like every other control that spends.
+                "find.option" to "AI photo",
             ),
             AiCopy.AI_SPENDING_CONTROLS,
         )
         // The place keeps its name; only the control that spends says AI.
         assertEquals("Ask taldro", AiCopy.ASK_HEADING)
+    }
+
+    /**
+     * Find by photo (#342): the fourteen entries of `ui/web/src/ai/copy.ts`'s find section, character for
+     * character, in the order the table lists them.
+     *
+     * Android writes NO wording of its own. These strings were decided in the web lane's table and copied
+     * here; if one has to change it changes there and here in the same wave, and this is the file that makes
+     * a one-sided change a red test rather than two products.
+     * Mutation: drop the space from "AI photo" -> the first assertion fails, and so does the spending map.
+     * Mutation: `findNoneBody` without the trailing full stop -> the tenth fails.
+     */
+    @Test
+    fun every_word_of_finding_by_photo_is_the_web_s_word() {
+        assertEquals("AI photo", AiCopy.FIND_OPTION)
+        assertEquals("Take a photo of the thing and taldro looks for it in this inventory.", AiCopy.FIND_HINT)
+        assertEquals("Found with AI", AiCopy.FIND_TITLE)
+        assertEquals("Looking for it in this inventory…", AiCopy.FIND_WORKING)
+        assertEquals("Looks like: Bohrmaschine", AiCopy.findSure("Bohrmaschine"))
+        assertEquals("Not it?", AiCopy.FIND_NOT_IT)
+        assertEquals("Could be one of these", AiCopy.FIND_MAYBE)
+        assertEquals("Things this could be", AiCopy.FIND_LIST_LABEL)
+        assertEquals("Nothing you have matches", AiCopy.FIND_NONE_TITLE)
+        assertEquals(
+            "Nothing in this inventory is close to Espressomaschine.",
+            AiCopy.findNoneBody("Espressomaschine"),
+        )
+        assertEquals("Create it from this photo", AiCopy.FIND_CREATE)
+        assertEquals("Try another photo", AiCopy.FIND_AGAIN)
+        assertEquals("No match this time", AiCopy.FIND_FAILED)
+        assertEquals("This server matches on words only, so this is a guess.", AiCopy.FIND_WORDS_NOTE)
+    }
+
+    /**
+     * A find fails the way a draft and a question do: only the two 403 reasons get a sentence of their own,
+     * because only they tell somebody something they can go and do. Everything else -- the provider, a busy
+     * instance, the limiter, a timeout, a phone with no signal, and the `501` this route answers between the
+     * contract and its implementation -- is ONE line, and nobody is ever shown "not implemented".
+     * Mutation: return `AiCopy.FAILED` (the draft's words) as the fall-through -> every row of the list fails.
+     */
+    @Test
+    fun every_failure_of_a_find_gets_its_line() {
+        val used = TaldroError.Forbidden(403, "no", null, reason = AiCopy.REASON_ALLOWANCE_USED)
+        val unverified = TaldroError.Forbidden(403, "no", null, reason = AiCopy.REASON_EMAIL_UNVERIFIED)
+        assertEquals(AiCopy.EXHAUSTED, AiCopy.noticeForFind(used))
+        assertEquals(AiCopy.UNVERIFIED, AiCopy.noticeForFind(unverified))
+        listOf(
+            TaldroError.Server(502, "upstream", null),
+            TaldroError.Server(503, "busy", null, reason = "ai_busy"),
+            TaldroError.Server(501, "not yet", null),
+            TaldroError.RateLimited(41, 429, "slow down", null),
+            TaldroError.Timeout(null, "took too long", null),
+            TaldroError.Network(IllegalStateException("no route")),
+            TaldroError.Forbidden(403, "viewer", null),
+        ).forEach { assertEquals(AiCopy.FIND_FAILED, AiCopy.noticeForFind(it), it.code) }
     }
 
     /**

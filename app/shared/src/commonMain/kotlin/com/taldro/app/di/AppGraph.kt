@@ -3,6 +3,7 @@ package com.taldro.app.di
 import androidx.navigation.NavHostController
 import coil3.ImageLoader
 import com.taldro.app.ai.AiRepository
+import com.taldro.app.ai.FindHandoff
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.ImageCachePart
 import com.taldro.app.auth.RestoreResult
@@ -35,6 +36,7 @@ import com.taldro.app.platform.deviceModel
 import com.taldro.app.platform.exportArchives
 import com.taldro.app.repo.AccountRepository
 import com.taldro.app.repo.ExportRepository
+import com.taldro.app.repo.FindRepository
 import com.taldro.app.repo.ImportRepository
 import com.taldro.app.repo.InventoryRepository
 import com.taldro.app.repo.ItemRepository
@@ -56,6 +58,7 @@ import com.taldro.app.ui.nav.Navigator
 import com.taldro.app.vm.AskViewModel
 import com.taldro.app.vm.BrowseViewModel
 import com.taldro.app.vm.DraftViewModel
+import com.taldro.app.vm.FindViewModel
 import com.taldro.app.vm.HomeViewModel
 import com.taldro.app.vm.HubViewModel
 import com.taldro.app.vm.InventoriesViewModel
@@ -137,6 +140,18 @@ class AppGraph(
 
     /** `POST …/ai/draft` and `GET /me/ai`; shared by Settings and the draft screen. */
     val aiRepo: AiRepository = AiRepository(client, activeInventory)
+
+    /** `POST …/ai/find` (#342). Its own repository: one call, no retry, no cache -- see `FindRepository`. */
+    val findRepo: FindRepository = FindRepository(client, activeInventory)
+
+    /**
+     * The one in-memory slot **Create it from this photo** hands a draft and a photograph through (#342).
+     *
+     * On the graph and not a global: it lives exactly as long as a signed-in session does, two tests in one
+     * process cannot see each other's hand-off, and nothing survives a process death -- which is the truth,
+     * because the photograph does not either.
+     */
+    val findHandoff: FindHandoff = FindHandoff()
 
     /** `GET/POST/DELETE /me/plan[/redeem]` (#186): shared by Settings' Plan group and the plan screen. */
     val plans: PlanRepository = PlanRepository(client)
@@ -352,6 +367,7 @@ class AppGraph(
      */
     fun draftViewModel(
         parentId: String?,
+        fromFind: Boolean = false,
         compress: suspend (ByteArray, Int, Int) -> ByteArray = { bytes, edge, quality ->
             compressForUpload(bytes, edge, quality)
         },
@@ -363,6 +379,27 @@ class AppGraph(
             capabilities = capabilities,
             preferences = preferences,
             active = activeInventory,
+            haptics = haptics,
+            findHandoff = findHandoff,
+            fromFind = fromFind,
+            compress = compress,
+        )
+
+    /**
+     * One per `ScanRoute` entry (#342). [compress] is last and defaulted for the reason [draftViewModel]'s is:
+     * `commonTest` passes an identity function and asserts on the bytes it handed in.
+     */
+    fun findViewModel(
+        compress: suspend (ByteArray, Int, Int) -> ByteArray = { bytes, edge, quality ->
+            compressForUpload(bytes, edge, quality)
+        },
+    ): FindViewModel =
+        FindViewModel(
+            find = findRepo,
+            ai = aiRepo,
+            capabilities = capabilities,
+            active = activeInventory,
+            handoff = findHandoff,
             haptics = haptics,
             compress = compress,
         )

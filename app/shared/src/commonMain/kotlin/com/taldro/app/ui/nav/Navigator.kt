@@ -136,6 +136,15 @@ class Navigator(
         nav.navigate(DraftRoute(parentId))
     }
 
+    /**
+     * **Create it from this photo** (#342). The draft and the photograph are already in `FindHandoff`; this
+     * carries only the fact that there is something to read. No parent: a find is scoped to the inventory and
+     * says nothing about where the thing should live, exactly as a draft never proposes a location.
+     */
+    fun openDraftFromFind() {
+        nav.navigate(DraftRoute(parentId = null, fromFind = true))
+    }
+
     fun openInventories() {
         nav.navigate(InventoriesRoute)
     }

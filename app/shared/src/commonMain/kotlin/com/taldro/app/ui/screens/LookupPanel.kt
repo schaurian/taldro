@@ -39,6 +39,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.taldro.app.ai.AiCopy
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
@@ -71,6 +72,13 @@ fun LookupPanel(
     onDirtyChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     initial: String = "",
+    /**
+     * `GET /server`'s `ai.find` (#342). False composes NO **AI photo** option at all -- on a server with no
+     * provider its only possible answer is a 503, and on one older than the route a 404. Defaulted so every
+     * other caller of this panel is unchanged.
+     */
+    aiFind: Boolean = false,
+    onFind: () -> Unit = {},
 ) {
     var typed by rememberSaveable(initial) { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
@@ -178,6 +186,32 @@ fun LookupPanel(
                                 .testTag(Tags.SCAN_CAMERA),
                     ) {
                         Text("Scan a QR code")
+                    }
+                    // The third way in, under the two that are exact (#342): a photograph of the thing
+                    // itself, matched against this inventory by the provider. It SPENDS, so it says AI
+                    // (owner rule, 2026-09-22), and the line under it is what it does -- the hint belongs
+                    // here, before anything is taken, and not inside the surface it opens.
+                    if (aiFind) {
+                        OutlinedButton(
+                            onClick = {
+                                onDirtyChanged(false)
+                                onFind()
+                            },
+                            shape = MaterialTheme.shapes.medium,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = SECONDARY_TARGET_DP.dp)
+                                    .testTag(Tags.FIND_OPTION),
+                        ) {
+                            Text(AiCopy.FIND_OPTION)
+                        }
+                        Text(
+                            text = AiCopy.FIND_HINT,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag(Tags.FIND_HINT),
+                        )
                     }
                     TextButton(
                         onClick = {

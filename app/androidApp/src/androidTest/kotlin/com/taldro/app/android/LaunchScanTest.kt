@@ -17,6 +17,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.runner.lifecycle.ActivityLifecycleCallback
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import com.taldro.app.android.debug.DebugGraph
 import com.taldro.app.ui.Tags
 import org.junit.After
@@ -24,6 +27,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * The OS launch path on a device (spec 7.1): a `TECH_DISCOVERED` Intent reaching the singleTask `MainActivity`
@@ -123,14 +128,45 @@ class LaunchScanTest {
     /**
      * What the NFC service sends: the Activity's component, the dispatch action, `FLAG_ACTIVITY_NEW_TASK`, and
      * the tag's id. singleTask routes it to the running instance's `onNewIntent`.
+     *
+     * It returns only once that delivery is over. Android pauses the Activity around `onNewIntent` and resumes
+     * it afterwards, and the compose test rule counts only RESUMED roots (`ComposeRootRegistry.resumedRoots`):
+     * a `fetchSemanticsNodes` that lands inside that pause does not return an empty list, it THROWS "No compose
+     * hierarchies found", and `waitUntil` passes the throw straight out instead of polling again. That is how
+     * `a_tag_waved_while_signed_in_on_scan_resolves_at_once` failed on 2026-09-28 (PAUSED and RESUMED at
+     * 01:15:07.619, the throw in `awaitState`'s first poll). `startActivity` is asynchronous, so the latch is
+     * armed BEFORE the Intent is sent, and `waitForIdle` lets the resume's own main-thread message finish,
+     * which is where the root is registered again.
      */
     private fun wave(uid: ByteArray) {
-        context.startActivity(
-            Intent(context, MainActivity::class.java)
-                .setAction(NfcAdapter.ACTION_TECH_DISCOVERED)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(NfcAdapter.EXTRA_ID, uid),
-        )
+        val paused = CountDownLatch(1)
+        val resumed = CountDownLatch(1)
+        val callback =
+            ActivityLifecycleCallback { activity, stage ->
+                if (activity is MainActivity) {
+                    when (stage) {
+                        Stage.PAUSED -> paused.countDown()
+                        Stage.RESUMED -> if (paused.count == 0L) resumed.countDown()
+                        else -> Unit
+                    }
+                }
+            }
+        val monitor = ActivityLifecycleMonitorRegistry.getInstance()
+        monitor.addLifecycleCallback(callback)
+        try {
+            context.startActivity(
+                Intent(context, MainActivity::class.java)
+                    .setAction(NfcAdapter.ACTION_TECH_DISCOVERED)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(NfcAdapter.EXTRA_ID, uid),
+            )
+            check(resumed.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+                "the waved Intent never paused and resumed MainActivity"
+            }
+        } finally {
+            monitor.removeLifecycleCallback(callback)
+        }
+        compose.waitForIdle()
     }
 
     private fun awaitSignIn() {

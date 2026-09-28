@@ -143,6 +143,9 @@ fun HomeScreen(
     /** `GET /server`'s `ai.drafts`: false composes no camera control in the create panel at all. */
     aiDrafts: Boolean,
     onDraftFromPhoto: () -> Unit,
+    /** `GET /server`'s `ai.find` (#342): false composes no **AI photo** option on the look-up panel. */
+    aiFind: Boolean = false,
+    onFindByPhoto: () -> Unit = {},
     verification: VerificationState,
     onResendVerification: () -> Unit,
     modifier: Modifier = Modifier,
@@ -330,6 +333,13 @@ fun HomeScreen(
                 },
                 onClose = { lookup = null },
                 onDirtyChanged = scan::setDirty,
+                aiFind = aiFind,
+                // The find surface REPLACES this panel rather than standing over it: it is a camera, and a
+                // camera over a keyboard is two things asking for the same screen.
+                onFind = {
+                    lookup = null
+                    onFindByPhoto()
+                },
             )
         }
     }

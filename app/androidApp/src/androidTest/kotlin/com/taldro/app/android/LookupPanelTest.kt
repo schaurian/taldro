@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.taldro.app.ai.AiCopy
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.screens.LookupPanel
 import com.taldro.app.ui.theme.TaldroTheme
@@ -45,7 +47,10 @@ class LookupPanelTest {
     private val events = mutableListOf<String>()
     private var open by mutableStateOf(true)
 
-    private fun setPanel() {
+    /** Presses of **AI photo**, so "the option is there" and "the option does something" are two assertions. */
+    private val finds = mutableListOf<Unit>()
+
+    private fun setPanel(aiFind: Boolean = false) {
         compose.setContent {
             TaldroTheme(darkTheme = false) {
                 if (open) {
@@ -60,6 +65,8 @@ class LookupPanelTest {
                             reports += it
                             events += "dirty:$it"
                         },
+                        aiFind = aiFind,
+                        onFind = { finds += Unit },
                     )
                 }
             }
@@ -152,5 +159,35 @@ class LookupPanelTest {
 
         assertFalse("Back closed the panel", open)
         assertFalse("and the activity is still there", compose.activity.isFinishing)
+    }
+
+    /**
+     * **MUST-RUN mutation MF12.** A server with no provider offers no find.
+     *
+     * Mutation: compose the option without the `if (aiFind)` guard in `LookupPanel` -> this fails, and the
+     * app draws a control whose only possible answer is a 503 on a server with no provider, or a 404 on one
+     * older than the route. Nothing else keeps it off the screen: `ai.find` reaches this panel through one
+     * parameter, and every other test in this file composes it with the default `false`, so a guard that was
+     * deleted would be invisible everywhere but here.
+     */
+    @Test
+    fun offers_no_ai_photo_on_a_server_without_it() {
+        setPanel(aiFind = false)
+        compose.onNodeWithTag(Tags.FIND_OPTION).assertDoesNotExist()
+        compose.onNodeWithTag(Tags.FIND_HINT).assertDoesNotExist()
+    }
+
+    /** With it: the option beside the field, the word "AI" on it (owner rule), and the hint under it. */
+    @Test
+    fun offers_ai_photo_beside_the_field_when_the_server_has_it() {
+        setPanel(aiFind = true)
+        compose.onNodeWithTag(Tags.FIND_OPTION).assertIsDisplayed().assertTextEquals(AiCopy.FIND_OPTION)
+        compose.onNodeWithTag(Tags.FIND_HINT).assertTextEquals(AiCopy.FIND_HINT)
+
+        compose.onNodeWithTag(Tags.FIND_OPTION).performClick()
+        compose.waitForIdle()
+
+        assertEquals(1, finds.size)
+        assertEquals(false, reports.last())
     }
 }
