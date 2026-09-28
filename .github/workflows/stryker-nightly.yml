@@ -15,10 +15,11 @@ name: Stryker
 
 on:
   schedule:
-    # 04:00 Europe/Berlin in summer, 03:00 in winter -- after nightly.yml (01:00 UTC) has had its
-    # runner and while mutants-nightly.yml (01:30 UTC) is still going: the four runners share eight
-    # threads, which is why the Stryker step below asks for three of them and not all.
-    - cron: "0 2 * * *"
+    # 23:53 Europe/Berlin in summer, 22:53 in winter: half an hour after mutants-nightly.yml, whose
+    # schedule comment says why the evening and why off the hour. The two share a concurrency group
+    # below, so this one waits for that one rather than running beside it; the four runners share
+    # eight threads with main's CI, which is also why the Stryker step asks for three of them.
+    - cron: "53 21 * * *"
   workflow_dispatch:
     inputs:
       since:
@@ -36,8 +37,9 @@ on:
 
 permissions: {}
 
+# Shared with mutants-nightly.yml: see the comment on its `concurrency`.
 concurrency:
-  group: stryker-nightly
+  group: mutation-nightly
   cancel-in-progress: false
 
 defaults:

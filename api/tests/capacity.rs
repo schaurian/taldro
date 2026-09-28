@@ -730,12 +730,128 @@ async fn wait_until_blocked(pool: &PgPool, n: i64) {
 // or a client disconnect is earlier. The exhausted-budget tests above cannot see this: they hold
 // the budget from the outside, so acquisition fails whether or not the permit is then held, and a
 // permit dropped right after acquiring gives the budget straight back either way. These watch the
-// budget's free MiB while real work runs.
+// budget's free MiB while the blocking work is pending.
+//
+// Neither may race the blocking work. Until 2026-09-28 they watched a real hash (or decode) run and
+// aborted the request "mid-hash", which assumed the watching task reaches `abort` before the
+// blocking thread finishes. On a starved CI runner it does not: run 36375636487 spent 33 s in the
+// login test, the hash finished first and gave its permit back, and line 800 saw a whole budget --
+// a correct product failing its own test. So the blocking work is now made to WAIT: every thread
+// the blocking pool may start is parked first (`ParkedBlockingPool`), the request's closure queues
+// behind them holding its permit, and it runs only when the test lets it. No wall-clock ordering
+// is assumed anywhere; the remaining time bounds are hang detectors.
+
+/// A hang detector for the waits below, not a performance budget: generous, because a starved
+/// runner stretches every wall-clock interval by an unknown factor.
+const HANG: Duration = Duration::from_secs(120);
+
+/// Every thread tokio's blocking pool may start, occupied until this is dropped, so blocking work
+/// handed to the pool in the meantime QUEUES instead of running.
+///
+/// `#[sqlx::test]` runs the test on `tokio::runtime::Builder::new_current_thread().enable_all()`
+/// (sqlx-core 0.8 `rt::test_block_on`), whose blocking pool is capped at tokio's default
+/// `max_blocking_threads`, 512 (`runtime/builder.rs`: "The default value is 512."). A queued
+/// closure still owns what was moved into it: dropping the request future drops only the
+/// `JoinHandle`, which detaches the task rather than cancelling it.
+///
+/// Dropped on every way out, a panic included, so a failing test never leaves the runtime's
+/// shutdown waiting on parked threads.
+struct ParkedBlockingPool {
+    release: std::sync::Arc<(std::sync::Mutex<bool>, std::sync::Condvar)>,
+}
+
+const MAX_BLOCKING_THREADS: usize = 512;
+
+impl ParkedBlockingPool {
+    async fn park() -> ParkedBlockingPool {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::{Arc, Condvar, Mutex};
+        let release = Arc::new((Mutex::new(false), Condvar::new()));
+        let started = Arc::new(AtomicUsize::new(0));
+        for _ in 0..MAX_BLOCKING_THREADS {
+            let release = Arc::clone(&release);
+            let started = Arc::clone(&started);
+            // Detached on purpose: each returns as soon as `release` is set.
+            drop(tokio::task::spawn_blocking(move || {
+                started.fetch_add(1, Ordering::SeqCst);
+                let (lock, cvar) = &*release;
+                let mut go = lock.lock().unwrap();
+                while !*go {
+                    go = cvar.wait(go).unwrap();
+                }
+            }));
+        }
+        let parked = ParkedBlockingPool { release };
+        // All of them RUNNING at once is the proof that every thread is taken: a closure only
+        // starts on a thread of its own, and none of these gives its thread back until released.
+        let t = Instant::now();
+        while started.load(Ordering::SeqCst) < MAX_BLOCKING_THREADS {
+            assert!(
+                t.elapsed() < HANG,
+                "only {} of {MAX_BLOCKING_THREADS} blocking threads started",
+                started.load(Ordering::SeqCst)
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        parked
+    }
+}
+
+impl Drop for ParkedBlockingPool {
+    fn drop(&mut self) {
+        let (lock, cvar) = &*self.release;
+        // A poisoned lock still holds the flag; set it either way.
+        *lock.lock().unwrap_or_else(|e| e.into_inner()) = true;
+        cvar.notify_all();
+    }
+}
+
+/// Polls until `done` holds, failing after [`HANG`] with `what`.
+async fn until(what: &str, mut done: impl FnMut() -> bool) {
+    let t = Instant::now();
+    while !done() {
+        assert!(t.elapsed() < HANG, "{what}");
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+}
+
+/// Brings `request` to the point where it has taken its permit and handed its blocking work to the
+/// pool -- which cannot run it -- and returns the parked pool.
+///
+/// The request is parked on the budget first, by holding all of it, so everything it does before
+/// its blocking work (reading the account, probing the image, and the one `spawn_blocking` a decode
+/// runs before its permit) happens while the pool is still free; nothing but the permitted closure
+/// is left for after the park. Releasing the hold then hands the waiter its permit, and
+/// `waiting()` falling to zero says the request's task has been polled past `acquire` -- and,
+/// since `spawn_blocking` follows `acquire` in the same poll on this single-threaded runtime,
+/// past handing its closure over.
+async fn park_at_blocking_work(
+    budget: &taldro::capacity::Budget,
+    request: &tokio::task::JoinHandle<StatusCode>,
+) -> ParkedBlockingPool {
+    let total = BLOCKING_BUDGET_MIB;
+    let hold = budget.hold(total).await;
+    // `hold` itself counted as waiting until it was granted; from here the count is the request.
+    until("the request never queued for its permit", || {
+        budget.waiting() == 1 || request.is_finished()
+    })
+    .await;
+    assert!(
+        !request.is_finished(),
+        "the request finished without asking the budget for a permit"
+    );
+    let parked = ParkedBlockingPool::park().await;
+    drop(hold);
+    until("the request never took its permit", || {
+        budget.waiting() == 0
+    })
+    .await;
+    parked
+}
 
 /// A nearly-8 MP RGBA PNG whose smooth horizontal gradient compresses to ~160 KB -- well under the
-/// image limit as base64 -- yet still takes a fifth of a second or more to decode, since a decode
-/// writes all 8 million pixels whatever the file compressed to. That gives a wide window in which
-/// its permit is observably held.
+/// image limit as base64 -- and whose decode weighs well over half the budget: an unmistakable
+/// drop when its permit is taken.
 fn big_gradient_png_base64() -> String {
     let (w, h) = (3266u32, 2449u32); // 7 998 434 px, just under the 8 MP budget
     let img = RgbaImage::from_fn(w, h, |x, _| {
@@ -748,9 +864,9 @@ fn big_gradient_png_base64() -> String {
 }
 
 /// A login holds its argon2 permit for the whole verify and does not give it back when the request
-/// is abandoned mid-hash. Fails under a permit dropped right after acquiring (the budget never
-/// drops), and under a permit held by the request future rather than the blocking thread (aborting
-/// the request releases memory the hash still uses).
+/// is abandoned before the hash is done. Fails under a permit dropped right after acquiring (the
+/// budget never drops), and under a permit held by the request future rather than the blocking
+/// thread (aborting the request releases memory the hash still needs).
 #[sqlx::test]
 async fn a_login_holds_its_argon2_permit_until_the_hash_is_done(pool: PgPool) {
     let app = App::new(pool);
@@ -759,7 +875,7 @@ async fn a_login_holds_its_argon2_permit_until_the_hash_is_done(pool: PgPool) {
     let total = BLOCKING_BUDGET_MIB as usize;
     assert_eq!(budget.available_mib(), total, "the budget starts whole");
 
-    // Drive the login on another task so this one can watch the budget while it runs.
+    // Drive the login on another task so this one can watch the budget while it is pending.
     let driver = App {
         router: app.router.clone(),
         state: app.state.clone(),
@@ -772,29 +888,21 @@ async fn a_login_holds_its_argon2_permit_until_the_hash_is_done(pool: PgPool) {
             .await
             .status
     });
+    let parked = park_at_blocking_work(&budget, &login).await;
 
-    // While the hash runs, exactly one argon2 weight is held.
-    let started = Instant::now();
-    while budget.available_mib() == total {
-        assert!(
-            !login.is_finished(),
-            "the login finished without ever holding the budget: the permit is not held while \
-             the hash runs"
-        );
-        assert!(
-            started.elapsed() < Duration::from_secs(30),
-            "the hash never started"
-        );
-        tokio::time::sleep(Duration::from_micros(200)).await;
-    }
+    // The hash is handed over and cannot have run: exactly one argon2 weight is held for it.
+    assert!(
+        !login.is_finished(),
+        "the login finished while no blocking thread was free"
+    );
     assert_eq!(
         budget.available_mib(),
         total - ARGON2_MIB as usize,
-        "one argon2 weight is held while the hash runs"
+        "one argon2 weight is held while the hash is pending"
     );
 
-    // Abandon the request mid-hash. The blocking thread cannot be cancelled and still holds the
-    // memory, so the permit -- moved into it -- must not come back yet.
+    // Abandon the request. The blocking work cannot be cancelled and will still need the memory,
+    // so the permit -- moved into it -- must not come back.
     login.abort();
     let _ = login.await;
     assert_eq!(
@@ -803,16 +911,13 @@ async fn a_login_holds_its_argon2_permit_until_the_hash_is_done(pool: PgPool) {
         "an aborted request must not release the memory its blocking thread is still using"
     );
 
-    // But it is released once that thread finishes: nothing leaks.
-    let started = Instant::now();
-    while budget.available_mib() != total {
-        assert!(
-            started.elapsed() < Duration::from_secs(30),
-            "the permit was never released: the budget leaked {} MiB",
-            total - budget.available_mib()
-        );
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    // But it is released once that work has run: nothing leaks.
+    drop(parked);
+    until(
+        "the argon2 permit was never released: the budget leaked",
+        || budget.available_mib() == total,
+    )
+    .await;
 }
 
 /// The same contract for an image decode, whose permit is far larger (over 100 MiB). Holding a
@@ -835,9 +940,10 @@ async fn a_decode_holds_its_permit_until_the_decode_is_done(pool: PgPool) {
         "an 8 MP decode should weigh over 100 MiB, weighed {cost}"
     );
     // Wait for the whole budget back after bootstrap's hash.
-    while budget.available_mib() != total {
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    until("bootstrap's hash never gave the budget back", || {
+        budget.available_mib() == total
+    })
+    .await;
 
     let driver = App {
         router: app.router.clone(),
@@ -855,26 +961,19 @@ async fn a_decode_holds_its_permit_until_the_decode_is_done(pool: PgPool) {
             .await
             .status
     });
+    let parked = park_at_blocking_work(&budget, &create).await;
 
-    let started = Instant::now();
-    while budget.available_mib() == total {
-        assert!(
-            !create.is_finished(),
-            "the decode finished without ever holding the budget"
-        );
-        assert!(
-            started.elapsed() < Duration::from_secs(30),
-            "the decode never started"
-        );
-        tokio::time::sleep(Duration::from_micros(200)).await;
-    }
+    assert!(
+        !create.is_finished(),
+        "the upload finished while no blocking thread was free"
+    );
     assert_eq!(
         budget.available_mib(),
         total - cost,
-        "the decode's whole weight is held while it runs"
+        "the decode's whole weight is held while it is pending"
     );
 
-    // Abandon the request mid-decode; the blocking thread runs on and still holds the pixels.
+    // Abandon the request; the decode will still run and still needs the pixels' memory.
     create.abort();
     let _ = create.await;
     assert_eq!(
@@ -883,12 +982,9 @@ async fn a_decode_holds_its_permit_until_the_decode_is_done(pool: PgPool) {
         "an aborted upload must not release the memory its decode is still using"
     );
 
-    let started = Instant::now();
-    while budget.available_mib() != total {
-        assert!(
-            started.elapsed() < Duration::from_secs(30),
-            "the decode's permit was never released"
-        );
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    drop(parked);
+    until("the decode's permit was never released", || {
+        budget.available_mib() == total
+    })
+    .await;
 }

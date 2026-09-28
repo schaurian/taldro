@@ -12,7 +12,6 @@ name: Nightly
 on:
   schedule:
     # 03:00 Europe/Berlin in summer, 02:00 in winter -- GitHub's cron is UTC and has no zones.
-    # Half an hour before mutants-nightly.yml, which runs on the other build host.
     - cron: "0 1 * * *"
   workflow_dispatch:
 

@@ -8,9 +8,17 @@ on:
 permissions:
   contents: read
 
+# A pull request cancels its superseded run; main never cancels a RUNNING one. Until 2026-09-28 main
+# did too, and Build (build.yml, `workflow_run` on CI success) only ever sees a CI run that
+# finished, so on a busy day every merge killed the previous main CI before it got there: staging
+# sat on sha-5465beb for about nine hours through a dozen merges (runs 36394921088, 36403921490,
+# 36404006903 cancelled). Now a main run always finishes. The group still queues on main: GitHub
+# keeps one running and one waiting run per group and replaces the waiting one with a newer push,
+# so a burst of merges runs one main CI at a time, the commits in between are skipped, and the
+# newest commit always gets its CI and its Build. That is more runner time on busy days, bought for staging always catching up.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Which areas a pull request actually touches, so a job that cannot be affected does not run.
