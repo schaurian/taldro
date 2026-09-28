@@ -73,6 +73,10 @@ env:
     visible:
       id: "draft.markName"
     timeout: 90000
+# #374: every open form draws where the item goes -- a suggestion or Top level. Structure only: the words
+# depend on staging's inventory.
+- assertVisible:
+    id: "draft.place"
 - assertVisible:
     id: "draft.preview"
 - takeScreenshot: app/e2e/out/${RUN_ID}/draft-filled

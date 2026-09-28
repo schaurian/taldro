@@ -6,6 +6,8 @@ import com.taldro.app.api.generated.models.ImageWrite
 import com.taldro.app.api.generated.models.ItemDetail
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.ItemsPage
+import com.taldro.app.api.generated.models.PlacementAnswer
+import com.taldro.app.api.generated.models.PlacementRequest
 import com.taldro.app.api.generated.models.SearchResults
 import com.taldro.app.api.generated.models.UpdateItem
 import com.taldro.app.auth.ActiveInventory
@@ -89,6 +91,16 @@ class ItemRepository(
     ): ApiResult<SearchResults> {
         val inv = active.id ?: return noInventory()
         return client.call { items.search(inv, q, limit) }
+    }
+
+    /**
+     * `POST …/placement` (#374): where a new item with these words most likely belongs. NOT an AI route --
+     * no provider, nothing billed -- which is why it lives here beside [searchByMeaning]. Never cached: the
+     * answer is about words nobody has saved.
+     */
+    suspend fun suggestPlacement(body: PlacementRequest): ApiResult<PlacementAnswer> {
+        val inv = active.id ?: return noInventory()
+        return client.call { items.suggestPlacement(inv, body) }
     }
 
     /**

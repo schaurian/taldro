@@ -15,12 +15,16 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,10 +34,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -61,6 +68,9 @@ import com.taldro.app.vm.DraftEvent
 import com.taldro.app.vm.DraftStage
 import com.taldro.app.vm.DraftUiState
 import com.taldro.app.vm.DraftViewModel
+import com.taldro.app.vm.PlaceCopy
+import com.taldro.app.vm.PlacePick
+import com.taldro.app.vm.PlacePickerState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.decodeToImageBitmap
@@ -75,6 +85,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * the photograph survives every failure so a refused draft costs a correction rather than a second picture.
  */
 @Composable
+@OptIn(ExperimentalComposeUiApi::class) // BackHandler, as `FindPanel` uses it.
 fun DraftScreen(
     vm: DraftViewModel,
     imageSource: ImageSource,
@@ -90,6 +101,8 @@ fun DraftScreen(
     LaunchedEffect(vm) {
         vm.events.collect { event -> if (event is DraftEvent.Created) onCreated(event.itemId) }
     }
+    // Back closes the in-screen picker before it leaves the screen (#374).
+    BackHandler(enabled = state.placePicker != null) { vm.closePlacePicker() }
     // The permission is asked for on entry and answered by CameraPreview's launcher, exactly as PhotoScreen
     // does it: the request goes into the scanner's BUFFERED channel and waits for that collector.
     LaunchedEffect(codeScanner, cameraState, state.stage) {
@@ -112,7 +125,18 @@ fun DraftScreen(
                 CaptureStage(codeScanner, imageSource, vm, scope, Modifier.weight(1f))
 
             DraftStage.Editing ->
-                DraftForm(
+                state.placePicker?.let { picker ->
+                    PlacePicker(
+                        picker,
+                        PlacePickerActions(
+                            setQuery = vm::setPlaceQuery,
+                            pick = vm::pickPlace,
+                            confirm = vm::confirmPlace,
+                            cancel = vm::closePlacePicker,
+                        ),
+                        Modifier.weight(1f),
+                    )
+                } ?: DraftForm(
                     state = state,
                     actions =
                         DraftFormActions(
@@ -127,6 +151,7 @@ fun DraftScreen(
                             acceptTag = vm::acceptTag,
                             retake = vm::retake,
                             draftNow = vm::draftNow,
+                            changePlace = vm::openPlacePicker,
                         ),
                     modifier = Modifier.weight(1f),
                 )
@@ -134,7 +159,8 @@ fun DraftScreen(
         state.error?.let {
             ErrorBanner(error = it, tag = Tags.DRAFT_ERROR, codeTag = Tags.DRAFT_ERROR_CODE)
         }
-        if (state.stage == DraftStage.Editing) {
+        // **Add** is hidden while the picker is open: the picker's own confirm is the one primary then.
+        if (state.stage == DraftStage.Editing && state.placePicker == null) {
             // Only **Add** is here. The manual draft lives in the form, beside the notice that makes a
             // person reach for it, and `ThumbBar` caps at 45 % of the screen: two stacked full-width
             // controls in it is what pushes a primary off the bottom edge.
@@ -231,6 +257,8 @@ class DraftFormActions(
     val acceptTag: (String) -> Unit = {},
     val retake: () -> Unit = {},
     val draftNow: () -> Unit = {},
+    /** #374: **Change** on the Goes in row opens the in-screen picker. */
+    val changePlace: () -> Unit = {},
 )
 
 /**
@@ -335,6 +363,8 @@ fun DraftForm(
             markTag = Tags.DRAFT_MARK_DESCRIPTION,
             onClearDrafted = actions.clearDraftedDescription,
         )
+        // #374. Not drawn when the screen was opened inside a place: that place is the person's already.
+        if (!state.placeFixed) PlaceRow(state, onChange = actions.changePlace)
         // Last, because somebody may never open it -- and both halves of it are the same kind of thing: a
         // detail about the object that is not its name.
         SectionHeading(AiCopy.SECTION_DETAILS)
@@ -557,6 +587,123 @@ private fun MarkedField(
             // a non-empty name came back from the draft and it is marked.
             if (onClearDrafted == null) DraftedMark(markTag) else DraftedChip(label, onClearDrafted, markTag)
         }
+    }
+}
+
+/**
+ * **Goes in**: where the new item will be created, why, and the one control that changes it (#374). The
+ * reason is a polite live region because it arrives while somebody is still typing.
+ */
+@Composable
+fun PlaceRow(
+    state: DraftUiState,
+    onChange: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().testTag(Tags.DRAFT_PLACE)) {
+        Text(PlaceCopy.LABEL, style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    state.placeName ?: PlaceCopy.TOP,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.testTag(Tags.DRAFT_PLACE_NAME),
+                )
+                val path = PlaceCopy.path(state.placePath)
+                if (path.isNotEmpty()) Text(path, style = MaterialTheme.typography.bodySmall)
+            }
+            TextButton(
+                onClick = onChange,
+                modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.DRAFT_PLACE_CHANGE),
+            ) { Text(PlaceCopy.CHANGE) }
+        }
+        state.placeReason?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag(Tags.DRAFT_PLACE_REASON).semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+    }
+}
+
+class PlacePickerActions(
+    val setQuery: (String) -> Unit = {},
+    val pick: (PlacePick) -> Unit = {},
+    val confirm: () -> Unit = {},
+    val cancel: () -> Unit = {},
+)
+
+/**
+ * The in-screen picker. In the screen's own composition and not a `ModalBottomSheet`, because Maestro selects
+ * by id in ONE Compose root (`HomeScreen.kt`'s `SortMenu` records the same decision). Select, then confirm --
+ * `ItemPicker.tsx`'s rule, for the same reason: a list that scrolls must not act on one tap.
+ */
+@Composable
+fun PlacePicker(
+    picker: PlacePickerState,
+    actions: PlacePickerActions,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier.fillMaxSize().padding(horizontal = GUTTER_DP.dp).testTag(Tags.PLACE_PICKER),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            PlaceCopy.PICK_TITLE,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() },
+        )
+        OutlinedTextField(
+            value = picker.query,
+            onValueChange = actions.setQuery,
+            singleLine = true,
+            label = { Text(PlaceCopy.PICK_SEARCH) },
+            modifier = Modifier.fillMaxWidth().testTag(Tags.PLACE_PICKER_SEARCH),
+        )
+        ProgressHairline(visible = picker.loading)
+        LazyColumn(Modifier.weight(1f)) {
+            item {
+                PickRow(PlaceCopy.TOP, picker.picked != null && picker.picked.id == null, Tags.PLACE_PICKER_TOP) {
+                    actions.pick(PlacePick(null, PlaceCopy.TOP))
+                }
+            }
+            items(picker.rows, key = { it.id }) { row ->
+                PickRow(row.name, picker.picked?.id == row.id, Tags.PLACE_PICKER_ROW) {
+                    actions.pick(PlacePick(row.id, row.name))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextButton(
+                onClick = actions.cancel,
+                modifier = Modifier.weight(1f).heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.PLACE_PICKER_CANCEL),
+            ) { Text(PlaceCopy.PICK_CANCEL) }
+            Button(
+                onClick = actions.confirm,
+                enabled = picker.picked != null,
+                modifier = Modifier.weight(1f).heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.PLACE_PICKER_CONFIRM),
+            ) { Text(PlaceCopy.pickConfirm(picker.picked?.name)) }
+        }
+    }
+}
+
+@Composable
+private fun PickRow(
+    name: String,
+    selected: Boolean,
+    tag: String,
+    onPick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = SECONDARY_TARGET_DP.dp)
+            .selectable(selected = selected, onClick = onPick, role = Role.RadioButton)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 8.dp))
     }
 }
 

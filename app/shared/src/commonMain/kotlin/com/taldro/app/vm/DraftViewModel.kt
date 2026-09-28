@@ -12,6 +12,8 @@ import com.taldro.app.api.generated.models.AiDraft
 import com.taldro.app.api.generated.models.CreateItem
 import com.taldro.app.api.generated.models.ImageWrite
 import com.taldro.app.api.generated.models.MyAi
+import com.taldro.app.api.generated.models.PathEntry
+import com.taldro.app.api.generated.models.PlacementRequest
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.canEdit
 import com.taldro.app.net.ApiResult
@@ -23,12 +25,16 @@ import com.taldro.app.platform.ScannerPreferences
 import com.taldro.app.platform.compressForUpload
 import com.taldro.app.repo.ItemRepository
 import com.taldro.app.scan.CodePayload
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.io.encoding.Base64
@@ -73,6 +79,18 @@ data class DraftUiState(
     val myAi: MyAi? = null,
     val busy: Boolean = false,
     val error: TaldroError? = null,
+    /** #374. The box's name for the row; null draws **Top level**. [parentId] is the place itself. */
+    val placeName: String? = null,
+    /** The box's ancestors, root first; only a suggestion carries them. */
+    val placePath: List<PathEntry> = emptyList(),
+    /** Why this place, in words; only a suggestion has one. */
+    val placeReason: String? = null,
+    /** Given when the screen opened, or picked since: no answer replaces it. */
+    val placePinned: Boolean = false,
+    /** Given when the screen opened: the row is not drawn. */
+    val placeFixed: Boolean = false,
+    /** Non-null while the in-screen picker is open. */
+    val placePicker: PlacePickerState? = null,
 ) {
     val canSave: Boolean get() = photo != null && name.isNotBlank() && !busy
 
@@ -110,6 +128,7 @@ sealed interface DraftEvent {
  * around.
  */
 @Suppress("LongParameterList", "TooManyFunctions")
+@OptIn(FlowPreview::class)
 class DraftViewModel(
     parentId: String?,
     private val items: ItemRepository,
@@ -128,7 +147,20 @@ class DraftViewModel(
         compressForUpload(bytes, edge, quality)
     },
 ) : ViewModel() {
-    private val mutable = MutableStateFlow(DraftUiState(parentId = parentId))
+    /**
+     * A screen opened inside a place starts PINNED (#374): that place is the person's choice, and nothing
+     * asks about it or replaces it (MA1). A screen opened at the top level starts open.
+     */
+    private val mutable =
+        MutableStateFlow(
+            DraftUiState(parentId = parentId, placePinned = parentId != null, placeFixed = parentId != null),
+        )
+
+    /** The words to ask about, or null for "ask nothing". Debounced in `init`. */
+    private val placeWords = MutableStateFlow<PlacementRequest?>(null)
+
+    /** The picker's search, or null while it is closed. */
+    private val pickerQueries = MutableStateFlow<String?>(null)
     val state: StateFlow<DraftUiState> = mutable.asStateFlow()
 
     private val channel = MutableSharedFlow<DraftEvent>(extraBufferCapacity = 1)
@@ -162,6 +194,22 @@ class DraftViewModel(
                 )
             }
             refreshAllowance()
+        }
+        // #374. One request per settled pause, the latest words only; an answer to words the person has since
+        // changed is cancelled by `collectLatest`. A failure -- an older server's 404, the contract's 501 -- is
+        // no suggestion and no notice.
+        viewModelScope.launch {
+            placeWords.debounce(PLACE_DEBOUNCE_MS).distinctUntilChanged().collectLatest { body ->
+                if (body == null || mutable.value.placePinned) return@collectLatest
+                val result = items.suggestPlacement(body)
+                if (result is ApiResult.Ok) {
+                    val suggestion = result.value.suggestion ?: return@collectLatest
+                    mutable.update { it.withSuggestion(suggestion) }
+                }
+            }
+        }
+        viewModelScope.launch {
+            pickerQueries.debounce(PICK_DEBOUNCE_MS).collectLatest { q -> if (q != null) loadPickRows(q) }
         }
     }
 
@@ -272,13 +320,20 @@ class DraftViewModel(
             )
         }
         haptics.play(Feedback.ADDED)
+        placeChanged()
     }
 
     // --- the form ---
 
-    fun setName(text: String) = mutable.update { it.copy(name = text, nameDrafted = false) }
+    fun setName(text: String) {
+        mutable.update { it.copy(name = text, nameDrafted = false) }
+        placeChanged()
+    }
 
-    fun setDescription(text: String) = mutable.update { it.copy(description = text, descriptionDrafted = false) }
+    fun setDescription(text: String) {
+        mutable.update { it.copy(description = text, descriptionDrafted = false) }
+        placeChanged()
+    }
 
     /**
      * The person rejected what the model wrote in this field: the VALUE goes AND the MARK goes, together.
@@ -293,9 +348,15 @@ class DraftViewModel(
      * Here it is one `copy`, it is named after the gesture the chip's dismiss performs, and either half can be
      * removed on its own to see the test fail.
      */
-    fun clearDraftedName() = mutable.update { it.copy(name = "", nameDrafted = false) }
+    fun clearDraftedName() {
+        mutable.update { it.copy(name = "", nameDrafted = false) }
+        placeChanged()
+    }
 
-    fun clearDraftedDescription() = mutable.update { it.copy(description = "", descriptionDrafted = false) }
+    fun clearDraftedDescription() {
+        mutable.update { it.copy(description = "", descriptionDrafted = false) }
+        placeChanged()
+    }
 
     fun addProperty() = mutable.update { it.copy(properties = it.properties + DraftProperty("", "")) }
 
@@ -309,8 +370,10 @@ class DraftViewModel(
         value: String,
     ) = editRow(index) { it.copy(value = value, drafted = false) }
 
-    fun removeProperty(index: Int) =
+    fun removeProperty(index: Int) {
         mutable.update { st -> st.copy(properties = st.properties.filterIndexed { i, _ -> i != index }) }
+        placeChanged()
+    }
 
     fun acceptTag(tag: String) =
         mutable.update { it.copy(tags = it.tags + tag, suggestedTags = it.suggestedTags - tag) }
@@ -330,6 +393,12 @@ class DraftViewModel(
                 autoDraft = it.autoDraft,
                 generic = it.generic,
                 myAi = it.myAi,
+                // A new photograph is a new item in the SAME place: a given or picked place stays pinned (MA4).
+                placeName = it.placeName,
+                placePath = it.placePath,
+                placeReason = it.placeReason,
+                placePinned = it.placePinned,
+                placeFixed = it.placeFixed,
             )
         }
 
@@ -377,11 +446,59 @@ class DraftViewModel(
         }
     }
 
+    // --- the place (#374) ---
+
+    fun openPlacePicker() {
+        mutable.update { it.copy(placePicker = PlacePickerState()) }
+        pickerQueries.value = ""
+    }
+
+    fun setPlaceQuery(q: String) {
+        mutable.update { st -> st.copy(placePicker = st.placePicker?.copy(query = q, loading = true)) }
+        pickerQueries.value = q
+    }
+
+    fun pickPlace(pick: PlacePick) = mutable.update { st -> st.copy(placePicker = st.placePicker?.copy(picked = pick)) }
+
+    /** The person's choice: it pins the place, so no later answer replaces it (MA2). */
+    fun confirmPlace() {
+        val pick = mutable.value.placePicker?.picked ?: return
+        mutable.update { it.withChosenPlace(pick) }
+        pickerQueries.value = null
+        placeWords.value = null
+    }
+
+    fun closePlacePicker() {
+        mutable.update { it.copy(placePicker = null) }
+        pickerQueries.value = null
+    }
+
+    private fun placeChanged() {
+        val st = mutable.value
+        placeWords.value = if (st.placePinned) null else placementBody(st.name, st.description, st.properties)
+    }
+
+    /** Empty: the top level's first page, as Browse shows it. Otherwise the whole inventory's matches. */
+    private suspend fun loadPickRows(q: String) {
+        val result = if (q.isBlank()) items.children(null) else items.search(q.trim())
+        mutable.update { st ->
+            val picker = st.placePicker ?: return@update st
+            when (result) {
+                is ApiResult.Ok -> st.copy(placePicker = picker.copy(rows = result.value.items, loading = false))
+                is ApiResult.Err -> st.copy(placePicker = picker.copy(loading = false))
+            }
+        }
+    }
+
+    /** A property's words are words about the thing too, so an edit asks again where it goes (#374). */
     private fun editRow(
         index: Int,
         change: (DraftProperty) -> DraftProperty,
-    ) = mutable.update { st ->
-        st.copy(properties = st.properties.mapIndexed { i, row -> if (i == index) change(row) else row })
+    ) {
+        mutable.update { st ->
+            st.copy(properties = st.properties.mapIndexed { i, row -> if (i == index) change(row) else row })
+        }
+        placeChanged()
     }
 
     /**
@@ -401,6 +518,9 @@ class DraftViewModel(
         const val MAX_EDGE = 2048
         const val QUALITY = 85
         const val SERIAL = "serial"
+
+        /** The picker's search settles faster than the placement ask: it answers a person looking at a list. */
+        const val PICK_DEBOUNCE_MS = 250L
         private const val JPEG = "image/jpeg"
     }
 }

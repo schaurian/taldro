@@ -566,6 +566,20 @@ object Tags {
     /** The one line a failed or refused draft leaves; its sibling carries the API code a flow asserts on. */
     const val DRAFT_NOTICE = "draft.notice"
     const val DRAFT_NOTICE_CODE = "draft.noticeCode"
+
+    /** #374: the place the new item goes, its name, the reason, and the control that changes it. */
+    const val DRAFT_PLACE = "draft.place"
+    const val DRAFT_PLACE_NAME = "draft.placeName"
+    const val DRAFT_PLACE_REASON = "draft.placeReason"
+    const val DRAFT_PLACE_CHANGE = "draft.placeChange"
+
+    /** The in-screen picker (not a sheet: Maestro reaches one Compose root only). */
+    const val PLACE_PICKER = "place.picker"
+    const val PLACE_PICKER_SEARCH = "place.pickerSearch"
+    const val PLACE_PICKER_TOP = "place.pickerTop"
+    const val PLACE_PICKER_ROW = "place.pickerRow"
+    const val PLACE_PICKER_CONFIRM = "place.pickerConfirm"
+    const val PLACE_PICKER_CANCEL = "place.pickerCancel"
     const val DRAFT_ERROR = "draft.error"
     const val DRAFT_ERROR_CODE = "draft.errorCode"
 
@@ -1172,6 +1186,16 @@ object Tags {
             DRAFT_ACTION_NOTES,
             DRAFT_NOTICE,
             DRAFT_NOTICE_CODE,
+            DRAFT_PLACE,
+            DRAFT_PLACE_NAME,
+            DRAFT_PLACE_REASON,
+            DRAFT_PLACE_CHANGE,
+            PLACE_PICKER,
+            PLACE_PICKER_SEARCH,
+            PLACE_PICKER_TOP,
+            PLACE_PICKER_ROW,
+            PLACE_PICKER_CONFIRM,
+            PLACE_PICKER_CANCEL,
             DRAFT_ERROR,
             DRAFT_ERROR_CODE,
             BROWSE_CREATE_PHOTO,
