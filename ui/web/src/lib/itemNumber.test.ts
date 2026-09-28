@@ -35,11 +35,40 @@ describe('compareNumbers', () => {
     expect(compareNumbers('001-000', '000-999')).toBeGreaterThan(0)
   })
 
+  it('orders digit runs of the same length by value, both ways round', () => {
+    // Same length after the padding comes off, so only the digits themselves can decide.
+    expect(compareNumbers('000-042', '000-043')).toBeLessThan(0)
+    expect(compareNumbers('000-043', '000-042')).toBeGreaterThan(0)
+    expect(compareNumbers('shelf-19', 'shelf-12')).toBeGreaterThan(0)
+  })
+
+  it('puts a number before a word that starts at the same place', () => {
+    // A digit is text here, not a run to compare against nothing: '1' sorts before 'b' the way
+    // it does in the app, and a box labelled "10" does not jump behind "box".
+    expect(compareNumbers('10', 'box')).toBeLessThan(0)
+    expect(compareNumbers('box', '10')).toBeGreaterThan(0)
+    expect(compareNumbers('shelf-2', 'shelf-a')).toBeLessThan(0)
+  })
+
   it('walks the text between the digit runs', () => {
     expect(compareNumbers('shelf-2', 'shelf-10')).toBeLessThan(0)
     expect(compareNumbers('sheet-2', 'shelf-2')).toBeLessThan(0)
     expect(compareNumbers('Shelf-2', 'shelf-3')).toBeLessThan(0)
     expect(compareNumbers('000-004', 'shelf-1')).toBeLessThan(0)
+  })
+
+  it('walks the text in the other direction too', () => {
+    expect(compareNumbers('shelf-2', 'sheet-2')).toBeGreaterThan(0)
+    expect(compareNumbers('shelf-3', 'Shelf-2')).toBeGreaterThan(0)
+  })
+
+  it('folds case to lower case, so punctuation sorts where the app puts it', () => {
+    // The app compares `lowercaseChar()`. Folding to UPPER case instead would move the six
+    // characters between 'Z' and 'a' in the code table ([ \ ] ^ _ `) from before the letters to
+    // after them: "box_2" would follow "boxa" on the web and precede it in the app.
+    expect(compareNumbers('box_2', 'boxa')).toBeLessThan(0)
+    expect(compareNumbers('BOX_2', 'boxa')).toBeLessThan(0)
+    expect(compareNumbers('boxa', 'box_2')).toBeGreaterThan(0)
   })
 
   it('ignores the padding itself', () => {

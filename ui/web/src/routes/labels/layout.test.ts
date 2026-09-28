@@ -45,4 +45,43 @@ describe('label sheet geometry', () => {
     expect(clampSpec({ ...DEFAULT_SHEET, startAt: 999 }).startAt).toBe(70)
     expect(clampSpec({}).startAt).toBe(1)
   })
+
+  it('prints nothing for zero labels, even on a part-used sheet', () => {
+    // Starting at cell 5 still means no sheet goes through the printer when there is nothing to print.
+    expect(pageCount(0, { ...DEFAULT_SHEET, startAt: 5 })).toBe(0)
+    expect(pageCount(0, { ...DEFAULT_SHEET, startAt: 70 })).toBe(0)
+    expect(place(0, { ...DEFAULT_SHEET, startAt: 5 })).toEqual([])
+  })
+
+  it('pulls a margin that leaves no room for a label back to one label from the edge', () => {
+    // A4 is 210 x 297 mm and a label 25 mm: the widest left margin that still fits one column is 185 mm,
+    // the tallest top margin that still fits one row is 272 mm.
+    const pushed = clampSpec({ ...DEFAULT_SHEET, marginLeftMm: 400, marginTopMm: 400 })
+    expect(pushed.marginLeftMm).toBe(185)
+    expect(pushed.marginTopMm).toBe(272)
+    expect(pushed.columns).toBe(1)
+    expect(pushed.rows).toBe(1)
+    const [only] = place(1, pushed)
+    expect(only?.xMm).toBe(185)
+    expect(only?.yMm).toBe(272)
+    expect(clampSpec({ ...DEFAULT_SHEET, marginLeftMm: -3, marginTopMm: -3 })).toMatchObject({
+      marginLeftMm: 0,
+      marginTopMm: 0,
+    })
+  })
+
+  it('falls back to the default sheet for a field that holds no number', () => {
+    // The controls are free-typed: an emptied or garbled field arrives as NaN, and a sheet with NaN columns
+    // would place every label at NaN mm.
+    const garbled = clampSpec({
+      columns: Number.NaN,
+      rows: Number.NaN,
+      marginLeftMm: Number.NaN,
+      marginTopMm: Number.POSITIVE_INFINITY,
+      startAt: Number.NaN,
+    })
+    expect(garbled).toEqual(DEFAULT_SHEET)
+    const [first] = place(1, garbled)
+    expect(first).toEqual({ index: 0, page: 0, xMm: 17.5, yMm: 23.5 })
+  })
 })

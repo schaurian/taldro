@@ -7,6 +7,13 @@ describe('formatDateTime', () => {
     expect(formatDateTime('2026-02-01T09:00:00Z')).toMatch(/2026/)
   })
 
+  it('shows the time of day as well as the date', () => {
+    // Local 09:47, so the minutes are 47 whatever zone the test runs in, and no part of the date is 47.
+    const text = formatDateTime(new Date(2026, 1, 1, 9, 47).toISOString())
+    expect(text).toMatch(/2026/)
+    expect(text).toMatch(/47/)
+  })
+
   it('renders null, undefined and an empty string as the fallback', () => {
     // `new Date(null)` is the epoch and `new Date(undefined)` is Invalid Date; three screens
     // render nullable timestamps (last_used_at, expires_at, deleted_at) and none of them
@@ -73,9 +80,42 @@ describe('formatRelative (the mirror of Dates.kt)', () => {
     expect(formatRelative('2026-03-05T09:00:00Z', now)).toBe('in 21 hours')
     expect(formatRelative('2026-03-05T20:00:00Z', now)).toBe('tomorrow')
   })
+  it('switches phrase exactly on each threshold, as Dates.kt does', () => {
+    // DatesTest.kt pins these edges: 45 s is already "a minute", 45 min already "an hour".
+    expect(formatRelative(ago(44_999), now)).toBe('just now')
+    expect(formatRelative(ago(45_000), now)).toBe('a minute ago')
+    expect(formatRelative(ago(44 * 60_000), now)).toBe('44 minutes ago')
+    expect(formatRelative(ago(45 * 60_000), now)).toBe('an hour ago')
+  })
   it('renders a missing timestamp as a word rather than as Invalid Date', () => {
     expect(formatRelative(null, now)).toBe('never')
     expect(formatRelative('not a date', now)).toBe('never')
+  })
+})
+
+/**
+ * The calendar-day branch, with every instant built in the reader's own zone (the Date constructor with parts,
+ * not an ISO string), so "the same day" and "a week ago" mean the same thing wherever the suite runs.
+ */
+describe('formatRelative past 22 hours (calendar days in the reader zone)', () => {
+  it('names the day once 22 hours have passed', () => {
+    const now = new Date(2026, 2, 4, 12, 0)
+    const then = new Date(now.getTime() - 22 * 3_600_000)
+    expect(formatRelative(then.toISOString(), now)).toBe('yesterday')
+  })
+  it('keeps counting hours when 22 hours back is still today', () => {
+    // 00:15 to 23:30 on the same date: no day has turned over, so there is no "0 days ago" to say.
+    const now = new Date(2026, 2, 4, 23, 30)
+    expect(formatRelative(new Date(2026, 2, 4, 0, 15).toISOString(), now)).toBe('23 hours ago')
+    expect(
+      formatRelative(new Date(2026, 2, 4, 23, 45).toISOString(), new Date(2026, 2, 4, 0, 30)),
+    ).toBe('in 23 hours')
+  })
+  it('counts six days and dates the seventh', () => {
+    const now = new Date(2026, 2, 4, 12, 0)
+    expect(formatRelative(new Date(2026, 1, 26, 12, 0).toISOString(), now)).toBe('6 days ago')
+    expect(formatRelative(new Date(2026, 1, 25, 12, 0).toISOString(), now)).toBe('25 Feb')
+    expect(formatRelative(new Date(2026, 2, 11, 12, 0).toISOString(), now)).toBe('11 Mar')
   })
 })
 
@@ -89,5 +129,9 @@ describe('formatDate', () => {
   })
   it('renders a missing timestamp as a word', () => {
     expect(formatDate(null, now)).toBe('never')
+  })
+  it('renders an unparsable timestamp as a word rather than as "NaN undefined"', () => {
+    expect(formatDate('not a date', now)).toBe('never')
+    expect(formatDate('', now)).toBe('never')
   })
 })
