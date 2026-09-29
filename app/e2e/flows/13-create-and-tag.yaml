@@ -105,14 +105,40 @@ env:
           centerElement: true
           timeout: 15000
       - runFlow: subflows/ios-settle.yaml
-- tapOn:
-    id: "item.tagField"
-- inputText: ${output.typedTag}
-# Android ONLY; see the first `hideKeyboard` in this file.
+# Android: one more swipe, so the field is whole on screen. `scrollUntilVisible` returns as soon as it finds the
+# field's node, and Android reports that node CLIPPED to the list's viewport. With `--fake-printer` the create
+# prints a label, and a printed label IS a tag (the print mints one and puts it on the item, see `TagsBlock`):
+# the tag row plus the print note push the field down to a sliver above the pinned bar ([42,1966][1038,2000]
+# against [42,1866][1038,2000] without a printer). The tap on that sliver hit the label padding and focused
+# nothing, and `hideKeyboard` -- a BACK on Android when no keyboard is up -- popped the item to Home: `item.save`
+# not found (run 20260929T074839Z). Maestro's `scroll` moved the list 8 px here (run 20260929T113245Z); an
+# explicit swipe brings the list to its end, where the footer sits below the field, so the field is whole.
 - runFlow:
     when:
       platform: Android
     commands:
+      - swipe:
+          start: 50%, 75%
+          end: 50%, 25%
+          duration: 800
+      - scrollUntilVisible:
+          element:
+            id: "item.tagField"
+          direction: DOWN
+          timeout: 15000
+- tapOn:
+    id: "item.tagField"
+- inputText: ${output.typedTag}
+# Android ONLY; see the first `hideKeyboard` in this file. The keyboard is waited for first, as 02 does: if the
+# tap ever misses the field, THIS wait fails, instead of `hideKeyboard` sending BACK and leaving the item.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "com.google.android.inputmethod.latin:id/.*"
+          timeout: 10000
       - hideKeyboard
 # iOS has no `hideKeyboard` here; the focused field's own Done action is what closes the
 # keyboard there. See subflows/sign-in.yaml for the measurement. Android skips this block.
