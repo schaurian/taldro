@@ -1,5 +1,5 @@
 import { createTheme } from '@mantine/core'
-import type { CSSVariablesResolver, MantineThemeOverride } from '@mantine/core'
+import type { CSSVariablesResolver, MantineTheme, MantineThemeOverride } from '@mantine/core'
 
 /**
  * The taldro design language, in the one place that defines it.
@@ -246,7 +246,7 @@ export const theme: MantineThemeOverride = createTheme({
  * and short of WCAG 1.4.11's 3:1 for a text input, whose edge is the only thing saying where the
  * control is. `docs/design-tokens.md` carries the mapping and the measurements.
  */
-export const cssVariablesResolver: CSSVariablesResolver = () => ({
+export const cssVariablesResolver: CSSVariablesResolver = (resolved) => ({
   variables: {},
   light: {
     '--mantine-color-body': anchors.light.background,
@@ -279,5 +279,30 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
     '--taldro-outline-strong': anchors.dark.outlineStrong,
     '--taldro-primary-container': anchors.dark.primaryContainer,
     '--taldro-on-primary-container': anchors.dark.onPrimaryContainer,
+    ...darkVariantText(resolved),
   },
 })
+
+/**
+ * The text of a `light`, `subtle` or `outline` control in the dark scheme, for every palette.
+ *
+ * Mantine derives those from the dark `primaryShade`, assuming its own default of 8: the text of
+ * a light or subtle control is shade `primaryShade - 5` and an outline is `primaryShade - 4`. With
+ * this theme's `dark: 4` both land on shade 0 -- a near-white `#e6f7f8` -- so every subtle and
+ * light Button ("Change" on the new item's place row, the dialogs' secondary actions, the default
+ * `subtle` ActionIcon) read as plain text in dark mode while the same control is teal in light.
+ *
+ * Shade 3 for light and subtle is what Mantine's own default gives (8 - 5), and it clears 4.5:1
+ * against the tinted fill of a `light` control on every dark surface -- body, surface and surface
+ * variant -- for all four palettes; shade 4, the dark accent itself, falls to 4.3:1 on the surface
+ * variant. An outline sits on no fill, so it takes the accent. The light scheme is untouched:
+ * there Mantine already uses `primaryShade.light` (7) for all three.
+ */
+function darkVariantText(resolved: MantineTheme): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const name of Object.keys(resolved.colors)) {
+    out[`--mantine-color-${name}-light-color`] = `var(--mantine-color-${name}-3)`
+    out[`--mantine-color-${name}-outline`] = `var(--mantine-color-${name}-4)`
+  }
+  return out
+}
