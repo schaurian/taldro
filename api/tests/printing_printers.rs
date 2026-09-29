@@ -276,3 +276,52 @@ async fn remove_agent_revokes_it_and_removes_its_printers(pool: PgPool) {
         .await;
     assert_eq!(again.status, StatusCode::NOT_FOUND);
 }
+
+/// The printable area travels with the media: the agent reports CUPS's margins, the printer keeps
+/// the latest, and a margin outside 0 to 20 mm is refused.
+///
+/// Mutation (P6-M7): drop `media_margins = $7` from `report_queues`' update -> the heartbeat's
+/// new margins never reach the printer and the second assertion fails.
+#[sqlx::test]
+async fn the_reported_margins_reach_the_printer_and_follow_each_report(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let owner = bootstrap(&app).await;
+    let inv = owner.inventory_id;
+    let (agent_id, credential) = pair(&app, &owner, inv, "w0").await;
+    let ql700 = json!({ "top_mm": 2.96, "bottom_mm": 2.96, "left_mm": 1.52, "right_mm": 1.52 });
+    let media = |margins: &serde_json::Value| json!({ "width_mm": 29.0, "length_mm": null, "kind": "continuous", "margins": margins });
+    report(&app, &credential, json!([
+        { "queue": "QL700", "make_model": "Brother QL-700", "media": media(&ql700), "media_source": "printer" },
+    ]))
+    .await
+    .expect(StatusCode::NO_CONTENT);
+    use_queue(&app, &owner, inv, agent_id, "QL700").await;
+    async fn shown(app: &App, token: &str, path: &str) -> serde_json::Value {
+        app.get(path, token).await.expect(StatusCode::OK).json()["printers"][0]["media"].clone()
+    }
+    let path = format!("/inventories/{inv}/printers");
+    assert_eq!(
+        shown(&app, &owner.token, &path).await,
+        media(&ql700),
+        "made from the report"
+    );
+
+    let wider = json!({ "top_mm": 3.0, "bottom_mm": 3.0, "left_mm": 2.0, "right_mm": 2.0 });
+    report(&app, &credential, json!([
+        { "queue": "QL700", "make_model": "Brother QL-700", "media": media(&wider), "media_source": "printer" },
+    ]))
+    .await
+    .expect(StatusCode::NO_CONTENT);
+    assert_eq!(
+        shown(&app, &owner.token, &path).await,
+        media(&wider),
+        "the latest report wins"
+    );
+
+    let silly = json!({ "top_mm": 3.0, "bottom_mm": 3.0, "left_mm": 25.0, "right_mm": 2.0 });
+    report(&app, &credential, json!([
+        { "queue": "QL700", "make_model": "Brother QL-700", "media": media(&silly), "media_source": "printer" },
+    ]))
+    .await
+    .expect(StatusCode::UNPROCESSABLE_ENTITY);
+}

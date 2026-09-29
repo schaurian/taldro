@@ -15,6 +15,7 @@
 
 package com.taldro.app.api.generated.models
 
+import com.taldro.app.api.generated.models.Margins
 import com.taldro.app.api.generated.models.MediaKind
 
 import kotlinx.serialization.*
@@ -27,6 +28,7 @@ import kotlinx.serialization.encoding.*
  * @param kind 
  * @param widthMm Across the feed, in millimetres, 6 to 120.
  * @param lengthMm Along the feed, in millimetres, 6 to 300, for die-cut labels; null for a continuous roll or tape.
+ * @param margins Where the printer cannot print, as the agent's CUPS reports it. Absent from an agent that does not know (or predates it): the renderer then assumes a conservative default for the width (`labels::fit::default_margins`).
  */
 @Serializable
 
@@ -38,7 +40,10 @@ data class Media (
     @SerialName(value = "width_mm") @Required val widthMm: kotlin.Float,
 
     /* Along the feed, in millimetres, 6 to 300, for die-cut labels; null for a continuous roll or tape. */
-    @SerialName(value = "length_mm") val lengthMm: kotlin.Float? = null
+    @SerialName(value = "length_mm") val lengthMm: kotlin.Float? = null,
+
+    /* Where the printer cannot print, as the agent's CUPS reports it. Absent from an agent that does not know (or predates it): the renderer then assumes a conservative default for the width (`labels::fit::default_margins`). */
+    @SerialName(value = "margins") val margins: Margins? = null
 
 ) {
 

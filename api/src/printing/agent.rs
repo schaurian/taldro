@@ -151,15 +151,18 @@ pub async fn report_queues(
             ),
             _ => (None, None, None, None),
         };
+        let margins = super::printers::margins_json(q.media.as_ref())?;
         sqlx::query!(
-            "update printers set media_width_mm = $3, media_length_mm = $4, media_kind = $5, media_source = $6
+            "update printers set media_width_mm = $3, media_length_mm = $4, media_kind = $5, media_source = $6,
+                                 media_margins = $7
              where agent_id = $1 and queue = $2",
             agent.id,
             q.queue,
             w,
             l,
             kind,
-            source
+            source,
+            margins
         )
         .execute(&mut *tx)
         .await?;

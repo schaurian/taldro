@@ -110,6 +110,17 @@ impl Sensor for CupsSensor {
             return self.last(queue);
         };
         let q = queues.into_iter().find(|q| q.name == queue)?;
+        // CUPS knows where the printer cannot print; whichever source says what is loaded, the
+        // API lays the label out inside that border.
+        let bordered = |(m, s): (Media, Source)| {
+            (
+                Media {
+                    margins: m.margins.or(q.margins),
+                    ..m
+                },
+                s,
+            )
+        };
         if q.make_model.as_deref().is_some_and(|m| m.contains("QL-"))
             && let Some(node) = q
                 .device_uri
@@ -122,24 +133,25 @@ impl Sensor for CupsSensor {
                 && let Ok(status) = brother::parse(&raw)
                 && let Some(m) = status.media()
             {
+                let reading = bordered((m, Source::Printer));
                 self.last
                     .lock()
                     .expect("the readings")
-                    .insert(queue.to_owned(), (m, Source::Printer));
-                return Some((m, Source::Printer));
+                    .insert(queue.to_owned(), reading);
+                return Some(reading);
             }
             return self.last(queue);
         }
         if let Some(m) = q.media_col_ready.first() {
-            return Some((*m, Source::Printer));
+            return Some(bordered((*m, Source::Printer)));
         }
         if let Some(m) = q.media_ready.iter().find_map(|k| media::from_keyword(k)) {
-            return Some((m, Source::Printer));
+            return Some(bordered((m, Source::Printer)));
         }
         q.media_default
             .as_deref()
             .and_then(media::from_keyword)
-            .map(|m| (m, Source::Cups))
+            .map(|m| bordered((m, Source::Cups)))
     }
 }
 

@@ -482,12 +482,15 @@ pub(crate) async fn redraw(
         old.source
     };
     sqlx::query!(
-        "update printers set media_width_mm = $2, media_length_mm = $3, media_kind = $4, media_source = $5 where id = $1",
+        "update printers set media_width_mm = $2, media_length_mm = $3, media_kind = $4, media_source = $5,
+                             media_margins = $6
+         where id = $1",
         row.printer_id,
         media.width_mm,
         media.length_mm,
         media.kind.as_str(),
-        source.as_str()
+        source.as_str(),
+        super::printers::margins_json(Some(&media))?
     )
     .execute(&mut *tx)
     .await?;

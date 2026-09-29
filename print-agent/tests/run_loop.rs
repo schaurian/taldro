@@ -64,6 +64,7 @@ fn roll(w: f32) -> Option<(Media, Source)> {
             width_mm: w,
             length_mm: None,
             kind: Kind::Continuous,
+            margins: None,
         },
         Source::Printer,
     ))

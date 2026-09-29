@@ -122,9 +122,14 @@ Every media report carries its **source** (`printer`, `cups`, `manual`), shown o
   that cannot hold it (content with QR on stock too small) is refused before printing, with the reason on the
   settings page, and never printed unreadable.
 - **Text:** DejaVu Sans (already the brand's geometry), shrunk to a floor of 2.5 mm cap height, then shortened with
-  "…". Umlauts and all Latin, Greek and Cyrillic letters render; other scripts fall back to the number.
-- **The PDF** is one page at the exact media size in millimetres (continuous: the chosen length), no margins beyond
-  the printer's own. CUPS is told the size (`-o media=Custom.<w>x<h>mm` or the queue's named size).
+  "…". A word too wide for its line breaks after a hyphen first (the hyphen ends the first line, so
+  "Akku-Bohrschrauber" is "Akku-" / "Bohrschrauber"), and between letters only where a part is still too wide.
+  Umlauts and all Latin, Greek and Cyrillic letters render; other scripts fall back to the number.
+- **The printable area:** nothing is drawn where the printer cannot print. The agent reports the margins CUPS knows
+  for the queue (IPP `media-*-margin`) with the media; without them the API assumes a conservative default for the
+  width. **Number only** is a centred number, along a narrow roll when that makes it larger.
+- **The PDF** is one page at the exact media size in millimetres (continuous: the chosen length, a whole tenth of a
+  millimetre, which is the size the agent names to CUPS), no margins beyond the printer's own. CUPS is told the size (`-o media=Custom.<w>x<h>mm` or the queue's named size).
 
 **A roll swapped mid-way:** a job carries the media it was drawn for. If the agent's current reading differs, it
 reports `media_changed` instead of printing; the API redraws the job for the new media and hands it out again.

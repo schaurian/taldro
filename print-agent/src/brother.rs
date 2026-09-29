@@ -69,11 +69,13 @@ impl Status {
                 width_mm: f32::from(self.width_mm),
                 length_mm: None,
                 kind: Kind::Continuous,
+                margins: None,
             }),
             MediaType::DieCut if self.length_mm > 0 => Some(Media {
                 width_mm: f32::from(self.width_mm),
                 length_mm: Some(f32::from(self.length_mm)),
                 kind: Kind::DieCut,
+                margins: None,
             }),
             _ => None,
         }
@@ -153,7 +155,8 @@ mod tests {
                 Media {
                     width_mm: f32::from(raw[10]),
                     length_mm: None,
-                    kind: Kind::Continuous
+                    kind: Kind::Continuous,
+                    margins: None,
                 }
             ),
             0x0b => assert_eq!(media.length_mm, Some(f32::from(raw[17]))),
@@ -173,7 +176,8 @@ mod tests {
             Some(Media {
                 width_mm: 29.0,
                 length_mm: Some(90.0),
-                kind: Kind::DieCut
+                kind: Kind::DieCut,
+                margins: None,
             })
         );
         let mut empty = recorded();

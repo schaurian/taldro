@@ -62,6 +62,8 @@ services:
       # One variable, two readers. This is the base of every link in a mail and of every printed
       # label's QR here, and the proxy's Origin check below. They cannot drift apart.
       TALDRO_PUBLIC_UI_URL: ${TALDRO_PUBLIC_URL:-http://localhost:8080}
+      # The API's own address, for print agents (docs/printing.md). Empty is allowed.
+      TALDRO_PUBLIC_API_URL: ${TALDRO_PUBLIC_API_URL:-}
       # Mail is off until a host is set, which is the API's own rule. Empty reaches the API as
       # "absent" for all four of these.
       TALDRO_SMTP_HOST: ${TALDRO_SMTP_HOST:-}

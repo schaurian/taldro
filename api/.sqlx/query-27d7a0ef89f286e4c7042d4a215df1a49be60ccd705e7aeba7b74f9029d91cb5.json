@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update printers set media_width_mm = $3, media_length_mm = $4, media_kind = $5, media_source = $6,\n                                 media_margins = $7\n             where agent_id = $1 and queue = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Float4",
+        "Float4",
+        "Text",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "27d7a0ef89f286e4c7042d4a215df1a49be60ccd705e7aeba7b74f9029d91cb5"
+}

@@ -26,6 +26,9 @@ pub struct Queue {
     pub media_default: Option<String>,
     pub media_ready: Vec<String>,
     pub media_col_ready: Vec<Media>,
+    /// The printable area's border: from the first `media-col-ready` that carries one, else
+    /// `media-col-default` (a PPD queue's `HWMargins`/`ImageableArea`).
+    pub margins: Option<media::Margins>,
 }
 
 /// How long trouble (an `-error` reason, `offline`) may last before the job is given up.
@@ -157,6 +160,7 @@ impl Cups {
                     "media-default",
                     "media-ready",
                     "media-col-ready",
+                    "media-col-default",
                 ],
             );
         let r = match self.call("/", req.encode(&[])).await {
@@ -205,6 +209,13 @@ impl Cups {
                         _ => None,
                     })
                     .collect(),
+                margins: get(a, "media-col-ready")
+                    .iter()
+                    .chain(get(a, "media-col-default"))
+                    .find_map(|c| match c {
+                        Value::Collection(m) => media::margins_from_col(m),
+                        _ => None,
+                    }),
             })
             .filter(|q| !q.name.is_empty())
             .collect())

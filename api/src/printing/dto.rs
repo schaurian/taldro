@@ -137,6 +137,25 @@ pub struct Media {
     #[schema(minimum = 6, maximum = 300)]
     pub length_mm: Option<f32>,
     pub kind: MediaKind,
+    /// Where the printer cannot print, as the agent's CUPS reports it. Absent from an agent that
+    /// does not know (or predates it): the renderer then assumes a conservative default for the
+    /// width (`labels::fit::default_margins`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub margins: Option<Margins>,
+}
+
+/// The unprintable border of a page, in millimetres: `left`/`right` across the feed, `top`/`bottom`
+/// along it -- IPP's `media-*-margin` (hundredths of a millimetre there), for the page as fed.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Margins {
+    #[schema(minimum = 0, maximum = 20)]
+    pub top_mm: f32,
+    #[schema(minimum = 0, maximum = 20)]
+    pub bottom_mm: f32,
+    #[schema(minimum = 0, maximum = 20)]
+    pub left_mm: f32,
+    #[schema(minimum = 0, maximum = 20)]
+    pub right_mm: f32,
 }
 
 impl Media {
@@ -156,6 +175,18 @@ impl Media {
                 &format!("{field}.length_mm"),
                 "must be null for a continuous roll",
             ),
+        }
+        if let Some(m) = self.margins {
+            for (name, value) in [
+                ("top_mm", m.top_mm),
+                ("bottom_mm", m.bottom_mm),
+                ("left_mm", m.left_mm),
+                ("right_mm", m.right_mm),
+            ] {
+                if !(0.0..=20.0).contains(&value) {
+                    v.fail(&format!("{field}.margins.{name}"), "must be 0 to 20");
+                }
+            }
         }
     }
 
@@ -395,6 +426,7 @@ mod tests {
             width_mm: w,
             length_mm: None,
             kind: MediaKind::Continuous,
+            margins: None,
         }
     }
 
@@ -406,6 +438,7 @@ mod tests {
             width_mm: 29.0,
             length_mm: Some(90.0),
             kind: MediaKind::DieCut,
+            margins: None,
         };
         assert!(!roll(29.0).same_as(&die));
         assert!(die.same_as(&Media {
@@ -421,18 +454,21 @@ mod tests {
             width_mm: 62.0,
             length_mm: Some(30.0),
             kind: MediaKind::Continuous,
+            margins: None,
         }
         .validate(&mut v, "media");
         Media {
             width_mm: 29.0,
             length_mm: None,
             kind: MediaKind::DieCut,
+            margins: None,
         }
         .validate(&mut v, "media");
         Media {
             width_mm: 3.0,
             length_mm: None,
             kind: MediaKind::Continuous,
+            margins: None,
         }
         .validate(&mut v, "media");
         assert!(v.finish().is_err());

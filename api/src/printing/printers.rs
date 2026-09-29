@@ -34,6 +34,7 @@ pub(crate) struct PrinterRow {
     pub media_kind: Option<String>,
     pub media_source: Option<String>,
     pub manual_media: Option<serde_json::Value>,
+    pub media_margins: Option<serde_json::Value>,
     pub online: bool,
     pub waiting: i64,
 }
@@ -48,6 +49,10 @@ impl PrinterRow {
             width_mm: self.media_width_mm?,
             length_mm: self.media_length_mm,
             kind: MediaKind::parse(self.media_kind.as_deref()?)?,
+            margins: self
+                .media_margins
+                .clone()
+                .and_then(|v| serde_json::from_value(v).ok()),
         };
         Some((media, MediaSource::parse(self.media_source.as_deref()?)?))
     }
@@ -65,11 +70,21 @@ impl PrinterRow {
     }
 }
 
+/// A reported media's margins as the `media_margins` column stores them.
+pub(crate) fn margins_json(media: Option<&Media>) -> AppResult<Option<serde_json::Value>> {
+    media
+        .and_then(|m| m.margins)
+        .map(serde_json::to_value)
+        .transpose()
+        .map_err(|e| anyhow::Error::from(e).into())
+}
+
 pub(crate) async fn rows(conn: &mut PgConnection, inv: Uuid) -> AppResult<Vec<PrinterRow>> {
     Ok(sqlx::query_as!(
         PrinterRow,
         r#"select p.id, p.agent_id, p.queue, p.name, p.is_default, p.content, p.show_name,
                   p.media_width_mm, p.media_length_mm, p.media_kind, p.media_source, p.manual_media,
+                  p.media_margins,
                   coalesce(a.last_seen_at > now() - interval '90 seconds', false) as "online!",
                   (select count(*) from print_jobs j where j.printer_id = p.id and j.state = 'waiting') as "waiting!"
            from printers p join print_agents a on a.id = p.agent_id
@@ -273,13 +288,15 @@ pub async fn use_printer(
         ),
         _ => (None, None, None, None),
     };
+    let margins = margins_json(q.media.as_ref())?;
     let name: String = queue.chars().take(100).collect();
     let made = sqlx::query_scalar!(
         "insert into printers (id, inventory_id, agent_id, queue, name, is_default,
-                               media_width_mm, media_length_mm, media_kind, media_source)
+                               media_width_mm, media_length_mm, media_kind, media_source,
+                               media_margins)
          values ($1, $2, $3, $4, $5,
                  not exists (select 1 from printers where inventory_id = $2 and is_default),
-                 $6, $7, $8, $9)
+                 $6, $7, $8, $9, $10)
          on conflict (agent_id, queue) do nothing
          returning id",
         Uuid::now_v7(),
@@ -290,7 +307,8 @@ pub async fn use_printer(
         w,
         l,
         kind,
-        source
+        source,
+        margins
     )
     .fetch_optional(&mut *tx)
     .await?;

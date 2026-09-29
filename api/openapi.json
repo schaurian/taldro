@@ -7620,6 +7620,42 @@
           }
         }
       },
+      "Margins": {
+        "type": "object",
+        "description": "The unprintable border of a page, in millimetres: `left`/`right` across the feed, `top`/`bottom`\nalong it -- IPP's `media-*-margin` (hundredths of a millimetre there), for the page as fed.",
+        "required": [
+          "top_mm",
+          "bottom_mm",
+          "left_mm",
+          "right_mm"
+        ],
+        "properties": {
+          "bottom_mm": {
+            "type": "number",
+            "format": "float",
+            "maximum": 20,
+            "minimum": 0
+          },
+          "left_mm": {
+            "type": "number",
+            "format": "float",
+            "maximum": 20,
+            "minimum": 0
+          },
+          "right_mm": {
+            "type": "number",
+            "format": "float",
+            "maximum": 20,
+            "minimum": 0
+          },
+          "top_mm": {
+            "type": "number",
+            "format": "float",
+            "maximum": 20,
+            "minimum": 0
+          }
+        }
+      },
       "Media": {
         "type": "object",
         "description": "The labels loaded in a printer.",
@@ -7640,6 +7676,17 @@
             "description": "Along the feed, in millimetres, 6 to 300, for die-cut labels; null for a continuous roll\nor tape.",
             "maximum": 300,
             "minimum": 6
+          },
+          "margins": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Margins",
+                "description": "Where the printer cannot print, as the agent's CUPS reports it. Absent from an agent that\ndoes not know (or predates it): the renderer then assumes a conservative default for the\nwidth (`labels::fit::default_margins`)."
+              }
+            ]
           },
           "width_mm": {
             "type": "number",

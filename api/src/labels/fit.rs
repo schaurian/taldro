@@ -7,7 +7,7 @@
 //! a quarter against the page, and `pdf::write` rotates it back (`rotated`).
 
 use super::{LabelText, Options, font};
-use crate::printing::dto::{LabelContent, Media, MediaKind};
+use crate::printing::dto::{LabelContent, Margins, Media, MediaKind};
 
 pub const PAD: f32 = 1.0;
 pub const GAP: f32 = 1.5;
@@ -30,6 +30,88 @@ pub const CONT_MAX: f32 = 120.0;
 /// The first line's share of the height when a name follows it.
 const FIRST_SHARE: f32 = 0.55;
 const EPS: f32 = 1e-4;
+
+/// Assumed across the feed when the agent reports no margins and the width is no Brother DK
+/// width: wider than any QL's (about 1.5 mm).
+pub const DEFAULT_SIDE: f32 = 2.0;
+/// Assumed at each end along the feed without a report: the QL's 2.96 mm (its PPD's
+/// `HWMargins`), rounded up.
+pub const DEFAULT_END: f32 = 3.0;
+
+/// Printable widths of the Brother QL on its DK widths (the raster reference's dots at 300 dpi),
+/// as `(media width, printable width)`.
+const QL_PRINTABLE: [(f32, f32); 7] = [
+    (12.0, 8.98),
+    (29.0, 25.91),
+    (38.0, 34.97),
+    (50.0, 46.91),
+    (54.0, 49.95),
+    (62.0, 58.93),
+    (102.0, 98.55),
+];
+
+/// The margins to lay out in: the agent's report, else a conservative default for the width.
+pub fn margins(media: &Media) -> Margins {
+    media
+        .margins
+        .unwrap_or_else(|| default_margins(media.width_mm))
+}
+
+/// For an agent that reports no margins: a QL's own side margin on a DK width (never under 1.5),
+/// `DEFAULT_SIDE` on any other width, and `DEFAULT_END` along the feed.
+pub fn default_margins(width_mm: f32) -> Margins {
+    let side = QL_PRINTABLE
+        .iter()
+        .find(|(w, _)| (w - width_mm).abs() <= 0.5)
+        .map_or(DEFAULT_SIDE, |(w, p)| ((w - p) / 2.0).max(1.5));
+    Margins {
+        top_mm: DEFAULT_END,
+        bottom_mm: DEFAULT_END,
+        left_mm: side,
+        right_mm: side,
+    }
+}
+
+/// The blank border on the CANVAS, each side the larger of `PAD` and the printer's margin there.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Insets {
+    pub l: f32,
+    pub r: f32,
+    pub b: f32,
+    pub t: f32,
+}
+
+impl Insets {
+    /// Page margins onto the canvas. A rotated canvas point `(x, y)` lands on the page at
+    /// `(y, canvas_w - x)`: the canvas's left edge is the page's top, its bottom the page's left.
+    pub fn of(m: Margins, rotated: bool) -> Insets {
+        let (l, r, b, t) = if rotated {
+            (m.top_mm, m.bottom_mm, m.left_mm, m.right_mm)
+        } else {
+            (m.left_mm, m.right_mm, m.bottom_mm, m.top_mm)
+        };
+        Insets {
+            l: l.max(PAD),
+            r: r.max(PAD),
+            b: b.max(PAD),
+            t: t.max(PAD),
+        }
+    }
+
+    fn w(&self) -> f32 {
+        self.l + self.r
+    }
+
+    fn h(&self) -> f32 {
+        self.b + self.t
+    }
+}
+
+/// A chosen continuous length, rounded up to a tenth of a millimetre: the agent names the page
+/// to CUPS as `Custom.<w>x<l>mm` with one decimal, so the PDF's page is exactly that size.
+pub fn feed_length(len: f32) -> f32 {
+    ((len * 10.0) - 1e-3).ceil() / 10.0
+}
 
 /// The loaded labels cannot hold what was asked at a readable size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -176,7 +258,9 @@ fn qr_code(link: &str) -> (usize, Vec<bool>) {
     (n, dark)
 }
 
-/// Greedy word wrap into width `w`; a word wider than `w` is broken between characters.
+/// Greedy word wrap into width `w`. A word wider than `w` breaks after a hyphen first (the
+/// hyphen stays at the end of the line), and between characters only where a part is still
+/// wider than `w` (decided question 9, text rule 3).
 pub fn wrap(s: &str, w: f32, cap: f32) -> Vec<String> {
     let mut lines = Vec::new();
     let mut cur = String::new();
@@ -192,6 +276,11 @@ pub fn wrap(s: &str, w: f32, cap: f32) -> Vec<String> {
         }
         if !cur.is_empty() {
             lines.push(std::mem::take(&mut cur));
+        }
+        let mut word = word;
+        while let Some(i) = hyphen_break(word, w, cap) {
+            lines.push(word[..=i].to_owned());
+            word = &word[i + 1..];
         }
         if text_w(word, cap) <= w {
             cur = word.to_owned();
@@ -211,6 +300,28 @@ pub fn wrap(s: &str, w: f32, cap: f32) -> Vec<String> {
         lines.push(cur);
     }
     lines
+}
+
+/// The byte index of the hyphen ending the longest prefix of `word` that fits `w`, when `word`
+/// itself does not fit: a hyphen between two letters, so `-` alone or a trailing `-` never breaks.
+fn hyphen_break(word: &str, w: f32, cap: f32) -> Option<usize> {
+    if text_w(word, cap) <= w {
+        return None;
+    }
+    word.char_indices()
+        .filter(|&(i, c)| {
+            c == '-'
+                && word[..i]
+                    .chars()
+                    .next_back()
+                    .is_some_and(char::is_alphabetic)
+                && word[i + 1..]
+                    .chars()
+                    .next()
+                    .is_some_and(char::is_alphabetic)
+        })
+        .map(|(i, _)| i)
+        .rfind(|&i| text_w(&word[..=i], cap) <= w)
 }
 
 /// `s` if it fits, else [`force_ellipsis`].
@@ -310,6 +421,7 @@ struct Ctx<'a> {
     dark: Vec<bool>,
     min_box: f32,
     cap_max: f32,
+    margins: Margins,
 }
 
 impl Ctx<'_> {
@@ -354,28 +466,30 @@ impl Ctx<'_> {
         let (long, high) = (w.max(l), w.min(l));
         let horizontal = long / high >= HORIZONTAL_RATIO;
         let (cw, ch) = if horizontal { (long, high) } else { (w, l) };
-        let (aw, ah) = (cw - 2.0 * PAD, ch - 2.0 * PAD);
-        let mut out = Layout::blank(w, l, cw, ch, horizontal && w < l);
+        let rotated = horizontal && w < l;
+        let p = Insets::of(self.margins, rotated);
+        let (aw, ah) = (cw - p.w(), ch - p.h());
+        let mut out = Layout::blank(w, l, cw, ch, rotated);
         match (self.wants_qr(), self.wants_text()) {
             (true, false) => {
                 let b = aw.min(ah);
-                out.qr = Some(self.qr(PAD + (aw - b) / 2.0, PAD + (ah - b) / 2.0, b)?);
+                out.qr = Some(self.qr(p.l + (aw - b) / 2.0, p.b + (ah - b) / 2.0, b)?);
             }
             (false, _) => {
                 let area = Area {
-                    x: PAD,
-                    y: PAD,
+                    x: p.l,
+                    y: p.b,
                     w: aw,
                     h: ah,
                 };
-                out.set_text(area, self.text(aw, ah)?, !horizontal);
+                out.set_text(area, self.text(aw, ah)?, true);
             }
             (true, true) if horizontal => {
                 let b = ah.min(aw - GAP - MIN_TEXT_W);
-                out.qr = Some(self.qr(PAD, PAD + (ah - b) / 2.0, b)?);
+                out.qr = Some(self.qr(p.l, p.b + (ah - b) / 2.0, b)?);
                 let area = Area {
-                    x: PAD + b + GAP,
-                    y: PAD,
+                    x: p.l + b + GAP,
+                    y: p.b,
                     w: aw - b - GAP,
                     h: ah,
                 };
@@ -383,10 +497,10 @@ impl Ctx<'_> {
             }
             (true, true) => {
                 let b = aw.min(VERTICAL_QR_SHARE * (ah - GAP));
-                out.qr = Some(self.qr(PAD + (aw - b) / 2.0, ch - PAD - b, b)?);
+                out.qr = Some(self.qr(p.l + (aw - b) / 2.0, ch - p.t - b, b)?);
                 let area = Area {
-                    x: PAD,
-                    y: PAD,
+                    x: p.l,
+                    y: p.b,
                     w: aw,
                     h: ah - b - GAP,
                 };
@@ -396,9 +510,11 @@ impl Ctx<'_> {
         Ok(out)
     }
 
-    /// Tape and rolls up to `NARROW`: always along the feed, the canvas `L × W`.
+    /// Tape and rolls up to `NARROW`, and Number only where it is larger so: along the feed, the
+    /// canvas `L × W`.
     fn narrow(&self, w: f32) -> Result<Layout, TooSmall> {
-        let ah = w - 2.0 * PAD;
+        let p = Insets::of(self.margins, true);
+        let ah = w - p.h();
         let b = if self.wants_qr() { ah } else { 0.0 };
         let lead = if self.wants_qr() && self.wants_text() {
             b + GAP
@@ -406,70 +522,86 @@ impl Ctx<'_> {
             b
         };
         let lines = if self.wants_text() {
-            self.text(CONT_MAX - 2.0 * PAD - lead, ah)?
+            self.text(CONT_MAX - p.w() - lead, ah)?
         } else {
             Vec::new()
         };
         let widest = lines.iter().map(|(t, c)| text_w(t, *c)).fold(0.0, f32::max);
-        let len = if lines.is_empty() {
-            (b + 2.0 * PAD).max(CONT_MIN)
+        let len = feed_length(if lines.is_empty() {
+            (b + p.w()).max(CONT_MIN)
         } else {
-            (PAD + lead + widest + PAD).clamp(CONT_MIN, CONT_MAX)
-        };
+            (p.l + lead + widest + p.r).clamp(CONT_MIN, CONT_MAX)
+        });
         let mut out = Layout::blank(w, len, len, w, true);
         if self.wants_qr() {
             let x = if lines.is_empty() {
-                (len - b) / 2.0
+                p.l + (len - p.w() - b) / 2.0
             } else {
-                PAD
+                p.l
             };
-            out.qr = Some(self.qr(x, PAD, b)?);
+            out.qr = Some(self.qr(x, p.b, b)?);
         }
         let area = Area {
-            x: PAD + lead,
-            y: PAD,
-            w: len - 2.0 * PAD - lead,
+            x: p.l + lead,
+            y: p.b,
+            w: len - p.w() - lead,
             h: ah,
         };
-        out.set_text(area, lines, false);
+        out.set_text(area, lines, !self.wants_qr());
         Ok(out)
     }
 
-    /// Continuous rolls wider than `NARROW`: the canvas is the page, text across the roll.
+    /// Continuous rolls wider than `NARROW`: the canvas is the page, text across the roll -- except
+    /// Number only, which runs along the feed when its first line is larger so.
     fn wide(&self, w: f32) -> Result<Layout, TooSmall> {
-        let aw = w - 2.0 * PAD;
+        let p = Insets::of(self.margins, false);
+        let aw = w - p.w();
         let small = aw.min(QR_DEFAULT_BOX);
         let big = if self.opts.large { aw } else { small };
         match (self.wants_qr(), self.wants_text()) {
             (true, false) => {
-                let len = (big + 2.0 * PAD).max(CONT_MIN);
+                let len = feed_length((big + p.h()).max(CONT_MIN));
                 let mut out = Layout::blank(w, len, w, len, false);
-                out.qr = Some(self.qr(PAD + (aw - big) / 2.0, (len - big) / 2.0, big)?);
+                out.qr =
+                    Some(self.qr(p.l + (aw - big) / 2.0, p.b + (len - p.h() - big) / 2.0, big)?);
                 Ok(out)
             }
             (false, _) => {
-                let lines = self.text(aw, self.block_room())?;
-                let len = (block_h(&lines) + 2.0 * PAD).clamp(CONT_MIN, CONT_MAX);
-                let mut out = Layout::blank(w, len, w, len, false);
-                out.set_text(
-                    Area {
-                        x: PAD,
-                        y: PAD,
-                        w: aw,
-                        h: len - 2.0 * PAD,
-                    },
-                    lines,
-                    false,
-                );
-                Ok(out)
+                let across = self.text(aw, self.block_room()).map(|lines| {
+                    let len = feed_length((block_h(&lines) + p.h()).clamp(CONT_MIN, CONT_MAX));
+                    let mut out = Layout::blank(w, len, w, len, false);
+                    out.set_text(
+                        Area {
+                            x: p.l,
+                            y: p.b,
+                            w: aw,
+                            h: len - p.h(),
+                        },
+                        lines,
+                        true,
+                    );
+                    out
+                });
+                let first = |l: &Result<Layout, TooSmall>| {
+                    l.as_ref()
+                        .ok()
+                        .and_then(|l| l.lines.first())
+                        .map_or(0.0, |x| x.cap)
+                };
+                let along = self.narrow(w);
+                if first(&along) > first(&across) + EPS {
+                    along
+                } else {
+                    across
+                }
             }
             (true, true) if !self.opts.large && aw - small - GAP >= MIN_TEXT_W => {
-                let len = (small + 2.0 * PAD).max(CONT_MIN);
-                let y = (len - small) / 2.0;
+                let len = feed_length((small + p.h()).max(CONT_MIN));
+                let y = p.b + (len - p.h() - small) / 2.0;
                 let mut out = Layout::blank(w, len, w, len, false);
-                out.qr = Some(self.qr(PAD, y, small)?);
+                out.qr = Some(self.qr(p.l, y, small)?);
                 let area = Area {
-                    x: PAD + small + GAP,
+                    x: p.l + small + GAP,
                     y,
                     w: aw - small - GAP,
                     h: small,
@@ -478,17 +610,19 @@ impl Ctx<'_> {
                 Ok(out)
             }
             (true, true) => {
-                let room = self.block_room().min(CONT_MAX - 2.0 * PAD - big - GAP);
+                let room = self.block_room().min(CONT_MAX - p.h() - big - GAP);
                 let lines = self.text(aw, room)?;
-                let len = (PAD + big + GAP + block_h(&lines) + PAD).clamp(CONT_MIN, CONT_MAX);
+                let len = feed_length(
+                    (p.t + big + GAP + block_h(&lines) + p.b).clamp(CONT_MIN, CONT_MAX),
+                );
                 let mut out = Layout::blank(w, len, w, len, false);
-                out.qr = Some(self.qr(PAD + (aw - big) / 2.0, len - PAD - big, big)?);
+                out.qr = Some(self.qr(p.l + (aw - big) / 2.0, len - p.t - big, big)?);
                 out.set_text(
                     Area {
-                        x: PAD,
-                        y: PAD,
+                        x: p.l,
+                        y: p.b,
                         w: aw,
-                        h: len - 2.0 * PAD - big - GAP,
+                        h: len - p.h() - big - GAP,
                     },
                     lines,
                     true,
@@ -509,6 +643,7 @@ pub fn layout(media: &Media, opts: &Options, text: &LabelText) -> Result<Layout,
         dark,
         min_box: box_min(modules),
         cap_max: if opts.large { CAP_MAX_LARGE } else { CAP_MAX },
+        margins: margins(media),
     };
     match (media.kind, media.length_mm) {
         (MediaKind::DieCut, Some(len)) => ctx.die_cut(media.width_mm, len),
@@ -530,6 +665,7 @@ pub(crate) mod tests {
             width_mm: w,
             length_mm: None,
             kind: MediaKind::Continuous,
+            margins: None,
         }
     }
 
@@ -538,6 +674,7 @@ pub(crate) mod tests {
             width_mm: w,
             length_mm: Some(l),
             kind: MediaKind::DieCut,
+            margins: None,
         }
     }
 
@@ -637,6 +774,170 @@ pub(crate) mod tests {
         } else {
             assert!(l.lines.is_empty(), "{what}: lines without an area");
         }
+    }
+
+    /// What the QL-700 on w0 reports through CUPS (`media-col-default`, from its PPD's
+    /// `HWMargins`): 1.52 mm across, 2.96 mm along the feed.
+    pub(crate) const QL700: Margins = Margins {
+        top_mm: 2.96,
+        bottom_mm: 2.96,
+        left_mm: 1.52,
+        right_mm: 1.52,
+    };
+
+    pub(crate) fn with(m: Media, margins: Margins) -> Media {
+        Media {
+            margins: Some(margins),
+            ..m
+        }
+    }
+
+    /// Everything drawn -- the QR box, each line's ink -- on the PAGE, inside `m`.
+    pub(crate) fn assert_within(l: &Layout, m: Margins, what: &str) {
+        let eps = 1e-3;
+        let page = |x0: f32, y0: f32, x1: f32, y1: f32| {
+            if l.rotated {
+                (y0, l.canvas_w - x1, y1, l.canvas_w - x0)
+            } else {
+                (x0, y0, x1, y1)
+            }
+        };
+        let mut rects = Vec::new();
+        if let Some(q) = &l.qr {
+            rects.push((
+                "the QR code".to_owned(),
+                page(q.x, q.y, q.x + q.box_mm, q.y + q.box_mm),
+            ));
+        }
+        for line in &l.lines {
+            rects.push((
+                line.text.clone(),
+                page(line.x, line.bottom(), line.x + line.width, line.top()),
+            ));
+        }
+        for (name, (x0, y0, x1, y1)) in rects {
+            assert!(
+                x0 >= m.left_mm - eps
+                    && x1 <= l.page_w - m.right_mm + eps
+                    && y0 >= m.bottom_mm - eps
+                    && y1 <= l.page_h - m.top_mm + eps,
+                "{what}: {name:?} at ({x0}, {y0})-({x1}, {y1}) leaves the printable area of a {} x {} page",
+                l.page_w,
+                l.page_h
+            );
+        }
+    }
+
+    /// The owner's first real label (29 mm roll, 2026-09-29) lost the last `0` of its number on
+    /// the right and the name's second line at the end: the layout used the paper, not the
+    /// printable area.
+    ///
+    /// Mutation (P6-M3): `Insets::of` ignoring the margins (every side `PAD`) -> the 29 mm roll's
+    /// number and name run to 1 mm from the edge and this fails.
+    #[test]
+    fn nothing_is_drawn_outside_the_printers_margins() {
+        let dymo = Margins {
+            top_mm: 2.0,
+            bottom_mm: 2.0,
+            left_mm: 2.5,
+            right_mm: 2.5,
+        };
+        let cases = [
+            ("29 mm roll, QL-700", with(roll(29.0), QL700)),
+            ("62 mm roll, QL-700", with(roll(62.0), QL700)),
+            ("DK 29 x 90, QL-700", with(die(29.0, 90.0), QL700)),
+            ("DK 62 x 29, QL-700", with(die(62.0, 29.0), QL700)),
+            ("Dymo 57 x 32", with(die(57.0, 32.0), dymo)),
+            ("29 mm roll, no report", roll(29.0)),
+            ("62 mm roll, no report", roll(62.0)),
+            ("DK 29 x 90, no report", die(29.0, 90.0)),
+        ];
+        for (what, media) in cases {
+            let m = margins(&media);
+            for opts in every_option() {
+                for name in [
+                    "taldro label test 2026-09-29",
+                    "Akku-Bohrschrauber mit zwei Ladegeräten und Koffer",
+                ] {
+                    let l = layout(&media, &opts, &text(name))
+                        .unwrap_or_else(|_| panic!("{what} {opts:?} refused"));
+                    let label = format!("{what}, {opts:?}, {name}");
+                    assert_inside(&l, &label);
+                    assert_within(&l, m, &label);
+                }
+            }
+        }
+    }
+
+    /// Number only on the 29 mm roll: the number runs along the roll, at the full cap height,
+    /// centred, and the label is only as long as the number.
+    ///
+    /// Mutation (P6-M4): `wide` always keeping the across layout for Number only -> the number
+    /// is set across 26 mm at about 4 mm and the cap assertion fails.
+    #[test]
+    fn number_only_on_a_29_mm_roll_is_a_large_centred_number_inside_the_margins() {
+        let o = Options {
+            content: LabelContent::NumberOnly,
+            show_name: false,
+            large: false,
+        };
+        let l = layout(&with(roll(29.0), QL700), &o, &text("ignored")).unwrap();
+        assert_within(&l, QL700, "number only, 29 mm");
+        assert!(l.rotated, "along the roll");
+        assert_eq!(l.lines.len(), 1, "{:?}", l.lines);
+        let n = &l.lines[0];
+        assert_eq!(n.text, "000-042");
+        assert!(n.cap + 1e-3 >= CAP_MAX, "a {} mm number", n.cap);
+        let centre = n.x + n.width / 2.0;
+        assert!(
+            (centre - l.canvas_w / 2.0).abs() < 0.05,
+            "centred along the label: {centre} of {}",
+            l.canvas_w
+        );
+        let mid = (n.top() + n.bottom()) / 2.0;
+        assert!(
+            (mid - l.canvas_h / 2.0).abs() < 1.0,
+            "centred across the roll: {mid} of {}",
+            l.canvas_h
+        );
+        assert!(
+            (l.page_h - feed_length(QL700.top_mm + n.width + QL700.bottom_mm)).abs() < 1e-3,
+            "as long as the number and the feed margins: {}",
+            l.page_h
+        );
+        assert!(l.page_h <= 60.0, "a {} mm label for a number", l.page_h);
+    }
+
+    /// The agent names a continuous page to CUPS with one decimal; the PDF must be that page.
+    ///
+    /// Mutation (P6-M5): `feed_length` returning its argument -> a length like 43.46 mm fails.
+    #[test]
+    fn a_continuous_page_is_a_whole_tenth_of_a_millimetre() {
+        for w in [12.0, 19.0, 24.0, 29.0, 62.0] {
+            for opts in every_option() {
+                for m in [roll(w), with(roll(w), QL700)] {
+                    let Ok(l) = layout(&m, &opts, &text("taldro label test")) else {
+                        continue;
+                    };
+                    let tenths = l.page_h * 10.0;
+                    assert!(
+                        (tenths - tenths.round()).abs() < 1e-3,
+                        "{w} mm, {opts:?}: a {} mm page",
+                        l.page_h
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_agent_without_margins_gets_the_ql_margin_for_a_dk_width_and_more_elsewhere() {
+        let ql = default_margins(29.0);
+        assert!((ql.left_mm - 1.545).abs() < 1e-3, "{ql:?}");
+        assert_eq!((ql.top_mm, ql.bottom_mm), (DEFAULT_END, DEFAULT_END));
+        assert_eq!(default_margins(70.0).left_mm, DEFAULT_SIDE);
+        let reported = with(roll(29.0), QL700);
+        assert_eq!(margins(&reported), QL700);
     }
 
     #[test]
@@ -754,13 +1055,14 @@ pub(crate) mod tests {
         let wide = layout(&roll(62.0), &o, &t).unwrap();
         assert!(!wide.rotated);
         assert!(
-            (wide.page_h - 26.0).abs() < 1e-3,
-            "a 24 mm code and a millimetre each side: {}",
+            (wide.page_h - (24.0 + 2.0 * DEFAULT_END)).abs() < 1e-3,
+            "a 24 mm code and the feed margin at each end: {}",
             wide.page_h
         );
         let large = layout(&roll(62.0), &Options { large: true, ..o }, &t).unwrap();
+        let side = default_margins(62.0).left_mm;
         assert!(
-            (large.qr.unwrap().box_mm - 60.0).abs() < 1e-3,
+            (large.qr.unwrap().box_mm - (62.0 - 2.0 * side)).abs() < 1e-3,
             "Large: the full printable width"
         );
     }
@@ -782,6 +1084,38 @@ pub(crate) mod tests {
         assert!(
             l.lines[1..].iter().all(|x| (x.cap - CAP_MIN).abs() < 1e-3),
             "shrunk to the floor first"
+        );
+    }
+
+    /// Mutation (P6): `hyphen_break` returning `None` -> the word breaks between letters,
+    /// `Akku-Bohrschraube` / `r`, and both assertions fail.
+    #[test]
+    fn akku_bohrschrauber_breaks_at_its_hyphen_not_between_letters() {
+        let cap = 3.0;
+        let w = text_w("Bohrschrauber", cap) + 0.1;
+        assert!(text_w("Akku-Bohrschrauber", cap) > w);
+        assert_eq!(
+            wrap("Akku-Bohrschrauber", w, cap),
+            ["Akku-", "Bohrschrauber"]
+        );
+        // After the hyphen, a part still too wide breaks between letters.
+        let narrow = text_w("Akku-", cap) + 0.1;
+        let lines = wrap("Akku-Bohrschrauber", narrow, cap);
+        assert_eq!(lines[0], "Akku-");
+        assert_eq!(lines.concat(), "Akku-Bohrschrauber");
+        assert!(lines.iter().all(|l| text_w(l, cap) <= narrow), "{lines:?}");
+        // On the 29 mm roll the owner prints on, the name keeps whole parts.
+        let o = Options {
+            content: LabelContent::QrAndNumber,
+            show_name: true,
+            large: false,
+        };
+        let l = layout(&roll(29.0), &o, &text("Akku-Bohrschrauber")).unwrap();
+        assert_inside(&l, "29 mm roll, Akku-Bohrschrauber");
+        let name: Vec<&str> = l.lines[1..].iter().map(|x| x.text.as_str()).collect();
+        assert!(
+            name == ["Akku-Bohrschrauber"] || name == ["Akku-", "Bohrschrauber"],
+            "{name:?}"
         );
     }
 

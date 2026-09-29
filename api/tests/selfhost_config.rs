@@ -241,6 +241,31 @@ fn an_env_file_with_only_the_two_secrets_still_starts_the_api() {
         8080,
         "the container always listens on 8080 inside itself"
     );
+    assert_eq!(
+        config.public_api_url, None,
+        "an unset TALDRO_PUBLIC_API_URL reaches the API empty, which is no address"
+    );
+}
+
+/// Label printers pair with the address the API names (docs/printing.md), so the compose file
+/// must pass it through.
+///
+/// Mutation: drop `TALDRO_PUBLIC_API_URL` from the api service's environment -> the assertion
+/// fails with `None`.
+#[test]
+fn the_print_agents_address_reaches_the_api() {
+    let mut env = minimal_env();
+    env.insert(
+        "TALDRO_PUBLIC_API_URL".to_owned(),
+        "https://api.taldro.example.com/".to_owned(),
+    );
+    let container = container_env("api", &env);
+    let config = Config::from_lookup(|k| container.get(k).cloned())
+        .expect("a public API address is a valid configuration");
+    assert_eq!(
+        config.public_api_url.as_deref(),
+        Some("https://api.taldro.example.com")
+    );
 }
 
 /// The same environment with the optional mail variables set, which is what an `.env` edited by

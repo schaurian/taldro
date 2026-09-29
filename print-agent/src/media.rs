@@ -23,6 +23,19 @@ pub struct Media {
     pub width_mm: f32,
     pub length_mm: Option<f32>,
     pub kind: Kind,
+    /// Where the printer cannot print, from CUPS; the API lays the label out inside it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub margins: Option<Margins>,
+}
+
+/// The unprintable border of the page in millimetres: IPP's `media-{top,bottom,left,right}-margin`
+/// (hundredths of a millimetre there), for the page as fed.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Margins {
+    pub top_mm: f32,
+    pub bottom_mm: f32,
+    pub left_mm: f32,
+    pub right_mm: f32,
 }
 
 impl Media {
@@ -65,12 +78,14 @@ pub fn from_keyword(k: &str) -> Option<Media> {
             width_mm: w,
             length_mm: None,
             kind: Kind::Continuous,
+            margins: None,
         }
     } else {
         Media {
             width_mm: w,
             length_mm: Some(h),
             kind: Kind::DieCut,
+            margins: None,
         }
     })
 }
@@ -86,14 +101,32 @@ pub fn from_col(size: &[(String, crate::ipp::Value)]) -> Option<Media> {
             width_mm,
             length_mm: None,
             kind: Kind::Continuous,
+            margins: None,
         }),
         Value::Integer(y) => Some(Media {
             width_mm,
             length_mm: Some(*y as f32 / 100.0),
             kind: Kind::DieCut,
+            margins: None,
         }),
         _ => None,
     }
+}
+
+/// A `media-col`'s four `media-*-margin` members, or `None` unless all four are there.
+pub fn margins_from_col(col: &[(String, crate::ipp::Value)]) -> Option<Margins> {
+    let get = |name: &str| {
+        col.iter()
+            .find(|(n, _)| n == name)
+            .and_then(|(_, v)| v.int())
+            .map(|v| v as f32 / 100.0)
+    };
+    Some(Margins {
+        top_mm: get("media-top-margin")?,
+        bottom_mm: get("media-bottom-margin")?,
+        left_mm: get("media-left-margin")?,
+        right_mm: get("media-right-margin")?,
+    })
 }
 
 fn mm(v: f32) -> String {
@@ -112,6 +145,7 @@ pub fn media_option(m: &Media, page_length_mm: f32, supported: &[String]) -> Str
         width_mm: m.width_mm,
         length_mm: Some(page_length_mm),
         kind: Kind::DieCut,
+        margins: None,
     };
     supported
         .iter()
@@ -134,7 +168,8 @@ mod tests {
             Some(Media {
                 width_mm: 62.0,
                 length_mm: Some(100.0),
-                kind: Kind::DieCut
+                kind: Kind::DieCut,
+                margins: None,
             })
         );
         let dymo = from_keyword("oe_w162h90_2.25x1.25in").unwrap();
@@ -150,10 +185,50 @@ mod tests {
             Some(Media {
                 width_mm: 62.0,
                 length_mm: Some(29.0),
-                kind: Kind::DieCut
+                kind: Kind::DieCut,
+                margins: None,
             })
         );
         assert_eq!(from_keyword("na_letter"), None);
+    }
+
+    /// What CUPS answered for the QL-700 queue on w0 (2026-09-29), `media-col-default`.
+    ///
+    /// Mutation (P6-M6): `margins_from_col` reading `media-top-margin` for every side -> left and
+    /// right read as 2.96 and the assertion fails.
+    #[test]
+    fn the_margins_come_from_the_media_col_in_hundredths_of_a_millimetre() {
+        let col = vec![
+            (
+                "media-size".to_owned(),
+                Value::Collection(vec![
+                    ("x-dimension".to_owned(), Value::Integer(6209)),
+                    ("y-dimension".to_owned(), Value::Integer(10019)),
+                ]),
+            ),
+            ("media-bottom-margin".to_owned(), Value::Integer(296)),
+            ("media-left-margin".to_owned(), Value::Integer(152)),
+            ("media-right-margin".to_owned(), Value::Integer(152)),
+            ("media-top-margin".to_owned(), Value::Integer(296)),
+        ];
+        assert_eq!(
+            margins_from_col(&col),
+            Some(Margins {
+                top_mm: 2.96,
+                bottom_mm: 2.96,
+                left_mm: 1.52,
+                right_mm: 1.52,
+            })
+        );
+        assert_eq!(margins_from_col(&col[..3]), None, "all four, or none");
+        let wire = serde_json::to_value(Media {
+            width_mm: 29.0,
+            length_mm: None,
+            kind: Kind::Continuous,
+            margins: margins_from_col(&col),
+        })
+        .unwrap();
+        assert_eq!(wire["margins"]["left_mm"], serde_json::json!(1.52_f32));
     }
 
     #[test]
@@ -167,7 +242,8 @@ mod tests {
             Some(Media {
                 width_mm: 62.0,
                 length_mm: None,
-                kind: Kind::Continuous
+                kind: Kind::Continuous,
+                margins: None,
             })
         );
         let label = vec![
@@ -179,7 +255,8 @@ mod tests {
             Some(Media {
                 width_mm: 29.0,
                 length_mm: Some(90.0),
-                kind: Kind::DieCut
+                kind: Kind::DieCut,
+                margins: None,
             })
         );
     }
@@ -190,6 +267,7 @@ mod tests {
             width_mm: 29.0,
             length_mm: Some(90.0),
             kind: Kind::DieCut,
+            margins: None,
         };
         assert_eq!(
             media_option(&die, 90.0, &["om_dk-11201_29x90mm".to_owned()]),
@@ -199,6 +277,7 @@ mod tests {
             width_mm: 62.0,
             length_mm: None,
             kind: Kind::Continuous,
+            margins: None,
         };
         assert_eq!(
             media_option(&roll, 26.0, &["om_dk-11201_29x90mm".to_owned()]),
@@ -213,6 +292,7 @@ mod tests {
             width_mm: 62.0,
             length_mm: None,
             kind: Kind::Continuous,
+            margins: None,
         };
         assert!(a.same_as(&Media {
             width_mm: 62.4,
@@ -225,7 +305,8 @@ mod tests {
         assert!(!a.same_as(&Media {
             width_mm: 62.0,
             length_mm: Some(62.0),
-            kind: Kind::DieCut
+            kind: Kind::DieCut,
+            margins: None,
         }));
     }
 }

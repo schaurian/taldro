@@ -132,6 +132,13 @@ Everything on that network can read what passes between the phone and the server
 you sign in, and every photograph after that. On a home network that is your own it is a reasonable
 trade; on a café's it is not.
 
+## Label printers
+
+A label printer next to you prints each item's label as you save it, through a small agent on a
+computer beside the printer. [printing.md](printing.md) covers CUPS, the agent and pairing. The one
+self-hosting setting is `TALDRO_PUBLIC_API_URL` in `.env`: the API's address as that computer
+reaches it (with `--profile tls`, `https://$TALDRO_API_HOST`), which the pairing command names.
+
 ## Your own model
 
 The AI features — a draft from a photograph, and asking taldro where something is — run in the API

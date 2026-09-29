@@ -19,6 +19,6 @@ export TALDRO_VERSION="$TAG"
 cargo zigbuild --locked --release --target x86_64-unknown-linux-musl
 cargo zigbuild --locked --release --target aarch64-unknown-linux-musl
 mkdir -p dist/bin
-cp target/x86_64-unknown-linux-musl/release/taldro-print dist/bin/taldro-print-linux-amd64
-cp target/aarch64-unknown-linux-musl/release/taldro-print dist/bin/taldro-print-linux-arm64
+cp "${CARGO_TARGET_DIR:-target}"/x86_64-unknown-linux-musl/release/taldro-print dist/bin/taldro-print-linux-amd64
+cp "${CARGO_TARGET_DIR:-target}"/aarch64-unknown-linux-musl/release/taldro-print dist/bin/taldro-print-linux-arm64
 ./dist/bin/taldro-print-linux-amd64 --version

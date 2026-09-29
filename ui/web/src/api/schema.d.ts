@@ -1604,6 +1604,18 @@ export interface components {
         LookupResponse: {
             matches: components["schemas"]["LookupMatch"][];
         };
+        /** @description The unprintable border of a page, in millimetres: `left`/`right` across the feed, `top`/`bottom`
+         *     along it -- IPP's `media-*-margin` (hundredths of a millimetre there), for the page as fed. */
+        Margins: {
+            /** Format: float */
+            bottom_mm: number;
+            /** Format: float */
+            left_mm: number;
+            /** Format: float */
+            right_mm: number;
+            /** Format: float */
+            top_mm: number;
+        };
         /** @description The labels loaded in a printer. */
         Media: {
             kind: components["schemas"]["MediaKind"];
@@ -1613,6 +1625,7 @@ export interface components {
              *     or tape.
              */
             length_mm?: number | null;
+            margins?: null | components["schemas"]["Margins"];
             /**
              * Format: float
              * @description Across the feed, in millimetres, 6 to 120.
@@ -2250,6 +2263,7 @@ export type SchemaLabelContent = components['schemas']['LabelContent'];
 export type SchemaLoginRequest = components['schemas']['LoginRequest'];
 export type SchemaLookupMatch = components['schemas']['LookupMatch'];
 export type SchemaLookupResponse = components['schemas']['LookupResponse'];
+export type SchemaMargins = components['schemas']['Margins'];
 export type SchemaMedia = components['schemas']['Media'];
 export type SchemaMediaKind = components['schemas']['MediaKind'];
 export type SchemaMediaSource = components['schemas']['MediaSource'];
