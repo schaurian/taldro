@@ -43,6 +43,7 @@ jobs:
       ui: ${{ steps.filter.outputs.ui }}
       ios: ${{ steps.filter.outputs.ios }}
       selfhost: ${{ steps.filter.outputs.selfhost }}
+      print_agent: ${{ steps.filter.outputs.print_agent }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -69,7 +70,7 @@ jobs:
           # `app` on w0 (compileKotlinIosArm64 and compileKotlinIosSimulatorArm64 type-check every
           # iosMain actual), and nightly.yml runs the real Mac build against main every night, so
           # the conservative fallbacks below cost a night at worst and never a silent gap.
-          everything() { on api; on app; on chart; on ui; on selfhost; off ios; }
+          everything() { on api; on app; on chart; on ui; on selfhost; on print_agent; off ios; }
 
           # On a push there is no pull-request base, but there is the tip the ref moved from.
           # Without this a push to main fell through to "run everything", so an app-only merge ran
@@ -141,6 +142,8 @@ jobs:
           # ios: the SwiftUI host app and its build scripts only -- see the comment on
           # `everything` above for why this one line is the whole pull-request path to the Mac.
           if echo "$files" | grep -Eq '^app/iosApp/'; then on ios; else off ios; fi
+          # print-agent: the label printing agent, its own crate and image (label printers plan).
+          if echo "$files" | grep -Eq '^(print-agent/|deploy/Dockerfile\.print$)'; then on print_agent; else off print_agent; fi
           # selfhost: the stack a stranger runs, the two Dockerfiles the images come out of, and
           # the two documents that tell them what to type. A broken quickstart is invisible to
           # every other job in this file.
@@ -404,6 +407,48 @@ jobs:
           COMPOSE_DOCKER_CLI_BUILD: "1"
           DOCKER_BUILDKIT: "1"
         run: scripts/fuzz.sh
+
+  print-agent:
+    needs: changes
+    if: needs.changes.outputs.print_agent == 'true'
+    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
+    # A small crate: a few minutes with a warm cache. The CUPS step builds a small Debian image
+    # once per runner and reuses it.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    defaults:
+      run:
+        working-directory: print-agent
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d1031067263f94b142dd6c0ce24c5eb9d02d52a0 # master 2026-09-03
+        with:
+          toolchain: "1.94"
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: print-agent
+      - uses: taiki-e/install-action@fa23953489c080190314742a9b907f8e97c6767c # v2.87.10
+        with:
+          tool: cargo-nextest,cargo-deny
+      # The runner image ships no C toolchain; rustc needs cc to link (the api job has the detail).
+      - name: Install C toolchain
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends build-essential pkg-config
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --features cups-tests -- -D warnings
+      - run: cargo deny --config ../deny.toml check
+      - run: cargo nextest run
+      # A real cupsd in a container with two stub backends (decided question 20). The script picks
+      # a free port, uses host networking and a directory under RUNNER_TEMP, which the runner and
+      # its Docker daemon share, and removes the container and the directory however it ends.
+      - name: Against a real CUPS
+        run: tests/cups/cupsd-tests.sh
 
   chart:
     needs: changes

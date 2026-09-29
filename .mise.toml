@@ -181,6 +181,24 @@ run = [
 [tasks."chart:lint"]
 run = "scripts/chart-lint.sh"
 
+[tasks."agent:lint"]
+description = "fmt, clippy and cargo-deny for the print agent"
+dir = "print-agent"
+run = [
+  "cargo fmt --check",
+  "cargo clippy --all-targets --features cups-tests -- -D warnings",
+  "cargo deny --config ../deny.toml check",
+]
+
+[tasks."agent:test"]
+description = "The print agent's tests that need no CUPS"
+dir = "print-agent"
+run = "cargo nextest run"
+
+[tasks."agent:cups"]
+description = "The print agent's tests against a real cupsd in a container"
+run = "print-agent/tests/cups/cupsd-tests.sh"
+
 [tasks."workflows:lint"]
 run = ["actionlint", "zizmor --min-severity medium .github/workflows"]
 
@@ -198,5 +216,5 @@ run = "selfhost/smoke.sh"
 description = "Everything CI runs, except the emulator"
 depends = [
   "api:lint", "api:openapi:check", "api:test", "api:fuzz", "chart:lint", "workflows:lint",
-  "app:client:check", "app:check", "ui:check",
+  "app:client:check", "app:check", "ui:check", "agent:lint", "agent:test",
 ]

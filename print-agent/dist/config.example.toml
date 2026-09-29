@@ -1,0 +1,5 @@
+# /etc/taldro-print/config.toml -- written by `taldro-print pair`, mode 0600. Shown for reference.
+api_url = "https://api.taldro.com"
+agent_id = "00000000-0000-0000-0000-000000000000"
+credential = "tpa_…"
+cups_url = "http://localhost:631"

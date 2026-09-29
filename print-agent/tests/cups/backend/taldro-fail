@@ -1,0 +1,10 @@
+#!/bin/sh
+# A CUPS backend that is always out of labels: it says so and asks CUPS to stop the queue.
+if [ "$#" -eq 0 ]; then
+  echo 'direct taldro-fail "Unknown" "taldro test backend (out of labels)"'
+  exit 0
+fi
+cat > /dev/null
+echo "STATE: +media-empty-error" >&2
+echo "ERROR: out of labels" >&2
+exit 4

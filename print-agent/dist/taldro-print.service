@@ -1,0 +1,25 @@
+# taldro-print as a system service (docs/printing.md). Runs as its own user; `lp` gives it the
+# printer's device node for Brother QL media sensing, and nothing else.
+[Unit]
+Description=taldro label printing agent
+Documentation=https://github.com/schaurian/taldro/blob/main/docs/printing.md
+After=network-online.target cups.service
+Wants=network-online.target
+
+[Service]
+User=taldro-print
+Group=taldro-print
+SupplementaryGroups=lp
+Environment=TALDRO_PRINT_CONFIG=/etc/taldro-print/config.toml
+ExecStart=/usr/local/bin/taldro-print run
+Restart=always
+RestartSec=5
+# 2 is "revoked": restarting cannot help until somebody pairs it again.
+RestartPreventExitStatus=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

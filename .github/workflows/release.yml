@@ -295,6 +295,17 @@ jobs:
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
       ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
 
+  # The print agent, from the same tag as the server (label printers plan, decided question 21).
+  print-agent:
+    needs: meta
+    if: ${{ !cancelled() && needs.meta.outputs.publish == 'true' }}
+    permissions:
+      contents: write
+      packages: write
+    uses: ./.github/workflows/print-agent.yml
+    with:
+      tag: ${{ needs.meta.outputs.tag }}
+
   # The TestFlight build, beside the APK and for the same reasons: its own workflow so it can also
   # be run by hand for an existing tag, and gated on the same `publish` output. It runs on the Mac
   # while `apk` runs on w0, so the two do not queue behind each other.

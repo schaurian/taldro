@@ -1,6 +1,9 @@
 # Rust
 /api/target/
 /ui/server/target/
+/print-agent/target/
+# The print agent's release binaries, built by print-agent/dist/build-release.sh; never in git.
+/print-agent/dist/bin/
 /ui/web/node_modules/
 # ui/web/dist is ignored by ui/web/.gitignore, together with the negation that keeps its
 # placeholder. Repeating the pair here would only mean two copies to keep equal, and the deeper

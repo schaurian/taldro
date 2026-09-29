@@ -10,3 +10,6 @@ ui/web/dist/
 !scripts/ui-client.sh
 !deploy/Dockerfile
 !deploy/Dockerfile.ui
+# The print agent's image copies its two prebuilt static binaries and nothing else.
+!print-agent/dist/bin/
+!deploy/Dockerfile.print

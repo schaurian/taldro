@@ -1,0 +1,37 @@
+[package]
+name = "taldro-print"
+# Stays 0.0.0 like api/: the released version reaches the binary through TALDRO_VERSION.
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "taldro-print"
+path = "src/main.rs"
+
+[features]
+# The tests in tests/cups_run.rs need a real cupsd: tests/cups/cupsd-tests.sh starts one and sets this.
+cups-tests = []
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+clap = { version = "4", features = ["derive"] }
+# rustls with the webpki roots: a static musl binary and a `FROM scratch` image need no CA bundle.
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "fs", "signal", "sync"] }
+toml = "0.8"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["serde", "v4"] }
+
+[dev-dependencies]
+axum = "0.8"
+tempfile = "3"

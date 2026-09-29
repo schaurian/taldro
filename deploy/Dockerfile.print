@@ -1,0 +1,10 @@
+# The print agent's image (label printers plan, decided question 21): the static binary for the
+# target architecture and nothing else. Run it with host networking (CUPS on localhost:631), the
+# config at /etc/taldro-print, and for a Brother QL `--device /dev/usb/lp0 --group-add lp`
+# (docs/printing.md). rustls with the webpki roots needs no CA bundle.
+FROM scratch
+ARG TARGETARCH
+COPY print-agent/dist/bin/taldro-print-linux-${TARGETARCH} /taldro-print
+ENV TALDRO_PRINT_CONFIG=/etc/taldro-print/config.toml
+ENTRYPOINT ["/taldro-print"]
+CMD ["run"]

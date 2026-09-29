@@ -1,0 +1,86 @@
+name: Print agent
+
+# Builds taldro-print for a release tag: two static binaries attached to the release and the
+# multi-arch image ghcr.io/schaurian/taldro-print:<tag>. Called by release.yml beside the APK, and
+# runnable by hand for an existing tag, as apk.yml is. The upload goes through the REST API with
+# curl and python3 because the runners have no GitHub CLI (apk.yml has the story).
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build and attach, e.g. v0.18.0
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  print-agent:
+    runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      packages: write
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Check the tag is a release tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d1031067263f94b142dd6c0ce24c5eb9d02d52a0 # master 2026-09-03
+        with:
+          toolchain: "1.94"
+          targets: x86_64-unknown-linux-musl,aarch64-unknown-linux-musl
+      - name: Install C toolchain
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends build-essential pkg-config python3-venv
+      - name: Build both binaries
+        run: print-agent/dist/build-release.sh "$TAG"
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          api=(-sSf -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
+          release=$(curl "${api[@]}" "https://api.github.com/repos/$REPO/releases/tags/$TAG")
+          id=$(printf '%s' "$release" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          for arch in x86_64:amd64 aarch64:arm64; do
+            name="taldro-print-${TAG#v}-${arch%%:*}-linux"
+            file="print-agent/dist/bin/taldro-print-linux-${arch##*:}"
+            old=$(printf '%s' "$release" | python3 -c 'import json,sys; n=sys.argv[1]; print(next((str(a["id"]) for a in json.load(sys.stdin)["assets"] if a["name"]==n), ""))' "$name")
+            if [ -n "$old" ]; then
+              curl "${api[@]}" -X DELETE "https://api.github.com/repos/$REPO/releases/assets/$old" -o /dev/null
+            fi
+            curl "${api[@]}" -X POST -H "Content-Type: application/octet-stream" --data-binary "@$file" \
+              "https://uploads.github.com/repos/$REPO/releases/$id/assets?name=$name" \
+              | python3 -c 'import json,sys; a=json.load(sys.stdin); print("attached", a["name"], a["size"], "bytes")'
+          done
+      # One long-lived builder per runner, reused by every job; the action says why.
+      - uses: ./.github/actions/buildx-builder
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: deploy/Dockerfile.print
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: ghcr.io/schaurian/taldro-print:${{ inputs.tag }}
+          provenance: false
+      # The binaries are the job's only output on disk; the checkout is the runner's to reuse.
+      - name: Remove the binaries
+        if: always()
+        run: rm -rf print-agent/dist/bin print-agent/target

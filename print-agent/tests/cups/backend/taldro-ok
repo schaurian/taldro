@@ -1,0 +1,12 @@
+#!/bin/sh
+# A CUPS backend that "prints" to /printed/<job title>-<job id>.pdf. Two copies of one job are two
+# files with the same prefix, which is how the tests see a double print.
+if [ "$#" -eq 0 ]; then
+  echo 'direct taldro-ok "Unknown" "taldro test backend (prints to a file)"'
+  exit 0
+fi
+out="/printed/$3-$1.pdf"
+if [ "$#" -ge 6 ]; then cat "$6" > "$out"; else cat > "$out"; fi
+# CUPS runs backends as `lp` with umask 077; the tests read the file as another user.
+chmod 0644 "$out"
+exit 0
