@@ -35,6 +35,11 @@ import { PropertiesEditor } from '@/components/PropertiesEditor'
 import { TagInput } from '@/components/TagInput'
 import { useToast } from '@/components/Toasts'
 import { counterNumber } from '@/lib/itemNumber'
+import { PrintSwitch } from '@/routes/printers/PrintSwitch'
+import { QUEUE_FULL, notPrinted, reasonWords } from '@/routes/printers/printCopy'
+import { setNote } from '@/routes/printers/printNotes'
+import { usePrintOnSave } from '@/routes/printers/printPrefs'
+import { reasonOf, useDefaultPrinter, usePrintItem } from '@/routes/printers/usePrinters'
 
 import { applySuggestion, choose, initialPlace, placementBody } from './place'
 import { PLACE_PICK_CONFIRM, PLACE_PICK_TITLE } from './placeCopy'
@@ -128,6 +133,9 @@ function NewItemForm({ parent, tags, number, draft: handed }: NewPageProps) {
   const create = useCreateItem(inv)
   const navigate = useNavigate()
   const toast = useToast()
+  const [printOn] = usePrintOnSave()
+  const defaultPrinter = useDefaultPrinter(inv)
+  const printItem = usePrintItem(inv)
   /**
    * The form, plus the two things a draft adds to it. One state object rather than three,
    * because `applyDraft` and `edited` each decide one from the others -- see `ai/draftState.ts`.
@@ -312,6 +320,28 @@ function NewItemForm({ parent, tags, number, draft: handed }: NewPageProps) {
           create.mutate(buildCreateItem({ ...form, parentId: place.parentId }), {
             onSuccess: (made) => {
               toast(`${made.name} created.`)
+              // A second request: the save never depends on the printer (spec *Printing*), and a
+              // refusal is not the save's failure. `mutateAsync` rather than `mutate`'s callbacks:
+              // the form unmounts on the navigation below, and react-query drops a `mutate`
+              // callback whose observer is gone -- the note on the item would never be set.
+              if (printOn && defaultPrinter !== null) {
+                printItem
+                  .mutateAsync({ id: made.id })
+                  .then((r) =>
+                    setNote(made.id, {
+                      job: r.job.id,
+                      printer: r.job.printer_name,
+                      sentAt: Date.now(),
+                    }),
+                  )
+                  .catch((e: unknown) => {
+                    const reason = reasonOf(toApiError(e))
+                    toast(
+                      reason === 'print_queue_full' ? QUEUE_FULL : notPrinted(reasonWords(reason)),
+                      'error',
+                    )
+                  })
+              }
               void navigate({
                 to: '/inv/$inv/items/$id',
                 params: { inv, id: made.id },
@@ -443,6 +473,8 @@ function NewItemForm({ parent, tags, number, draft: handed }: NewPageProps) {
               drafted={marks}
             />
           </Section>
+
+          <PrintSwitch inv={inv} disabled={create.isPending} />
 
           <Group>
             <Button

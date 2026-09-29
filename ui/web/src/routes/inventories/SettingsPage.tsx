@@ -7,7 +7,9 @@ import { DangerZone } from '@/components/DangerZone'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { useToast } from '@/components/Toasts'
+import { AnchorLink } from '@/components/links'
 import { COUNTER_EXHAUSTED, counterNumber } from '@/lib/itemNumber'
+import { PRINTERS_TITLE } from '@/routes/printers/printCopy'
 
 import { useDeleteInventory, useRenameInventory, useUpdateInventory } from './useInventories'
 
@@ -225,6 +227,18 @@ export function SettingsPage({ onDeleted }: { onDeleted: () => void }) {
             </Group>
           </Stack>
         </form>
+      </Paper>
+
+      {/* Label printers (#420): set up here, for owners (plan decided question 26). */}
+      <Paper withBorder radius="lg" p="md" bg="var(--taldro-surface)" maw={480}>
+        <Group justify="space-between">
+          <Title order={2} fz="lg">
+            {PRINTERS_TITLE}
+          </Title>
+          <AnchorLink to="/inv/$inv/printers" params={{ inv: inventory.id }}>
+            {PRINTERS_TITLE}
+          </AnchorLink>
+        </Group>
       </Paper>
 
       {/* `SettingsScreen.kt:127` -- a heading that says what it costs, not what it is called. */}

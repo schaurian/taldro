@@ -38,6 +38,7 @@ const PATHS = [
   '/inv/$inv/trash',
   '/inv/$inv/lookup',
   '/inv/$inv/labels',
+  '/inv/$inv/printers',
   '/inv/$inv/ask',
   '/inv/$inv/ask/$threadId',
   '/t/$tag',

@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { QrCode } from '@/components/QrCode'
 import { BrandMark } from '@/components/BrandMark'
 import { useItemQuery } from '@/routes/items/useItem'
+import { SendToPanel } from '@/routes/printers/SendToPanel'
 
 import { DEFAULT_SHEET, LABEL_MM, MAX_LABELS, clampSpec, pageCount, place } from './layout'
 import type { SheetSpec } from './layout'
@@ -60,6 +61,8 @@ export function LabelsPage({ items }: { items: string[] }) {
 
   return (
     <Stack gap="md" w="100%">
+      {/* Send to a label printer, beside the A4 sheet (#420, plan decided question 23). */}
+      <SendToPanel inv={inventory.id} items={items} />
       <div className="taldro-print-hidden">
         <Title order={1} tabIndex={-1}>
           {items.length === 1 ? '1 label' : `${items.length} labels`}

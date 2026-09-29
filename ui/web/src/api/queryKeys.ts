@@ -42,6 +42,12 @@ export const qk = {
   members: (inv: string) => ['members', inv] as const,
   invites: (inv: string) => ['invites', inv] as const,
   invitePreview: (code: string) => ['invitePreview', code] as const,
+  /** An inventory's printers and agents (#420). */
+  printers: (inv: string) => ['printers', inv] as const,
+  /** One printer's waiting and recent jobs. */
+  printerJobs: (inv: string, id: string) => ['printerJobs', inv, id] as const,
+  /** One job, for the note after a save. */
+  printJob: (inv: string, job: string) => ['printJob', inv, job] as const,
   lookup: (inv: string | null, tag: string) => ['lookup', inv ?? '*', tag] as const,
 }
 
@@ -83,6 +89,10 @@ function contentKeys(inv: string): QueryKey[] {
     askThreads,
     askThread,
     myAiHere,
+    // Label printers: here for the REMOVAL half -- after a leave or a delete the API answers 404 for them.
+    ['printers', inv],
+    ['printerJobs', inv],
+    ['printJob', inv],
     qk.trash(inv),
     qk.inventory(inv),
   ]

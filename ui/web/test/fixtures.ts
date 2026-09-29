@@ -17,6 +17,7 @@ import type {
   ItemsPage,
   LookupMatch,
   LookupResponse,
+  Media,
   MemberDto,
   MyAi,
   Placement,
@@ -24,6 +25,9 @@ import type {
   PlacementBox,
   PlanAiDto,
   PlanDto,
+  Printer,
+  PrintersView,
+  PrintJob,
   SearchHit,
   SearchResults,
   Role,
@@ -526,4 +530,48 @@ export function placementBox(over: Partial<PlacementBox> = {}): PlacementBox {
 /** "7 of the 8 things most like this are in it", unless the test says otherwise. */
 export function placementAnswer(over: Partial<Placement> = {}): PlacementAnswer {
   return { suggestion: { rule: 'likes', place: placementBox(), likes: 7, of: 8, ...over } }
+}
+
+export const roll62: Media = { width_mm: 62, length_mm: null, kind: 'continuous' }
+
+export function printer(over: Partial<Printer> = {}): Printer {
+  return {
+    id: '44444444-4444-7444-8444-000000000001',
+    agent_id: '55555555-5555-7555-8555-000000000001',
+    queue: 'QL700',
+    name: 'Werkstatt',
+    is_default: true,
+    content: 'qr_and_number',
+    show_name: true,
+    media: roll62,
+    media_source: 'printer',
+    manual_media: null,
+    online: true,
+    fits: true,
+    waiting: 0,
+    ...over,
+  }
+}
+
+export function printersView(
+  printers: Printer[] = [],
+  agents: PrintersView['agents'] = [],
+): PrintersView {
+  return { printers, agents, setup_url: null }
+}
+
+export function printJob(over: Partial<PrintJob> = {}): PrintJob {
+  return {
+    id: '66666666-6666-7666-8666-000000000001',
+    printer_id: printer().id,
+    printer_name: 'Werkstatt',
+    item_id: null,
+    item_name: null,
+    state: 'waiting',
+    reason: null,
+    created_at: '2026-09-28T10:00:00Z',
+    sent_at: null,
+    finished_at: null,
+    ...over,
+  }
 }

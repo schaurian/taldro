@@ -1,0 +1,5 @@
+/* Label printers (#420). The pairing command must wrap on a phone rather than scroll the page. */
+[data-testid^='printers.pairing'] pre {
+  white-space: pre-wrap;
+  word-break: break-all;
+}

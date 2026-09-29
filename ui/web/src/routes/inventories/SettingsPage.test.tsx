@@ -1,22 +1,24 @@
-import { QueryClientProvider } from '@tanstack/react-query'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse, http } from 'msw'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
-import { makeQueryClient } from '@/api/client'
 import { InventoryContext, caps } from '@/api/roles'
 import type { InventorySummary, Role } from '@/api/types'
-import { ToastProvider } from '@/components/Toasts'
 import { SettingsPage } from '@/routes/inventories/SettingsPage'
+import { PRINTERS_TITLE } from '@/routes/printers/printCopy'
 
-import { render } from '../../../test/render'
 import { envelope, inventory } from '../../../test/fixtures'
 import { base } from '../../../test/handlers'
+import { renderWithRouter } from '../../../test/renderWithRouter'
 import { server } from '../../../test/server'
 
-function wrapAs(
+/**
+ * Inside the stub router: the owner's settings link to the Printers page (#420), and a `Link`
+ * needs a router to build its href.
+ */
+async function wrapAs(
   role: Role,
   node: ReactNode,
   onDeleted = vi.fn(),
@@ -25,15 +27,11 @@ function wrapAs(
   const inv: InventorySummary = { ...inventory, role, ...over }
   return {
     onDeleted,
-    ...render(
-      <QueryClientProvider client={makeQueryClient()}>
-        <ToastProvider>
-          <InventoryContext.Provider value={{ inventory: inv, caps: caps(role) }}>
-            {node}
-          </InventoryContext.Provider>
-        </ToastProvider>
-      </QueryClientProvider>,
-    ),
+    ...(await renderWithRouter(
+      <InventoryContext.Provider value={{ inventory: inv, caps: caps(role) }}>
+        {node}
+      </InventoryContext.Provider>,
+    )),
   }
 }
 
@@ -52,24 +50,24 @@ function withoutNumbering(inv: InventorySummary): InventorySummary {
 }
 
 describe('SettingsPage', () => {
-  it('renders no rename and no delete control for a viewer', () => {
+  it('renders no rename and no delete control for a viewer', async () => {
     // Hidden, not disabled: a disabled control advertises a capability and then refuses it,
     // and this is what makes a 403 unreachable rather than merely unlikely.
-    wrapAs('viewer', <SettingsPage onDeleted={() => {}} />)
+    await wrapAs('viewer', <SettingsPage onDeleted={() => {}} />)
     expect(screen.queryByLabelText(/name/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
     expect(screen.getByText(/only an owner can change/i)).toBeInTheDocument()
   })
 
-  it('renders no rename and no delete control for an editor', () => {
-    wrapAs('editor', <SettingsPage onDeleted={() => {}} />)
+  it('renders no rename and no delete control for an editor', async () => {
+    await wrapAs('editor', <SettingsPage onDeleted={() => {}} />)
     expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
   })
 
   // --- export: any member, not just an owner ---
 
-  it('offers every member the export, with the URL the API serves it from', () => {
-    wrapAs('viewer', <SettingsPage onDeleted={() => {}} />)
+  it('offers every member the export, with the URL the API serves it from', async () => {
+    await wrapAs('viewer', <SettingsPage onDeleted={() => {}} />)
     const link = screen.getByRole('link', { name: /export inventory/i })
     // A plain link: the proxy turns the session cookie into the bearer, so nothing here handles a
     // token, builds a blob or reads a body. `URL.createObjectURL` is banned by an ESLint rule and
@@ -86,8 +84,8 @@ describe('SettingsPage', () => {
     ).toBeInTheDocument()
   })
 
-  it('offers an owner the same export', () => {
-    wrapAs('owner', <SettingsPage onDeleted={() => {}} />)
+  it('offers an owner the same export', async () => {
+    await wrapAs('owner', <SettingsPage onDeleted={() => {}} />)
     expect(screen.getByRole('link', { name: /export inventory/i })).toHaveAttribute(
       'href',
       `/api/v1/inventories/${inventory.id}/export`,
@@ -102,7 +100,7 @@ describe('SettingsPage', () => {
         return HttpResponse.json({ ...inventory, name: 'Pantry' })
       }),
     )
-    wrapAs('owner', <SettingsPage onDeleted={() => {}} />)
+    await wrapAs('owner', <SettingsPage onDeleted={() => {}} />)
 
     const field = screen.getByLabelText(/name/i)
     await userEvent.clear(field)
@@ -121,7 +119,7 @@ describe('SettingsPage', () => {
       }),
     )
     const onDeleted = vi.fn()
-    wrapAs('owner', <SettingsPage onDeleted={onDeleted} />)
+    await wrapAs('owner', <SettingsPage onDeleted={onDeleted} />)
 
     await userEvent.click(screen.getByRole('button', { name: /delete this inventory/i }))
     const confirm = screen.getByRole('button', { name: /^delete inventory$/i })
@@ -145,7 +143,7 @@ describe('SettingsPage', () => {
         ),
       ),
     )
-    wrapAs('owner', <SettingsPage onDeleted={() => {}} />)
+    await wrapAs('owner', <SettingsPage onDeleted={() => {}} />)
     await userEvent.click(screen.getByRole('button', { name: 'Save name' }))
     expect(await screen.findByText(/1 to 100/)).toBeInTheDocument()
     expect(screen.getByLabelText(/name/i)).toHaveAttribute('aria-invalid', 'true')
@@ -153,25 +151,25 @@ describe('SettingsPage', () => {
 
   // --- numbering: the three settings the owner asked for, and nobody else may see ---
 
-  it('shows an editor no numbering block at all', () => {
+  it('shows an editor no numbering block at all', async () => {
     // The same gate as the rename and the delete: the whole screen is owner work, and a control
     // that is not offered is a 403 that cannot happen.
-    wrapAs('editor', <SettingsPage onDeleted={() => {}} />)
+    await wrapAs('editor', <SettingsPage onDeleted={() => {}} />)
     expect(screen.queryByLabelText(/next number/i)).not.toBeInTheDocument()
     expect(screen.queryByLabelText(/number new items/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /save numbering/i })).not.toBeInTheDocument()
   })
 
-  it('renders the counter as the number it will hand out', () => {
+  it('renders the counter as the number it will hand out', async () => {
     // 42 is the integer the API stores and `000-042` is what goes on the label. The screen says
     // both, because a plain 42 in a box is not a number anybody can match against a box.
-    wrapAs('owner', <SettingsPage onDeleted={() => {}} />)
+    await wrapAs('owner', <SettingsPage onDeleted={() => {}} />)
     expect(screen.getByLabelText('Next number')).toHaveValue(42)
     expect(screen.getByText('Next: 000-042')).toBeInTheDocument()
   })
 
-  it('says so rather than rendering a number when the counter has run out', () => {
-    wrapAs('owner', <SettingsPage onDeleted={() => {}} />, vi.fn(), { next_number: 1000000 })
+  it('says so rather than rendering a number when the counter has run out', async () => {
+    await wrapAs('owner', <SettingsPage onDeleted={() => {}} />, vi.fn(), { next_number: 1000000 })
     expect(screen.getByText('Every number up to 999-999 is used.')).toBeInTheDocument()
   })
 
@@ -183,7 +181,7 @@ describe('SettingsPage', () => {
         return HttpResponse.json(inventory)
       }),
     )
-    wrapAs('owner', <SettingsPage onDeleted={() => {}} />)
+    await wrapAs('owner', <SettingsPage onDeleted={() => {}} />)
 
     await userEvent.click(screen.getByLabelText(/number new items automatically/i))
     const next = screen.getByLabelText('Next number')
@@ -218,14 +216,10 @@ describe('SettingsPage', () => {
         return HttpResponse.json(inventory)
       }),
     )
-    render(
-      <QueryClientProvider client={makeQueryClient()}>
-        <ToastProvider>
-          <InventoryContext.Provider value={{ inventory: silent, caps: caps('owner') }}>
-            <SettingsPage onDeleted={() => {}} />
-          </InventoryContext.Provider>
-        </ToastProvider>
-      </QueryClientProvider>,
+    await renderWithRouter(
+      <InventoryContext.Provider value={{ inventory: silent, caps: caps('owner') }}>
+        <SettingsPage onDeleted={() => {}} />
+      </InventoryContext.Provider>,
     )
 
     expect(screen.getByLabelText(/number new items automatically/i)).toBeChecked()
@@ -249,7 +243,7 @@ describe('SettingsPage', () => {
         return HttpResponse.json(inventory)
       }),
     )
-    wrapAs('owner', <SettingsPage onDeleted={() => {}} />)
+    await wrapAs('owner', <SettingsPage onDeleted={() => {}} />)
 
     const next = screen.getByLabelText('Next number')
     await userEvent.clear(next)
@@ -267,33 +261,49 @@ describe('SettingsPage', () => {
 /** Rows S1, S2, S5, S7 and S8 of `docs/superpowers/specs/web-parity-checklist.md`. */
 describe('parity with the Android Settings screen', () => {
   it('says what you may do here rather than printing the enum (row S1)', async () => {
-    wrapAs('editor', <SettingsPage onDeleted={vi.fn()} />)
+    await wrapAs('editor', <SettingsPage onDeleted={vi.fn()} />)
     expect(await screen.findByText('You can edit')).toBeInTheDocument()
     expect(screen.queryByText(/You are editor here/)).not.toBeInTheDocument()
   })
 
   it('says as much to a viewer (row S1)', async () => {
-    wrapAs('viewer', <SettingsPage onDeleted={vi.fn()} />)
+    await wrapAs('viewer', <SettingsPage onDeleted={vi.fn()} />)
     expect(await screen.findByText('You can view')).toBeInTheDocument()
   })
 
   it('labels the rename field and its button the way the app does (row S2)', async () => {
-    wrapAs('owner', <SettingsPage onDeleted={vi.fn()} />)
+    await wrapAs('owner', <SettingsPage onDeleted={vi.fn()} />)
     expect(await screen.findByLabelText('Inventory name')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save name' })).toBeInTheDocument()
   })
 
   it('names the number the counter will hand out next (row S5)', async () => {
-    wrapAs('owner', <SettingsPage onDeleted={vi.fn()} />)
+    await wrapAs('owner', <SettingsPage onDeleted={vi.fn()} />)
     expect(await screen.findByText('Next: 000-042')).toBeInTheDocument()
   })
 
   it('heads the destructive block with what it costs (rows S7, S8)', async () => {
-    wrapAs('owner', <SettingsPage onDeleted={vi.fn()} />)
+    await wrapAs('owner', <SettingsPage onDeleted={vi.fn()} />)
     expect(await screen.findByText('These cannot be undone')).toBeInTheDocument()
     expect(screen.queryByText('Danger zone')).not.toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: 'Delete this inventory and everything in it' }),
     ).toBeInTheDocument()
+  })
+})
+
+describe('label printers (#420)', () => {
+  // Mutation: render the Printers section outside the owner branch -> the editor finds the link.
+  it('links an owner to the Printers page, and nobody else', async () => {
+    await wrapAs('owner', <SettingsPage onDeleted={vi.fn()} />)
+    expect(screen.getByRole('link', { name: PRINTERS_TITLE })).toHaveAttribute(
+      'href',
+      `/inv/${inventory.id}/printers`,
+    )
+  })
+
+  it('shows an editor no Printers link', async () => {
+    await wrapAs('editor', <SettingsPage onDeleted={vi.fn()} />)
+    expect(screen.queryByRole('link', { name: PRINTERS_TITLE })).toBeNull()
   })
 })

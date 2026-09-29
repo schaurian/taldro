@@ -36,6 +36,7 @@ import { AnchorLink, ButtonLink } from '@/components/links'
 import { normaliseCodePayload } from '@/lib/codePayload'
 import { formatDate, formatRelative } from '@/lib/format'
 import { useInfiniteItems } from '@/lib/useInfiniteItems'
+import { PrintNote } from '@/routes/printers/PrintNote'
 
 import { useItemQuery, useTrashItem, useUpdateItem } from './useItem'
 
@@ -264,6 +265,8 @@ export function DetailPage({ id }: { id: string }) {
         </Title>
         <ItemNumberBadge number={item.number} />
       </Group>
+      {/* After a save with Print label on: what became of the label (#420). */}
+      <PrintNote inv={inv} item={id} />
       <ErrorBanner error={banner} />
       {cycle ? (
         <Text size="sm" c="danger" role="alert">

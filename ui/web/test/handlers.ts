@@ -19,6 +19,7 @@ import {
   member,
   myAi,
   page,
+  printersView,
   searchResults,
   serverInfo,
   teamsPlan,
@@ -69,6 +70,8 @@ export const handlers = [
   http.post(`${base}/auth/login`, () => HttpResponse.json({ user })),
   http.post(`${base}/auth/logout`, () => new HttpResponse(null, { status: 204 })),
   http.get(`${base}/inventories`, () => HttpResponse.json([inventory])),
+  // Label printers (#420): no printer unless a test says so, so every existing form is unchanged.
+  http.get(`${base}/inventories/:inv/printers`, () => HttpResponse.json(printersView())),
 
   // --- task 03 ---
   http.get(`${base}/invites/:code`, ({ params }) =>
