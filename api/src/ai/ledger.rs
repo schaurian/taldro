@@ -188,6 +188,18 @@ pub async fn reserve(
     let (ai, provider) = state.ai().ok_or(AppError::AiDisabled)?;
     let id = Uuid::now_v7();
     if ai.access == AiAccess::All {
+        let mut tx = state.pool.begin().await?;
+        // No row is an account deleted between the extractor and here: there is no session any
+        // more, so the answer is `401` as in `reserve_on_plan` and `reserve_taste` -- not the `500`
+        // the insert's foreign key would turn it into. FOR KEY SHARE, the strength the insert takes
+        // anyway, so the row cannot go between this check and the insert.
+        sqlx::query!(
+            "select 1 as one from users where id = $1 for key share",
+            user_id
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(AppError::Unauthorized)?;
         sqlx::query!(
             // `action_id = id`: this row IS the action. Migration 0007 makes the column NOT
             // NULL, so it is written here from the first day the column exists -- the counters
@@ -203,8 +215,9 @@ pub async fn reserve(
             provider.name(),
             provider.model(),
         )
-        .execute(&state.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         return Ok(Reservation {
             id,
             action_id: id,

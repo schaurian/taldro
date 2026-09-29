@@ -603,6 +603,39 @@ async fn an_account_deleted_mid_reservation_is_unauthorized_not_a_500(pool: PgPo
     );
 }
 
+/// The same gap under `access = all`, where no plan and no taste is involved: the instance is
+/// somebody's own and the reservation is one insert, whose foreign key turned an account deleted
+/// between the extractor and the reservation into a `500`. It is `401` like the other two paths.
+///
+/// MUST-RUN mutation (M7): drop `.ok_or(AppError::Unauthorized)?` from the account-row lock in
+/// the `access = all` branch of `ledger::reserve` -> the insert's foreign key fails and the error
+/// is not `Unauthorized`.
+#[sqlx::test]
+async fn an_account_deleted_mid_reservation_under_access_all_is_unauthorized_not_a_500(
+    pool: PgPool,
+) {
+    let app = App::with_ai_config(pool.clone(), Config::for_tests_with_ai());
+    assert_eq!(
+        app.state.ai().expect("ai on").0.access,
+        AiAccess::All,
+        "the branch under test"
+    );
+    let s = bootstrap(&app).await;
+    let ok = taldro::ai::ledger::reserve(&app.state, s.user_id, None, Kind::Draft).await;
+    assert!(ok.is_ok(), "{ok:?}");
+    let gone = Uuid::now_v7();
+    let res = taldro::ai::ledger::reserve(&app.state, gone, None, Kind::Draft).await;
+    assert!(
+        matches!(res, Err(AppError::Unauthorized)),
+        "a deleted account is unauthorized: {res:?}"
+    );
+    assert_eq!(
+        count(&pool, "select count(*) from ai_usage").await,
+        1,
+        "and nothing was reserved for it"
+    );
+}
+
 /// **The adversary's LOW-3.** Migration 0015's check is what makes "every row that names an
 /// account names a spender" true of the table and not only of today's inserts: a row with an
 /// account and no spender is refused, SQLSTATE 23514.
