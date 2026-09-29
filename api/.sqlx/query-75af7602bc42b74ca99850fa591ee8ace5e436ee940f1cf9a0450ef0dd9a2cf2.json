@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update print_jobs set state = 'failed', reason = $2, finished_at = now(), pdf = null,\n                        options = $3::jsonb - 'label'\n                 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "75af7602bc42b74ca99850fa591ee8ace5e436ee940f1cf9a0450ef0dd9a2cf2"
+}

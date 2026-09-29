@@ -167,18 +167,28 @@ pub async fn generate_tag(
     let mut tx = state.pool.begin().await?;
     queries::lock_inventory(&mut tx, m.inventory_id, state.config.lock_timeout).await?;
     queries::ensure_live_item(&mut *tx, m.inventory_id, p.id).await?;
+    let tag = ensure_generated_tag(&mut tx, m.inventory_id, p.id).await?;
+    let url = state.config.tag_link(&tag);
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(GeneratedTag { tag, url })))
+}
+
+/// The item's generated `tt-` tag, minted when it has none (spec "Fresh tags for printing"). In the
+/// caller's transaction, under `lock_inventory`: `generate_tag` and the label printers' print route
+/// share it, so a label printed on a printer and a sheet printed on paper carry the same code.
+pub(crate) async fn ensure_generated_tag(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    inventory_id: Uuid,
+    item_id: Uuid,
+) -> AppResult<String> {
     let held: Vec<String> = sqlx::query_scalar!(
         "select tag from item_tags where item_id = $1 and kind = 'tag' order by tag",
-        p.id
+        item_id
     )
-    .fetch_all(&mut *tx)
+    .fetch_all(&mut **tx)
     .await?;
-    // Idempotent per item (spec): one label per thing, whatever a double tap or a retried request asks for.
     if let Some(existing) = held.iter().find(|t| generate::is_generated(t)) {
-        let url = state.config.tag_link(existing);
-        let tag = existing.clone();
-        tx.commit().await?;
-        return Ok((StatusCode::CREATED, Json(GeneratedTag { tag, url })));
+        return Ok(existing.clone());
     }
     if held.len() >= tags::MAX_TAGS {
         return Err(AppError::field(
@@ -186,37 +196,27 @@ pub async fn generate_tag(
             &format!("must have at most {} tags", tags::MAX_TAGS),
         ));
     }
-    let mut tag = String::new();
     for attempt in 1..=GENERATE_ATTEMPTS {
         let candidate = generate::mint(&mut rand::thread_rng());
         match tags::claim(
-            &mut tx,
-            m.inventory_id,
-            p.id,
+            &mut *tx,
+            inventory_id,
+            item_id,
             std::slice::from_ref(&candidate),
             tags::Kind::Tag,
         )
         .await
         {
-            Ok(()) => {
-                tag = candidate;
-                break;
-            }
-            // Somebody already holds the string. `claim` reports it before writing, or rolls its savepoint
-            // back, so the transaction is still usable and another draw is the whole recovery.
+            Ok(()) => return Ok(candidate),
+            // Somebody already holds the string; `claim` left the transaction usable.
             Err(AppError::TagTaken { .. }) | Err(AppError::NumberRetired { .. })
                 if attempt < GENERATE_ATTEMPTS => {}
             Err(e) => return Err(e),
         }
     }
-    if tag.is_empty() {
-        return Err(AppError::Internal(anyhow::anyhow!(
-            "{GENERATE_ATTEMPTS} minted tags were all taken"
-        )));
-    }
-    let url = state.config.tag_link(&tag);
-    tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(GeneratedTag { tag, url })))
+    Err(AppError::Internal(anyhow::anyhow!(
+        "{GENERATE_ATTEMPTS} minted tags were all taken"
+    )))
 }
 
 /// One item with its ancestor path.

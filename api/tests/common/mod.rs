@@ -2,6 +2,7 @@
 
 pub mod mailpit;
 pub mod plan;
+pub mod printing;
 
 use axum::Router;
 use axum::body::Body;

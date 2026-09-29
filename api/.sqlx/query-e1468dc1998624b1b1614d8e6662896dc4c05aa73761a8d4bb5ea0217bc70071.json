@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update print_jobs set state = 'waiting', sent_at = null, pdf = $2, media = $3, options = $4 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Jsonb",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e1468dc1998624b1b1614d8e6662896dc4c05aa73761a8d4bb5ea0217bc70071"
+}

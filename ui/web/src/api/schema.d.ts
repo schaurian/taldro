@@ -2355,15 +2355,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not_implemented: until PR P2 of the label printers plan */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
         };
     };
     report_result: {
@@ -2433,15 +2424,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not_implemented: until PR P2 of the label printers plan */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
         };
     };
     pair_agent: {
@@ -2502,15 +2484,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not_implemented: until PR P2 of the label printers plan */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
         };
     };
     report_queues: {
@@ -2562,15 +2535,6 @@ export interface operations {
             };
             /** @description validation_failed */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description not_implemented: until PR P2 of the label printers plan */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4710,15 +4674,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not_implemented: until PR P2 of the label printers plan */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
         };
     };
     restore_item: {
@@ -5231,15 +5186,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not_implemented: until PR P2 of the label printers plan */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
         };
     };
     cancel_job: {
@@ -5306,15 +5252,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not_implemented: until PR P2 of the label printers plan */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
         };
     };
     delete_agent: {
@@ -5372,15 +5309,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not_implemented: until PR P2 of the label printers plan */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
         };
     };
     list_printers: {
@@ -5423,15 +5351,6 @@ export interface operations {
             };
             /** @description not_found: no such inventory, or the caller is not a member */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description not_implemented: until PR P2 of the label printers plan */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5501,15 +5420,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: that queue is already a printer */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description payload_too_large */
             413: {
                 headers: {
@@ -5521,15 +5431,6 @@ export interface operations {
             };
             /** @description validation_failed */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description not_implemented: until PR P2 of the label printers plan */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5595,15 +5496,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not_implemented: until PR P2 of the label printers plan */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
         };
     };
     delete_printer: {
@@ -5654,15 +5546,6 @@ export interface operations {
             };
             /** @description not_found: no such inventory or printer */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description not_implemented: until PR P2 of the label printers plan */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5751,15 +5634,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not_implemented: until PR P2 of the label printers plan */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
         };
     };
     list_printer_jobs: {
@@ -5803,15 +5677,6 @@ export interface operations {
             };
             /** @description not_found: no such inventory or printer */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description not_implemented: until PR P2 of the label printers plan */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5869,15 +5734,6 @@ export interface operations {
             };
             /** @description not_found: no such inventory or printer */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description not_implemented: until PR P2 of the label printers plan */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5946,15 +5802,6 @@ export interface operations {
             };
             /** @description conflict: details.reason media_unknown, label_too_small or print_queue_full */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description not_implemented: until PR P2 of the label printers plan */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };

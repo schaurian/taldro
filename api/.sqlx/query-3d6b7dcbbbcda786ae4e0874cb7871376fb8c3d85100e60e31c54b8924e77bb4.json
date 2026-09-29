@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with next as (\n               select j.id from print_jobs j join printers p on p.id = j.printer_id\n               where p.agent_id = $1\n                 and (j.state = 'waiting' or (j.state = 'sent' and j.sent_at < now() - interval '90 seconds'))\n               order by (j.state = 'sent') desc, j.created_at, j.id\n               limit 1\n               for update of j skip locked\n           )\n           update print_jobs j set state = 'sent', sent_at = now()\n           from next, printers p\n           where j.id = next.id and p.id = j.printer_id\n           returning j.id, p.queue, j.media, j.pdf as \"pdf!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "queue",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "media",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 3,
+        "name": "pdf!",
+        "type_info": "Bytea"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "3d6b7dcbbbcda786ae4e0874cb7871376fb8c3d85100e60e31c54b8924e77bb4"
+}

@@ -78,6 +78,15 @@ impl IpLimiter {
         hits.push_back(now);
         Ok(())
     }
+
+    /// Gives back `key`'s most recent hit. For a limit on WRONG attempts that must still count
+    /// every attempt atomically: count first with [`IpLimiter::hit`], refund when it was right.
+    pub fn refund(&self, key: &str) {
+        let mut map = self.hits.lock().expect("the limiter map");
+        if let Some(hits) = map.get_mut(key) {
+            hits.pop_back();
+        }
+    }
 }
 
 /// Drops keys until at most `target` are left, oldest last hit first.
@@ -203,6 +212,23 @@ mod tests {
         l.hit_at("a", t0).unwrap();
         l.hit_at("b", t0).unwrap();
         assert!(l.hit_at("a", t0).is_err());
+    }
+
+    /// Label printers, decided question 14: a right pairing code gives its hit back.
+    /// Mutation: `refund` does nothing -> the third `hit_at(..).unwrap()` panics.
+    #[test]
+    fn a_refund_gives_back_the_last_hit() {
+        let l = limiter(2, 600);
+        let now = Instant::now();
+        l.hit_at("a", now).unwrap();
+        l.refund("a");
+        l.hit_at("a", now).unwrap();
+        l.hit_at("a", now).unwrap();
+        assert!(
+            l.hit_at("a", now).is_err(),
+            "two hits stand after the refund"
+        );
+        l.refund("nobody");
     }
 
     /// Mutation: drop the `map.retain` sweep -> the map keeps every key forever.

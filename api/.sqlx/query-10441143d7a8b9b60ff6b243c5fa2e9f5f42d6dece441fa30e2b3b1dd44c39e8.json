@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select i.name,\n                  (select t.tag from item_tags t where t.item_id = i.id and t.kind = 'number') as \"number?\"\n           from items i where i.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "number?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "10441143d7a8b9b60ff6b243c5fa2e9f5f42d6dece441fa30e2b3b1dd44c39e8"
+}

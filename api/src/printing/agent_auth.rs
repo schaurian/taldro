@@ -13,6 +13,18 @@ use crate::error::AppError;
 
 pub const PREFIX: &str = "tpa_";
 
+/// A new credential and its SHA-256: `tpa_` and 32 random bytes, base64url (decided question 1).
+pub fn generate() -> (String, Vec<u8>) {
+    use base64::Engine;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    use rand::RngCore;
+    let mut bytes = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    let plain = format!("{PREFIX}{}", URL_SAFE_NO_PAD.encode(bytes));
+    let hash = crate::auth::token::hash_of(&plain);
+    (plain, hash)
+}
+
 /// A paired, unrevoked agent.
 #[derive(Clone, Debug)]
 pub struct Agent {
@@ -35,13 +47,38 @@ pub(crate) fn bearer(parts: &Parts) -> Option<&str> {
 impl FromRequestParts<AppState> for Agent {
     type Rejection = AppError;
 
-    async fn from_request_parts(parts: &mut Parts, _state: &AppState) -> Result<Self, AppError> {
-        let plain = bearer(parts).filter(|t| t.len() > PREFIX.len() && t.starts_with(PREFIX));
-        if plain.is_none() {
-            return Err(AppError::Unauthorized);
-        }
-        // PR P1 of docs/superpowers/plans/2026-09-28-label-printers.md: `POST /agent/pair`
-        // answers 501, so no credential exists yet and every one is refused. PR P2 looks it up.
-        Err(AppError::Unauthorized)
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, AppError> {
+        let plain = bearer(parts)
+            .filter(|t| t.len() > PREFIX.len() && t.starts_with(PREFIX))
+            .ok_or(AppError::Unauthorized)?;
+        let hash = crate::auth::token::hash_of(plain);
+        // One round trip: find the agent and stamp it seen. A revoked agent matches nothing, so
+        // its very next request is a 401 (spec *Revocation*).
+        let row = sqlx::query!(
+            r#"update print_agents set last_seen_at = now()
+               where credential_hash = $1 and revoked_at is null
+               returning id, inventory_id"#,
+            hash
+        )
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(AppError::Unauthorized)?;
+        Ok(Agent {
+            id: row.id,
+            inventory_id: row.inventory_id,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_credential_is_tpa_and_43_characters_and_hashes_to_32_bytes() {
+        let (a, ha) = super::generate();
+        let (b, _) = super::generate();
+        assert!(a.starts_with(super::PREFIX) && a.len() == 47, "{a}");
+        assert_ne!(a, b);
+        assert_eq!(ha, crate::auth::token::hash_of(&a));
+        assert_eq!(ha.len(), 32);
     }
 }

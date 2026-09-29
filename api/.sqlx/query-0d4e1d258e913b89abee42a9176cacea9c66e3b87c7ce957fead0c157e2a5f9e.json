@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update print_agents set last_seen_at = now()\n               where credential_hash = $1 and revoked_at is null\n               returning id, inventory_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "inventory_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "0d4e1d258e913b89abee42a9176cacea9c66e3b87c7ce957fead0c157e2a5f9e"
+}

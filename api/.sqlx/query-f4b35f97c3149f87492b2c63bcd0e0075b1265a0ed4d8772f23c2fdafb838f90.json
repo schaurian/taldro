@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select j.id, j.printer_id, pr.name as printer_name, j.item_id, i.name as \"item_name?\",\n                  j.state, j.reason, j.created_at, j.sent_at, j.finished_at\n           from print_jobs j join printers pr on pr.id = j.printer_id left join items i on i.id = j.item_id\n           where j.printer_id = $1\n             and (j.state in ('waiting', 'sent') or j.finished_at > now() - interval '30 days')\n           order by j.created_at desc, j.id desc\n           limit 200",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "printer_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "printer_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "item_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "item_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "state",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "reason",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "sent_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "finished_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "f4b35f97c3149f87492b2c63bcd0e0075b1265a0ed4d8772f23c2fdafb838f90"
+}

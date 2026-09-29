@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select queues from print_agents where id = $1 and inventory_id = $2 and revoked_at is null for update",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "queues",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "80ebbaa020af3da9761db513353703f8249df61d6cc01ccbbf3ede1f6c950ee1"
+}

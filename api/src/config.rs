@@ -292,6 +292,13 @@ pub struct Config {
     /// apps and opens nothing in a phone's camera; it is *required* whenever [`Config::mail`] is
     /// `Some`, because a link nobody can follow is not a link.
     pub public_ui_url: Option<String>,
+    /// `TALDRO_PUBLIC_API_URL`: this API's own public address. Print agents must reach the API
+    /// directly -- the web UI's proxy replaces every bearer with the session's -- and the Printers
+    /// page puts this into the pairing command. Optional; null in the pairing answer when unset.
+    pub public_api_url: Option<String>,
+    /// [`PRINT_RECHECK`] in every real process; a field so a test can make it long enough to prove
+    /// that the wake, not the re-check, answered.
+    pub print_recheck: Duration,
     /// `Some` exactly when `TALDRO_SMTP_HOST` is set. See [`MailConfig`].
     pub mail: Option<MailConfig>,
     /// `Some` exactly when `TALDRO_AI_PROVIDER` is set. See [`AiConfig`].
@@ -310,6 +317,10 @@ pub struct Config {
 
 /// The backstop against a handler that never returns: the timeout layer answers 408 after it.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How often a waiting `GET /agent/jobs/next` looks for a job by itself, beside the in-process
+/// wake (label printers plan, decided question 4): the latency a second replica would add.
+pub const PRINT_RECHECK: Duration = Duration::from_secs(2);
 
 /// How long a writer waits for an inventory's lock before giving up with 503. Every handler that
 /// takes one holds it for the few statements of one write -- images are decoded before the lock --
@@ -404,6 +415,23 @@ where
             .trim()
             .parse()
             .map_err(|e: T::Err| ConfigError::Invalid(key, e.to_string())),
+    }
+}
+
+/// An origin a person or a program will be sent to: trimmed, without a trailing slash (so
+/// `{base}/verify` never becomes `//verify`), http or https, and absent when empty.
+fn public_url(
+    get: &impl Fn(&str) -> Option<String>,
+    name: &'static str,
+) -> Result<Option<String>, ConfigError> {
+    match get(name).map(|v| v.trim().trim_end_matches('/').to_owned()) {
+        None => Ok(None),
+        Some(v) if v.is_empty() => Ok(None),
+        Some(v) if v.starts_with("http://") || v.starts_with("https://") => Ok(Some(v)),
+        Some(v) => Err(ConfigError::Invalid(
+            name,
+            format!("expected an http(s) URL, got {v}"),
+        )),
     }
 }
 
@@ -792,18 +820,8 @@ impl Config {
         // One field, two readers: the QR on a printed label and the links in the mails. The
         // trailing slash comes off here rather than at each of them, so `{base}/verify?token=…`
         // never becomes `//verify`.
-        let public_ui_url =
-            match get("TALDRO_PUBLIC_UI_URL").map(|v| v.trim().trim_end_matches('/').to_owned()) {
-                None => None,
-                Some(v) if v.is_empty() => None,
-                Some(v) if v.starts_with("http://") || v.starts_with("https://") => Some(v),
-                Some(v) => {
-                    return Err(ConfigError::Invalid(
-                        "TALDRO_PUBLIC_UI_URL",
-                        format!("expected an http(s) URL, got {v}"),
-                    ));
-                }
-            };
+        let public_ui_url = public_url(&get, "TALDRO_PUBLIC_UI_URL")?;
+        let public_api_url = public_url(&get, "TALDRO_PUBLIC_API_URL")?;
         let mail = mail_config(&get, public_ui_url.as_deref())?;
         let ai = ai_config(&get)?;
         let plans = plan_config(&get)?;
@@ -831,6 +849,8 @@ impl Config {
             test_routes: false,
             registration,
             public_ui_url,
+            public_api_url,
+            print_recheck: PRINT_RECHECK,
             mail,
             ai,
             plan_key: plans.key,
@@ -903,6 +923,8 @@ impl Config {
             // the behaviour the API ships with.
             registration: Registration::Open,
             public_ui_url: None,
+            public_api_url: None,
+            print_recheck: PRINT_RECHECK,
             // No relay: `App::new` is a server with mail switched off, which is what most of the
             // suite is about. `Config::for_tests_with_mail` is the other half.
             mail: None,
@@ -994,6 +1016,28 @@ mod tests {
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect();
         move |key| map.get(key).cloned()
+    }
+
+    /// Label printers, decided question 2: the address print agents reach.
+    #[test]
+    fn the_public_api_url_is_optional_and_loses_its_trailing_slash() {
+        let c = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_PUBLIC_API_URL", " https://api.taldro.com/ "),
+        ]))
+        .unwrap();
+        assert_eq!(c.public_api_url.as_deref(), Some("https://api.taldro.com"));
+        let bare = Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x")])).unwrap();
+        assert!(bare.public_api_url.is_none());
+        assert_eq!(bare.print_recheck, std::time::Duration::from_secs(2));
+        assert!(
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_PUBLIC_API_URL", "api.taldro.com"),
+            ]))
+            .is_err(),
+            "a bare host is not an address an agent can dial"
+        );
     }
 
     /// Mutation: drop `trim_end_matches('/')` and the link gains a double slash, failing the first

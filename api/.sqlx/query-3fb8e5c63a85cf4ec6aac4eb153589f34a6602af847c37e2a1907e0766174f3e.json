@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update printers set name = $2 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3fb8e5c63a85cf4ec6aac4eb153589f34a6602af847c37e2a1907e0766174f3e"
+}

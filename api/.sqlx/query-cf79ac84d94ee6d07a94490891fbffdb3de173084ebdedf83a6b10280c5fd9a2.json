@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from print_jobs\n         where state in ('printed', 'failed', 'cancelled') and finished_at < now() - interval '30 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "cf79ac84d94ee6d07a94490891fbffdb3de173084ebdedf83a6b10280c5fd9a2"
+}

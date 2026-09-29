@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update printers set manual_media = $2 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "701090c019663d4a31d280d7d179cc2b13db17b139a71d09283c1e9cc3374a75"
+}

@@ -158,16 +158,13 @@ python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_P
 # `inventories::import::archive::tests::a_thousand_malformed_archives_are_all_sentences_and_none_is_a_crash`,
 # which is seeded, reproducible and runs in the ordinary test suite.
 #
-# Label printers (#420, docs/superpowers/plans/2026-09-28-label-printers.md): PR P1 publishes
-# thirteen operations that answer 501 after their role check. PR P2 takes each name off this list
-# as its handler lands. The three agent routes that take a credential are not here: in P1 they
-# answer 401 to every request, which is no 5xx, so they are fuzzed from the start.
+# Label printers (#420, docs/superpowers/plans/2026-09-28-label-printers.md): PR P1 published
+# thirteen operations that answered 501 after their role check and held them out here; PR P2 landed
+# every handler and took all thirteen off, so the printing routes are fuzzed like any other. The
+# three agent routes that take a credential were never here: without a paired agent they answer 401.
 EXCLUDE=()
 for op in logout change_password delete_me revoke_token \
-          import_inventory \
-          create_pairing list_printers use_printer update_printer delete_printer delete_agent \
-          test_print list_printer_jobs cancel_all_jobs get_print_job cancel_job print_item \
-          pair_agent; do
+          import_inventory; do
   if ! python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids={o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}; sys.exit(0 if sys.argv[2] in ids else 1)' "$SCHEMA" "$op"; then
     echo "operationId '$op' not found in /openapi.json; refusing to fuzz with a token that could be revoked" >&2
     python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sorted({o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}))' "$SCHEMA" >&2

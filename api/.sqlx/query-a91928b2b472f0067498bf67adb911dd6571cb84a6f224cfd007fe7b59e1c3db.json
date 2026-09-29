@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update print_pairings set used_at = now()\n           where code_hash = $1 and used_at is null and expires_at > now()\n           returning inventory_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "inventory_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a91928b2b472f0067498bf67adb911dd6571cb84a6f224cfd007fe7b59e1c3db"
+}

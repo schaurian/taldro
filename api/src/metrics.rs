@@ -76,6 +76,20 @@ pub async fn render(State(state): State<AppState>) -> String {
     metrics::gauge!("taldro_db_pool_idle").set(state.pool.num_idle() as f64);
     metrics::gauge!("taldro_blocking_budget_available_mib")
         .set(state.budget.available_mib() as f64);
+    // Agents whose last request was under 90 s ago (label printers). Bounded like readiness: a
+    // slow database must not hang the scrape.
+    let online = tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        sqlx::query_scalar!(
+            r#"select count(*) as "n!" from print_agents
+               where revoked_at is null and last_seen_at > now() - interval '90 seconds'"#
+        )
+        .fetch_one(&state.pool),
+    )
+    .await;
+    if let Ok(Ok(n)) = online {
+        metrics::gauge!("taldro_print_agents_online").set(n as f64);
+    }
     install().render()
 }
 

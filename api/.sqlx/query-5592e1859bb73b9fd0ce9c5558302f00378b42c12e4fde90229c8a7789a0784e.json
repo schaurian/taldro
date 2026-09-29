@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update print_jobs set state = 'cancelled', finished_at = now(), pdf = null, options = options - 'label'\n         where printer_id = $1 and state = 'waiting'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5592e1859bb73b9fd0ce9c5558302f00378b42c12e4fde90229c8a7789a0784e"
+}

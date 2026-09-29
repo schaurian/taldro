@@ -65,16 +65,6 @@
                 }
               }
             }
-          },
-          "501": {
-            "description": "not_implemented: until PR P2 of the label printers plan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
           }
         },
         "security": [
@@ -165,16 +155,6 @@
                 }
               }
             }
-          },
-          "501": {
-            "description": "not_implemented: until PR P2 of the label printers plan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
           }
         },
         "security": [
@@ -251,16 +231,6 @@
                 }
               }
             }
-          },
-          "501": {
-            "description": "not_implemented: until PR P2 of the label printers plan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
           }
         }
       }
@@ -318,16 +288,6 @@
           },
           "422": {
             "description": "validation_failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "not_implemented: until PR P2 of the label printers plan",
             "content": {
               "application/json": {
                 "schema": {
@@ -3226,16 +3186,6 @@
                 }
               }
             }
-          },
-          "501": {
-            "description": "not_implemented: until PR P2 of the label printers plan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
           }
         },
         "security": [
@@ -3960,16 +3910,6 @@
                 }
               }
             }
-          },
-          "501": {
-            "description": "not_implemented: until PR P2 of the label printers plan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
           }
         },
         "security": [
@@ -4057,16 +3997,6 @@
                 }
               }
             }
-          },
-          "501": {
-            "description": "not_implemented: until PR P2 of the label printers plan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
           }
         },
         "security": [
@@ -4146,16 +4076,6 @@
                 }
               }
             }
-          },
-          "501": {
-            "description": "not_implemented: until PR P2 of the label printers plan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
           }
         },
         "security": [
@@ -4216,16 +4136,6 @@
           },
           "404": {
             "description": "not_found: no such inventory, or the caller is not a member",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "not_implemented: until PR P2 of the label printers plan",
             "content": {
               "application/json": {
                 "schema": {
@@ -4319,16 +4229,6 @@
               }
             }
           },
-          "409": {
-            "description": "conflict: that queue is already a printer",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "413": {
             "description": "payload_too_large",
             "content": {
@@ -4341,16 +4241,6 @@
           },
           "422": {
             "description": "validation_failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "not_implemented: until PR P2 of the label printers plan",
             "content": {
               "application/json": {
                 "schema": {
@@ -4435,16 +4325,6 @@
                 }
               }
             }
-          },
-          "501": {
-            "description": "not_implemented: until PR P2 of the label printers plan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
           }
         },
         "security": [
@@ -4517,16 +4397,6 @@
           },
           "404": {
             "description": "not_found: no such inventory or printer",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "not_implemented: until PR P2 of the label printers plan",
             "content": {
               "application/json": {
                 "schema": {
@@ -4648,16 +4518,6 @@
                 }
               }
             }
-          },
-          "501": {
-            "description": "not_implemented: until PR P2 of the label printers plan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
           }
         },
         "security": [
@@ -4727,16 +4587,6 @@
           },
           "404": {
             "description": "not_found: no such inventory or printer",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "not_implemented: until PR P2 of the label printers plan",
             "content": {
               "application/json": {
                 "schema": {
@@ -4814,16 +4664,6 @@
           },
           "404": {
             "description": "not_found: no such inventory or printer",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "not_implemented: until PR P2 of the label printers plan",
             "content": {
               "application/json": {
                 "schema": {
@@ -4920,16 +4760,6 @@
           },
           "409": {
             "description": "conflict: details.reason media_unknown, label_too_small or print_queue_full",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "not_implemented: until PR P2 of the label printers plan",
             "content": {
               "application/json": {
                 "schema": {

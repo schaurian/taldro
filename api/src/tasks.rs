@@ -103,6 +103,15 @@ pub fn spawn_hourly(
                     tracing::error!(error = %e, "token purge failed");
                 }
             }
+            match crate::printing::sweep::run(&pool).await {
+                Ok(rows) => {
+                    metrics::counter!("taldro_print_sweep_rows_total").increment(rows);
+                }
+                Err(e) => {
+                    metrics::counter!("taldro_print_sweep_failures_total").increment(1);
+                    tracing::error!(error = %e, "the printing sweep failed");
+                }
+            }
             // An instance key that is not in force makes this server Free. Every hour, because
             // the operator is the only person who can fix it and a line at boot scrolls away.
             if let Some(key) = &instance

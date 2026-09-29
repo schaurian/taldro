@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from print_agents where revoked_at < now() - interval '30 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "e36ea754e8ec65a61fdd852f91438383c0540a2f3d3e73e3332a0a4f8af13675"
+}

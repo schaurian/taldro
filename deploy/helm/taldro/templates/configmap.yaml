@@ -22,6 +22,9 @@ data:
   TALDRO_LOG_FORMAT: {{ .Values.config.logFormat | quote }}
   RUST_LOG: {{ .Values.config.rustLog | quote }}
   TALDRO_REGISTRATION: {{ .Values.config.registration | quote }}
+  {{- with .Values.config.publicApiUrl }}
+  TALDRO_PUBLIC_API_URL: {{ . | quote }}
+  {{- end }}
   {{- if .Values.config.smtp.host }}
   TALDRO_SMTP_HOST: {{ .Values.config.smtp.host | quote }}
   TALDRO_SMTP_PORT: {{ .Values.config.smtp.port | int64 | quote }}

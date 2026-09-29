@@ -65,6 +65,12 @@ metrics-exporter-prometheus = { version = "0.18", default-features = false }
 # it by hand would let `AppJson` and `axum::Json` disagree about a header. axum already depends on
 # it, so it is in the lock file and adds no package.
 mime = "0.3"
+# One PDF page per label (label printers plan, decided question 7): rectangles and filled paths,
+# nothing else. typst's low-level writer; MIT OR Apache-2.0, no dependencies of note.
+pdf-writer = "0.13"
+# The label's QR code. No default features: without `image` and `svg` it depends on nothing.
+# MIT OR Apache-2.0.
+qrcode = { version = "0.14", default-features = false }
 rand = "0.8"
 # The HTTP client the two AI providers speak. No SDK: both wire shapes are a request object and a
 # response object, and serde types for them are shorter and more auditable than a dependency that
@@ -109,6 +115,9 @@ tracing = "0.1"
 # tracing-appender 0.2.5, crossbeam-channel 0.5.17 and symlink 0.1.0, all MIT/Apache-2.0.
 tracing-appender = { version = "0.2", default-features = false }
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+# Advances and glyph outlines of the embedded DejaVu Sans: the label's text is drawn as paths, so
+# no font is embedded in any PDF. Zero dependencies; MIT OR Apache-2.0.
+ttf-parser = "0.25"
 utoipa = { version = "5", features = ["axum_extras", "uuid", "time"] }
 utoipa-axum = "0.2"
 utoipa-swagger-ui = { version = "9", features = ["axum", "vendored"] }
@@ -135,3 +144,6 @@ jsonschema = { version = "0.56", default-features = false }
 # implementation rather than by the one under test. Already in the lock file -- utoipa-swagger-ui
 # builds with it -- so it adds no package.
 zip = { version = "3", default-features = false, features = ["deflate-flate2"] }
+# Decodes the QR code of every rendered label back to its link (label printers plan, decided
+# question 7): a pure-Rust decoder, so the check needs no JVM and no C++ build. MIT OR Apache-2.0.
+rqrr = "0.9"

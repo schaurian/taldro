@@ -367,4 +367,17 @@ helm template taldro "$CHART" --set postgresql.auth.password=devpw \
 grep -q '^  TALDRO_EMBEDDINGS: "off"$' "$tmp/default.configmap.yaml" \
   || { echo "chart-lint: the default render must have embeddings off (it does not fit the default memory limit)" >&2; exit 1; }
 
+# Label printers (plan 2026-09-28, decided question 2): the API's own address reaches the API as
+# TALDRO_PUBLIC_API_URL when set, and renders nothing when not (so the goldens do not move).
+if ! helm template taldro "$CHART" --set postgresql.auth.password=devpw \
+  --set config.publicApiUrl=https://api.example.com --show-only templates/configmap.yaml \
+  | grep -q 'TALDRO_PUBLIC_API_URL: "https://api.example.com"'; then
+  echo "chart-lint: config.publicApiUrl does not reach TALDRO_PUBLIC_API_URL" >&2
+  exit 1
+fi
+if grep -q 'TALDRO_PUBLIC_API_URL' "$tmp/default.configmap.yaml"; then
+  echo "chart-lint: TALDRO_PUBLIC_API_URL rendered without config.publicApiUrl" >&2
+  exit 1
+fi
+
 echo "chart ok (staging and prod assertions pass; taldro and taldro-staging render identically apart from helm.sh/chart)"

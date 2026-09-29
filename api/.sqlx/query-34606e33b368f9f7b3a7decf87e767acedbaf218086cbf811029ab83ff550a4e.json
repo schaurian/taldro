@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update print_jobs j\n           set state = $3, reason = $4, finished_at = now(), pdf = null, options = j.options - 'label'\n           from printers p\n           where j.id = $1 and p.id = j.printer_id and p.agent_id = $2 and j.state = 'sent'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "34606e33b368f9f7b3a7decf87e767acedbaf218086cbf811029ab83ff550a4e"
+}

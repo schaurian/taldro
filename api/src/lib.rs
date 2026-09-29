@@ -8,6 +8,7 @@ pub mod health_probe;
 pub mod images;
 pub mod inventories;
 pub mod items;
+pub mod labels;
 pub mod mail;
 pub mod metrics;
 pub mod openapi;
@@ -90,6 +91,12 @@ pub struct AppState {
     /// The per-address brake on `POST /me/plan/redeem`, `TALDRO_PLAN_REDEEM_LIMIT`. Its own
     /// limiter, not the mail one: a person pasting a key twice must not spend a password reset.
     pub plan_redeem_limiter: mail::limit::IpLimiter,
+    /// Wrong pairing codes per address (label printers plan, decided question 14): its own
+    /// limiter, so a person pasting a plan key twice never costs a printer its pairing.
+    pub pairing_limiter: mail::limit::IpLimiter,
+    /// Wakes a print agent's long-poll when a job for it is made (label printers plan, decided
+    /// question 4). Shared by every clone of the state.
+    pub print_wake: printing::wake::Wake,
 }
 
 impl AppState {
@@ -184,6 +191,10 @@ impl AppState {
         ));
         let plans = Arc::new(plan::state::Plans::new(&config));
         let plan_redeem_limiter = mail::limit::IpLimiter::new(config.plan_redeem_limit);
+        let pairing_limiter = mail::limit::IpLimiter::new(config::IpLimit {
+            count: printing::pairing::ATTEMPTS,
+            window: printing::pairing::ATTEMPT_WINDOW,
+        });
         AppState {
             pool,
             config: Arc::new(config),
@@ -199,6 +210,8 @@ impl AppState {
             mail_tasks: mail::Background::default(),
             plans,
             plan_redeem_limiter,
+            pairing_limiter,
+            print_wake: printing::wake::Wake::default(),
         }
     }
 
@@ -471,6 +484,9 @@ pub fn deadline_for(method: &Method, path: &str, configured: Duration) -> Durati
         crate::inventories::import::IMPORT_TIMEOUT
     } else if method == Method::POST && is_find_path(path) {
         FIND_TIMEOUT.max(configured)
+    } else if method == Method::GET && path == crate::printing::agent::NEXT_JOB_PATH {
+        // The print agent's long-poll holds up to 25 s by design (label printers plan).
+        configured + crate::printing::agent::LONG_POLL_EXTRA
     } else {
         configured
     }
@@ -580,5 +596,29 @@ mod version_tests {
     #[test]
     fn version_is_never_empty() {
         assert!(!super::version().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod deadline_tests {
+    use super::*;
+
+    /// Mutation (MP21): drop the `NEXT_JOB_PATH` arm of `deadline_for` -> the long-poll gets the
+    /// plain 30 s and the first assertion fails.
+    #[test]
+    fn the_long_poll_outlives_the_request_timeout() {
+        let configured = Duration::from_secs(30);
+        assert_eq!(
+            deadline_for(&Method::GET, "/api/v1/agent/jobs/next", configured),
+            Duration::from_secs(60)
+        );
+        assert_eq!(
+            deadline_for(&Method::GET, "/api/v1/agent/printers", configured),
+            configured
+        );
+        assert_eq!(
+            deadline_for(&Method::POST, "/api/v1/agent/jobs/next", configured),
+            configured
+        );
     }
 }

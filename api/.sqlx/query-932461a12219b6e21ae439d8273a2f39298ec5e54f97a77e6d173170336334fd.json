@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update print_agents set queues = $2 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "932461a12219b6e21ae439d8273a2f39298ec5e54f97a77e6d173170336334fd"
+}

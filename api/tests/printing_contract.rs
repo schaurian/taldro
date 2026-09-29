@@ -1,5 +1,6 @@
-//! PR P1 of docs/superpowers/plans/2026-09-28-label-printers.md: every printing route is in the
-//! document and answers its role or credential check before it answers 501.
+//! The label printers contract (docs/superpowers/plans/2026-09-28-label-printers.md): every
+//! printing route answers its role or credential check before anything else. PR P1 proved it
+//! against 501 stubs; since PR P2 the same checks stand in front of the real handlers.
 
 mod common;
 
@@ -9,10 +10,10 @@ use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-/// Mutation (MC1): `m: Member<Viewer>` in `print_item` -> the viewer reaches the stub and gets
-/// 501, so the first assertion fails. Nothing else refuses a viewer on this route.
+/// Mutation (MC1): `m: Member<Viewer>` in `print_item` -> the viewer reaches the handler and gets
+/// 409 `no_printer`, so the first assertion fails. Nothing else refuses a viewer on this route.
 #[sqlx::test]
-async fn a_viewer_cannot_print_and_an_editor_reaches_the_stub(pool: PgPool) {
+async fn a_viewer_cannot_print_and_an_editor_passes_the_role_check(pool: PgPool) {
     let app = App::new(pool.clone());
     let owner = bootstrap(&app).await;
     let inv = owner.inventory_id;
@@ -29,8 +30,8 @@ async fn a_viewer_cannot_print_and_an_editor_reaches_the_stub(pool: PgPool) {
         res.text()
     );
     let res = app.post(&path, &editor.token, json!({})).await;
-    assert_eq!(res.status, StatusCode::NOT_IMPLEMENTED, "{}", res.text());
-    assert_eq!(res.code(), "not_implemented");
+    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.text());
+    assert_eq!(res.json()["error"]["details"]["reason"], "no_printer");
     let job = Uuid::now_v7();
     let res = app
         .delete(
@@ -52,13 +53,13 @@ async fn a_viewer_cannot_print_and_an_editor_reaches_the_stub(pool: PgPool) {
         .await;
     assert_eq!(
         res.status,
-        StatusCode::NOT_IMPLEMENTED,
-        "a member reads a job: {}",
+        StatusCode::NOT_FOUND,
+        "a member reads a job, and this one does not exist: {}",
         res.text()
     );
 }
 
-/// Mutation (MC3): `_m: Member<Editor>` in `create_pairing` -> the editor gets 501.
+/// Mutation (MC3): `m: Member<Editor>` in `create_pairing` -> the editor gets a code (201).
 #[sqlx::test]
 async fn only_an_owner_sets_up_printers(pool: PgPool) {
     let app = App::new(pool.clone());
@@ -66,6 +67,7 @@ async fn only_an_owner_sets_up_printers(pool: PgPool) {
     let inv = owner.inventory_id;
     let editor = direct_member(&pool, inv, "editor@example.com", "editor").await;
     let id = Uuid::now_v7();
+    // The owner's answer past the role check: a code, or 404 for the ids that name nothing.
     let owner_only: [(&str, String, Option<serde_json::Value>); 7] = [
         (
             "POST",
@@ -111,19 +113,19 @@ async fn only_an_owner_sets_up_printers(pool: PgPool) {
             res.text()
         );
         let res = app.req(method, &full, Some(&owner.token), body).await;
-        assert_eq!(
-            res.status,
-            StatusCode::NOT_IMPLEMENTED,
-            "{method} {path}: {}",
-            res.text()
-        );
+        let expected = if path.ends_with("/pairings") {
+            StatusCode::CREATED
+        } else {
+            StatusCode::NOT_FOUND
+        };
+        assert_eq!(res.status, expected, "{method} {path}: {}", res.text());
     }
     let res = app
         .get(&format!("/inventories/{inv}/printers"), &editor.token)
         .await;
     assert_eq!(
         res.status,
-        StatusCode::NOT_IMPLEMENTED,
+        StatusCode::OK,
         "a member lists printers: {}",
         res.text()
     );
@@ -135,17 +137,18 @@ async fn only_an_owner_sets_up_printers(pool: PgPool) {
         .await;
     assert_eq!(
         res.status,
-        StatusCode::NOT_IMPLEMENTED,
-        "a member lists jobs: {}",
+        StatusCode::NOT_FOUND,
+        "a member lists jobs, of a printer that does not exist: {}",
         res.text()
     );
 }
 
 /// Mutation (MC2): `return Ok(Agent { id: Uuid::nil(), inventory_id: Uuid::nil() });` first in
-/// `Agent::from_request_parts` -> every agent route reaches its stub and answers 501, not 401.
+/// `Agent::from_request_parts` -> every agent route reaches its handler and answers something
+/// other than 401.
 /// No other layer guards these routes: they take no `CurrentUser`.
 #[sqlx::test]
-async fn agent_routes_refuse_every_credential_until_pairing_ships(pool: PgPool) {
+async fn agent_routes_refuse_every_credential_but_a_paired_one(pool: PgPool) {
     let app = App::new(pool.clone());
     let owner = bootstrap(&app).await;
     let forged = format!("tpa_{}", "A".repeat(43));
@@ -179,13 +182,6 @@ async fn agent_routes_refuse_every_credential_until_pairing_ships(pool: PgPool) 
             );
         }
     }
-    let res = app
-        .post_anon(
-            "/agent/pair",
-            json!({ "code": "ABCD2345", "agent_name": "pi", "version": "0.18.0" }),
-        )
-        .await;
-    assert_eq!(res.status, StatusCode::NOT_IMPLEMENTED, "{}", res.text());
 }
 
 /// A print agent's credential is never a user's: `CurrentUser` takes `tal_` tokens only.

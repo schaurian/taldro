@@ -193,24 +193,24 @@ const RETURNS: [&str; 73] = [
     "DELETE /inventories/{inv}/trash/{id}         bad_request unauthorized forbidden not_found not_trashed",
     "GET    /inventories/{inv}/lookup/{tag}       bad_request unauthorized not_found validation_failed",
     "POST   /inventories/{inv}/items/{id}/tags/generate bad_request unauthorized forbidden not_found validation_failed",
-    // Label printers (docs/superpowers/plans/2026-09-28-label-printers.md): the contract window of
-    // PR P1, every route answering 501 after its role or credential check until PR P2.
-    "POST   /inventories/{inv}/printers/pairings  bad_request unauthorized forbidden not_found not_implemented",
-    "GET    /inventories/{inv}/printers           bad_request unauthorized not_found not_implemented",
-    "POST   /inventories/{inv}/printers           bad_request unauthorized forbidden not_found conflict payload_too_large validation_failed not_implemented",
-    "PATCH  /inventories/{inv}/printers/{id}      bad_request unauthorized forbidden not_found payload_too_large validation_failed not_implemented",
-    "DELETE /inventories/{inv}/printers/{id}      bad_request unauthorized forbidden not_found not_implemented",
-    "POST   /inventories/{inv}/printers/{id}/test bad_request unauthorized forbidden not_found conflict not_implemented",
-    "GET    /inventories/{inv}/printers/{id}/jobs bad_request unauthorized not_found not_implemented",
-    "DELETE /inventories/{inv}/printers/{id}/jobs bad_request unauthorized forbidden not_found not_implemented",
-    "DELETE /inventories/{inv}/printer-agents/{id} bad_request unauthorized forbidden not_found not_implemented",
-    "GET    /inventories/{inv}/print-jobs/{job}   bad_request unauthorized not_found not_implemented",
-    "DELETE /inventories/{inv}/print-jobs/{job}   bad_request unauthorized forbidden not_found conflict not_implemented",
-    "POST   /inventories/{inv}/items/{id}/print   bad_request unauthorized forbidden not_found conflict payload_too_large validation_failed not_implemented",
-    "POST   /agent/pair                           bad_request payload_too_large validation_failed rate_limited not_implemented",
-    "PUT    /agent/printers                       bad_request unauthorized payload_too_large validation_failed not_implemented",
-    "GET    /agent/jobs/next                      bad_request unauthorized not_implemented",
-    "POST   /agent/jobs/{id}/result               bad_request unauthorized not_found payload_too_large validation_failed not_implemented",
+    // Label printers (docs/superpowers/plans/2026-09-28-label-printers.md). PR P1 published these
+    // answering 501; PR P2 landed every handler, and **Use this printer** is idempotent (no 409).
+    "POST   /inventories/{inv}/printers/pairings  bad_request unauthorized forbidden not_found",
+    "GET    /inventories/{inv}/printers           bad_request unauthorized not_found",
+    "POST   /inventories/{inv}/printers           bad_request unauthorized forbidden not_found payload_too_large validation_failed",
+    "PATCH  /inventories/{inv}/printers/{id}      bad_request unauthorized forbidden not_found payload_too_large validation_failed",
+    "DELETE /inventories/{inv}/printers/{id}      bad_request unauthorized forbidden not_found",
+    "POST   /inventories/{inv}/printers/{id}/test bad_request unauthorized forbidden not_found conflict",
+    "GET    /inventories/{inv}/printers/{id}/jobs bad_request unauthorized not_found",
+    "DELETE /inventories/{inv}/printers/{id}/jobs bad_request unauthorized forbidden not_found",
+    "DELETE /inventories/{inv}/printer-agents/{id} bad_request unauthorized forbidden not_found",
+    "GET    /inventories/{inv}/print-jobs/{job}   bad_request unauthorized not_found",
+    "DELETE /inventories/{inv}/print-jobs/{job}   bad_request unauthorized forbidden not_found conflict",
+    "POST   /inventories/{inv}/items/{id}/print   bad_request unauthorized forbidden not_found conflict payload_too_large validation_failed",
+    "POST   /agent/pair                           bad_request payload_too_large validation_failed rate_limited",
+    "PUT    /agent/printers                       bad_request unauthorized payload_too_large validation_failed",
+    "GET    /agent/jobs/next                      bad_request unauthorized",
+    "POST   /agent/jobs/{id}/result               bad_request unauthorized not_found payload_too_large validation_failed",
 ];
 
 /// True when `text` carries `code` as a word of its own, not merely inside a longer one. The codes

@@ -44,6 +44,10 @@ config:
   registration: invite
   # The base of the links in mails, e.g. https://ui.taldro.com. Required when smtp.host is set.
   publicUiUrl: ""
+  # The API's own public address, e.g. https://api.taldro.com. Print agents reach the API here
+  # (the web UI's proxy never passes their credential on), and the Printers page shows it in the
+  # pairing command. Optional: without it the page shows `<api url>`.
+  publicApiUrl: ""
   smtp:
     # Empty switches every mail feature off (design 2026-09-16, "Email disabled").
     host: ""

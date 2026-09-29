@@ -11,6 +11,8 @@ pub mod dto;
 pub mod jobs;
 pub mod pairing;
 pub mod printers;
+pub mod sweep;
+pub mod wake;
 
 use serde::Deserialize;
 use utoipa_axum::router::OpenApiRouter;
