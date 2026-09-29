@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,6 +57,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import com.taldro.app.images.imageRef
 import com.taldro.app.images.photoAspect
+import com.taldro.app.print.ItemPrintNote
 import com.taldro.app.scan.CodeScanner
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.BackTarget
@@ -409,6 +411,8 @@ private fun NameBlock(
             }
         }
     }
+    // What the last print of this item says (#420): under the name, gone once the label is out.
+    ItemPrintNote(note = vm.printNote.collectAsState().value, onPrintAgain = vm::printAgain)
     // Its OWN row, under the name, not beside it. A `Row` measures its unweighted children against the full
     // width first, so a badge holding a 64-character custom number — "the label someone already printed", which
     // is the case the feature exists for — starved the `weight(1f)` name and wrapped it to four lines. On its

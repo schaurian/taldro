@@ -2,7 +2,12 @@ package com.taldro.app.vm
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.taldro.app.api.generated.models.LabelContent
+import com.taldro.app.api.generated.models.PrintRequest
+import com.taldro.app.api.generated.models.Printer
 import com.taldro.app.net.ApiResult
+import com.taldro.app.print.AutoPrint
+import com.taldro.app.print.PrinterRepository
 import com.taldro.app.repo.ItemRepository
 import com.taldro.app.ui.labels.Label
 import com.taldro.app.ui.labels.LabelLayout
@@ -24,6 +29,24 @@ data class LabelsUiState(
     val pages: Int get() = LabelLayout.pageCount(labels.size, spec)
 }
 
+/** The **Send to** panel's state: the printers, the one-off choices and how many labels went out. */
+data class SendState(
+    val printers: List<Printer> = emptyList(),
+    val printerId: String? = null,
+    val content: LabelContent? = null,
+    val showName: Boolean? = null,
+    val large: Boolean = false,
+    val busy: Boolean = false,
+    val sent: Int? = null,
+    val error: String? = null,
+) {
+    /** The chosen printer, else the default, else any. */
+    val printer: Printer?
+        get() =
+            printers.firstOrNull { it.id == printerId } ?: printers.firstOrNull { it.isDefault }
+                ?: printers.firstOrNull()
+}
+
 /**
  * The label sheet's model (spec "Printing"): one `tags/generate` per item, in order, then the sheet.
  *
@@ -38,6 +61,8 @@ class LabelsViewModel(
     private val ids: List<String>,
     private val items: ItemRepository,
     scope: CoroutineScope? = null,
+    /** Null in hand-built test fixtures: no **Send to**. */
+    private val printers: PrinterRepository? = null,
 ) : ViewModel() {
     private val work: CoroutineScope = scope ?: viewModelScope
 
@@ -46,8 +71,53 @@ class LabelsViewModel(
 
     private var started = false
 
+    private val sendState = MutableStateFlow(SendState())
+
+    /** **Send to <printer>** above the sheet (#420, decided question 23). */
+    val send: StateFlow<SendState> = sendState.asStateFlow()
+
     init {
         load()
+        val repo = printers
+        if (repo != null) {
+            work.launch {
+                val r = repo.list()
+                if (r is ApiResult.Ok) sendState.update { it.copy(printers = r.value.printers) }
+            }
+        }
+    }
+
+    fun setSendContent(c: LabelContent) = sendState.update { it.copy(content = c) }
+
+    fun setSendShowName(on: Boolean) = sendState.update { it.copy(showName = on) }
+
+    fun setSendLarge(on: Boolean) = sendState.update { it.copy(large = on) }
+
+    /** One `print` per item on the chosen printer, with this print's one-off choices (decided question 23). */
+    fun sendTo() {
+        val repo = printers ?: return
+        val st = sendState.value
+        val printer = st.printer ?: return
+        if (st.busy) return
+        sendState.update { it.copy(busy = true, sent = null, error = null) }
+        work.launch {
+            var n = 0
+            for (id in ids) {
+                val body =
+                    PrintRequest(
+                        printerId = printer.id,
+                        content = st.content ?: printer.content,
+                        showName = st.showName ?: printer.showName,
+                        large = st.large,
+                    )
+                when (val r = repo.print(id, body)) {
+                    is ApiResult.Ok -> n += 1
+                    is ApiResult.Err -> sendState.update { it.copy(error = it.error ?: AutoPrint.refusal(r.error)) }
+                }
+                sendState.update { it.copy(sent = n) }
+            }
+            sendState.update { it.copy(busy = false) }
+        }
     }
 
     fun load() {

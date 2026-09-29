@@ -18,6 +18,8 @@ import com.taldro.app.platform.HomeLayout
 import com.taldro.app.platform.HomeScope
 import com.taldro.app.platform.HomeSort
 import com.taldro.app.platform.ScannerPreferences
+import com.taldro.app.print.AutoPrint
+import com.taldro.app.print.AutoPrintState
 import com.taldro.app.repo.ItemRepository
 import com.taldro.app.ui.components.LocateLine
 import com.taldro.app.ui.components.locateLineOf
@@ -155,6 +157,8 @@ class HomeViewModel(
     private val active: ActiveInventory,
     private val preferences: ScannerPreferences,
     private val capabilities: ServerCapabilities,
+    /** Null in hand-built test fixtures: no switch, no print after the save. */
+    private val autoPrint: AutoPrint? = null,
 ) : ViewModel() {
     private val _state =
         MutableStateFlow(
@@ -419,6 +423,15 @@ class HomeViewModel(
 
     fun toggleCreate() {
         _state.update { it.copy(creating = !it.creating, createName = "", createNumber = "", error = null) }
+        // The switch shows only while this inventory has a printer, so ask as the panel opens (#420).
+        if (_state.value.creating) viewModelScope.launch { autoPrint?.refresh() }
+    }
+
+    /** The Print label switch (#420): its state, shared with the other create forms through [AutoPrint]. */
+    val printState: StateFlow<AutoPrintState> = autoPrint?.state ?: MutableStateFlow(AutoPrintState())
+
+    fun setPrintOn(on: Boolean) {
+        autoPrint?.setOn(on)
     }
 
     fun setCreateName(name: String) = _state.update { it.copy(createName = name) }
@@ -452,6 +465,8 @@ class HomeViewModel(
                     // Push before the reload, so the screen changes at once; this entry stays on the stack and
                     // the refetch below completes behind it.
                     _events.tryEmit(HomeEvent.OpenItem(r.value.id))
+                    // A second request; the save never waits for or depends on it (spec *Printing*).
+                    autoPrint?.launchAfterCreate(r.value.id)
                     load(reset = true)
                 }
                 is ApiResult.Err -> _state.update { it.copy(busy = false, error = r.error) }

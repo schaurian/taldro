@@ -23,6 +23,8 @@ import com.taldro.app.platform.Feedback
 import com.taldro.app.platform.Haptics
 import com.taldro.app.platform.ScannerPreferences
 import com.taldro.app.platform.compressForUpload
+import com.taldro.app.print.AutoPrint
+import com.taldro.app.print.AutoPrintState
 import com.taldro.app.repo.ItemRepository
 import com.taldro.app.scan.CodePayload
 import kotlinx.coroutines.FlowPreview
@@ -146,6 +148,8 @@ class DraftViewModel(
     private val compress: suspend (ByteArray, Int, Int) -> ByteArray = { bytes, edge, quality ->
         compressForUpload(bytes, edge, quality)
     },
+    /** Null in hand-built test fixtures: no switch, no print after the save. */
+    private val autoPrint: AutoPrint? = null,
 ) : ViewModel() {
     /**
      * A screen opened inside a place starts PINNED (#374): that place is the person's choice, and nothing
@@ -166,6 +170,13 @@ class DraftViewModel(
     private val channel = MutableSharedFlow<DraftEvent>(extraBufferCapacity = 1)
     val events: SharedFlow<DraftEvent> = channel.asSharedFlow()
 
+    /** The Print label switch (#420): its state, shared with the other create forms through [AutoPrint]. */
+    val printState: StateFlow<AutoPrintState> = autoPrint?.state ?: MutableStateFlow(AutoPrintState())
+
+    fun setPrintOn(on: Boolean) {
+        autoPrint?.setOn(on)
+    }
+
     init {
         /**
          * A find already paid for a draft, so this screen opens with it APPLIED and asks for nothing.
@@ -181,6 +192,8 @@ class DraftViewModel(
                 apply(handed.draft)
             }
         }
+        // The switch shows only while this inventory has a printer (#420).
+        viewModelScope.launch { autoPrint?.refresh() }
         viewModelScope.launch {
             capabilities.refresh()
             val capability = capabilities.ai.value
@@ -436,6 +449,8 @@ class DraftViewModel(
                     haptics.play(Feedback.ADDED)
                     mutable.update { it.copy(busy = false) }
                     channel.tryEmit(DraftEvent.Created(result.value.id))
+                    // A second request; the save never waits for or depends on it (spec *Printing*).
+                    autoPrint?.launchAfterCreate(result.value.id)
                 }
 
                 is ApiResult.Err -> {

@@ -17,6 +17,8 @@ import com.taldro.app.job.ControllerFactory
 import com.taldro.app.job.RefusalReason
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.TaldroError
+import com.taldro.app.print.AutoPrint
+import com.taldro.app.print.AutoPrintState
 import com.taldro.app.repo.ItemRepository
 import com.taldro.app.repo.toItem
 import com.taldro.app.scan.BoxRef
@@ -318,6 +320,8 @@ class BrowseViewModel(
     private val pipeline: ScanPipeline,
     private val controllers: ControllerFactory,
     private val tape: Tape,
+    /** Null in hand-built test fixtures: no switch, no print after the save. */
+    private val autoPrint: AutoPrint? = null,
 ) : ViewModel() {
     private val pickMode: PickMode? =
         when {
@@ -1000,6 +1004,15 @@ class BrowseViewModel(
         // Opening the panel takes the search field away, so clear the search too: the list behind the panel is
         // then the level the item will land in, and there is no second destination to name (4.7).
         if (_state.value.creating) setQuery("")
+        // The switch shows only while this inventory has a printer, so ask as the panel opens (#420).
+        if (_state.value.creating) viewModelScope.launch { autoPrint?.refresh() }
+    }
+
+    /** The Print label switch (#420): its state, shared with the other create forms through [AutoPrint]. */
+    val printState: StateFlow<AutoPrintState> = autoPrint?.state ?: MutableStateFlow(AutoPrintState())
+
+    fun setPrintOn(on: Boolean) {
+        autoPrint?.setOn(on)
     }
 
     fun setCreateName(name: String) = _state.update { it.copy(createName = name) }
@@ -1031,6 +1044,8 @@ class BrowseViewModel(
                     // Push before the reload so the screen changes at once; the entry stays on the stack, so the
                     // refetch below still completes and Back returns to a level that holds the new row.
                     _events.tryEmit(BrowseEvent.OpenItem(r.value.id))
+                    // A second request; the save never waits for or depends on it (spec *Printing*).
+                    autoPrint?.launchAfterCreate(r.value.id)
                     // items.create invalidated children:<parentId>, so this misses the cache and refetches.
                     loadLevel().join()
                     _state.update { it.copy(busy = false) }

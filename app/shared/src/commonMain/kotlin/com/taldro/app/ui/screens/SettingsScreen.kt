@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -51,6 +53,7 @@ import com.taldro.app.auth.Role
 import com.taldro.app.plan.PlanCopy
 import com.taldro.app.platform.ThemeChoice
 import com.taldro.app.platform.rememberFileExporter
+import com.taldro.app.print.PrintCopy
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.ErrorLine
 import com.taldro.app.ui.components.HoldToConfirm
@@ -297,6 +300,25 @@ private fun InventoryBlock(
     // than one further down the page.
     BlockDivider()
     ExportRow(state, vm)
+    BlockDivider()
+    PrintersRow(vm)
+}
+
+/** Printers are set up on the web (#420, spec *Clients*); the app says so and links there when it can. */
+@Composable
+private fun PrintersRow(vm: SettingsViewModel) {
+    Text(
+        PrintCopy.SETUP_ON_WEB,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    val url = vm.printersSetupUrl.collectAsState().value ?: return
+    val uri = LocalUriHandler.current
+    TextButton(
+        onClick = { uri.openUri(url) },
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.SETTINGS_PRINTERS_OPEN),
+    ) { Text(PrintCopy.OPEN_ON_WEB) }
 }
 
 /**

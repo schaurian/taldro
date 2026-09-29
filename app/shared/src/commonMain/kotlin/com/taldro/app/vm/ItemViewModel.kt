@@ -14,8 +14,12 @@ import com.taldro.app.cache.ListKeys
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.ErrorParser
 import com.taldro.app.net.TaldroError
+import com.taldro.app.platform.AppClock
 import com.taldro.app.platform.Feedback
 import com.taldro.app.platform.Haptics
+import com.taldro.app.platform.SystemClock
+import com.taldro.app.print.AutoPrint
+import com.taldro.app.print.PrintNote
 import com.taldro.app.repo.ItemRepository
 import com.taldro.app.repo.TrashRepository
 import com.taldro.app.repo.toItem
@@ -41,6 +45,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -132,7 +137,15 @@ class ItemViewModel(
     private val tape: Tape,
     private val haptics: Haptics,
     private val scanContext: MutableStateFlow<ScanContext>,
+    /** Null in hand-built test fixtures: no print note. */
+    private val autoPrint: AutoPrint? = null,
+    private val clock: AppClock = SystemClock,
 ) : ViewModel() {
+    private val note = MutableStateFlow<PrintNote?>(null)
+
+    /** What the last print of this item says (#420, decided question 24), or null. */
+    val printNote: StateFlow<PrintNote?> = note.asStateFlow()
+
     private val _state =
         MutableStateFlow(
             ItemUiState(
@@ -156,7 +169,35 @@ class ItemViewModel(
     private var flashJob: Job? = null
     private val linkJob = JobRef.Link(itemId)
 
+    /**
+     * The note after a print: the job is asked every 5 s while it waits or is sent, the note goes away once it
+     * is printed or cancelled, and a failure stays until **Print again** makes a new job.
+     */
+    private fun watchPrintNote() {
+        val ap = autoPrint ?: return
+        viewModelScope.launch {
+            while (true) {
+                val record = ap.notes.value[itemId]
+                val now = record?.let { AutoPrint.view(it, ap.job(it), clock.now()) }
+                note.value = now
+                if (record != null && now == null) ap.clear(itemId)
+                if (now == null || now is PrintNote.Failed) {
+                    // Nothing to ask until a new print of this item replaces the record.
+                    ap.notes.first { it[itemId] != null && it[itemId] != record }
+                } else {
+                    delay(POLL_MS)
+                }
+            }
+        }
+    }
+
+    fun printAgain() {
+        val ap = autoPrint ?: return
+        viewModelScope.launch { ap.printAgain(itemId) }
+    }
+
     init {
+        watchPrintNote()
         viewModelScope.launch {
             active.current.collect { inventory ->
                 _state.update {
@@ -680,6 +721,9 @@ class ItemViewModel(
     }
 
     companion object {
+        /** How often the print note asks after its job (decided question 24). */
+        const val POLL_MS = 5_000L
+
         const val FLASH_MS = 600L
         const val LEVEL_LIMIT = 1000
         const val MAX_QUANTITY = 1_000_000

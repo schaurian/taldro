@@ -27,6 +27,7 @@ import com.taldro.app.platform.Haptics
 import com.taldro.app.platform.HomePreference
 import com.taldro.app.platform.ImportResume
 import com.taldro.app.platform.LastBaseUrl
+import com.taldro.app.platform.PrintPreference
 import com.taldro.app.platform.ScannerPreferences
 import com.taldro.app.platform.SpeakPreference
 import com.taldro.app.platform.ThemePreference
@@ -34,6 +35,8 @@ import com.taldro.app.platform.appVersion
 import com.taldro.app.platform.compressForUpload
 import com.taldro.app.platform.deviceModel
 import com.taldro.app.platform.exportArchives
+import com.taldro.app.print.AutoPrint
+import com.taldro.app.print.PrinterRepository
 import com.taldro.app.repo.AccountRepository
 import com.taldro.app.repo.ExportRepository
 import com.taldro.app.repo.FindRepository
@@ -115,6 +118,8 @@ class AppGraph(
     /** The tri-state AI switch (see [AiPreference]); the app shell passes the platform store. */
     aiPreference: AiPreference = AiPreference.InMemory(),
     speakPreference: SpeakPreference = SpeakPreference.InMemory(),
+    /** The Print label switch's last position on this device (#420); the app shell passes the platform store. */
+    printPreference: PrintPreference = PrintPreference.InMemory(),
 ) {
     /** Built first: the send side goes to ScanPipeline (task 7), the receive side into Session. */
     val sessionCommands: Channel<SessionCommand> = Channel(Channel.UNLIMITED)
@@ -188,6 +193,12 @@ class AppGraph(
     val pendingPhotos: PendingPhotosStore = PendingPhotosStore(importResume)
 
     val items: ItemRepository = ItemRepository(client, itemCache, index, listCache, activeInventory)
+
+    /** The printing calls the app makes (#420): the printer list, a print, a job. */
+    val printerRepo: PrinterRepository = PrinterRepository(client, activeInventory)
+
+    /** The Print label switch and its notes (#420), shared by the three create forms and the item screen. */
+    val autoPrint: AutoPrint = AutoPrint(printerRepo, printPreference, clock, scope)
 
     val lookup: LookupRepository = LookupRepository(client, itemCache, index, activeInventory)
 
@@ -304,6 +315,7 @@ class AppGraph(
             active = activeInventory,
             preferences = preferences,
             capabilities = capabilities,
+            autoPrint = autoPrint,
         )
 
     /** One per `BrowseRoute` entry; the route is the picker's whole input (4.7). */
@@ -318,6 +330,7 @@ class AppGraph(
             pipeline = pipeline,
             controllers = controllers,
             tape = tape,
+            autoPrint = autoPrint,
         )
 
     /** One per `ItemRoute` entry; `viewModel(key = id)` in the NavHost gives each entry its own instance. */
@@ -333,10 +346,13 @@ class AppGraph(
             tape = tape,
             haptics = haptics,
             scanContext = scanContext,
+            autoPrint = autoPrint,
+            clock = clock,
         )
 
     /** One per `LabelsRoute` entry; the ids are the whole input (spec "Printing"). */
-    fun labelsViewModel(ids: List<String>): LabelsViewModel = LabelsViewModel(ids = ids, items = items)
+    fun labelsViewModel(ids: List<String>): LabelsViewModel =
+        LabelsViewModel(ids = ids, items = items, printers = printerRepo)
 
     /** Settings › *Devices and tokens*, in its own view model (see [TokensViewModel]'s own KDoc). */
     fun tokensViewModel(): TokensViewModel = TokensViewModel(account = account, session = session)
@@ -359,6 +375,7 @@ class AppGraph(
             baseUrl = baseUrl,
             version = appVersion(),
             clock = clock,
+            printers = printerRepo,
         )
 
     /**
@@ -383,6 +400,7 @@ class AppGraph(
             findHandoff = findHandoff,
             fromFind = fromFind,
             compress = compress,
+            autoPrint = autoPrint,
         )
 
     /**

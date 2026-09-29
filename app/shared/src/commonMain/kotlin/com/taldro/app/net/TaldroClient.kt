@@ -9,6 +9,7 @@ import com.taldro.app.api.generated.apis.ItemsApi
 import com.taldro.app.api.generated.apis.LookupApi
 import com.taldro.app.api.generated.apis.MembersApi
 import com.taldro.app.api.generated.apis.PlanApi
+import com.taldro.app.api.generated.apis.PrintersApi
 import com.taldro.app.api.generated.apis.ServerApi
 import com.taldro.app.api.generated.apis.TrashApi
 import com.taldro.app.api.generated.infrastructure.HttpResponse
@@ -363,6 +364,7 @@ class GeneratedApis(
     val members: MembersApi get() = MembersApi(baseUrl(), http)
     val invites: InvitesApi get() = InvitesApi(baseUrl(), http)
     val items: ItemsApi get() = ItemsApi(baseUrl(), http)
+    val printers: PrintersApi get() = PrintersApi(baseUrl(), http)
     val trash: TrashApi get() = TrashApi(baseUrl(), http)
 
     /** `GET /api/v1/server`, anonymous: `ServerCapabilities` is its only caller (`auth = false`). */

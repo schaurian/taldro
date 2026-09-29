@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -50,6 +51,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import com.taldro.app.ai.AiCopy
 import com.taldro.app.images.thumbRef
+import com.taldro.app.print.PrintLabelSwitch
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.BackTarget
 import com.taldro.app.ui.components.Breadcrumb
@@ -755,6 +757,8 @@ private fun CreatePanel(
             ) { Icon(TaldroIcons.Camera, contentDescription = AiCopy.ACTION) }
         }
     }
+    // Print label (#420): nothing at all while this inventory has no printer.
+    PrintLabelSwitch(state = vm.printState.collectAsState().value, onToggle = vm::setPrintOn)
     Button(
         onClick = { vm.create() },
         enabled = state.canCreate,

@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.taldro.app.api.generated.models.LabelContent
+import com.taldro.app.print.SendToPanel
 import com.taldro.app.print.printLabels
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.PRIMARY_TARGET_DP
@@ -35,6 +37,7 @@ import com.taldro.app.ui.labels.Placed
 import com.taldro.app.ui.theme.extended
 import com.taldro.app.vm.LabelsUiState
 import com.taldro.app.vm.LabelsViewModel
+import com.taldro.app.vm.SendState
 
 /**
  * The label sheet (spec "Printing"): a page-accurate preview, *start at label N* for a part-used sheet, and
@@ -48,6 +51,7 @@ fun LabelsScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val send by vm.send.collectAsStateWithLifecycle()
     LabelsScreen(
         state = state,
         onBack = onBack,
@@ -55,6 +59,14 @@ fun LabelsScreen(
         onPrint = { printLabels(state.labels, state.spec, PRINT_JOB) },
         onShowLogo = { vm.setSpec(state.spec.copy(showLogo = it)) },
         modifier = modifier,
+        send = send,
+        onSend =
+            SendActions(
+                content = vm::setSendContent,
+                showName = vm::setSendShowName,
+                large = vm::setSendLarge,
+                send = vm::sendTo,
+            ),
     )
 }
 
@@ -67,6 +79,8 @@ fun LabelsScreen(
     onPrint: () -> Unit,
     modifier: Modifier = Modifier,
     onShowLogo: (Boolean) -> Unit = {},
+    send: SendState = SendState(),
+    onSend: SendActions = SendActions(),
 ) {
     val placed = LabelLayout.place(state.labels, state.spec)
     val pages: List<List<Placed>> =
@@ -100,6 +114,15 @@ fun LabelsScreen(
                 )
             }
         }
+        // **Send to <printer>** (#420): the label printer beside the A4 sheet, above it; nothing without a printer.
+        SendToPanel(
+            state = send,
+            onContent = onSend.content,
+            onShowName = onSend.showName,
+            onLarge = onSend.large,
+            onSend = onSend.send,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = SHEET_GUTTER_DP.dp),
+        )
         // A part-used sheet is the normal case after the first print: the labels already peeled off are cells
         // this one has to skip, or every label lands on a hole.
         StartAtRow(state.spec.startAt, onStartAt)
@@ -176,3 +199,11 @@ private const val PRINT_JOB = "taldro labels"
 
 /** The screen gutter; every screen in this package keeps its own, private to the file. */
 private const val SHEET_GUTTER_DP = 16
+
+/** The **Send to** panel's four actions, one parameter so the stateless screen stays readable. */
+data class SendActions(
+    val content: (LabelContent) -> Unit = {},
+    val showName: (Boolean) -> Unit = {},
+    val large: (Boolean) -> Unit = {},
+    val send: () -> Unit = {},
+)

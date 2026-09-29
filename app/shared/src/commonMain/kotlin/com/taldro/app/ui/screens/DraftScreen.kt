@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.ai.AiCopy
 import com.taldro.app.ai.AiCounter
 import com.taldro.app.platform.ImageSource
+import com.taldro.app.print.PrintLabelSwitch
 import com.taldro.app.scan.CameraPreview
 import com.taldro.app.scan.CodeScanner
 import com.taldro.app.scan.CodeScannerState
@@ -165,6 +166,8 @@ fun DraftScreen(
             // person reach for it, and `ThumbBar` caps at 45 % of the screen: two stacked full-width
             // controls in it is what pushes a primary off the bottom edge.
             ThumbBar {
+                // Print label (#420): nothing at all while this inventory has no printer.
+                PrintLabelSwitch(state = vm.printState.collectAsState().value, onToggle = vm::setPrintOn)
                 Button(
                     onClick = vm::save,
                     enabled = state.canSave,

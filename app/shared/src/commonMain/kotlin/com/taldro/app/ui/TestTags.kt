@@ -901,6 +901,17 @@ object Tags {
     const val LABELS_START_AT = "labels.startAt"
     const val LABELS_ERROR = "labels.error"
 
+    // Label printers (#420): the switch in the three create forms, the note on the item, Send to on Labels,
+    // the link to the web's printer settings.
+    const val PRINT_SWITCH = "print.switch"
+    const val ITEM_PRINT_NOTE = "item.printNote"
+    const val ITEM_PRINT_AGAIN = "item.printAgain"
+    const val LABELS_SEND_TO = "labels.sendTo"
+    const val LABELS_SEND_SHOW_NAME = "labels.sendShowName"
+    const val LABELS_SEND_LARGE = "labels.sendLarge"
+    const val LABELS_SEND_SENT = "labels.sendSent"
+    const val SETTINGS_PRINTERS_OPEN = "settings.printersOpen"
+
     /** One label of the preview, by its zero-based position on the sheet. */
     fun labelAt(n: Int): String = "labels.label.$n"
 
@@ -1332,6 +1343,14 @@ object Tags {
             LABELS_PRINT,
             LABELS_START_AT,
             LABELS_ERROR,
+            PRINT_SWITCH,
+            ITEM_PRINT_NOTE,
+            ITEM_PRINT_AGAIN,
+            LABELS_SEND_TO,
+            LABELS_SEND_SHOW_NAME,
+            LABELS_SEND_LARGE,
+            LABELS_SEND_SENT,
+            SETTINGS_PRINTERS_OPEN,
             SETTINGS_PLAN_BLOCK,
             SETTINGS_PLAN_ABOUT,
             SETTINGS_PLAN_ABOUT_NOTE,

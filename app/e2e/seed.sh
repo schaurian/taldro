@@ -321,6 +321,10 @@ pass1() {
   api POST "/invites/$invite_other/accept" "$token" >/dev/null
   other_tag="$(new_item "$token" "$other" 'e2e other' 'e2e-item-other')"
   log "pass 1: inventory $inv, other $other, user $email"
+  # Label printers (#420, plan decided question 30): only with run.sh --fake-printer.
+  if [ "${E2E_FAKE_PRINTER:-}" = 1 ]; then
+    API="$API" SEED_TOKEN="$SEED_TOKEN" "$E2E_DIR/fake-printer.sh" "$inv"
+  fi
   {
     echo "BASE_URL=$TALDRO_E2E_BASE_URL"
     echo "RUN_ID=$RUN_ID"
@@ -342,6 +346,8 @@ pass1() {
     echo "E2E_OTHER_ITEM_ID=$other_tag"
     echo "E2E_SERVER_EMAIL=$(printf '%s' "$server" | jq -r .email)"
     echo "E2E_REGISTRATION=$(printf '%s' "$server" | jq -r .registration)"
+    # Always written, true or false: flow 13 compares it, and an absent variable is not "false" to Maestro.
+    if [ "${E2E_FAKE_PRINTER:-}" = 1 ]; then echo "E2E_FAKE_PRINTER=true"; else echo "E2E_FAKE_PRINTER=false"; fi
     seed_fixtures "$token" "$inv"
     ! plan_account_present || plan_prepare "$invite_other"
   } >"$OUT_DIR/env.pass1"

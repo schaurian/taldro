@@ -38,6 +38,8 @@ describe('printCopy', () => {
     expect(copy.reasonWords('media-empty')).toBe('out of labels')
     expect(copy.reasonWords('offline')).toBe('the printer is offline')
     expect(copy.reasonWords('media_changed')).toBe('the labels kept changing')
+    expect(copy.reasonWords('media_unknown')).toBe('nobody has said which labels are loaded')
+    expect(copy.reasonWords('no_printer')).toBe('no printer is set up')
     expect(copy.reasonWords('toner-low')).toBe('toner-low')
     expect(copy.reasonWords(null)).toBe('unknown')
   })

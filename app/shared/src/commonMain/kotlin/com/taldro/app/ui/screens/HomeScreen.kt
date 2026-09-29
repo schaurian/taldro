@@ -43,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +77,7 @@ import com.taldro.app.auth.VerificationState
 import com.taldro.app.platform.HomeLayout
 import com.taldro.app.platform.HomeScope
 import com.taldro.app.platform.HomeSort
+import com.taldro.app.print.PrintLabelSwitch
 import com.taldro.app.scan.Resolution
 import com.taldro.app.scan.ScanState
 import com.taldro.app.scan.ScannerState
@@ -1056,6 +1058,8 @@ private fun HomeBar(
                         ) { Icon(TaldroIcons.Camera, contentDescription = AiCopy.ACTION) }
                     }
                 }
+                // Print label (#420): nothing at all while this inventory has no printer.
+                PrintLabelSwitch(state = vm.printState.collectAsState().value, onToggle = vm::setPrintOn)
                 Button(
                     onClick = vm::create,
                     enabled = state.canCreate,

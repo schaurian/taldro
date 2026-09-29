@@ -77,6 +77,8 @@ const REASONS: Record<string, string> = {
   offline: 'the printer is offline',
   media_changed: 'the labels kept changing',
   label_too_small: 'the labels are too small',
+  media_unknown: 'nobody has said which labels are loaded',
+  no_printer: 'no printer is set up',
 }
 
 /** A CUPS reason (without its severity) or a server reason, in words; unknown ones as they are. */

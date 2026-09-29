@@ -5,6 +5,7 @@ import com.taldro.app.platform.AiPreference
 import com.taldro.app.platform.HomePreference
 import com.taldro.app.platform.ImportResume
 import com.taldro.app.platform.LastBaseUrl
+import com.taldro.app.platform.PrintPreference
 import com.taldro.app.platform.SpeakPreference
 import com.taldro.app.platform.ThemePreference
 import com.taldro.app.scan.ScanContext
@@ -40,6 +41,7 @@ class TestGraph(
     val homePreference: HomePreference = HomePreference.InMemory(),
     val aiPreference: AiPreference = AiPreference.InMemory(),
     val speakPreference: SpeakPreference = SpeakPreference.InMemory(),
+    val printPreference: PrintPreference = PrintPreference.InMemory(),
     val importResume: ImportResume = ImportResume.InMemory(),
 ) {
     val dispatcher: TestDispatcher = StandardTestDispatcher(scheduler)
@@ -62,6 +64,7 @@ class TestGraph(
             homePreference = homePreference,
             aiPreference = aiPreference,
             speakPreference = speakPreference,
+            printPreference = printPreference,
             importResume = importResume,
         )
 
