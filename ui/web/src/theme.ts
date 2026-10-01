@@ -1,5 +1,16 @@
-import { createTheme } from '@mantine/core'
-import type { CSSVariablesResolver, MantineTheme, MantineThemeOverride } from '@mantine/core'
+import {
+  Badge,
+  Checkbox,
+  createTheme,
+  defaultVariantColorsResolver,
+  parseThemeColor,
+} from '@mantine/core'
+import type {
+  CSSVariablesResolver,
+  MantineTheme,
+  MantineThemeOverride,
+  VariantColorsResolver,
+} from '@mantine/core'
 
 /**
  * The taldro design language, in the one place that defines it.
@@ -80,6 +91,15 @@ export const theme: MantineThemeOverride = createTheme({
    * is too dark on black or too pale on white.
    */
   primaryShade: { light: 7, dark: 4 },
+
+  /**
+   * A filled control's text reads a per-palette variable instead of Mantine's hard-coded white,
+   * so the dark scheme can put dark text on its bright accent -- see `darkFilledText` below. The
+   * light scheme sets that variable to white, which is exactly what Mantine paints there anyway.
+   * A palette with an explicit shade (`teal.7`), a raw CSS colour or an `autoContrast` request
+   * keeps Mantine's own answer.
+   */
+  variantColorResolver: filledTextResolver,
 
   colors: {
     // Derived from the two anchors: 7 is `light.primary`, 4 is `dark.primary`.
@@ -217,7 +237,28 @@ export const theme: MantineThemeOverride = createTheme({
     PasswordInput: { defaultProps: { size: 'md', withAsterisk: false } },
     Textarea: { defaultProps: { size: 'md', withAsterisk: false } },
     NativeSelect: { defaultProps: { size: 'md', withAsterisk: false } },
-    Checkbox: { defaultProps: { size: 'md' } },
+    // A Badge with neither `color` nor `variant` and a filled Checkbox never ask
+    // `variantColorResolver`: Mantine's stylesheet paints their text and tick plain white. Point
+    // both at the same per-scheme filled-text variable a filled Button reads.
+    Badge: Badge.extend({
+      vars: (t, props) => ({
+        root:
+          props.color === undefined && props.variant === undefined
+            ? { '--badge-color': onFilledVar(t, undefined) }
+            : {},
+      }),
+    }),
+    Checkbox: Checkbox.extend({
+      defaultProps: { size: 'md' },
+      vars: (t, props) => ({
+        root:
+          props.iconColor === undefined &&
+          !(props.autoContrast ?? t.autoContrast) &&
+          (props.variant ?? 'filled') === 'filled'
+            ? { '--checkbox-icon-color': onFilledVar(t, props.color) }
+            : {},
+      }),
+    }),
     Radio: { defaultProps: { size: 'md' } },
     Anchor: { defaultProps: { underline: 'hover' } },
     // One box treatment on a form, not three. A `Fieldset` and the `Paper` beside it hold the
@@ -249,6 +290,7 @@ export const theme: MantineThemeOverride = createTheme({
 export const cssVariablesResolver: CSSVariablesResolver = (resolved) => ({
   variables: {},
   light: {
+    ...lightFilledText(resolved),
     '--mantine-color-body': anchors.light.background,
     // Mantine's own disabled palette is derived from `gray`, and this app's `gray` is a warm
     // near-white -- which produced beige text on a beige fill. Set explicitly, and both pairs
@@ -280,6 +322,7 @@ export const cssVariablesResolver: CSSVariablesResolver = (resolved) => ({
     '--taldro-primary-container': anchors.dark.primaryContainer,
     '--taldro-on-primary-container': anchors.dark.onPrimaryContainer,
     ...darkVariantText(resolved),
+    ...darkFilledText(resolved),
   },
 })
 
@@ -305,4 +348,86 @@ function darkVariantText(resolved: MantineTheme): Record<string, string> {
     out[`--mantine-color-${name}-outline`] = `var(--mantine-color-${name}-4)`
   }
   return out
+}
+
+/** The variable a filled control of palette `name` takes its text colour from. */
+const filledTextVar = (name: string) => `--taldro-on-filled-${name}`
+
+/** The filled-text variable for `color` (default: the primary), or undefined for a shade or a raw colour. */
+function onFilledVar(theme: MantineTheme, color: string | undefined): string | undefined {
+  const parsed = parseThemeColor({ color: color ?? theme.primaryColor, theme })
+  return parsed.isThemeColor && parsed.shade === undefined
+    ? `var(${filledTextVar(parsed.color)})`
+    : undefined
+}
+
+function filledTextResolver(input: Parameters<VariantColorsResolver>[0]) {
+  const colors = defaultVariantColorsResolver(input)
+  const autoContrast = input.autoContrast ?? input.theme.autoContrast
+  if (input.variant !== 'filled' || autoContrast) return colors
+  const text = onFilledVar(input.theme, input.color)
+  return text === undefined ? colors : { ...colors, color: text }
+}
+
+function lightFilledText(resolved: MantineTheme): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const name of Object.keys(resolved.colors)) {
+    out[filledTextVar(name)] = 'var(--mantine-color-white)'
+  }
+  return out
+}
+
+/**
+ * The text of a FILLED control in the dark scheme, for every palette.
+ *
+ * Mantine paints a filled control white on the dark `primaryShade`, and this theme's dark accent
+ * is the bright shade 4 -- white on `#3fb8c4` is 2.4:1, on the danger, ok and pending shade 4
+ * 2.1-2.7:1, all short of WCAG AA's 4.5:1. The fix keeps the bright accent, which is the dark
+ * scheme's brand colour, and puts DARK text on it: the M3 `on*` anchors above, which is what the
+ * Android dark scheme already does (`onPrimary` on `primary`). That reads 5.6:1 on teal, 5.6:1 on
+ * ok, 6.8:1 on pending and 5.2:1 on danger.
+ *
+ * The hover moves with it. Mantine darkens a filled control on hover (shade 5), which takes dark
+ * text down to 3.5-4.8:1; with dark text the hover LIGHTENS instead, to shade 3 (6.3-8.4:1).
+ *
+ * Mantine's stock palettes (`color="red"`) get the warm near-black body colour, and a palette
+ * whose filled shade already carries white at 4.5:1 (`dark`, a charcoal) is left alone. The light
+ * scheme is untouched: white on shade 7 is 5.9:1 or better there.
+ */
+const darkOnFilled: Record<string, string> = {
+  teal: anchors.dark.onPrimary,
+  ok: anchors.dark.onSuccess,
+  pending: anchors.dark.onWarning,
+  danger: anchors.dark.onError,
+}
+
+function darkFilledText(resolved: MantineTheme): Record<string, string> {
+  const shade =
+    typeof resolved.primaryShade === 'number' ? resolved.primaryShade : resolved.primaryShade.dark
+  const out: Record<string, string> = {}
+  for (const [name, shades] of Object.entries(resolved.colors)) {
+    const fill = shades[shade] ?? ''
+    if (contrastRatio('#ffffff', fill) >= 4.5) {
+      out[filledTextVar(name)] = 'var(--mantine-color-white)'
+      continue
+    }
+    out[filledTextVar(name)] = darkOnFilled[name] ?? anchors.dark.background
+    out[`--mantine-color-${name}-filled-hover`] =
+      `var(--mantine-color-${name}-${Math.max(0, shade - 1)})`
+  }
+  return out
+}
+
+function relativeLuminance(hex: string): number {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** WCAG contrast ratio of two `#rrggbb` colours. */
+export function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x)
+  return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05)
 }

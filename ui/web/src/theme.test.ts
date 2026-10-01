@@ -1,7 +1,12 @@
-import { DEFAULT_THEME, defaultCssVariablesResolver, mergeMantineTheme } from '@mantine/core'
+import {
+  DEFAULT_THEME,
+  defaultCssVariablesResolver,
+  defaultVariantColorsResolver,
+  mergeMantineTheme,
+} from '@mantine/core'
 import { describe, expect, it } from 'vitest'
 
-import { anchors, cssVariablesResolver, theme } from '@/theme'
+import { anchors, contrastRatio, cssVariablesResolver, theme } from '@/theme'
 
 /**
  * The CSS variables that WIN for this theme, merged the way `MantineProvider` merges them
@@ -109,6 +114,115 @@ describe('the theme in the dark scheme', () => {
         ).toBeGreaterThanOrEqual(4.5)
         expect(contrast(outline, surface), `${where}, outline`).toBeGreaterThanOrEqual(4.5)
       }
+    }
+  })
+})
+
+/** Follows `var(--x)` through `vars` down to a literal colour. */
+function resolve(value: string, vars: Record<string, string>): string {
+  const m = /^var\((--[\w-]+)\)$/.exec(value.trim())
+  if (!m?.[1]) return /^#[0-9a-f]{3}$/i.test(value) ? value.replace(/[0-9a-f]/gi, '$&$&') : value
+  const next = vars[m[1]]
+  if (next === undefined) throw new Error(`${m[1]} is not defined`)
+  return resolve(next, vars)
+}
+
+describe('filled controls', () => {
+  const merged = mergeMantineTheme(DEFAULT_THEME, theme)
+  const allPalettes = Object.keys(merged.colors)
+
+  /**
+   * WCAG AA for normal text: a filled Button, Badge or ActionIcon is text on the palette's filled
+   * shade, at rest and on hover, for this theme's palettes AND Mantine's stock ones. White on the
+   * dark scheme's teal 4 was 2.4:1.
+   *
+   * MUST-RUN mutation (F1): remove `...darkFilledText(resolved)` from `cssVariablesResolver` ->
+   * the dark text variable is undefined (or, with the resolver also reverted, white on shade 4)
+   * and this fails.
+   * MUST-RUN mutation (F2): hover on `shade + 1` (Mantine's darker hover) in `darkFilledText` ->
+   * dark text on the darker shade falls to 4.4:1 on violet, 3.5:1 on danger, and this fails.
+   * MUST-RUN mutation (F4): remove `variantColorResolver` from the theme -> a filled control is
+   * Mantine's white again and this fails.
+   */
+  it('keeps filled text at 4.5:1 or better in the dark scheme, at rest and on hover', () => {
+    const { dark } = effective()
+    for (const name of allPalettes) {
+      const v = theme.variantColorResolver?.({ color: name, theme: merged, variant: 'filled' })
+      expect(v, name).toBeDefined()
+      const text = resolve(v?.color ?? '', dark)
+      for (const state of [v?.background ?? '', v?.hover ?? '']) {
+        const fill = resolve(state, dark)
+        expect(contrastRatio(text, fill), `${name}: ${text} on ${fill}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
+
+  it('names the primary palette when a Button has no colour of its own', () => {
+    const v = theme.variantColorResolver?.({ color: 'teal', theme: merged, variant: 'filled' })
+    expect(v?.color).toBe('var(--taldro-on-filled-teal)')
+    expect(resolve(v?.color ?? '', effective().dark)).toBe(anchors.dark.onPrimary)
+  })
+
+  /**
+   * The light scheme paints exactly what stock Mantine paints: white text, Mantine's own filled
+   * and hover shades. MUST-RUN mutation (F3): spread `darkFilledText(resolved)` into `light` too ->
+   * the light hover and text change and this fails.
+   */
+  it('leaves the light scheme white on its stock filled shades', () => {
+    const { light } = effective()
+    const stock = defaultCssVariablesResolver(merged)
+    const stockLight = { ...stock.variables, ...stock.light } as Record<string, string>
+    for (const name of allPalettes) {
+      const ours = theme.variantColorResolver?.({ color: name, theme: merged, variant: 'filled' })
+      const theirs = defaultVariantColorsResolver({ color: name, theme: merged, variant: 'filled' })
+      expect(resolve(ours?.color ?? '', light), name).toBe(resolve(theirs.color, stockLight))
+      expect(ours?.background).toBe(theirs.background)
+      expect(resolve(ours?.hover ?? '', light), name).toBe(resolve(theirs.hover, stockLight))
+    }
+  })
+
+  /**
+   * A bare `<Badge>` ("Default" on the Printers page) and a filled Checkbox take their text and
+   * tick from Mantine's stylesheet, not from `variantColorResolver`.
+   * MUST-RUN mutation (F5): remove the `vars` from `Badge` in the theme -> this fails.
+   * MUST-RUN mutation (F6): remove the `vars` from `Checkbox` in the theme -> this fails.
+   */
+  it('gives a bare Badge and a filled Checkbox the same filled text', () => {
+    const { dark, light } = effective()
+    type Vars = (t: typeof merged, p: object, c: undefined) => { root?: Record<string, string> }
+    const badge = theme.components?.Badge?.vars as Vars | undefined
+    const checkbox = theme.components?.Checkbox?.vars as Vars | undefined
+    const cases = [
+      badge?.(merged, {}, undefined).root?.['--badge-color'],
+      checkbox?.(merged, {}, undefined).root?.['--checkbox-icon-color'],
+      checkbox?.(merged, { color: 'danger' }, undefined).root?.['--checkbox-icon-color'],
+    ]
+    expect(cases).toEqual([
+      'var(--taldro-on-filled-teal)',
+      'var(--taldro-on-filled-teal)',
+      'var(--taldro-on-filled-danger)',
+    ])
+    for (const c of cases) {
+      expect(resolve(c ?? '', light)).toBe('#ffffff')
+      const name = /on-filled-(\w+)/.exec(c ?? '')?.[1] ?? ''
+      const fill = resolve(`var(--mantine-color-${name}-filled)`, dark)
+      expect(contrastRatio(resolve(c ?? '', dark), fill), name).toBeGreaterThanOrEqual(4.5)
+    }
+    // An explicit variant goes through the resolver; an outline Checkbox ticks in its own colour.
+    expect(badge?.(merged, { variant: 'light' }, undefined).root).toEqual({})
+    expect(checkbox?.(merged, { variant: 'outline' }, undefined).root).toEqual({})
+  })
+
+  it('keeps Mantine’s answer for an explicit shade, a raw colour and autoContrast', () => {
+    for (const input of [
+      { color: 'teal.7', variant: 'filled' },
+      { color: '#123456', variant: 'filled' },
+      { color: 'teal', variant: 'filled', autoContrast: true },
+      { color: 'teal', variant: 'light' },
+    ]) {
+      expect(theme.variantColorResolver?.({ ...input, theme: merged })).toEqual(
+        defaultVariantColorsResolver({ ...input, theme: merged }),
+      )
     }
   })
 })
