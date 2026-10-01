@@ -39,6 +39,23 @@ pub struct Margins {
 }
 
 impl Media {
+    /// Labels a label printer takes, as the API bounds them (`printing::dto::Media::validate`):
+    /// 6 to 120 mm wide, a die-cut label 6 to 300 mm long, margins 0 to 20 mm. An office
+    /// printer's A4 is not; the heartbeat reports such a queue without media.
+    pub fn in_range(&self) -> bool {
+        let length = match (self.kind, self.length_mm) {
+            (Kind::DieCut, Some(l)) => (6.0..=300.0).contains(&l),
+            (Kind::Continuous, None) => true,
+            _ => false,
+        };
+        let margins = self.margins.is_none_or(|m| {
+            [m.top_mm, m.bottom_mm, m.left_mm, m.right_mm]
+                .iter()
+                .all(|v| (0.0..=20.0).contains(v))
+        });
+        (6.0..=120.0).contains(&self.width_mm) && length && margins
+    }
+
     /// The same labels within half a millimetre (plan, decided question 11).
     pub fn same_as(&self, other: &Media) -> bool {
         self.kind == other.kind

@@ -572,20 +572,12 @@ async fn the_fourth_swap_fails_the_job(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn a_failed_job_says_why_and_a_bad_reason_is_refused(pool: PgPool) {
+async fn a_failed_job_says_why(pool: PgPool) {
     let app = App::new(pool.clone());
     let owner = bootstrap(&app).await;
     let r = rig(&app, &owner, owner.inventory_id).await;
     let id = printed_job(&app, &owner, &r).await;
     next(&app, &r.credential, 0).await.expect(StatusCode::OK);
-    let bad = result(
-        &app,
-        &r.credential,
-        &id,
-        json!({ "state": "failed", "reason": "<script>" }),
-    )
-    .await;
-    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
     result(
         &app,
         &r.credential,
@@ -594,17 +586,231 @@ async fn a_failed_job_says_why_and_a_bad_reason_is_refused(pool: PgPool) {
     )
     .await
     .expect(StatusCode::NO_CONTENT);
-    let job = app
-        .get(
-            &format!("/inventories/{}/print-jobs/{id}", owner.inventory_id),
-            &owner.token,
-        )
-        .await
-        .json();
+    let job = job_of(&app, &owner, &id).await;
     assert_eq!(
         (job["state"].as_str(), job["reason"].as_str()),
         (Some("failed"), Some("media-empty"))
     );
+}
+
+async fn job_of(app: &App, owner: &Session, id: &str) -> serde_json::Value {
+    app.get(
+        &format!("/inventories/{}/print-jobs/{id}", owner.inventory_id),
+        &owner.token,
+    )
+    .await
+    .expect(StatusCode::OK)
+    .json()
+}
+
+/// A reason that is no CUPS keyword -- a vendor's dotted one, markup, nothing at all -- still
+/// finishes the job, as `unknown`; it used to be a 422 that left the job `sent` for good.
+///
+/// Mutation (M2a, must-run): `.unwrap_or("unknown")` -> refuse with 422 again (the old
+/// `v.fail("reason", ...)` before `finish`) -> the first `NO_CONTENT` assertion fails.
+#[sqlx::test]
+async fn a_reason_that_is_not_a_keyword_finishes_the_job_as_unknown(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let owner = bootstrap(&app).await;
+    let r = rig(&app, &owner, owner.inventory_id).await;
+    for reason in [
+        json!("com.brother.ql-cover-open-error"),
+        json!("<script>"),
+        json!("x".repeat(101)),
+        serde_json::Value::Null,
+    ] {
+        let id = printed_job(&app, &owner, &r).await;
+        next(&app, &r.credential, 0).await.expect(StatusCode::OK);
+        let res = result(
+            &app,
+            &r.credential,
+            &id,
+            json!({ "state": "failed", "reason": reason }),
+        )
+        .await;
+        assert_eq!(
+            res.status,
+            StatusCode::NO_CONTENT,
+            "{reason}: {}",
+            res.text()
+        );
+        let job = job_of(&app, &owner, &id).await;
+        assert_eq!(
+            (job["state"].as_str(), job["reason"].as_str()),
+            (Some("failed"), Some("unknown")),
+            "{reason}"
+        );
+    }
+}
+
+/// A roll swapped for something no label printer takes (A4 paper, or no reading at all) fails
+/// the job `media_unknown` instead of a 422 the agent would repeat forever.
+///
+/// Mutation (M2b, must-run): `Some(m) if m.in_range()` -> `Some(m)` (redraw whatever is
+/// reported) -> the A4 roll is stored on the printer and the job waits again; the `failed`
+/// assertion fails.
+#[sqlx::test]
+async fn a_swap_to_paper_fails_the_job_media_unknown(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let owner = bootstrap(&app).await;
+    let inv = owner.inventory_id;
+    let r = rig(&app, &owner, inv).await;
+    for media in [die(210.0, 297.0), serde_json::Value::Null] {
+        let id = printed_job(&app, &owner, &r).await;
+        next(&app, &r.credential, 0).await.expect(StatusCode::OK);
+        let res = result(
+            &app,
+            &r.credential,
+            &id,
+            json!({ "state": "media_changed", "media": media }),
+        )
+        .await;
+        assert_eq!(
+            res.status,
+            StatusCode::NO_CONTENT,
+            "{media}: {}",
+            res.text()
+        );
+        let job = job_of(&app, &owner, &id).await;
+        assert_eq!(
+            (job["state"].as_str(), job["reason"].as_str()),
+            (Some("failed"), Some("media_unknown")),
+            "{media}"
+        );
+    }
+    let view = app
+        .get(&format!("/inventories/{inv}/printers"), &owner.token)
+        .await
+        .json();
+    assert_eq!(
+        view["printers"][0]["media"],
+        roll62(),
+        "the printer keeps its roll"
+    );
+}
+
+/// An owner can clear a job its agent took and never answered for; an editor, and anyone within
+/// the 90 s the agent has, cannot.
+///
+/// Mutation (M2c, must-run): drop the `or ($3 and state = 'sent' and ...)` branch of
+/// `cancel_job` -> the owner's cancel is a 409 and the `NO_CONTENT` assertion fails.
+/// Mutation (M2d): `$3 and` -> `true and` -> the editor's cancel lands (204) and its `CONFLICT`
+/// assertion fails.
+#[sqlx::test]
+async fn an_owner_cancels_a_job_sent_more_than_90_s_ago(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let owner = bootstrap(&app).await;
+    let inv = owner.inventory_id;
+    let editor = direct_member(&pool, inv, "editor@example.com", "editor").await;
+    let r = rig(&app, &owner, inv).await;
+    let id = printed_job(&app, &owner, &r).await;
+    next(&app, &r.credential, 0).await.expect(StatusCode::OK);
+    let path = format!("/inventories/{inv}/print-jobs/{id}");
+    let early = app.delete(&path, &owner.token).await;
+    assert_eq!(
+        early.status,
+        StatusCode::CONFLICT,
+        "within 90 s: {}",
+        early.text()
+    );
+    sqlx::query(
+        "update print_jobs set sent_at = now() - interval '91 seconds' where id = $1::uuid",
+    )
+    .bind(&id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let by_editor = app.delete(&path, &editor.token).await;
+    assert_eq!(
+        by_editor.status,
+        StatusCode::CONFLICT,
+        "{}",
+        by_editor.text()
+    );
+    let res = app.delete(&path, &owner.token).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.text());
+    assert_eq!(job_of(&app, &owner, &id).await["state"], "cancelled");
+    assert!(pdf_of(&pool, &id).await.is_none());
+    let late = result(&app, &r.credential, &id, json!({ "state": "printed" })).await;
+    assert_eq!(
+        late.status,
+        StatusCode::NOT_FOUND,
+        "a cancelled job takes no result"
+    );
+    assert_eq!(job_of(&app, &owner, &id).await["state"], "cancelled");
+}
+
+/// Mutation (U1, must-run): drop `and inventory_id = $2` from `cancel_job`'s update -> the job is
+/// cancelled through another inventory's path (204) and the `NOT_FOUND` assertion fails.
+#[sqlx::test]
+async fn a_job_is_not_cancelled_through_another_inventory(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let owner = bootstrap(&app).await;
+    let workshop = create_inventory(&app, &owner, "Workshop").await;
+    let r = rig(&app, &owner, owner.inventory_id).await;
+    let id = printed_job(&app, &owner, &r).await;
+    let res = app
+        .delete(
+            &format!("/inventories/{workshop}/print-jobs/{id}"),
+            &owner.token,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.text());
+    assert_eq!(job_of(&app, &owner, &id).await["state"], "waiting");
+}
+
+/// Mutation (U2, must-run): `j.state = 'sent'` -> `j.state in ('sent', 'waiting')` in
+/// `jobs::finish` -> a result for a job the agent never took is recorded (204) and the
+/// `NOT_FOUND` assertion fails.
+#[sqlx::test]
+async fn a_result_for_a_job_never_taken_is_404(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let owner = bootstrap(&app).await;
+    let r = rig(&app, &owner, owner.inventory_id).await;
+    let id = printed_job(&app, &owner, &r).await;
+    for body in [
+        json!({ "state": "printed" }),
+        json!({ "state": "failed", "reason": "offline" }),
+    ] {
+        let res = result(&app, &r.credential, &id, body).await;
+        assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.text());
+    }
+    assert_eq!(job_of(&app, &owner, &id).await["state"], "waiting");
+    assert!(pdf_of(&pool, &id).await.is_some());
+}
+
+/// A test print counts the ceiling under the inventory lock, as a print does: it queues behind a
+/// holder of the lock.
+///
+/// Mutation (A4): drop `lock_inventory` from `test_print` -> nothing waits on a lock and
+/// `wait_until_lock_blocked` panics.
+#[sqlx::test]
+async fn a_test_print_takes_the_inventory_lock(pool: PgPool) {
+    let app = std::sync::Arc::new(App::new(pool.clone()));
+    let owner = bootstrap(&app).await;
+    let inv = owner.inventory_id;
+    let r = rig(&app, &owner, inv).await;
+    let mut gate = pool.begin().await.unwrap();
+    sqlx::query("select pg_advisory_xact_lock(hashtext($1::text))")
+        .bind(inv.to_string())
+        .execute(&mut *gate)
+        .await
+        .unwrap();
+    let task = {
+        let (app, token) = (app.clone(), owner.token.clone());
+        let printer = r.printer_id;
+        tokio::spawn(async move {
+            app.post(
+                &format!("/inventories/{inv}/printers/{printer}/test"),
+                &token,
+                json!({}),
+            )
+            .await
+        })
+    };
+    wait_until_lock_blocked(&pool, LOCK_WAIT).await;
+    gate.commit().await.unwrap();
+    task.await.unwrap().expect(StatusCode::ACCEPTED);
 }
 
 /// Mutation (MP8): drop `state.print_wake.notify(printer.agent_id);` in `jobs::enqueue` -> with a

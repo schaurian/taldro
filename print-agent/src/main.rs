@@ -10,6 +10,10 @@ struct Cli {
     /// The config file; see `taldro_print::config::default_path`.
     #[arg(long, global = true)]
     config: Option<PathBuf>,
+    /// Allow a plain `http://` API address that is not this machine. `pair` records it in the
+    /// config, so `run` needs it only once.
+    #[arg(long, global = true)]
+    insecure: bool,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -34,13 +38,15 @@ async fn main() -> ExitCode {
     let cli = Cli::parse();
     let path = cli.config.unwrap_or_else(config::default_path);
     let outcome = match cli.cmd {
-        Cmd::Pair { api_url, code } => taldro_print::run::pair(&path, &api_url, &code).await,
+        Cmd::Pair { api_url, code } => {
+            taldro_print::run::pair(&path, &api_url, &code, cli.insecure).await
+        }
         Cmd::Run => match Config::load(&path) {
-            Ok(c) => taldro_print::run::serve(c).await,
+            Ok(c) => taldro_print::run::serve(c, cli.insecure).await,
             Err(e) => Err(e),
         },
         Cmd::Status => match Config::load(&path) {
-            Ok(c) => taldro_print::run::status(c).await,
+            Ok(c) => taldro_print::run::status(c, cli.insecure).await,
             Err(e) => Err(e),
         },
     };

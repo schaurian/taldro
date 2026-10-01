@@ -86,7 +86,7 @@ open class PrintersApi : ApiClient {
 
     /**
      * Cancel a waiting job.
-     * 
+     * An owner can also cancel a job its agent took more than 90 s ago without a result: one that would otherwise show \&quot;sent\&quot; for good.
      * @param inv 
      * @param job 
      * @return void

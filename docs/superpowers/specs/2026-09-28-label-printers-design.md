@@ -137,7 +137,8 @@ reports `media_changed` instead of printing; the API redraws the job for the new
 ## Security and limits
 
 - **Pairing codes:** created by inventory owners only; single use; 10 minutes; stored hashed; **5 wrong attempts per
-  source address per 10 minutes**, then `429`. A used or expired code is the same `400` as a wrong one.
+  source address per 10 minutes**, then `429` (an IPv6 address counts by its /64). A used or expired code is the
+  same `400` as a wrong one.
 - **The agent credential** (`tpa_` + 32 random bytes, base32): hashed at rest; bound to one agent row, which is bound
   to one inventory. Its extractor accepts it **only** on `/api/v1/agent/*`; a user's session or API token is never
   accepted there, and an agent credential is never accepted anywhere else.
@@ -147,7 +148,8 @@ reports `media_changed` instead of printing; the API redraws the job for the new
   `cancelled`; the job row (state, times, reason, who asked) is kept for the settings page and deleted after 30 days.
 - **Who prints:** members who can create items (editors and owners); viewers get `403`.
 - **Ceiling:** at most **500 waiting jobs per inventory**; the next is `409 print_queue_full`.
-- **The connection:** outgoing HTTPS from the agent; `GET /api/v1/agent/jobs/next` is held open up to 25 s and
+- **The connection:** outgoing HTTPS from the agent (it refuses a plain `http://` API that is not on its own
+  machine unless paired with `--insecure`); `GET /api/v1/agent/jobs/next` is held open up to 25 s and
   answered the moment a job arrives (`204` on timeout). No inbound port, no WebSocket. The route's deadline in
   `deadline_for` covers the hold (30 s + the default).
 - **Cost:** printing is free on every plan and counts against nothing.
@@ -171,7 +173,7 @@ User routes (session or API token, the existing role extractors):
 | `DELETE /inventories/{inv}/printer-agents/{id}` | owner | `204`, revokes |
 | `POST /inventories/{inv}/printers/{id}/test` | owner | `202` job |
 | `GET /inventories/{inv}/printers/{id}/jobs` | member | waiting and recent jobs |
-| `DELETE /inventories/{inv}/print-jobs/{job}` | editor | `204`, waiting jobs only (`409` otherwise) |
+| `DELETE /inventories/{inv}/print-jobs/{job}` | editor | `204`, waiting jobs only (`409` otherwise); an owner also cancels a `sent` job without a result for 90 s |
 | `POST /inventories/{inv}/items/{id}/print` | editor | `202 { job }`; body `{ printer_id?, content?, show_name?, large? }` |
 | `GET /inventories/{inv}/print-jobs/{job}` | member | the job's state, for the client's note |
 
@@ -188,6 +190,13 @@ Agent routes (agent credential only):
 
 Errors use the existing `ErrorBody`; new reasons: `print_queue_full`, `no_printer`, `label_too_small`,
 `pairing_invalid`.
+
+The agent's reports are never refused for what a printer says (adversary pass, 2026-09-29): in `PUT /agent/printers`
+a queue whose media is outside what a label printer takes (6 to 120 mm wide; an office printer's A4) is stored
+without media, so its printer asks which labels are loaded, and the rest of the report stands. In a result, a
+`failed` reason that is not 1 to 100 characters of a-z, 0-9, `-`, `_` is stored as `unknown`, and `media_changed`
+with such media (or none) fails the job with reason `media_unknown`. The agent itself lowercases a CUPS reason and
+turns every other character into `-`, and fails a job naming a queue its CUPS does not have with `unknown-queue`.
 
 ## Data
 

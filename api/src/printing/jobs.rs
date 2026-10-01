@@ -11,6 +11,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::error::{AppError, AppJson, AppPath, AppResult, ErrorBody};
 use crate::inventories::extract::{Editor, Member, Owner, Viewer};
+use crate::inventories::model::Role;
 use crate::items::model::ItemPath;
 use crate::items::queries;
 use crate::labels::{self, LabelText, Options};
@@ -49,6 +50,21 @@ pub(crate) struct JobMedia {
     pub page_length_mm: f32,
 }
 
+/// Draws a label on a blocking thread: a render is pure CPU, and the async workers serve every
+/// other request meanwhile. The caller still holds its transaction, and with it the inventory
+/// lock where it took one: the ceiling is counted and the job inserted under that one lock, and
+/// the QR carries the tag made under it. The render is bounded (a few passes over the words, see
+/// `labels::fit`'s glyph-lookup test), so the lock is held for milliseconds, not seconds.
+async fn render(
+    media: Media,
+    opts: Options,
+    text: LabelText,
+) -> AppResult<Result<labels::Rendered, labels::fit::TooSmall>> {
+    tokio::task::spawn_blocking(move || labels::render(&media, &opts, &text))
+        .await
+        .map_err(|e| anyhow::Error::from(e).into())
+}
+
 pub(crate) async fn check_ceiling(conn: &mut PgConnection, inv: Uuid) -> AppResult<()> {
     let waiting = sqlx::query_scalar!(
         r#"select count(*) as "n!" from print_jobs where inventory_id = $1 and state = 'waiting'"#,
@@ -76,7 +92,9 @@ pub(crate) async fn enqueue(
     opts: Options,
     text: LabelText,
 ) -> AppResult<PrintJob> {
-    let drawn = labels::render(&media.0, &opts, &text).map_err(|_| AppError::LabelTooSmall)?;
+    let drawn = render(media.0, opts, text.clone())
+        .await?
+        .map_err(|_| AppError::LabelTooSmall)?;
     let id = Uuid::now_v7();
     let options = serde_json::to_value(JobOptions {
         content: opts.content,
@@ -237,6 +255,9 @@ pub async fn test_print(
     AppPath(p): AppPath<PrinterPath>,
 ) -> AppResult<(StatusCode, Json<PrintJob>)> {
     let mut tx = state.pool.begin().await?;
+    // The same lock `print_item` counts the ceiling under: without it two prints at once could
+    // both see 499 waiting.
+    queries::lock_inventory(&mut tx, m.inventory_id, state.config.lock_timeout).await?;
     let printer = printers::pick(&mut tx, m.inventory_id, Some(p.id)).await?;
     let media = printer.media().ok_or(AppError::PrinterMediaUnknown)?;
     check_ceiling(&mut tx, m.inventory_id).await?;
@@ -346,6 +367,9 @@ pub async fn get_print_job(
 }
 
 /// Cancel a waiting job.
+///
+/// An owner can also cancel a job its agent took more than 90 s ago without
+/// a result: one that would otherwise show "sent" for good.
 #[utoipa::path(delete, path = "/inventories/{inv}/print-jobs/{job}", tag = "printers", security(("bearer" = [])),
     params(("inv" = Uuid, Path), ("job" = Uuid, Path)),
     responses((status = 204, description = "Cancelled"),
@@ -353,7 +377,7 @@ pub async fn get_print_job(
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory or job", body = ErrorBody),
-              (status = 409, description = "conflict: details.reason job_not_waiting", body = ErrorBody)))]
+              (status = 409, description = "conflict: details.reason job_not_waiting -- the job finished, or its agent took it (an owner can cancel it once it has had no result for 90 s)", body = ErrorBody)))]
 pub async fn cancel_job(
     State(state): State<AppState>,
     m: Member<Editor>,
@@ -361,9 +385,12 @@ pub async fn cancel_job(
 ) -> AppResult<StatusCode> {
     let done = sqlx::query!(
         "update print_jobs set state = 'cancelled', finished_at = now(), pdf = null, options = options - 'label'
-         where id = $1 and inventory_id = $2 and state = 'waiting'",
+         where id = $1 and inventory_id = $2
+           and (state = 'waiting'
+                or ($3 and state = 'sent' and sent_at < now() - interval '90 seconds'))",
         j.job,
-        m.inventory_id
+        m.inventory_id,
+        m.role == Role::Owner
     )
     .execute(&state.pool)
     .await?
@@ -502,15 +529,16 @@ pub(crate) async fn redraw(
     let drawn = if opts.redraws > MAX_REDRAWS {
         Err("media_changed")
     } else {
-        labels::render(
-            &media,
-            &Options {
+        render(
+            media,
+            Options {
                 content: opts.content,
                 show_name: opts.show_name,
                 large: opts.large,
             },
-            &label,
+            label,
         )
+        .await?
         .map_err(|_| "label_too_small")
     };
     let options = serde_json::to_value(&opts).map_err(anyhow::Error::from)?;

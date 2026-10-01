@@ -258,70 +258,155 @@ fn qr_code(link: &str) -> (usize, Vec<bool>) {
     (n, dark)
 }
 
+/// A string's glyph advances in ems, looked up once: `pre[k]` is the width of its first `k`
+/// characters and `at[k]` the byte where character `k` starts (`at[len]` is the string's length).
+/// Every width a wrap or an ellipsis needs is then a subtraction, never another pass over the text:
+/// rescanning each candidate made a 200-character name cost seconds (adversary finding, 2026-09-29).
+struct Measured<'a> {
+    s: &'a str,
+    chars: Vec<char>,
+    at: Vec<usize>,
+    pre: Vec<f32>,
+    space: f32,
+}
+
+impl<'a> Measured<'a> {
+    fn new(s: &'a str) -> Measured<'a> {
+        let (mut chars, mut at, mut pre) = (Vec::new(), Vec::new(), vec![0.0]);
+        let mut w = 0.0;
+        for (i, c) in s.char_indices() {
+            chars.push(c);
+            at.push(i);
+            w += font::advance_em(c).unwrap_or(f32::INFINITY);
+            pre.push(w);
+        }
+        at.push(s.len());
+        Measured {
+            s,
+            chars,
+            at,
+            pre,
+            space: font::advance_em(' ').unwrap_or(0.0),
+        }
+    }
+
+    /// The width of characters `a..b`, in ems.
+    fn width(&self, a: usize, b: usize) -> f32 {
+        if a == b {
+            0.0
+        } else {
+            self.pre[b] - self.pre[a]
+        }
+    }
+
+    fn slice(&self, a: usize, b: usize) -> &'a str {
+        &self.s[self.at[a]..self.at[b]]
+    }
+
+    /// The largest `k` in `a..=b` whose characters `a..k` fit, by binary search: advances are
+    /// never negative, so the widths of growing prefixes never shrink.
+    fn longest(&self, a: usize, b: usize, fits: &impl Fn(f32) -> bool) -> usize {
+        let (mut lo, mut hi) = (a, b);
+        while lo < hi {
+            let mid = (lo + hi).div_ceil(2);
+            if fits(self.width(a, mid)) {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        lo
+    }
+
+    /// The words, as character ranges (what `split_whitespace` yields).
+    fn words(&self) -> Vec<(usize, usize)> {
+        let mut words = Vec::new();
+        let mut start = None;
+        for (k, c) in self.chars.iter().enumerate() {
+            match (c.is_whitespace(), start) {
+                (true, Some(a)) => {
+                    words.push((a, k));
+                    start = None;
+                }
+                (false, None) => start = Some(k),
+                _ => {}
+            }
+        }
+        if let Some(a) = start {
+            words.push((a, self.chars.len()));
+        }
+        words
+    }
+
+    /// The index of the hyphen ending the longest prefix of the word `a..b` that fits, when the
+    /// word itself does not fit: a hyphen between two letters, so `-` alone or a trailing `-`
+    /// never breaks.
+    fn hyphen_break(&self, a: usize, b: usize, fits: &impl Fn(f32) -> bool) -> Option<usize> {
+        if fits(self.width(a, b)) {
+            return None;
+        }
+        // Characters `a..k` fit, so a hyphen at `i` does when `i + 1 <= k`.
+        let k = self.longest(a, b, fits);
+        (a + 1..k.min(b - 1)).rev().find(|&i| {
+            self.chars[i] == '-'
+                && self.chars[i - 1].is_alphabetic()
+                && self.chars[i + 1].is_alphabetic()
+        })
+    }
+}
+
 /// Greedy word wrap into width `w`. A word wider than `w` breaks after a hyphen first (the
 /// hyphen stays at the end of the line), and between characters only where a part is still
 /// wider than `w` (decided question 9, text rule 3).
 pub fn wrap(s: &str, w: f32, cap: f32) -> Vec<String> {
+    wrap_measured(&Measured::new(s), w, cap)
+}
+
+fn wrap_measured(m: &Measured, w: f32, cap: f32) -> Vec<String> {
+    let e = em(cap);
+    let fits = |width_em: f32| width_em * e <= w;
     let mut lines = Vec::new();
     let mut cur = String::new();
-    for word in s.split_whitespace() {
+    let mut cur_w = 0.0;
+    for (start, b) in m.words() {
+        let word_w = m.width(start, b);
         let candidate = if cur.is_empty() {
-            word.to_owned()
+            word_w
         } else {
-            format!("{cur} {word}")
+            cur_w + m.space + word_w
         };
-        if text_w(&candidate, cap) <= w {
-            cur = candidate;
+        if fits(candidate) {
+            if !cur.is_empty() {
+                cur.push(' ');
+            }
+            cur.push_str(m.slice(start, b));
+            cur_w = candidate;
             continue;
         }
         if !cur.is_empty() {
             lines.push(std::mem::take(&mut cur));
         }
-        let mut word = word;
-        while let Some(i) = hyphen_break(word, w, cap) {
-            lines.push(word[..=i].to_owned());
-            word = &word[i + 1..];
+        let mut a = start;
+        while let Some(i) = m.hyphen_break(a, b, &fits) {
+            lines.push(m.slice(a, i + 1).to_owned());
+            a = i + 1;
         }
-        if text_w(word, cap) <= w {
-            cur = word.to_owned();
-            continue;
-        }
-        for ch in word.chars() {
-            let mut next = cur.clone();
-            next.push(ch);
-            if cur.is_empty() || text_w(&next, cap) <= w {
-                cur = next;
-            } else {
-                lines.push(std::mem::replace(&mut cur, ch.to_string()));
+        // What is left breaks between characters, at least one to a line.
+        loop {
+            let k = m.longest(a, b, &fits).max(a + 1);
+            if k >= b {
+                cur = m.slice(a, b).to_owned();
+                cur_w = m.width(a, b);
+                break;
             }
+            lines.push(m.slice(a, k).to_owned());
+            a = k;
         }
     }
     if !cur.is_empty() {
         lines.push(cur);
     }
     lines
-}
-
-/// The byte index of the hyphen ending the longest prefix of `word` that fits `w`, when `word`
-/// itself does not fit: a hyphen between two letters, so `-` alone or a trailing `-` never breaks.
-fn hyphen_break(word: &str, w: f32, cap: f32) -> Option<usize> {
-    if text_w(word, cap) <= w {
-        return None;
-    }
-    word.char_indices()
-        .filter(|&(i, c)| {
-            c == '-'
-                && word[..i]
-                    .chars()
-                    .next_back()
-                    .is_some_and(char::is_alphabetic)
-                && word[i + 1..]
-                    .chars()
-                    .next()
-                    .is_some_and(char::is_alphabetic)
-        })
-        .map(|(i, _)| i)
-        .rfind(|&i| text_w(&word[..=i], cap) <= w)
 }
 
 /// `s` if it fits, else [`force_ellipsis`].
@@ -335,13 +420,22 @@ pub fn ellipsize(s: &str, w: f32, cap: f32) -> Option<String> {
 
 /// `s` shortened until it and `…` fit, or `None` when not even one character does.
 pub fn force_ellipsis(s: &str, w: f32, cap: f32) -> Option<String> {
-    let mut chars: Vec<char> = s.trim_end().chars().collect();
-    while !chars.is_empty() {
-        let candidate = format!("{}…", chars.iter().collect::<String>().trim_end());
-        if text_w(&candidate, cap) <= w {
-            return Some(candidate);
+    let m = Measured::new(s);
+    let dots = font::advance_em('…').unwrap_or(f32::INFINITY);
+    let e = em(cap);
+    let trimmed = |mut t: usize| {
+        while t > 0 && m.chars[t - 1].is_whitespace() {
+            t -= 1;
         }
-        chars.pop();
+        t
+    };
+    let mut k = trimmed(m.chars.len());
+    while k > 0 {
+        let t = trimmed(k);
+        if (m.width(0, t) + dots) * e <= w {
+            return Some(format!("{}…", m.slice(0, t)));
+        }
+        k -= 1;
     }
     None
 }
@@ -384,11 +478,13 @@ pub fn fit_text(
     let Some(name) = name else { return Ok(lines) };
     let rest = h - line_h(lines[0].1);
     let fits = |c: f32| ((rest / line_h(c) + EPS).floor() as usize).min(MAX_NAME_LINES);
+    // Measured once for every size tried below.
+    let measured = Measured::new(name);
     let mut c = (NAME_SCALE * lines[0].1).min(cap_max);
     while c + EPS >= CAP_MIN {
         let max = fits(c);
         if max > 0 {
-            let wrapped = wrap(name, w, c);
+            let wrapped = wrap_measured(&measured, w, c);
             if wrapped.len() <= max {
                 lines.extend(wrapped.into_iter().map(|l| (l, c)));
                 return Ok(lines);
@@ -400,7 +496,7 @@ pub fn fit_text(
     if max == 0 {
         return Ok(lines);
     }
-    let mut wrapped = wrap(name, w, CAP_MIN);
+    let mut wrapped = wrap_measured(&measured, w, CAP_MIN);
     if wrapped.len() > max {
         wrapped.truncate(max);
         let last = wrapped.pop().expect("max is at least 1");
@@ -1116,6 +1212,124 @@ pub(crate) mod tests {
         assert!(
             name == ["Akku-Bohrschrauber"] || name == ["Akku-", "Bohrschrauber"],
             "{name:?}"
+        );
+    }
+
+    /// The wrap before prefix widths, kept as the reference the new one must agree with.
+    pub(crate) fn reference_wrap(s: &str, w: f32, cap: f32) -> Vec<String> {
+        fn hyphen(word: &str, w: f32, cap: f32) -> Option<usize> {
+            if text_w(word, cap) <= w {
+                return None;
+            }
+            word.char_indices()
+                .filter(|&(i, c)| {
+                    c == '-'
+                        && word[..i]
+                            .chars()
+                            .next_back()
+                            .is_some_and(char::is_alphabetic)
+                        && word[i + 1..]
+                            .chars()
+                            .next()
+                            .is_some_and(char::is_alphabetic)
+                })
+                .map(|(i, _)| i)
+                .rfind(|&i| text_w(&word[..=i], cap) <= w)
+        }
+        let mut lines = Vec::new();
+        let mut cur = String::new();
+        for word in s.split_whitespace() {
+            let candidate = if cur.is_empty() {
+                word.to_owned()
+            } else {
+                format!("{cur} {word}")
+            };
+            if text_w(&candidate, cap) <= w {
+                cur = candidate;
+                continue;
+            }
+            if !cur.is_empty() {
+                lines.push(std::mem::take(&mut cur));
+            }
+            let mut word = word;
+            while let Some(i) = hyphen(word, w, cap) {
+                lines.push(word[..=i].to_owned());
+                word = &word[i + 1..];
+            }
+            if text_w(word, cap) <= w {
+                cur = word.to_owned();
+                continue;
+            }
+            for ch in word.chars() {
+                let mut next = cur.clone();
+                next.push(ch);
+                if cur.is_empty() || text_w(&next, cap) <= w {
+                    cur = next;
+                } else {
+                    lines.push(std::mem::replace(&mut cur, ch.to_string()));
+                }
+            }
+        }
+        if !cur.is_empty() {
+            lines.push(cur);
+        }
+        lines
+    }
+
+    /// Mutation (R2): `hyphen_break`'s range `a + 1..k.min(b - 1)` -> `a + 1..b - 1` (a hyphen
+    /// past the fitting prefix) -> lines wider than `w`, and the agreement with the reference fails.
+    #[test]
+    fn the_measured_wrap_breaks_where_the_rescanning_one_did() {
+        let names = [
+            "Akku-Bohrschrauber",
+            "Akku-Bohrschrauber mit zwei Ladegeräten, Koffer und Bits",
+            "Schraubendreher-Set-mit-Bits-und-Halter",
+            "a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a",
+            "Donaudampfschifffahrtsgesellschaftskapitän",
+            "  zwei   Leerzeichen -  und - Striche- -hier  ",
+            "Αλφάβητο-Κυριλλица Ünïcödé-Wörter",
+            "x",
+        ];
+        for name in names {
+            for cap in [CAP_MIN, 3.0, 4.5] {
+                for w in [3.0, 8.0, 12.5, 20.0, 31.0, 58.9] {
+                    let got = wrap(name, w, cap);
+                    assert_eq!(
+                        got,
+                        reference_wrap(name, w, cap),
+                        "{name:?} in {w} at {cap}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Mutation (R3): the old wrap, which measured every candidate line and every hyphen's prefix
+    /// again from the start (`reference_wrap` in `fit_text`) -> a 200-character name costs
+    /// hundreds of thousands of glyph lookups on one label, and the bound fails.
+    #[test]
+    fn a_200_character_name_costs_a_bounded_number_of_glyph_lookups() {
+        let name = "a-".repeat(100);
+        let unnumbered = LabelText {
+            link: LINK.to_owned(),
+            primary: name.clone(),
+            primary_is_number: false,
+            name: None,
+        };
+        let mut worst = 0;
+        for (_, media) in stocks() {
+            for o in every_option() {
+                for t in [text(&name), unnumbered.clone()] {
+                    let before = font::measured();
+                    let _ = layout(&media, &o, &t);
+                    worst = worst.max(font::measured() - before);
+                }
+            }
+        }
+        // A handful of passes over the name per text area tried, not one per line and size.
+        assert!(
+            worst <= 20 * name.len(),
+            "{worst} glyph lookups for one label"
         );
     }
 

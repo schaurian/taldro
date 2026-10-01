@@ -171,3 +171,9 @@ The pairing command names the API's address, which the server only knows if you 
 `TALDRO_PUBLIC_API_URL` in `.env` to the address the printer's computer reaches the API on: with
 the `tls` profile, `https://$TALDRO_API_HOST`; without, `http://<this machine>:$TALDRO_API_PORT`.
 Unset, the Printers page shows `<api url>` in the command and you fill it in yourself.
+
+The agent refuses a plain `http://` address, because its credential would cross the network
+unencrypted, unless the API runs on the printer's computer itself (`localhost`, `127.0.0.1`,
+`[::1]`). On a network you trust, add `--insecure` to the pairing command:
+`taldro-print pair --insecure http://<this machine>:$TALDRO_API_PORT <code>`. The agent records
+it in its config, so `taldro-print run` needs nothing more.

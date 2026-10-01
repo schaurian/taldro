@@ -80,6 +80,7 @@
           "agent"
         ],
         "summary": "What became of a job this agent took.",
+        "description": "Never refused for its content: a `failed` reason that is not 1 to 100 characters of a-z, 0-9, `-` and `_` is recorded as `unknown`, and `media_changed`\nwith labels no label printer takes (or none) fails the job with reason `media_unknown`.",
         "operationId": "report_result",
         "parameters": [
           {
@@ -138,16 +139,6 @@
           },
           "413": {
             "description": "payload_too_large",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "validation_failed",
             "content": {
               "application/json": {
                 "schema": {
@@ -241,6 +232,7 @@
           "agent"
         ],
         "summary": "Every CUPS queue the agent can print to and what is loaded, replacing the last report.",
+        "description": "A queue's media outside what a label printer takes (an office printer's A4) is recorded as\nunknown; the queue is still listed.",
         "operationId": "report_queues",
         "requestBody": {
           "content": {
@@ -3923,6 +3915,7 @@
           "printers"
         ],
         "summary": "Cancel a waiting job.",
+        "description": "An owner can also cancel a job its agent took more than 90 s ago without\na result: one that would otherwise show \"sent\" for good.",
         "operationId": "cancel_job",
         "parameters": [
           {
@@ -3989,7 +3982,7 @@
             }
           },
           "409": {
-            "description": "conflict: details.reason job_not_waiting",
+            "description": "conflict: details.reason job_not_waiting -- the job finished, or its agent took it (an owner can cancel it once it has had no result for 90 s)",
             "content": {
               "application/json": {
                 "schema": {

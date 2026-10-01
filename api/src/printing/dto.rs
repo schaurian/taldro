@@ -190,6 +190,13 @@ impl Media {
         }
     }
 
+    /// Whether `validate` would pass: labels a label printer takes, not an office printer's paper.
+    pub fn in_range(&self) -> bool {
+        let mut v = Validator::new();
+        self.validate(&mut v, "media");
+        v.finish().is_ok()
+    }
+
     /// The same labels, within half a millimetre (decided question 11).
     pub fn same_as(&self, other: &Media) -> bool {
         const TOLERANCE: f32 = 0.5;

@@ -31,7 +31,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** What became of a job this agent took. */
+        /**
+         * What became of a job this agent took.
+         * @description Never refused for its content: a `failed` reason that is not 1 to 100 characters of a-z, 0-9, `-` and `_` is recorded as `unknown`, and `media_changed`
+         *     with labels no label printer takes (or none) fails the job with reason `media_unknown`.
+         */
         post: operations["report_result"];
         delete?: never;
         options?: never;
@@ -65,7 +69,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Every CUPS queue the agent can print to and what is loaded, replacing the last report. */
+        /**
+         * Every CUPS queue the agent can print to and what is loaded, replacing the last report.
+         * @description A queue's media outside what a label printer takes (an office printer's A4) is recorded as
+         *     unknown; the queue is still listed.
+         */
         put: operations["report_queues"];
         post?: never;
         delete?: never;
@@ -602,7 +610,11 @@ export interface paths {
         get: operations["get_print_job"];
         put?: never;
         post?: never;
-        /** Cancel a waiting job. */
+        /**
+         * Cancel a waiting job.
+         * @description An owner can also cancel a job its agent took more than 90 s ago without
+         *     a result: one that would otherwise show "sent" for good.
+         */
         delete: operations["cancel_job"];
         options?: never;
         head?: never;
@@ -2422,15 +2434,6 @@ export interface operations {
             };
             /** @description payload_too_large */
             413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description validation_failed */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5257,7 +5260,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: details.reason job_not_waiting */
+            /** @description conflict: details.reason job_not_waiting -- the job finished, or its agent took it (an owner can cancel it once it has had no result for 90 s) */
             409: {
                 headers: {
                     [name: string]: unknown;

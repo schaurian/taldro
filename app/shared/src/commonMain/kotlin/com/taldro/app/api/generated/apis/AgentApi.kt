@@ -116,7 +116,7 @@ open class AgentApi : ApiClient {
 
     /**
      * Every CUPS queue the agent can print to and what is loaded, replacing the last report.
-     * 
+     * A queue&#39;s media outside what a label printer takes (an office printer&#39;s A4) is recorded as unknown; the queue is still listed.
      * @param queuesReport 
      * @return void
      */
@@ -148,7 +148,7 @@ open class AgentApi : ApiClient {
 
     /**
      * What became of a job this agent took.
-     * 
+     * Never refused for its content: a &#x60;failed&#x60; reason that is not 1 to 100 characters of a-z, 0-9, &#x60;-&#x60; and &#x60;_&#x60; is recorded as &#x60;unknown&#x60;, and &#x60;media_changed&#x60; with labels no label printer takes (or none) fails the job with reason &#x60;media_unknown&#x60;.
      * @param id 
      * @param jobResult 
      * @return void

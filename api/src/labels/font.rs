@@ -33,13 +33,32 @@ pub fn descent_ratio() -> f32 {
 
 /// The width of `s` in ems, or `None` when a character has no glyph.
 pub fn width_em(s: &str) -> Option<f32> {
-    let f = face();
     let mut w = 0.0;
     for c in s.chars() {
-        let g = f.glyph_index(c)?;
-        w += per_em(f32::from(f.glyph_hor_advance(g).unwrap_or(0)));
+        w += advance_em(c)?;
     }
     Some(w)
+}
+
+/// One character's advance in ems, or `None` when it has no glyph. Every measurement of text on
+/// a label goes through here, so a test can count them (`measured`).
+pub fn advance_em(c: char) -> Option<f32> {
+    #[cfg(test)]
+    MEASURED.with(|n| n.set(n.get() + 1));
+    let f = face();
+    let g = f.glyph_index(c)?;
+    Some(per_em(f32::from(f.glyph_hor_advance(g).unwrap_or(0))))
+}
+
+#[cfg(test)]
+thread_local! {
+    static MEASURED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many glyph advances this thread has looked up so far.
+#[cfg(test)]
+pub fn measured() -> usize {
+    MEASURED.with(std::cell::Cell::get)
 }
 
 /// Whether `s` can be set: every character is Latin, Greek or Cyrillic (or their punctuation,

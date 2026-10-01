@@ -83,7 +83,7 @@ pub async fn redeem_plan(
         return Err(AppError::PlanConflict("plan_instance_key"));
     }
     // Every attempt counts, good or bad: each is a signature check and, if it holds, a write.
-    state.plan_redeem_limiter.hit(&ip.0)?;
+    state.plan_redeem_limiter.hit(&ip.network_key())?;
     let now = OffsetDateTime::now_utc();
     let mut tx = state.pool.begin().await?;
     account_then_session(&mut tx, &user).await?;

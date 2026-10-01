@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update print_jobs set state = 'cancelled', finished_at = now(), pdf = null, options = options - 'label'\n         where id = $1 and inventory_id = $2\n           and (state = 'waiting'\n                or ($3 and state = 'sent' and sent_at < now() - interval '90 seconds'))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "235b814b76148c55c93bb021a7a1dc91885756f0d90f15c1bd8882e5c0e83412"
+}

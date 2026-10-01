@@ -221,3 +221,54 @@ async fn the_credential_never_follows_a_redirect() {
         "nothing reached the other host"
     );
 }
+
+/// Mutation (MT-U): `if !known` -> `if false` in `run::handle` -> the job goes to CUPS on a
+/// queue this machine never reported, `printed` is not empty and the reason is `printed`.
+#[tokio::test]
+async fn a_job_for_a_queue_cups_does_not_have_fails_unknown_queue() {
+    let api = FakeApi::start().await;
+    let id = Uuid::new_v4();
+    api.push(job(
+        id,
+        "Office/../admin",
+        roll62(),
+        "manual",
+        26.0,
+        b"%PDF-1.7",
+    ));
+    let cups = FakeCups::default();
+    let r = drive(&api, &cups, &Loaded(roll(62.0)), 1).await;
+    assert_eq!(
+        r[0],
+        (
+            id.to_string(),
+            json!({ "state": "failed", "reason": "unknown-queue" })
+        )
+    );
+    assert!(cups.printed.lock().unwrap().is_empty());
+}
+
+/// Mutation (MT-A): drop `.filter(|(m, _)| m.in_range())` in `run::heartbeat` -> the A4 sheet is
+/// reported and the `is_null` assertion fails.
+#[tokio::test]
+async fn the_heartbeat_reports_paper_as_unknown_media() {
+    let api = FakeApi::start().await;
+    let client = Api::new(&api.url, Some("tpa_test".to_owned())).unwrap();
+    let a4 = Media {
+        width_mm: 210.0,
+        length_mm: Some(297.0),
+        kind: Kind::DieCut,
+        margins: None,
+    };
+    run::heartbeat(
+        &client,
+        &FakeCups::default(),
+        &Loaded(Some((a4, Source::Cups))),
+    )
+    .await
+    .unwrap();
+    let reports = api.state.lock().unwrap().reports.clone();
+    assert_eq!(reports[0]["queues"][0]["queue"], "QL700");
+    assert!(reports[0]["queues"][0]["media"].is_null(), "{}", reports[0]);
+    assert!(reports[0]["queues"][0]["media_source"].is_null());
+}

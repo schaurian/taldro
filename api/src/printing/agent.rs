@@ -63,7 +63,7 @@ pub async fn pair_agent(
     }
     v.finish()?;
     // Every attempt counts, atomically; a right code gives its hit back below.
-    state.pairing_limiter.hit(&ip.0)?;
+    state.pairing_limiter.hit(&ip.network_key())?;
     let mut tx = state.pool.begin().await?;
     let Some(inventory_id) = pairing::claim(&mut tx, &req.code).await? else {
         return Err(AppError::PairingInvalid);
@@ -86,7 +86,7 @@ pub async fn pair_agent(
             .fetch_one(&mut *tx)
             .await?;
     tx.commit().await?;
-    state.pairing_limiter.refund(&ip.0);
+    state.pairing_limiter.refund(&ip.network_key());
     tracing::info!(%agent_id, %inventory_id, "a print agent was paired");
     Ok((
         StatusCode::CREATED,
@@ -99,6 +99,9 @@ pub async fn pair_agent(
 }
 
 /// Every CUPS queue the agent can print to and what is loaded, replacing the last report.
+///
+/// A queue's media outside what a label printer takes (an office printer's A4) is recorded as
+/// unknown; the queue is still listed.
 #[utoipa::path(put, path = "/agent/printers", tag = "agent", security(("agent" = [])),
     request_body = QueuesReport,
     responses((status = 204, description = "Recorded"),
@@ -109,20 +112,25 @@ pub async fn pair_agent(
 pub async fn report_queues(
     State(state): State<AppState>,
     agent: Agent,
-    AppJson(req): AppJson<QueuesReport>,
+    AppJson(mut req): AppJson<QueuesReport>,
 ) -> AppResult<StatusCode> {
     let mut v = Validator::new();
     if req.queues.len() > 50 {
         v.fail("queues", "must be at most 50");
     }
-    for (i, q) in req.queues.iter().enumerate() {
+    for (i, q) in req.queues.iter_mut().enumerate() {
         v.text(&format!("queues[{i}].queue"), &q.queue, 1, 127);
         if let Some(mm) = &q.make_model {
             v.text(&format!("queues[{i}].make_model"), mm, 0, 200);
         }
         match (&q.media, q.media_source) {
+            // Paper no label printer takes (an A4 office printer's queue): the queue is still
+            // listed, as one whose labels are unknown, and the rest of the report stands.
             (Some(m), Some(MediaSource::Printer | MediaSource::Cups)) => {
-                m.validate(&mut v, &format!("queues[{i}].media"))
+                if !m.in_range() {
+                    q.media = None;
+                    q.media_source = None;
+                }
             }
             (None, None) => {}
             _ => v.fail(
@@ -210,6 +218,9 @@ pub async fn next_job(
 }
 
 /// What became of a job this agent took.
+///
+/// Never refused for its content: a `failed` reason that is not 1 to 100 characters of a-z, 0-9, `-` and `_` is recorded as `unknown`, and `media_changed`
+/// with labels no label printer takes (or none) fails the job with reason `media_unknown`.
 #[utoipa::path(post, path = "/agent/jobs/{id}/result", tag = "agent", security(("agent" = [])),
     params(("id" = Uuid, Path)),
     request_body = JobResult,
@@ -217,36 +228,30 @@ pub async fn next_job(
               (status = 400, description = "bad_request: the path segment is not a UUID, or the body is not valid JSON", body = ErrorBody),
               (status = 401, description = "unauthorized: no agent credential, or a revoked one", body = ErrorBody),
               (status = 404, description = "not_found: no such job being printed by this agent", body = ErrorBody),
-              (status = 413, description = "payload_too_large", body = ErrorBody),
-              (status = 422, description = "validation_failed", body = ErrorBody)))]
+              (status = 413, description = "payload_too_large", body = ErrorBody)))]
 pub async fn report_result(
     State(state): State<AppState>,
     agent: Agent,
     AppPath(p): AppPath<AgentJobPath>,
     AppJson(req): AppJson<JobResult>,
 ) -> AppResult<StatusCode> {
-    let mut v = Validator::new();
-    match req.state {
-        AgentOutcome::Printed => {}
-        AgentOutcome::Failed => {
-            if !req.reason.as_deref().is_some_and(jobs::valid_reason) {
-                v.fail("reason", "1 to 100 characters of a-z, 0-9, - and _");
-            }
-        }
-        AgentOutcome::MediaChanged => match &req.media {
-            Some(m) => m.validate(&mut v, "media"),
-            None => v.fail("media", "required with media_changed"),
-        },
-    }
-    v.finish()?;
+    // Nothing here is refused: a refusal would leave the job `sent` for good, and the agent would
+    // send the same result again. A reason that is not a CUPS keyword is stored as `unknown`
+    // (never the prose itself), and a roll no label printer takes fails the job `media_unknown`.
     match req.state {
         AgentOutcome::Printed => jobs::finish(&state.pool, p.id, agent.id, "printed", None).await?,
         AgentOutcome::Failed => {
-            jobs::finish(&state.pool, p.id, agent.id, "failed", req.reason.as_deref()).await?
+            let reason = req
+                .reason
+                .as_deref()
+                .filter(|r| jobs::valid_reason(r))
+                .unwrap_or("unknown");
+            jobs::finish(&state.pool, p.id, agent.id, "failed", Some(reason)).await?
         }
-        AgentOutcome::MediaChanged => {
-            jobs::redraw(&state, p.id, agent.id, req.media.expect("validated")).await?
-        }
+        AgentOutcome::MediaChanged => match req.media {
+            Some(m) if m.in_range() => jobs::redraw(&state, p.id, agent.id, m).await?,
+            _ => jobs::finish(&state.pool, p.id, agent.id, "failed", Some("media_unknown")).await?,
+        },
     }
     Ok(StatusCode::NO_CONTENT)
 }

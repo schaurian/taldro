@@ -203,6 +203,20 @@ pub async fn handle<Q: Queues, S: Sensor>(
     job: AgentJob,
 ) -> Result<(), ApiError> {
     let name = format!("taldro-{}", job.job_id);
+    // Only a queue this machine has now: a job naming any other is never sent to CUPS.
+    let known = cups
+        .list()
+        .await
+        .is_ok_and(|qs| qs.iter().any(|(q, _)| *q == job.queue));
+    if !known {
+        tracing::warn!(queue = %job.queue, "a job for a queue CUPS does not have");
+        return api
+            .result(
+                job.job_id,
+                &outcome_result(Outcome::Failed("unknown-queue".to_owned())),
+            )
+            .await;
+    }
     let outcome = if let Some(existing) = cups.find_job(&job.queue, &name).await.unwrap_or(None) {
         cups.wait(&job.queue, existing).await
     } else {
@@ -243,7 +257,8 @@ pub async fn heartbeat<Q: Queues, S: Sensor>(
 ) -> Result<(), ApiError> {
     let mut queues = Vec::new();
     for (queue, make_model) in cups.list().await.unwrap_or_default() {
-        let reading = sensor.current(&queue).await;
+        // Paper no label printer takes (an office printer's A4) is reported as unknown.
+        let reading = sensor.current(&queue).await.filter(|(m, _)| m.in_range());
         queues.push(QueueReport {
             media: reading.map(|(m, _)| m),
             media_source: reading.map(|(_, s)| s),
@@ -305,8 +320,8 @@ fn host_name() -> String {
         .unwrap_or_else(|| "taldro-print".to_owned())
 }
 
-pub async fn pair(path: &Path, api_url: &str, code: &str) -> anyhow::Result<()> {
-    let api = Api::new(api_url, None)?;
+pub async fn pair(path: &Path, api_url: &str, code: &str, insecure: bool) -> anyhow::Result<()> {
+    let api = Api::with_insecure(api_url, None, insecure)?;
     let paired = match api.pair(code, &host_name()).await {
         Err(ApiError::Status(400)) => {
             anyhow::bail!("the pairing code is not valid: make a new one on the Printers page")
@@ -321,6 +336,7 @@ pub async fn pair(path: &Path, api_url: &str, code: &str) -> anyhow::Result<()> 
         agent_id: paired.agent_id,
         credential: paired.credential,
         cups_url: config::default_cups(),
+        insecure,
     }
     .save(path)?;
     println!(
@@ -332,8 +348,12 @@ pub async fn pair(path: &Path, api_url: &str, code: &str) -> anyhow::Result<()> 
     Ok(())
 }
 
-pub async fn serve(c: Config) -> anyhow::Result<()> {
-    let api = Api::new(&c.api_url, Some(c.credential.clone()))?;
+pub async fn serve(c: Config, insecure: bool) -> anyhow::Result<()> {
+    let api = Api::with_insecure(
+        &c.api_url,
+        Some(c.credential.clone()),
+        insecure || c.insecure,
+    )?;
     let cups = Cups::new(&c.cups_url);
     let sensor = CupsSensor::new(Cups::new(&c.cups_url));
     tracing::info!(version = crate::VERSION, api = %c.api_url, agent = %c.agent_id, "taldro-print is running");
@@ -345,8 +365,12 @@ pub async fn serve(c: Config) -> anyhow::Result<()> {
     run(&api, &cups, &sensor, stop).await
 }
 
-pub async fn status(c: Config) -> anyhow::Result<()> {
-    let api = Api::new(&c.api_url, Some(c.credential.clone()))?;
+pub async fn status(c: Config, insecure: bool) -> anyhow::Result<()> {
+    let api = Api::with_insecure(
+        &c.api_url,
+        Some(c.credential.clone()),
+        insecure || c.insecure,
+    )?;
     let cups = Cups::new(&c.cups_url);
     let sensor = CupsSensor::new(Cups::new(&c.cups_url));
     println!(

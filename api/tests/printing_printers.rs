@@ -323,5 +323,95 @@ async fn the_reported_margins_reach_the_printer_and_follow_each_report(pool: PgP
         { "queue": "QL700", "make_model": "Brother QL-700", "media": media(&silly), "media_source": "printer" },
     ]))
     .await
-    .expect(StatusCode::UNPROCESSABLE_ENTITY);
+    .expect(StatusCode::NO_CONTENT);
+    assert!(
+        shown(&app, &owner.token, &path).await.is_null(),
+        "a reading out of range is not believed: the labels are unknown"
+    );
+}
+
+/// An office printer's queue (A4, 210 mm) no longer sinks the whole report: it is listed without
+/// media, so its printer asks which labels are loaded, and the label printer beside it is kept.
+///
+/// Mutation (M1, must-run): `if !m.in_range()` -> `m.validate(&mut v, ...)` (refuse the report
+/// again) -> the report is a 422 and the `NO_CONTENT` expectation fails.
+#[sqlx::test]
+async fn a_paper_queue_is_listed_without_media_and_the_report_stands(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let owner = bootstrap(&app).await;
+    let inv = owner.inventory_id;
+    let (agent_id, credential) = pair(&app, &owner, inv, "pi").await;
+    report(&app, &credential, json!([
+        { "queue": "QL700", "make_model": "Brother QL-700", "media": roll62(), "media_source": "printer" },
+        { "queue": "Office", "make_model": "HP LaserJet", "media": die(210.0, 297.0), "media_source": "cups" },
+    ]))
+    .await
+    .expect(StatusCode::NO_CONTENT);
+    let view = app
+        .get(&format!("/inventories/{inv}/printers"), &owner.token)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    let queues = view["agents"][0]["queues"].as_array().unwrap();
+    assert_eq!(queues.len(), 2, "{queues:?}");
+    assert_eq!(queues[0]["queue"], "QL700");
+    assert_eq!(queues[0]["media"], roll62());
+    assert_eq!(queues[1]["queue"], "Office");
+    assert!(queues[1]["media"].is_null(), "{:?}", queues[1]);
+    assert!(queues[1]["media_source"].is_null(), "{:?}", queues[1]);
+
+    use_queue(&app, &owner, inv, agent_id, "QL700").await;
+    let office = use_queue(&app, &owner, inv, agent_id, "Office").await;
+    // A printer made earlier keeps up with the report too: the next one clears its media.
+    report(&app, &credential, json!([
+        { "queue": "QL700", "make_model": null, "media": roll62(), "media_source": "printer" },
+        { "queue": "Office", "make_model": null, "media": { "width_mm": 216.0, "length_mm": null, "kind": "continuous" }, "media_source": "printer" },
+    ]))
+    .await
+    .expect(StatusCode::NO_CONTENT);
+    let view = app
+        .get(&format!("/inventories/{inv}/printers"), &owner.token)
+        .await
+        .json();
+    let printers = view["printers"].as_array().unwrap();
+    assert_eq!(printers[0]["media"], roll62());
+    assert_eq!(printers[1]["id"], office.to_string());
+    assert!(printers[1]["media"].is_null(), "{:?}", printers[1]);
+}
+
+/// Mutation (U3, must-run): drop `and revoked_at is null` from `use_printer`'s agent lookup -> a
+/// printer is made from the revoked agent's queue (201) and the `NOT_FOUND` assertion fails.
+#[sqlx::test]
+async fn a_revoked_agents_queue_cannot_be_used(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let owner = bootstrap(&app).await;
+    let inv = owner.inventory_id;
+    let r = rig(&app, &owner, inv).await;
+    report(
+        &app,
+        &r.credential,
+        json!([
+            { "queue": QUEUE, "make_model": null, "media": roll62(), "media_source": "printer" },
+            { "queue": "Spare", "make_model": null, "media": roll62(), "media_source": "printer" },
+        ]),
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
+    app.delete(
+        &format!("/inventories/{inv}/printers/{}", r.printer_id),
+        &owner.token,
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
+    next(&app, &r.credential, 0)
+        .await
+        .expect(StatusCode::UNAUTHORIZED);
+    let res = app
+        .post(
+            &format!("/inventories/{inv}/printers"),
+            &owner.token,
+            json!({ "agent_id": r.agent_id, "queue": "Spare" }),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.text());
 }

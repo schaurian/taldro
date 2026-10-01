@@ -20,6 +20,9 @@ pub struct Config {
     /// Where CUPS answers IPP.
     #[serde(default = "default_cups")]
     pub cups_url: String,
+    /// Paired with `--insecure`: a plain `http://` API that is not on this machine is allowed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub insecure: bool,
 }
 
 pub fn default_cups() -> String {
@@ -79,6 +82,7 @@ mod tests {
             agent_id: uuid::Uuid::nil(),
             credential: format!("tpa_{}", "x".repeat(43)),
             cups_url: default_cups(),
+            insecure: false,
         }
     }
 

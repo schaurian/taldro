@@ -70,8 +70,40 @@ pub struct Api {
     credential: Option<String>,
 }
 
+/// Refuses an API address the credential must not travel to in the clear: `https://` always
+/// goes, `http://` only to this machine (`localhost`, `127.0.0.0/8`, `::1`) or with `insecure`.
+pub fn check_url(base: &str, insecure: bool) -> anyhow::Result<()> {
+    let url = reqwest::Url::parse(base).map_err(|e| anyhow::anyhow!("{base} is not a URL: {e}"))?;
+    let host = url.host_str().unwrap_or_default();
+    let loopback = host.eq_ignore_ascii_case("localhost")
+        || host
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback());
+    match url.scheme() {
+        "https" => Ok(()),
+        "http" if loopback || insecure => Ok(()),
+        "http" => anyhow::bail!(
+            "{base} is plain http: the agent's credential would cross the network unencrypted. \
+             Use https, or pass --insecure if this network is yours"
+        ),
+        other => anyhow::bail!("{base}: the API is reached over https, not {other}"),
+    }
+}
+
 impl Api {
+    /// `check_url` with `insecure` off; see [`Api::with_insecure`].
     pub fn new(base: &str, credential: Option<String>) -> anyhow::Result<Api> {
+        Self::with_insecure(base, credential, false)
+    }
+
+    pub fn with_insecure(
+        base: &str,
+        credential: Option<String>,
+        insecure: bool,
+    ) -> anyhow::Result<Api> {
+        check_url(base, insecure)?;
         let http = reqwest::Client::builder()
             .redirect(Policy::none())
             .connect_timeout(Duration::from_secs(10))
@@ -145,5 +177,26 @@ impl Api {
         )
         .await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Mutation (MT-H): `"http" if loopback || insecure` -> `"http"` -> the plain-http address on
+    /// the network is accepted and the first `is_err` fails.
+    #[test]
+    fn plain_http_goes_only_to_this_machine_or_with_insecure() {
+        assert!(check_url("http://api.example.com", false).is_err());
+        assert!(check_url("http://192.168.1.5:8090", false).is_err());
+        assert!(check_url("http://localhost.example.com", false).is_err());
+        assert!(check_url("http://api.example.com", true).is_ok());
+        assert!(check_url("https://api.taldro.com", false).is_ok());
+        assert!(check_url("http://localhost:8090", false).is_ok());
+        assert!(check_url("http://127.0.0.1:8090", false).is_ok());
+        assert!(check_url("http://[::1]:8090", false).is_ok());
+        assert!(check_url("ftp://api.example.com", true).is_err());
+        assert!(Api::new("http://api.example.com", None).is_err());
     }
 }

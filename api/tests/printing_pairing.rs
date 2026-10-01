@@ -156,6 +156,44 @@ async fn the_sixth_wrong_code_from_one_address_is_429(pool: PgPool) {
     );
 }
 
+/// One IPv6 subscriber holds a whole /64 and can take a new address for every guess; the limit
+/// counts the /64.
+///
+/// Mutation (L5b): `hit(&ip.network_key())` -> `hit(&ip.0)` in `pair_agent` -> each address has
+/// its own five and the `TOO_MANY_REQUESTS` assertion gets a 400.
+#[sqlx::test]
+async fn an_ipv6_64_shares_one_allowance(pool: PgPool) {
+    let app = App::new(pool.clone());
+    bootstrap(&app).await;
+    for n in 1..=5 {
+        let res = app
+            .post_anon_from(
+                &format!("2001:db8:7:9::{n}"),
+                "/agent/pair",
+                pair_body("ZZZZZZZZ"),
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::BAD_REQUEST, "{}", res.text());
+    }
+    let sixth = app
+        .post_anon_from("2001:db8:7:9:abcd::6", "/agent/pair", pair_body("ZZZZZZZZ"))
+        .await;
+    assert_eq!(
+        sixth.status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "{}",
+        sixth.text()
+    );
+    let next_block = app
+        .post_anon_from("2001:db8:7:a::1", "/agent/pair", pair_body("ZZZZZZZZ"))
+        .await;
+    assert_eq!(
+        next_block.status,
+        StatusCode::BAD_REQUEST,
+        "another /64 has its own five"
+    );
+}
+
 #[sqlx::test]
 async fn a_paired_agent_reaches_the_agent_routes_and_nothing_else(pool: PgPool) {
     let app = App::new(pool.clone());

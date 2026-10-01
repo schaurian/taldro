@@ -41,13 +41,45 @@ pub struct Cups {
     base: String,
 }
 
+/// A reason as the API stores it: without CUPS's `-error`/`-warning`/`-report` suffix, lowercase,
+/// every character but a-z, 0-9, `-` and `_` a `-` (a vendor's `com.brother.cover-open-error`
+/// becomes `com-brother-cover-open`), at most 100 characters.
 pub fn normalize_reason(r: &str) -> String {
-    for suffix in ["-error", "-warning", "-report"] {
-        if let Some(s) = r.strip_suffix(suffix) {
-            return s.to_owned();
+    let r = ["-error", "-warning", "-report"]
+        .iter()
+        .find_map(|suffix| r.strip_suffix(suffix))
+        .unwrap_or(r);
+    let out: String = r
+        .chars()
+        .map(|c| c.to_ascii_lowercase())
+        .map(|c| {
+            if c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .take(100)
+        .collect();
+    if out.is_empty() {
+        "unknown".to_owned()
+    } else {
+        out
+    }
+}
+
+/// A queue's name as one path segment of a CUPS URL: every byte but the unreserved ones
+/// percent-encoded, so a name can never reach another path or a query.
+pub fn encode_queue(queue: &str) -> String {
+    let mut out = String::with_capacity(queue.len());
+    for b in queue.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+            out.push(char::from(b));
+        } else {
+            out.push_str(&format!("%{b:02X}"));
         }
     }
-    r.to_owned()
+    out
 }
 
 fn meaningful(reasons: &[String]) -> Option<String> {
@@ -123,7 +155,11 @@ impl Cups {
     }
 
     fn uri(&self, queue: &str) -> String {
-        format!("{}/printers/{queue}", self.server_uri())
+        format!("{}{}", self.server_uri(), Self::path(queue))
+    }
+
+    fn path(queue: &str) -> String {
+        format!("/printers/{}", encode_queue(queue))
     }
 
     async fn call(&self, path: &str, body: Vec<u8>) -> anyhow::Result<ipp::Response> {
@@ -232,9 +268,7 @@ impl Cups {
             .op(tag::NAME, "job-name", name)
             .op(tag::MIME, "document-format", "application/pdf")
             .job(tag::KEYWORD, "media", media);
-        let r = self
-            .call(&format!("/printers/{queue}"), req.encode(&pdf))
-            .await?;
+        let r = self.call(&Self::path(queue), req.encode(&pdf)).await?;
         r.first(tag::JOB)
             .and_then(|a| get(a, "job-id").first().and_then(Value::int))
             .context("CUPS answered Print-Job without a job-id")
@@ -249,9 +283,7 @@ impl Cups {
                 "requested-attributes",
                 &["job-id", "job-name"],
             );
-        let r = self
-            .call(&format!("/printers/{queue}"), req.encode(&[]))
-            .await?;
+        let r = self.call(&Self::path(queue), req.encode(&[])).await?;
         Ok(r.all(tag::JOB).find_map(|a| {
             (get(a, "job-name").first().and_then(Value::text) == Some(name))
                 .then(|| get(a, "job-id").first().and_then(Value::int))
@@ -267,9 +299,7 @@ impl Cups {
                 "requested-attributes",
                 &["job-state", "job-state-reasons"],
             );
-        let r = self
-            .call(&format!("/printers/{queue}"), req.encode(&[]))
-            .await?;
+        let r = self.call(&Self::path(queue), req.encode(&[])).await?;
         let a = r.first(tag::JOB).context("no job attributes")?;
         Ok((
             get(a, "job-state")
@@ -286,9 +316,7 @@ impl Cups {
             "requested-attributes",
             &["printer-state", "printer-state-reasons"],
         );
-        let r = self
-            .call(&format!("/printers/{queue}"), req.encode(&[]))
-            .await?;
+        let r = self.call(&Self::path(queue), req.encode(&[])).await?;
         let a = r.first(tag::PRINTER).context("no printer attributes")?;
         Ok((
             get(a, "printer-state")
@@ -302,7 +330,7 @@ impl Cups {
     pub async fn cancel(&self, queue: &str, job: i32) -> anyhow::Result<()> {
         let req =
             Request::new(op::CANCEL_JOB, 6, &self.uri(queue)).op_int(tag::INTEGER, "job-id", job);
-        self.call(&format!("/printers/{queue}"), req.encode(&[]))
+        self.call(&Self::path(queue), req.encode(&[]))
             .await
             .map(|_| ())
     }
@@ -350,6 +378,31 @@ mod tests {
         assert_eq!(normalize_reason("offline-report"), "offline");
         assert_eq!(normalize_reason("toner-low-warning"), "toner-low");
         assert_eq!(normalize_reason("cover-open"), "cover-open");
+    }
+
+    /// Mutation (MT-R, must-run with M2): the `.map(|c| ... '-')` step dropped -> the vendor's
+    /// dotted reason keeps its dots, which the API used to refuse, and the assertion fails.
+    #[test]
+    fn a_reason_becomes_a_keyword_the_api_takes() {
+        assert_eq!(
+            normalize_reason("com.brother.ql-cover-open-error"),
+            "com-brother-ql-cover-open"
+        );
+        assert_eq!(normalize_reason("Media Empty"), "media-empty");
+        assert_eq!(normalize_reason("cups_filter-failed"), "cups_filter-failed");
+        assert_eq!(normalize_reason("-error"), "unknown");
+        assert_eq!(normalize_reason(&"x".repeat(150)).len(), 100);
+    }
+
+    /// Mutation (MT-Q): `encode_queue` returning its input -> the name's `/` and `?` reach the
+    /// URL and the assertion fails.
+    #[test]
+    fn a_queue_name_is_one_path_segment() {
+        assert_eq!(encode_queue("QL700"), "QL700");
+        assert_eq!(encode_queue("a/../jobs?x"), "a%2F..%2Fjobs%3Fx");
+        assert_eq!(encode_queue("Büro 1"), "B%C3%BCro%201");
+        let c = Cups::new("http://localhost:631");
+        assert_eq!(c.uri("a/b"), "ipp://localhost:631/printers/a%2Fb");
     }
 
     #[test]

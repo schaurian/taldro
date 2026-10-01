@@ -129,6 +129,22 @@ fn prune(hits: &mut VecDeque<Instant>, now: Instant, window: Duration) {
 /// the fallbacks are for a bare `cargo run` and for tests.
 pub struct ClientIp(pub String);
 
+impl ClientIp {
+    /// The key for a limit on guesses (a pairing code, a plan code): an IPv6 address by its /64,
+    /// the block one subscriber is handed and can walk through at will; anything else as it is.
+    /// The mail limit keeps the full address.
+    pub fn network_key(&self) -> String {
+        match self.0.parse::<std::net::IpAddr>() {
+            Ok(std::net::IpAddr::V6(v6)) if v6.to_ipv4_mapped().is_none() => {
+                let net = u128::from(v6) & !((1u128 << 64) - 1);
+                format!("{}/64", std::net::Ipv6Addr::from(net))
+            }
+            Ok(std::net::IpAddr::V6(v6)) => v6.to_ipv4_mapped().expect("mapped").to_string(),
+            _ => self.0.clone(),
+        }
+    }
+}
+
 impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
     type Rejection = Infallible;
 
@@ -203,6 +219,22 @@ mod tests {
             retry(l.hit_at("a", t0 + Duration::from_secs(61)).unwrap_err()),
             9
         );
+    }
+
+    /// Mutation (L5): `network_key` returning `self.0.clone()` -> two addresses of one /64 get
+    /// two keys and the first assertion fails.
+    #[test]
+    fn ipv6_is_keyed_by_its_64_and_ipv4_by_its_address() {
+        let key = |s: &str| ClientIp(s.to_owned()).network_key();
+        assert_eq!(
+            key("2001:db8:1:2::1"),
+            key("2001:db8:1:2:ffff:ffff:ffff:ffff")
+        );
+        assert_eq!(key("2001:db8:1:2::1"), "2001:db8:1:2::/64");
+        assert_ne!(key("2001:db8:1:2::1"), key("2001:db8:1:3::1"));
+        assert_eq!(key("203.0.113.7"), "203.0.113.7");
+        assert_eq!(key("::ffff:203.0.113.7"), "203.0.113.7");
+        assert_eq!(key("unknown"), "unknown");
     }
 
     #[test]

@@ -210,7 +210,7 @@ const RETURNS: [&str; 73] = [
     "POST   /agent/pair                           bad_request payload_too_large validation_failed rate_limited",
     "PUT    /agent/printers                       bad_request unauthorized payload_too_large validation_failed",
     "GET    /agent/jobs/next                      bad_request unauthorized",
-    "POST   /agent/jobs/{id}/result               bad_request unauthorized not_found payload_too_large validation_failed",
+    "POST   /agent/jobs/{id}/result               bad_request unauthorized not_found payload_too_large",
 ];
 
 /// True when `text` carries `code` as a word of its own, not merely inside a longer one. The codes
