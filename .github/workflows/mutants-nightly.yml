@@ -152,13 +152,14 @@ jobs:
         if: steps.diff.outputs.changed == 'yes'
         with:
           toolchain: "1.94"
-      # The same way the `api` job installs its cargo tools. No rust-cache here on purpose:
-      # cargo-mutants builds in a copy of the tree with a target directory of its own, so a restored
-      # one would be a cache entry nothing reads.
+      # The same way the `api` job installs its cargo tools. No rust-cache: the baseline's one
+      # cold build is about ten minutes of the 160, and every mutant after it builds incrementally.
       - uses: taiki-e/install-action@fa23953489c080190314742a9b907f8e97c6767c # v2.87.10
         if: steps.diff.outputs.changed == 'yes'
         with:
-          tool: cargo-nextest,cargo-mutants
+          # cargo-mutants pinned: the timeout flags below are its 27.x semantics (no --timeout means
+          # an unbounded baseline and a per-mutant timeout derived from it, src/timeouts.rs).
+          tool: cargo-nextest,cargo-mutants@27.1.0
       # The runner image ships no C toolchain; rustc needs cc to link.
       - name: Install C toolchain
         if: steps.diff.outputs.changed == 'yes'
@@ -195,13 +196,26 @@ jobs:
         working-directory: api
         run: |
           set -uo pipefail
-          # `not binary(ci_database)`: cargo-mutants mutates a COPY of api/, and that suite is the one
-          # thing in it that reads the repository around the crate -- ../.github/workflows/ci.yml and
-          # the deployment manifests, to prove the nextest thread count still fits the CI database's
-          # connection limit. In a copied tree those files do not exist, so both of its tests panic,
-          # the baseline run fails and cargo-mutants stops with exit 4 before planting anything (run
-          # 35343179598). They are gates on CI configuration, not on api/src, so they can never kill
-          # a mutant either: excluding them costs nothing and is what makes the baseline honest.
+          # --in-place: mutate this checkout, not a copy of api/. The copy is what broke the baseline
+          # on most nights since 2026-09-26: tests that read the repository around the crate
+          # (ci_database reads ../.github/workflows/ci.yml, selfhost_config reads ../selfhost/) panic
+          # in a copied tree, the unmutated run fails and nothing is planted (runs 36223844118,
+          # 36650889433). Excluding them one by one lost to the next such suite; testing in place
+          # makes the baseline the same suite CI runs. The checkout is throwaway, and
+          # actions/checkout's clean resets it if a run dies with a mutation still applied.
+          #
+          # No --timeout: in cargo-mutants it caps EVERY cargo command, the unmutated baseline
+          # included, and the whole suite outgrew it on this shared box (run 36391389479: "TIMEOUT
+          # Unmutated baseline in 567s build + 300s test", 581 of 806 tests run). Without it the
+          # baseline runs to completion -- bounded only by the 160 minute `timeout` around this
+          # step -- and each mutant gets twice the baseline's measured test time, never under five
+          # minutes. Twice, not the default five: a mutant that hangs then costs about one suite
+          # extra rather than four, and the baseline is measured on the same box under the same
+          # load as the mutants it times. A caught mutant is cheap anyway: nextest fails fast.
+          #
+          # --shuffle: a day with hundreds of mutants does not fit in 160 minutes, and in source
+          # order a partial run would test the first files every night and the last ones never.
+          # Shuffled, whatever does fit is a sample of the whole diff.
           #
           # 160 minutes of the job's 180: cargo-mutants appends to missed.txt as it goes, so a run
           # that runs out of budget still has its survivors on disk and the step below still reports
@@ -209,11 +223,12 @@ jobs:
           timeout --signal=INT --kill-after=2m 160m \
             cargo mutants \
               --in-diff "$DIFF" \
+              --in-place \
               --test-tool nextest \
-              --timeout 300 \
-              --no-shuffle \
-              --output "$OUT" \
-              -- --filterset 'not binary(ci_database)'
+              --timeout-multiplier 2 \
+              --minimum-test-timeout 300 \
+              --shuffle \
+              --output "$OUT"
           code=$?
           echo "cargo mutants exited ${code}"
           echo "code=${code}" >> "$GITHUB_OUTPUT"
