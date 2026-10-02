@@ -427,6 +427,60 @@ pub async fn meaning_scored(
     Ok(rows.into_iter().map(|r| (r.id, r.score)).collect())
 }
 
+/// `meaning_scored` for many query vectors in ONE statement: each vector's own nearest `limit`,
+/// through a lateral join over the unnested vectors, so a batch is one round trip and not one per
+/// vector (#456). The answer is one list per vector, in the vectors' order, each closest first --
+/// exactly what `meaning_scored` answers for that vector alone, with the same two scopes.
+pub async fn meaning_scored_many(
+    pool: &PgPool,
+    inventory_id: Uuid,
+    query_vectors: &[Vec<f32>],
+    model: &str,
+    limit: i64,
+) -> AppResult<Vec<Vec<(Uuid, f32)>>> {
+    let mut out = vec![Vec::new(); query_vectors.len()];
+    if query_vectors.is_empty() {
+        return Ok(out);
+    }
+    let literals: Vec<String> = query_vectors
+        .iter()
+        .map(|v| crate::ai::embed::vector_literal(v))
+        .collect();
+    let rows = sqlx::query!(
+        r#"select q.ord as "ord!",
+                  n.id as "id!",
+                  n.score as "score!"
+             from unnest($2::text[]) with ordinality as q(vec, ord)
+             cross join lateral (
+                   select e.item_id as id,
+                          (1 - (e.text_vec <=> q.vec::vector))::float4 as score,
+                          e.text_vec <=> q.vec::vector as distance
+                     from item_embeddings e
+                     join items i on i.id = e.item_id
+                    where e.inventory_id = $1
+                      and i.inventory_id = $1
+                      and i.deleted_at is null
+                      and e.text_vec is not null
+                      and e.model = $4
+                    order by e.text_vec <=> q.vec::vector
+                    limit $3
+             ) n
+            order by q.ord, n.distance"#,
+        inventory_id,
+        &literals,
+        limit,
+        model
+    )
+    .fetch_all(pool)
+    .await?;
+    for r in rows {
+        // `with ordinality` counts from 1.
+        let slot = usize::try_from(r.ord - 1).map_err(|e| AppError::Internal(e.into()))?;
+        out[slot].push((r.id, r.score));
+    }
+    Ok(out)
+}
+
 /// Both lists, merged. `embeddings` is `None` when `TALDRO_EMBEDDINGS=off`, and then this is the
 /// word list and nothing else -- a narrower answer, never an error and never an empty one.
 pub async fn hits(

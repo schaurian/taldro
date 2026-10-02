@@ -347,3 +347,184 @@ fn from_draft_carries_serial_and_barcode_not_tags() {
             .contains_key("serial")
     );
 }
+
+/// #456: a batch is ONE forward pass and ONE neighbour statement, and each probe still gets its
+/// own neighbours back -- including around probes with no words, which are not embedded at all.
+/// Mutation (MB1, MUST-RUN): `embed_queries(&wanted)` -> one `embed_query` per text -> the call
+/// count assertion fails. Mutation (MB2, MUST-RUN): map the statement's lists back over every probe
+/// rather than only the embedded ones -> the wordless probes take the next probe's neighbours.
+#[sqlx::test]
+async fn a_batch_is_embedded_once_and_each_probe_keeps_its_own_neighbours(pool: PgPool) {
+    let embedder = Arc::new(FakeEmbedder::with_synonyms(&[
+        ("akkubohrer", "bohrmaschine"),
+        ("stehleiter", "leiter"),
+        ("klebeband", "tesafilm"),
+    ]));
+    let app = App::with_embedder(pool, embedder.clone() as Arc<dyn Embedder>);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let drill = create_item(&app, &s, inv, json!({ "name": "Bohrmaschine" })).await;
+    let ladder = create_item(&app, &s, inv, json!({ "name": "Leiter" })).await;
+    let tape = create_item(&app, &s, inv, json!({ "name": "Tesafilm" })).await;
+    app.settle_embeddings().await;
+
+    // A full batch: three meanings and a wordless probe, round and round.
+    let kinds = [
+        Some(("Akkubohrer", drill)),
+        None,
+        Some(("Stehleiter", ladder)),
+        Some(("Klebeband", tape)),
+    ];
+    let probes: Vec<Value> = (0..50)
+        .map(|i| match kinds[i % kinds.len()] {
+            Some((name, _)) => json!({ "name": name }),
+            None => json!({ "name": "" }),
+        })
+        .collect();
+    let before = embedder.calls();
+    let got = ask(&app, &s, json!(probes)).await;
+    assert_eq!(got.len(), 50);
+    if DUP_FLOOR.is_none() {
+        assert_eq!(embedder.calls(), before, "embedded with no floor");
+        return;
+    }
+    assert_eq!(embedder.calls() - before, 1, "a batch is one forward pass");
+    for (i, result) in got.iter().enumerate() {
+        let ids: Vec<Value> = matches(result).iter().map(|m| m["id"].clone()).collect();
+        match kinds[i % kinds.len()] {
+            Some((name, want)) => assert_eq!(ids, vec![json!(want)], "probe {i} ({name})"),
+            None => assert!(ids.is_empty(), "probe {i} has no words: {ids:?}"),
+        }
+    }
+}
+
+/// `meaning_scored_many` answers, per vector and in order, exactly what `meaning_scored` answers
+/// for that vector alone -- closest first, `limit` each -- and keeps both of its scopes.
+/// Mutation (MB3): `order by q.ord, n.distance desc` -> the lists come back farthest first.
+/// Mutation (MB4, MUST-RUN): drop `i.inventory_id = $1` -> B's misfiled row reaches A's answer.
+/// Mutation (MB5, MUST-RUN): drop `e.inventory_id = $1` -> the misfiled row reaches B's answer.
+#[sqlx::test]
+async fn many_vectors_answer_as_each_alone_and_stay_scoped(pool: PgPool) {
+    use taldro::ai::retrieve::{meaning_scored, meaning_scored_many};
+    fn towards(i: usize, j: usize, w: f32) -> [f32; 384] {
+        let mut v = [0.0f32; 384];
+        v[i] = 1.0;
+        v[j] += w;
+        v
+    }
+    let a = seed_inventory_with_embeddings(
+        &pool,
+        "A",
+        &[
+            ("eins", towards(0, 1, 0.1)),
+            ("zwei", towards(0, 1, 0.5)),
+            ("drei", towards(1, 0, 0.2)),
+            ("vier", towards(2, 0, 0.0)),
+        ],
+    )
+    .await;
+    let b = seed_inventory_with_embeddings(&pool, "B", &[("fremd", towards(0, 1, 0.1))]).await;
+    let queries = vec![
+        towards(0, 1, 0.0).to_vec(),
+        towards(1, 0, 0.0).to_vec(),
+        towards(2, 1, 0.3).to_vec(),
+    ];
+
+    let many = meaning_scored_many(&pool, a.inventory_id, &queries, "test", 2)
+        .await
+        .unwrap();
+    assert_eq!(many.len(), 3);
+    for (q, got) in queries.iter().zip(&many) {
+        let alone = meaning_scored(&pool, a.inventory_id, q, "test", 2)
+            .await
+            .unwrap();
+        assert_eq!(got, &alone);
+        assert_eq!(got.len(), 2);
+        assert!(got[0].1 > got[1].1, "closest first: {got:?}");
+    }
+    assert_eq!(many[0][0].0, a.item_ids[0]);
+    assert_eq!(many[1][0].0, a.item_ids[2]);
+    assert_eq!(many[2][0].0, a.item_ids[3]);
+
+    // B's one row, its embedding misfiled under A: each scope excludes it on its own.
+    misfile_embedding(&pool, b.item_ids[0], a.inventory_id).await;
+    let all = meaning_scored_many(&pool, a.inventory_id, &queries, "test", 10)
+        .await
+        .unwrap();
+    assert!(
+        all.iter().flatten().all(|(id, _)| *id != b.item_ids[0]),
+        "an item of another inventory reached A's candidates"
+    );
+    let all = meaning_scored_many(&pool, b.inventory_id, &queries, "test", 10)
+        .await
+        .unwrap();
+    assert!(
+        all.iter().flatten().all(|(id, _)| *id != b.item_ids[0]),
+        "the misfiled embedding row reached B through the item's own column"
+    );
+    assert!(
+        meaning_scored_many(&pool, a.inventory_id, &[], "test", 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// #456's measurement, not a gate: a full batch of 50 against a household of 200 items, the real
+/// model, the route end to end in process. Prints the median of seven asks after one warm-up.
+///
+///   TALDRO_CALIBRATION_MODEL_DIR=<dir> cargo nextest run --release --test it \
+///     -E 'test(=duplicates::a_full_batch_timed_with_the_real_model)' --run-ignored all --no-capture
+#[sqlx::test]
+#[ignore = "loads the real 467 MB model: run on the build host"]
+async fn a_full_batch_timed_with_the_real_model(pool: PgPool) {
+    let dir = std::env::var("TALDRO_CALIBRATION_MODEL_DIR")
+        .expect("TALDRO_CALIBRATION_MODEL_DIR: config.json, tokenizer.json, model.safetensors");
+    let embedder = taldro::ai::embed::bert::BertEmbedder::load(std::path::Path::new(&dir))
+        .expect("the model loads");
+    let app = App::with_embedder(pool, Arc::new(embedder) as Arc<dyn Embedder>);
+    let s = bootstrap(&app).await;
+    const WORDS: [&str; 20] = [
+        "Bohrmaschine",
+        "Leiter",
+        "Tesafilm",
+        "Schraubenzieher",
+        "Hammer",
+        "Zange",
+        "Kabeltrommel",
+        "Verlängerungskabel",
+        "Taschenlampe",
+        "Batterien",
+        "Glühbirne",
+        "Werkzeugkasten",
+        "Säge",
+        "Akkuschrauber",
+        "Wasserwaage",
+        "Maßband",
+        "Dübel",
+        "Schrauben",
+        "Nägel",
+        "Pinsel",
+    ];
+    for i in 0..200 {
+        let name = format!("{} {}", WORDS[i % WORDS.len()], i / WORDS.len());
+        create_item(&app, &s, s.inventory_id, json!({ "name": name })).await;
+    }
+    app.settle_embeddings().await;
+    let probes: Vec<Value> = (0..50)
+        .map(|i| json!({ "name": format!("{} neu {i}", WORDS[(i * 7) % WORDS.len()]) }))
+        .collect();
+    ask(&app, &s, json!(probes)).await;
+    let mut ms = vec![0u128; 7];
+    for m in &mut ms {
+        let t = std::time::Instant::now();
+        let got = ask(&app, &s, json!(probes)).await;
+        *m = t.elapsed().as_millis();
+        assert_eq!(got.len(), 50);
+    }
+    ms.sort_unstable();
+    println!(
+        "DUP_BATCH_50_MS median={} min={} max={} all={ms:?}",
+        ms[3], ms[0], ms[6]
+    );
+}
