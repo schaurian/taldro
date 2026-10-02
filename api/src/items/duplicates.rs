@@ -6,12 +6,17 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use axum::Json;
 use axum::extract::State;
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
+use sqlx::types::Json as SqlJson;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::error::{AppError, AppJson, AppResult, ErrorBody};
+use crate::ai::retrieve::{self, Hit, Match};
+use crate::error::{AppError, AppJson, AppResult, ErrorBody, FieldError};
 use crate::inventories::extract::{Editor, Member};
 use crate::items::model::{ItemDto, PathEntry};
+use crate::items::{queries, tags};
+use crate::validate::Validator;
 
 pub const SERIAL_KEY: &str = "serial";
 pub const BARCODE_KEY: &str = "barcode";
@@ -68,6 +73,26 @@ pub struct DuplicateProbe {
     pub properties: BTreeMap<String, String>,
     #[serde(default)]
     pub tags: Vec<String>,
+}
+
+impl DuplicateProbe {
+    /// A drafted item as a probe (bulk intake's seam, #376): its name, description and
+    /// properties, plus its own `serial` and `barcode` fields when it read any. NOT its tags:
+    /// a draft's tags are category guesses, and a tag match is a claim of identity.
+    pub fn from_draft(draft: &crate::ai::draft::AiDraft) -> DuplicateProbe {
+        let mut properties = draft.properties.clone();
+        for (key, value) in [(SERIAL_KEY, &draft.serial), (BARCODE_KEY, &draft.barcode)] {
+            if let Some(v) = value.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+                properties.insert(key.to_owned(), v.to_owned());
+            }
+        }
+        DuplicateProbe {
+            name: draft.name.clone(),
+            description: draft.description.clone(),
+            properties,
+            tags: Vec::new(),
+        }
+    }
 }
 
 /// Strongest first: the derived `Ord` IS the strength order.
@@ -259,6 +284,274 @@ pub fn decide(
     decide_with(probe, exact, meaning, DUP_FLOOR)
 }
 
+/// Every live item of THIS inventory that an exact signal could find for any probe of the batch:
+/// a probe's tag or number, its name (normalised the way `normalise_name` does, then confirmed
+/// in Rust), and every item that carries a serial, a barcode or a number-shaped tag (a barcode
+/// held as a tag). One statement for the whole batch; the rule picks per probe.
+///
+/// The scope is the decision: `i.inventory_id = $1` (MA1) and `i.deleted_at is null` (MA2). A
+/// trashed box trashes its live descendants, so the item's own `deleted_at` is the whole rule.
+pub async fn exact_candidates(
+    pool: &PgPool,
+    inventory_id: Uuid,
+    tags: &[String],
+    names: &[String],
+) -> AppResult<Vec<Candidate>> {
+    let rows = sqlx::query!(
+        r#"select i.id as "id!", i.name as "name!",
+                  i.properties as "properties!: SqlJson<BTreeMap<String, String>>",
+                  coalesce((select array_agg(t.tag order by t.tag) from item_tags t
+                             where t.item_id = i.id and t.inventory_id = $1), '{}') as "tags!",
+                  exists (select 1 from items c where c.parent_id = i.id and c.deleted_at is null) as "is_box!"
+             from items i
+            where i.inventory_id = $1
+              and i.deleted_at is null
+              and (   exists (select 1 from item_tags t where t.item_id = i.id and t.inventory_id = $1
+                                and t.tag = any($2))
+                   or lower(regexp_replace(btrim(i.name), '\s+', ' ', 'g'))
+                        = any(select lower(regexp_replace(btrim(n), '\s+', ' ', 'g')) from unnest($3::text[]) n)
+                   or i.properties ? 'serial'
+                   or i.properties ? 'barcode'
+                   or exists (select 1 from item_tags t where t.item_id = i.id and t.inventory_id = $1
+                                and t.tag ~ '^[0-9 -]{8,}$'))"#,
+        inventory_id,
+        tags,
+        names
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| Candidate {
+            id: r.id,
+            name: r.name,
+            properties: r.properties.0,
+            tags: r.tags,
+            is_box: r.is_box,
+        })
+        .collect())
+}
+
+/// The meaning neighbours, read back as candidates: the same select, only these ids, and only
+/// THIS inventory's live items (MA3) -- an id that reached here from anywhere names nothing else.
+pub async fn candidates_by_id(
+    pool: &PgPool,
+    inventory_id: Uuid,
+    ids: &[Uuid],
+) -> AppResult<Vec<Candidate>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows = sqlx::query!(
+        r#"select i.id as "id!", i.name as "name!",
+                  i.properties as "properties!: SqlJson<BTreeMap<String, String>>",
+                  coalesce((select array_agg(t.tag order by t.tag) from item_tags t
+                             where t.item_id = i.id and t.inventory_id = $1), '{}') as "tags!",
+                  exists (select 1 from items c where c.parent_id = i.id and c.deleted_at is null) as "is_box!"
+             from items i
+            where i.inventory_id = $1
+              and i.deleted_at is null
+              and i.id = any($2)"#,
+        inventory_id,
+        ids
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| Candidate {
+            id: r.id,
+            name: r.name,
+            properties: r.properties.0,
+            tags: r.tags,
+            is_box: r.is_box,
+        })
+        .collect())
+}
+
+/// One answer per probe, in order, read from the stored inventory only. The in-process seam bulk
+/// intake calls; the route validates first and then calls this. Writes nothing.
+///
+/// One exact statement for the whole batch. Meaning only when this server has embeddings AND
+/// `DUP_FLOOR` ships: one blocking task embeds every probe with words, in a loop; a probe whose
+/// embedding fails is answered from the exact signals alone.
+pub async fn check(
+    state: &AppState,
+    inventory_id: Uuid,
+    probes: &[DuplicateProbe],
+) -> AppResult<Vec<DuplicateResult>> {
+    let n = probes.len();
+    if n == 0 {
+        return Ok(Vec::new());
+    }
+    let wanted_tags: Vec<String> = probes
+        .iter()
+        .flat_map(|p| p.tags.iter())
+        .map(|t| t.trim().to_owned())
+        .filter(|t| !t.is_empty())
+        .collect();
+    let names: Vec<String> = probes
+        .iter()
+        .map(|p| p.name.clone())
+        .filter(|n| !n.trim().is_empty())
+        .collect();
+    let exact = exact_candidates(&state.pool, inventory_id, &wanted_tags, &names).await?;
+
+    let neighbours: Vec<Vec<(Uuid, f32)>> = match (state.embeddings.as_deref(), DUP_FLOOR) {
+        (Some(embeddings), Some(_)) => {
+            let texts: Vec<Option<String>> = probes
+                .iter()
+                .map(|p| {
+                    let words = crate::ai::find::term(&p.name, &p.description, &p.properties);
+                    (!words.is_empty()).then(|| crate::ai::embed::query_text(&words))
+                })
+                .collect();
+            let embedder = embeddings.embedder_arc();
+            let vectors = tokio::task::spawn_blocking(move || {
+                texts
+                    .iter()
+                    .map(|t| t.as_ref().map(|t| embedder.embed_query(t)))
+                    .collect::<Vec<_>>()
+            })
+            .await
+            .map_err(|e| AppError::Internal(e.into()))?;
+            let model = embeddings.embedder().model();
+            let mut out = Vec::with_capacity(n);
+            for vector in vectors {
+                out.push(match vector {
+                    None => Vec::new(),
+                    Some(Ok(v)) => {
+                        retrieve::meaning_scored(
+                            &state.pool,
+                            inventory_id,
+                            &v,
+                            model,
+                            MEANING_NEIGHBOURS,
+                        )
+                        .await?
+                    }
+                    // One probe that failed to embed is a narrower answer, not a failed batch.
+                    Some(Err(err)) => {
+                        tracing::warn!(error = %err, "embedding a duplicate probe failed; exact signals only");
+                        metrics::counter!("taldro_embedding_failures_total").increment(1);
+                        Vec::new()
+                    }
+                });
+            }
+            out
+        }
+        _ => vec![Vec::new(); n],
+    };
+
+    let mut near_ids: Vec<Uuid> = neighbours.iter().flatten().map(|(id, _)| *id).collect();
+    near_ids.sort_unstable();
+    near_ids.dedup();
+    let near: HashMap<Uuid, Candidate> = candidates_by_id(&state.pool, inventory_id, &near_ids)
+        .await?
+        .into_iter()
+        .map(|c| (c.id, c))
+        .collect();
+
+    let decided: Vec<Vec<Decided>> = probes
+        .iter()
+        .zip(&neighbours)
+        .map(|(probe, scored)| {
+            let meaning: Vec<(Candidate, f32)> = scored
+                .iter()
+                .filter_map(|(id, score)| near.get(id).map(|c| (c.clone(), *score)))
+                .collect();
+            decide(probe, &exact, &meaning)
+        })
+        .collect();
+
+    // The decided ids, read the way every item read answers: scoped to this inventory and live
+    // again (the third scope), with their paths.
+    let mut seen = BTreeSet::new();
+    let hits: Vec<Hit> = decided
+        .iter()
+        .flatten()
+        .filter(|d| seen.insert(d.id))
+        .map(|d| Hit {
+            id: d.id,
+            score: d.score,
+            matched: Match::Word,
+        })
+        .collect();
+    let items: HashMap<Uuid, retrieve::Candidate> =
+        retrieve::hydrate(&state.pool, inventory_id, &hits)
+            .await?
+            .into_iter()
+            .map(|c| (c.item.id, c))
+            .collect();
+
+    let mut results = Vec::with_capacity(n);
+    for list in decided {
+        let matches: Vec<DuplicateMatch> = list
+            .into_iter()
+            .filter_map(|d| {
+                let c = items.get(&d.id)?;
+                Some(DuplicateMatch {
+                    item: c.item.clone(),
+                    path: c.path.clone(),
+                    signal: d.signal,
+                    add_offer: d.add_offer,
+                })
+            })
+            .collect();
+        for m in &matches {
+            let signal = match m.signal {
+                DuplicateSignal::Tag => "tag",
+                DuplicateSignal::Serial => "serial",
+                DuplicateSignal::Barcode => "barcode",
+                DuplicateSignal::Name => "name",
+                DuplicateSignal::Meaning => "meaning",
+            };
+            metrics::counter!("taldro_duplicate_hints_total", "signal" => signal).increment(1);
+        }
+        let answered = if matches.is_empty() { "no" } else { "yes" };
+        metrics::counter!("taldro_duplicate_probes_total", "answered" => answered).increment(1);
+        results.push(DuplicateResult { matches });
+    }
+    Ok(results)
+}
+
+/// Decided question 15: 1 to `DUPLICATE_BATCH` probes, and per probe the create rules except
+/// that the name may be empty. Each probe's errors are reported as `probes.<i>.<field>`.
+fn validate(req: DuplicateRequest) -> AppResult<Vec<DuplicateProbe>> {
+    if req.probes.is_empty() || req.probes.len() > DUPLICATE_BATCH {
+        return Err(AppError::field(
+            "probes",
+            &format!("must hold 1 to {DUPLICATE_BATCH} probes"),
+        ));
+    }
+    let mut errors: Vec<FieldError> = Vec::new();
+    let mut out = Vec::with_capacity(req.probes.len());
+    for (i, p) in req.probes.into_iter().enumerate() {
+        let mut v = Validator::new();
+        let name = v.text("name", &p.name, 0, queries::NAME_MAX);
+        let description = v.long_text("description", &p.description, queries::DESCRIPTION_MAX);
+        let properties = queries::validate_properties(&mut v, p.properties);
+        let tags = tags::validate_tags(&mut v, &p.tags);
+        if let Err(AppError::Validation(found)) = v.finish() {
+            errors.extend(found.into_iter().map(|e| FieldError {
+                field: format!("probes.{i}.{}", e.field),
+                message: e.message,
+            }));
+        }
+        out.push(DuplicateProbe {
+            name,
+            description,
+            properties,
+            tags,
+        });
+    }
+    if errors.is_empty() {
+        Ok(out)
+    } else {
+        Err(AppError::Validation(errors))
+    }
+}
+
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct DuplicateRequest {
     /// 1 to 50 (`DUPLICATE_BATCH`). Each is answered against the stored inventory only.
@@ -301,11 +594,12 @@ pub struct DuplicateMatch {
               (status = 422, description = "validation_failed: probes is empty or holds more than 50, or a probe's field (probes.<i>.<field>) breaks the create rules", body = ErrorBody),
               (status = 501, description = "not_implemented: published ahead of its implementation", body = ErrorBody)))]
 pub async fn find_duplicates(
-    State(_state): State<AppState>,
-    _m: Member<Editor>,
-    AppJson(_req): AppJson<DuplicateRequest>,
+    State(state): State<AppState>,
+    m: Member<Editor>,
+    AppJson(req): AppJson<DuplicateRequest>,
 ) -> AppResult<Json<DuplicateAnswer>> {
-    // P1 of docs/superpowers/plans/2026-10-01-duplicate-detection.md: the contract only. The 501
-    // comes after the extractors, so the role and the body are checked as they will be for real.
-    Err(AppError::NotImplemented)
+    // The 501 stays in the document until P5 (both clients read any failure as "no hint").
+    let probes = validate(req)?;
+    let results = check(&state, m.inventory_id, &probes).await?;
+    Ok(Json(DuplicateAnswer { results }))
 }

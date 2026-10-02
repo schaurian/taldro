@@ -8,6 +8,7 @@
 //! `cargo nextest`. The real model is measured once, by `api/tests/embed_model.rs`.
 
 use std::collections::HashMap;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::ai::embed::{DIM, Embedder};
@@ -15,6 +16,7 @@ use crate::ai::embed::{DIM, Embedder};
 pub struct FakeEmbedder {
     synonyms: HashMap<String, String>,
     calls: AtomicUsize,
+    queries: Mutex<Vec<String>>,
 }
 
 impl Default for FakeEmbedder {
@@ -28,6 +30,7 @@ impl FakeEmbedder {
         FakeEmbedder {
             synonyms: HashMap::new(),
             calls: AtomicUsize::new(0),
+            queries: Mutex::new(Vec::new()),
         }
     }
 
@@ -40,6 +43,7 @@ impl FakeEmbedder {
                 .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
                 .collect(),
             calls: AtomicUsize::new(0),
+            queries: Mutex::new(Vec::new()),
         }
     }
 
@@ -47,6 +51,14 @@ impl FakeEmbedder {
     /// text costs nothing.
     pub fn calls(&self) -> usize {
         self.calls.load(Ordering::SeqCst)
+    }
+
+    /// Every text passed to `embed_query`, oldest first: what proves which words a route embedded.
+    pub fn queries(&self) -> Vec<String> {
+        self.queries
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
     }
 
     fn vector(&self, text: &str) -> Vec<f32> {
@@ -103,6 +115,10 @@ impl Embedder for FakeEmbedder {
 
     fn embed_query(&self, text: &str) -> anyhow::Result<Vec<f32>> {
         self.calls.fetch_add(1, Ordering::SeqCst);
+        self.queries
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .push(text.to_owned());
         Ok(self.vector(text))
     }
 }

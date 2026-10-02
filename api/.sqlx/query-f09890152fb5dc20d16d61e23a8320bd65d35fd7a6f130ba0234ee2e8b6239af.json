@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select i.id as \"id!\", i.name as \"name!\",\n                  i.properties as \"properties!: SqlJson<BTreeMap<String, String>>\",\n                  coalesce((select array_agg(t.tag order by t.tag) from item_tags t\n                             where t.item_id = i.id and t.inventory_id = $1), '{}') as \"tags!\",\n                  exists (select 1 from items c where c.parent_id = i.id and c.deleted_at is null) as \"is_box!\"\n             from items i\n            where i.inventory_id = $1\n              and i.deleted_at is null\n              and (   exists (select 1 from item_tags t where t.item_id = i.id and t.inventory_id = $1\n                                and t.tag = any($2))\n                   or lower(regexp_replace(btrim(i.name), '\\s+', ' ', 'g'))\n                        = any(select lower(regexp_replace(btrim(n), '\\s+', ' ', 'g')) from unnest($3::text[]) n)\n                   or i.properties ? 'serial'\n                   or i.properties ? 'barcode'\n                   or exists (select 1 from item_tags t where t.item_id = i.id and t.inventory_id = $1\n                                and t.tag ~ '^[0-9 -]{8,}$'))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "properties!: SqlJson<BTreeMap<String, String>>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 3,
+        "name": "tags!",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 4,
+        "name": "is_box!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "f09890152fb5dc20d16d61e23a8320bd65d35fd7a6f130ba0234ee2e8b6239af"
+}

@@ -1,5 +1,5 @@
 //! The contract of `POST /inventories/{inv}/duplicates` (#378, P1), as a client reads it: who may
-//! ask, that the 501 window is open, and what the document promises.
+//! ask, and what the document promises.
 
 mod common;
 
@@ -17,24 +17,9 @@ fn body() -> serde_json::Value {
     json!({ "probes": [{ "name": "Bohrmaschine" }] })
 }
 
-/// The window is open: an editor with a valid body passes every extractor and is told the route
-/// is not implemented yet -- the answer both clients read as "no hint".
-#[sqlx::test]
-async fn the_501_window_is_open(pool: PgPool) {
-    let app = App::new(pool);
-    let s = bootstrap(&app).await;
-    let e = app
-        .post(&path(s.inventory_id), &s.token, body())
-        .await
-        .expect(StatusCode::NOT_IMPLEMENTED)
-        .json();
-    assert_eq!(e["error"]["code"], json!("not_implemented"));
-}
-
 /// Only an editor creates, so only an editor is told what is already here.
 /// Mutation (MC1, MUST-RUN): `Member<Viewer>` in `find_duplicates` -> the viewer reaches the
-/// handler and gets the 501, and `expect(StatusCode::FORBIDDEN)` fails. Decisive because the 501
-/// comes after the extractor: only the role turns it into a 403.
+/// handler and gets a 200, and `expect(StatusCode::FORBIDDEN)` fails.
 #[sqlx::test]
 async fn a_viewer_is_refused(pool: PgPool) {
     let app = App::new(pool.clone());

@@ -550,7 +550,12 @@ pub fn term(name: &str, description: &str, properties: &BTreeMap<String, String>
         parts.push(brand.trim());
     }
     for (key, value) in properties {
-        if key != crate::ai::draft::BRAND_KEY {
+        // The serial and the barcode are identifiers, not words (#378): duplicate detection
+        // matches them exactly, and here they would only pull number-shaped noise.
+        if key != crate::ai::draft::BRAND_KEY
+            && key != crate::items::duplicates::SERIAL_KEY
+            && key != crate::items::duplicates::BARCODE_KEY
+        {
             parts.push(value.trim());
         }
     }
@@ -705,4 +710,21 @@ pub fn decide(scored: Vec<Scored>, matched: FindMatch) -> (Vec<Scored>, bool) {
     kept.truncate(keep);
     let sure = best >= SURE_FLOOR && (kept.len() == 1 || best - kept[1].score >= SURE_MARGIN);
     (kept, sure)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The serial and the barcode stay out of the words; every other value goes in.
+    /// Mutation (MA4): drop the `SERIAL_KEY`/`BARCODE_KEY` skip -> the identifiers join the term.
+    #[test]
+    fn the_term_carries_no_serial_and_no_barcode() {
+        let properties = BTreeMap::from([
+            ("serial".to_owned(), "SN-1".to_owned()),
+            ("barcode".to_owned(), "4006381333931".to_owned()),
+            ("colour".to_owned(), "blau".to_owned()),
+        ]);
+        assert_eq!(term("Bohrmaschine", "", &properties), "Bohrmaschine blau");
+    }
 }
