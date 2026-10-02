@@ -36,16 +36,35 @@ env:
 - tapOn:
     id: "inventories.importPick"
 
-# DocumentsUI. It opens on Recent or on whatever root it used last, so the two taps that reach
-# Downloads are `optional` -- each is a no-op when its target is not on screen -- and the wait after
-# them is what makes a wrong turn loud rather than a twenty-second mystery. Flow 18 drives the same
-# picker's Save side with the same two-branch shape.
-- tapOn:
-    text: "Show roots"
-    optional: true
-- tapOn:
-    text: "Downloads"
-    optional: true
+# DocumentsUI. It opens on Recent or on whatever root it used last, and Recent does NOT list the fixture:
+# `adb push` writes the file without a media scan, so only the Downloads root shows it. Reaching Downloads
+# is two taps -- "Show roots" opens the drawer, "Downloads" picks the root -- and on a loaded host both can
+# land in the drawer's slide-in, before the item is where the tap was aimed: run nightly-20261001T003017Z
+# tapped both, "completed" both, and stayed on Recent, behind the twelve export zips earlier runs had left
+# (#429). So the picker is waited for, the drawer is waited for before its item is tapped, and the whole
+# turn is retried while the file is still not on screen. Flow 18 drives the same picker's Save side.
+- extendedWaitUntil:
+    visible: "Show roots"
+    timeout: 20000
+- repeat:
+    times: 3
+    while:
+      notVisible: "${E2E_IMPORT_FILE}"
+    commands:
+      - tapOn:
+          text: "Show roots"
+          optional: true
+      - extendedWaitUntil:
+          visible: "Downloads"
+          timeout: 10000
+          optional: true
+      - tapOn:
+          text: "Downloads"
+          optional: true
+      - extendedWaitUntil:
+          visible: "${E2E_IMPORT_FILE}"
+          timeout: 10000
+          optional: true
 - extendedWaitUntil:
     visible: "${E2E_IMPORT_FILE}"
     timeout: 20000

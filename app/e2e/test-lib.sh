@@ -202,6 +202,107 @@ the_plan_flow_is_opt_in() {
   esac
 }
 
+# #429: a full /data is measured, not assumed. The device's own `df -k` answer, CRs and all, is read in MiB.
+free_space_reads_device_df() {
+  adb_run() {
+    [ "$3" = shell ] && [ "$4" = df ] || exit 99
+    printf 'Filesystem      1K-blocks    Used Available Use%% Mounted on\r\n'
+    printf '/dev/block/dm-55   6061632 5419072    642560  90%% /data/user/0\r\n'
+  }
+  [ "$(device_free_mb)" = 627 ]
+}
+
+# #429: below the floor the AVD is cold-booted once with -wipe-data, and the run goes on.
+low_storage_wipes_once() {
+  # device_free_mb runs in a command substitution, so its call count lives in a file, not a variable.
+  local wipes=0 killed=0 asked
+  asked="$(mktemp)"
+  adb_run() { :; }
+  device_free_mb() { echo x >>"$asked"; if [ "$killed" -eq 1 ]; then printf '4710'; else printf '627'; fi; }
+  kill_emulator() { killed=1; }
+  boot_emulator() { [ "$killed" -eq 1 ] && [ "${WIPE_DATA:-0}" -eq 1 ] || exit 99; wipes=$((wipes + 1)); }
+  wait_for_boot() { :; }
+  prepare_device 2>/dev/null
+  local calls
+  calls="$(wc -l <"$asked")"
+  rm -f "$asked"
+  [ "$wipes" -eq 1 ] && [ "$calls" -eq 2 ]
+}
+
+# Enough room is left alone: a wipe costs a slow first boot and must never happen on a healthy device.
+enough_storage_never_wipes() {
+  adb_run() { :; }
+  device_free_mb() { printf '4710'; }
+  kill_emulator() { exit 99; }
+  boot_emulator() { exit 99; }
+  prepare_device 2>/dev/null
+}
+
+# A device still short after the wipe is a fault the run reports, not one it boots around for ever.
+still_low_after_wipe_fails() {
+  adb_run() { :; }
+  device_free_mb() { printf '627'; }
+  kill_emulator() { :; }
+  boot_emulator() { :; }
+  wait_for_boot() { :; }
+  local result=0
+  (prepare_device 2>/dev/null) || result=$?
+  [ "$result" -eq 1 ]
+}
+
+# #429: the ANR dialog is hidden on every run, the wiped device included (a wipe forgets the setting).
+error_dialogs_hidden_every_run() {
+  local log_file wiped=0
+  log_file="$(mktemp)"
+  adb_run() { case "$*" in *"settings put global hide_error_dialogs 1"*) echo set >>"$log_file" ;; esac; }
+  device_free_mb() { printf '4710'; }
+  prepare_device 2>/dev/null
+  device_free_mb() { if [ "$wiped" -eq 1 ]; then printf '4710'; else printf '627'; fi; }
+  kill_emulator() { :; }
+  boot_emulator() { wiped=1; }
+  wait_for_boot() { :; }
+  prepare_device 2>/dev/null
+  local sets
+  sets="$(wc -l <"$log_file")"
+  rm -f "$log_file"
+  [ "$sets" -eq 2 ]
+}
+
+# #429: an ANR dialog a previous run left focused is rebooted away before anything is driven; none, no reboot.
+stale_anr_dialog_reboots() {
+  local boots=0 killed=0
+  adb_run() {
+    case "$*" in
+      *"dumpsys window"*) [ "$killed" -eq 1 ] || echo '  mCurrentFocus=Window{9a26325 u0 Application Not Responding: com.android.systemui}' ;;
+    esac
+  }
+  device_free_mb() { printf '4710'; }
+  kill_emulator() { killed=1; }
+  boot_emulator() { [ "$killed" -eq 1 ] && [ "${WIPE_DATA:-0}" -eq 0 ] || exit 99; boots=$((boots + 1)); }
+  wait_for_boot() { :; }
+  prepare_device 2>/dev/null
+  [ "$boots" -eq 1 ] || return 1
+  # The focused window is the launcher: nothing to reboot away.
+  boots=0
+  prepare_device 2>/dev/null
+  [ "$boots" -eq 0 ]
+}
+
+# -wipe-data reaches the emulator's command line only when asked for.
+wipe_flag_only_when_asked() {
+  local argv
+  OUT_DIR="$(mktemp -d)"
+  EMULATOR_BIN=/stub/emulator
+  nohup() { printf '%s\n' "$*" >"$OUT_DIR/argv"; }
+  boot_emulator 2>/dev/null; wait
+  argv="$(cat "$OUT_DIR/argv")"
+  case "$argv" in *-wipe-data*) return 1 ;; esac
+  WIPE_DATA=1 boot_emulator 2>/dev/null; wait
+  argv="$(cat "$OUT_DIR/argv")"
+  rm -rf "$OUT_DIR"
+  case "$argv" in *-wipe-data*) return 0 ;; *) return 1 ;; esac
+}
+
 run_case bounded_adb
 run_case wedged_qemu_recovers
 run_case surviving_qemu_never_reboots
@@ -212,3 +313,10 @@ run_case probe_time_counts_toward_boot_deadline
 run_case every_runflow_reference_resolves
 run_case the_ai_flow_is_opt_in
 run_case the_plan_flow_is_opt_in
+run_case free_space_reads_device_df
+run_case low_storage_wipes_once
+run_case enough_storage_never_wipes
+run_case still_low_after_wipe_fails
+run_case wipe_flag_only_when_asked
+run_case error_dialogs_hidden_every_run
+run_case stale_anr_dialog_reboots

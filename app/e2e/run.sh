@@ -110,6 +110,8 @@ Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN, and optionally TALDRO_E
              TALDRO_E2E_LOCK (default /tmp/taldro-e2e.lock), TALDRO_E2E_LOCK_WAIT_S (default 3600),
              TALDRO_E2E_LOCKED=1 if the caller already holds the lock,
              TALDRO_E2E_QEMU_EXIT_TIMEOUT_S (default 120) to wait for a dying emulator to free the AVD,
+             TALDRO_E2E_BOOT_TIMEOUT_S (default 600) for a cold boot on a loaded host,
+             TALDRO_E2E_MIN_FREE_MB (default 1536): below this much free /data the AVD is wiped once,
              IOS_SIM_NAME (default taldro-e2e), IOS_SIM_DEVICE (default "iPhone 17"),
              IOS_SKIP_FLOWS (default 05,09,18,22,23,25 -- no camera and no document picker on a
                             simulator; see lib.ios.sh).
@@ -118,6 +120,10 @@ Flow 16 asks the target instance for a password-reset mail for an address under 
 per-IP mail slots (TALDRO_MAIL_IP_LIMIT, default 10/1h): more than ten full-suite runs from the same
 egress IP inside an hour will make it fail with `rate_limited`, which is an answer, not a flake.
 It is skipped, with one loud line, on an instance whose GET /server reports "email": false.
+
+Host tools: jq is required (seed.sh and import-fixture.sh die without it). qrencode and zint are
+optional: they render the QR and EAN-13 posters for an interactive run, no flow reads either, and
+seed.sh skips each with one line when it is missing (`apt install qrencode zint`; both on w0, #429).
 
 This script takes the emulator lock itself. Do NOT run it under `flock` -- that deadlocks, silently,
 for the whole timeout. One run at a time on the device is what the lock is for; just invoke it.
@@ -230,6 +236,7 @@ else
   ensure_sdk
   ensure_avd
   ensure_emulator
+  prepare_device
 fi
 export MAESTRO_DEVICE
 

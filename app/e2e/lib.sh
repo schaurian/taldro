@@ -6,7 +6,13 @@ AVD_NAME="taldro-e2e"
 EMULATOR_PORT=5554
 export ANDROID_SERIAL="emulator-${EMULATOR_PORT}"
 SYSTEM_IMAGE="system-images;android-36;google_apis_playstore;x86_64"
-BOOT_TIMEOUT_S=300
+# 600s, raised from 300 (#429): a cold boot takes 20-30s on a quiet build host, but on 2026-09-28 one took
+# longer than 300s and on 2026-10-01 one was measured at 465s, both with w0's IO pressure above 50% (CI
+# runners and other lanes on the same disk). The bound only has to tell a slow boot from a dead one.
+BOOT_TIMEOUT_S="${TALDRO_E2E_BOOT_TIMEOUT_S:-600}"
+# The least free space on the device's /data a run starts with. Below it the AVD is cold-booted with
+# -wipe-data once (see [prepare_device]); 1536 MiB is about three times what one run writes.
+MIN_FREE_MB="${TALDRO_E2E_MIN_FREE_MB:-1536}"
 # How long a dying qemu is given to let go of the AVD. 120s covers what the build host has actually been
 # measured at (over a minute with three lanes on it since the disk migration); see [qemu_alive].
 QEMU_EXIT_TIMEOUT_S="${TALDRO_E2E_QEMU_EXIT_TIMEOUT_S:-120}"
@@ -194,6 +200,9 @@ boot_emulator() {
   # boot, about a minute per lane, is the whole price -- paid instead of a lost run.
   local args=(-avd "$AVD_NAME" -port "$EMULATOR_PORT" -no-window -no-audio -no-boot-anim
               -gpu swiftshader_indirect -camera-back virtualscene -no-snapshot)
+  if [ "${WIPE_DATA:-0}" -eq 1 ]; then
+    args+=(-wipe-data)
+  fi
   if [ -n "${TALDRO_SCENE_IMAGE:-}" ]; then
     args+=(-virtualscene-poster "wall=${TALDRO_SCENE_IMAGE}" -virtualscene-poster "table=${TALDRO_SCENE_IMAGE}")
   fi
@@ -249,6 +258,66 @@ ensure_emulator() {
   fi
   boot_emulator
   wait_for_boot
+}
+
+# device_free_mb: the free space on the booted device's /data, in MiB; empty when adb gives no answer.
+device_free_mb() {
+  adb_run -s "$ANDROID_SERIAL" shell df -k /data 2>/dev/null | tr -d '\r' | awk 'NR == 2 && $4 ~ /^[0-9]+$/ { print int($4 / 1024) }'
+}
+
+# prepare_device: a device fit to drive -- no stale ANR dialog in front (see [hide_error_dialogs]), new ones
+# hidden, and room on /data. The AVD's /data only ever grows. Nothing in a run wipes it, every run leaves an
+# export in Downloads, and the Play-enabled image updates its own apps in the background; by 2026-09-30 it
+# was 5.0 of 5.8 GiB with 627 MiB free, and `installDebug` died with INSTALL_FAILED_INSUFFICIENT_STORAGE
+# before a single flow ran (#429). So every Android run first deletes what earlier runs left in Downloads
+# (the exports flow 18 saves and the import fixture), then measures, and below MIN_FREE_MB cold-boots the
+# AVD once with -wipe-data: a wiped device boots to the launcher with Gboard as the keyboard, which is
+# everything the flows assume, and frees about 4 GiB. A device still short after the wipe is a real fault.
+prepare_device() {
+  adb_run -s "$ANDROID_SERIAL" shell \
+    'rm -f /storage/emulated/0/Download/e2e-*.zip /storage/emulated/0/Download/taldro-import-fixture.zip' \
+    >/dev/null 2>&1 || log "could not clear earlier runs' files from Downloads; continuing"
+  if anr_dialog_focused; then
+    log "an ANR dialog left over from an earlier run holds the device's focus; cold booting ${AVD_NAME}"
+    kill_emulator
+    boot_emulator
+    wait_for_boot
+  fi
+  local free
+  free="$(device_free_mb)"
+  [ -n "$free" ] || die "could not read the free space on ${ANDROID_SERIAL}'s /data"
+  if [ "$free" -ge "$MIN_FREE_MB" ]; then
+    log "device /data has ${free} MiB free"
+    hide_error_dialogs
+    return 0
+  fi
+  log "device /data has only ${free} MiB free (< ${MIN_FREE_MB}); cold booting ${AVD_NAME} with -wipe-data"
+  kill_emulator
+  WIPE_DATA=1 boot_emulator
+  wait_for_boot
+  free="$(device_free_mb)"
+  if [ -z "$free" ] || [ "$free" -lt "$MIN_FREE_MB" ]; then
+    die "device /data still has only ${free:-unknown} MiB free after -wipe-data (need ${MIN_FREE_MB})"
+  fi
+  log "device /data has ${free} MiB free after the wipe"
+  hide_error_dialogs
+}
+
+# anr_dialog_focused: whether an "<app> isn't responding" dialog holds the device's focus right now.
+anr_dialog_focused() {
+  adb_run -s "$ANDROID_SERIAL" shell dumpsys window 2>/dev/null | grep -q 'mCurrentFocus=.*Application Not Responding'
+}
+
+# hide_error_dialogs: on a loaded build host System UI itself misses its input deadline, and the modal
+# "System UI isn't responding -- Close app / Wait" then sits over whatever a flow is waiting for: runs
+# 20261001T204604Z and 20261001T205541Z (#429) failed flow 23 on `signin.root` with the sign-in screen
+# fully drawn behind it. The dialog had been raised before either run started, on the emulator they both
+# reused, and nothing ever dismissed it. Android's own test switch keeps NEW crash and ANR dialogs from
+# being shown; one already on screen is what [prepare_device] reboots away. Set on every run,
+# because a -wipe-data boot forgets it.
+hide_error_dialogs() {
+  adb_run -s "$ANDROID_SERIAL" shell settings put global hide_error_dialogs 1 >/dev/null 2>&1 ||
+    log "could not hide the device's error dialogs; an ANR dialog may cover a flow"
 }
 
 force_stop_qemu() {

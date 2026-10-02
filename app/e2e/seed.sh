@@ -207,9 +207,10 @@ render_qr() {
 # rendered for an interactive run that wants to aim a real scene camera at something.
 #
 # Unlike [render_qr] this SKIPS rather than dies when its renderer is missing. `qrencode` is what flow 09's
-# poster needs and the harness has always required it; `zint` is new, is on no CI image and on no build host
-# today, and a hard requirement here would fail the seed — and with it every flow in the run — over a poster
-# nothing asserts against.
+# poster needs and the harness has always required it; `zint` is on no CI image, and a hard requirement here
+# would fail the seed — and with it every flow in the run — over a poster nothing asserts against. w0 has it
+# since 2026-10-01 (#429, where its skip line sat at the top of a failing log tail and was not the cause);
+# run.sh's usage lists both renderers as the optional tools they are.
 render_ean13() {
   local digits="$1" out="$2"
   if ! command -v zint >/dev/null 2>&1; then
