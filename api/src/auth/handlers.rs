@@ -140,14 +140,22 @@ pub async fn fetch_user(exec: impl PgExecutor<'_>, user_id: Uuid) -> AppResult<U
     .ok_or(AppError::NotFound("user"))
 }
 
+/// How long a login session lives on the server: the web's cookie lifetime
+/// (`ui/server`'s `TALDRO_UI_COOKIE_TTL_DAYS` default), so a bearer that leaks out of a cookie,
+/// a phone or a log stops working when the cookie that carried it would have. Counted from the
+/// login, not from the last use; the hourly token sweep (`tasks.rs`) deletes what has passed it.
+pub const SESSION_TTL_DAYS: i32 = 30;
+
 async fn issue_token(tx: &mut PgTransaction<'_>, user_id: Uuid, name: &str) -> AppResult<String> {
     let t = token::generate();
     sqlx::query!(
-        "insert into api_tokens (id, user_id, token_hash, name) values ($1, $2, $3, $4)",
+        "insert into api_tokens (id, user_id, token_hash, name, kind, expires_at)
+         values ($1, $2, $3, $4, 'session', now() + make_interval(days => $5))",
         Uuid::now_v7(),
         user_id,
         t.hash,
-        name
+        name,
+        SESSION_TTL_DAYS
     )
     .execute(&mut **tx)
     .await?;
@@ -228,9 +236,24 @@ pub async fn register(
             return Err(AppError::RegistrationClosed);
         }
     }
+    // The invite, before the hash and before the insert (audit L1): a code that does not exist or
+    // is used up answers as such for any address, so `email_taken` -- which only the insert can
+    // tell -- is never reached with a worthless code, and nobody without an invite can ask an
+    // invite-only server whether an address is registered. An empty instance bootstraps whatever
+    // code it is given, as before, so there the refusal does not stand.
+    if let Some(code) = invite_code.as_deref()
+        && let Err(e) = invites::check_open(&state.pool, code).await
+    {
+        let anyone = sqlx::query_scalar!(r#"select exists(select 1 from users) as "e!""#)
+            .fetch_one(&state.pool)
+            .await?;
+        if anyone {
+            return Err(e);
+        }
+    }
     // Counted only where a mail would go out: without mail a registration triggers nothing.
     if state.mail().is_some() {
-        state.ip_limiter.hit(&ip.0)?;
+        state.ip_limiter.hit(&ip.network_key())?;
     }
 
     let password_hash = password::hash_async(&state.budget, req.password).await?;
@@ -317,10 +340,13 @@ pub async fn register(
               (status = 401, description = "invalid_credentials", body = ErrorBody),
               (status = 413, description = "payload_too_large", body = ErrorBody),
               (status = 422, description = "validation_failed", body = ErrorBody),
+              (status = 429, description = "rate_limited: too many login attempts from this network (10 a minute) or wrong ones for this email (5 in 15 minutes), answered alike whether or not the email exists; details.retry_after_seconds says when to try again", body = ErrorBody,
+               headers(("Retry-After" = u32, description = "Seconds to wait before retrying"))),
               (status = 503, description = "unavailable: the memory budget for password hashing is exhausted, or the database is at capacity. Answered alike whether or not the email exists", body = ErrorBody,
                headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]
 pub async fn login(
     State(state): State<AppState>,
+    ip: mail::limit::ClientIp,
     AppJson(req): AppJson<LoginRequest>,
 ) -> AppResult<Json<AuthResponse>> {
     let mut v = Validator::new();
@@ -328,6 +354,12 @@ pub async fn login(
     v.finish()?;
 
     let email = normalize_email(&req.email).unwrap_or_default();
+    // Both before anything that costs: the lookup, and above all argon2, whose memory budget is
+    // shared with every other login. Every attempt counts against the network; against the email
+    // only a wrong one does (refunded below). The 429 is the same for an address with an account
+    // and one without, and a wrong password is still the one generic 401.
+    state.login_network_limiter.hit(&ip.network_key())?;
+    state.login_email_limiter.hit(&email)?;
     let row = sqlx::query!(
         "select id, password_hash from users where email = $1",
         email
@@ -343,6 +375,7 @@ pub async fn login(
     let Some(user_id) = user_id.filter(|_| ok) else {
         return Err(AppError::InvalidCredentials);
     };
+    state.login_email_limiter.refund(&email);
 
     let mut tx = state.pool.begin().await?;
     // The hash was read and verified outside this transaction, and a reset or `set-password` may

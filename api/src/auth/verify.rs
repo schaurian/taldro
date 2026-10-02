@@ -94,7 +94,7 @@ pub async fn resend_verification(
     if user.email_verified_at.is_some() {
         return Ok(StatusCode::ACCEPTED);
     }
-    state.ip_limiter.hit(&ip.0)?;
+    state.ip_limiter.hit(&ip.network_key())?;
     if let Some(secs) =
         mail::cooldown_remaining(&state.pool, current.id, config.resend_cooldown).await?
     {

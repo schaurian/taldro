@@ -95,6 +95,11 @@ pub struct AppState {
     /// Wrong pairing codes per address (label printers plan, decided question 14): its own
     /// limiter, so a person pasting a plan key twice never costs a printer its pairing.
     pub pairing_limiter: mail::limit::IpLimiter,
+    /// `POST /auth/login` per network ([`config::IpLimit::LOGIN_NETWORK`]), hit before argon2.
+    pub login_network_limiter: mail::limit::IpLimiter,
+    /// `POST /auth/login` per email ([`config::IpLimit::LOGIN_EMAIL`]), hit before argon2 and
+    /// refunded when the password was right.
+    pub login_email_limiter: mail::limit::IpLimiter,
     /// Wakes a print agent's long-poll when a job for it is made (label printers plan, decided
     /// question 4). Shared by every clone of the state.
     pub print_wake: printing::wake::Wake,
@@ -212,6 +217,8 @@ impl AppState {
             plans,
             plan_redeem_limiter,
             pairing_limiter,
+            login_network_limiter: mail::limit::IpLimiter::new(config::IpLimit::LOGIN_NETWORK),
+            login_email_limiter: mail::limit::IpLimiter::new(config::IpLimit::LOGIN_EMAIL),
             print_wake: printing::wake::Wake::default(),
         }
     }

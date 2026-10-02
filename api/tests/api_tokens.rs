@@ -145,7 +145,12 @@ async fn the_list_shows_kind_expiry_and_read_only_and_omits_the_expired(pool: Pg
     );
     let session = &list[0];
     assert_eq!(session["kind"], "session");
-    assert!(session["expires_at"].is_null());
+    assert!(
+        session["expires_at"]
+            .as_str()
+            .is_some_and(|t| t.ends_with('Z')),
+        "a session expires (audit L4)"
+    );
     assert_eq!(session["read_only"], false);
     assert_eq!(session["current"], true);
     let ci = &list[1];
@@ -437,4 +442,36 @@ async fn the_token_list_and_revoke_are_the_callers_own(pool: PgPool) {
     }
     app.get("/me", &a.token).await.expect(StatusCode::OK);
     app.get("/me", &scripts_secret).await.expect(StatusCode::OK);
+}
+
+/// Audit L4: a login session expires on the server 30 days after the login, the web cookie's
+/// lifetime, and past that the bearer is a 401 `token_expired` like any expired token.
+/// MUST-RUN mutation: insert the session in `issue_token` without `expires_at` -> the first
+/// assertion reads `None`.
+#[sqlx::test]
+async fn a_login_session_expires_thirty_days_after_the_login(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let days: Option<f64> = sqlx::query_scalar(
+        "select extract(epoch from expires_at - created_at)::float8 / 86400 from api_tokens
+         where user_id = $1 and kind = 'session'",
+    )
+    .bind(s.user_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let days = days.expect("a session token carries an expiry");
+    assert!((29.99..=30.01).contains(&days), "{days}");
+    assert_eq!(taldro::auth::handlers::SESSION_TTL_DAYS, 30);
+
+    sqlx::query(
+        "update api_tokens set expires_at = now() - interval '1 second' where user_id = $1",
+    )
+    .bind(s.user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let res = app.get("/me", &s.token).await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(res.json()["error"]["details"]["reason"], "token_expired");
 }

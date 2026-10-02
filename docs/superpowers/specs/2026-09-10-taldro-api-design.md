@@ -241,7 +241,9 @@ Duplicate email fails with 409 `email_taken`.
   the server still runs argon2 against a fixed dummy hash so response time
   does not reveal whether the email exists. The dummy verification draws on
   the memory budget of section 12 exactly as a real one does, so a 503 from a
-  full budget does not reveal it either.
+  full budget does not reveal it either. Login is rate limited per network and
+  per email before any of that runs (429 `rate_limited`; the auth design,
+  "Rate limits"), and a session token expires 30 days after the login.
 - `POST /auth/logout` revokes the token used for the request.
 - `GET /me` returns the user. `PATCH /me` updates `display_name`.
 - `POST /me/password` takes `current_password` and `new_password`, updates the

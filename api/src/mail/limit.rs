@@ -130,9 +130,9 @@ fn prune(hits: &mut VecDeque<Instant>, now: Instant, window: Duration) {
 pub struct ClientIp(pub String);
 
 impl ClientIp {
-    /// The key for a limit on guesses (a pairing code, a plan code): an IPv6 address by its /64,
-    /// the block one subscriber is handed and can walk through at will; anything else as it is.
-    /// The mail limit keeps the full address.
+    /// The key every per-address limit uses (mail, login, a pairing code, a plan code): an IPv6
+    /// address by its /64, the block one subscriber is handed and can walk through at will;
+    /// anything else as it is. Keyed on the full IPv6 address, a limit is 2^64 limits.
     pub fn network_key(&self) -> String {
         match self.0.parse::<std::net::IpAddr>() {
             Ok(std::net::IpAddr::V6(v6)) if v6.to_ipv4_mapped().is_none() => {

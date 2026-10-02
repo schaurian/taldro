@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into api_tokens (id, user_id, token_hash, name, kind, expires_at)\n         values ($1, $2, $3, $4, 'session', now() + make_interval(days => $5))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bytea",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "67aba856aa0216febd9c6663b1cfcd045baf781524c2718643acee35680f90b1"
+}

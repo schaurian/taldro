@@ -449,6 +449,26 @@
               }
             }
           },
+          "429": {
+            "description": "rate_limited: too many login attempts from this network (10 a minute) or wrong ones for this email (5 in 15 minutes), answered alike whether or not the email exists; details.retry_after_seconds says when to try again",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "503": {
             "description": "unavailable: the memory budget for password hashing is exhausted, or the database is at capacity. Answered alike whether or not the email exists",
             "headers": {

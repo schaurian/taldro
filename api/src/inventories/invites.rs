@@ -46,6 +46,24 @@ fn is_gone(expires_at: Option<OffsetDateTime>, max_uses: Option<i32>, uses: i32)
         || max_uses.is_some_and(|m| uses >= m)
 }
 
+/// Whether `code` names an invite that can still be used, read without a lock: `register` asks
+/// before it hashes a password or inserts an account, so a code that is unknown or gone is
+/// answered (404 / 410) without the answer depending on the email. [`redeem`] decides again under
+/// the row lock; this only keeps the cheap refusals ahead of the revealing one.
+pub async fn check_open(exec: impl sqlx::PgExecutor<'_>, code: &str) -> AppResult<()> {
+    let invite = sqlx::query!(
+        "select expires_at, max_uses, uses from invites where code = $1",
+        code
+    )
+    .fetch_optional(exec)
+    .await?
+    .ok_or(AppError::NotFound("invite"))?;
+    if is_gone(invite.expires_at, invite.max_uses, invite.uses) {
+        return Err(AppError::InviteExpired);
+    }
+    Ok(())
+}
+
 /// Joins `user_id` to the invite's inventory. Idempotent: an existing member keeps their role, the
 /// use counter is not incremented, and an expired or exhausted invite still answers rather than
 /// 410. Locks the invite row so a use cap cannot be overrun.

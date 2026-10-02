@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select expires_at, max_uses, uses from invites where code = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "expires_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 1,
+        "name": "max_uses",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 2,
+        "name": "uses",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "9fc926e8d30b6f47c41c61d9525dd61ccc468e18a13a19e37cb2e388d1071a5a"
+}

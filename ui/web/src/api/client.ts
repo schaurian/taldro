@@ -1,7 +1,8 @@
-import { QueryClient } from '@tanstack/react-query'
+import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
 import createClient from 'openapi-fetch'
 
 import { ApiError, fromResponse, isRetryable, toApiError } from './errors'
+import { qk } from './queryKeys'
 import type { paths } from './schema'
 
 /**
@@ -51,8 +52,29 @@ export async function unwrapVoid(p: Promise<FetchLike>): Promise<void> {
   if (!r.response.ok) throw fromResponse(r.error ?? r.data, r.response)
 }
 
-export function makeQueryClient(): QueryClient {
-  return new QueryClient({
+/** A full load of the sign-in page, keeping where the reader was as `?next=`. */
+function goToSignIn(): void {
+  const { pathname, search, hash } = window.location
+  window.location.assign(`/signin?next=${encodeURIComponent(pathname + search + hash)}`)
+}
+
+/**
+ * `onSessionLost` runs when a signed-in reader's session ends under them: any query or mutation
+ * answering 401 `unauthorized` -- the API's session expired (30 days after sign-in), was revoked
+ * from another device, or the proxy's cookie aged out. Without it the guard keeps the cached
+ * `/me` and every screen just shows errors until a reload. Only while `/me` holds a user: the
+ * signed-out pages meet 401s by design and must not bounce.
+ */
+export function makeQueryClient(onSessionLost: () => void = goToSignIn): QueryClient {
+  const lost = (error: unknown): void => {
+    if (toApiError(error).code !== 'unauthorized') return
+    if (qc.getQueryData(qk.me()) == null) return
+    qc.setQueryData(qk.me(), null)
+    onSessionLost()
+  }
+  const qc: QueryClient = new QueryClient({
+    queryCache: new QueryCache({ onError: lost }),
+    mutationCache: new MutationCache({ onError: lost }),
     defaultOptions: {
       queries: {
         // Item and inventory bodies are the source of truth for the next PATCH, so they are
@@ -75,6 +97,7 @@ export function makeQueryClient(): QueryClient {
       },
     },
   })
+  return qc
 }
 
 export { ApiError }
