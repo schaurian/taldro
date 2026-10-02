@@ -12,7 +12,7 @@ services:
     # run, so what an index does here is what it does there. Not alpine: there is no alpine
     # pgvector image, and the service grows from about 110 MB to about 164 MB, which is the price
     # of testing against the extension the schema requires.
-    image: pgvector/pgvector:pg18-trixie@sha256:78bf48b801e792f99e3ac62b5036fd3876e9be48afda16c1e331af1c75ceb2ff
+    image: pgvector/pgvector:pg18-trixie@sha256:9d9c930220cb9bf2f956d10a8f909cf9973d9672ca0278aef2c1e6facccad2e0
     environment:
       POSTGRES_USER: taldro
       POSTGRES_PASSWORD: taldro
