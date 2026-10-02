@@ -303,6 +303,75 @@ wipe_flag_only_when_asked() {
   case "$argv" in *-wipe-data*) return 0 ;; *) return 1 ;; esac
 }
 
+# iOS: a pass's report with three failures -- flow 02 (a `name:` header) and flow 24 lost the simulator's driver, flow
+# 17 failed an assertion. Writes the report and the per-flow command logs under $1.
+driver_lost_fixture() {
+  local dir="$1" t
+  t="$dir/maestro-pass1/.maestro/tests/2026-10-02_140039"
+  mkdir -p "$t"
+  cat >"$dir/maestro-pass1.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8'?>
+<testsuites><testsuite name="Test Suite" tests="4" failures="3">
+  <testcase id="01-login" name="01-login" status="SUCCESS"/>
+  <testcase id="02 register with an invite" name="02 register with an invite" status="ERROR"><failure>Unknown error</failure></testcase>
+  <testcase id="17-api-token" name="17-api-token" status="ERROR"><failure>Assertion is false: "Read-only" is visible</failure></testcase>
+  <testcase id="24-plan-key" name="24-plan-key" status="ERROR"><failure>Unknown error</failure></testcase>
+</testsuite></testsuites>
+XML
+  printf '[{"metadata":{"status":"FAILED","error":{"message":"Failed to connect to /127.0.0.1:7001"}}}]' \
+    >"$t/commands-(02 register with an invite).json"
+  printf '[{"metadata":{"status":"FAILED","error":{"message":"Assertion is false"}}}]' >"$t/commands-(17-api-token).json"
+  printf '[{"metadata":{"status":"FAILED","error":{"message":"Failed to connect to /127.0.0.1:7001"}}}]' \
+    >"$t/commands-(24-plan-key).json"
+}
+
+# Only the flows whose own command log names the lost driver come back, and the exit says something else failed too.
+ios_driver_lost_picks_only_the_connection() {
+  # shellcheck source=lib.ios.sh
+  . ./lib.ios.sh
+  local dir out result=0
+  dir="$(mktemp -d)"
+  driver_lost_fixture "$dir"
+  out="$(ios_driver_lost_flows "$dir/maestro-pass1.xml" "$dir/maestro-pass1" \
+    flows/01-login.yaml flows/02-register-invite.yaml flows/17-api-token.yaml flows/24-plan-key.yaml)" || result=$?
+  rm -rf "$dir"
+  [ "$result" -eq 1 ] || return 1
+  [ "$out" = "$(printf 'flows/02-register-invite.yaml\nflows/24-plan-key.yaml')" ]
+}
+
+# The retry re-runs the lost flows alone, and clears the pass only when nothing else failed and the re-run passed.
+ios_retry_clears_only_a_pure_driver_loss() {
+  # shellcheck source=lib.ios.sh
+  . ./lib.ios.sh
+  local ran="" retry_status=0 result=0
+  run_maestro() { ran="$1 ${*:3}"; return "$retry_status"; }
+  OUT_DIR="$(mktemp -d)"
+  driver_lost_fixture "$OUT_DIR"
+  # Mixed: 17 failed for real, so the pass stays failed even though the re-run of 02 and 24 passed.
+  ios_retry_driver_lost pass1 env 1 flows/02-register-invite.yaml flows/17-api-token.yaml flows/24-plan-key.yaml \
+    2>/dev/null || result=$?
+  [ "$result" -eq 1 ] || return 1
+  [ "$ran" = "pass1-retry flows/02-register-invite.yaml flows/24-plan-key.yaml" ] || return 1
+  # Pure driver loss: the re-run decides.
+  rm "$OUT_DIR/maestro-pass1/.maestro/tests/2026-10-02_140039/commands-(17-api-token).json"
+  sed -i.bak '/17-api-token/d' "$OUT_DIR/maestro-pass1.xml"
+  result=0
+  ios_retry_driver_lost pass1 env 1 flows/02-register-invite.yaml flows/24-plan-key.yaml 2>/dev/null || result=$?
+  [ "$result" -eq 0 ] || return 1
+  retry_status=1
+  result=0
+  ios_retry_driver_lost pass1 env 1 flows/02-register-invite.yaml flows/24-plan-key.yaml 2>/dev/null || result=$?
+  [ "$result" -eq 1 ] || return 1
+  # Nothing lost: no re-run, the pass keeps its status.
+  ran=""
+  printf '[]' >"$OUT_DIR/maestro-pass1/.maestro/tests/2026-10-02_140039/commands-(24-plan-key).json"
+  printf '[]' >"$OUT_DIR/maestro-pass1/.maestro/tests/2026-10-02_140039/commands-(02 register with an invite).json"
+  result=0
+  ios_retry_driver_lost pass1 env 1 flows/02-register-invite.yaml flows/24-plan-key.yaml 2>/dev/null || result=$?
+  rm -rf "$OUT_DIR"
+  [ "$result" -eq 1 ] && [ -z "$ran" ]
+}
+
 run_case bounded_adb
 run_case wedged_qemu_recovers
 run_case surviving_qemu_never_reboots
@@ -320,3 +389,5 @@ run_case still_low_after_wipe_fails
 run_case wipe_flag_only_when_asked
 run_case error_dialogs_hidden_every_run
 run_case stale_anr_dialog_reboots
+run_case ios_driver_lost_picks_only_the_connection
+run_case ios_retry_clears_only_a_pure_driver_loss

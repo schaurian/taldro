@@ -197,6 +197,20 @@ run_maestro() {
     --debug-output "$OUT_DIR/maestro-$label" "$@"
 }
 
+# run_pass <label> <env file> <flow files...>: run_maestro, and on iOS one re-run of the flows that failed only because
+# the simulator's driver dropped its connection (ios_retry_driver_lost in lib.ios.sh). Android has no counterpart: its
+# driver runs on the emulator through adb, and no Android run has lost it.
+run_pass() {
+  local label="$1" env_file="$2" status=0
+  shift 2
+  run_maestro "$label" "$env_file" "$@" || status=$?
+  if [ "$status" -ne 0 ] && [ "$PLATFORM" = "ios" ]; then
+    ios_retry_driver_lost "$label" "$env_file" "$status" "$@" || return $?
+    return 0
+  fi
+  return "$status"
+}
+
 # The selection is resolved here, before anything is built, booted or seeded: an unknown flow number must fail in a
 # second rather than after the emulator and the instrumented tests. A command substitution is a subshell like the
 # process substitution this used to read from, but its exit status reaches this shell, so select_flows' die stops
@@ -273,7 +287,7 @@ fi
 # 4. Maestro pass 1
 if [ "$STATUS" -eq 0 ]; then
   log "step 4: pass 1 (${#PASS1_FLOWS[@]} flow file(s))"
-  run_maestro pass1 "$OUT_DIR/env.pass1" "${PASS1_FLOWS[@]}" || STATUS=$?
+  run_pass pass1 "$OUT_DIR/env.pass1" "${PASS1_FLOWS[@]}" || STATUS=$?
 fi
 
 # 4b. Flow 18 saved a file through the system picker; this opens it. Gated on the selection for the
@@ -302,7 +316,7 @@ elif printf '%s\n' "${PASS1_FLOWS[@]}" | grep -qE '/(07|08)-'; then
   if "$E2E_DIR/seed.sh" pass2; then
     read_lines PASS2_FLOWS < <(printf '%s\n' "${PASS1_FLOWS[@]}" | grep -E '/(07|08)-')
     MAESTRO_EXTRA_ENV="FORCE_NO_INDEX=true" \
-      run_maestro pass2 "$OUT_DIR/env.pass2" "${PASS2_FLOWS[@]}" || STATUS=$?
+      run_pass pass2 "$OUT_DIR/env.pass2" "${PASS2_FLOWS[@]}" || STATUS=$?
   else
     STATUS=1
   fi

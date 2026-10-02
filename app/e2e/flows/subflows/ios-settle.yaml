@@ -9,3 +9,11 @@ appId: ${APP_ID}
 # `waitForAnimationToEnd` opened the token form every time it was probed.
 - waitForAnimationToEnd:
     timeout: 5000
+# ...and then hold still for two seconds more, because "the screen stopped changing" is not "the scroll stopped".
+# The glide's last stretch moves less than a pixel between Maestro's two screenshots, so `waitForAnimationToEnd`
+# reports a static screen while Compose still counts the list as flinging -- and a tap on a flinging list only stops
+# the fling. Run 20261002T115931Z lost flow 17 that way: the screen was static, the tap landed at the centre of
+# `settings.tokenCreate` (102, 636), and the form never opened; the button sat exactly there in the failure shot.
+# Measured on w7 with the token form opened after a full scroll each time: 1 tap of 10 missed with the wait above
+# alone, 0 of 30 with this pause added. Maestro 1.41 has no sleep command, so the pause is a busy-wait in its JS.
+- evalScript: ${const t0 = Date.now(); while (Date.now() - t0 < 2000) {}}

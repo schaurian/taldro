@@ -82,3 +82,70 @@ ios_filter_flows() {
   pattern="$(printf '%s' "$IOS_SKIP_FLOWS" | sed 's/,/|/g')"
   grep -Ev "/($pattern)-" || true
 }
+
+# The one Maestro failure that says nothing about the app: the XCUITest driver Maestro installs on the simulator
+# went away mid-flow. Run pr388-ios-r6 lost it in flow 24, in the middle of a view-hierarchy request after nine
+# passing steps, and the same flow passed on the re-run. Maestro reports it as "Unknown error" in the JUnit file, so
+# the report cannot tell it from a real failure; the flow's commands-(<name>).json in the debug output carries the
+# message. Port 7001 is the driver's (Maestro's "Selected device ... using port 7001").
+IOS_DRIVER_LOST='Failed to connect to /127.0.0.1:7001'
+
+# ios_driver_lost_flows <junit xml> <debug dir> <flow files...>: of the given flow files, the ones whose failure was
+# the lost driver connection, one per line. Exit 0 when that accounts for every failure in the report, 1 when any
+# flow failed on something else (or the report is unreadable), so the caller knows whether a re-run can clear the pass.
+# A testcase is matched to its file by the flow number its name starts with: `name:` headers ("02 register with an
+# invite") keep the number, file names are `NN[a-z]-...yaml`.
+ios_driver_lost_flows() {
+  python3 - "$IOS_DRIVER_LOST" "$@" <<'PY'
+import os, re, sys
+import xml.etree.ElementTree as ET
+
+needle, junit, debug, files = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+try:
+    cases = ET.parse(junit).getroot().iter("testcase")
+except (OSError, ET.ParseError):
+    sys.exit(1)
+logs = {}
+for top, _, names in os.walk(debug):
+    for n in names:
+        if n.startswith("commands-(") and n.endswith(").json"):
+            logs[n[len("commands-("):-len(").json")]] = os.path.join(top, n)
+lost, other = [], 0
+for case in cases:
+    if case.find("failure") is None and case.find("error") is None:
+        continue
+    name = case.get("name", "")
+    path = logs.get(name)
+    with_needle = False
+    if path:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            with_needle = needle in f.read()
+    number = re.match(r"(\d+[a-z]?)[- ]", name)
+    match = [p for p in files if number and os.path.basename(p).startswith(number.group(1) + "-")]
+    if with_needle and len(match) == 1:
+        lost.append(match[0])
+    else:
+        other += 1
+for p in lost:
+    print(p)
+sys.exit(1 if other else 0)
+PY
+}
+
+# ios_retry_driver_lost <label> <env file> <status> <flow files...>: after a failed Maestro pass, run the flows that
+# failed ONLY on the lost driver once more, in a fresh `maestro test` (which installs and starts a new driver), as
+# "<label>-retry". Nothing that failed on an assertion is re-run, and the pass stays failed if anything did: the
+# retry clears the pass only when the driver accounts for every failure AND every re-run flow passes. Returns the
+# status the pass ends with.
+ios_retry_driver_lost() {
+  local label="$1" env_file="$2" status="$3" lost all_lost=0
+  shift 3
+  lost="$(ios_driver_lost_flows "$OUT_DIR/maestro-$label.xml" "$OUT_DIR/maestro-$label" "$@")" || all_lost=1
+  [ -n "$lost" ] || return "$status"
+  local retry=() line
+  while IFS= read -r line; do retry+=("$line"); done <<<"$lost"
+  log "$label: the simulator's driver dropped the connection in ${#retry[@]} flow(s); running them once more: $(basename -a "${retry[@]}" | paste -sd, -)"
+  run_maestro "$label-retry" "$env_file" "${retry[@]}" || return $?
+  [ "$all_lost" -eq 0 ] || return "$status"
+  return 0
+}
