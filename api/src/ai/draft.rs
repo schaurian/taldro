@@ -23,6 +23,7 @@ pub fn request(photo: &Photo) -> Completion<'_> {
         schema: prompt::schema(),
         schema_name: "draft",
         max_tokens: prompt::MAX_TOKENS,
+        timeout: None,
     }
 }
 

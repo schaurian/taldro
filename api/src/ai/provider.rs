@@ -111,6 +111,9 @@ pub struct Completion<'a> {
     /// in a log line and lets the test fake prove that each caller asked for its own schema.
     pub schema_name: &'static str,
     pub max_tokens: u32,
+    /// A per-call override of the client's total timeout. `None` keeps `TALDRO_AI_TIMEOUT`; the
+    /// bulk call, which writes up to twelve drafts in one answer, sets its own.
+    pub timeout: Option<Duration>,
 }
 
 /// The raw JSON **text** the provider produced, and what the call cost. Text and not a parsed

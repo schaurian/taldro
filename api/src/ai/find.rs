@@ -293,6 +293,7 @@ pub fn request<'a>(photo: &'a Photo, user: &'a str) -> Completion<'a> {
         schema: prompt::find_schema(),
         schema_name: "find",
         max_tokens: prompt::MAX_TOKENS,
+        timeout: None,
     }
 }
 

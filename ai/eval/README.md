@@ -57,3 +57,40 @@ includes and that is the floor under the plan. `name token F1` is what separates
 from a wrong one; `name exact` is the hard number to quote. Numbers from a run go into the docs
 with the model id, the date and the size of the set beside them — a figure without those three is
 not a measurement.
+
+## Bulk set
+
+Bulk intake (issue #376) is measured on its own set: one photograph of a shelf, a drawer, an open
+box or a wall, and every thing in it a careful person would catalogue, each with its box.
+`ai/eval/bulk/manifest.json` is the set: per photograph its file name, source, URL, page, author
+and licence, and the truth -- `things`, each `{name, quantity, box}` with `box` as
+`[x0, y0, x1, y1]` in thousandths of the photograph **as displayed** (EXIF-oriented). The
+photographs themselves never enter this repository:
+
+```bash
+bash ai/eval/bulk/fetch.sh                   # downloads into ~/Pictures/taldro-eval/bulk, prints sha256s
+rsync -a ~/Pictures/taldro-eval/bulk/ w0:/mnt/build/taldro-eval/bulk/
+```
+
+Thirty come from Wikimedia Commons (CC0, CC BY, CC BY-SA, public domain) and Open Images V7's
+validation split (CC BY 2.0); ten are the owner's household photographs, `owner-NN.jpg`, which are
+dropped into the directory by hand and carry `things: null` until their truth is written --
+`ai_eval` skips an entry whose `things` is null and says so. Truth written by an AI assistant is
+`provisional: true` (the #185 convention). For Open Images entries `box_from` says which boxes are
+the dataset's own human boxes (`openimages`) and which were added by eye (`eye`).
+
+**Scoring.** A draft is a truth's thing when their names score token F1 >= 0.5 and their boxes
+IoU >= 0.3, matched one-to-one, best IoU first. Recall's denominator per photograph is
+`min(|truth|, cap)`, so a dense shelf that drafts `cap` right things of twenty scores full recall;
+`more honest` counts the photographs with more than `cap` things that answered `more: true`.
+Precision is over every drafted row. The other box reading (pixels vs thousandths) is scored too,
+so the box convention is measured rather than assumed.
+
+```bash
+w0-build <ref> 'bash scripts/bulk-eval.sh claude-sonnet-5 --limit 5; echo "EXIT=$?"'
+```
+
+`scripts/bulk-eval.sh` holds the environment; for a `claude-*` model it reads the key from a
+mode-600 file on the build host and deletes that file when it exits. Results go in
+`ai/eval/results/<date>-bulk.md`. The gate (plan `2026-10-01-bulk-intake.md`, Task 3): micro
+recall >= 0.70 and micro precision >= 0.85 on Sonnet 5 at cap 12, p95 latency <= 40 s.

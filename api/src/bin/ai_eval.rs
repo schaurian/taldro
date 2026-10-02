@@ -17,6 +17,10 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use std::collections::HashSet;
+use std::time::{Duration, Instant};
+
+use taldro::ai::bulk::{self, BoxUnits, Detected, RawBulk};
 use taldro::ai::draft::{BRAND_KEY, normalise};
 use taldro::ai::ledger::cost_micro_usd;
 use taldro::ai::provider::Photo;
@@ -37,6 +41,51 @@ struct Cli {
     /// Stop after this many photographs. A sweep costs real money; this is the brake.
     #[arg(long)]
     limit: Option<usize>,
+    /// Bulk intake mode: score the bulk prompt against this manifest (`ai/eval/bulk/manifest.json`)
+    /// instead of the single-draft set. `--photos` is then the directory the manifest's files are in.
+    #[arg(long)]
+    bulk: Option<PathBuf>,
+    /// The bulk cap: at most this many detections are kept per photograph.
+    #[arg(long, default_value_t = taldro::ai::bulk::MAX_DETECTIONS)]
+    cap: u16,
+    /// How the provider's boxes are read. The other reading is scored too and reported beside it.
+    #[arg(long, default_value = "thousandths")]
+    units: Units,
+    /// Bulk mode: keep every raw answer here as `<file>.json`, and replay one instead of calling
+    /// the provider when it is already there. A second scoring of the same answers -- the other
+    /// box reading, a fixed truth -- then costs nothing.
+    #[arg(long)]
+    answers: Option<PathBuf>,
+}
+
+/// One provider answer as it came back, kept so a run can be scored again without a call.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SavedAnswer {
+    text: String,
+    input_tokens: i64,
+    output_tokens: i64,
+    latency_ms: u128,
+}
+
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+enum Units {
+    Thousandths,
+    Pixels,
+}
+
+impl Units {
+    fn box_units(self) -> BoxUnits {
+        match self {
+            Units::Thousandths => BoxUnits::Thousandths,
+            Units::Pixels => BoxUnits::Pixels,
+        }
+    }
+    fn other(self) -> Units {
+        match self {
+            Units::Thousandths => Units::Pixels,
+            Units::Pixels => Units::Thousandths,
+        }
+    }
 }
 
 /// The right answer for one photograph, as somebody wrote it down.
@@ -300,10 +349,13 @@ async fn main() -> anyhow::Result<()> {
     let mut ai: AiConfig = taldro::config::ai_from_env()?.ok_or_else(|| {
         anyhow::anyhow!("set TALDRO_AI_PROVIDER and the rest of the TALDRO_AI_* block")
     })?;
-    if let Some(model) = cli.model {
-        ai.model = model;
+    if let Some(model) = &cli.model {
+        ai.model = model.clone();
     }
     let provider = taldro::ai::provider::build(&ai)?;
+    if let Some(manifest) = &cli.bulk {
+        return run_bulk(&cli, manifest, &ai, provider.as_ref()).await;
+    }
     let files = photo_files(&cli.photos, cli.limit)?;
     anyhow::ensure!(
         !files.is_empty(),
@@ -432,6 +484,487 @@ async fn main() -> anyhow::Result<()> {
         None => eprintln!(
             "mean cost / draft  unknown: set TALDRO_AI_PRICE_INPUT_PER_MTOK and TALDRO_AI_PRICE_OUTPUT_PER_MTOK"
         ),
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Bulk intake (issue #376): one photograph, several things, each with a box.
+// ---------------------------------------------------------------------------------------------
+
+/// The calibration set: `ai/eval/bulk/manifest.json`.
+#[derive(serde::Deserialize)]
+struct Manifest {
+    photos: Vec<ManifestPhoto>,
+}
+
+#[derive(serde::Deserialize)]
+struct ManifestPhoto {
+    file: String,
+    /// `None` is "not yet written": the photo is skipped and the summary says so.
+    things: Option<Vec<TruthThing>>,
+}
+
+/// One thing a careful person would catalogue, and where it is in the photo as displayed, in
+/// thousandths.
+#[derive(serde::Deserialize, Clone)]
+struct TruthThing {
+    name: String,
+    #[serde(default = "one")]
+    quantity: i32,
+    #[serde(rename = "box")]
+    box_: [u16; 4],
+}
+
+fn one() -> i32 {
+    1
+}
+
+/// The two thresholds a draft must clear to be the truth's thing: its name and its place.
+const MATCH_NAME_F1: f64 = 0.5;
+const MATCH_IOU: f64 = 0.3;
+/// A crop "contains" its thing when it covers this much of the truth's box.
+const CROP_CONTAINS: f64 = 0.9;
+/// What the bulk route gives one provider call.
+const BULK_CALL_TIMEOUT: Duration = Duration::from_secs(60);
+
+fn area(b: [u16; 4]) -> f64 {
+    f64::from(b[2].saturating_sub(b[0])) * f64::from(b[3].saturating_sub(b[1]))
+}
+
+fn intersection(a: [u16; 4], b: [u16; 4]) -> f64 {
+    let w = f64::from(a[2].min(b[2])) - f64::from(a[0].max(b[0]));
+    let h = f64::from(a[3].min(b[3])) - f64::from(a[1].max(b[1]));
+    if w <= 0.0 || h <= 0.0 { 0.0 } else { w * h }
+}
+
+fn iou(a: [u16; 4], b: [u16; 4]) -> f64 {
+    let i = intersection(a, b);
+    let u = area(a) + area(b) - i;
+    if u <= 0.0 { 0.0 } else { i / u }
+}
+
+/// One-to-one, greedy by IoU: every (truth, draft) pair with name token F1 >= 0.5 and IoU >= 0.3,
+/// best IoU first; each truth and each draft used once.
+fn match_rows(truth: &[TruthThing], drafted: &[Detected]) -> Vec<(usize, usize, f64)> {
+    match_with(truth, drafted, MATCH_NAME_F1)
+}
+
+/// The same matching on boxes alone. A DIAGNOSTIC, never the gate: it tells a model that found
+/// the thing and named it differently from one that did not find it.
+fn box_only_matches(truth: &[TruthThing], drafted: &[Detected]) -> usize {
+    match_with(truth, drafted, f64::NEG_INFINITY).len()
+}
+
+fn match_with(
+    truth: &[TruthThing],
+    drafted: &[Detected],
+    name_f1_min: f64,
+) -> Vec<(usize, usize, f64)> {
+    let mut pairs = Vec::new();
+    for (t, tt) in truth.iter().enumerate() {
+        for (d, dd) in drafted.iter().enumerate() {
+            let Some(b) = dd.bbox else { continue };
+            let iou = iou(tt.box_, b);
+            if iou >= MATCH_IOU && token_f1(&tt.name, &dd.draft.name, None) >= name_f1_min {
+                pairs.push((t, d, iou));
+            }
+        }
+    }
+    pairs.sort_by(|a, b| b.2.total_cmp(&a.2));
+    let (mut ut, mut ud, mut out) = (HashSet::new(), HashSet::new(), Vec::new());
+    for (t, d, iou) in pairs {
+        if ut.insert(t) && ud.insert(d) {
+            out.push((t, d, iou));
+        }
+    }
+    out
+}
+
+/// One photograph, scored.
+#[derive(Debug, Default, Clone, PartialEq)]
+struct PhotoScore {
+    truth: usize,
+    drafted: usize,
+    matches: usize,
+    /// `min(|truth|, cap)`: a dense shelf that drafts `cap` right things scores full recall
+    /// (Decided question 10).
+    recall_denominator: usize,
+    quantity_exact: usize,
+    iou_sum: f64,
+    crop_contains: usize,
+}
+
+impl PhotoScore {
+    fn recall(&self) -> f64 {
+        if self.recall_denominator == 0 {
+            1.0
+        } else {
+            (self.matches as f64 / self.recall_denominator as f64).min(1.0)
+        }
+    }
+    /// `None` when nothing was drafted for a photo with things in it: undefined, and left out of
+    /// precision (its recall is 0). Nothing drafted for nothing is 1/1.
+    fn precision(&self) -> Option<f64> {
+        match (self.drafted, self.truth) {
+            (0, 0) => Some(1.0),
+            (0, _) => None,
+            (d, _) => Some(self.matches as f64 / d as f64),
+        }
+    }
+}
+
+/// Score one photograph's drafts against its truth. `sent` is the size of the image the provider
+/// saw, for the crop rectangle.
+fn score_photo(
+    truth: &[TruthThing],
+    drafted: &[Detected],
+    cap: u16,
+    sent: (u32, u32),
+) -> PhotoScore {
+    let matches = match_rows(truth, drafted);
+    let mut s = PhotoScore {
+        truth: truth.len(),
+        drafted: drafted.len(),
+        matches: matches.len(),
+        recall_denominator: truth.len().min(usize::from(cap)),
+        ..PhotoScore::default()
+    };
+    for (t, d, iou) in matches {
+        s.iou_sum += iou;
+        if truth[t].quantity == drafted[d].quantity {
+            s.quantity_exact += 1;
+        }
+        let Some(b) = drafted[d].bbox else { continue };
+        if let Some((x, y, w, h)) = bulk::crop_rect(b, sent.0, sent.1) {
+            let th = |px: u32, side: u32| -> u16 {
+                (u64::from(px) * 1000 / u64::from(side.max(1))) as u16
+            };
+            let crop = [
+                th(x, sent.0),
+                th(y, sent.1),
+                th(x + w, sent.0),
+                th(y + h, sent.1),
+            ];
+            let tb = truth[t].box_;
+            if area(tb) > 0.0 && intersection(crop, tb) / area(tb) >= CROP_CONTAINS {
+                s.crop_contains += 1;
+            }
+        }
+    }
+    s
+}
+
+#[derive(Default)]
+struct BulkTotals {
+    photos: usize,
+    failed: usize,
+    skipped: Vec<String>,
+    matches: usize,
+    recall_denominator: usize,
+    precision_matches: usize,
+    precision_drafted: usize,
+    drafted: usize,
+    quantity_exact: usize,
+    iou_sum: f64,
+    crop_contains: usize,
+    over_cap: usize,
+    over_cap_honest: usize,
+    other_matches: usize,
+    box_only_matches: usize,
+    other_iou_sum: f64,
+    latencies_ms: Vec<u128>,
+    input_tokens: i64,
+    output_tokens: i64,
+    cost_micro: i64,
+    cost_known: bool,
+}
+
+impl BulkTotals {
+    fn add(&mut self, s: &PhotoScore) {
+        self.photos += 1;
+        self.matches += s.matches;
+        self.recall_denominator += s.recall_denominator;
+        self.drafted += s.drafted;
+        if s.precision().is_some() {
+            if s.drafted == 0 {
+                // Nothing drafted for nothing: 1/1.
+                self.precision_matches += 1;
+                self.precision_drafted += 1;
+            } else {
+                self.precision_matches += s.matches;
+                self.precision_drafted += s.drafted;
+            }
+        }
+        self.quantity_exact += s.quantity_exact;
+        self.iou_sum += s.iou_sum;
+        self.crop_contains += s.crop_contains;
+    }
+    fn recall(&self) -> f64 {
+        self.matches as f64 / self.recall_denominator.max(1) as f64
+    }
+    fn precision(&self) -> f64 {
+        self.precision_matches as f64 / self.precision_drafted.max(1) as f64
+    }
+}
+
+fn percentile(sorted: &[u128], p: f64) -> u128 {
+    if sorted.is_empty() {
+        return 0;
+    }
+    let rank = ((p * sorted.len() as f64).ceil() as usize).clamp(1, sorted.len());
+    sorted[rank - 1]
+}
+
+async fn run_bulk(
+    cli: &Cli,
+    manifest: &Path,
+    ai: &AiConfig,
+    provider: &dyn taldro::ai::provider::AiProvider,
+) -> anyhow::Result<()> {
+    let manifest: Manifest = serde_json::from_str(&std::fs::read_to_string(manifest)?)?;
+    let cap = cli.cap;
+    let units = cli.units;
+    let user = taldro::ai::prompt::bulk_user(cap, &[]);
+    let mut totals = BulkTotals {
+        cost_known: true,
+        ..BulkTotals::default()
+    };
+    println!(
+        "photo\ttruth\tdrafted\tmatches\trecall\tprecision\tquantity_exact\tmean_iou\tcrop_contains\tother_unit_matches\tother_unit_mean_iou\tmore\tlatency_ms\tinput_tokens\toutput_tokens\tcost_micro_usd"
+    );
+    let mut done = 0usize;
+    for entry in &manifest.photos {
+        let Some(truth) = &entry.things else {
+            totals.skipped.push(entry.file.clone());
+            continue;
+        };
+        if cli.limit.is_some_and(|n| done >= n) {
+            break;
+        }
+        done += 1;
+        let path = cli.photos.join(&entry.file);
+        let bytes = match std::fs::read(&path) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("{}: not readable ({e}); skipped", entry.file);
+                totals.skipped.push(entry.file.clone());
+                continue;
+            }
+        };
+        let probe = taldro::images::decode::probe(&bytes).map_err(|_| {
+            anyhow::anyhow!("{}: not a JPEG or PNG this API would accept", entry.file)
+        })?;
+        let sent = bulk::prepare(&bytes, &probe)
+            .map_err(|e| anyhow::anyhow!("{}: prepare failed: {e:?}", entry.file))?;
+        let photo = Photo {
+            mime: "image/jpeg",
+            bytes: sent.jpeg,
+        };
+        let saved = cli
+            .answers
+            .as_ref()
+            .map(|dir| dir.join(format!("{}.json", entry.file)));
+        let replay: Option<SavedAnswer> = saved
+            .as_ref()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|t| serde_json::from_str(&t).ok());
+        let (text, usage, latency) = if let Some(a) = replay {
+            let usage = taldro::ai::provider::Usage {
+                input_tokens: a.input_tokens,
+                output_tokens: a.output_tokens,
+            };
+            (a.text, usage, a.latency_ms)
+        } else {
+            let started = Instant::now();
+            let answer = provider
+                .complete(bulk::request(&photo, &user, BULK_CALL_TIMEOUT))
+                .await;
+            let latency = started.elapsed().as_millis();
+            let (text, usage) = match answer {
+                Ok(pair) => pair,
+                Err(e) => {
+                    eprintln!(
+                        "{}: the provider failed after {latency} ms: {e}",
+                        entry.file
+                    );
+                    totals.failed += 1;
+                    continue;
+                }
+            };
+            if let Some(p) = &saved {
+                std::fs::create_dir_all(p.parent().expect("a directory"))?;
+                let keep = SavedAnswer {
+                    text: text.clone(),
+                    input_tokens: usage.input_tokens,
+                    output_tokens: usage.output_tokens,
+                    latency_ms: latency,
+                };
+                std::fs::write(p, serde_json::to_string(&keep)?)?;
+            }
+            (text, usage, latency)
+        };
+        totals.latencies_ms.push(latency);
+        totals.input_tokens += usage.input_tokens;
+        totals.output_tokens += usage.output_tokens;
+        let cost = cost_micro_usd(usage, ai);
+        match cost {
+            Some(c) => totals.cost_micro += c,
+            None => totals.cost_known = false,
+        }
+        let read = |u: Units| -> anyhow::Result<bulk::Normalised> {
+            let raw: RawBulk = serde_json::from_str(&text)?;
+            Ok(bulk::normalise(
+                raw,
+                cap,
+                u.box_units(),
+                (sent.width, sent.height),
+                &ai.model,
+                ai.generic,
+            ))
+        };
+        let (norm, other) = match (read(units), read(units.other())) {
+            (Ok(a), Ok(b)) => (a, b),
+            (Err(e), _) | (_, Err(e)) => {
+                eprintln!(
+                    "{}: the answer is not a bulk answer ({e}): {}",
+                    entry.file,
+                    text.chars().take(300).collect::<String>()
+                );
+                totals.failed += 1;
+                continue;
+            }
+        };
+        let score = score_photo(truth, &norm.detections, cap, (sent.width, sent.height));
+        let other_score = score_photo(truth, &other.detections, cap, (sent.width, sent.height));
+        totals.add(&score);
+        totals.other_matches += other_score.matches;
+        totals.box_only_matches += box_only_matches(truth, &norm.detections);
+        totals.other_iou_sum += other_score.iou_sum;
+        if truth.len() > usize::from(cap) {
+            totals.over_cap += 1;
+            totals.over_cap_honest += usize::from(norm.more);
+        }
+        let mean = |sum: f64, n: usize| if n == 0 { 0.0 } else { sum / n as f64 };
+        println!(
+            "{}\t{}\t{}\t{}\t{:.3}\t{}\t{}\t{:.3}\t{}\t{}\t{:.3}\t{}\t{}\t{}\t{}\t{}",
+            entry.file,
+            score.truth,
+            score.drafted,
+            score.matches,
+            score.recall(),
+            score
+                .precision()
+                .map_or("-".to_owned(), |p| format!("{p:.3}")),
+            score.quantity_exact,
+            mean(score.iou_sum, score.matches),
+            score.crop_contains,
+            other_score.matches,
+            mean(other_score.iou_sum, other_score.matches),
+            norm.more,
+            latency,
+            usage.input_tokens,
+            usage.output_tokens,
+            cost.map_or("-".to_owned(), |c| c.to_string()),
+        );
+        // What the ladder reads: the misses and the false positives, by name and box.
+        let matched = match_rows(truth, &norm.detections);
+        let (mt, md): (HashSet<usize>, HashSet<usize>) = (
+            matched.iter().map(|m| m.0).collect(),
+            matched.iter().map(|m| m.1).collect(),
+        );
+        for (i, d) in norm.detections.iter().enumerate() {
+            if !md.contains(&i) {
+                eprintln!(
+                    "{}\tFALSE\t{}\tx{}\t{:?}",
+                    entry.file, d.draft.name, d.quantity, d.bbox
+                );
+            }
+        }
+        for (i, t) in truth.iter().enumerate() {
+            if !mt.contains(&i) {
+                eprintln!(
+                    "{}\tMISS\t{}\tx{}\t{:?}",
+                    entry.file, t.name, t.quantity, t.box_
+                );
+            }
+        }
+    }
+
+    let mut lat = totals.latencies_ms.clone();
+    lat.sort_unstable();
+    let answered = totals.latencies_ms.len();
+    eprintln!(
+        "\n--- bulk: {} at cap {cap}, boxes read as {units:?}, {} photographs scored ---",
+        ai.model, totals.photos
+    );
+    eprintln!("failed             {}", totals.failed);
+    eprintln!(
+        "skipped            {} ({})",
+        totals.skipped.len(),
+        totals.skipped.join(", ")
+    );
+    eprintln!(
+        "micro recall       {:.3}  ({} of {})",
+        totals.recall(),
+        totals.matches,
+        totals.recall_denominator
+    );
+    eprintln!(
+        "micro precision    {:.3}  ({} of {})",
+        totals.precision(),
+        totals.precision_matches,
+        totals.precision_drafted
+    );
+    let m = totals.matches.max(1) as f64;
+    eprintln!(
+        "quantity exact     {:.3}  (over matches)",
+        totals.quantity_exact as f64 / m
+    );
+    eprintln!(
+        "mean IoU           {:.3}  (over matches)",
+        totals.iou_sum / m
+    );
+    eprintln!(
+        "crop contains      {:.3}  (over matches)",
+        totals.crop_contains as f64 / m
+    );
+    eprintln!(
+        "other unit ({:?})  {} matches, mean IoU {:.3}",
+        units.other(),
+        totals.other_matches,
+        totals.other_iou_sum / totals.other_matches.max(1) as f64
+    );
+    eprintln!(
+        "boxes alone        recall {:.3}, precision {:.3}  (diagnostic: IoU only, names ignored)",
+        totals.box_only_matches as f64 / totals.recall_denominator.max(1) as f64,
+        totals.box_only_matches as f64 / totals.drafted.max(1) as f64
+    );
+    eprintln!(
+        "more honest        {} of {} photographs with more than {cap} things",
+        totals.over_cap_honest, totals.over_cap
+    );
+    eprintln!(
+        "latency p50 / p95  {} ms / {} ms",
+        percentile(&lat, 0.5),
+        percentile(&lat, 0.95)
+    );
+    eprintln!(
+        "tokens / photo     {:.0} in, {:.0} out",
+        totals.input_tokens as f64 / answered.max(1) as f64,
+        totals.output_tokens as f64 / answered.max(1) as f64
+    );
+    if totals.cost_known {
+        let usd = totals.cost_micro as f64 / 1e6;
+        eprintln!(
+            "cost               ${usd:.4} total, ${:.5} / photo, ${:.5} / detection",
+            usd / answered.max(1) as f64,
+            usd / totals.drafted.max(1) as f64
+        );
+    } else {
+        eprintln!(
+            "cost               unknown: set TALDRO_AI_PRICE_INPUT_PER_MTOK and TALDRO_AI_PRICE_OUTPUT_PER_MTOK"
+        );
     }
     Ok(())
 }
@@ -597,5 +1130,92 @@ mod tests {
         assert!((totals.mean_input() - 1500.0).abs() < 1e-9);
         assert!((totals.mean_output() - 150.0).abs() < 1e-9);
         assert!((totals.mean_cost_usd().unwrap() - 0.0045).abs() < 1e-9);
+    }
+    fn thing(name: &str, b: [u16; 4]) -> TruthThing {
+        TruthThing {
+            name: name.to_owned(),
+            quantity: 1,
+            box_: b,
+        }
+    }
+
+    /// Drafts built the way the route builds them: through `bulk::normalise`.
+    fn drafts(rows: &[(&str, [u16; 4])]) -> Vec<Detected> {
+        let raw: RawBulk = serde_json::from_value(serde_json::json!({
+            "detections": rows.iter().map(|(n, b)| serde_json::json!({"name": n, "bbox": b})).collect::<Vec<_>>(),
+        }))
+        .unwrap();
+        bulk::normalise(raw, 99, BoxUnits::Thousandths, (1000, 1000), "m", false).detections
+    }
+
+    /// MB4: one truth row matches at most one draft.
+    /// Mutation: allow a truth row to match twice (drop `ut.insert(t) &&`) -> 2 matches.
+    #[test]
+    fn two_drafts_of_one_thing_count_once() {
+        let truth = [thing("Mug", [100, 100, 300, 300])];
+        let d = drafts(&[
+            ("Mug", [100, 100, 300, 300]),
+            ("Coffee mug", [110, 110, 300, 300]),
+        ]);
+        let s = score_photo(&truth, &d, 12, (1000, 1000));
+        assert_eq!(s.matches, 1);
+        assert!((s.precision().unwrap() - 0.5).abs() < 1e-9);
+        assert!((s.recall() - 1.0).abs() < 1e-9);
+    }
+
+    /// The right name in the wrong place is not the thing, and the right place with the wrong
+    /// name is not either. Mutation: drop the IoU threshold -> the IoU 0.2 draft matches.
+    #[test]
+    fn a_box_without_iou_is_no_match() {
+        let truth = [thing("Mug", [0, 0, 100, 100])];
+        // 100x100 against 500x100 sharing the first 100: IoU exactly 0.2.
+        assert!((iou([0, 0, 100, 100], [0, 0, 500, 100]) - 0.2).abs() < 1e-9);
+        let s = score_photo(
+            &truth,
+            &drafts(&[("Mug", [0, 0, 500, 100])]),
+            12,
+            (1000, 1000),
+        );
+        assert_eq!(s.matches, 0);
+        assert_eq!(s.precision(), Some(0.0));
+        // IoU 1/3 is over the line.
+        assert_eq!(
+            match_rows(&truth, &drafts(&[("Mug", [50, 0, 150, 100])])).len(),
+            1
+        );
+        assert!(match_rows(&truth, &drafts(&[("Hammer", [0, 0, 100, 100])])).is_empty());
+        // Names ignored, the box is enough: the diagnostic and only the diagnostic.
+        assert_eq!(
+            box_only_matches(&truth, &drafts(&[("Hammer", [0, 0, 100, 100])])),
+            1
+        );
+    }
+
+    /// Decided question 10: recall's denominator is `min(|truth|, cap)`.
+    /// Mutation: divide by `|truth|` -> 12/20.
+    #[test]
+    fn recall_is_over_the_cap() {
+        let truth: Vec<TruthThing> = (0..20u16)
+            .map(|i| thing(&format!("Jar {i}"), [i * 50, 0, i * 50 + 40, 100]))
+            .collect();
+        let rows: Vec<(String, [u16; 4])> = (0..12u16)
+            .map(|i| (format!("Jar {i}"), [i * 50, 0, i * 50 + 40, 100]))
+            .collect();
+        let rows: Vec<(&str, [u16; 4])> = rows.iter().map(|(n, b)| (n.as_str(), *b)).collect();
+        let s = score_photo(&truth, &drafts(&rows), 12, (1000, 1000));
+        assert_eq!(s.matches, 12);
+        assert!((s.recall() - 1.0).abs() < 1e-9, "{}", s.recall());
+        assert_eq!(s.precision(), Some(1.0));
+        let mut t = BulkTotals::default();
+        t.add(&s);
+        assert!((t.recall() - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn percentiles_are_nearest_rank() {
+        let v: Vec<u128> = (1..=20).collect();
+        assert_eq!(percentile(&v, 0.5), 10);
+        assert_eq!(percentile(&v, 0.95), 19);
+        assert_eq!(percentile(&[], 0.5), 0);
     }
 }

@@ -142,6 +142,7 @@ async fn the_anthropic_client_asks_without_an_image() {
             schema: taldro::ai::ask::schema(),
             schema_name: "answer",
             max_tokens: taldro::ai::ask::MAX_TOKENS,
+            timeout: None,
         })
         .await
         .expect("an answer");
@@ -224,5 +225,73 @@ async fn a_provider_error_status_is_an_unbilled_upstream_failure() {
     assert!(
         matches!(e, AiError::Refused { .. }),
         "a refused status is the one failure that hands the action back"
+    );
+}
+
+/// Starts a server that answers only after `delay` -- longer than any per-call timeout below.
+async fn serve_slowly(path: &'static str, delay: Duration) -> String {
+    let app = axum::Router::new().route(
+        path,
+        post(move || async move {
+            tokio::time::sleep(delay).await;
+            Json(json!({}))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr: SocketAddr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    format!("http://{addr}")
+}
+
+/// `Completion::timeout` overrides the client's own deadline for one call: the bulk call (#376)
+/// gets its own 60 s whatever `TALDRO_AI_TIMEOUT` says. The client here waits 120 s and the
+/// server answers after 30 s; a call that asked for 1 s gives up at 1 s and says so. One test per
+/// client, each on its own runtime.
+/// Mutation: drop `builder.timeout(t)` -> the call waits the 30 s out and the server's answer
+/// comes back instead of `Timeout(1s)`.
+#[tokio::test]
+async fn a_per_call_timeout_overrides_the_anthropic_clients_deadline() {
+    let short = Duration::from_secs(1);
+    let photo = photo();
+    let user = taldro::ai::prompt::bulk_user(12, &[]);
+    let base = serve_slowly("/v1/messages", Duration::from_secs(30)).await;
+    let cfg = config(
+        AiProviderKind::Anthropic,
+        format!("{base}/v1/messages"),
+        Some("sk-ant-test"),
+    );
+    let anthropic = taldro::ai::anthropic::AnthropicProvider::new(&cfg).expect("a provider");
+    let err = anthropic
+        .complete(taldro::ai::bulk::request(&photo, &user, short))
+        .await
+        .expect_err("the call must give up");
+    assert!(matches!(err, AiError::Timeout(t) if t == short), "{err:?}");
+}
+
+/// The same for the OpenAI-compatible client.
+/// Mutation: drop `request.timeout(t)` -> the server's answer comes back after 30 s.
+#[tokio::test]
+async fn a_per_call_timeout_overrides_the_openai_clients_deadline() {
+    let short = Duration::from_secs(1);
+    let photo = photo();
+    let user = taldro::ai::prompt::bulk_user(12, &[]);
+    let base = serve_slowly("/v1/chat/completions", Duration::from_secs(30)).await;
+    let cfg = config(
+        AiProviderKind::OpenAiCompatible,
+        format!("{base}/v1/chat/completions"),
+        None,
+    );
+    let openai = taldro::ai::openai::OpenAiProvider::new(&cfg).expect("a provider");
+    let started = std::time::Instant::now();
+    let err = openai
+        .complete(taldro::ai::bulk::request(&photo, &user, short))
+        .await
+        .expect_err("the call must give up");
+    assert!(
+        matches!(err, AiError::Timeout(t) if t == short),
+        "{err:?} after {:?}",
+        started.elapsed()
     );
 }

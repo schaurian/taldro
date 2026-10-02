@@ -227,6 +227,24 @@ pub fn decode(bytes: Vec<u8>, probe: &Probe) -> AppResult<DecodedImage> {
     })
 }
 
+/// The whole image, decoded and oriented: what a person sees when they look at the photograph.
+/// For the bulk route, which crops from it, so a box the provider drew on the displayed picture
+/// lands on the same pixels here. Run it in `spawn_blocking`, holding the permits for
+/// [`Probe::cost_mib`] -- it allocates the full bitmap, and a quarter turn a second one.
+pub fn oriented(bytes: &[u8], probe: &Probe) -> AppResult<DynamicImage> {
+    let decoder = reader(bytes, probe.format)
+        .into_decoder()
+        .map_err(decode_error)?;
+    if decoder.dimensions() != (probe.width, probe.height) {
+        return Err(AppError::BadRequest(
+            "image cannot be decoded: its header is inconsistent".into(),
+        ));
+    }
+    let mut img = DynamicImage::from_decoder(decoder).map_err(decode_error)?;
+    img.apply_orientation(probe.orientation);
+    Ok(img)
+}
+
 /// Probe and decode in one go, without the memory budget. For tests and measurement only: the
 /// request path asks the budget for [`Probe::cost_mib`] between the two.
 pub fn process(bytes: Vec<u8>) -> AppResult<DecodedImage> {
@@ -277,7 +295,7 @@ fn swaps_sides(orientation: Orientation) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use image::{GenericImageView, ImageBuffer, Rgb};
 
@@ -423,7 +441,12 @@ mod tests {
         let img: image::RgbImage = ImageBuffer::from_fn(4, 2, |_, _| Rgb([0u8, 255, 0]));
         let mut buf = Cursor::new(Vec::new());
         img.write_to(&mut buf, ImageFormat::Jpeg).unwrap();
-        let jpeg = buf.into_inner();
+        with_orientation6(&buf.into_inner())
+    }
+
+    /// Any baseline JPEG with the orientation-6 APP1 segment spliced in after its SOI marker.
+    /// Shared with `ai::bulk`'s tests, which need a rotated photograph of their own.
+    pub(crate) fn with_orientation6(jpeg: &[u8]) -> Vec<u8> {
         assert_eq!(&jpeg[..2], &[0xFF, 0xD8]);
         // APP1: marker, length 34, "Exif\0\0", TIFF header (II, 42, IFD at 8), one entry:
         // tag 0x0112 Orientation, type SHORT, count 1, value 6, then next-IFD 0.

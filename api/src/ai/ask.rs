@@ -501,6 +501,7 @@ pub async fn ask(
         schema: schema(),
         schema_name: "answer",
         max_tokens: MAX_TOKENS,
+        timeout: None,
     };
     let (raw, usage) = match provider.complete(completion).await {
         Ok(pair) => pair,

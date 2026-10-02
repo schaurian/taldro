@@ -252,6 +252,125 @@ call this thing. Short names only, the way a label reads: no sentences, no descr
 brands or sizes. If the names above tell you nothing about this thing, answer with the closest
 names you would use for it yourself. An empty list is allowed.";
 
+/// The bulk call's system turn: one photograph of a shelf, a drawer, an open box or a wall, and
+/// every thing in it a person would catalogue. The per-field rules are the single draft's, said
+/// again here because this turn replaces [`SYSTEM`] rather than extending it. Only the *Skip* and
+/// *Count* paragraphs may change under the calibration ladder (`ai/eval/results/*-bulk.md`).
+pub const BULK_SYSTEM: &str = "\
+You catalogue a household's things from one photograph of a shelf, a drawer, an open box or a wall,
+for a home inventory. Answer with the JSON object the schema describes and nothing else.
+
+List each distinct thing a person would catalogue, in reading order: top to bottom, then left to
+right. For each one, the fields follow the same rules as a single item:
+- name: what the thing IS, short and generic, two to four words; the brand may go in front when it is
+  identifiable and tells the thing apart. No model numbers, colours or sizes in the name.
+- description: one plain sentence of what is visible.
+- properties: at most five key/value pairs, only what is visible or printed on the thing; brand
+  whenever identifiable, never guessed. Keys are lowercase single words. Never where it is kept.
+- tags: at most three lowercase search words.
+- quantity: identical things side by side are ONE entry with their count; different things are
+  separate entries.
+- bbox: the thing's box as [x0, y0, x1, y1] in thousandths of the image width and height (0 to 1000),
+  x0 < x1 and y0 < y1. For one entry with a quantity, the box around all of them.
+- confidence: 0 to 1, how sure you are of the name.
+- from_image: the field names you read off the photo rather than inferred.
+Never write serial numbers or barcodes. Never guess a room, shelf, box or location in any field.
+
+Skip: the shelf, the furniture, the wall, the floor, and what is built into the room (a stove top,
+a sink); packaging around something else, and paper or plastic bags; food and fresh produce; people,
+pets and what a person is wearing; what is shown on a screen or written on paper, and loose papers,
+cards, labels and signs; a part of something you list (a lid, a knob, a handle, a strap, the
+attachment on a machine); anything so small or hidden you could only call it \"object\". A closed
+container whose contents you cannot see is listed as the container.
+
+Count: list at most the number of things the user turn allows. If there are more, list the first
+ones in reading order and set more to true; otherwise more is false.";
+
+/// The bulk call's user turn: the cap, and -- when there is an inventory to name things after --
+/// a sample of its names (D12), under the find route's heading.
+pub fn bulk_user(cap: u16, names: &[String]) -> String {
+    let mut out = format!("List the things in this photograph, at most {cap}.");
+    if !names.is_empty() {
+        out.push_str("\n\n");
+        out.push_str(FIND_NAMES_HEAD);
+        out.push('\n');
+        for name in names {
+            out.push_str("- ");
+            out.push_str(name);
+            out.push('\n');
+        }
+        out.push('\n');
+        out.push_str("Name each thing the way this inventory names things.");
+    }
+    out
+}
+
+const OBJ_INTEGER: Node = Node::Obj(&[("type", Node::Str("integer"))]);
+const NUMBER_ARRAY: Node = Node::Obj(&[
+    ("type", Node::Str("array")),
+    ("items", Node::Obj(&[("type", Node::Str("number"))])),
+]);
+
+/// One detection: a draft without `serial` and `barcode` (D8), plus its count and its box. Every
+/// field required, no numeric constraint anywhere (#250) -- the box's range is the prompt's
+/// request and [`crate::ai::bulk::normalise`]'s rule.
+const DETECTION: Node = Node::Obj(&[
+    ("type", Node::Str("object")),
+    ("additionalProperties", Node::Bool(false)),
+    (
+        "required",
+        Node::List(&[
+            "name",
+            "description",
+            "properties",
+            "tags",
+            "quantity",
+            "bbox",
+            "confidence",
+            "from_image",
+        ]),
+    ),
+    (
+        "properties",
+        Node::Obj(&[
+            ("name", OBJ_STRING),
+            ("description", OBJ_STRING),
+            ("properties", PROPERTY_LIST),
+            ("tags", STRING_ARRAY),
+            ("quantity", OBJ_INTEGER),
+            ("bbox", NUMBER_ARRAY),
+            ("confidence", OBJ_NUMBER),
+            ("from_image", STRING_ARRAY),
+        ]),
+    ),
+]);
+
+const BULK_SCHEMA: Node = Node::Obj(&[
+    ("type", Node::Str("object")),
+    ("additionalProperties", Node::Bool(false)),
+    ("required", Node::List(&["detections", "more"])),
+    (
+        "properties",
+        Node::Obj(&[
+            (
+                "detections",
+                Node::Obj(&[("type", Node::Str("array")), ("items", DETECTION)]),
+            ),
+            ("more", Node::Obj(&[("type", Node::Str("boolean"))])),
+        ]),
+    ),
+]);
+
+/// The bulk call's schema as the bytes it is sent as, key order intact.
+pub fn bulk_schema() -> Box<serde_json::value::RawValue> {
+    crate::ai::schema::to_raw(&BULK_SCHEMA)
+}
+
+/// The bulk schema as a `Value`, for tests. Parsed from the very bytes [`bulk_schema`] produces.
+pub fn bulk_schema_value() -> serde_json::Value {
+    serde_json::from_str(bulk_schema().get()).expect("valid JSON")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -543,5 +662,76 @@ mod tests {
         let empty = crate::ai::find::user_turn(&[]);
         assert!(empty.contains("- (none)"), "{empty}");
         assert!(empty.contains(FIND_ASK), "{empty}");
+    }
+    /// The bulk schema is one a provider accepts (every object closed, at any depth), its
+    /// detection fields are in the order a thing is described in, and it asks for neither a
+    /// serial nor a barcode (D8). The two prompt rules the bulk route is judged by are stated.
+    /// Mutation: drop `additionalProperties` from DETECTION -> the walk finds it open.
+    #[test]
+    fn the_bulk_schema_and_prompt() {
+        fn open_objects(node: &serde_json::Value, path: &str, found: &mut Vec<String>) {
+            if node.get("type").and_then(|t| t.as_str()) == Some("object")
+                && node.get("additionalProperties") != Some(&serde_json::Value::Bool(false))
+            {
+                found.push(path.to_owned());
+            }
+            if let Some(map) = node.as_object() {
+                for (k, v) in map {
+                    open_objects(v, &format!("{path}/{k}"), found);
+                }
+            }
+            if let Some(items) = node.as_array() {
+                for (i, v) in items.iter().enumerate() {
+                    open_objects(v, &format!("{path}/{i}"), found);
+                }
+            }
+        }
+        let mut open = Vec::new();
+        open_objects(&bulk_schema_value(), "", &mut open);
+        assert!(open.is_empty(), "the provider would answer 400: {open:?}");
+
+        // Key order survives only in the bytes; a `Value` sorts it away.
+        let raw = bulk_schema();
+        let text = raw.get();
+        let items = &text[text
+            .find("\"items\":{\"type\":\"object\"")
+            .expect("detection items")..];
+        let order = [
+            "\"name\":",
+            "\"description\":",
+            "\"properties\":",
+            "\"tags\":",
+            "\"quantity\":",
+            "\"bbox\":",
+            "\"confidence\":",
+            "\"from_image\":",
+        ];
+        let props = &items[items.find("\"properties\":{").expect("properties")..];
+        let at: Vec<usize> = order
+            .iter()
+            .map(|k| {
+                props[1..]
+                    .find(k)
+                    .map(|i| i + 1)
+                    .unwrap_or_else(|| panic!("{k} missing"))
+            })
+            .collect();
+        assert!(at.windows(2).all(|w| w[0] < w[1]), "{at:?} in {props}");
+        let v = bulk_schema_value();
+        let det = &v["properties"]["detections"]["items"];
+        assert!(det["properties"]["serial"].is_null() && det["properties"]["barcode"].is_null());
+        assert_eq!(det["required"].as_array().unwrap().len(), 8);
+        assert_eq!(v["required"], serde_json::json!(["detections", "more"]));
+
+        assert!(BULK_SYSTEM.contains("Never write serial numbers or barcodes"));
+        assert!(BULK_SYSTEM.contains("in reading order"));
+        let user = bulk_user(5, &[]);
+        assert!(user.contains("at most 5"), "{user}");
+        assert!(!user.contains(FIND_NAMES_HEAD), "{user}");
+        let named = bulk_user(12, &["Bohrmaschine".to_owned()]);
+        assert!(
+            named.contains(FIND_NAMES_HEAD) && named.contains("- Bohrmaschine"),
+            "{named}"
+        );
     }
 }

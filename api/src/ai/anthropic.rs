@@ -206,15 +206,19 @@ impl AiProvider for AnthropicProvider {
 
     fn complete<'a>(&'a self, req: Completion<'a>) -> CompleteFuture<'a> {
         Box::pin(async move {
-            let response = self
+            let mut builder = self
                 .http
                 .post(&self.endpoint)
                 .header("x-api-key", &self.api_key)
                 .header("anthropic-version", API_VERSION)
-                .json(&request_body(&self.model, &req))
+                .json(&request_body(&self.model, &req));
+            if let Some(t) = req.timeout {
+                builder = builder.timeout(t);
+            }
+            let response = builder
                 .send()
                 .await
-                .map_err(|e| classify_send(&e, self.timeout))?;
+                .map_err(|e| classify_send(&e, req.timeout.unwrap_or(self.timeout)))?;
             let status = response.status();
             // An empty body here is a connection that dropped mid-response. Under a 2xx that is
             // an accepted request whose answer never arrived whole, which `parse_response` turns
@@ -245,6 +249,7 @@ mod tests {
             schema: crate::ai::prompt::schema(),
             schema_name: "draft",
             max_tokens: crate::ai::prompt::MAX_TOKENS,
+            timeout: None,
         }
     }
 

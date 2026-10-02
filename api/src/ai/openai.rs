@@ -205,10 +205,13 @@ impl AiProvider for OpenAiProvider {
             if let Some(key) = &self.api_key {
                 request = request.bearer_auth(key);
             }
+            if let Some(t) = req.timeout {
+                request = request.timeout(t);
+            }
             let response = request
                 .send()
                 .await
-                .map_err(|e| classify_send(&e, self.timeout))?;
+                .map_err(|e| classify_send(&e, req.timeout.unwrap_or(self.timeout)))?;
             let status = response.status();
             // An empty body here is a connection that dropped mid-response; under a 2xx that is
             // an accepted request whose cost nobody knows, which is kept rather than released.
@@ -237,6 +240,7 @@ mod tests {
             schema: crate::ai::prompt::schema(),
             schema_name: "draft",
             max_tokens: crate::ai::prompt::MAX_TOKENS,
+            timeout: None,
         }
     }
 
