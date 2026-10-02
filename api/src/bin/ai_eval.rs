@@ -107,6 +107,20 @@ struct Cli {
     /// on `ai/eval/bulk/container.json` (2026-10-02, #376).
     #[arg(long, value_enum, default_value_t = BulkPrompt::Shelf)]
     prompt: BulkPrompt,
+    /// Find-verification mode (#408): this manifest (`ai/eval/find/manifest.json`) maps each
+    /// photograph in `--photos` to the find calibration cases it stands for. Each case's candidates
+    /// go back to the provider with the photograph and one question: which, if any, is it? Raw
+    /// answers are kept in, and replayed from, `--answers` as in bulk mode.
+    #[arg(long)]
+    find_verify: Option<PathBuf>,
+    /// Find-verification mode: the directory holding `find_calibration_alternatives.json` and
+    /// `find_calibration_e2e.json`.
+    #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures"))]
+    find_fixtures: PathBuf,
+    /// Find-verification mode: ask for every entry the photograph could be (a list, empty for
+    /// none) instead of one entry or none.
+    #[arg(long)]
+    verify_several: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
@@ -169,7 +183,7 @@ fn humantime_like(raw: &str) -> Result<Duration, String> {
 }
 
 /// One provider answer as it came back, kept so a run can be scored again without a call.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct SavedAnswer {
     text: String,
     input_tokens: i64,
@@ -510,6 +524,9 @@ async fn main() -> anyhow::Result<()> {
     }
     if let Some(set) = &cli.ask {
         return run_ask(&cli, set, &ai, provider.as_ref()).await;
+    }
+    if let Some(manifest) = &cli.find_verify {
+        return run_find_verify(&cli, manifest, &ai, provider.as_ref()).await;
     }
     let files = photo_files(&cli.photos, cli.limit)?;
     // `--find`: every true name of the set, in file order, for the inventory sample.
@@ -1639,6 +1656,589 @@ fn calibrate_names(cli: &Cli, manifest: &Path, pairs: &Path) -> anyhow::Result<(
     for (c, [a, b]) in missed.iter().take(8) {
         eprintln!("  farthest synonyms:        {c:.3}  {a} / {b}");
     }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Find verification (issue #408): an experiment, not a product change.
+//
+// With embeddings on, "Nothing you have matches" is practically unreachable: an absent thing still
+// scores 0.80-0.87 against the nearest thing an inventory holds and comes back as "maybe". The
+// hypothesis measured here: after retrieval, send the photograph and the top `find::CANDIDATES`
+// names back to the model and ask which, if any, it is. Retrieval is NOT re-run: each case's
+// candidates and scores are the committed calibration fixtures' (the production path, with the
+// provider's alternatives), so the only thing that varies is the question this mode adds.
+//
+// Four verdicts per case:
+// - `current`: `find::decide` over the fixture's scores, exactly as it ships;
+// - `verify`: every find verified -- one pick is the answer (`sure`), several are "maybe" with
+//   just those, none is "nothing";
+// - `maybe-only`: the same, but only where `current` says "maybe"; `sure` and "nothing" stand;
+// - `maybe-filter`: verified only where `current` says "maybe", and the verification may only
+//   NARROW: none is "nothing", any picks stay "maybe" with just those. It never makes a `sure`;
+// - `absence-gate`: verified only where `current` says "maybe", and the verification decides
+//   ONLY absence: none is "nothing", any pick leaves the shipped "maybe" exactly as it was.
+//
+// Two questions: one entry or none (the default), or with `--verify-several` every entry the
+// photograph cannot tell apart, or none.
+//
+// Per photograph, the find call itself is made once too, with the case inventory's own names, so
+// the verification's cost and latency can be set beside the call every find already pays for.
+// ---------------------------------------------------------------------------------------------
+
+/// The verification question's system turn: one entry or none.
+const VERIFY_SYSTEM: &str = "\
+You compare one photograph with a few entries from a person's home inventory. Each entry is the \
+name that person gave a thing they own -- in any language, sometimes short or odd. Decide whether \
+one of the entries IS the thing in the photograph: a name this person could have given to exactly \
+this kind of thing. Answer with that entry's number. If none of them is, answer 0. A thing of a \
+related or neighbouring kind is not a match, and neither is an entry that is merely the closest: \
+0 is a normal and frequent answer. If several entries could be it, answer the one that fits best.";
+
+/// The verification question's system turn with `--verify-several`: every entry it could be.
+const VERIFY_SYSTEM_SEVERAL: &str = "\
+You compare one photograph with a few entries from a person's home inventory. Each entry is the \
+name that person gave a thing they own -- in any language, sometimes short or odd. Decide which \
+of the entries could BE the thing in the photograph: a name this person could have given to \
+exactly this kind of thing. Answer with their numbers: usually one, more than one only when the \
+photograph cannot tell them apart. If none of them is, answer an empty list. A thing of a related \
+or neighbouring kind is not a match, and neither is an entry that is merely the closest: an empty \
+list is a normal and frequent answer.";
+
+/// The verification answer's output budget: one small integer in one small object.
+const VERIFY_MAX_TOKENS: u32 = 64;
+
+/// The verification answer's schema: one integer, 0 for none -- or with `several` a list, empty
+/// for none. The range is checked in [`read_picks`], not here: a numeric bound is not something
+/// every provider's structured output enforces, and an out-of-range answer must be counted as a
+/// failure, never read as "none".
+fn verify_schema(several: bool) -> Box<serde_json::value::RawValue> {
+    let schema = if several {
+        serde_json::json!({
+            "type": "object",
+            "properties": {
+                "matches": {
+                    "type": "array",
+                    "items": { "type": "integer" },
+                    "description": "The numbers of the entries that could be the thing in the photograph; empty when none is."
+                }
+            },
+            "required": ["matches"],
+            "additionalProperties": false
+        })
+    } else {
+        serde_json::json!({
+        "type": "object",
+        "properties": {
+            "match": {
+                "type": "integer",
+                "description": "The number of the entry that is the thing in the photograph, or 0 when none is."
+            }
+        },
+        "required": ["match"],
+        "additionalProperties": false
+        })
+    };
+    serde_json::value::to_raw_value(&schema).expect("a constant schema serialises")
+}
+
+/// The verification question's user turn: the candidates, numbered from 1.
+fn verify_user(candidates: &[String], several: bool) -> String {
+    let mut out = String::from("The entries:\n");
+    for (i, name) in candidates.iter().enumerate() {
+        out.push_str(&format!("{}. {name}\n", i + 1));
+    }
+    out.push_str(if several {
+        "\nWhich entries could be the thing in the photograph? An empty list if none."
+    } else {
+        "\nWhich entry is the thing in the photograph? 0 if none is."
+    });
+    out
+}
+
+#[derive(serde::Deserialize)]
+struct FindManifest {
+    photos: Vec<FindPhoto>,
+}
+
+#[derive(serde::Deserialize)]
+struct FindPhoto {
+    file: String,
+    cases: Vec<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct CalibrationFixture {
+    passages: Vec<String>,
+    queries: Vec<CalibrationCase>,
+}
+
+#[derive(serde::Deserialize, Clone)]
+struct CalibrationCase {
+    q: String,
+    truth: String,
+    top: Vec<Hit>,
+}
+
+#[derive(serde::Deserialize, Clone)]
+struct Hit {
+    name: String,
+    score: f32,
+}
+
+/// An item's name out of a fixture passage (`passage: NAME\nDESCRIPTION`).
+fn passage_name(passage: &str) -> &str {
+    let p = passage.strip_prefix("passage: ").unwrap_or(passage);
+    p.split('\n').next().unwrap_or(p)
+}
+
+/// What a find answers.
+#[derive(Clone, Debug, PartialEq)]
+enum Verdict {
+    Sure(String),
+    Maybe(Vec<String>),
+    Nothing,
+}
+
+impl Verdict {
+    fn label(&self) -> String {
+        match self {
+            Verdict::Sure(name) => format!("SURE {name}"),
+            Verdict::Maybe(names) => format!("maybe/{}", names.len()),
+            Verdict::Nothing => "nothing".to_owned(),
+        }
+    }
+}
+
+/// The verdict as it ships: `find::decide` over the fixture's scores, on the meaning path.
+fn current_verdict(top: &[Hit]) -> Verdict {
+    use taldro::ai::find::{FindMatch, Scored, decide};
+    let scored: Vec<Scored> = top
+        .iter()
+        .enumerate()
+        .map(|(i, h)| Scored {
+            id: uuid::Uuid::from_u128(i as u128),
+            score: h.score,
+        })
+        .collect();
+    let (kept, sure) = decide(scored, FindMatch::Meaning);
+    let names: Vec<String> = kept
+        .iter()
+        .map(|s| top[s.id.as_u128() as usize].name.clone())
+        .collect();
+    match (names.first(), sure) {
+        (None, _) => Verdict::Nothing,
+        (Some(best), true) => Verdict::Sure(best.clone()),
+        (Some(_), false) => Verdict::Maybe(names),
+    }
+}
+
+/// What the verification is shown: everything retrieval would offer before the spread cut -- at or
+/// above `FLOOR`, at most `CANDIDATES` -- best first.
+fn verify_candidates(top: &[Hit]) -> Vec<String> {
+    use taldro::ai::find::{CANDIDATES, FLOOR};
+    top.iter()
+        .filter(|h| h.score >= FLOOR)
+        .take(CANDIDATES)
+        .map(|h| h.name.clone())
+        .collect()
+}
+
+/// The verification answer as zero-based candidate indices, in candidate order and without
+/// repeats; empty is "none of them". Any number outside the list is an error, never "none".
+fn read_picks(text: &str, n: usize, several: bool) -> anyhow::Result<Vec<usize>> {
+    #[derive(serde::Deserialize)]
+    struct One {
+        #[serde(rename = "match")]
+        pick: i64,
+    }
+    #[derive(serde::Deserialize)]
+    struct Several {
+        matches: Vec<i64>,
+    }
+    let raw: Vec<i64> = if several {
+        serde_json::from_str::<Several>(text)?.matches
+    } else {
+        match serde_json::from_str::<One>(text)?.pick {
+            0 => Vec::new(),
+            k => vec![k],
+        }
+    };
+    let mut picks = raw
+        .iter()
+        .map(|&k| match usize::try_from(k) {
+            Ok(k) if (1..=n).contains(&k) => Ok(k - 1),
+            _ => anyhow::bail!("answered {k} of {n} candidates"),
+        })
+        .collect::<anyhow::Result<Vec<usize>>>()?;
+    picks.sort_unstable();
+    picks.dedup();
+    Ok(picks)
+}
+
+/// The verified verdict: one pick is the answer, several are "maybe" with just those, none is
+/// "nothing".
+fn verified_verdict(candidates: &[String], picks: &[usize]) -> Verdict {
+    match picks {
+        [] => Verdict::Nothing,
+        [i] => Verdict::Sure(candidates[*i].clone()),
+        many => Verdict::Maybe(many.iter().map(|&i| candidates[i].clone()).collect()),
+    }
+}
+
+/// The absence gate: only a "maybe" is verified, and the verification decides only whether there
+/// is anything at all -- none is "nothing", any pick leaves the shipped list untouched.
+fn absence_gate_verdict(current: &Verdict, picks: &[usize]) -> Verdict {
+    match current {
+        Verdict::Maybe(_) if picks.is_empty() => Verdict::Nothing,
+        other => other.clone(),
+    }
+}
+
+/// The narrowing variant: only a "maybe" is verified, and the verification may only take
+/// candidates away -- none is "nothing", any picks stay "maybe" with just those, never `sure`.
+fn maybe_filter_verdict(current: &Verdict, candidates: &[String], picks: &[usize]) -> Verdict {
+    match current {
+        Verdict::Maybe(_) if picks.is_empty() => Verdict::Nothing,
+        Verdict::Maybe(_) => Verdict::Maybe(picks.iter().map(|&i| candidates[i].clone()).collect()),
+        other => other.clone(),
+    }
+}
+
+/// The cheaper variant: the verification decides only where the shipped rule says "maybe".
+fn maybe_only_verdict(current: &Verdict, verified: &Verdict) -> Verdict {
+    match current {
+        Verdict::Maybe(_) => verified.clone(),
+        other => other.clone(),
+    }
+}
+
+/// One verdict against the truth (`None` for a thing the inventory does not hold).
+#[derive(Debug, Default, PartialEq)]
+struct Graded {
+    /// An absent thing answered "nothing".
+    absent_nothing: bool,
+    /// A present thing whose answer still holds the right item: `sure` on it, or "maybe" with it.
+    present_kept: bool,
+    /// `sure` on anything but the truth -- the error that costs trust.
+    wrong_sure: bool,
+}
+
+fn grade(truth: Option<&str>, verdict: &Verdict) -> Graded {
+    match (truth, verdict) {
+        (None, Verdict::Nothing) => Graded {
+            absent_nothing: true,
+            ..Graded::default()
+        },
+        (None, Verdict::Sure(_)) => Graded {
+            wrong_sure: true,
+            ..Graded::default()
+        },
+        (None, Verdict::Maybe(_)) => Graded::default(),
+        (Some(t), Verdict::Sure(name)) => Graded {
+            present_kept: name == t,
+            wrong_sure: name != t,
+            ..Graded::default()
+        },
+        (Some(t), Verdict::Maybe(names)) => Graded {
+            present_kept: names.iter().any(|n| n == t),
+            ..Graded::default()
+        },
+        (Some(_), Verdict::Nothing) => Graded::default(),
+    }
+}
+
+/// One variant's tally over the set.
+#[derive(Default)]
+struct VariantTotals {
+    absent: usize,
+    absent_nothing: usize,
+    present: usize,
+    present_kept: usize,
+    wrong_sure: usize,
+    /// Cases on which this variant made the verification call.
+    calls: usize,
+}
+
+impl VariantTotals {
+    fn add(&mut self, truth: Option<&str>, verdict: &Verdict, called: bool) {
+        let g = grade(truth, verdict);
+        if truth.is_none() {
+            self.absent += 1;
+        } else {
+            self.present += 1;
+        }
+        self.absent_nothing += usize::from(g.absent_nothing);
+        self.present_kept += usize::from(g.present_kept);
+        self.wrong_sure += usize::from(g.wrong_sure);
+        self.calls += usize::from(called);
+    }
+
+    /// The bar fixed before the run: absent "nothing" in at least 80 %, present kept in at least
+    /// 95 %, and not one wrong `sure`.
+    fn meets_bar(&self) -> bool {
+        self.absent_nothing * 100 >= self.absent * 80
+            && self.present_kept * 100 >= self.present * 95
+            && self.wrong_sure == 0
+    }
+}
+
+/// One provider call, live or replayed from `--answers`.
+async fn call_or_replay(
+    provider: &dyn taldro::ai::provider::AiProvider,
+    req: taldro::ai::provider::Completion<'_>,
+    saved: Option<PathBuf>,
+) -> anyhow::Result<SavedAnswer> {
+    if let Some(path) = &saved
+        && let Ok(text) = std::fs::read_to_string(path)
+    {
+        return Ok(serde_json::from_str(&text)?);
+    }
+    let started = Instant::now();
+    let (text, usage) = provider
+        .complete(req)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let answer = SavedAnswer {
+        text,
+        input_tokens: usage.input_tokens,
+        output_tokens: usage.output_tokens,
+        latency_ms: started.elapsed().as_millis(),
+    };
+    if let Some(path) = &saved {
+        std::fs::write(path, serde_json::to_string(&answer)?)?;
+    }
+    Ok(answer)
+}
+
+/// Mean cost in micro-USD, mean input/output tokens, p50 and p95 latency, over some calls.
+fn call_summary(calls: &[SavedAnswer], ai: &AiConfig) -> String {
+    if calls.is_empty() {
+        return "no calls".to_owned();
+    }
+    let n = calls.len() as f64;
+    let usage = |a: &SavedAnswer| taldro::ai::provider::Usage {
+        input_tokens: a.input_tokens,
+        output_tokens: a.output_tokens,
+    };
+    let cost: i64 = calls
+        .iter()
+        .filter_map(|a| cost_micro_usd(usage(a), ai))
+        .sum();
+    let input: i64 = calls.iter().map(|a| a.input_tokens).sum();
+    let output: i64 = calls.iter().map(|a| a.output_tokens).sum();
+    let mut lat: Vec<u128> = calls.iter().map(|a| a.latency_ms).collect();
+    lat.sort_unstable();
+    format!(
+        "{} calls, {:.0} in / {:.0} out tokens, ${:.5} / call, latency p50 {} ms p95 {} ms",
+        calls.len(),
+        input as f64 / n,
+        output as f64 / n,
+        cost as f64 / n / 1e6,
+        percentile(&lat, 0.5),
+        percentile(&lat, 0.95),
+    )
+}
+
+async fn run_find_verify(
+    cli: &Cli,
+    manifest: &Path,
+    ai: &AiConfig,
+    provider: &dyn taldro::ai::provider::AiProvider,
+) -> anyhow::Result<()> {
+    let manifest: FindManifest = serde_json::from_str(&std::fs::read_to_string(manifest)?)?;
+    // Each case keyed by `q`, with the names of the inventory it was measured against.
+    let mut cases: BTreeMap<String, (CalibrationCase, Vec<String>)> = BTreeMap::new();
+    for file in [
+        "find_calibration_alternatives.json",
+        "find_calibration_e2e.json",
+    ] {
+        let fixture: CalibrationFixture =
+            serde_json::from_str(&std::fs::read_to_string(cli.find_fixtures.join(file))?)?;
+        let names: Vec<String> = fixture
+            .passages
+            .iter()
+            .map(|p| passage_name(p).to_owned())
+            .collect();
+        for case in fixture.queries {
+            cases.insert(case.q.clone(), (case, names.clone()));
+        }
+    }
+    if let Some(dir) = &cli.answers {
+        std::fs::create_dir_all(dir)?;
+    }
+    let saved = |name: String| cli.answers.as_ref().map(|d| d.join(name));
+
+    println!(
+        "case\ttruth\tcandidates\tcurrent\tpick\tverify\tmaybe_only\tmaybe_filter\tabsence_gate\tlatency_ms\tinput_tokens\toutput_tokens\tcost_micro_usd"
+    );
+    let several = cli.verify_several;
+    let (mut current, mut verify, mut maybe_only, mut filter, mut gate) = (
+        VariantTotals::default(),
+        VariantTotals::default(),
+        VariantTotals::default(),
+        VariantTotals::default(),
+        VariantTotals::default(),
+    );
+    let (mut find_calls, mut verify_calls, mut maybe_calls) = (Vec::new(), Vec::new(), Vec::new());
+    let mut failed = 0usize;
+    let photos = manifest.photos.iter().take(cli.limit.unwrap_or(usize::MAX));
+    for entry in photos {
+        let bytes = std::fs::read(cli.photos.join(&entry.file))?;
+        let probe = taldro::images::decode::probe(&bytes)
+            .map_err(|_| anyhow::anyhow!("{}: not a JPEG or PNG", entry.file))?;
+        let photo = Photo {
+            mime: probe.mime,
+            bytes,
+        };
+        let first = entry
+            .cases
+            .first()
+            .and_then(|q| cases.get(q))
+            .ok_or_else(|| anyhow::anyhow!("{}: no known case", entry.file))?;
+        // The find call itself, once per photograph, for the baseline it costs.
+        let sample: Vec<String> = first
+            .1
+            .iter()
+            .take(taldro::ai::find::SAMPLE_NAMES)
+            .cloned()
+            .collect();
+        let user = taldro::ai::find::user_turn(&sample);
+        match call_or_replay(
+            provider,
+            taldro::ai::find::request(&photo, &user),
+            saved(format!("{}.find.json", entry.file)),
+        )
+        .await
+        {
+            Ok(a) => find_calls.push(a),
+            Err(e) => eprintln!("{}: find call failed: {e}", entry.file),
+        }
+        for q in &entry.cases {
+            let (case, _) = cases
+                .get(q)
+                .ok_or_else(|| anyhow::anyhow!("{}: unknown case {q}", entry.file))?;
+            let truth = (case.truth != "(none)").then_some(case.truth.as_str());
+            let now = current_verdict(&case.top);
+            let candidates = verify_candidates(&case.top);
+            let (picks, answer) = if candidates.is_empty() {
+                (Ok(Vec::new()), None)
+            } else {
+                let user = verify_user(&candidates, several);
+                let req = taldro::ai::provider::Completion {
+                    system: if several {
+                        VERIFY_SYSTEM_SEVERAL
+                    } else {
+                        VERIFY_SYSTEM
+                    },
+                    user: &user,
+                    photo: Some(&photo),
+                    schema: verify_schema(several),
+                    schema_name: "find_verify",
+                    max_tokens: VERIFY_MAX_TOKENS,
+                    timeout: None,
+                };
+                match call_or_replay(provider, req, saved(format!("{q}.verify.json"))).await {
+                    Ok(a) => (read_picks(&a.text, candidates.len(), several), Some(a)),
+                    Err(e) => (Err(e), None),
+                }
+            };
+            let picks = match picks {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("{q}: verification failed: {e}");
+                    failed += 1;
+                    continue;
+                }
+            };
+            let checked = verified_verdict(&candidates, &picks);
+            let cheaper = maybe_only_verdict(&now, &checked);
+            let narrowed = maybe_filter_verdict(&now, &candidates, &picks);
+            let gated = absence_gate_verdict(&now, &picks);
+            let called = answer.is_some();
+            current.add(truth, &now, false);
+            verify.add(truth, &checked, called);
+            let on_maybe = called && matches!(now, Verdict::Maybe(_));
+            maybe_only.add(truth, &cheaper, on_maybe);
+            filter.add(truth, &narrowed, on_maybe);
+            gate.add(truth, &gated, on_maybe);
+            let (lat, inp, out, cost) = match &answer {
+                Some(a) => (
+                    a.latency_ms.to_string(),
+                    a.input_tokens.to_string(),
+                    a.output_tokens.to_string(),
+                    cost_micro_usd(
+                        taldro::ai::provider::Usage {
+                            input_tokens: a.input_tokens,
+                            output_tokens: a.output_tokens,
+                        },
+                        ai,
+                    )
+                    .map_or_else(|| "-".to_owned(), |c| c.to_string()),
+                ),
+                None => ("-".into(), "-".into(), "-".into(), "-".into()),
+            };
+            println!(
+                "{q}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{lat}\t{inp}\t{out}\t{cost}",
+                truth.unwrap_or("(none)"),
+                candidates.len(),
+                now.label(),
+                picks
+                    .iter()
+                    .map(|i| (i + 1).to_string())
+                    .collect::<Vec<_>>()
+                    .join(","),
+                checked.label(),
+                cheaper.label(),
+                narrowed.label(),
+                gated.label(),
+            );
+            if let Some(a) = answer {
+                if matches!(now, Verdict::Maybe(_)) {
+                    maybe_calls.push(a.clone());
+                }
+                verify_calls.push(a);
+            }
+        }
+    }
+    eprintln!(
+        "\n--- find verification: {} at K = {}, {} question, {} cases, {failed} failed ---",
+        ai.model,
+        taldro::ai::find::CANDIDATES,
+        if several {
+            "several-pick"
+        } else {
+            "single-pick"
+        },
+        current.absent + current.present
+    );
+    eprintln!("variant      absent->nothing  present kept  wrong sure  verify calls  bar");
+    for (name, t) in [
+        ("current", &current),
+        ("verify", &verify),
+        ("maybe-only", &maybe_only),
+        ("maybe-filter", &filter),
+        ("absence-gate", &gate),
+    ] {
+        eprintln!(
+            "{name:<12} {:>3}/{:<3} {:>5.1}%  {:>3}/{:<3} {:>5.1}%  {:>10}  {:>12}  {}",
+            t.absent_nothing,
+            t.absent,
+            100.0 * t.absent_nothing as f64 / t.absent.max(1) as f64,
+            t.present_kept,
+            t.present,
+            100.0 * t.present_kept as f64 / t.present.max(1) as f64,
+            t.wrong_sure,
+            t.calls,
+            if t.meets_bar() { "MEETS" } else { "misses" },
+        );
+    }
+    eprintln!("find call      {}", call_summary(&find_calls, ai));
+    eprintln!("verify call    {}", call_summary(&verify_calls, ai));
+    eprintln!(
+        "  of which on a current \"maybe\": {}",
+        call_summary(&maybe_calls, ai)
+    );
     Ok(())
 }
 
@@ -3908,6 +4508,226 @@ mod tests {
         assert!(shop_accepted(&t, Some("hargreaves & co")));
         assert!(!shop_accepted(&t, Some("14 Mill Lane, York")));
         assert!(!shop_accepted(&t, None));
+    }
+
+    // --- find verification (#408) ---
+
+    fn hits(scores: &[f32]) -> Vec<Hit> {
+        scores
+            .iter()
+            .enumerate()
+            .map(|(i, s)| Hit {
+                name: format!("item {i}"),
+                score: *s,
+            })
+            .collect()
+    }
+
+    fn names(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    /// `current` is `find::decide` as it ships: clear and near is `sure`, a flat list is "maybe",
+    /// everything under the floor is "nothing".
+    /// Mutation: map `(Some(best), true)` to `Maybe` -> the first assertion fails.
+    #[test]
+    fn the_current_verdict_is_the_shipped_rule() {
+        assert_eq!(
+            current_verdict(&hits(&[0.95, 0.85, 0.84])),
+            Verdict::Sure("item 0".into())
+        );
+        assert_eq!(
+            current_verdict(&hits(&[0.87, 0.865, 0.86, 0.85, 0.845, 0.84])),
+            Verdict::Maybe(names(&["item 0", "item 1", "item 2", "item 3", "item 4"]))
+        );
+        assert_eq!(current_verdict(&hits(&[0.78, 0.77])), Verdict::Nothing);
+    }
+
+    /// The verification is shown what retrieval would offer before the spread cut: at or above
+    /// `FLOOR`, at most `CANDIDATES`, best first.
+    /// Mutation: drop the `FLOOR` filter -> the second assertion sees two candidates.
+    #[test]
+    fn the_verification_sees_the_floored_top_five() {
+        assert_eq!(
+            verify_candidates(&hits(&[0.9, 0.89, 0.88, 0.87, 0.86, 0.85])).len(),
+            taldro::ai::find::CANDIDATES
+        );
+        assert_eq!(verify_candidates(&hits(&[0.80, 0.70])), names(&["item 0"]));
+    }
+
+    /// The entries are numbered from 1 and 0 is "none"; a number outside the list is a failure,
+    /// never read as "none".
+    /// Mutation: `Ok(k - 1)` to `Ok(k)` -> `match 1` reads as the second candidate.
+    /// Mutation: drop the `1..=n` bound -> `match 6` is read instead of failing.
+    #[test]
+    fn the_pick_is_numbered_from_one_and_zero_is_none() {
+        assert_eq!(
+            read_picks(r#"{"match":0}"#, 5, false).unwrap(),
+            Vec::<usize>::new()
+        );
+        assert_eq!(read_picks(r#"{"match":1}"#, 5, false).unwrap(), vec![0]);
+        assert_eq!(read_picks(r#"{"match":5}"#, 5, false).unwrap(), vec![4]);
+        assert!(read_picks(r#"{"match":6}"#, 5, false).is_err());
+        assert!(read_picks(r#"{"match":-1}"#, 5, false).is_err());
+        assert_eq!(
+            verify_user(&names(&["Bohrmaschine", "Leiter"]), false),
+            "The entries:\n1. Bohrmaschine\n2. Leiter\n\nWhich entry is the thing in the photograph? 0 if none is."
+        );
+    }
+
+    /// The cheaper variant asks only where the shipped rule says "maybe"; a `sure` and a "nothing"
+    /// stand whatever the verification would have said.
+    /// Mutation: return `verified.clone()` for every verdict -> the first assertion fails.
+    #[test]
+    fn maybe_only_verifies_only_a_maybe() {
+        let sure = Verdict::Sure("A".into());
+        assert_eq!(maybe_only_verdict(&sure, &Verdict::Nothing), sure);
+        assert_eq!(
+            maybe_only_verdict(&Verdict::Nothing, &Verdict::Sure("B".into())),
+            Verdict::Nothing
+        );
+        assert_eq!(
+            maybe_only_verdict(&Verdict::Maybe(names(&["A", "B"])), &Verdict::Nothing),
+            Verdict::Nothing
+        );
+        assert_eq!(
+            verified_verdict(&names(&["A", "B"]), &[1]),
+            Verdict::Sure("B".into())
+        );
+    }
+
+    /// With `--verify-several` the answer is a list: empty is "none", repeats count once, the
+    /// order is the candidates', and one number outside the list fails the whole answer; several
+    /// picks are a "maybe" with just those.
+    /// Mutation: drop the `dedup` -> the second assertion reads `[0, 2, 2]`.
+    /// Mutation: map `many` to `Sure` of the first -> the last assertion fails.
+    #[test]
+    fn several_picks_are_a_list_and_a_maybe() {
+        assert_eq!(
+            read_picks(r#"{"matches":[]}"#, 5, true).unwrap(),
+            Vec::<usize>::new()
+        );
+        assert_eq!(
+            read_picks(r#"{"matches":[3,1,3]}"#, 5, true).unwrap(),
+            vec![0, 2]
+        );
+        assert!(read_picks(r#"{"matches":[1,0]}"#, 5, true).is_err());
+        assert!(read_picks(r#"{"matches":[6]}"#, 5, true).is_err());
+        assert_eq!(
+            verified_verdict(&names(&["A", "B", "C"]), &[0, 2]),
+            Verdict::Maybe(names(&["A", "C"]))
+        );
+    }
+
+    /// The absence gate decides only "nothing": a "maybe" with no pick is "nothing", a "maybe" with
+    /// any pick is the shipped "maybe" unchanged, and a `sure` stands.
+    /// Mutation: narrow the list to the picks -> the second assertion fails.
+    #[test]
+    fn the_absence_gate_only_removes_a_maybe() {
+        let maybe = Verdict::Maybe(names(&["A", "B"]));
+        assert_eq!(absence_gate_verdict(&maybe, &[]), Verdict::Nothing);
+        assert_eq!(absence_gate_verdict(&maybe, &[1]), maybe);
+        let sure = Verdict::Sure("A".into());
+        assert_eq!(absence_gate_verdict(&sure, &[]), sure);
+    }
+
+    /// The narrowing variant never makes a claim: a "maybe" becomes "nothing" or a shorter
+    /// "maybe", even with one pick; a `sure` and a "nothing" stand.
+    /// Mutation: map a one-pick "maybe" to `Sure` -> the second assertion fails.
+    #[test]
+    fn the_filter_only_narrows_a_maybe() {
+        let maybe = Verdict::Maybe(names(&["A", "B"]));
+        let c = names(&["A", "B", "C"]);
+        assert_eq!(maybe_filter_verdict(&maybe, &c, &[]), Verdict::Nothing);
+        assert_eq!(
+            maybe_filter_verdict(&maybe, &c, &[1]),
+            Verdict::Maybe(names(&["B"]))
+        );
+        let sure = Verdict::Sure("A".into());
+        assert_eq!(maybe_filter_verdict(&sure, &c, &[]), sure);
+        assert_eq!(
+            maybe_filter_verdict(&Verdict::Nothing, &c, &[0]),
+            Verdict::Nothing
+        );
+    }
+
+    /// An absent "maybe" is not "nothing"; any `sure` on an absent thing, or on the wrong item, is
+    /// the error the bar allows zero of; a present "maybe" that holds the truth keeps it.
+    /// Mutation: grade `(None, Maybe)` as `absent_nothing` -> the third assertion fails.
+    #[test]
+    fn grading_counts_a_wrong_sure_and_never_a_maybe_as_nothing() {
+        assert!(grade(None, &Verdict::Sure("A".into())).wrong_sure);
+        assert_eq!(
+            grade(Some("A"), &Verdict::Sure("B".into())),
+            Graded {
+                wrong_sure: true,
+                ..Graded::default()
+            }
+        );
+        assert_eq!(
+            grade(None, &Verdict::Maybe(names(&["A"]))),
+            Graded::default()
+        );
+        assert!(grade(None, &Verdict::Nothing).absent_nothing);
+        assert!(grade(Some("A"), &Verdict::Maybe(names(&["B", "A"]))).present_kept);
+        assert!(!grade(Some("A"), &Verdict::Nothing).present_kept);
+    }
+
+    /// The bar, fixed before the run, at its exact edges: 80 % absent "nothing", 95 % present
+    /// kept, zero wrong `sure`.
+    /// Mutation: `>=` to `>` in either percentage -> the first assertion fails.
+    #[test]
+    fn the_bar_is_eighty_ninety_five_and_zero() {
+        let at = |absent_nothing, present_kept, wrong_sure| VariantTotals {
+            absent: 5,
+            absent_nothing,
+            present: 20,
+            present_kept,
+            wrong_sure,
+            calls: 0,
+        };
+        assert!(at(4, 19, 0).meets_bar());
+        assert!(!at(3, 20, 0).meets_bar());
+        assert!(!at(5, 18, 0).meets_bar());
+        assert!(!at(5, 20, 1).meets_bar());
+    }
+
+    /// Every case the verification manifest names is a committed calibration case, and every
+    /// present one has its truth among the candidates the verification is shown -- otherwise a
+    /// "nothing" on it would be retrieval's miss counted against the verification.
+    /// Mutation: rename a case in `ai/eval/find/manifest.json` -> "unknown case".
+    #[test]
+    fn the_verification_manifest_names_committed_cases() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let manifest: FindManifest = serde_json::from_str(
+            &std::fs::read_to_string(dir.join("../ai/eval/find/manifest.json")).unwrap(),
+        )
+        .unwrap();
+        let mut known: BTreeMap<String, CalibrationCase> = BTreeMap::new();
+        for file in [
+            "find_calibration_alternatives.json",
+            "find_calibration_e2e.json",
+        ] {
+            let f: CalibrationFixture = serde_json::from_str(
+                &std::fs::read_to_string(dir.join("tests/fixtures").join(file)).unwrap(),
+            )
+            .unwrap();
+            known.extend(f.queries.into_iter().map(|c| (c.q.clone(), c)));
+        }
+        let mut n = 0;
+        for photo in &manifest.photos {
+            for q in &photo.cases {
+                let case = known.get(q).unwrap_or_else(|| panic!("unknown case {q}"));
+                if case.truth != "(none)" {
+                    assert!(
+                        verify_candidates(&case.top).contains(&case.truth),
+                        "{q}: truth not shown to the verification"
+                    );
+                }
+                n += 1;
+            }
+        }
+        assert_eq!(n, 41);
     }
 }
 
