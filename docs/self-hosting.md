@@ -179,6 +179,67 @@ but Anthropic a *generic model* (`TALDRO_AI_GENERIC`). The comments beside the `
 `TALDRO_AI_ACCESS=all`, the self-hosted default, lets every account use AI. Saved conversations
 are swept 30 days after their last turn; `TALDRO_AI_THREAD_RETENTION_DAYS=0` keeps them for ever.
 
+### A model on your own graphics card
+
+Two setups were measured against Claude Sonnet 5 on the same 40 photographs, through llama.cpp's
+`llama-server` (Vulkan build) on AMD RX 7800 XT cards with 16 GiB each. The numbers, the misses and
+the raw output are in [the local-model results](../ai/eval/results/2026-10-02-local-model.md).
+
+| | Sonnet 5 (hosted) | Qwen3.8-27B, two cards | Qwen3.5-9B, one card |
+|---|---|---|---|
+| Weights | — | UD-Q6_K_XL + mmproj bf16, ~15 GB per card | Q8_0 + mmproj BF16, 10.4 GB |
+| Draft: name right | 67.5 % | 65.0 % | 57.5 % |
+| Find by photo: name right | 92.5 % | 87.5 % | 85.0 % |
+| Draft: typical / slow (p50 / p95) | 3 / 5 s | 19 / 23 s | 8 / 11 s |
+
+The 27B on two cards drafts about as well as Sonnet, at about 20 s a photograph. The 9B on one card
+is ten points behind on names, as good on brands, and twice as fast. Both run one request at a
+time (`-np 1`): a second person's draft waits for the first.
+
+The 27B across two cards:
+
+```sh
+llama-server --jinja -ngl 99 --split-mode layer -np 1 -c 8192 -b 2048 -ub 2048 \
+  -fa on --cache-type-k q8_0 --cache-type-v q8_0 \
+  -m Qwen3.8-27B-UD-Q6_K_XL.gguf --mmproj mmproj-model-bf16.gguf --alias qwen-27b
+```
+
+The 9B on one card:
+
+```sh
+llama-server --jinja -ngl 99 --device Vulkan0 -np 1 -c 16384 -b 2048 -ub 2048 \
+  -hf lmstudio-community/Qwen3.5-9B-GGUF:Q8_0 --alias qwen-9b
+```
+
+Keep `-ub` at 2048: a micro-batch smaller than a photograph's tokens crashes the server on the first
+draft. Then, in `.env`:
+
+```sh
+TALDRO_AI_PROVIDER=openai-compatible
+TALDRO_AI_ENDPOINT=http://<the GPU machine>:8080/v1/chat/completions
+TALDRO_AI_MODEL=qwen-9b
+TALDRO_AI_EXTRA_BODY='{"chat_template_kwargs":{"enable_thinking":false}}'
+TALDRO_AI_TIMEOUT=60s
+```
+
+and `docker compose up -d api ui`.
+
+**Thinking off.** Qwen-style models "think" before they answer unless told not to. For a draft
+that buys nothing: the same names, three quarters more output, and on the 27B a third of the drafts
+past the timeout. `TALDRO_AI_EXTRA_BODY` is a JSON object taldro adds to every request it sends
+(`openai-compatible` only); `chat_template_kwargs` is what llama.cpp and vLLM read to switch it off
+per request. Single quotes keep the JSON literal in `.env`. Starting `llama-server` with
+`--chat-template-kwargs '{"enable_thinking":false}'` does the same from the server's side. The
+API refuses the variable at startup if it is not one JSON object, or if it names a member taldro
+writes itself (`model`, `max_tokens`, `response_format`, `messages`).
+
+**The timeout.** `TALDRO_AI_TIMEOUT` is how long taldro waits for one answer: `25s` by default,
+anything from `1s` to `300s`. The first draft after the model loads is the slow one (26–31 s in the
+measurements), so `60s` is a sensible value for a model of your own. The API's deadline for the AI
+requests follows it, and so does the web UI's, which reads the same variable from the same `.env`.
+In the Helm chart the values are `config.ai.timeout` and `config.ai.extraBody`. The apps wait up to
+330 s for an AI answer from version 0.19 on; older apps give up after 30 s.
+
 ## Smart search, and the memory it costs
 
 Searching by meaning — typing "cordless screwdriver" and finding the *drill*, and the retrieval behind
@@ -353,6 +414,7 @@ comment each:
 | `config.smtp.host`, `.from`, `.auth` | empty, empty, `true` | mail; empty host sends nothing |
 | `config.ai.provider`, `.endpoint`, `.model` | empty | as in *AI* above |
 | `config.ai.apiKeySecret` | `true` | reads `ai-api-key` from `existingSecret`; `false` for a local model with no key |
+| `config.ai.timeout`, `.extraBody` | `25s`, empty | `TALDRO_AI_TIMEOUT` (handed to the web UI too) and `TALDRO_AI_EXTRA_BODY`, as in *A model on your own graphics card* |
 | `config.embeddings` | `false` | smart search; raise `resources.limits.memory` to `1Gi` with it |
 | `config.planKeySecret` | `false` | reads `plan-key` from `existingSecret` (instance mode) |
 | `postgresql.persistence.size` | `5Gi` | the photographs live here too |

@@ -159,3 +159,56 @@ at a time, and a warm model. Before documenting it in `docs/self-hosting.md`:
 
 $1.04 at list price: Sonnet draft $0.44, find $0.48, ask ~$0.12. The local runs cost nothing but
 electricity and about two hours of the lab.
+
+## Addendum: one card, Qwen3.5-9B, thinking off from the client (2026-10-02, later)
+
+The recommendation's third point: a model that fits **one** 16 GiB card. Same 40 photographs at
+2048 px, same ask set, same scorer, one call at a time, no retries.
+
+- Evaluator: `ai_eval` built from `7d1d6b23` (PR #528), which adds `TALDRO_AI_EXTRA_BODY`.
+- Model: Qwen3.5-9B Q8_0 + mmproj BF16 (`lmstudio-community/Qwen3.5-9B-GGUF:Q8_0`), llama.cpp
+  `server-vulkan`, `--device Vulkan0` (one RX 7800 XT, 10.4 GB VRAM used, the other card idle),
+  context 16 384, 1 slot, batch/ubatch 2048, the lab's default compose otherwise.
+- **Thinking was left on at the server** and turned off by taldro itself:
+  `TALDRO_AI_EXTRA_BODY='{"chat_template_kwargs":{"enable_thinking":false}}'`. A probe before the
+  run showed the switch working: the same one-word question answered in 222 output tokens (699
+  characters of reasoning) without it and 2 with it.
+- Raw output: `w0:/mnt/build/taldro-eval/results/2026-10-02-{draft,find,ask}-local9b-nothink-client.{tsv,log}`.
+  The lab was restored to `huihui-qwen3.8-27b-q6` (`start-qwen38-dual.sh`) afterwards.
+
+| | Sonnet 5 | 27B, two cards, thinking off | **9B, one card, thinking off** |
+|---|---|---|---|
+| draft: name exact | 67.5 % | 65.0 % | **57.5 %** |
+| draft: name token F1 | 0.843 | 0.793 | **0.801** |
+| draft: brand exact (over 17) | 100 % | 100 % | **100 %** |
+| draft: property value accuracy | 62.9 % | 81.4 % | **74.3 %** |
+| draft: failed | 0 | 0 | **0** |
+| draft: latency p50 / p95 | 3.0 / 4.9 s | 19.2 / 23.2 s | **8.3 / 11.4 s** |
+| draft: over 25 s | 0 | 1 | **1** (the first call, 25.9 s, warm-up) |
+| find: name exact | 92.5 % | 87.5 % | **85.0 %** (34 of 40) |
+| find: failed | 0 | 0 | **2** |
+| find: latency p50 / p95 | 4.3 / 9.0 s | 20.2 / 24.4 s | **8.7 / 11.5 s** |
+| ask: cites an expected item | 16 / 16 | 14 / 16 | **16 / 16** |
+| ask: latency p50 / p95 | 2.0 / 2.8 s | 9.6 / 13.3 s | **3.4 / 4.7 s** |
+| mean output tokens (draft) | 168 | 169 | 186 |
+
+What it says:
+
+- **Ten points of names for half the latency and half the hardware.** Of the 17 draft misses, 15
+  are wording the scorer does not forgive (a maker in the name: "Bosch angle grinder", "Toshiba
+  microwave", "Leitz punch"; "Tool box", "Aérosol can", "Hiking backpack with poles"). Two are
+  misreadings, and they are the two the 27B made: the cassette as a "Bicycle rear derailleur" and
+  the USB charger as an "Orico power supply".
+- **Find had two failures the 27B never had**: on 2 of 40 photographs the answer echoed the JSON
+  schema instead of filling it, which taldro refuses as "not a draft" (a 502 to the person, the
+  action not spent). The other 38 named the thing at 89.5 %.
+- **Ask was 16 / 16**, including the two questions the prompt cannot really answer, so it guessed
+  the way Sonnet did. One answer quoted an item's id in its text ("mit der ID 01a0fdb8-…"): a
+  wart, not a wrong answer.
+- **Fast enough for the default timeout.** p95 under 12 s everywhere; only the cold first call
+  passed 25 s. `TALDRO_AI_TIMEOUT=60s` covers the warm-up with room.
+
+**Verdict:** the 9B on one card is the practical reference for a self-hoster with one 16 GiB card:
+names ten points under Sonnet, brands as good, answers in under 12 s. The 27B on two cards is the
+quality reference (names within noise of Sonnet) at about 20 s. Both need thinking off, which
+taldro can now send itself.
