@@ -50,7 +50,7 @@ the second. It is ignored by git.
 
 Next, from this directory:
 
-    docker compose build             # the first time only - about fifteen minutes
+    docker compose build             # the first time only - about seven minutes
     docker compose up -d --wait      # start, and wait until everything reports healthy
 
 Then open http://localhost:8080 and choose Register. Yours is the first account on this server, so

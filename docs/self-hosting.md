@@ -137,20 +137,32 @@ trade; on a café's it is not.
 A label printer next to you prints each item's label as you save it, through a small agent on a
 computer beside the printer. [printing.md](printing.md) covers CUPS, the agent and pairing. The one
 self-hosting setting is `TALDRO_PUBLIC_API_URL` in `.env`: the API's address as that computer
-reaches it (with `--profile tls`, `https://$TALDRO_API_HOST`), which the pairing command names.
+reaches it (with `--profile tls`, `https://$TALDRO_API_HOST`), which the pairing command names. On
+Kubernetes it is `config.publicApiUrl`.
 
-## Your own model
+## AI: a provider, or your own model
 
-The AI features — a draft from a photograph, and asking taldro where something is — run in the API
-against whatever endpoint you point it at. A model on your own hardware costs nothing and sends
-nothing anywhere.
+The AI features — a draft from a photograph, find by photo, "where does this belong", and asking
+taldro where something is — are off until `TALDRO_AI_PROVIDER` is set; everything else works
+without them. There are two providers (`api/src/config.rs`):
+
+| `TALDRO_AI_PROVIDER` | Also needs | Defaults |
+|---|---|---|
+| `anthropic` | `TALDRO_AI_API_KEY` | `TALDRO_AI_MODEL` is `claude-sonnet-5` |
+| `openai-compatible` | `TALDRO_AI_ENDPOINT` (the full chat-completions URL) and `TALDRO_AI_MODEL` | no key unless your host wants one |
+
+A missing companion setting refuses the start with one line naming it. With a hosted provider only
+the photograph and the question travel; the inventory stays on your server.
+
+**Your own model** costs nothing and sends nothing anywhere. `--profile ai` runs Ollama beside the
+API:
 
 ```sh
 docker compose --profile ai up -d --wait
 docker compose exec ollama ollama pull <a vision model>
 ```
 
-then, in `.env`:
+then uncomment these in `.env` and `docker compose up -d api`:
 
 ```sh
 TALDRO_AI_PROVIDER=openai-compatible
@@ -158,16 +170,14 @@ TALDRO_AI_ENDPOINT=http://ollama:11434/v1/chat/completions
 TALDRO_AI_MODEL=<the model you pulled>
 ```
 
-and `docker compose up -d api`. The apps label this a *generic model*, which is what it is: for any
-provider but Anthropic the API defaults `TALDRO_AI_GENERIC` to true (`api/src/config.rs`). Ollama
-runs on the processor as configured — slow but working on any machine; the comments beside the
-`ollama` service in `selfhost/compose.yml` say what to add for an NVIDIA or an AMD card.
+Any other OpenAI-compatible server (llama.cpp's `llama-server`, vLLM) works the same way with its
+own URL. Which model, on what hardware, at what speed and with which settings: see the
+[local-model results](../ai/eval/results/2026-10-02-local-model.md). The apps label any provider
+but Anthropic a *generic model* (`TALDRO_AI_GENERIC`). The comments beside the `ollama` service in
+`selfhost/compose.yml` say what to add for an NVIDIA or an AMD card.
 
-A hosted provider instead: `TALDRO_AI_PROVIDER=anthropic` and `TALDRO_AI_API_KEY=<your key>`. Only
-the photograph and the question travel; the inventory stays on your server.
-
-Saved conversations are kept for 30 days after their last turn and then swept;
-`TALDRO_AI_THREAD_RETENTION_DAYS=0` keeps them for ever.
+`TALDRO_AI_ACCESS=all`, the self-hosted default, lets every account use AI. Saved conversations
+are swept 30 days after their last turn; `TALDRO_AI_THREAD_RETENTION_DAYS=0` keeps them for ever.
 
 ## Smart search, and the memory it costs
 
@@ -179,8 +189,8 @@ in the API process, so nothing leaves your machine and there is nothing to set u
 default**.
 
 What it costs is memory: the weights are about 449 MB on the heap, so the API container is about
-**600 MB resident** with it against about 60 MB without. On a small machine, or in the Helm chart
-whose default limit is 256Mi, that is the difference between a container that runs and one that is
+**740 MiB resident** with it against about 60 MB without — give it a **1 GiB** memory limit. On a
+small machine, or in the Helm chart whose default limit is 256Mi, that is the difference between a container that runs and one that is
 OOM-killed at boot — the symptom is the API restarting immediately after `migrations applied`.
 
 To hand the memory back, in `.env`:
@@ -265,7 +275,8 @@ document is roughly one and a half times its JSON.
 ## Backups
 
 The whole of taldro is in the database — items, inventories, members, tags and the photographs
-themselves. There is no image directory to forget.
+themselves — so the Postgres dump below **includes every photo**. There is no image directory to
+forget, and no other volume to copy (Caddy's certificates and Ollama's models can be fetched again).
 
 ```sh
 # a backup, on the machine running taldro
@@ -292,6 +303,8 @@ docker compose build                  # or: docker compose pull
 docker compose up -d --wait
 ```
 
+On Kubernetes, `helm upgrade taldro oci://ghcr.io/schaurian/charts/taldro --version <x.y.z> --reuse-values`.
+
 The API applies its own migrations at startup, before it opens the listener (`api/src/main.rs`), so
 there is no separate step and no window where a new binary reads an old schema. Migrations are
 additive by rule — a column is added, never dropped in the release that stops using it — which is
@@ -299,10 +312,12 @@ what makes the next section possible. Take a backup first anyway; it costs secon
 
 ## Rolling back
 
-Put the previous `TALDRO_IMAGE_TAG` back and `docker compose up -d --wait`. The old binary runs
+Put the previous `TALDRO_IMAGE_TAG` back (or `git checkout` the previous release and
+`docker compose build`) and `docker compose up -d --wait`; on Kubernetes,
+`helm rollback taldro` or `helm upgrade` with the previous `--version`. The old binary runs
 against the newer schema, which is why migrations stay additive. **The database is not rolled back**:
-anything written by the newer version stays written, and a restore from a dump is the only way to
-undo data. Roll the code back first, then decide about the data.
+rolling back the image or the chart leaves the schema and everything written by the newer version
+where they are, and a restore from a dump is the only way to undo data. Roll the code back first, then decide about the data.
 
 ## On Kubernetes
 
@@ -321,9 +336,27 @@ hostname exactly for the same reason `TALDRO_PUBLIC_URL` must in compose. The re
 committed golden (`deploy/helm/goldens/selfhost.yaml`), so this mode cannot quietly rot.
 
 For anything you keep, put the secrets in a Secret of your own and set `existingSecret` to its name,
-with the keys `POSTGRES_PASSWORD`, `DATABASE_URL`, `TALDRO_UI_COOKIE_KEY` and — if your relay needs
-them — `smtp-user` and `smtp-password`. A values file with a password in it lands in git, in a
+with the keys `POSTGRES_PASSWORD`, `DATABASE_URL`, `TALDRO_UI_COOKIE_KEY` and, as needed,
+`smtp-user` and `smtp-password` (mail), `ai-api-key` (a hosted AI provider) and `plan-key`. A values file with a password in it lands in git, in a
 backup and in `helm get values`.
+
+The values a self-hoster is most likely to touch, all in `deploy/helm/taldro/values.yaml` with a
+comment each:
+
+| Value | Default | What it is |
+|---|---|---|
+| `image.tag`, `ui.image.tag` | empty: the chart's `appVersion` | leave both empty, so the chart version picks both images and they move together |
+| `config.publicUiUrl` | empty | the browser's address; the base of mail links and label QR codes |
+| `config.publicApiUrl` | empty | the API's public address, shown in the print agent's pairing command |
+| `ui.config.publicOrigin` | empty | must equal the UI's address exactly |
+| `config.registration` | `invite` | `open` lets anyone who can reach it register |
+| `config.smtp.host`, `.from`, `.auth` | empty, empty, `true` | mail; empty host sends nothing |
+| `config.ai.provider`, `.endpoint`, `.model` | empty | as in *AI* above |
+| `config.ai.apiKeySecret` | `true` | reads `ai-api-key` from `existingSecret`; `false` for a local model with no key |
+| `config.embeddings` | `false` | smart search; raise `resources.limits.memory` to `1Gi` with it |
+| `config.planKeySecret` | `false` | reads `plan-key` from `existingSecret` (instance mode) |
+| `postgresql.persistence.size` | `5Gi` | the photographs live here too |
+| `existingSecret` | empty | your own Secret; keys below |
 
 `postgresql.enabled: false` together with `externalDatabase.secretName` points the API at a database
 you already run; the chart refuses to render both at once rather than leaving you with two

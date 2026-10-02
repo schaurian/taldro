@@ -1,18 +1,49 @@
 # taldro
 
-Home inventory for people with things in boxes. Stick a tag on the box, tap it with your phone, and
-the phone shows you what is inside. Photograph a thing to catalogue it; search for it in plain
-words later. Run it on your own machine, or don't.
+Inventory for a home or a small business, built around NFC and QR tags: stick a tag on the box,
+tap it with your phone, and the phone shows you what is inside. A photograph drafts the item for
+you, a photograph finds it again later, and a label printer beside you prints each tag as you save.
 
-- **Tags are addresses.** NFC stickers and printed QR labels, one per box or per thing.
-- **The phone is the scanner.** Tap, scan, photograph, name. Android now; iOS is coming.
-- **Yours to run.** One compose file, one database, no key and no account required.
+<p>
+  <img src="docs/superpowers/specs/web-parity-shots/B01-web-light.png" alt="A box on the web: its things, their numbers and tags" width="180">
+  <img src="docs/brand/screenshots/android-draft-light.png" alt="Android: an item drafted from a photograph" width="180">
+  <img src="docs/superpowers/specs/web-parity-shots/FP03-android-light.png" alt="Android: finding an item by photographing it" width="180">
+  <img src="docs/brand/screenshots/web-labels-light.png" alt="The web: a sheet of QR labels ready to print" width="400">
+</p>
+
+The web and Android today, iOS from the same code to follow, all on one API you can run yourself.
+
+## What it does
+
+- **Items in boxes, boxes in boxes.** Every thing has a number, a photo, properties and a place;
+  a box is a thing with things inside, as deep as your shelves go.
+- **NFC and QR tags.** Tap or scan a tag and the box opens, on the phone or in the browser.
+- **Label printers.** QR labels on an A4 sheet from the web, or straight to a label printer next to
+  you through a small print agent ([docs/printing.md](docs/printing.md)).
+- **Drafts from a photo.** Photograph a thing and the AI fills in the name, description and
+  properties for you to check.
+- **Find by photo.** Photograph a thing you are holding and taldro tells you whether you already
+  have it, and where.
+- **Where does this belong.** A new item is offered the box its likes already live in.
+- **Duplicate hints.** New item says when you are about to add something you already have.
+- **Search by meaning, and ask.** "Cordless screwdriver" finds the drill; "where are the
+  Christmas lights?" gets an answer with the box. Search runs on your server, with no provider.
+- **Import and export.** The whole inventory, photographs included, as one archive you can take
+  elsewhere or restore.
+- **Members and invites.** Share an inventory; each member is an owner, an editor or a viewer.
+- **Plans.** Self-hosted is Free with nothing configured (up to 2 000 items per account, every
+  feature but taldro's own AI); a plan key raises the limits. See
+  [docs/self-hosting.md](docs/self-hosting.md#your-plan).
+
+The AI features run against Anthropic or any OpenAI-compatible endpoint, including a model on your
+own hardware; without one, everything else works.
 
 ## Run taldro yourself
 
-You need Docker with the compose plugin, and five minutes. The container images are not published
-yet, so step 3 builds them from this checkout — that one takes about fifteen minutes, and only ever
-happens once.
+You need Docker with the compose plugin, and about five minutes plus one image build. The container
+images are not published yet, so step 3 builds them from this checkout: about seven minutes on an
+8-core desktop, longer on a small machine, and only ever once. Measured from a clean clone on
+2026-10-02: 7 minutes 2 seconds to a signed-in first account, 6½ of them the build.
 
 1. **Get it.**
 
@@ -28,7 +59,7 @@ happens once.
    ./setup.sh
    ```
 
-3. **Build the images.** Once, and it is slow.
+3. **Build the images.** Once, and it is the slow step.
 
    ```sh
    docker compose build
@@ -39,6 +70,9 @@ happens once.
    ```sh
    docker compose up -d --wait
    ```
+
+   Compose warns that `TALDRO_UI_HOST`, `TALDRO_API_HOST` and `TALDRO_ACME_EMAIL` are not set.
+   Those belong to the optional TLS profile; without it the warnings mean nothing.
 
 5. **Make your account.** Open <http://localhost:8080>, choose **Register**, and fill it in. Yours
    is the first account on this server, so it needs no invite code — and it is the only one that
@@ -97,9 +131,12 @@ says why. A container that refuses to start prints one line naming the setting i
 
 ### More
 
-[docs/self-hosting.md](docs/self-hosting.md) covers TLS and the phone in full, email (and how a
-forgotten password is set again without it), running your own model so the AI features cost nothing
-and send nothing, backups, upgrades, rolling back, and the Helm chart.
+- [docs/self-hosting.md](docs/self-hosting.md): TLS and the phone in full, email (and setting a
+  forgotten password again without it), AI providers and your own model, memory, backups,
+  upgrades, rolling back, and the Helm chart.
+- [docs/printing.md](docs/printing.md): label printers, CUPS and the print agent.
+- The API: every route is in [api/openapi.json](api/openapi.json), and a running server shows it
+  at `/docs` on the API port (`http://localhost:8081/docs` here).
 
 ## What is in here
 
@@ -132,9 +169,18 @@ separate projects on separate ports, so both can run at once.
 `CLAUDE.md` has the working agreements: what to regenerate after which change, how a change reaches
 staging and prod, and where secrets live. See `docs/superpowers/specs/` for the design.
 
+## Contributing
+
+Pull requests are welcome; [CONTRIBUTING.md](CONTRIBUTING.md) has the ground rules, including the
+copyright assignment. For anything bigger than a fix, open an issue first.
+
+## Security
+
+Please report vulnerabilities privately, never in a public issue: [SECURITY.md](SECURITY.md) says
+how.
+
 ## Licence
 
-The code is open source under the [GNU AGPL-3.0](LICENSE): run it, change it, host it yourself; if you offer it
-as a service, publish your changes. Any AI models taldro trains are not part of this repository and are
-proprietary — *code open, models proprietary*. The name "taldro", the logo and the official builds belong to the
-project owner. See [CONTRIBUTING.md](CONTRIBUTING.md) and the plan in `docs/strategy/`.
+The code is open source under the [GNU AGPL-3.0](LICENSE): run it, change it, host it yourself; if
+you offer it as a service, publish your changes. The name "taldro", the logo and the official builds
+belong to the project owner.
