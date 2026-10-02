@@ -39,6 +39,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
 data:
   TALDRO_BIND: "0.0.0.0:8080"
+  TALDRO_METRICS_BIND: "0.0.0.0:9090"
   TALDRO_DB_MAX_CONNECTIONS: "10"
   TALDRO_MAX_IMAGE_BYTES: "10485760"
   TALDRO_TRASH_RETENTION_DAYS: "30"
@@ -100,6 +101,10 @@ spec:
       targetPort: http
       protocol: TCP
       name: http
+    - port: 9090
+      targetPort: metrics
+      protocol: TCP
+      name: metrics
   selector:
     app.kubernetes.io/name: taldro
     app.kubernetes.io/instance: taldro
@@ -182,6 +187,9 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+              protocol: TCP
+            - name: metrics
+              containerPort: 9090
               protocol: TCP
           envFrom:
             - configMapRef:

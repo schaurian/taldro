@@ -71,6 +71,31 @@ pub async fn track(req: Request, next: Next) -> Response {
     res
 }
 
+/// `/metrics` on the public listener, kept only for the scraper that reads it there today and
+/// only for a caller no proxy stands in front of. Every request through the ingress carries the
+/// `x-forwarded-for` Traefik appends, and gets the 404 of a route that does not exist (security
+/// audit M2); the in-cluster scraper dials the pod directly and sends none. The metrics listener
+/// ([`router`]) is where scraping belongs; this goes once the cluster scrapes that port.
+pub async fn render_unproxied(
+    state: State<AppState>,
+    headers: axum::http::HeaderMap,
+) -> Result<String, crate::error::AppError> {
+    if ["x-forwarded-for", "forwarded", "x-real-ip"]
+        .iter()
+        .any(|h| headers.contains_key(*h))
+    {
+        return Err(crate::error::AppError::NotFound("route"));
+    }
+    Ok(render(state).await)
+}
+
+/// The metrics listener's whole surface: `/metrics`, and a 404 for anything else.
+pub fn router(state: AppState) -> axum::Router {
+    axum::Router::new()
+        .route("/metrics", axum::routing::get(render))
+        .with_state(state)
+}
+
 pub async fn render(State(state): State<AppState>) -> String {
     metrics::gauge!("taldro_db_pool_size").set(state.pool.size() as f64);
     metrics::gauge!("taldro_db_pool_idle").set(state.pool.num_idle() as f64);

@@ -85,6 +85,10 @@ fully working database that silently diverges. Refuse the render instead. */ -}}
 {{- (splitList ":" .Values.config.bind) | last }}
 {{- end }}
 
+{{- define "taldro.metricsPort" -}}
+{{- (splitList ":" .Values.config.metricsBind) | last }}
+{{- end }}
+
 {{- define "taldro.ui.fullname" -}}
 {{- printf "%s-ui" (include "taldro.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}

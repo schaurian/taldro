@@ -949,6 +949,18 @@ endpoint, schema and error code above appears in the document, with the error
 shape declared once and referenced. The operational routes (`/healthz`,
 `/readyz`, `/metrics`, `/docs`, `/openapi.json`) are deliberately outside it.
 
+`/metrics` is not served to the public host (security audit M2, 2026-10-02).
+It has a listener of its own, `TALDRO_METRICS_BIND` (default `0.0.0.0:9090`,
+`off` for none), which the chart exposes as the Service port `metrics` and
+admits only from the monitoring namespace; the ingress routes the `http` port
+alone. Until the cluster scrapes that port, the API listener still answers
+`/metrics`, but only to a request carrying no `x-forwarded-for`, `forwarded`
+or `x-real-ip` — every request through Traefik has the first — and a 404
+otherwise; that fallback goes once the scrape has moved. `/docs` and
+`/openapi.json` stay public on purpose: they describe exactly what the SPA
+bundle and the app already reveal, and carry no hostnames, configuration or
+data.
+
 ## 13. Testing
 
 - **Integration tests** in `api/tests/` are the bulk. Each test gets a fresh

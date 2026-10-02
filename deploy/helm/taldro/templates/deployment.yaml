@@ -44,6 +44,11 @@ spec:
             - name: http
               containerPort: {{ include "taldro.httpPort" . }}
               protocol: TCP
+            {{- if ne .Values.config.metricsBind "off" }}
+            - name: metrics
+              containerPort: {{ include "taldro.metricsPort" . }}
+              protocol: TCP
+            {{- end }}
           envFrom:
             - configMapRef:
                 name: {{ include "taldro.fullname" . }}

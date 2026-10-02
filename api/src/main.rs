@@ -69,6 +69,7 @@ async fn boot() -> anyhow::Result<(Config, PgPool, LogHandle)> {
 async fn serve() -> anyhow::Result<()> {
     let (config, pool, log) = boot().await?;
     let bind = config.bind;
+    let config_metrics_bind = config.metrics_bind;
     match &config.plan_key {
         Some(key) => {
             let c = &key.verified().claims;
@@ -111,6 +112,23 @@ async fn serve() -> anyhow::Result<()> {
         tracing::info!("shutdown signal received");
         let _ = shutdown_tx.send(true);
     });
+    // `/metrics` on a port of its own, which the ingress does not route (security audit M2).
+    if let Some(metrics_bind) = config_metrics_bind {
+        let listener = tokio::net::TcpListener::bind(metrics_bind).await?;
+        tracing::info!(%metrics_bind, "metrics listening");
+        let router = taldro::metrics::router(state.clone());
+        let mut rx = shutdown_rx.clone();
+        tokio::spawn(async move {
+            let served = axum::serve(listener, router)
+                .with_graceful_shutdown(async move {
+                    let _ = rx.wait_for(|v| *v).await;
+                })
+                .await;
+            if let Err(e) = served {
+                tracing::error!(error = %e, "the metrics listener failed");
+            }
+        });
+    }
     let mut serve_rx = shutdown_rx.clone();
     // With connect info, so `ClientIp` has a peer address to fall back on when no proxy set
     // `x-forwarded-for`. In a deployment the ingress always sets it; this is for a bare run.
