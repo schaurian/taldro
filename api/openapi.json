@@ -2044,6 +2044,123 @@
         ]
       }
     },
+    "/api/v1/inventories/{inv}/duplicates": {
+      "post": {
+        "tags": [
+          "items"
+        ],
+        "summary": "Does this inventory already hold what is being created? One answer per probe, read from the\nstored inventory only; nothing is written and nothing leaves the server.",
+        "operationId": "find_duplicates",
+        "parameters": [
+          {
+            "name": "inv",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "One result per probe, in the request's order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request: the inventory id is not a UUID or the body is not valid JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: editor or owner required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no such inventory, or the caller is not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large: the body exceeds the default body limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed: probes is empty or holds more than 50, or a probe's field (probes.<i>.<field>) breaks the create rules",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "not_implemented: published ahead of its implementation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/inventories/{inv}/export": {
       "get": {
         "tags": [
@@ -2931,7 +3048,7 @@
             }
           },
           "422": {
-            "description": "validation_failed",
+            "description": "validation_failed; on quantity_delta when it is sent with quantity, or when it would take the quantity outside 0 to 1000000 (nothing is written)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6886,6 +7003,122 @@
           }
         }
       },
+      "DuplicateAnswer": {
+        "type": "object",
+        "required": [
+          "results"
+        ],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateResult"
+            },
+            "description": "One per probe, in the request's order."
+          }
+        }
+      },
+      "DuplicateMatch": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ItemDto"
+          },
+          {
+            "type": "object",
+            "required": [
+              "path",
+              "signal",
+              "add_offer"
+            ],
+            "properties": {
+              "add_offer": {
+                "type": "boolean",
+                "description": "Whether \"Add n to it\" is offered. Decided here so the two clients cannot drift."
+              },
+              "path": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PathEntry"
+                },
+                "description": "Ancestors, root first, parent last."
+              },
+              "signal": {
+                "$ref": "#/components/schemas/DuplicateSignal"
+              }
+            }
+          }
+        ]
+      },
+      "DuplicateProbe": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "properties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "DuplicateRequest": {
+        "type": "object",
+        "required": [
+          "probes"
+        ],
+        "properties": {
+          "probes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateProbe"
+            },
+            "description": "1 to 50 (`DUPLICATE_BATCH`). Each is answered against the stored inventory only."
+          }
+        }
+      },
+      "DuplicateResult": {
+        "type": "object",
+        "required": [
+          "matches"
+        ],
+        "properties": {
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateMatch"
+            },
+            "description": "At most three, strongest signal first. Empty: nothing here is the same."
+          }
+        }
+      },
+      "DuplicateSignal": {
+        "type": "string",
+        "description": "Strongest first: the derived `Ord` IS the strength order.",
+        "enum": [
+          "tag",
+          "serial",
+          "barcode",
+          "name",
+          "meaning"
+        ]
+      },
       "ErrorBody": {
         "type": "object",
         "description": "The error document shared by every failure response: the shape `error_finalizer` serialises\nand the one the OpenAPI document references from every error response.",
@@ -9108,6 +9341,13 @@
             "format": "int32",
             "maximum": 1000000,
             "minimum": 0
+          },
+          "quantity_delta": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Added to the current quantity in the same statement, so two people adding at once both\ncount. Not together with `quantity`. The result must stay within 0 to 1 000 000.",
+            "maximum": 1000000,
+            "minimum": -1000000
           },
           "tags": {
             "type": "array",

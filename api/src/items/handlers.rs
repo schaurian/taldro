@@ -335,7 +335,7 @@ pub async fn list_items(
               (status = 409, description = "tag_taken: another LIVE item holds the tag or the number, and details names it (a trashed holder yields it to this item instead); number_retired when the tag or number belonged to a purged item and the inventory does not reuse numbers; or cycle when the new parent is the item's own descendant", body = ErrorBody),
               (status = 413, description = "payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height)", body = ErrorBody),
               (status = 415, description = "unsupported_media_type: the image is not a PNG or JPEG", body = ErrorBody),
-              (status = 422, description = "validation_failed", body = ErrorBody),
+              (status = 422, description = "validation_failed; on quantity_delta when it is sent with quantity, or when it would take the quantity outside 0 to 1000000 (nothing is written)", body = ErrorBody),
               (status = 503, description = "unavailable: the memory budget for image decoding is exhausted, or the database is at capacity", body = ErrorBody,
                headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]
 pub async fn update_item(
@@ -356,6 +356,18 @@ pub async fn update_item(
     let quantity = req.quantity.required(&mut v, "quantity");
     if let Some(q) = quantity {
         v.range_i32("quantity", q, queries::QUANTITY_MIN, queries::QUANTITY_MAX);
+    }
+    let quantity_delta = req.quantity_delta.required(&mut v, "quantity_delta");
+    if let Some(d) = quantity_delta {
+        v.range_i32(
+            "quantity_delta",
+            d,
+            -queries::QUANTITY_MAX,
+            queries::QUANTITY_MAX,
+        );
+        if quantity.is_some() {
+            v.fail("quantity_delta", "must not be sent with quantity");
+        }
     }
     let tag_list = req
         .tags
@@ -398,15 +410,19 @@ pub async fn update_item(
         }
     }
     let properties_json = properties.map(SqlJson);
-    sqlx::query!(
+    // `quantity_delta` is applied here, against the row as it is under the row lock, so two
+    // concurrent adds both count; the range guard in the same statement refuses a result outside
+    // 0 to 1 000 000 by updating nothing.
+    let updated = sqlx::query!(
         r#"update items
            set name = coalesce($3, name),
                description = coalesce($4, description),
-               quantity = coalesce($5, quantity),
+               quantity = coalesce($5, quantity + $9, quantity),
                properties = coalesce($6, properties),
                parent_id = case when $7 then $8 else parent_id end,
                updated_at = now()
-           where inventory_id = $1 and id = $2"#,
+           where inventory_id = $1 and id = $2
+             and ($9::int is null or quantity + $9 between 0 and 1000000)"#,
         m.inventory_id,
         p.id,
         name,
@@ -414,10 +430,20 @@ pub async fn update_item(
         quantity,
         properties_json as Option<SqlJson<BTreeMap<String, String>>>,
         parent.is_some(),
-        parent.flatten()
+        parent.flatten(),
+        quantity_delta
     )
     .execute(&mut *tx)
     .await?;
+    // `ensure_live_item` passed under the inventory lock, so the row is there: nothing updated
+    // means the delta's range guard refused. Returned before any tag, number or image write; the
+    // transaction rolls back on drop.
+    if updated.rows_affected() == 0 {
+        return Err(AppError::field(
+            "quantity_delta",
+            "would take the quantity outside 0 to 1000000",
+        ));
+    }
     // The number and the tags share one namespace, so the order of the writes must not decide
     // whether a request is accepted: the item's old tags go first when the tags are replaced, the
     // number is written against what is left, and the new tags are claimed last. Moving a string

@@ -31,6 +31,7 @@ import kotlinx.serialization.encoding.*
  * @param parentId `null` moves the item to the root.
  * @param properties A flat object of string keys to string values. Keys are trimmed, 1 to 64 characters, and reject control characters; values are up to 4096 characters, may be empty, and keep the control characters they are sent. At most 100 keys.
  * @param quantity 
+ * @param quantityDelta Added to the current quantity in the same statement, so two people adding at once both count. Not together with `quantity`. The result must stay within 0 to 1 000 000.
  * @param tags Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory, together with item numbers: a tag another live item holds as a tag or a number is a 409 `tag_taken`; one a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it; the number of a purged item is a 409 `number_retired` unless the inventory reuses numbers. The item's own number is not a tag.
  */
 @Serializable
@@ -56,6 +57,9 @@ data class UpdateItem (
     @SerialName(value = "properties") val properties: kotlin.collections.Map<kotlin.String, kotlin.String>? = null,
 
     @SerialName(value = "quantity") val quantity: kotlin.Int? = null,
+
+    /* Added to the current quantity in the same statement, so two people adding at once both count. Not together with `quantity`. The result must stay within 0 to 1 000 000. */
+    @SerialName(value = "quantity_delta") val quantityDelta: kotlin.Int? = null,
 
     /* Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory, together with item numbers: a tag another live item holds as a tag or a number is a 409 `tag_taken`; one a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it; the number of a purged item is a 409 `number_retired` unless the inventory reuses numbers. The item's own number is not a tag. */
     @SerialName(value = "tags") val tags: kotlin.collections.List<kotlin.String>? = null

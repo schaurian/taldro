@@ -40,6 +40,8 @@ pub fn routes(image_body_limit: usize) -> OpenApiRouter<AppState> {
         .routes(routes!(crate::search::search))
         // #374. A sentence of words, never an image: the small default body limit, like search.
         .routes(routes!(placement::suggest_placement))
+        // #378. Words, never an image: the small default body limit, like placement.
+        .routes(routes!(duplicates::find_duplicates))
 }
 
 /// Routes that are not scoped to one inventory.

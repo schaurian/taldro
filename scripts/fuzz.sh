@@ -162,8 +162,14 @@ python3 scripts/fuzz-seed.py "$BASE" "$TOKEN" "$SEED_DIR" "$FUZZ_EMAIL" "$FUZZ_P
 # thirteen operations that answered 501 after their role check and held them out here; PR P2 landed
 # every handler and took all thirteen off, so the printing routes are fuzzed like any other. The
 # three agent routes that take a credential were never here: without a paired agent they answer 401.
+#
+# `find_duplicates` (#378) is here because its contract is published and its handler answers 501
+# (PR P1 of docs/superpowers/plans/2026-10-01-duplicate-detection.md). PR P2 takes the name off
+# this list when the handler lands; it reads, calls no provider and spends nothing, so it needs no
+# stateful-phase holdout after that.
 EXCLUDE=()
 for op in logout change_password delete_me revoke_token \
+          find_duplicates \
           import_inventory; do
   if ! python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids={o.get("operationId") for p in d["paths"].values() for o in p.values() if isinstance(o, dict)}; sys.exit(0 if sys.argv[2] in ids else 1)' "$SCHEMA" "$op"; then
     echo "operationId '$op' not found in /openapi.json; refusing to fuzz with a token that could be revoked" >&2

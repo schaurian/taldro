@@ -337,6 +337,11 @@ pub struct UpdateItem {
     #[serde(default)]
     #[schema(value_type = i32, required = false, minimum = 0, maximum = 1000000)]
     pub quantity: Patch<i32>,
+    /// Added to the current quantity in the same statement, so two people adding at once both
+    /// count. Not together with `quantity`. The result must stay within 0 to 1 000 000.
+    #[serde(default)]
+    #[schema(value_type = i32, required = false, minimum = -1000000, maximum = 1000000)]
+    pub quantity_delta: Patch<i32>,
     /// `null` moves the item to the root.
     #[serde(default)]
     #[schema(value_type = Option<Uuid>, nullable, required = false)]

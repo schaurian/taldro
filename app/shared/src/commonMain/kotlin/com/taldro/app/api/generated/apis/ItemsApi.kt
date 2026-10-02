@@ -16,6 +16,8 @@
 package com.taldro.app.api.generated.apis
 
 import com.taldro.app.api.generated.models.CreateItem
+import com.taldro.app.api.generated.models.DuplicateAnswer
+import com.taldro.app.api.generated.models.DuplicateRequest
 import com.taldro.app.api.generated.models.ErrorBody
 import com.taldro.app.api.generated.models.GeneratedTag
 import com.taldro.app.api.generated.models.ItemDetail
@@ -116,6 +118,40 @@ open class ItemsApi : ApiClient {
             localVariableAuthNames
         ).wrap()
     }
+
+
+    /**
+     * Does this inventory already hold what is being created? One answer per probe, read from the stored inventory only; nothing is written and nothing leaves the server.
+     * 
+     * @param inv 
+     * @param duplicateRequest 
+     * @return DuplicateAnswer
+     */
+    @Suppress("UNCHECKED_CAST")
+    open suspend fun findDuplicates(inv: kotlin.String, duplicateRequest: DuplicateRequest): HttpResponse<DuplicateAnswer> {
+
+        val localVariableAuthNames = listOf<String>("bearer")
+
+        val localVariableBody = duplicateRequest
+
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.POST,
+            "/api/v1/inventories/{inv}/duplicates".replace("{" + "inv" + "}", "$inv"),
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return jsonRequest(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        ).wrap()
+    }
+
 
 
     /**

@@ -76,6 +76,10 @@ pub const ROUTES: &[(&str, &str, Class)] = &[
     // table it would default to `Create`, and a full inventory's form would lose its suggestion
     // to a 403 that says nothing the create itself will not say.
     ("POST", "/api/v1/inventories/{inv}/placement", Class::Exit),
+    // Is this already here (#378)? An `Exit` like placement: it reads and writes nothing, and a
+    // full inventory is where telling somebody they already own the thing matters most. The
+    // "Add n to it" it offers is the item PATCH, a `Write`, refused only over the limit.
+    ("POST", "/api/v1/inventories/{inv}/duplicates", Class::Exit),
     (
         "DELETE",
         "/api/v1/inventories/{inv}/invites/{id}",

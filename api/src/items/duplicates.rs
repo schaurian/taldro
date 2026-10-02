@@ -3,8 +3,15 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use axum::Json;
+use axum::extract::State;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+use crate::AppState;
+use crate::error::{AppError, AppJson, AppResult, ErrorBody};
+use crate::inventories::extract::{Editor, Member};
+use crate::items::model::{ItemDto, PathEntry};
 
 pub const SERIAL_KEY: &str = "serial";
 pub const BARCODE_KEY: &str = "barcode";
@@ -250,4 +257,55 @@ pub fn decide(
     meaning: &[(Candidate, f32)],
 ) -> Vec<Decided> {
     decide_with(probe, exact, meaning, DUP_FLOOR)
+}
+
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct DuplicateRequest {
+    /// 1 to 50 (`DUPLICATE_BATCH`). Each is answered against the stored inventory only.
+    pub probes: Vec<DuplicateProbe>,
+}
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct DuplicateAnswer {
+    /// One per probe, in the request's order.
+    pub results: Vec<DuplicateResult>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, utoipa::ToSchema)]
+pub struct DuplicateResult {
+    /// At most three, strongest signal first. Empty: nothing here is the same.
+    pub matches: Vec<DuplicateMatch>,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
+pub struct DuplicateMatch {
+    #[serde(flatten)]
+    pub item: ItemDto,
+    /// Ancestors, root first, parent last.
+    pub path: Vec<PathEntry>,
+    pub signal: DuplicateSignal,
+    /// Whether "Add n to it" is offered. Decided here so the two clients cannot drift.
+    pub add_offer: bool,
+}
+
+/// Does this inventory already hold what is being created? One answer per probe, read from the
+/// stored inventory only; nothing is written and nothing leaves the server.
+#[utoipa::path(post, path = "/inventories/{inv}/duplicates", tag = "items", security(("bearer" = [])),
+    params(("inv" = Uuid, Path)), request_body = DuplicateRequest,
+    responses((status = 200, description = "One result per probe, in the request's order", body = DuplicateAnswer),
+              (status = 400, description = "bad_request: the inventory id is not a UUID or the body is not valid JSON", body = ErrorBody),
+              (status = 401, description = "unauthorized", body = ErrorBody),
+              (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
+              (status = 413, description = "payload_too_large: the body exceeds the default body limit", body = ErrorBody),
+              (status = 422, description = "validation_failed: probes is empty or holds more than 50, or a probe's field (probes.<i>.<field>) breaks the create rules", body = ErrorBody),
+              (status = 501, description = "not_implemented: published ahead of its implementation", body = ErrorBody)))]
+pub async fn find_duplicates(
+    State(_state): State<AppState>,
+    _m: Member<Editor>,
+    AppJson(_req): AppJson<DuplicateRequest>,
+) -> AppResult<Json<DuplicateAnswer>> {
+    // P1 of docs/superpowers/plans/2026-10-01-duplicate-detection.md: the contract only. The 501
+    // comes after the extractors, so the role and the body are checked as they will be for real.
+    Err(AppError::NotImplemented)
 }

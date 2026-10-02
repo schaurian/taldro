@@ -51,6 +51,7 @@ async fn openapi_document_lists_every_route_with_security(pool: PgPool) {
         "/api/v1/inventories/{inv}/ai/find",
         "/api/v1/inventories/{inv}/search",
         "/api/v1/inventories/{inv}/placement",
+        "/api/v1/inventories/{inv}/duplicates",
         "/api/v1/inventories/{inv}/ai/ask",
         "/api/v1/inventories/{inv}/ai/threads",
         "/api/v1/inventories/{inv}/ai/threads/{id}",
@@ -135,7 +136,7 @@ const ON_ANY_OPERATION: [&str; 3] = ["timeout", "unavailable", "internal"];
 /// extractor rejects before the handler runs. That is the "unparsable path value" row of spec
 /// section 11 and it is now on their rows;
 /// `a_path_segment_that_is_not_utf8_is_a_documented_400` holds the behaviour to it.
-const RETURNS: [&str; 73] = [
+const RETURNS: [&str; 74] = [
     "GET    /server                               ",
     "POST   /auth/register                        bad_request forbidden not_found email_taken invite_expired payload_too_large validation_failed rate_limited",
     "POST   /auth/login                           bad_request invalid_credentials payload_too_large validation_failed",
@@ -183,6 +184,9 @@ const RETURNS: [&str; 73] = [
     "POST   /inventories/{inv}/ai/find            bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type rate_limited bad_gateway",
     "GET    /inventories/{inv}/search             bad_request unauthorized not_found validation_failed",
     "POST   /inventories/{inv}/placement          bad_request unauthorized forbidden not_found payload_too_large",
+    // Duplicate detection (docs/superpowers/plans/2026-10-01-duplicate-detection.md). P1 publishes
+    // it answering 501 after the role check; P5 takes the 501 out.
+    "POST   /inventories/{inv}/duplicates         bad_request unauthorized forbidden not_found payload_too_large validation_failed not_implemented",
     "POST   /inventories/{inv}/ai/ask             bad_request unauthorized forbidden not_found payload_too_large validation_failed rate_limited bad_gateway",
     "GET    /inventories/{inv}/ai/threads         bad_request unauthorized not_found",
     "DELETE /inventories/{inv}/ai/threads         bad_request unauthorized not_found",

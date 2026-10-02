@@ -366,6 +366,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventories/{inv}/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Does this inventory already hold what is being created? One answer per probe, read from the
+         *     stored inventory only; nothing is written and nothing leaves the server. */
+        post: operations["find_duplicates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventories/{inv}/export": {
         parameters: {
             query?: never;
@@ -1289,6 +1307,38 @@ export interface components {
         DraftRequest: {
             image: components["schemas"]["ImageWrite"];
         };
+        DuplicateAnswer: {
+            /** @description One per probe, in the request's order. */
+            results: components["schemas"]["DuplicateResult"][];
+        };
+        DuplicateMatch: components["schemas"]["ItemDto"] & {
+            /** @description Whether "Add n to it" is offered. Decided here so the two clients cannot drift. */
+            add_offer: boolean;
+            /** @description Ancestors, root first, parent last. */
+            path: components["schemas"]["PathEntry"][];
+            signal: components["schemas"]["DuplicateSignal"];
+        };
+        DuplicateProbe: {
+            description?: string;
+            name: string;
+            properties?: {
+                [key: string]: string;
+            };
+            tags?: string[];
+        };
+        DuplicateRequest: {
+            /** @description 1 to 50 (`DUPLICATE_BATCH`). Each is answered against the stored inventory only. */
+            probes: components["schemas"]["DuplicateProbe"][];
+        };
+        DuplicateResult: {
+            /** @description At most three, strongest signal first. Empty: nothing here is the same. */
+            matches: components["schemas"]["DuplicateMatch"][];
+        };
+        /**
+         * @description Strongest first: the derived `Ord` IS the strength order.
+         * @enum {string}
+         */
+        DuplicateSignal: "tag" | "serial" | "barcode" | "name" | "meaning";
         /** @description The error document shared by every failure response: the shape `error_finalizer` serialises
          *     and the one the OpenAPI document references from every error response. */
         ErrorBody: {
@@ -2191,6 +2241,12 @@ export interface components {
             };
             /** Format: int32 */
             quantity?: number;
+            /**
+             * Format: int32
+             * @description Added to the current quantity in the same statement, so two people adding at once both
+             *     count. Not together with `quantity`. The result must stay within 0 to 1 000 000.
+             */
+            quantity_delta?: number;
             /** @description Trimmed and stored as sent, 1 to 128 characters each, no control characters, at most 100 per item. Unique per inventory, together with item numbers: a tag another live item holds as a tag or a number is a 409 `tag_taken`; one a trashed item holds moves to this item, and the trashed item keeps its place in the trash without it; the number of a purged item is a 409 `number_retired` unless the inventory reuses numbers. The item's own number is not a tag. */
             tags?: string[];
         };
@@ -2247,6 +2303,12 @@ export type SchemaCreateTokenRequest = components['schemas']['CreateTokenRequest
 export type SchemaCreatedTokenDto = components['schemas']['CreatedTokenDto'];
 export type SchemaDeleteMeRequest = components['schemas']['DeleteMeRequest'];
 export type SchemaDraftRequest = components['schemas']['DraftRequest'];
+export type SchemaDuplicateAnswer = components['schemas']['DuplicateAnswer'];
+export type SchemaDuplicateMatch = components['schemas']['DuplicateMatch'];
+export type SchemaDuplicateProbe = components['schemas']['DuplicateProbe'];
+export type SchemaDuplicateRequest = components['schemas']['DuplicateRequest'];
+export type SchemaDuplicateResult = components['schemas']['DuplicateResult'];
+export type SchemaDuplicateSignal = components['schemas']['DuplicateSignal'];
 export type SchemaErrorBody = components['schemas']['ErrorBody'];
 export type SchemaErrorDetail = components['schemas']['ErrorDetail'];
 export type SchemaFieldError = components['schemas']['FieldError'];
@@ -3884,6 +3946,95 @@ export interface operations {
             };
         };
     };
+    find_duplicates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inv: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuplicateRequest"];
+            };
+        };
+        responses: {
+            /** @description One result per probe, in the request's order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateAnswer"];
+                };
+            };
+            /** @description bad_request: the inventory id is not a UUID or the body is not valid JSON */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description forbidden: editor or owner required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_found: no such inventory, or the caller is not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_too_large: the body exceeds the default body limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_failed: probes is empty or holds more than 50, or a probe's field (probes.<i>.<field>) breaks the create rules */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not_implemented: published ahead of its implementation */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     export_inventory: {
         parameters: {
             query?: never;
@@ -4519,7 +4670,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description validation_failed */
+            /** @description validation_failed; on quantity_delta when it is sent with quantity, or when it would take the quantity outside 0 to 1000000 (nothing is written) */
             422: {
                 headers: {
                     [name: string]: unknown;
