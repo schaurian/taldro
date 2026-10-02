@@ -372,6 +372,37 @@ ios_retry_clears_only_a_pure_driver_loss() {
   [ "$result" -eq 1 ] && [ -z "$ran" ]
 }
 
+# seed.sh's stale sweep: every run's e2e-* inventory older than 6 h goes, whoever made it; younger ones
+# (a concurrent run's), other names and ones the seed owner does not own stay; a failed delete is skipped.
+prune_sweeps_every_runs_stale_inventories() (
+  TALDRO_E2E_BASE_URL=http://stub TALDRO_E2E_SEED_TOKEN=stub RUN_ID=test OUT_DIR="$(mktemp -d)"
+  # shellcheck source=seed.sh
+  . ./seed.sh
+  local ago7 ago5 deleted=""
+  ago7="$(date -u -d '7 hours ago' +%Y-%m-%dT%H:%M:%S.123456Z)"
+  ago5="$(date -u -d '5 hours ago' +%Y-%m-%dT%H:%M:%S+00:00)"
+  api() {
+    [ "$1 $2" = "GET /inventories" ] || exit 99
+    jq -nc --arg o "$ago7" --arg y "$ago5" '[
+      {id:"old-run-a", name:"e2e-20260930-1", role:"owner", created_at:$o},
+      {id:"old-fails", name:"e2e-20260930-2-other", role:"owner", created_at:$o},
+      {id:"old-run-b", name:"e2e-20260929-9-p2", role:"owner", created_at:$o},
+      {id:"concurrent", name:"e2e-20261002-1", role:"owner", created_at:$y},
+      {id:"not-e2e", name:"Home", role:"owner", created_at:$o},
+      {id:"not-owner", name:"e2e-foreign", role:"editor", created_at:$o}]'
+  }
+  api_try() {
+    [ "$1" = DELETE ] || exit 99
+    [ "$2" != /inventories/old-fails ] || { HTTP_STATUS=500; return 1; }
+    printf '%s\n' "$2" >>"$OUT_DIR/deleted"
+  }
+  log() { :; }
+  prune_old
+  deleted="$(sort "$OUT_DIR/deleted" | tr '\n' ' ')"
+  [ "$deleted" = "/inventories/old-run-a /inventories/old-run-b " ] || { echo "deleted: $deleted" >&2; exit 1; }
+  printf 'PASS %s\n' prune_sweeps_every_runs_stale_inventories
+)
+
 run_case bounded_adb
 run_case wedged_qemu_recovers
 run_case surviving_qemu_never_reboots
@@ -391,3 +422,4 @@ run_case error_dialogs_hidden_every_run
 run_case stale_anr_dialog_reboots
 run_case ios_driver_lost_picks_only_the_connection
 run_case ios_retry_clears_only_a_pure_driver_loss
+prune_sweeps_every_runs_stale_inventories
