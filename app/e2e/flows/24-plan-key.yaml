@@ -36,11 +36,12 @@ env:
       id: "settings.root"
     timeout: 10000
 # Free before anything is pasted. The anchor is the tokens card's create button, under the whole Plan group.
+# 60 s: the walk crosses the session list, and on the simulator each swipe waits out its glide (see flow 17).
 - scrollUntilVisible:
     element:
       id: "settings.tokenCreate"
     direction: DOWN
-    timeout: 20000
+    timeout: 60000
 - runFlow:
     when:
       platform: iOS
@@ -145,7 +146,7 @@ env:
     element:
       id: "settings.tokenCreate"
     direction: DOWN
-    timeout: 20000
+    timeout: 60000
 - runFlow:
     when:
       platform: iOS

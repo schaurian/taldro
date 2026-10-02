@@ -55,11 +55,14 @@ appId: ${APP_ID}
     visible:
       id: "inventories.root"
     timeout: 40000
+# 60 s, not 20: the owner's list holds every e2e-<RUN_ID> inventory a failed run left behind for up to a day (seed.sh
+# prune_old), three per run. Run 20261002T115931Z found 43 rows there, and its row was the 41st; on the simulator one
+# swipe and its glide take about four seconds, so 20 s ran out at row 38 and flow 21 failed on a row that existed.
 - scrollUntilVisible:
     element:
       id: "inventories.row.${E2E_INVENTORY_ID}"
     direction: DOWN
-    timeout: 20000
+    timeout: 60000
 # iOS: centre the row and let the list come to rest before the tap, as flow 19 does for `item.printLabel`. The
 # owner is a member of every e2e inventory a failed run left in place, so this list scrolls; in runs
 # pr388-ios-r3 and -r4 the tap on a row the plain scroll had just brought to the bottom opened nothing and left
@@ -73,7 +76,7 @@ appId: ${APP_ID}
             id: "inventories.row.${E2E_INVENTORY_ID}"
           direction: DOWN
           centerElement: true
-          timeout: 20000
+          timeout: 60000
       - runFlow: ios-settle.yaml
 - tapOn:
     id: "inventories.row.${E2E_INVENTORY_ID}"

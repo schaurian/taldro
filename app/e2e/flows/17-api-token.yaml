@@ -46,11 +46,15 @@ env:
 # from there (a 960 px drag plus its fling; about 1,140 px measured) cannot carry the target past the top of an
 # 1,830 px viewport. The anchor below the tokens card is the first thing after it: the AI card when the server
 # offers AI, otherwise Appearance's first row, at least 95 px down either way.
+#
+# The first scroll walks the whole session list, which grows by one row for every flow before this one that signed in
+# as user a, and on the simulator every swipe waits out its glide (about four seconds): run 20261002T131222Z needed a
+# sixth swipe and ran out of its 20 s with the anchor on screen. Hence 60 s; a timeout costs nothing when it is met.
 - scrollUntilVisible:
     element:
       id: "settings.(aiBlock|theme)"
     direction: DOWN
-    timeout: 20000
+    timeout: 60000
 - runFlow:
     when:
       platform: iOS
