@@ -23,7 +23,7 @@ ktlint-gradle = "13.0.0"
 ktlint = "1.7.1"
 detekt = "1.23.8"
 junit = "4.13.2"
-zxing = "3.5.3"
+zxing = "3.5.4"
 qrcode-kotlin = "4.5.0"
 androidx-test = "1.7.0"
 # compressForUpload reads EXIF orientation from in-memory bytes; the AndroidX one is pure Java, so it also
