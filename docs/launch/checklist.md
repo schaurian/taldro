@@ -1,0 +1,97 @@
+# Going public: the launch checklist
+
+*2026-10-02, issue #188. Work top to bottom: each step assumes the ones above it are done. The last step, the
+password coming off taldro.com, is the launch. Steps marked **owner** need the owner's details, accounts or
+decision; everything else is prepared and needs only to be done.*
+
+## 1. Decisions and details (owner)
+
+- [ ] **The licence (#183).** AGPL-3.0 stands unless the owner says otherwise
+  (`docs/strategy/2026-09-18-pricing-and-licence.md`, "Licence"). This must be settled **before** the repository
+  goes public: moving to BUSL is only possible while nothing has been distributed.
+- [ ] **Who the provider is**: sole trader or company, and the VAT status. Decides the Impressum and who the
+  privacy notice names.
+- [ ] **Fill in `docs/legal/impressum.md`**: every `[[OWNER: …]]` (name or company, summonable address, email and a
+  second direct contact, register and VAT ID if any, the person responsible for content).
+- [ ] **Fill in `docs/legal/privacy.md`**: every `[[OWNER: …]]`, in both languages. Among them:
+  - accept the data processing agreements: Hetzner (Console → the project's DPA; covers the cluster and the
+    Storage Box), Proton (business DPA), Anthropic (the commercial terms' data processing addendum);
+  - name the transfer basis for Anthropic (Data Privacy Framework listing, or the SCCs in Anthropic's DPA);
+  - confirm the Storage Box location (Falkenstein or Helsinki);
+  - decide how long `ai_usage` rows are kept (today: forever);
+  - the supervisory authority of the owner's federal state; which language version binds.
+- [ ] **Optional: a lawyer's read** of both pages. They are drafts written against the code, not legal advice.
+
+## 2. The site (k8s repo)
+
+- [ ] **Merge k8s MR !483**: copy matching 0.18.0 (large-import line and "Plans and keys" gone from Planned;
+  find by photo, placement, duplicate hints and label printers described; find by photo counted as an AI action)
+  and the og:image. Prices are unchanged: they match the pricing doc's working numbers. If the numbers change
+  before launch, change both the pricing doc and `site/index.html`'s `#prices` section.
+- [ ] **Add `/impressum` and `/privacy` to the site** from the two filled-in documents, as plain pages in the
+  site's style (no script, no external request; the nginx CSP allows nothing else), and link both from the
+  footer of `index.html` and `404.html`. Add each page to the `taldro-site-pages` ConfigMap in
+  `kustomization.yaml`.
+- [ ] **Link the privacy notice from the apps**: the web app's sign-in and account pages and the Android app's
+  Settings → About. The Play listing needs the URL too.
+- [ ] **Fix the apps' AI privacy sentence**: "Nothing is stored there" is not true for Anthropic, which deletes API
+  data within 30 days. Suggested: "The provider deletes them within 30 days and does not train on them." (see the
+  end of `docs/legal/privacy.md`).
+
+## 3. The repository and the images
+
+Checked on 2026-10-02: `gitleaks git` over all of `main`'s history finds 20 hits, all test fixtures or
+placeholders (`not-a-real-signature` plan keys, a PEM header built in a test, empty e2e passwords). Nothing to
+rewrite. `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, issue templates and the PR template exist.
+
+- [ ] **Make the repository public:**
+  `gh repo edit schaurian/taldro --visibility public --accept-visibility-change-consequences`
+- [ ] **Turn on private vulnerability reporting** (`SECURITY.md` already points to it; it needs a public repo):
+  `gh api -X PUT repos/schaurian/taldro/private-vulnerability-reporting`
+  Check: `gh api repos/schaurian/taldro/private-vulnerability-reporting` answers `{"enabled":true}`.
+- [ ] **Make the container images and charts public.** GitHub has no API for package visibility; for each one,
+  Package settings → Danger Zone → Change visibility → Public:
+  - https://github.com/users/schaurian/packages/container/package/taldro-api
+  - https://github.com/users/schaurian/packages/container/package/taldro-ui
+  - https://github.com/users/schaurian/packages/container/package/taldro-print
+  - https://github.com/users/schaurian/packages/container/package/charts%2Ftaldro
+  - `charts/taldro-staging` stays private: it is staging's chart, not a product.
+
+  Check, logged out (`docker logout ghcr.io`), with the current release `v=$(cat version.txt)`:
+  `docker pull ghcr.io/schaurian/taldro-api:v$v`, the same for `taldro-ui`, the latest `taldro-print` tag, and
+  `helm pull oci://ghcr.io/schaurian/charts/taldro --version $v` all succeed. (The images carry `vX.Y.Z` and
+  `sha-*` tags, no `latest`; `selfhost/compose.yml` takes `TALDRO_IMAGE_TAG`.)
+- [ ] **Upload the social preview**: Settings → General → Social preview → `docs/brand/social-preview.png`.
+- [ ] **Repository details**: description ("Home inventory with NFC and QR tags: Android, web, self-hosted"),
+  website `https://taldro.com`, topics (`inventory`, `nfc`, `qr-code`, `self-hosted`, `home-inventory`).
+
+## 4. The five-minute promise (#184)
+
+- [ ] **The timed self-host run, against the public images**: a clean machine with only Docker, the README's
+  steps, a stopwatch; from `git clone` (or the compose download) to the first item with a photo, signed in from
+  the Android app. Must be under five minutes. Record the time and the machine in #184 and close it. Anything that
+  needed a credential means an image is still private.
+
+## 5. Launch
+
+- [ ] **Merge k8s MR !484** (draft): takes `taldro-site-basic-auth@kubernetescrd` off the Ingress; the www
+  redirect stays, the Middleware and its Secret stay unused so a preview can be closed again in one line.
+  Check after ArgoCD syncs: `curl -sI https://taldro.com/` answers `200` without credentials;
+  `curl -sI https://www.taldro.com/x` answers a permanent redirect to `https://taldro.com/x`; the page source has
+  `og:image`, and https://www.opengraph.xyz/ (or any card validator) shows the preview.
+- [ ] Then the rest of #188: the video, the posts, the prepared answers.
+
+### The MR description for !484, ready to paste if it has to be opened again
+
+> **taldro-site: take the preview password off (taldro#188, launch)**
+>
+> Drops `taldro-site-basic-auth@kubernetescrd` from the Ingress annotation; the www redirect stays. The
+> `basic-auth` Middleware and its SOPS Secret stay, unused, so a preview can be closed again by putting the
+> middleware back after the redirect.
+>
+> Merge only when everything above it in taldro `docs/launch/checklist.md` is done: Impressum and privacy pages
+> live on the site, the repository and the images public, the timed self-host run (#184) passed, the licence
+> (#183) confirmed.
+>
+> Verify: `curl -sI https://taldro.com/` → 200 without credentials; `https://www.taldro.com/x` → permanent
+> redirect to `https://taldro.com/x`.
