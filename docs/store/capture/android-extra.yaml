@@ -1,0 +1,57 @@
+# Android only: the labels of a box, and find by photo from a photo in the gallery (capture-android.sh pushes it).
+# Env as shots.yaml.
+appId: ${APP_ID}
+---
+# 4. The labels of everything in a box.
+- runFlow: home.yaml
+- runFlow:
+    file: scan.yaml
+    env:
+      TAG: ${BOX_TAG}
+- tapOn:
+    id: "resolve.open"
+- scrollUntilVisible:
+    element:
+      id: "item.printContents"
+    direction: DOWN
+    centerElement: true
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: "item.printContents"
+- extendedWaitUntil:
+    visible:
+      id: "labels.root"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${OUT}/04-labels
+# 5. Find by photo, the photo picked from the gallery (a real AI call on the server).
+- runFlow: home.yaml
+- tapOn:
+    id: "scan.lookup"
+- tapOn:
+    id: "find.option"
+- tapOn:
+    id: "find.pick"
+- tapOn:
+    text: "Photo taken on.*"
+    index: 0
+# Some picker versions open the photo full screen first; its Select takes it.
+- tapOn:
+    text: "Select"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "find.action"
+    timeout: 15000
+- tapOn:
+    id: "find.action"
+- extendedWaitUntil:
+    visible:
+      id: "find.heading"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${OUT}/05-find

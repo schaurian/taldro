@@ -1,0 +1,1 @@
+Das erste taldro im App Store. Kisten per NFC oder QR markieren, Sachen fotografieren und wiederfinden, Etiketten an deinen Etikettendrucker schicken, Hinweise, wenn du etwas schon hast, und ganze Inventare importieren oder exportieren. Konten auf taldro.com gibt es zurzeit nur auf Einladung; die App funktioniert auch mit deinem eigenen taldro-Server.

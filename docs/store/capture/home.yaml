@@ -1,0 +1,12 @@
+# Back to Home on the inventory last opened, signed in.
+appId: ${APP_ID}
+---
+- launchApp:
+    stopApp: true
+    arguments:
+      base_url: ${BASE_URL}
+      force_no_index: "false"
+- extendedWaitUntil:
+    visible:
+      id: "browse.search"
+    timeout: 20000

@@ -1,0 +1,14 @@
+# A scan of the tag ${TAG}: the debug link both apps understand, then iOS's "Open in taldro?" confirmation.
+appId: ${APP_ID}
+---
+- openLink: "taldro-debug://scan?tag=${TAG}&delay_ms=2000"
+- runFlow:
+    when:
+      visible: "Open in .*taldro.*"
+    commands:
+      - tapOn:
+          point: "67%,54%"
+- extendedWaitUntil:
+    visible:
+      id: "resolve.variant"
+    timeout: 20000

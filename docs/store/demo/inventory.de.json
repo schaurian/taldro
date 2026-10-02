@@ -1,0 +1,54 @@
+{
+  "name": "Zuhause",
+  "items": [
+    { "name": "Keller", "description": "Die Treppe runter, Lichtschalter links.", "children": [
+      { "name": "Regal 1", "description": "Metallregal an der Rückwand.", "children": [
+        { "name": "Weihnachtsdeko", "tags": ["tt-weihnachtsdeko22"], "description": "Rote Kiste mit Deckel.", "children": [
+          { "name": "Christbaumkugeln", "quantity": 24, "photo": "baubles", "description": "Lila und blau, in Zeitungspapier.", "properties": { "Farbe": "lila, blau" } },
+          { "name": "Lichterkette", "photo": "lights", "quantity": 3, "description": "Warmweiß, je 10 m.", "properties": { "Länge": "10 m", "Strom": "Stecker" } },
+          { "name": "Adventskranz-Ständer" },
+          { "name": "Christbaumspitze", "description": "Gold, zerbrechlich." }
+        ]},
+        { "name": "Campingsachen", "tags": ["tt-campingsachen222"], "description": "Graue Kiste, oberstes Fach.", "children": [
+          { "name": "Schlafsack", "quantity": 2, "photo": "sleeping-bag", "description": "Klein verpackbar, 30 cm.", "properties": { "Komforttemperatur": "5 °C", "Gewicht": "1,1 kg" } },
+          { "name": "Campingkocher", "photo": "stove", "description": "Gas, mit der kleinen Pfanne.", "properties": { "Brennstoff": "Butan-Kartusche" } },
+          { "name": "Stirnlampe", "quantity": 2, "properties": { "Batterien": "3 × AAA" } },
+          { "name": "Zeltheringe", "quantity": 30 }
+        ]},
+        { "name": "Kabel und Ladegeräte", "tags": ["tt-kabelundladegrt2"], "description": "Durchsichtige Box, weißer Deckel.", "children": [
+          { "name": "USB-C-Kabel", "quantity": 6, "properties": { "Länge": "1 m" } },
+          { "name": "HDMI-Kabel", "photo": "hdmi", "quantity": 2, "properties": { "Länge": "2 m" } },
+          { "name": "Powerbank", "properties": { "Kapazität": "10 000 mAh" } },
+          { "name": "Reiseadapter", "quantity": 3, "description": "Für UK und USA." }
+        ]}
+      ]},
+      { "name": "Werkbank", "children": [
+        { "name": "Schraubendreher-Set", "photo": "screwdrivers", "description": "Torx- und Kreuzschlitz-Bits.", "properties": { "Bits": "10" } },
+        { "name": "Akkuschrauber", "photo": "drill", "properties": { "Spannung": "18 V", "Gekauft": "2023" } },
+        { "name": "Wasserwaage", "photo": "level", "properties": { "Länge": "60 cm" } },
+        { "name": "Sortimentskasten", "photo": "organiser", "description": "Schrauben, Dübel, Kleinteile." }
+      ]}
+    ]},
+    { "name": "Garage", "children": [
+      { "name": "Fahrradecke", "children": [
+        { "name": "Fahrradpumpe", "photo": "bike-pump", "properties": { "Ventile": "Presta, Schrader" } },
+        { "name": "Montageständer", "photo": "repair-stand" },
+        { "name": "Ersatzschläuche", "quantity": 4, "properties": { "Größe": "28 × 1,75" } }
+      ]},
+      { "name": "Snowboardschuhe", "photo": "boots", "properties": { "Größe": "EU 43" } }
+    ]},
+    { "name": "Flurschrank", "children": [
+      { "name": "Verbandskasten", "photo": "first-aid", "description": "Im März geprüft.", "properties": { "Haltbar bis": "2027-03" } },
+      { "name": "Kopfhörer", "photo": "headphones", "properties": { "Verbindung": "Bluetooth" } }
+    ]},
+    { "name": "Küche", "children": [
+      { "name": "Kaffeemühle", "photo": "grinder", "description": "Handmühle, von Oma." },
+      { "name": "Silberbesteck", "quantity": 12, "photo": "cutlery", "description": "Nur für Gäste." }
+    ]},
+    { "name": "Arbeitszimmer", "children": [
+      { "name": "Nähmaschine", "photo": "sewing-machine", "description": "Mit Handkurbel, funktioniert." },
+      { "name": "Nähkörbchen", "photo": "sewing-kit" },
+      { "name": "Alter Laptop", "photo": "laptop", "description": "Gelöscht, als Ersatz behalten.", "properties": { "Gekauft": "2019" } }
+    ]}
+  ]
+}

@@ -1,0 +1,1 @@
+The first taldro in the App Store. Tag boxes with NFC or QR, photograph and find your things, send labels to your label printer, get hints when you already have something, and import or export whole inventories. Accounts on taldro.com are by invitation for now; the app also works with your own taldro server.

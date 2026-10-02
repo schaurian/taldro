@@ -1,0 +1,17 @@
+# One box, opened by scanning its tag, for the dark-mode shot. Env as shots.yaml, plus NAME.
+appId: ${APP_ID}
+---
+- runFlow: home.yaml
+- runFlow:
+    file: scan.yaml
+    env:
+      TAG: ${BOX_TAG}
+- tapOn:
+    id: "resolve.open"
+- extendedWaitUntil:
+    visible:
+      id: "item.root"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${OUT}/${NAME}
