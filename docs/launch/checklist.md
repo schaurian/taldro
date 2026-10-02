@@ -34,7 +34,7 @@ decision; everything else is prepared and needs only to be done.*
   `kustomization.yaml`.
 - [ ] **Link the privacy notice from the apps**: the web app's sign-in and account pages and the Android app's
   Settings → About. The Play listing needs the URL too.
-- [ ] **Fix the apps' AI privacy sentence**: "Nothing is stored there" is not true for Anthropic, which deletes API
+- [x] **Fix the apps' AI privacy sentence** (done 2026-10-02): "Nothing is stored there" is not true for Anthropic, which deletes API
   data within 30 days. Suggested: "The provider deletes them within 30 days and does not train on them." (see the
   end of `docs/legal/privacy.md`).
 

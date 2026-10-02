@@ -122,15 +122,24 @@ export function aiCounter(
 }
 
 /**
- * The paragraph beside the switch, with the one substitution the design allows: an operator who
- * pointed this server at their own endpoint is not sending photographs to Anthropic, and the
- * screen must not say they are.
+ * The paragraph beside the switch. An operator who pointed this server at their own endpoint is
+ * not sending photographs to Anthropic, and the screen must not say they are.
+ *
+ * It says what the provider keeps, not that it keeps nothing: Anthropic deletes API inputs and
+ * outputs within 30 days and does not train on them (privacy.claude.com, "How long do you store
+ * my organization's data?" and "Is my data used for model training?", read 2026-10-02). What
+ * somebody's own endpoint keeps, this screen cannot know.
  */
 export function privacyCopy(generic: boolean): string {
-  const provider = generic ? 'your own endpoint' : 'Anthropic'
+  if (generic) {
+    return (
+      'Photos and questions are sent to your own AI endpoint to draft items and answer ' +
+      'questions. What it keeps depends on that endpoint. Provider: your own endpoint.'
+    )
+  }
   return (
-    'Photos and questions are sent to the configured AI provider to draft items and answer ' +
-    `questions. Nothing is stored there. Provider: ${provider}.`
+    'Photos and questions are sent to Anthropic to draft items and answer questions. ' +
+    'Anthropic deletes them within 30 days and does not train on them. Provider: Anthropic.'
   )
 }
 

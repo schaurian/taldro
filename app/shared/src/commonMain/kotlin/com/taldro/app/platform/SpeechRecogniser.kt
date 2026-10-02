@@ -36,7 +36,7 @@ sealed interface SpeechResult {
  *
  * [available] is false wherever the phone cannot do the recognition itself, and where it is false the
  * microphone is not composed at all -- there is no "offered with a warning" state. This product's privacy
- * paragraph says photographs and questions go to the configured AI provider and nothing else leaves; a control
+ * paragraph says photographs and questions go to the AI provider and nothing else leaves; a control
  * that shipped somebody's voice to a third party under that paragraph would make it false, and a second
  * sentence explaining that this one control is different is a sentence nobody reads before they talk. The web
  * client drops voice entirely for the same reason, because the browser can make the promise nowhere.

@@ -216,6 +216,8 @@ excluding the trash. It is not a list the model picks an item from; it is how it
 inventory is written in. The Settings paragraph needs no new sentence: photographs and questions already go
 to the configured provider and nothing is stored there.
 
+**Correction (2026-10-02):** "Nothing is stored there" was false; Anthropic deletes API data within 30 days. The paragraph now reads "Photos and questions are sent to Anthropic to draft items and answer questions. Anthropic deletes them within 30 days and does not train on them. Provider: Anthropic." (own endpoint: "…sent to your own AI endpoint… What it keeps depends on that endpoint."); `ui/web/src/ai/copy.ts::privacyCopy` is the wording.
+
 **The measurement** (`api/tests/fixtures/find_calibration_alternatives.json` — the same 35 terms and 17
 passages, with the alternatives a REAL provider gave for each; 35 calls, **0.1175 USD**):
 
@@ -427,6 +429,8 @@ configured AI provider to draft items and answer questions. Nothing is stored th
 goes to, and is dropped when the handler returns. **Nothing writes it:** no thumbnail is made, no item is
 created, no row holds it, and the `ai_usage` row holds tokens and a cost and no content. The egress is one the
 operator already allowed. The search runs on this server's own embeddings and leaves it not at all.
+
+**Correction (2026-10-02):** "Nothing is stored there" was false; Anthropic deletes API data within 30 days. The paragraph now reads "Photos and questions are sent to Anthropic to draft items and answer questions. Anthropic deletes them within 30 days and does not train on them. Provider: Anthropic." (own endpoint: "…sent to your own AI endpoint… What it keeps depends on that endpoint."); `ui/web/src/ai/copy.ts::privacyCopy` is the wording.
 
 The provider's prose about a failure is logged and never echoed, as everywhere else in `api/src/ai/`.
 

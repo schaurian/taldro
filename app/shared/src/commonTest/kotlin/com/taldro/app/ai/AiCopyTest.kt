@@ -39,17 +39,18 @@ class AiCopyTest {
      * pointed at its own endpoint, "Provider: Anthropic" would be false -- and this is the one paragraph in
      * the app whose whole job is to be true about where a photograph goes.
      * Mutation: return the Anthropic form unconditionally -> the second assertion fails.
+     * Mutation: restore "Nothing is stored there." -> the first assertion fails. Same words as web `privacyCopy`.
      */
     @Test
     fun the_privacy_paragraph_names_the_provider_it_actually_is() {
         assertEquals(
-            "Photos and questions are sent to the configured AI provider to draft items and answer " +
-                "questions. Nothing is stored there. Provider: Anthropic.",
+            "Photos and questions are sent to Anthropic to draft items and answer questions. " +
+                "Anthropic deletes them within 30 days and does not train on them. Provider: Anthropic.",
             AiCopy.privacy(generic = false),
         )
         assertEquals(
-            "Photos and questions are sent to the configured AI provider to draft items and answer " +
-                "questions. Nothing is stored there. Provider: your own endpoint.",
+            "Photos and questions are sent to your own AI endpoint to draft items and answer questions. " +
+                "What it keeps depends on that endpoint. Provider: your own endpoint.",
             AiCopy.privacy(generic = true),
         )
     }

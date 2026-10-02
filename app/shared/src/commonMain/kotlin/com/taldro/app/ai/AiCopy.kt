@@ -147,9 +147,19 @@ object AiCopy {
         return AiCounter(aiActionsLeft(n), exhausted = n == 0L)
     }
 
+    /**
+     * Word for word the web's `privacyCopy`. It says what the provider keeps, never that it keeps nothing:
+     * Anthropic deletes API inputs and outputs within 30 days and does not train on them (privacy.claude.com,
+     * read 2026-10-02); what somebody's own endpoint keeps, this screen cannot know.
+     */
     fun privacy(generic: Boolean): String =
-        "Photos and questions are sent to the configured AI provider to draft items and answer questions. " +
-            "Nothing is stored there. Provider: ${if (generic) "your own endpoint" else "Anthropic"}."
+        if (generic) {
+            "Photos and questions are sent to your own AI endpoint to draft items and answer questions. " +
+                "What it keeps depends on that endpoint. Provider: your own endpoint."
+        } else {
+            "Photos and questions are sent to Anthropic to draft items and answer questions. " +
+                "Anthropic deletes them within 30 days and does not train on them. Provider: Anthropic."
+        }
 
     /**
      * One line for every way a draft can fail.

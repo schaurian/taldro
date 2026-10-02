@@ -102,6 +102,8 @@ refuses anything at or above 30 s at boot. The chart ships `25s`.
 stored there. Provider: <Anthropic | your own endpoint>." When `generic` is true the label "generic model" appears
 next to AI results.
 
+**Correction (2026-10-02):** "Nothing is stored there" was false; Anthropic deletes API data within 30 days. The paragraph now reads "Photos and questions are sent to Anthropic to draft items and answer questions. Anthropic deletes them within 30 days and does not train on them. Provider: Anthropic." (own endpoint: "…sent to your own AI endpoint… What it keeps depends on that endpoint."); `ui/web/src/ai/copy.ts::privacyCopy` is the wording.
+
 ## Testing
 - API: a **fake provider** in tests (an in-process OpenAI-compatible server returning canned JSON) exercises the
   whole path deterministically; unit tests for retrieval merging, prompt assembly, schema validation of drafts,
