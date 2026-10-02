@@ -1,7 +1,7 @@
 # Toolchains for everyone working on taldro. `mise install` once, then `mise run check`.
 [tools]
 rust = "1.94.1"
-node = "22.23.2"
+node = "22.23.3"
 helm = "3.19.0"
 kubeconform = "0.7.0"
 lefthook = "1.13.6"
