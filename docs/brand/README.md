@@ -21,3 +21,8 @@ prompting is involved. Commit the generated outputs with changes to the source.
 
 Use `ᵔ▭ᵔ taldro` as the plain-text email signature. Printed labels offer **Show logo**,
 off by default; the mark sits beside the number without entering the QR quiet zone.
+
+`social-preview.png` (1280 × 640) is the GitHub social preview and taldro.com's `og:image`: the mark over the
+wordmark and the tagline, on the light background. Its words are paths in `social-preview-text.svg`, outlined
+from IBM Plex Sans by `scripts/brand-outline-text.py`, so every machine renders it the same; rerun that script
+only when the words change. GitHub takes the image by hand: Settings → General → Social preview.

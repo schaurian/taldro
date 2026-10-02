@@ -92,6 +92,25 @@ png("ui/web/public/apple-touch-icon.png", svg(512, 512, LIGHT, "translate(71.7 1
 og = svg(1200, 630, LIGHT, "translate(280 81) scale(2)", True)
 write("docs/brand/opengraph.svg", og)
 png("ui/web/public/opengraph.png", og, 1200, 630)
+
+
+def social_preview():
+    """1280 x 640: the mark over the outlined wordmark and tagline, for GitHub and the site's og:image."""
+    width, height = 1280, 640
+    root = ET.fromstring(svg(width, height, LIGHT, "translate(288 -63.4) scale(2.2)", True))
+    words = {p.get("id"): p for p in ET.parse(BRAND / "social-preview-text.svg").getroot()}
+    # The stack is 406 px tall and centred: mark (154), 56, wordmark ascender (110), 52, tagline (34).
+    for ident, baseline, fill in (("wordmark", 437, "#1A1714"), ("tagline", 523, "#5A5249")):
+        x = (width - float(words[ident].get("data-width"))) / 2
+        ET.SubElement(root, f"{{{SVG}}}path", {
+            "transform": f"translate({x:.2f} {baseline})", "fill": fill, "d": words[ident].get("d"),
+        })
+    return ET.tostring(root, encoding="unicode")
+
+
+preview = social_preview()
+write("docs/brand/social-preview.svg", preview)
+png("docs/brand/social-preview.png", preview, 1280, 640)
 write("app/androidApp/src/main/res/drawable/ic_launcher_foreground.xml", vector(LIGHT, True))
 write("app/androidApp/src/main/res/drawable/ic_launcher_monochrome.xml", vector(LIGHT, True, True))
 images = []
