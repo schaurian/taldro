@@ -1,0 +1,37 @@
+taldro keeps track of what you own and where you put it: the things in your boxes, the boxes on your shelves, the shelves in your basement.
+
+TAG A BOX, SEE WHAT IS INSIDE
+Stick an NFC tag or a QR label on a box. Tap Scan and hold your iPhone to the tag, or point the camera at the label, and taldro opens that box with everything in it. Product barcodes work as tags too.
+
+THINGS IN BOXES IN ROOMS
+Anything can hold anything: a room holds a shelf, the shelf holds a crate, the crate holds the string lights. Each thing can have a photo, a description, a quantity, a number and your own details such as size, colour or when you bought it. Move things between boxes when you tidy up. Deleted things stay in the trash for 30 days.
+
+FIND IT AGAIN
+Search names and descriptions, or search by meaning, so "sleep outdoors" can turn up the sleeping bag. Search by meaning runs on taldro's own server; your words are not sent to an AI provider for it.
+
+LABELS
+Send QR labels for your boxes to a label printer connected to a computer at home, or print label sheets from taldro on the web.
+
+HELP WHEN YOU ADD THINGS
+When you add something, taldro tells you if you already have it, and suggests the box where similar things already live.
+
+SHARE THE HOUSEHOLD
+Invite the people you live with. Each member can edit, or only look.
+
+IMPORT AND EXPORT
+Export an inventory, photos included, as one file at any time, and import it into a new inventory on any taldro server. Your data is never locked in.
+
+OPTIONAL AI FEATURES
+- Draft from a photo: take a photo of a new thing and taldro suggests a name, description and details. Nothing is saved until you save.
+- Find by photo: photograph something and taldro looks for it in your inventory.
+- Ask taldro: ask a question in your own words, such as "where are the Christmas lights?", and get an answer from your inventory.
+AI can be wrong. Check its suggestions and answers; taldro shows the things an answer is based on.
+On taldro's server, the photos and questions you use with these features are sent to Anthropic, which deletes them within 30 days and does not train on them. AI runs only when you use one of these features, and drafts from photos can be switched off. On taldro's server, every account with a confirmed email address gets 25 AI actions to try them.
+
+YOUR SERVER OR OURS
+Sign in to taldro's server at taldro.com, hosted in Germany. Accounts there are by invitation for now. Or connect the app to a taldro server you run yourself: on your own server, AI is off unless you configure it.
+
+PRIVACY
+No ads, no analytics, no tracking. The app uses the camera only for photos and codes, NFC only to read tags. You can delete your account in the app.
+
+Also on the web at ui.taldro.com. The app is in English; what you write into it can be in any language.

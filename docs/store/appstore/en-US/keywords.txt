@@ -1,0 +1,1 @@
+stuff,storage,boxes,nfc,qr code,label,moving,organizer,basement,garage,household,catalog,find

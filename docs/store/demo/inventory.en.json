@@ -1,0 +1,54 @@
+{
+  "name": "Home",
+  "items": [
+    { "name": "Basement", "description": "Down the stairs, light switch on the left.", "children": [
+      { "name": "Shelf 1", "description": "Metal shelf on the back wall.", "children": [
+        { "name": "Christmas decorations", "tags": ["tt-xmasdecorations2"], "description": "Red crate with a lid.", "children": [
+          { "name": "Glass baubles", "quantity": 24, "photo": "baubles", "description": "Purple and blue, wrapped in newspaper.", "properties": { "Colour": "purple, blue" } },
+          { "name": "String lights", "photo": "lights", "quantity": 3, "description": "Warm white, 10 m each.", "properties": { "Length": "10 m", "Power": "plug" } },
+          { "name": "Advent wreath stand" },
+          { "name": "Tree topper star", "description": "Gold, fragile." }
+        ]},
+        { "name": "Camping gear", "tags": ["tt-campinggearbox22"], "description": "Grey crate, top shelf.", "children": [
+          { "name": "Sleeping bag", "quantity": 2, "photo": "sleeping-bag", "description": "Compact, packs down to 30 cm.", "properties": { "Comfort temperature": "5 °C", "Weight": "1.1 kg" } },
+          { "name": "Camping stove", "photo": "stove", "description": "Gas, with the small frying pan.", "properties": { "Fuel": "butane cartridge" } },
+          { "name": "Head torch", "quantity": 2, "properties": { "Batteries": "3 × AAA" } },
+          { "name": "Tent pegs", "quantity": 30 }
+        ]},
+        { "name": "Cables and chargers", "tags": ["tt-cablesandcharger"], "description": "Clear box with a white lid.", "children": [
+          { "name": "USB-C cable", "quantity": 6, "properties": { "Length": "1 m" } },
+          { "name": "HDMI cable", "photo": "hdmi", "quantity": 2, "properties": { "Length": "2 m" } },
+          { "name": "Power bank", "properties": { "Capacity": "10 000 mAh" } },
+          { "name": "Travel adapter", "quantity": 3, "description": "UK and US plugs." }
+        ]}
+      ]},
+      { "name": "Workbench", "children": [
+        { "name": "Screwdriver set", "photo": "screwdrivers", "description": "Torx and Phillips bits.", "properties": { "Bits": "10" } },
+        { "name": "Cordless drill", "photo": "drill", "properties": { "Voltage": "18 V", "Bought": "2023" } },
+        { "name": "Spirit level", "photo": "level", "properties": { "Length": "60 cm" } },
+        { "name": "Small parts organiser", "photo": "organiser", "description": "Screws, dowels, wall plugs." }
+      ]}
+    ]},
+    { "name": "Garage", "children": [
+      { "name": "Bike corner", "children": [
+        { "name": "Bike pump", "photo": "bike-pump", "properties": { "Valves": "Presta, Schrader" } },
+        { "name": "Bike repair stand", "photo": "repair-stand" },
+        { "name": "Spare inner tubes", "quantity": 4, "properties": { "Size": "28 × 1.75" } }
+      ]},
+      { "name": "Snowboard boots", "photo": "boots", "properties": { "Size": "EU 43" } }
+    ]},
+    { "name": "Hallway cupboard", "children": [
+      { "name": "First aid kit", "photo": "first-aid", "description": "Checked in March.", "properties": { "Expires": "2027-03" } },
+      { "name": "Headphones", "photo": "headphones", "properties": { "Connection": "Bluetooth" } }
+    ]},
+    { "name": "Kitchen", "children": [
+      { "name": "Coffee grinder", "photo": "grinder", "description": "Hand grinder, was grandma's." },
+      { "name": "Silver cutlery", "quantity": 12, "photo": "cutlery", "description": "Only for guests." }
+    ]},
+    { "name": "Study", "children": [
+      { "name": "Sewing machine", "photo": "sewing-machine", "description": "Hand-cranked, works." },
+      { "name": "Sewing kit", "photo": "sewing-kit" },
+      { "name": "Old laptop", "photo": "laptop", "description": "Wiped, kept as a spare.", "properties": { "Bought": "2019" } }
+    ]}
+  ]
+}

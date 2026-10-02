@@ -1,0 +1,71 @@
+# The store screenshots, light mode. Env (capture-*.sh passes all of them): APP_ID, BASE_URL, E2E_OWNER_EMAIL,
+# E2E_OWNER_PASSWORD, E2E_INVENTORY_ID, OUT (a directory), BOX_TAG, ASK_Q.
+appId: ${APP_ID}
+---
+- runFlow: signin.yaml
+# 1. A box, opened by scanning its tag.
+- runFlow:
+    file: scan.yaml
+    env:
+      TAG: ${BOX_TAG}
+- tapOn:
+    id: "resolve.open"
+- extendedWaitUntil:
+    visible:
+      id: "item.root"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${OUT}/01-box
+# 2. The first thing in it.
+- scrollUntilVisible:
+    element:
+      id: "item\\.child\\..*"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "item\\.child\\..*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "item.root"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${OUT}/02-item
+# 3. Ask taldro (a real AI call on the server).
+- runFlow: home.yaml
+- tapOn:
+    id: "home.ask"
+- tapOn:
+    id: "ask.field"
+- inputText: ${ASK_Q}
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: "ask.send"
+# The answer is in when the thing it is based on shows as a chip.
+- extendedWaitUntil:
+    visible:
+      id: "ask\\.item\\..*"
+    timeout: 60000
+# The answer leaves the field focused and the keyboard up (hideKeyboard does not close it on iOS), so the
+# screenshot is of the same conversation reopened from Earlier conversations, where nothing has focus.
+- runFlow: home.yaml
+- tapOn:
+    id: "home.ask"
+- tapOn:
+    id: "ask.threads"
+- tapOn:
+    id: "threads\\.row\\..*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "ask\\.item\\..*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${OUT}/03-ask

@@ -1,0 +1,37 @@
+taldro weiß, was du besitzt und wo du es hingelegt hast: die Sachen in deinen Kisten, die Kisten in deinen Regalen, die Regale in deinem Keller.
+
+ETIKETT AUF DIE KISTE, INHALT AUF DEM HANDY
+Klebe ein NFC-Tag oder ein QR-Etikett auf eine Kiste. Tippe auf Scan und halte dein iPhone an das Tag, oder richte die Kamera auf das Etikett, und taldro öffnet die Kiste mit allem, was drin ist. Auch Produkt-Barcodes funktionieren als Tag.
+
+SACHEN IN KISTEN IN RÄUMEN
+Alles kann alles enthalten: Im Raum steht ein Regal, im Regal eine Kiste, in der Kiste die Lichterkette. Zu jeder Sache gehören auf Wunsch ein Foto, eine Beschreibung, eine Anzahl, eine Nummer und eigene Angaben wie Größe, Farbe oder Kaufdatum. Beim Aufräumen verschiebst du Sachen von Kiste zu Kiste. Gelöschtes bleibt 30 Tage im Papierkorb.
+
+WIEDERFINDEN
+Suche nach Namen und Beschreibungen oder nach Bedeutung: „draußen schlafen“ kann den Schlafsack finden. Die Suche nach Bedeutung läuft auf taldros eigenem Server; deine Worte gehen dafür an keinen KI-Anbieter.
+
+ETIKETTEN
+Schicke QR-Etiketten für deine Kisten an einen Etikettendrucker, der zu Hause an einem Computer hängt, oder drucke Etikettenbögen aus taldro im Browser.
+
+HILFE BEIM ERFASSEN
+Wenn du etwas Neues anlegst, sagt dir taldro, ob du es schon hast, und schlägt die Kiste vor, in der Ähnliches schon liegt.
+
+GEMEINSAM IM HAUSHALT
+Lade die Menschen ein, mit denen du wohnst. Jedes Mitglied darf bearbeiten oder nur ansehen.
+
+IMPORT UND EXPORT
+Exportiere ein Inventar samt Fotos jederzeit als eine Datei und importiere es in ein neues Inventar auf jedem taldro-Server. Deine Daten bleiben deine.
+
+KI-FUNKTIONEN, WENN DU MÖCHTEST
+- Entwurf aus einem Foto: Fotografiere etwas Neues, und taldro schlägt Namen, Beschreibung und Angaben vor. Gespeichert wird erst, wenn du speicherst.
+- Suche per Foto: Fotografiere etwas, und taldro sucht es in deinem Inventar.
+- Frag taldro: Stell eine Frage in deinen eigenen Worten, etwa „Wo sind die Lichterketten?“, und bekomme eine Antwort aus deinem Inventar.
+KI kann sich irren. Prüfe Vorschläge und Antworten; taldro zeigt die Sachen, auf denen eine Antwort beruht.
+Auf taldros Server gehen die Fotos und Fragen, die du mit diesen Funktionen nutzt, an Anthropic. Anthropic löscht sie innerhalb von 30 Tagen und trainiert nicht damit. KI läuft nur, wenn du eine dieser Funktionen nutzt, und Entwürfe aus Fotos lassen sich abschalten. Auf taldros Server bekommt jedes Konto mit bestätigter E-Mail-Adresse 25 KI-Aktionen zum Ausprobieren.
+
+DEIN SERVER ODER UNSERER
+Melde dich auf taldros Server unter taldro.com an, gehostet in Deutschland. Konten gibt es dort zurzeit nur auf Einladung. Oder verbinde die App mit einem taldro-Server, den du selbst betreibst: Dort ist KI aus, solange du sie nicht einrichtest.
+
+DATENSCHUTZ
+Keine Werbung, keine Analyse, kein Tracking. Die App nutzt die Kamera nur für Fotos und Codes und NFC nur zum Lesen von Tags. Dein Konto kannst du in der App löschen.
+
+Auch im Browser unter ui.taldro.com. Die App-Oberfläche ist derzeit auf Englisch; was du einträgst, kann in jeder Sprache sein.

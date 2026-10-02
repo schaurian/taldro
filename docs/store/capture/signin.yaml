@@ -1,0 +1,5 @@
+# Signs in as the demo account and opens the demo inventory. Env: APP_ID, BASE_URL, E2E_OWNER_EMAIL,
+# E2E_OWNER_PASSWORD, E2E_INVENTORY_ID (the id seed-demo.sh printed), FORCE_NO_INDEX=false.
+appId: ${APP_ID}
+---
+- runFlow: ../../../app/e2e/flows/subflows/sign-in-owner.yaml

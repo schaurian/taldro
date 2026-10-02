@@ -1,0 +1,1 @@
+Das erste taldro bei Google Play. Kisten per NFC oder QR markieren, Sachen fotografieren und wiederfinden, Etiketten drucken, Hinweise, wenn du etwas schon hast, und ganze Inventare importieren oder exportieren. Konten auf taldro.com gibt es zurzeit nur auf Einladung; die App funktioniert auch mit deinem eigenen taldro-Server.
