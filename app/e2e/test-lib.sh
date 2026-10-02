@@ -268,6 +268,50 @@ error_dialogs_hidden_every_run() {
   [ "$sets" -eq 2 ]
 }
 
+# A run puts back font scale, density and navigation mode that an earlier session left changed, logging each
+# old value; on a device already at the defaults it only re-puts font_scale and logs nothing.
+display_settings_reset_every_run() {
+  local cmds out
+  cmds="$(mktemp)"
+  out="$(mktemp)"
+  device_free_mb() { printf '4710'; }
+  adb_run() {
+    case "$*" in
+      *"settings get system font_scale") printf '2.0\r\n' ;;
+      *"settings get secure display_density_forced") printf '560\r\n' ;;
+      *"settings get secure navigation_mode") printf '0\r\n' ;;
+      *"shell rm -f"* | *hide_error_dialogs* | *dumpsys*) ;;
+      *) printf '%s\n' "$*" >>"$cmds" ;;
+    esac
+  }
+  prepare_device 2>"$out"
+  if ! { grep -qx -- '-s emulator-5554 shell settings put system font_scale 1.0' "$cmds" &&
+    grep -qx -- '-s emulator-5554 shell wm density reset' "$cmds" &&
+    grep -qx -- '-s emulator-5554 shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural' "$cmds" &&
+    grep -q 'font_scale was 2.0' "$out" && grep -q 'display_density_forced was 560' "$out" &&
+    grep -q 'navigation_mode was 0' "$out"; }; then
+    cat "$cmds" "$out" >&2
+    exit 1
+  fi
+  : >"$cmds"
+  : >"$out"
+  adb_run() {
+    case "$*" in
+      *"settings get system font_scale") printf '1.0\r\n' ;;
+      *"settings get secure display_density_forced") printf 'null\r\n' ;;
+      *"settings get secure navigation_mode") printf '2\r\n' ;;
+      *"shell rm -f"* | *hide_error_dialogs* | *dumpsys*) ;;
+      *) printf '%s\n' "$*" >>"$cmds" ;;
+    esac
+  }
+  prepare_device 2>"$out"
+  if [ "$(cat "$cmds")" != '-s emulator-5554 shell settings put system font_scale 1.0' ] || grep -q ' was ' "$out"; then
+    cat "$cmds" "$out" >&2
+    exit 1
+  fi
+  rm -f "$cmds" "$out"
+}
+
 # #429: an ANR dialog a previous run left focused is rebooted away before anything is driven; none, no reboot.
 stale_anr_dialog_reboots() {
   local boots=0 killed=0
@@ -420,6 +464,7 @@ run_case still_low_after_wipe_fails
 run_case wipe_flag_only_when_asked
 run_case error_dialogs_hidden_every_run
 run_case stale_anr_dialog_reboots
+run_case display_settings_reset_every_run
 run_case ios_driver_lost_picks_only_the_connection
 run_case ios_retry_clears_only_a_pure_driver_loss
 prune_sweeps_every_runs_stale_inventories
