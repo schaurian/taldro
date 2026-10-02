@@ -79,6 +79,12 @@ dropped into the directory by hand and carry `things: null` until their truth is
 `provisional: true` (the #185 convention). For Open Images entries `box_from` says which boxes are
 the dataset's own human boxes (`openimages`) and which were added by eye (`eye`).
 
+**The truth rule** (2026-10-02). Every distinct household object a person would plausibly
+catalogue that is clearly visible (at least half visible, larger than ~5% of the image's shorter
+side) is a truth row. Parts and inserts of a listed thing, food, consumable paper and packaging are
+NOT rows. Identical things side by side are ONE row with their count. Food includes drink and
+commercially packed food; a reusable container is an object.
+
 **Scoring.** A draft is a truth's thing when their names score token F1 >= 0.5 and their boxes
 IoU >= 0.3, matched one-to-one, best IoU first. Recall's denominator per photograph is
 `min(|truth|, cap)`, so a dense shelf that drafts `cap` right things of twenty scores full recall;

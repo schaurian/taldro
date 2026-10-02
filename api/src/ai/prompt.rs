@@ -277,13 +277,17 @@ right. For each one, the fields follow the same rules as a single item:
 Never write serial numbers or barcodes. Never guess a room, shelf, box or location in any field.
 
 Skip: the shelf, the furniture, the wall, the floor, and what is built into the room (a stove top,
-a sink); packaging around something else, and paper or plastic bags; food and fresh produce; people,
-pets and what a person is wearing; what is shown on a screen or written on paper, and loose papers,
-cards, labels and signs; a part of something you list (a lid, a knob, a handle, a strap, the
-attachment on a machine); anything so small or hidden you could only call it \"object\". A closed
-container whose contents you cannot see is listed as the container.
+a sink); food and drink of any kind, including spices, sauces and packed food in their own jars,
+bottles and tins -- an empty or reusable storage jar or canister is a thing; consumable paper (paper
+towels, paper cups, cards, labels, notes, documents) and every packaging, bag or wrapper; a part,
+insert or attachment of something you list (a lid, a knob, a handle, a strap, the tray or bin inside
+a box or drawer, the bowl or whisk of a mixer) -- list the whole thing once; people, pets and what a
+person is wearing; what is shown on a screen; anything so small or hidden you could only call it
+\"object\". A closed container whose contents you cannot see is listed as the container.
 
-Count: list at most the number of things the user turn allows. If there are more, list the first
+Count: the same thing several times side by side -- the same jar, can, cup, bowl or pack, even in
+different colours -- is ONE entry with its count and one box around all of them. List at most the
+number of things the user turn allows. If there are more, list the first
 ones in reading order and set more to true; otherwise more is false.";
 
 /// The bulk call's user turn: the cap, and -- when there is an inventory to name things after --
