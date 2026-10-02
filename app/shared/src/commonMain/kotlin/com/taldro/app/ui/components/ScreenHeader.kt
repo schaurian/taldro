@@ -12,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,7 +53,8 @@ fun ScreenHeader(
             // compromise the row's own `Alignment.CenterVertically` keeps tidy.
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = titleModifier.weight(1f).padding(start = HEADER_INSET_DP.dp),
+            // A heading, so a screen reader's heading navigation lands on every screen's title (WCAG 1.3.1, 2.4.6).
+            modifier = titleModifier.weight(1f).padding(start = HEADER_INSET_DP.dp).semantics { heading() },
         )
     }
 }

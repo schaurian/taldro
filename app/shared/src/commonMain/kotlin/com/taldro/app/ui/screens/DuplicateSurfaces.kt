@@ -14,18 +14,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.taldro.app.api.generated.models.DuplicateMatch
 import com.taldro.app.ui.Tags
+import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.icons.TaldroIcons
 import com.taldro.app.vm.AddedLine
 import com.taldro.app.vm.DuplicateCopy
 
 /**
- * "You may already have this" (#378): one quiet row per match, under the name. No alert colour and no live
- * region -- it is a hint, not a fault. Every word comes from [DuplicateCopy]. Public so the Robolectric
- * `DraftDuplicateRowTest` composes it without a view model.
+ * "You may already have this" (#378): one quiet row per match, under the name. No alert colour -- it is a hint,
+ * not a fault -- but a polite live region: it appears under the field while the name is being typed, and a
+ * screen reader would otherwise never learn it is there. Every word comes from [DuplicateCopy]. Public so the
+ * Robolectric `DraftDuplicateRowTest` composes it without a view model.
  */
 @Composable
 @Suppress("LongParameterList") // One row's facts and its three gestures; none has a sane default.
@@ -42,7 +47,7 @@ fun DuplicateRow(
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier.fillMaxWidth().testTag(Tags.DUP_ROW)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
                 Text(
                     DuplicateCopy.lead(match.signal),
                     style = MaterialTheme.typography.bodyMedium,
@@ -57,7 +62,10 @@ fun DuplicateRow(
                     modifier = Modifier.testTag(Tags.DUP_WHERE),
                 )
             }
-            IconButton(onClick = onDismiss, modifier = Modifier.size(DISMISS_DP.dp).testTag(Tags.DUP_DISMISS)) {
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(SECONDARY_TARGET_DP.dp).testTag(Tags.DUP_DISMISS),
+            ) {
                 Icon(TaldroIcons.Close, contentDescription = DuplicateCopy.DISMISS, modifier = Modifier.size(18.dp))
             }
         }
@@ -76,7 +84,7 @@ fun DuplicateRow(
                 DuplicateCopy.addFailed(match.name),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.testTag(Tags.DUP_ADD_FAILED),
+                modifier = Modifier.testTag(Tags.DUP_ADD_FAILED).semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
     }
@@ -101,7 +109,7 @@ fun ItemAddedLine(
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
-            modifier = Modifier.weight(1f).testTag(Tags.ITEM_ADDED),
+            modifier = Modifier.weight(1f).testTag(Tags.ITEM_ADDED).semantics { liveRegion = LiveRegionMode.Polite },
         )
         if (line.undoable) {
             TextButton(
@@ -112,5 +120,3 @@ fun ItemAddedLine(
         }
     }
 }
-
-private const val DISMISS_DP = 40

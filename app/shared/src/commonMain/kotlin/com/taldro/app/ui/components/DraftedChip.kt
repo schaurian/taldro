@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.taldro.app.ai.AiCopy
 import com.taldro.app.ui.icons.TaldroIcons
@@ -63,12 +64,16 @@ fun DraftedChip(
                 text = AiCopy.MARK,
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                // Weighted, so the 48 dp clear target is measured first and the word gives way at large font
+                // scales; unweighted, the word took the chip's bounded width and squeezed the target to 38 dp.
+                modifier = Modifier.weight(1f, fill = false),
             )
-            // 34 dp, the app's compact target: this sits inside a field row, not on a bar, and the bigger
-            // targets are reserved for controls that are the point of the screen they are on.
+            // 48 dp, as every touch target: the 34 dp this had was under Android's minimum, and the chip
+            // grows to hold it rather than the target shrinking to fit the chip.
             IconButton(
                 onClick = onClear,
-                modifier = Modifier.size(COMPACT_TARGET_DP.dp),
+                modifier = Modifier.size(SECONDARY_TARGET_DP.dp),
             ) {
                 Icon(
                     imageVector = TaldroIcons.Close,

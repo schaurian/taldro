@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /**
@@ -17,6 +21,16 @@ fun ProgressHairline(
     modifier: Modifier = Modifier,
 ) {
     if (visible) {
-        LinearProgressIndicator(modifier = modifier.fillMaxWidth().height(2.dp))
+        // Named and live: a 2 dp bar is all a sighted person needs, and nothing at all to anyone else.
+        LinearProgressIndicator(
+            modifier =
+                modifier.fillMaxWidth().height(2.dp).semantics {
+                    contentDescription = LOADING
+                    liveRegion = LiveRegionMode.Polite
+                },
+        )
     }
 }
+
+/** What a screen reader says while the hairline runs. */
+const val LOADING: String = "Loading"

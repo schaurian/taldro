@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -136,6 +137,9 @@ fun FindPanel(
                 Modifier
                     .fillMaxSize()
                     .testTag(Tags.FIND_SCRIM)
+                    // Not a control a screen reader should land on: a full-screen nameless target. The panel's
+                    // own Close (and Back) are the accessible way out.
+                    .semantics { hideFromAccessibility() }
                     .background(MaterialTheme.colorScheme.scrim.copy(alpha = FIND_SCRIM_ALPHA))
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                         actions.close()

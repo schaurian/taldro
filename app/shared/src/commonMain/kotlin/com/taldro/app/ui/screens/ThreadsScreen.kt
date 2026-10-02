@@ -160,8 +160,10 @@ private fun ThreadRowView(
         Column(
             Modifier
                 .weight(1f)
+                .heightIn(min = SECONDARY_TARGET_DP.dp)
                 .clickable { onOpen(row.id) }
                 .testTag(Tags.threadRow(row.id)),
+            verticalArrangement = Arrangement.Center,
         ) {
             Text(
                 row.title,

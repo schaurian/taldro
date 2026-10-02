@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +46,8 @@ import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -295,7 +298,7 @@ private fun GoneBody(onBack: () -> Unit) {
         Text(
             text = "That item is gone",
             style = MaterialTheme.typography.itemName,
-            modifier = Modifier.testTag(Tags.ITEM_GONE),
+            modifier = Modifier.testTag(Tags.ITEM_GONE).semantics { heading() },
         )
         Button(
             onClick = onBack,
@@ -403,13 +406,15 @@ private fun NameBlock(
             modifier =
                 Modifier
                     .weight(1f)
-                    .clickable(enabled = state.editable) { vm.startEdit(ItemField.Name) }
+                    .heightIn(min = SECONDARY_DP)
+                    .semantics { heading() }
+                    .clickable(enabled = state.editable, onClickLabel = "Rename") { vm.startEdit(ItemField.Name) }
                     .testTag(Tags.ITEM_NAME),
         )
         if (state.editable) {
             IconButton(
                 onClick = { vm.startEdit(ItemField.Name) },
-                modifier = Modifier.size(COMPACT_DP).testTag(Tags.ITEM_NAME_EDIT),
+                modifier = Modifier.size(SECONDARY_DP).testTag(Tags.ITEM_NAME_EDIT),
             ) {
                 Icon(TaldroIcons.Pencil, contentDescription = "Rename", modifier = Modifier.size(ICON_DP.dp))
             }
@@ -450,8 +455,11 @@ private fun NumberSlot(
             number = number,
             modifier =
                 Modifier
-                    .clickable(enabled = state.editable) { vm.startEdit(ItemField.Number) }
-                    .testTag(Tags.ITEM_NUMBER),
+                    // The badge is drawn at its own size and given a 48 dp slot to be tapped in.
+                    .minimumInteractiveComponentSize()
+                    .clickable(enabled = state.editable, onClickLabel = "Edit the number") {
+                        vm.startEdit(ItemField.Number)
+                    }.testTag(Tags.ITEM_NUMBER),
         )
         return
     }
@@ -540,8 +548,9 @@ private fun QuantityBlock(
                     Modifier
                         .weight(1f)
                         .heightIn(min = SECONDARY_DP)
-                        .clickable(enabled = state.editable) { vm.startEdit(ItemField.Quantity) }
-                        .padding(vertical = 8.dp)
+                        .clickable(enabled = state.editable, onClickLabel = "Change the quantity") {
+                            vm.startEdit(ItemField.Quantity)
+                        }.padding(vertical = 8.dp)
                         .testTag(Tags.ITEM_QUANTITY),
             )
         }
@@ -590,7 +599,7 @@ private fun PhotoBlock(
                     Modifier
                         .fillMaxSize()
                         .testTag(Tags.ITEM_IMAGE)
-                        .clickable(onClick = onOpenPhoto),
+                        .clickable(onClickLabel = "Open the photo", onClick = onOpenPhoto),
             )
         } else {
             DashedPanel(Modifier.fillMaxWidth()) {
@@ -655,13 +664,15 @@ private fun DescriptionBlock(
                 modifier =
                     Modifier
                         .weight(1f)
-                        .clickable(enabled = state.editable) { vm.startEdit(ItemField.Description) }
-                        .testTag(Tags.ITEM_DESCRIPTION),
+                        .heightIn(min = SECONDARY_DP)
+                        .clickable(enabled = state.editable, onClickLabel = "Edit the description") {
+                            vm.startEdit(ItemField.Description)
+                        }.testTag(Tags.ITEM_DESCRIPTION),
             )
             if (state.editable) {
                 IconButton(
                     onClick = { vm.startEdit(ItemField.Description) },
-                    modifier = Modifier.size(COMPACT_DP).testTag(Tags.ITEM_DESCRIPTION_EDIT),
+                    modifier = Modifier.size(SECONDARY_DP).testTag(Tags.ITEM_DESCRIPTION_EDIT),
                 ) {
                     Icon(TaldroIcons.Pencil, contentDescription = "Edit the description", Modifier.size(ICON_DP.dp))
                 }
@@ -704,7 +715,7 @@ private fun InsideBlock(
                     else -> "Inside — $total things"
                 },
             style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.testTag(Tags.ITEM_INSIDE),
+            modifier = Modifier.testTag(Tags.ITEM_INSIDE).semantics { heading() },
         )
         if (total == 0L) {
             DashedPanel(Modifier.fillMaxWidth()) {
@@ -1128,7 +1139,7 @@ private fun ItemThumbBar(
                     TextButton(
                         onClick = vm::cancel,
                         shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.height(SECONDARY_DP).testTag(Tags.ITEM_CANCEL),
+                        modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.ITEM_CANCEL),
                     ) { Text("Cancel") }
                     Button(
                         onClick = vm::save,
@@ -1193,7 +1204,7 @@ fun ItemActionRow(
         OutlinedButton(
             onClick = onStowInto,
             shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.height(SECONDARY_DP).weight(STOW_WEIGHT).testTag(Tags.ITEM_STOW_INTO),
+            modifier = Modifier.heightIn(min = SECONDARY_DP).weight(STOW_WEIGHT).testTag(Tags.ITEM_STOW_INTO),
         ) { Text("Put things in this") }
         if (hasChildren) {
             // The `label:` overload, which draws the outline and the `md` radius itself. The content overload
@@ -1211,7 +1222,7 @@ fun ItemActionRow(
                 onClick = onTrash,
                 enabled = !busy,
                 shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.height(SECONDARY_DP).weight(TRASH_WEIGHT).testTag(Tags.ITEM_TRASH),
+                modifier = Modifier.heightIn(min = SECONDARY_DP).weight(TRASH_WEIGHT).testTag(Tags.ITEM_TRASH),
             ) { Text("Trash") }
         }
     }

@@ -11,6 +11,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.taldro.app.net.TaldroError
 import com.taldro.app.plan.PlanCopy
@@ -47,7 +50,13 @@ fun ErrorBanner(
         modifier = modifier.fillMaxWidth().testTag(tag),
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Text(text = error.message, style = MaterialTheme.typography.bodyLarge)
+            // Polite live region: the banner appears after a request fails, and a screen reader would otherwise
+            // say nothing at all about it.
+            Text(
+                text = error.message,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
             Text(
                 text = error.code,
                 style = MaterialTheme.typography.bodySmall,

@@ -26,6 +26,8 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.taldro.app.job.RefusalReason
@@ -180,7 +182,17 @@ private fun StowHeader(
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag(Tags.STOW_HEADER)) {
         Text("Scanning into", style = MaterialTheme.typography.labelMedium)
-        Text(box.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.testTag(Tags.STOW_BOX_NAME))
+        Text(
+            box.name,
+            style = MaterialTheme.typography.titleLarge,
+            modifier =
+                Modifier
+                    .testTag(
+                        Tags.STOW_BOX_NAME,
+                    ).semantics {
+                        heading()
+                    },
+        )
         Text(
             text = if (box.path.isEmpty()) "Top level" else box.path.joinToString(" › ") { it.name },
             style = MaterialTheme.typography.bodySmall,

@@ -31,6 +31,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -230,7 +232,7 @@ fun ImportBlockBody(
         modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(ImportCopy.TITLE, style = MaterialTheme.typography.titleMedium)
+        Text(ImportCopy.TITLE, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
         Text(
             ImportCopy.HELPER,
             style = MaterialTheme.typography.bodyMedium,
