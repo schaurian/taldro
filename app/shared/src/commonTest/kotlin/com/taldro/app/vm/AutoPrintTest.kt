@@ -18,6 +18,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -140,4 +142,35 @@ class AutoPrintTest {
         val printed = Json.decodeFromString(PrintJob.serializer(), PrinterBodies.jobText("printed"))
         assertNull(AutoPrint.view(record, printed, record.sentAt))
     }
+
+    /**
+     * Parity #6: **Print again** asks the printer the failed job went to, not the default.
+     * MUTATION (MA8): `printAgain` calls `send(itemId)` without the record's printer -> `printer_id` is null.
+     */
+    @Test
+    fun print_again_goes_to_the_failed_jobs_printer() =
+        runTest(scheduler) {
+            val (g, s) = graph(withPrinter = true)
+            val path = "inventories/${s.inventory.id}/items/item-1/print"
+            g.graph.autoPrint.afterCreate("item-1")
+            assertEquals(
+                PrinterBodies.PRINTER_ID,
+                g.graph.autoPrint.notes.value["item-1"]
+                    ?.printerId,
+            )
+            g.graph.autoPrint.printAgain("item-1")
+            val body =
+                g.server
+                    .lastRequest("POST", path)
+                    .body!!
+                    .jsonObject
+            assertEquals(PrinterBodies.PRINTER_ID, body["printer_id"]!!.jsonPrimitive.content)
+            // A refused Print again replaces the note, in the table's words: "unknown" with no reason (parity
+            // #6). MUTATION (MA9): `refusal` keeps `null -> notPrinted(error.message)` -> "server words".
+            g.server.respond("POST", path, 409, PrinterBodies.refusalWithoutReason())
+            g.graph.autoPrint.printAgain("item-1")
+            val note = assertNotNull(g.graph.autoPrint.notes.value["item-1"])
+            assertEquals("Label not printed: unknown", note.refused)
+            assertEquals(PrinterBodies.PRINTER_ID, note.printerId, "the next Print again still asks that printer")
+        }
 }

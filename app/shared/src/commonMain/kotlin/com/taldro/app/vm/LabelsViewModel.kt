@@ -6,7 +6,9 @@ import com.taldro.app.api.generated.models.LabelContent
 import com.taldro.app.api.generated.models.PrintRequest
 import com.taldro.app.api.generated.models.Printer
 import com.taldro.app.net.ApiResult
+import com.taldro.app.net.TaldroError
 import com.taldro.app.print.AutoPrint
+import com.taldro.app.print.PrintCopy
 import com.taldro.app.print.PrinterRepository
 import com.taldro.app.repo.ItemRepository
 import com.taldro.app.ui.labels.Label
@@ -20,6 +22,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class LabelsUiState(
+    /** How many labels this sheet will hold: the ids it was opened with, before any is minted. */
+    val count: Int = 0,
+    /**
+     * The person pressed **Create the tag(s)** (parity #2, the web's `started`). Opening the screen mints
+     * nothing: every label is a tag written onto an item, so the press is the confirmation.
+     */
+    val started: Boolean = false,
     val labels: List<Label> = emptyList(),
     val spec: SheetSpec = LabelLayout.DEFAULT_SHEET,
     val busy: Boolean = false,
@@ -53,9 +62,9 @@ data class SendState(
  * Sequential and not parallel on purpose — `generate` takes the inventory's advisory lock, so a fan-out of
  * twenty would have the app queueing against itself for no gain on a job that prints a page.
  *
- * [load] runs once. Its guard is the difference between opening the screen and printing a second sheet: the
- * endpoint is idempotent, so a repeat would not mint new tags, but it would be a round trip and a lock per item
- * every time the composition restarts.
+ * [load] runs once, and only when the person presses **Create the tag(s)** -- never on opening the screen
+ * (parity #2). Its guard is the difference between that press and printing a second sheet: the endpoint is
+ * idempotent, so a repeat would not mint new tags, but it would be a round trip and a lock per item.
  */
 class LabelsViewModel(
     private val ids: List<String>,
@@ -66,7 +75,7 @@ class LabelsViewModel(
 ) : ViewModel() {
     private val work: CoroutineScope = scope ?: viewModelScope
 
-    private val _state = MutableStateFlow(LabelsUiState())
+    private val _state = MutableStateFlow(LabelsUiState(count = ids.size))
     val state: StateFlow<LabelsUiState> = _state.asStateFlow()
 
     private var started = false
@@ -77,7 +86,6 @@ class LabelsViewModel(
     val send: StateFlow<SendState> = sendState.asStateFlow()
 
     init {
-        load()
         val repo = printers
         if (repo != null) {
             work.launch {
@@ -93,7 +101,14 @@ class LabelsViewModel(
 
     fun setSendLarge(on: Boolean) = sendState.update { it.copy(large = on) }
 
-    /** One `print` per item on the chosen printer, with this print's one-off choices (decided question 23). */
+    /** The chooser shown when the inventory has more than one printer (parity #5, the web's `Select`). */
+    fun setSendPrinter(id: String) = sendState.update { it.copy(printerId = id) }
+
+    /**
+     * One `print` per item on the chosen printer, with this print's one-off choices (decided question 23).
+     * The first refusal stops the run, as on the web (`SendToPanel.tsx`): the rest would be refused for the
+     * same reason, and the count says how far it got.
+     */
     fun sendTo() {
         val repo = printers ?: return
         val st = sendState.value
@@ -112,7 +127,10 @@ class LabelsViewModel(
                     )
                 when (val r = repo.print(id, body)) {
                     is ApiResult.Ok -> n += 1
-                    is ApiResult.Err -> sendState.update { it.copy(error = it.error ?: AutoPrint.refusal(r.error)) }
+                    is ApiResult.Err -> {
+                        sendState.update { it.copy(error = sendRefusal(r.error)) }
+                        break
+                    }
                 }
                 sendState.update { it.copy(sent = n) }
             }
@@ -123,7 +141,7 @@ class LabelsViewModel(
     fun load() {
         if (started) return
         started = true
-        _state.update { it.copy(busy = true, error = null) }
+        _state.update { it.copy(started = true, busy = true, error = null) }
         work.launch {
             var firstError: String? = null
             val made = mutableListOf<Label>()
@@ -163,3 +181,7 @@ class LabelsViewModel(
         _state.update { it.copy(spec = LabelLayout.clamp(it.spec.copy(startAt = cell))) }
     }
 }
+
+/** Send to's refusal line: the web's `TOO_SMALL` sentence for `label_too_small`, else the shared refusal. */
+internal fun sendRefusal(error: TaldroError): String =
+    if (AutoPrint.reasonOf(error) == "label_too_small") PrintCopy.TOO_SMALL else AutoPrint.refusal(error)

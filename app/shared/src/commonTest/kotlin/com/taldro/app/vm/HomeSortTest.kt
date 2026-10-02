@@ -110,4 +110,16 @@ class HomeSortTest {
             assertEquals(2, sorted(items, sort).size, "${sort.wire} lost or duplicated an item")
         }
     }
+
+    /**
+     * Parity #3: **Name A–Z** in the web's `localeCompare` order, so an umlaut sorts with its base letter.
+     *
+     * MUTATION (MS1): `HomeSort.NAME -> items.sortedBy { it.name.lowercase() }` -> `Äxte` and `Ölkanne` land
+     * after `Zange` (their code points are above `z`) and this fails. Browse's **Name A–Z** delegates here.
+     */
+    @Test
+    fun name_folds_diacritics_like_the_web() {
+        val items = listOf(item("Zange"), item("Ölkanne"), item("apfel"), item("Äxte"))
+        assertEquals(listOf("apfel", "Äxte", "Ölkanne", "Zange"), names(items, HomeSort.NAME))
+    }
 }

@@ -2,6 +2,7 @@ package com.taldro.app.print
 
 import com.taldro.app.api.generated.models.JobState
 import com.taldro.app.api.generated.models.PrintJob
+import com.taldro.app.api.generated.models.PrintRequest
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.TaldroError
 import com.taldro.app.platform.AppClock
@@ -31,6 +32,8 @@ data class NoteRecord(
     val sentAt: Instant,
     /** The words of a refused print (no job was made); the note then says them with Print again. */
     val refused: String? = null,
+    /** The printer the job went to, so **Print again** asks the same one (spec *Printing*, the web's note). */
+    val printerId: String? = null,
 )
 
 sealed interface PrintNote {
@@ -99,19 +102,30 @@ class AutoPrint(
     /** [afterCreate] on the graph's scope, so it outlives the form that saved. */
     fun launchAfterCreate(itemId: String): Job = scope.launch { afterCreate(itemId) }
 
-    suspend fun printAgain(itemId: String) = send(itemId)
+    /** On the printer that failed, drawn afresh: always a new job; a refusal replaces the note too. */
+    suspend fun printAgain(itemId: String) {
+        val previous = records.value[itemId]
+        send(itemId, previous?.printerId, previous?.printer)
+    }
 
     fun clear(itemId: String) = records.update { it - itemId }
 
-    private suspend fun send(itemId: String) {
-        val r = repo.print(itemId)
+    private suspend fun send(
+        itemId: String,
+        printerId: String? = null,
+        printerName: String? = null,
+    ) {
+        val r = repo.print(itemId, PrintRequest(printerId = printerId))
         if (r is ApiResult.Ok) {
-            records.update { it + (itemId to NoteRecord(r.value.job.id, r.value.job.printerName, clock.now())) }
+            val job = r.value.job
+            val note = NoteRecord(job.id, job.printerName, clock.now(), printerId = job.printerId)
+            records.update { it + (itemId to note) }
         }
         if (r is ApiResult.Err) {
             // The web's toast after a refused print, said where the Android person looks: on the item.
-            val printer = state.value.printerName.orEmpty()
-            records.update { it + (itemId to NoteRecord("", printer, clock.now(), refused = refusal(r.error))) }
+            val printer = printerName ?: state.value.printerName.orEmpty()
+            val note = NoteRecord("", printer, clock.now(), refused = refusal(r.error), printerId = printerId)
+            records.update { it + (itemId to note) }
         }
     }
 
@@ -140,19 +154,22 @@ class AutoPrint(
             }
         }
 
-        /** A refused print in the web's words: the queue ceiling, else `Label not printed: <reason>`. */
-        fun refusal(error: TaldroError): String {
-            val reason =
-                when (error) {
-                    is TaldroError.Conflict -> error.reason
-                    is TaldroError.BadRequest -> error.reason
-                    else -> null
-                }
-            return when (reason) {
+        /** The refusal's `details.reason`, or null. */
+        fun reasonOf(error: TaldroError): String? =
+            when (error) {
+                is TaldroError.Conflict -> error.reason
+                is TaldroError.BadRequest -> error.reason
+                else -> null
+            }
+
+        /**
+         * A refused print in the web's words (`NewPage.tsx`): the queue ceiling, else `Label not printed: <reason>`
+         * from the shared table -- `unknown` when there is no reason, never the server's own message (parity #6).
+         */
+        fun refusal(error: TaldroError): String =
+            when (val reason = reasonOf(error)) {
                 "print_queue_full" -> PrintCopy.QUEUE_FULL
-                null -> PrintCopy.notPrinted(error.message)
                 else -> PrintCopy.notPrinted(PrintCopy.reasonWords(reason))
             }
-        }
     }
 }

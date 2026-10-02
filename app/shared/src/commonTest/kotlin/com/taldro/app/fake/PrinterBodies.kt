@@ -21,6 +21,27 @@ object PrinterBodies {
             },
         )
 
+    const val SECOND_PRINTER_ID = "44444444-4444-7444-8444-000000000002"
+
+    /** Two printers, the default first: the case Send to's chooser exists for. */
+    fun viewTwo(): JsonElement =
+        Json.parseToJsonElement(
+            """{"printers":[
+               {"id":"$PRINTER_ID","agent_id":"55555555-5555-7555-8555-000000000001",
+               "queue":"QL700","name":"Werkstatt","is_default":true,"content":"qr_and_number","show_name":true,
+               "media":{"width_mm":62.0,"length_mm":null,"kind":"continuous"},"media_source":"printer",
+               "manual_media":null,"online":true,"fits":true,"waiting":0},
+               {"id":"$SECOND_PRINTER_ID","agent_id":"55555555-5555-7555-8555-000000000001",
+               "queue":"DYMO","name":"Büro","is_default":false,"content":"qr_only","show_name":false,
+               "media":{"width_mm":12.0,"length_mm":null,"kind":"continuous"},"media_source":"printer",
+               "manual_media":null,"online":true,"fits":true,"waiting":0}],"agents":[],
+               "setup_url":"https://ui.test/inv/x/printers"}""",
+        )
+
+    /** A `409 conflict` with no `details.reason`: the words must come from the table, not the message. */
+    fun refusalWithoutReason(): JsonElement =
+        Json.parseToJsonElement("""{"error":{"code":"conflict","message":"server words","request_id":"r"}}""")
+
     fun jobText(
         state: String,
         reason: String? = null,

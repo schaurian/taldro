@@ -244,14 +244,17 @@ class DraftViewModel(
         }
         // #374. One request per settled pause, the latest words only; an answer to words the person has since
         // changed is cancelled by `collectLatest`. A failure -- an older server's 404, the contract's 501 -- is
-        // no suggestion and no notice.
+        // Top level and no notice.
         viewModelScope.launch {
             placeWords.debounce(PLACE_DEBOUNCE_MS).distinctUntilChanged().collectLatest { body ->
                 if (body == null || mutable.value.placePinned) return@collectLatest
-                val result = items.suggestPlacement(body)
-                if (result is ApiResult.Ok) {
-                    val suggestion = result.value.suggestion ?: return@collectLatest
-                    mutable.update { it.withSuggestion(suggestion) }
+                when (val result = items.suggestPlacement(body)) {
+                    is ApiResult.Ok -> {
+                        val suggestion = result.value.suggestion ?: return@collectLatest
+                        mutable.update { it.withSuggestion(suggestion) }
+                    }
+                    // Parity #8: a failed ask is Top level with no reason line, never the previous words' place.
+                    is ApiResult.Err -> mutable.update { it.withoutSuggestion() }
                 }
             }
         }

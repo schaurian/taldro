@@ -304,19 +304,26 @@ private fun InventoryBlock(
     // than one further down the page.
     BlockDivider()
     ExportRow(state, vm)
-    BlockDivider()
-    PrintersRow(vm)
+    if (state.isOwner) BlockDivider()
+    PrintersRow(isOwner = state.isOwner, url = vm.printersSetupUrl.collectAsState().value)
 }
 
-/** Printers are set up on the web (#420, spec *Clients*); the app says so and links there when it can. */
+/**
+ * Printers are set up on the web (#420, spec *Clients*); the app says so and links there when it can. Owners
+ * only, as on the web (parity #9): only an owner can set a printer up, so the line is noise to anyone else.
+ */
 @Composable
-private fun PrintersRow(vm: SettingsViewModel) {
+fun PrintersRow(
+    isOwner: Boolean,
+    url: String?,
+) {
+    if (!isOwner) return
     Text(
         PrintCopy.SETUP_ON_WEB,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    val url = vm.printersSetupUrl.collectAsState().value ?: return
+    if (url == null) return
     val uri = LocalUriHandler.current
     TextButton(
         onClick = { uri.openUri(url) },

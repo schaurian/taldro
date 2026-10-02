@@ -21,6 +21,7 @@ import com.taldro.app.platform.HomeLayout
 import com.taldro.app.platform.HomeScope
 import com.taldro.app.platform.HomeSort
 import com.taldro.app.platform.ScannerPreferences
+import com.taldro.app.platform.nameCollator
 import com.taldro.app.print.AutoPrint
 import com.taldro.app.print.AutoPrintState
 import com.taldro.app.repo.ItemRepository
@@ -238,14 +239,17 @@ class HomeViewModel(
         // index transition: Empty -> Loading -> Ready is exactly the skeleton -> chain sequence of 4.3.
         viewModelScope.launch { index.state.collect { render() } }
         // #374, the draft form's rule on Home's panel: one request per settled pause, the latest name only. A
-        // failure -- an older server's 404 -- is no suggestion and no notice; a closed or pinned panel takes none.
+        // failure -- an older server's 404 -- is Top level and no notice; a closed or pinned panel takes none.
         viewModelScope.launch {
             placeWords.debounce(PLACE_DEBOUNCE_MS).distinctUntilChanged().collectLatest { body ->
                 if (body == null) return@collectLatest
-                val result = items.suggestPlacement(body)
-                if (result is ApiResult.Ok) {
-                    val suggestion = result.value.suggestion ?: return@collectLatest
-                    _state.update { it.withSuggestion(suggestion) }
+                when (val result = items.suggestPlacement(body)) {
+                    is ApiResult.Ok -> {
+                        val suggestion = result.value.suggestion ?: return@collectLatest
+                        _state.update { it.withSuggestion(suggestion) }
+                    }
+                    // Parity #8: a failed ask is Top level with no reason line, never the previous words' place.
+                    is ApiResult.Err -> _state.update { it.withoutSuggestion() }
                 }
             }
         }
@@ -622,7 +626,8 @@ internal fun sorted(
         // The server's own `order by id` over UUIDv7. Re-sorting it here would be a no-op at best and a
         // reordering at worst; it is passed through untouched on purpose.
         HomeSort.ADDED -> items
-        HomeSort.NAME -> items.sortedBy { it.name.lowercase() }
+        // The device locale's collation, as the web's `localeCompare`: `Äxte` between `apfel` and `Zange`.
+        HomeSort.NAME -> items.sortedWith(compareBy(nameCollator()) { it.name })
         HomeSort.CHANGED -> items.sortedByDescending { it.updatedAt }
         // Label order (#167). Unnumbered LAST, never first: an item with no number is not "before `000-000`",
         // and a block of blanks at the top of a list sorted by number is the opposite of what was asked for
@@ -655,6 +660,14 @@ private fun HomeUiState.closedCreate(): HomeUiState =
         placePinned = false,
         placePicker = null,
     )
+
+/** A failed ask: back to Top level with no reason line, unless the place is pinned or the panel closed. */
+private fun HomeUiState.withoutSuggestion(): HomeUiState =
+    if (placePinned || !creating) {
+        this
+    } else {
+        copy(createParentId = null, placeName = null, placePath = emptyList(), placeReason = null)
+    }
 
 /** An answer, applied -- unless the person picked a place or closed the panel since it was asked (MA1, MA2). */
 private fun HomeUiState.withSuggestion(s: Placement): HomeUiState =

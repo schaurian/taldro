@@ -37,7 +37,7 @@ import { TagInput } from '@/components/TagInput'
 import { useToast } from '@/components/Toasts'
 import { counterNumber } from '@/lib/itemNumber'
 import { PrintSwitch } from '@/routes/printers/PrintSwitch'
-import { QUEUE_FULL, notPrinted, reasonWords } from '@/routes/printers/printCopy'
+import { refusal } from '@/routes/printers/printCopy'
 import { setNote } from '@/routes/printers/printNotes'
 import { usePrintOnSave } from '@/routes/printers/printPrefs'
 import { reasonOf, useDefaultPrinter, usePrintItem } from '@/routes/printers/usePrinters'
@@ -346,15 +346,12 @@ function NewItemForm({ parent, tags, number, draft: handed, duplicates = true }:
                     setNote(made.id, {
                       job: r.job.id,
                       printer: r.job.printer_name,
+                      printerId: r.job.printer_id,
                       sentAt: Date.now(),
                     }),
                   )
                   .catch((e: unknown) => {
-                    const reason = reasonOf(toApiError(e))
-                    toast(
-                      reason === 'print_queue_full' ? QUEUE_FULL : notPrinted(reasonWords(reason)),
-                      'error',
-                    )
+                    toast(refusal(reasonOf(toApiError(e))), 'error')
                   })
               }
               void navigate({

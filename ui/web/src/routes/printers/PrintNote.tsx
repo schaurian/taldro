@@ -1,14 +1,15 @@
 import { Alert, Button, Group, Text } from '@mantine/core'
 import { useEffect, useState } from 'react'
 
-import { PRINT_AGAIN } from './printCopy'
+import { PRINT_AGAIN, refusal } from './printCopy'
 import { clearNote, noteView, setNote, useNote } from './printNotes'
-import { usePrintItem, usePrintJob } from './usePrinters'
+import { reasonOf, usePrintItem, usePrintJob } from './usePrinters'
 
 /** The note under an item saved with **Print label** on (decided question 24). */
 export function PrintNote({ inv, item }: { inv: string; item: string }) {
   const note = useNote(item)
-  const job = usePrintJob(inv, note?.job ?? null)
+  // A refused print made no job, so there is nothing to ask about.
+  const job = usePrintJob(inv, note === null || note.refused !== undefined ? null : note.job)
   const print = usePrintItem(inv)
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -18,13 +19,28 @@ export function PrintNote({ inv, item }: { inv: string; item: string }) {
   if (note === null) return null
   const view = noteView(note, job.data, now)
   if (view === null) return null
+  // On the printer that failed, drawn afresh: always a new job (spec *Printing*).
+  const printerId = job.data?.printer_id ?? note.printerId
   const onPrintAgain = () =>
     print.mutate(
-      // On the printer that failed, drawn afresh: always a new job (spec *Printing*).
-      { id: item, body: job.data === undefined ? {} : { printer_id: job.data.printer_id } },
+      { id: item, body: printerId === undefined ? {} : { printer_id: printerId } },
       {
         onSuccess: (r) =>
-          setNote(item, { job: r.job.id, printer: r.job.printer_name, sentAt: Date.now() }),
+          setNote(item, {
+            job: r.job.id,
+            printer: r.job.printer_name,
+            printerId: r.job.printer_id,
+            sentAt: Date.now(),
+          }),
+        // A refused Print again replaces the note, as on Android: the reader sees why, now.
+        onError: (e) =>
+          setNote(item, {
+            job: '',
+            printer: note.printer,
+            printerId,
+            sentAt: Date.now(),
+            refused: refusal(reasonOf(e)),
+          }),
       },
     )
   return (

@@ -16,6 +16,10 @@ export interface PrintNote {
   printer: string
   /** `Date.now()` when the print was answered. */
   sentAt: number
+  /** The printer the job went to, so **Print again** asks the same one after a refusal too. */
+  printerId?: string | undefined
+  /** The words of a refused print (no job was made); the note then says them with Print again. */
+  refused?: string
 }
 
 const notes = new Map<string, PrintNote>()
@@ -51,6 +55,7 @@ export type NoteView = { kind: 'sent' | 'waiting' | 'failed'; text: string } | n
 
 /** What the note says now, or `null` once there is nothing to say. */
 export function noteView(note: PrintNote, job: PrintJob | undefined, now: number): NoteView {
+  if (note.refused !== undefined) return { kind: 'failed', text: note.refused }
   const state = job?.state ?? 'waiting'
   if (state === 'printed' || state === 'cancelled') return null
   if (state === 'failed') return { kind: 'failed', text: notPrinted(reasonWords(job?.reason)) }

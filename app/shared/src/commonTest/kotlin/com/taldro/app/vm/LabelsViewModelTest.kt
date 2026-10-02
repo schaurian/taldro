@@ -15,6 +15,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -60,6 +61,7 @@ class LabelsViewModelTest {
             val f = shelf()
             val ids = listOf(f.s.itemA.id, f.s.itemC.id)
             val vm = LabelsViewModel(ids, f.g.items, f.g.scope)
+            vm.load()
             advanceUntilIdle()
 
             val state = vm.state.value
@@ -76,6 +78,25 @@ class LabelsViewModelTest {
         }
 
     /**
+     * Parity #2: opening the sheet and backing out mints nothing; only the **Create** press does.
+     * MUTATION (ML1, must-run): `load()` back at the top of `init` -> two generates on open and this fails.
+     */
+    @Test
+    fun opening_and_backing_out_generates_nothing() =
+        runTest(dispatcher) {
+            val f = shelf()
+            val vm = LabelsViewModel(listOf(f.s.itemA.id, f.s.itemC.id), f.g.items, f.g.scope)
+            advanceUntilIdle()
+            assertEquals(emptyList<String>(), f.generates(), "opening the screen is not a confirmation")
+            assertFalse(vm.state.value.started)
+            assertEquals(2, vm.state.value.count)
+            vm.load()
+            advanceUntilIdle()
+            assertEquals(2, f.generates().size, "the press mints one tag per item")
+            assertTrue(vm.state.value.started)
+        }
+
+    /**
      * Mutation: drop the `started` guard in [LabelsViewModel.load] and a second collection asks the server for
      * every tag again — a round trip and an inventory lock per item for a sheet that has not changed.
      */
@@ -84,6 +105,7 @@ class LabelsViewModelTest {
         runTest(dispatcher) {
             val f = shelf()
             val vm = LabelsViewModel(listOf(f.s.itemA.id, f.s.itemC.id), f.g.items, f.g.scope)
+            vm.load()
             advanceUntilIdle()
             val first = f.generates()
             assertEquals(2, first.size)
@@ -106,6 +128,7 @@ class LabelsViewModelTest {
                 null,
             )
             val vm = LabelsViewModel(listOf(f.s.itemA.id, gone), f.g.items, f.g.scope)
+            vm.load()
             advanceUntilIdle()
 
             val state = vm.state.value

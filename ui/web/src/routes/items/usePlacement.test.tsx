@@ -62,4 +62,31 @@ describe('usePlacement', () => {
     await settle()
     expect(asked).toBe(0)
   })
+
+  /**
+   * Parity #8: a FAILED ask after an answer is no suggestion (the row draws Top level), never the
+   * previous words' place. `keepPreviousData` covers the wait between two answers only.
+   */
+  it('a failed ask after an answer leaves no suggestion', async () => {
+    let fail = false
+    server.use(
+      http.post(`${base}/inventories/:inv/placement`, () =>
+        fail
+          ? HttpResponse.json(
+              { error: { code: 'internal', message: 'boom', details: null, request_id: 'r' } },
+              { status: 500 },
+            )
+          : HttpResponse.json(placementAnswer()),
+      ),
+    )
+    const { result, rerender } = renderHook(({ body }) => usePlacement(inventory.id, body, true), {
+      wrapper,
+      initialProps: { body: WORDS },
+    })
+    await waitFor(() => expect(result.current.data).toEqual(placementAnswer()), { timeout: 3000 })
+    fail = true
+    rerender({ body: { ...WORDS, name: 'Drill bits' } })
+    await waitFor(() => expect(result.current.isError).toBe(true), { timeout: 3000 })
+    expect(result.current.data).toBeUndefined()
+  })
 })

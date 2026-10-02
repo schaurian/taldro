@@ -926,6 +926,8 @@ object Tags {
     const val LABELS_SEND_SHOW_NAME = "labels.sendShowName"
     const val LABELS_SEND_LARGE = "labels.sendLarge"
     const val LABELS_SEND_SENT = "labels.sendSent"
+    const val LABELS_SEND_PRINTER = "labels.sendPrinter"
+    const val LABELS_CREATE = "labels.create"
     const val SETTINGS_PRINTERS_OPEN = "settings.printersOpen"
 
     /** One label of the preview, by its zero-based position on the sheet. */
@@ -1378,6 +1380,8 @@ object Tags {
             LABELS_SEND_SHOW_NAME,
             LABELS_SEND_LARGE,
             LABELS_SEND_SENT,
+            LABELS_SEND_PRINTER,
+            LABELS_CREATE,
             SETTINGS_PRINTERS_OPEN,
             SETTINGS_PLAN_BLOCK,
             SETTINGS_PLAN_ABOUT,
