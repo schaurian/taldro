@@ -15,7 +15,9 @@ use crate::inventories::model::Role;
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct MemberDto {
     pub user_id: Uuid,
-    pub email: String,
+    /// The member's address, for an editor or an owner asking; `null` for a viewer, who sees
+    /// names and roles only (security audit L7).
+    pub email: Option<String>,
     pub display_name: String,
     pub role: Role,
     #[serde(with = "time::serde::rfc3339")]
@@ -81,7 +83,7 @@ async fn fetch_member(
 ) -> AppResult<MemberDto> {
     sqlx::query_as!(
         MemberDto,
-        r#"select u.id as user_id, u.email, u.display_name, m.role as "role: Role", m.created_at as joined_at
+        r#"select u.id as user_id, u.email as "email?", u.display_name, m.role as "role: Role", m.created_at as joined_at
            from memberships m join users u on u.id = m.user_id
            where m.inventory_id = $1 and m.user_id = $2"#,
         inventory_id,
@@ -95,7 +97,7 @@ async fn fetch_member(
 /// The inventory's members with their roles.
 #[utoipa::path(get, path = "/inventories/{inv}/members", tag = "members", security(("bearer" = [])),
     params(("inv" = Uuid, Path)),
-    responses((status = 200, description = "The inventory's members", body = Vec<MemberDto>),
+    responses((status = 200, description = "The inventory's members; `email` is null when the caller is a viewer", body = Vec<MemberDto>),
               (status = 400, description = "bad_request: the inventory id is not a UUID", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody)))]
@@ -105,10 +107,13 @@ pub async fn list_members(
 ) -> AppResult<Json<Vec<MemberDto>>> {
     let rows = sqlx::query_as!(
         MemberDto,
-        r#"select u.id as user_id, u.email, u.display_name, m.role as "role: Role", m.created_at as joined_at
+        r#"select u.id as user_id,
+                  case when $2 then u.email end as email,
+                  u.display_name, m.role as "role: Role", m.created_at as joined_at
            from memberships m join users u on u.id = m.user_id
            where m.inventory_id = $1 order by m.created_at, u.email"#,
-        m.inventory_id
+        m.inventory_id,
+        m.role >= Role::Editor
     )
     .fetch_all(&state.pool)
     .await?;
@@ -188,6 +193,18 @@ pub async fn remove_member(
     )
     .execute(&mut *tx)
     .await?;
+    // A removal, not a departure: what `invites::redeem` reads to refuse the invites that predate
+    // it. Leaving of one's own accord records nothing -- nobody revoked that access.
+    if !leaving {
+        sqlx::query!(
+            "insert into member_removals (inventory_id, user_id) values ($1, $2)
+             on conflict (inventory_id, user_id) do update set removed_at = now()",
+            m.inventory_id,
+            p.user
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -99,7 +99,9 @@ async fn five_wrong_passwords_for_one_email_lock_it_alike_known_or_not(pool: PgP
         assert!((1..=900).contains(&secs), "{secs}");
         let mut body = res.json();
         body["error"]["request_id"] = Value::Null;
+        // The wait, in the details and in the message, moves with the clock between the two.
         body["error"]["details"]["retry_after_seconds"] = Value::Null;
+        body["error"]["message"] = Value::Null;
         refusals.push(body);
     }
     assert_eq!(refusals[0], refusals[1], "known and unknown refused alike");

@@ -335,3 +335,55 @@ async fn accepting_again_is_idempotent_for_a_member_of_a_spent_invite(pool: PgPo
         .unwrap();
     assert_eq!(uses, 1);
 }
+
+/// Security audit M3: a member an owner removed cannot rejoin on the invite that let them in (an
+/// open-ended one here, the old Android default), but a NEW invite admits them; and a member who
+/// left of their own accord is not locked out of the old one.
+/// MUST-RUN mutation: delete the `removed_since` refusal in `invites::redeem` -> the second accept
+/// is a 200 and the removed member is back.
+#[sqlx::test]
+async fn a_removed_member_cannot_rejoin_on_the_invite_that_let_them_in(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let garage = create_inventory(&app, &s, "Garage").await;
+    let old = invite(&app, &s, garage, "editor").await;
+    let joiner = register_with_invite(&app, &old, "j@example.com").await;
+    assert_eq!(joiner.inventory_id, garage);
+
+    app.delete(
+        &format!("/inventories/{garage}/members/{}", joiner.user_id),
+        &s.token,
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
+    let res = app
+        .post(&format!("/invites/{old}/accept"), &joiner.token, json!({}))
+        .await;
+    assert_eq!(res.status, StatusCode::GONE, "{}", res.text());
+    assert_eq!(res.code(), "invite_expired");
+    let members: i64 =
+        sqlx::query_scalar("select count(*) from memberships where inventory_id = $1")
+            .bind(garage)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(members, 1, "only the owner is left");
+
+    // The owner's fresh decision: a new invite works.
+    let new = invite(&app, &s, garage, "viewer").await;
+    app.post(&format!("/invites/{new}/accept"), &joiner.token, json!({}))
+        .await
+        .expect(StatusCode::OK);
+
+    // Leaving is not a removal: the old invite still takes back somebody who walked out.
+    let leaver = register_with_invite(&app, &old, "l@example.com").await;
+    app.delete(
+        &format!("/inventories/{garage}/members/{}", leaver.user_id),
+        &leaver.token,
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
+    app.post(&format!("/invites/{old}/accept"), &leaver.token, json!({}))
+        .await
+        .expect(StatusCode::OK);
+}

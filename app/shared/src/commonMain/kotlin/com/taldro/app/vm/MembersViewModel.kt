@@ -20,6 +20,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * What a new invite starts as, the web's defaults (`InvitesPage.tsx`): a week and one use. An invite
+ * that never expires and admits anybody any number of times is a standing key to the inventory, and
+ * it should take a deliberate blank field to make one (security audit M3).
+ */
+private const val DEFAULT_INVITE_EXPIRY_HOURS = "168"
+private const val DEFAULT_INVITE_MAX_USES = "1"
+
 data class MembersUiState(
     val inventoryName: String = "",
     val isOwner: Boolean = false,
@@ -31,8 +39,8 @@ data class MembersUiState(
     val busyInviteId: String? = null,
     val composing: Boolean = false,
     val inviteRole: Role = Role.EDITOR,
-    val expiryHours: String = "",
-    val maxUses: String = "",
+    val expiryHours: String = DEFAULT_INVITE_EXPIRY_HOURS,
+    val maxUses: String = DEFAULT_INVITE_MAX_USES,
     val creating: Boolean = false,
     val newInvite: InviteDto? = null,
     val error: TaldroError? = null,
@@ -168,8 +176,8 @@ class MembersViewModel(
                         it.copy(
                             creating = false,
                             composing = false,
-                            expiryHours = "",
-                            maxUses = "",
+                            expiryHours = DEFAULT_INVITE_EXPIRY_HOURS,
+                            maxUses = DEFAULT_INVITE_MAX_USES,
                             newInvite = result.value,
                             invites = it.invites + result.value,
                         )

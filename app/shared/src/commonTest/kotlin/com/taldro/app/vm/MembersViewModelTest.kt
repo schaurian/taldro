@@ -223,7 +223,8 @@ class MembersViewModelTest {
                     .map { it.code },
             )
             assertFalse(vm.state.value.composing)
-            assertEquals("", vm.state.value.expiryHours)
+            assertEquals("168", vm.state.value.expiryHours, "back to the default, not to never")
+            assertEquals("1", vm.state.value.maxUses)
 
             g.server.clearRequests()
             vm.toggleCompose()
@@ -232,6 +233,46 @@ class MembersViewModelTest {
             advanceUntilIdle()
             assertEquals("Hours must be a whole number", vm.state.value.errorMessage)
             assertTrue(g.server.requests.isEmpty(), "an unparsable expiry never reaches the API")
+            g.close()
+        }
+
+    /**
+     * Security audit M3: an untouched invite form makes the web's invite, a week and one use, not a
+     * standing key that never expires and admits anybody any number of times.
+     * Mutation: `DEFAULT_INVITE_EXPIRY_HOURS = ""` -> the body carries no `expires_in_hours`.
+     */
+    @Test
+    fun an_untouched_invite_lasts_a_week_and_one_use() =
+        runTest {
+            val g = TestGraph(scheduler = testScheduler)
+            val owner = g.server.addUser("owner@taldro.test")
+            val home = g.server.addInventory("Home", owner)
+            g.signedIn(owner, home.id)
+            g.server.respond(
+                "GET",
+                "/inventories/${home.id}/members",
+                200,
+                bodies(memberBody(owner.id, owner.email, "owner")),
+            )
+            g.server.respond("GET", "/inventories/${home.id}/invites", 200, bodies())
+            val vm = members(g)
+            awaitState(vm.state) { !it.loading }
+            vm.toggleCompose()
+            g.server.clearRequests()
+            g.server.respond(
+                "POST",
+                "/inventories/${home.id}/invites",
+                201,
+                inviteBody("i-8", "ABCDEFGHJK", maxUses = 1),
+            )
+            vm.createInvite()
+            awaitState(vm.state) { it.newInvite != null }
+            val body =
+                g.server.requests
+                    .last()
+                    .body as JsonObject
+            assertEquals("168", (body["expires_in_hours"] as JsonPrimitive).content)
+            assertEquals("1", (body["max_uses"] as JsonPrimitive).content)
             g.close()
         }
 

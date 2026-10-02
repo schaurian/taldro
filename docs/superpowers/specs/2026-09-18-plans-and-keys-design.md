@@ -314,7 +314,9 @@ of the year. The row records that month as its `plan_period_start`; the allowanc
 period (see *Allowances*). With no admin UI there
 is nothing to assign seats with, and first-come is the only rule a household can understand without one. The
 accepted wrinkle: a seat cannot be taken back mid-period. In the by-hand phase the owner reissues the key with
-more seats, which starts a new term; that is cheap and it is a phone call.
+more seats, which starts a new term; that is cheap and it is a phone call. A viewer spends the plan's AI allowance
+like any member, by design (security audit L3, ruled intended 2026-10-02): a viewer who uses AI is a spender and
+takes a seat, so the seat count bounds what viewers can spend.
 
 **Teams — a seat is a member who can write.** Every member of a covered inventory holding `owner` or `editor`
 counts, once, however many inventories they are in; `viewer` is free, exactly as the strategy says. **Decision:

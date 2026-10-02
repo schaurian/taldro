@@ -171,7 +171,7 @@ fun MemberRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    "${member.email} · joined ${formatDate(member.joinedAt)}",
+                    memberLine(member.email, formatDate(member.joinedAt)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     // Two lines, not one: at one line a long address ate the whole width and the ellipsis
@@ -413,7 +413,7 @@ private fun MembersThumbBar(
             OutlinedTextField(
                 value = state.expiryHours,
                 onValueChange = vm::setExpiryHours,
-                label = { Text("Expires in hours (optional)") },
+                label = { Text("Expires in hours (blank: never)") },
                 singleLine = true,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth().testTag(Tags.MEMBERS_INVITE_EXPIRY),
@@ -421,7 +421,7 @@ private fun MembersThumbBar(
             OutlinedTextField(
                 value = state.maxUses,
                 onValueChange = vm::setMaxUses,
-                label = { Text("Max uses (optional)") },
+                label = { Text("Max uses (blank: unlimited)") },
                 singleLine = true,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth().testTag(Tags.MEMBERS_INVITE_MAX_USES),
@@ -454,3 +454,12 @@ private val CHIP_PADDING = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
 
 private const val ROW_DP = 72
 private const val GUTTER_DP = 16
+
+/**
+ * "ana@example.com · joined 4 Mar 2026", or the date alone for a viewer, whom the API does not
+ * send other members' addresses (security audit L7; web `MembersPage.tsx::memberLine`).
+ */
+internal fun memberLine(
+    email: String?,
+    joined: String,
+): String = if (email.isNullOrEmpty()) "joined $joined" else "$email · joined $joined"

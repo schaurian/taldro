@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into member_removals (inventory_id, user_id) values ($1, $2)\n             on conflict (inventory_id, user_id) do update set removed_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "59a509e0041eb03866798e993dcac101640e30c1855947259f7e017650474eaa"
+}

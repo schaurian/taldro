@@ -106,7 +106,7 @@ pub async fn redeem(
     .fetch_optional(&mut **tx)
     .await?;
     let invite = sqlx::query!(
-        r#"select id, inventory_id, role as "role: Role", expires_at, max_uses, uses
+        r#"select id, inventory_id, role as "role: Role", expires_at, max_uses, uses, created_at
            from invites where code = $1 and inventory_id = $2 for update"#,
         code,
         inventory_id
@@ -126,6 +126,21 @@ pub async fn redeem(
     }
 
     if is_gone(invite.expires_at, invite.max_uses, invite.uses) {
+        return Err(AppError::InviteExpired);
+    }
+    // An owner removed this person after the invite was made: the invite is gone for them, as if
+    // used up, so the link that let them in cannot let them back (security audit M3). Only a
+    // newer invite -- an owner's fresh decision -- admits them again.
+    let removed_since = sqlx::query_scalar!(
+        r#"select exists(select 1 from member_removals
+                         where inventory_id = $1 and user_id = $2 and removed_at >= $3) as "e!""#,
+        invite.inventory_id,
+        user_id,
+        invite.created_at
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    if removed_since {
         return Err(AppError::InviteExpired);
     }
 
