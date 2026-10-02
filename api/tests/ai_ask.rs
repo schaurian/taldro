@@ -813,8 +813,8 @@ async fn the_recency_block_is_most_recent_first_when_every_item_matched(pool: Pg
         prompt
             .split(heading)
             .nth(1)
-            .and_then(|rest| rest.split_once('\n'))
-            .and_then(|(_, rest)| rest.split("\n\n").next())
+            .and_then(|rest| rest.split_once("\n<items>\n"))
+            .and_then(|(_, rest)| rest.split("\n</items>").next())
             .unwrap_or_else(|| panic!("no block {heading}: {prompt}"))
             .to_owned()
     };

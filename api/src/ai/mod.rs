@@ -7,6 +7,7 @@ use utoipa_axum::routes;
 
 use crate::AppState;
 
+pub mod actions;
 pub mod anthropic;
 pub mod ask;
 pub mod bulk;
