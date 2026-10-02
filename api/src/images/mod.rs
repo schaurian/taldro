@@ -1,5 +1,6 @@
 pub mod decode;
 pub mod handlers;
+pub mod strip;
 
 use sqlx::PgTransaction;
 use utoipa_axum::router::OpenApiRouter;

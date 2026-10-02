@@ -11,5 +11,11 @@ spec:
       targetPort: http
       protocol: TCP
       name: http
+    {{- if ne .Values.config.metricsBind "off" }}
+    - port: {{ include "taldro.metricsPort" . }}
+      targetPort: metrics
+      protocol: TCP
+      name: metrics
+    {{- end }}
   selector:
     {{- include "taldro.selectorLabels" . | nindent 4 }}

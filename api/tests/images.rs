@@ -401,3 +401,164 @@ async fn an_image_is_not_served_through_another_inventory(pool: PgPool) {
         .await
         .expect(StatusCode::OK);
 }
+
+/// A TIFF block like a camera's: IFD0 with Orientation 6 and a pointer to a GPS IFD holding
+/// latitude N 48° 8' 30". Little-endian; offsets from the start of the block.
+fn camera_tiff() -> Vec<u8> {
+    #[rustfmt::skip]
+    let tiff: Vec<u8> = vec![
+        b'I', b'I', 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00,
+        0x02, 0x00,
+        0x12, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00,
+        0x25, 0x88, 0x04, 0x00, 0x01, 0x00, 0x00, 0x00, 0x26, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+        0x02, 0x00,
+        0x01, 0x00, 0x02, 0x00, 0x02, 0x00, 0x00, 0x00, b'N', 0x00, 0x00, 0x00,
+        0x02, 0x00, 0x05, 0x00, 0x03, 0x00, 0x00, 0x00, 0x44, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+        48, 0, 0, 0, 1, 0, 0, 0, 8, 0, 0, 0, 1, 0, 0, 0, 30, 0, 0, 0, 1, 0, 0, 0,
+    ];
+    tiff
+}
+
+fn jpeg_segment(marker: u8, payload: &[u8]) -> Vec<u8> {
+    let mut s = vec![0xFF, marker];
+    s.extend_from_slice(&((payload.len() + 2) as u16).to_be_bytes());
+    s.extend_from_slice(payload);
+    s
+}
+
+const XMP: &[u8] = b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta>secret-place</x:xmpmeta>";
+
+/// A 4x2 JPEG as a camera writes it: EXIF with orientation and GPS, an XMP packet, a comment, and
+/// a vendor trailer after the end marker.
+fn camera_jpeg() -> Vec<u8> {
+    let mut buf = std::io::Cursor::new(Vec::new());
+    taldro::image::RgbImage::from_pixel(4, 2, taldro::image::Rgb([200, 0, 0]))
+        .write_to(&mut buf, taldro::image::ImageFormat::Jpeg)
+        .unwrap();
+    let plain = buf.into_inner();
+    let mut exif = b"Exif\0\0".to_vec();
+    exif.extend_from_slice(&camera_tiff());
+    let mut out = plain[..2].to_vec();
+    out.extend(jpeg_segment(0xE1, &exif));
+    out.extend(jpeg_segment(0xE1, XMP));
+    out.extend(jpeg_segment(0xFE, b"camera-serial-123"));
+    out.extend_from_slice(&plain[2..]);
+    out.extend_from_slice(b"trailer-with-secret-place");
+    out
+}
+
+fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    fn crc32(data: &[u8]) -> u32 {
+        let mut c = 0xFFFF_FFFFu32;
+        for &b in data {
+            c ^= u32::from(b);
+            for _ in 0..8 {
+                c = if c & 1 != 0 {
+                    0xEDB8_8320 ^ (c >> 1)
+                } else {
+                    c >> 1
+                };
+            }
+        }
+        !c
+    }
+    let mut out = (data.len() as u32).to_be_bytes().to_vec();
+    let mut body = kind.to_vec();
+    body.extend_from_slice(data);
+    out.extend_from_slice(&body);
+    out.extend_from_slice(&crc32(&body).to_be_bytes());
+    out
+}
+
+/// A 4x2 PNG with an `eXIf` chunk (orientation and GPS) and an `iTXt` XMP packet before `IDAT`.
+fn camera_png() -> Vec<u8> {
+    let mut buf = std::io::Cursor::new(Vec::new());
+    taldro::image::RgbImage::from_pixel(4, 2, taldro::image::Rgb([200, 0, 0]))
+        .write_to(&mut buf, taldro::image::ImageFormat::Png)
+        .unwrap();
+    let plain = buf.into_inner();
+    // Signature (8) + IHDR (12 + 13): everything after it goes after the inserted chunks.
+    let split = 8 + 25;
+    let mut out = plain[..split].to_vec();
+    out.extend(png_chunk(b"eXIf", &camera_tiff()));
+    let mut itxt = b"XML:com.adobe.xmp\0\0\0\0\0".to_vec();
+    itxt.extend_from_slice(XMP);
+    out.extend(png_chunk(b"iTXt", &itxt));
+    out.extend_from_slice(&plain[split..]);
+    out
+}
+
+fn contains(hay: &[u8], needle: &[u8]) -> bool {
+    hay.windows(needle.len()).any(|w| w == needle)
+}
+
+/// Security audit L5: a photo is stored without the GPS position, the XMP packet, comments and
+/// trailers a camera wrote into it -- on create and on replace, JPEG and PNG -- and keeps its
+/// orientation, so the original still shows the right way up and still decodes.
+/// MUST-RUN mutation: store `bytes` unstripped in `decode::decode` -> the stored JPEG still has a
+/// GPS latitude and the first assertion fails.
+#[sqlx::test]
+async fn a_stored_photo_keeps_no_location_but_keeps_its_orientation(pool: PgPool) {
+    use base64::Engine as _;
+    let app = App::new(pool);
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    for (bytes, mime) in [(camera_jpeg(), "image/jpeg"), (camera_png(), "image/png")] {
+        let upload = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        let created = create_item(
+            &app,
+            &s,
+            inv,
+            json!({ "name": "Shelf", "image": { "base64": upload, "mime": mime } }),
+        )
+        .await;
+        let path = format!("/inventories/{inv}/items/{created}");
+        // The fixture really carries what the test says it does.
+        let before = exif::Reader::new()
+            .read_from_container(&mut std::io::Cursor::new(&bytes))
+            .unwrap();
+        assert!(
+            before
+                .get_field(exif::Tag::GPSLatitude, exif::In::PRIMARY)
+                .is_some()
+        );
+
+        let stored = app
+            .get(&format!("{path}/image"), &s.token)
+            .await
+            .expect(StatusCode::OK)
+            .body;
+        let after = exif::Reader::new()
+            .read_from_container(&mut std::io::Cursor::new(&stored[..]))
+            .unwrap_or_else(|e| panic!("{mime}: the orientation EXIF is kept: {e}"));
+        assert!(
+            after
+                .get_field(exif::Tag::GPSLatitude, exif::In::PRIMARY)
+                .is_none(),
+            "{mime}: no GPS"
+        );
+        assert_eq!(
+            after.fields().count(),
+            1,
+            "{mime}: orientation and nothing else"
+        );
+        assert_eq!(
+            after
+                .get_field(exif::Tag::Orientation, exif::In::PRIMARY)
+                .and_then(|f| f.value.get_uint(0)),
+            Some(6),
+            "{mime}"
+        );
+        for secret in [&b"secret-place"[..], b"camera-serial-123", b"xmpmeta"] {
+            assert!(
+                !contains(&stored, secret),
+                "{mime}: {}",
+                String::from_utf8_lossy(secret)
+            );
+        }
+        let decoded = taldro::image::load_from_memory(&stored).expect("still an image");
+        assert_eq!((decoded.width(), decoded.height()), (4, 2), "{mime}");
+    }
+}

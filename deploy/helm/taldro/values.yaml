@@ -28,6 +28,9 @@ externalDatabase:
 
 config:
   bind: "0.0.0.0:8080"
+  # /metrics on a listener of its own (security audit M2): a port the Service names `metrics` and
+  # the ingress never routes. "off" for none.
+  metricsBind: "0.0.0.0:9090"
   dbMaxConnections: 10
   maxImageBytes: 10485760
   trashRetentionDays: 30

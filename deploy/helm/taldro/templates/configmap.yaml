@@ -6,6 +6,7 @@ metadata:
     {{- include "taldro.labels" . | nindent 4 }}
 data:
   TALDRO_BIND: {{ .Values.config.bind | quote }}
+  TALDRO_METRICS_BIND: {{ .Values.config.metricsBind | quote }}
   {{- /* int64 before quote: helm parses numbers from a values file as float64, and quoting one
   large enough yields scientific notation (10485760 renders as "1.048576e+07"), which the
   binary's integer parse rejects at startup. */}}

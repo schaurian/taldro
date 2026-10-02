@@ -241,6 +241,10 @@ impl AiConfig {
 pub struct Config {
     pub database_url: String,
     pub bind: SocketAddr,
+    /// Where `/metrics` is served on a listener of its own (`TALDRO_METRICS_BIND`, default
+    /// `0.0.0.0:9090`; `off` for none). A port the ingress does not route, so the metrics never
+    /// reach the public host (security audit M2).
+    pub metrics_bind: Option<SocketAddr>,
     pub db_max_connections: u32,
     pub max_image_bytes: usize,
     pub trash_retention_days: u32,
@@ -832,6 +836,14 @@ impl Config {
                 "TALDRO_BIND",
                 "0.0.0.0:8080".parse().expect("valid default"),
             )?,
+            metrics_bind: match get("TALDRO_METRICS_BIND").as_deref().map(str::trim) {
+                Some("off") => None,
+                _ => Some(parse(
+                    &get,
+                    "TALDRO_METRICS_BIND",
+                    "0.0.0.0:9090".parse().expect("valid default"),
+                )?),
+            },
             db_max_connections: parse(&get, "TALDRO_DB_MAX_CONNECTIONS", 10)?,
             max_image_bytes,
             trash_retention_days,
@@ -877,6 +889,7 @@ impl Config {
         Config {
             database_url: "postgres://unused@localhost/unused".to_owned(),
             bind: "127.0.0.1:0".parse().expect("valid"),
+            metrics_bind: None,
             // What `#[sqlx::test]`'s own pool allows, so a test that fires several requests at
             // once behaves as it always has.
             db_max_connections: 5,

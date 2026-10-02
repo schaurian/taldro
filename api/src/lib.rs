@@ -253,7 +253,7 @@ pub fn build(state: AppState) -> (Router, utoipa::openapi::OpenApi) {
     let mut app = api
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
-        .route("/metrics", get(metrics::render));
+        .route("/metrics", get(metrics::render_unproxied));
     if state.config.test_routes {
         app = app.route("/__slow", get(slow));
     }

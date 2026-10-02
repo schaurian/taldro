@@ -58,6 +58,7 @@ mod lookup;
 mod mail;
 mod mailpit;
 mod members;
+mod metrics_listener;
 mod middleware;
 mod nul;
 mod numbers;

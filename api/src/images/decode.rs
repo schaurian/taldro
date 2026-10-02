@@ -218,6 +218,9 @@ pub fn decode(bytes: Vec<u8>, probe: &Probe) -> AppResult<DecodedImage> {
         .to_rgb8()
         .write_with_encoder(encoder)
         .map_err(|e| AppError::Internal(anyhow::anyhow!("encoding thumbnail: {e}")))?;
+    // What is stored is the upload without its metadata (`strip`): every route that stores a
+    // photo comes through here, so none can keep a camera's GPS position.
+    let bytes = super::strip::strip(&bytes, probe.format, probe.orientation)?;
     Ok(DecodedImage {
         mime: probe.mime,
         bytes,

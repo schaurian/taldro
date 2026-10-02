@@ -40,6 +40,16 @@ spec:
       ports:
         - protocol: TCP
           port: {{ include "taldro.httpPort" . }}
+    {{- if ne .Values.config.metricsBind "off" }}
+    {{- /* The metrics port: the monitoring namespace only, never the ingress controller's. */}}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.monitoringNamespace }}
+      ports:
+        - protocol: TCP
+          port: {{ include "taldro.metricsPort" . }}
+    {{- end }}
   egress:
     - to:
         - namespaceSelector:
