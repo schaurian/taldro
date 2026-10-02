@@ -401,7 +401,7 @@ jobs:
       # (ghcr.io/actions/actions-runner:2.336.0) ships the docker CLI and the buildx plugin but no
       # compose plugin -- verified against that exact digest: `docker compose version` answers
       # "docker: unknown command: docker compose". containerMode dind adds a daemon, not a plugin.
-      - uses: docker/setup-compose-action@4eb059ff7f16592f9c84d5ca339c53cb7c5064e2 # v2.3.0
+      - uses: docker/setup-compose-action@54042514f505b273907334ae2b9cdbb9a0213c1a # v2.4.0
       # Re-exports the runner's ACTIONS_* variables into the job environment. buildx fills the `gha`
       # cache backend's token, url_v2 and API version from ACTIONS_RUNTIME_TOKEN, ACTIONS_RESULTS_URL
       # and ACTIONS_CACHE_SERVICE_V2; without them it drops the gha entries silently (no error, no import).
@@ -664,7 +664,7 @@ jobs:
       - uses: ./.github/actions/buildx-builder
       # The ARC runner image ships the docker CLI and buildx but no compose plugin; api-fuzz needs
       # this action for the same reason and its comment has the detail.
-      - uses: docker/setup-compose-action@4eb059ff7f16592f9c84d5ca339c53cb7c5064e2 # v2.3.0
+      - uses: docker/setup-compose-action@54042514f505b273907334ae2b9cdbb9a0213c1a # v2.4.0
       # Re-exports ACTIONS_* so buildx's `gha` cache backend is actually used rather than silently
       # dropped.
       - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
