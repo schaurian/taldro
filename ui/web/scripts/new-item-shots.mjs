@@ -76,6 +76,12 @@ function routeApi(page) {
   return page.route('**/api/v1/**', (route) => {
     const path = new URL(route.request().url()).pathname
     if (path.endsWith('/ai/draft')) return route.fulfill({ json: draft })
+    // The form asks these as it fills (#374 placement, #378 duplicates, #420 Print label); the
+    // shots are of the draft, so each answers "nothing": no suggestion, no match, no printer.
+    if (path.endsWith('/placement')) return route.fulfill({ json: { suggestion: null } })
+    if (path.endsWith('/duplicates')) return route.fulfill({ json: { results: [{ matches: [] }] } })
+    if (path.endsWith('/printers'))
+      return route.fulfill({ json: { printers: [], agents: [], setup_url: null } })
     if (path.endsWith('/server')) return route.fulfill({ json: serverInfo })
     if (path.endsWith('/me/ai'))
       return route.fulfill({ json: { access: 'taste', taste_remaining: 12 } })
