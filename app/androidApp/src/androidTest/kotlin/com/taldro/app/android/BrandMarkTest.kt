@@ -74,6 +74,7 @@ class BrandMarkTest {
                 LabelsScreen(
                     state =
                         LabelsUiState(
+                            started = true,
                             labels =
                                 listOf(
                                     Label("https://ui.taldro.com/t/tt-abcdefghijklmn23", "000-041", "Coffee grinder"),

@@ -26,7 +26,7 @@ and kept because a later edit to either side has to be noticed.
 | H6 | Search field above the list, placeholder `"Search names and descriptions"`, 250 ms debounce (`HomeScreen.kt:413-444`) | `SearchBox.tsx` — label `"Search this inventory"`, placeholder `"name or description"` | wording | Label `"Search"`, placeholder `"Search names and descriptions"` at the flat scope and `"Search inside <level>"` inside a level (`BrowseScreen.kt:308-314`) | 2 |
 | H7 | Scope segment, **Everything** first then **This level**, filled half marks the selection (`HomeScreen.kt:448-496`, `HomePreference.kt:18-19`) | `ListPage.tsx:201-218` — `Fieldset legend="Show"` with **This level** first, then **Everything** | order | Swap to Everything, This level; keep the radio group | 2 |
 | H8 | Sort chip cycling `"As added"` / `"Name A–Z"` / `"Recently changed"` (`HomePreference.kt:31-45`) | `ListPage.tsx:220-232` — `'Oldest first (as stored)'`, `'Name'`, `'Number'`, `'Quantity'`, `'Recently changed'` | wording + two extra values | Rename the three shared labels to Android's exactly; keep Number and Quantity | 2 |
-| H8a | — | Sort by Number / Quantity | Web-only capability | keep, and open an Android issue "app: Home sort by number and quantity" | 2 → android issue |
+| H8a | **Number** and **Quantity** in Home's sort cycle (`HomeSort`, `HomeViewModel.kt` `sorted`, #167); Browse's level sort offers the same two (`BrowseSort`, parity #7, 2026-10-02) | Sort by Number / Quantity (`ListPage.tsx`) | = both sorts on both clients; **Name A–Z** collates by the device locale on Android (`nameCollator`) as `localeCompare` does on the web (parity #3) | none | 2; closed by #167 and 2026-10-02 |
 | H9 | Rows/cards toggle, label names what it switches **to** (`HomePreference.kt:60-61`) | MISSING — the web is always cards | Android needs the escape hatch for a level of identical bins; a wide screen shows five cards a row | none | `intentional: the density trade the toggle answers does not exist at 1100 px` |
 | H10 | Cap caveat `"Sorting applies to the 50 items loaded."`, composed only when a non-default sort is over a partial page (`HomeViewModel.kt:85-86`) | `ListPage.tsx:250-252` — `"Sorting applies to the loaded pages only."`, always composed | wording + state | Android's string with the loaded count, and only when `sort !== 'server' && hasNextPage` | 2 |
 | H11 | Row: 72 dp reserved photo, name, locate line, `"7 inside · 3× · #wrench +2"`, number as dimmed mono (`LocateRow.kt`) | `ItemCard.tsx` — photo, name, `ItemNumberLine`, `"3× "` + `"7 inside"` link, two tag badges + `+N` | = the three facts and the number's treatment; the web has no locate line | Locate line needs the item's `path`, which the list response does not carry | `intentional: no per-row path on the list endpoint; the level trail above the grid carries it` |
@@ -194,6 +194,7 @@ and kept because a later edit to either side has to be noticed.
 | A6 | Devices: name at title, `"This device"` badge, `"last used 2 minutes ago · added 14 Mar"`, **Revoke** (hold) — **Sign out** on the current one (`SettingsScreen.kt:433-488`) | `"Signed-in devices"` h1; badge `"this browser"`; `"Added 12 Mar 2026, 14:03 · last used 12 Mar 2026, 15:40"`; button `"Revoke <name>"` (`TokensPage.tsx:59-100`) | wording + order | Badge `"This device"`; the subtitle in Android's order with `formatRelative` / `formatDate`, and no `last used` clause at all on a device that has never been used; the button's TEXT reads **Revoke**, or **Sign out** on the current token, and its `aria-label` carries the device's name (an `aria-label` replaces the accessible name, so the two cannot both be the name) | 5 |
 | A7 | Devices empty | `"No devices"` / `"Nothing is signed in, which should be impossible."` | web-only | none | `intentional` |
 | A8 | Revoking the current token signs you out | Same, with the dialog saying so first (`TokensPage.tsx:104-113`) | = behaviour | none | — |
+| A9 | The current token is **This device**; its action is **Sign out** (`SettingsScreen.kt`) | The page is `"Signed-in devices"`; the current token's dialog says `"Sign this browser out"` / `"Sign out this browser"` (`TokensPage.tsx:131-140`) | wording | none | `intentional (2026-10-02, parity #10): each client names the thing the reader is holding — a phone is a device, a tab is a browser; the list of tokens is "Signed-in devices" on both` |
 
 ## Shell, banners and error copy
 
@@ -291,7 +292,7 @@ every input. A row closes when both columns are filled and the strings are `=`. 
 | PL12 | `InventoriesViewModel.kt` `withError(…, PlanContext.JOIN)` — the joiner's seat sentence on the inventories screen, no link (`InventoriesViewModelTest`) | `PlanNotice` on **Join this inventory** — the seat sentence, no link (`PL12`) | = | none | — |
 | PL13 | `SignInViewModel.kt` `PlanContext.REGISTER` — the registrant's seat sentence under **Create account**, no link (`SignInViewModelTest`) | `PlanNotice` on **Create account** with an invite — no account was created (`PL13`) | = | none | — |
 | PL14 | `MembersViewModel.kt` `PlanContext.PROMOTE` — the owner's seat sentence with its numbers above the rows, no link (`MembersViewModelTest`) | `PlanNotice` on a role change — the seat sentence with its numbers (`PL14`) | = | none | — |
-| PL15 | — the app has no import | `importCopy.importFailure` + `planRefusalLine` in the import panel (`PL15`) | surface | none | `intentional: import is web-only (row S14 group); the sentence is the shared table's plan.refusal.items_import` |
+| PL15 | `InventoriesViewModel.kt` import → `ImportCopy.failure`: a `PlanRefused` says the plan's own sentence with its numbers, then `NOTHING_KEPT` (`InventoriesImportTest`) | `importCopy.importFailure` + `planRefusalLine` in the import panel (`PL15`) | = both clients import (updated 2026-10-02: the app has had import since this row was written); the sentence is the shared table's plan.refusal.items_import | none | — |
 | PL16 | `AiCopy.aiCounter`, a lapsed plan: `AI_LAPSED` inside an inventory and `AI_LAPSED_ACCOUNT` on the Settings AI block (`AiCounterTest`) | `aiCounter`, a lapsed plan inside an inventory (`PL17`) and on the account card (`PL20`) | = | none | — |
 | PL17 | `AiCopy.aiCounter`, every AI seat taken: `AI_SEATS_TAKEN` (`AiCounterTest`) | `aiCounter`, every AI seat taken (`PL18`) | = | none | — |
 | PL18 | `AiCopy.aiCounter`, a plan that sells no AI: `AI_NOT_INCLUDED` inside an inventory and `AI_NOT_INCLUDED_ACCOUNT` on the account block (`AiCounterTest`) | `aiCounter`, a plan that sells no AI, inside an inventory (`PL19`) and on the account card (`PL21`) | = | none | — |
@@ -360,7 +361,7 @@ Captures `WB01`–`WB04`, both clients, both schemes (`web-parity-shots/placemen
 
 | Row | Android | Web | Difference | Fix | Task |
 |---|---|---|---|---|---|
-| WB-1 | **Goes in** row under *Description* | **Goes in** row first in *Where and how many* | intentional: Android's form has no *Where* section (no quantity there) | — | 12, 16 |
+| WB-1 | **Goes in** row under *Description* on the draft form | **Goes in** row first in *Where and how many* | `intentional: Android's draft form has no *Where and how many* section (no quantity or number control there, row C10), so the row sits under the field it is computed from` | — | 12, 16 |
 | WB-2 | the row is not drawn for a place given at open | the same | = | — | 12, 16 |
 | WB-3 | in-screen picker, select then confirm | `ItemPicker` modal, select then confirm | intentional: Maestro reaches one Compose root, the web has a dialog | — | 12, 16 |
 | WB-4 | the picker opens on the top level's rows | the picker opens on the flat listing | intentional: the web's picker is a search over the flat listing (row B12) | — | 12, 15 |
@@ -382,6 +383,39 @@ Captures `DU01`–`DU04`, both clients, both schemes (`web-parity-shots/duplicat
 | DU04 | `ItemAddedLine` under the name: *Added to Bohrmaschine*, **Undo** | `AddedLine` under the name, the same | = | — | 12, 15 |
 | DU-5 | **Open** pushes the item over the draft (its view model survives) | **Open** is a new tab (`target="_blank"`, `rel="noopener"`) | intentional: a tab keeps the form on the web; the back stack keeps it on Android | — | 12, 15 |
 | DU-6 | asks after 500 ms for words, at once for tags; any failure is no hint | the same | = | — | 11, 15 |
+
+## Home quick-create placement — `HomeScreen.kt` create panel (`HomeViewModel`, #468) ↔ `ui/web/src/routes/items/NewPage.tsx`
+
+The #374 rule on Home's panel (#468): the same `POST /placement`, the same words (`PlaceCopy`), the same pin.
+Added 2026-10-02.
+
+| Row | Android | Web | Difference | Fix | Task |
+|---|---|---|---|---|---|
+| HQ-1 | The panel's **Goes in** line under Name + Number, with the reason line (`HomePlacementTest`) | The web has no quick-create; **New item** opens the full form, whose **Goes in** row is WB-1 | surface | none | `intentional: the web's create is the whole form (row C1)` |
+| HQ-2 | A FAILED ask is **Top level** with no reason line, never the previous words' place (`HomePlacementTest.a_failed_ask_falls_back_to_top_level`, `DraftPlacementTest` likewise) | The same (`usePlacement.test.tsx`, "a failed ask after an answer leaves no suggestion") | = (parity #8, ruled 2026-10-02) | none | — |
+| HQ-3 | A pick or **Cancel** forgets the suggestion; the panel closed takes none | A pick pins the place (WB-3) | = | none | — |
+
+## Label printers — `print/` (`AutoPrint`, `PrintSurfaces.kt`, `LabelsScreen.kt`) ↔ `ui/web/src/routes/printers/`, `ui/web/src/routes/labels/`
+
+#420. The wording is `printCopy.ts`; Android's `PrintCopy` maps onto it (`PrintCopyMappingTest`). Added 2026-10-02.
+
+| Row | Android | Web | Difference | Fix | Task |
+|---|---|---|---|---|---|
+| LP-1 | **Print label** switch in the create forms, only with a printer (`PrintLabelSwitch`) | The same on **New item** | = | none | — |
+| LP-2 | The note on the item: sent / waiting / `Label not printed: <reason>` with **Print again** (`ItemPrintNote`) | `PrintNote.tsx` | = | none | — |
+| LP-3 | **Print again** asks the failed job's printer; a refused one replaces the note (`AutoPrintTest.print_again_goes_to_the_failed_jobs_printer`) | The same (`PrintNote.test.tsx`) | = (parity #6, 2026-10-02; the web's refused Print again used to say nothing) | none | — |
+| LP-4 | A refusal reads the shared reason table, `Label not printed: unknown` without a reason, never the server's message (`AutoPrint.refusal`) | `printCopy.refusal` | = (parity #6) | none | — |
+| LP-5 | Labels sheet: opening it mints nothing; **Create the tag** / **Create N tags** first, then **Print** (`LabelsViewModelTest`) | `LabelsPage.tsx` `started` | = (parity #2) | none | — |
+| LP-6 | **Print labels for contents** for an editor only (`PrintContents`) | `LabelsPage.tsx` answers a viewer "Viewer in this inventory" | = the gate; the app hides the entry where the web explains at the destination | none | `intentional: the app has no route a viewer can reach the sheet by` |
+| LP-7 | **Send to**: a printer chooser when there is more than one, the first refusal stops the run, `label_too_small` says `TOO_SMALL` (`LabelsSendToTest`) | `SendToPanel.tsx` | = (parity #5) | none | — |
+| LP-8 | Settings: `Printers are set up in taldro on the web.` + **Open printer settings**, owners only (`PrintersRow`) | Printers page, owners | = (parity #9) | none | — |
+| LP-9 | Printer setup, pairing, media | `PrintersPage.tsx` | surface | none | `intentional: printers are set up on the web (spec *Clients*)` |
+
+## Voice
+
+| Row | Android | Web | Difference | Fix | Task |
+|---|---|---|---|---|---|
+| VO-1 | Voice in on **Ask**: on-device `SpeechRecognizer` (`SpeechRecogniser.android.kt`) | MISSING | surface | none | `intentional (2026-10-02, parity #4): Chrome's Web Speech recognition sends the audio to Google, against the AI spec's "no audio leaves the device"; not built until a browser offers on-device recognition` |
 
 ## Adversary pass
 
@@ -412,7 +446,7 @@ as `intentional: <reason>` for the owner, or as an Android issue.
 
 | Row | What the web does | Issue |
 |---|---|---|
-| H8a | Sorts the list by Number and by Quantity, which `HomeSort` has no arm for. | [#167](https://github.com/schaurian/taldro/issues/167) |
+| H8a | Sorted the list by Number and by Quantity, which `HomeSort` had no arm for. Closed: Home has both (#167), Browse since 2026-10-02. | [#167](https://github.com/schaurian/taldro/issues/167) (closed) |
 | T7, E1 | Puts the API's `request_id` on every error banner; the app shows the code alone. | [#168](https://github.com/schaurian/taldro/issues/168) |
 | T8, E6 | Answers a restore, a purge and a rename in a `role="status"` toast region; the app re-renders the row and says nothing. | [#169](https://github.com/schaurian/taldro/issues/169) |
 

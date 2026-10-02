@@ -617,6 +617,38 @@ class BrowseViewModelTest {
         }
 
     /**
+     * Parity #7: Browse offers the web's **Number** and **Quantity** after the first three, decided by Home's
+     * comparators. MUTATION (MS2): `BrowseSort.Quantity -> items` (the server's order) -> the quantities read
+     * 1, 5, 3 and this fails; `BrowseSort.Number -> items` likewise for the numbers.
+     */
+    @Test
+    fun the_level_sorts_by_number_and_by_quantity() =
+        runTest(dispatcher) {
+            val sh = shelf()
+            sh.g.server.addItem(sh.inv, "qty one", quantity = 1, number = "10")
+            sh.g.server.addItem(sh.inv, "qty five", quantity = 5, number = "9")
+            sh.g.server.addItem(sh.inv, "qty three", quantity = 3)
+            val vm = sh.browse()
+            vm.setScope(BrowseScope.Everywhere)
+            vm.setQuery("qty")
+            settle(vm) { it.rows.size == 3 }
+            repeat(3) { vm.cycleSort() }
+            assertEquals(BrowseSort.Number, vm.state.value.sort)
+            assertEquals(
+                listOf("qty five", "qty one", "qty three"),
+                vm.state.value.rows
+                    .map { it.item.name },
+            )
+            vm.cycleSort()
+            assertEquals(BrowseSort.Quantity, vm.state.value.sort)
+            assertEquals(
+                listOf(5, 3, 1),
+                vm.state.value.rows
+                    .map { it.item.quantity },
+            )
+        }
+
+    /**
      * **Scan things into this** — the strongest workflow in the app, reachable before this only from a text
      * button near the bottom of `Item`'s scroll. The session is started for the OPEN LEVEL, and then the entry
      * pops to `ScanRoute`, in that order: `ScanMachine` reads `host == ScanHost.Scan` as "the Stow panel is

@@ -59,6 +59,7 @@ fun LabelsScreen(
         onBack = onBack,
         onStartAt = vm::setStartAt,
         onPrint = { printLabels(state.labels, state.spec, PRINT_JOB) },
+        onCreate = vm::load,
         onShowLogo = { vm.setSpec(state.spec.copy(showLogo = it)) },
         modifier = modifier,
         send = send,
@@ -68,6 +69,7 @@ fun LabelsScreen(
                 showName = vm::setSendShowName,
                 large = vm::setSendLarge,
                 send = vm::sendTo,
+                printer = vm::setSendPrinter,
             ),
     )
 }
@@ -83,6 +85,7 @@ fun LabelsScreen(
     onShowLogo: (Boolean) -> Unit = {},
     send: SendState = SendState(),
     onSend: SendActions = SendActions(),
+    onCreate: () -> Unit = {},
 ) {
     val placed = LabelLayout.place(state.labels, state.spec)
     val pages: List<List<Placed>> =
@@ -123,6 +126,7 @@ fun LabelsScreen(
             onShowName = onSend.showName,
             onLarge = onSend.large,
             onSend = onSend.send,
+            onPrinter = onSend.printer,
             modifier = Modifier.fillMaxWidth().padding(horizontal = SHEET_GUTTER_DP.dp),
         )
         // A part-used sheet is the normal case after the first print: the labels already peeled off are cells
@@ -151,13 +155,27 @@ fun LabelsScreen(
             }
         }
         ThumbBar {
-            Button(
-                onClick = onPrint,
-                enabled = state.labels.isNotEmpty() && !state.busy,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth().heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.LABELS_PRINT),
-            ) {
-                Text("Print")
+            // Opening the screen mints nothing (parity #2, the web's `started`): the tags are created only on
+            // this press, which is the confirmation; Print replaces it once they are.
+            if (!state.started) {
+                Button(
+                    onClick = onCreate,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier =
+                        Modifier.fillMaxWidth().heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.LABELS_CREATE),
+                ) {
+                    Text(if (state.count == 1) "Create the tag" else "Create ${state.count} tags")
+                }
+            } else {
+                Button(
+                    onClick = onPrint,
+                    enabled = state.labels.isNotEmpty() && !state.busy,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier =
+                        Modifier.fillMaxWidth().heightIn(min = PRIMARY_TARGET_DP.dp).testTag(Tags.LABELS_PRINT),
+                ) {
+                    Text("Print")
+                }
             }
         }
     }
@@ -192,7 +210,7 @@ private fun StartAtRow(
 }
 
 private fun title(state: LabelsUiState): String =
-    when (state.labels.size) {
+    when (if (state.started) state.labels.size else state.count) {
         0 -> "Labels"
         1 -> "1 label"
         else -> "${state.labels.size} labels"
@@ -209,4 +227,5 @@ data class SendActions(
     val showName: (Boolean) -> Unit = {},
     val large: (Boolean) -> Unit = {},
     val send: () -> Unit = {},
+    val printer: (String) -> Unit = {},
 )

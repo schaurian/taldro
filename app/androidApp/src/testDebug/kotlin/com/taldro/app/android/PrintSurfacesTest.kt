@@ -16,7 +16,11 @@ import com.taldro.app.print.PrintLabelSwitch
 import com.taldro.app.print.PrintNote
 import com.taldro.app.print.SendToPanel
 import com.taldro.app.ui.Tags
+import com.taldro.app.ui.screens.LabelsScreen
+import com.taldro.app.ui.screens.PrintContents
+import com.taldro.app.ui.screens.PrintersRow
 import com.taldro.app.ui.theme.TaldroTheme
+import com.taldro.app.vm.LabelsUiState
 import com.taldro.app.vm.SendState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -110,5 +114,105 @@ class PrintSurfacesTest {
             }
         }
         compose.onNodeWithTag(Tags.LABELS_SEND_TO).assertDoesNotExist()
+    }
+
+    /**
+     * Parity #5: more than one printer composes the chooser, and a tap picks one.
+     * MUTATION (MU1): the `state.printers.size > 1` block dropped -> no chooser node.
+     */
+    @Test
+    fun two_printers_compose_the_chooser() {
+        var picked: String? = null
+        val second = printer.copy(id = "q", name = "Büro", isDefault = false)
+        compose.setContent {
+            TaldroTheme(darkTheme = false) {
+                SendToPanel(
+                    state = SendState(printers = listOf(printer, second)),
+                    onContent = {},
+                    onShowName = {},
+                    onLarge = {},
+                    onSend = {},
+                    onPrinter = { picked = it },
+                )
+            }
+        }
+        compose.onNodeWithTag(Tags.LABELS_SEND_PRINTER).assertIsDisplayed()
+        compose.onNodeWithText("Büro").performClick()
+        compose.waitForIdle()
+        assertEquals("q", picked)
+    }
+
+    @Test
+    fun one_printer_composes_no_chooser() {
+        compose.setContent {
+            TaldroTheme(darkTheme = false) {
+                SendToPanel(
+                    state = SendState(printers = listOf(printer)),
+                    onContent = {},
+                    onShowName = {},
+                    onLarge = {},
+                    onSend = {},
+                )
+            }
+        }
+        compose.onNodeWithTag(Tags.LABELS_SEND_PRINTER).assertDoesNotExist()
+    }
+
+    /**
+     * Parity #2: a viewer is offered no **Print labels for contents**; an editor is.
+     * MUTATION (MU2, must-run): `!editable ||` dropped from `PrintContents` -> the viewer sees the entry.
+     */
+    @Test
+    fun a_viewer_sees_no_print_contents_entry() {
+        var editable by mutableStateOf(false)
+        compose.setContent {
+            TaldroTheme(darkTheme = false) { PrintContents(editable = editable, childIds = listOf("a"), onOpen = {}) }
+        }
+        compose.onNodeWithTag(Tags.ITEM_PRINT_CONTENTS).assertDoesNotExist()
+        editable = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(Tags.ITEM_PRINT_CONTENTS).assertIsDisplayed()
+    }
+
+    /**
+     * Parity #2: until **Create** is pressed the sheet offers Create, not Print, and the press is the only way
+     * to mint. MUTATION (MU3): the `!state.started` branch dropped -> no create node.
+     */
+    @Test
+    fun the_sheet_asks_before_it_mints() {
+        var created = 0
+        compose.setContent {
+            TaldroTheme(darkTheme = false) {
+                LabelsScreen(
+                    state = LabelsUiState(count = 2),
+                    onBack = {},
+                    onStartAt = {},
+                    onPrint = {},
+                    onCreate = { created++ },
+                )
+            }
+        }
+        compose.onNodeWithTag(Tags.LABELS_PRINT).assertDoesNotExist()
+        compose.onNodeWithText("Create 2 tags").performClick()
+        compose.waitForIdle()
+        assertEquals(1, created)
+    }
+
+    /**
+     * Parity #9: the printer-setup line and link are an owner's.
+     * MUTATION (MU4): `if (!isOwner) return` dropped from `PrintersRow` -> the editor sees the line.
+     */
+    @Test
+    fun printer_setup_is_shown_to_owners_only() {
+        var owner by mutableStateOf(false)
+        compose.setContent {
+            TaldroTheme(darkTheme = false) { PrintersRow(isOwner = owner, url = "https://ui.test/inv/x/printers") }
+        }
+        compose.onNodeWithText("Printers are set up in taldro on the web.").assertDoesNotExist()
+        compose.onNodeWithTag(Tags.SETTINGS_PRINTERS_OPEN).assertDoesNotExist()
+        owner = true
+        compose.waitForIdle()
+        compose.onNodeWithText("Printers are set up in taldro on the web.").assertIsDisplayed()
+        compose.onNodeWithTag(Tags.SETTINGS_PRINTERS_OPEN).assertIsDisplayed()
     }
 }

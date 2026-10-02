@@ -81,6 +81,15 @@ const REASONS: Record<string, string> = {
   no_printer: 'no printer is set up',
 }
 
+/**
+ * A refused print in words (no job was made): the queue ceiling, else `Label not printed: <reason>`
+ * from the table -- `unknown` without a reason, never the server's own message. Android's
+ * `AutoPrint.refusal` says the same.
+ */
+export function refusal(reason: string | null | undefined): string {
+  return reason === 'print_queue_full' ? QUEUE_FULL : notPrinted(reasonWords(reason))
+}
+
 /** A CUPS reason (without its severity) or a server reason, in words; unknown ones as they are. */
 export function reasonWords(reason: string | null | undefined): string {
   if (reason === null || reason === undefined || reason === '') return 'unknown'

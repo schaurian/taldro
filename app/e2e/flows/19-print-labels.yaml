@@ -48,6 +48,9 @@ env:
     visible:
       id: "labels.root"
     timeout: 20000
+# Opening the sheet mints nothing (parity #2): the tags are created on this press.
+- tapOn:
+    id: "labels.create"
 # Both labels, and the Print control that hands them to `PrintManager`. The generate call per item is what
 # the two squares are waiting for, so their appearance is also the endpoint answering.
 - extendedWaitUntil:
@@ -92,6 +95,9 @@ env:
     visible:
       id: "labels.root"
     timeout: 20000
+# Opening the sheet mints nothing (parity #2): the tags are created on this press.
+- tapOn:
+    id: "labels.create"
 - extendedWaitUntil:
     visible:
       id: "labels.label.0"
@@ -162,6 +168,9 @@ env:
     visible:
       id: "labels.root"
     timeout: 20000
+# Opening the sheet mints nothing (parity #2): the tags are created on this press.
+- tapOn:
+    id: "labels.create"
 - extendedWaitUntil:
     visible:
       id: "labels.label.0"

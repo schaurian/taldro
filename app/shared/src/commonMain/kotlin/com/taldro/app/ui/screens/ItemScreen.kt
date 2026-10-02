@@ -757,22 +757,28 @@ private fun InsideBlock(
         }
         // A label for everything in this box, composed only when there IS something: a control that would
         // print an empty sheet is a control that lies about what it does.
-        PrintContents(state, navigator)
+        PrintContents(
+            editable = state.editable,
+            childIds = state.children.map { it.id },
+            onOpen = navigator::openLabels,
+        )
     }
 }
 
 /**
  * Spec "Printing": one label per thing inside this box. It prints the children this screen has LOADED — the
  * first page of them — which is what the sheet can name; the whole level is printed from Browse's own pick.
+ * Editors only (parity #2): a label is a tag written onto each item. [editable] already excludes the trash.
  */
 @Composable
-private fun PrintContents(
-    state: ItemUiState,
-    navigator: Navigator,
+fun PrintContents(
+    editable: Boolean,
+    childIds: List<String>,
+    onOpen: (List<String>) -> Unit,
 ) {
-    if (state.trashed || state.children.isEmpty()) return
+    if (!editable || childIds.isEmpty()) return
     OutlinedButton(
-        onClick = { navigator.openLabels(state.children.map { it.id }) },
+        onClick = { onOpen(childIds) },
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier.heightIn(min = SECONDARY_DP).testTag(Tags.ITEM_PRINT_CONTENTS),
     ) { Text("Print labels for contents") }

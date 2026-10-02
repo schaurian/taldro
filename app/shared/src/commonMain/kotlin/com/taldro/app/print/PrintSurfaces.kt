@@ -55,7 +55,7 @@ fun ItemPrintNote(
 
 /**
  * **Send to <printer>** above the label sheet (#420, decided question 23): this print's content, name and size,
- * then one button. Nothing while the inventory has no printer.
+ * then one button. A printer chooser above them when there is more than one. Nothing without a printer.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -66,9 +66,21 @@ fun SendToPanel(
     onLarge: (Boolean) -> Unit,
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
+    onPrinter: (String) -> Unit = {},
 ) {
     val printer = state.printer ?: return
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // The chooser only when there is a choice (parity #5, the web's `Select`): the default is preselected.
+        if (state.printers.size > 1) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.testTag(Tags.LABELS_SEND_PRINTER),
+            ) {
+                state.printers.forEach { p ->
+                    FilterChip(selected = p.id == printer.id, onClick = { onPrinter(p.id) }, label = { Text(p.name) })
+                }
+            }
+        }
         val content = state.content ?: printer.content
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(

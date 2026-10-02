@@ -87,6 +87,9 @@ reads the same `TALDRO_AI_TIMEOUT`, the timeout + 20 s on those three routes (ne
   what is at the top level. Anything else gets an honest "I can only answer about what is in this inventory."
 - Voice in: on-device speech-to-text on Android (SpeechRecognizer), the Web Speech API in the browser; the text
   goes through the same endpoint. No audio leaves the device.
+  *2026-10-02 (parity #4):* voice in is **not built on the web**. Chrome's Web Speech recognition sends the audio
+  to Google's servers, which breaks the sentence above; the browser keeps typing only until a browser offers
+  on-device recognition. Android is unchanged. Recorded as row VO-1 of `web-parity-checklist.md`.
 - Voice out (optional): when "Speak answers" is on, the answer text is spoken by the platform's text-to-speech
   (Android TextToSpeech, the browser's speech synthesis); no server dependency, nothing sent anywhere. Item names
   are spoken as written; the chips stay on screen.

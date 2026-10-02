@@ -17,6 +17,7 @@ import com.taldro.app.job.ControllerFactory
 import com.taldro.app.job.RefusalReason
 import com.taldro.app.net.ApiResult
 import com.taldro.app.net.TaldroError
+import com.taldro.app.platform.HomeSort
 import com.taldro.app.print.AutoPrint
 import com.taldro.app.print.AutoPrintState
 import com.taldro.app.repo.ItemRepository
@@ -72,6 +73,10 @@ enum class BrowseSort(
     AsAdded("As added"),
     NameAZ("Name A–Z"),
     RecentlyChanged("Recently changed"),
+
+    // Home's two (#167) and the web's `ListPage` options, in the web's order (parity #7).
+    Number("Number"),
+    Quantity("Quantity"),
     ;
 
     fun next(): BrowseSort = entries[(ordinal + 1) % entries.size]
@@ -626,8 +631,11 @@ class BrowseViewModel(
     ): List<ItemDto> =
         when (sort) {
             BrowseSort.AsAdded -> items
-            BrowseSort.NameAZ -> items.sortedBy { it.name.lowercase() }
-            BrowseSort.RecentlyChanged -> items.sortedByDescending { it.updatedAt }
+            // One comparator per key for both lists: Home's `sorted` is where each order is decided and pinned.
+            BrowseSort.NameAZ -> sorted(items, HomeSort.NAME)
+            BrowseSort.RecentlyChanged -> sorted(items, HomeSort.CHANGED)
+            BrowseSort.Number -> sorted(items, HomeSort.NUMBER)
+            BrowseSort.Quantity -> sorted(items, HomeSort.QUANTITY)
         }
 
     private fun row(

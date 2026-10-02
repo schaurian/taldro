@@ -100,6 +100,10 @@ fun DraftUiState.withSuggestion(s: Placement): DraftUiState =
         )
     }
 
+/** A failed ask (parity #8): Top level with no reason line, unless the person pinned a place. */
+fun DraftUiState.withoutSuggestion(): DraftUiState =
+    if (placePinned) this else copy(parentId = null, placeName = null, placePath = emptyList(), placeReason = null)
+
 /** The person's choice from the picker: it pins the place, and the picker closes. */
 fun DraftUiState.withChosenPlace(pick: PlacePick): DraftUiState =
     copy(

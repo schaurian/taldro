@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -21,6 +22,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -183,6 +185,33 @@ class DraftPlacementTest {
                     .body!!
                     .jsonObject
             assertEquals("Belkin", body["properties"]!!.jsonObject["brand"]!!.jsonPrimitive.content)
+            s.sh.close()
+        }
+
+    /**
+     * Parity #8: a FAILED ask after a suggestion is Top level with no reason line, never the stale box.
+     * MUTATION (MP2): the `is ApiResult.Err` branch in `DraftViewModel`'s placement collector does nothing ->
+     * the box from "HDMI cable" stays and `assertNull(parentId)` fails.
+     */
+    @Test
+    fun a_failed_ask_falls_back_to_top_level() =
+        runTest(dispatcher) {
+            val s = open { null }
+            s.vm.setName("HDMI cable")
+            advanceUntilIdle()
+            assertEquals(s.box, s.vm.state.value.parentId)
+            s.sh.server.respond(
+                "POST",
+                "/inventories/${s.inv}/placement",
+                404,
+                Json.parseToJsonElement("""{"error":{"code":"not_found","message":"Not found","request_id":"r"}}"""),
+            )
+            s.vm.setName("Drill bits")
+            advanceUntilIdle()
+            assertEquals(2, s.asked())
+            assertNull(s.vm.state.value.parentId)
+            assertNull(s.vm.state.value.placeName)
+            assertNull(s.vm.state.value.placeReason)
             s.sh.close()
         }
 
