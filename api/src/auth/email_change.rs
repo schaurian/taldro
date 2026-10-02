@@ -65,7 +65,7 @@ pub async fn change_email(
             "is already the account's address",
         ));
     }
-    state.ip_limiter.hit(&ip.0)?;
+    state.ip_limiter.hit(&ip.network_key())?;
     if !password::verify_async(
         &state.budget,
         req.current_password,

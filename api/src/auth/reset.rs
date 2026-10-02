@@ -61,7 +61,7 @@ pub async fn forgot(
     // per-account cooldown are what bound how many of these can be in flight at once.
     let (config, _) = state.mail().ok_or(AppError::EmailDisabled)?;
     let cooldown = config.resend_cooldown;
-    state.ip_limiter.hit(&ip.0)?;
+    state.ip_limiter.hit(&ip.network_key())?;
     let Ok(email) = normalize_email(&req.email) else {
         return Ok(StatusCode::ACCEPTED);
     };

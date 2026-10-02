@@ -132,7 +132,11 @@ Three mails:
 ## API tokens
 
 `api_tokens` gains `kind` (`session` | `api`), `expires_at` (nullable), `read_only` (bool). Login keeps creating
-`session` tokens exactly as today.
+`session` tokens. Since the 2026-10-02 security audit (L4) a `session` carries `expires_at = login + 30 days`, the web
+cookie's lifetime, counted from the login and not renewed by use; migration 0018 gave the older sessions the same
+lifetime from their `created_at`. Past it the bearer is a 401 `token_expired` and the hourly sweep deletes it. The web
+SPA sends a signed-in reader whose request meets a 401 `unauthorized` to `/signin?next=…`; the apps sign out on any
+401 already. Only `api` tokens may be unlimited.
 
 - `POST /me/tokens { name, expires_in_days?, read_only? }` — authenticated with a **session** token (an API token
   may not mint tokens): `201 { token, id, name, kind, created_at, expires_at, read_only }`. `token` appears in this
@@ -153,12 +157,23 @@ Three mails:
   mute the owner's reset, and the account's mailbox still gets at most one reset mail per cooldown.
 - Per IP: `TALDRO_MAIL_IP_LIMIT` on register, forgot, resend and email change, in-memory (one API replica today; if
   that changes the limit becomes per replica, which is acceptable for a nuisance limiter). The client IP comes from
-  the existing forwarded-header handling of the UI server / ingress.
+  the existing forwarded-header handling of the UI server / ingress. Every per-address limit keys an IPv6 address by
+  its /64 and an IPv4 address by itself (`ClientIp::network_key`, audit L2): one subscriber holds a whole /64.
 - Both in-memory limiter maps (this one and the AI limiter's) are **capped**, not merely swept: dropping keys whose
   hits have aged out bounds a map whose keys go quiet, and a flood's keys do not. Above the cap the least recently
   active keys are evicted until there is room, in one pass per cap/10 new keys, so a hit never pays a full scan.
   Evicting a key only forgets hits, so the worst case is one address getting its allowance back early.
-- Login brute force is out of scope here (the existing password-hash capacity limit stays).
+- Login (security audit M1, 2026-10-02), two in-memory limits hit before the account lookup and before argon2, so a
+  refused attempt costs no hashing budget:
+  - per network (`network_key`): **10 attempts a minute**, every attempt counted, right or wrong — each one runs
+    argon2, and this is what stops one source from draining the shared budget into 503s for everybody else;
+  - per email (normalised; every malformed address shares one key): **5 wrong attempts in 15 minutes**; a right
+    password gives its hit back.
+  Either answers `429 rate_limited` with `Retry-After` and `details.retry_after_seconds`, identically for an address
+  with an account and one without. A wrong password stays the one generic `401 invalid_credentials`. The per-email
+  limit lets anybody hold one address's logins for 15 minutes; accepted, because the owner's way out (a reset link)
+  is not limited by it and the alternative is unbounded guessing across networks. Not configurable: constants in
+  `config::IpLimit`.
 
 ## Data model
 

@@ -2743,6 +2743,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description rate_limited: too many login attempts from this network (10 a minute) or wrong ones for this email (5 in 15 minutes), answered alike whether or not the email exists; details.retry_after_seconds says when to try again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description unavailable: the memory budget for password hashing is exhausted, or the database is at capacity. Answered alike whether or not the email exists */
             503: {
                 headers: {

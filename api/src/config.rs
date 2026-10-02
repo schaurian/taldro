@@ -50,6 +50,21 @@ impl IpLimit {
         count: 10,
         window: Duration::from_secs(3600),
     };
+    /// Login attempts per network (an IPv6 /64, an IPv4 address), every attempt counted: each one
+    /// runs argon2, so this is what keeps one source from draining the hashing budget everybody's
+    /// login draws on. Ten a minute is more than a household signing in on every device at once.
+    pub const LOGIN_NETWORK: IpLimit = IpLimit {
+        count: 10,
+        window: Duration::from_secs(60),
+    };
+
+    /// Wrong login attempts per email address, known or not (a right one gives its hit back):
+    /// what bounds a password guesser who walks across networks. Answered identically for an
+    /// address with an account and one without, so it enumerates nothing.
+    pub const LOGIN_EMAIL: IpLimit = IpLimit {
+        count: 5,
+        window: Duration::from_secs(15 * 60),
+    };
 }
 
 /// Everything about outgoing mail. Present exactly when `TALDRO_SMTP_HOST` is set, which is what

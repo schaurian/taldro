@@ -175,3 +175,25 @@ async fn the_client_address_is_the_last_forwarded_entry(pool: PgPool) {
         .await;
     assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS);
 }
+
+/// Audit L2: the mail limit keys an IPv6 address by its /64, so a subscriber who walks through
+/// their own block still spends one allowance.
+/// MUST-RUN mutation: `state.ip_limiter.hit(&ip.0)` in `forgot` -> every address of the /64 has
+/// its own allowance and the third request is a 202.
+#[sqlx::test]
+async fn the_mail_limit_counts_an_ipv6_64_as_one_address(pool: PgPool) {
+    let app = with_ip_limit(pool, 2);
+    let forgot = json!({ "email": "nobody@example.com" });
+    for ip in ["2001:db8:7:1::1", "2001:db8:7:1::2"] {
+        app.post_anon_from(ip, "/auth/forgot", forgot.clone())
+            .await
+            .expect(StatusCode::ACCEPTED);
+    }
+    let res = app
+        .post_anon_from("2001:db8:7:1:ffff::3", "/auth/forgot", forgot.clone())
+        .await;
+    assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS, "{}", res.text());
+    app.post_anon_from("2001:db8:7:2::1", "/auth/forgot", forgot)
+        .await
+        .expect(StatusCode::ACCEPTED);
+}

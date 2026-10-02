@@ -54,6 +54,7 @@ mod invites;
 mod items;
 mod items_quantity_delta;
 mod limits;
+mod login_limits;
 mod lookup;
 mod mail;
 mod mailpit;

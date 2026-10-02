@@ -159,3 +159,39 @@ async fn the_server_route_says_when_mail_is_on(pool: PgPool) {
         .json();
     assert_eq!(info["email"], true);
 }
+
+/// Audit L1: with a code that names no usable invite, a registered address and a free one get the
+/// same answer -- the invite is decided before the account insert could say `email_taken`.
+/// MUST-RUN mutation: delete the `invites::check_open` pre-check in `register` -> the registered
+/// address answers 409 `email_taken` and the free one 404, and the first assertion fails.
+#[sqlx::test]
+async fn a_worthless_code_does_not_tell_a_registered_address_from_a_free_one(pool: PgPool) {
+    let app = invite_mode(pool.clone());
+    let s = bootstrap(&app).await;
+    sqlx::query("insert into invites (id, inventory_id, code, role, created_by, max_uses, uses) values ($1, $2, 'USEDUP0000', 'viewer', $3, 1, 1)")
+        .bind(Uuid::now_v7()).bind(s.inventory_id).bind(s.user_id).execute(&pool).await.unwrap();
+    for (code, status) in [
+        ("NOPE234567", StatusCode::NOT_FOUND),
+        ("USEDUP0000", StatusCode::GONE),
+    ] {
+        let taken = app
+            .post_anon("/auth/register", body("owner@example.com", Some(code)))
+            .await;
+        let free = app
+            .post_anon("/auth/register", body("free@example.com", Some(code)))
+            .await;
+        assert_eq!(
+            (taken.status, taken.code()),
+            (free.status, free.code()),
+            "{code}: {} / {}",
+            taken.text(),
+            free.text()
+        );
+        assert_eq!(taken.status, status, "{code}");
+    }
+    let users: i64 = sqlx::query_scalar("select count(*) from users")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(users, 1, "nothing was inserted");
+}
