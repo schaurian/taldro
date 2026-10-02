@@ -4,6 +4,7 @@ import {
   createTheme,
   defaultVariantColorsResolver,
   parseThemeColor,
+  Switch,
 } from '@mantine/core'
 import type {
   CSSVariablesResolver,
@@ -259,6 +260,14 @@ export const theme: MantineThemeOverride = createTheme({
             : {},
       }),
     }),
+    // A checked Switch's track takes a per-scheme variable rather than the filled accent: in the
+    // dark scheme Mantine's white thumb on the bright shade 4 is 2.4:1 -- see `darkSwitchTrack`.
+    Switch: Switch.extend({
+      vars: (t, props) => {
+        const track = switchTrackVar(t, props.color)
+        return { root: track === undefined ? {} : { '--switch-color': track } }
+      },
+    }),
     Radio: { defaultProps: { size: 'md' } },
     Anchor: { defaultProps: { underline: 'hover' } },
     // One box treatment on a form, not three. A `Fieldset` and the `Paper` beside it hold the
@@ -291,6 +300,7 @@ export const cssVariablesResolver: CSSVariablesResolver = (resolved) => ({
   variables: {},
   light: {
     ...lightFilledText(resolved),
+    ...lightSwitchTrack(resolved),
     '--mantine-color-body': anchors.light.background,
     // Mantine's own disabled palette is derived from `gray`, and this app's `gray` is a warm
     // near-white -- which produced beige text on a beige fill. Set explicitly, and both pairs
@@ -323,6 +333,7 @@ export const cssVariablesResolver: CSSVariablesResolver = (resolved) => ({
     '--taldro-on-primary-container': anchors.dark.onPrimaryContainer,
     ...darkVariantText(resolved),
     ...darkFilledText(resolved),
+    ...darkSwitchTrack(resolved),
   },
 })
 
@@ -414,6 +425,48 @@ function darkFilledText(resolved: MantineTheme): Record<string, string> {
     out[filledTextVar(name)] = darkOnFilled[name] ?? anchors.dark.background
     out[`--mantine-color-${name}-filled-hover`] =
       `var(--mantine-color-${name}-${Math.max(0, shade - 1)})`
+  }
+  return out
+}
+
+/** The variable a checked Switch of palette `name` takes its track colour from. */
+const switchTrackName = (name: string) => `--taldro-switch-on-${name}`
+
+/** The track variable for `color` (default: the primary), or undefined for a shade or a raw colour. */
+function switchTrackVar(theme: MantineTheme, color: string | undefined): string | undefined {
+  const parsed = parseThemeColor({ color: color ?? theme.primaryColor, theme })
+  return parsed.isThemeColor && parsed.shade === undefined
+    ? `var(${switchTrackName(parsed.color)})`
+    : undefined
+}
+
+function lightSwitchTrack(resolved: MantineTheme): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const name of Object.keys(resolved.colors)) {
+    out[switchTrackName(name)] = `var(--mantine-color-${name}-filled)`
+  }
+  return out
+}
+
+/**
+ * The track of a CHECKED Switch in the dark scheme, for every palette.
+ *
+ * A Switch's thumb is Mantine's white and its state is where the thumb sits on the track, so the
+ * thumb against the track is the contrast WCAG 1.4.11 asks 3:1 of. On the dark accent, shade 4,
+ * white measures 2.4:1 (teal), and 2.1-2.7:1 on ok, pending and danger. The track therefore takes
+ * the LIGHTEST shade at or below the accent that carries white at 3:1 -- teal 5 (3.1:1) -- so it
+ * stays as close to the brand colour as the rule allows; a palette whose accent already does keeps
+ * it, and one with no such shade (Mantine's stock `yellow`) its darkest. Thumb indicator dot: the
+ * same pair. Unchecked tracks are Mantine's `dark-5`, 13:1 to white.
+ */
+function darkSwitchTrack(resolved: MantineTheme): Record<string, string> {
+  const shade =
+    typeof resolved.primaryShade === 'number' ? resolved.primaryShade : resolved.primaryShade.dark
+  const out: Record<string, string> = {}
+  for (const [name, shades] of Object.entries(resolved.colors)) {
+    let s = shade
+    while (s < shades.length - 1 && contrastRatio('#ffffff', shades[s] ?? '') < 3) s += 1
+    out[switchTrackName(name)] = `var(--mantine-color-${name}-${s})`
   }
   return out
 }

@@ -226,3 +226,55 @@ describe('filled controls', () => {
     }
   })
 })
+
+describe('a checked Switch', () => {
+  const merged = mergeMantineTheme(DEFAULT_THEME, theme)
+  const allPalettes = Object.keys(merged.colors)
+  type Vars = (t: typeof merged, p: object, c: undefined) => { root?: Record<string, string> }
+  const vars = theme.components?.Switch?.vars as Vars | undefined
+
+  /**
+   * WCAG 1.4.11 (3:1 for a UI component): the white thumb against the checked track, which is
+   * also the thumb indicator dot against the thumb. White on the dark accent, teal 4, is 2.4:1.
+   *
+   * MUST-RUN mutation (S1): remove `...darkSwitchTrack(resolved)` from `cssVariablesResolver` ->
+   * the track variable is undefined in the dark scheme and this fails.
+   * MUST-RUN mutation (S2): remove the `vars` from `Switch` in the theme -> the track is Mantine's
+   * `--mantine-primary-color-filled` (teal 4, 2.4:1) and this fails.
+   */
+  it('carries its white thumb at 3:1 or better in the dark scheme', () => {
+    const { dark } = effective()
+    // Mantine's stock `yellow` carries white at under 3:1 on every one of its shades (the darkest,
+    // #e67700, is 2.998:1), so no track can serve it; it takes its darkest and nothing here uses it.
+    const reachable = allPalettes.filter((name) =>
+      (merged.colors[name] ?? []).some((hex) => contrastRatio('#ffffff', hex) >= 3),
+    )
+    expect(allPalettes.filter((name) => !reachable.includes(name))).toEqual(['yellow'])
+    for (const color of [undefined, ...reachable]) {
+      const track = vars?.(merged, color === undefined ? {} : { color }, undefined).root?.[
+        '--switch-color'
+      ]
+      expect(track, String(color)).toBeDefined()
+      const fill = resolve(track ?? '', dark)
+      expect(contrastRatio('#ffffff', fill), `${color}: white on ${fill}`).toBeGreaterThanOrEqual(3)
+    }
+    // As close to the accent as the rule allows: teal 5, not a darker shade than it needs.
+    expect(resolve(vars?.(merged, {}, undefined).root?.['--switch-color'] ?? '', dark)).toBe(
+      '#22a0ad',
+    )
+  })
+
+  /** The light scheme keeps Mantine's own track, the filled shade (white on teal 7 is 6.0:1). */
+  it('leaves the light scheme on the filled shade', () => {
+    const { light } = effective()
+    for (const name of allPalettes) {
+      const track = vars?.(merged, { color: name }, undefined).root?.['--switch-color'] ?? ''
+      expect(resolve(track, light), name).toBe(
+        resolve(`var(--mantine-color-${name}-filled)`, light),
+      )
+    }
+    // An explicit shade or a raw colour keeps Mantine's answer.
+    expect(vars?.(merged, { color: 'teal.7' }, undefined).root).toEqual({})
+    expect(vars?.(merged, { color: '#123456' }, undefined).root).toEqual({})
+  })
+})

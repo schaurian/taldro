@@ -202,6 +202,10 @@ light scheme is untouched, because there Mantine already uses shade 7 for all of
 - Dark text on a darker hover would drop to 3.5–4.8:1, so the hover moves the other way.
 - A bare `Badge` and a filled `Checkbox` paint from Mantine's stylesheet, not from the variant
   resolver; `theme.components` points both at the same filled-text variable.
+- A checked `Switch` keeps Mantine's white thumb, so its TRACK moves instead: white on the
+  shade-4 accent is 2.37:1, under WCAG 1.4.11's 3:1 for the thumb against the track. The track
+  takes the lightest shade from 4 down that carries white at 3:1 (`darkSwitchTrack`): teal 5,
+  3.13:1. The light scheme keeps the filled shade (white on teal 7, 5.97:1).
 
 ## Measured contrast
 
