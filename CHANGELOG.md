@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.18.0](https://github.com/schaurian/taldro/compare/v0.17.2...v0.18.0) (2026-10-02)
+
+
+### Features
+
+* **api:** answer duplicate probes ([#378](https://github.com/schaurian/taldro/issues/378), P2) ([#454](https://github.com/schaurian/taldro/issues/454)) ([f38b13c](https://github.com/schaurian/taldro/commit/f38b13c575f955807d1255749da9363da407d31f))
+* **api:** duplicate detection's pure rule and calibrated floor ([#447](https://github.com/schaurian/taldro/issues/447)) ([9ee97cd](https://github.com/schaurian/taldro/commit/9ee97cd8eba3e63a27d3a4fc43711447c40ee9ac))
+* **api:** duplicates contract and a relative quantity ([#450](https://github.com/schaurian/taldro/issues/450)) ([6379f4b](https://github.com/schaurian/taldro/commit/6379f4b848597ccb075e868e9028a6ec1da3dffb))
+* **api:** label printers -- pairing, agents, jobs, the long-poll and the label renderer ([#434](https://github.com/schaurian/taldro/issues/434)) ([5ae25de](https://github.com/schaurian/taldro/commit/5ae25de25c81d7e12569593c2b4fb92795713d16))
+* **api:** the label printers contract -- every route, answering 501 after its check ([#426](https://github.com/schaurian/taldro/issues/426)) ([e471a94](https://github.com/schaurian/taldro/commit/e471a94cecbea6694f95914122c401fbef2b4dbe))
+* **app:** Print label in the create forms, the print note, Send to ([#436](https://github.com/schaurian/taldro/issues/436)) ([7b644ac](https://github.com/schaurian/taldro/commit/7b644ac06ed42e8a43ec78c656932088dd68c3a4))
+* **eval:** bulk intake calibration set, core and gate (B0, [#376](https://github.com/schaurian/taldro/issues/376)) ([#449](https://github.com/schaurian/taldro/issues/449)) ([cdb9bab](https://github.com/schaurian/taldro/commit/cdb9babe9736d1cc426e8f60f689c9eb78ba1488))
+* **eval:** bulk lenient score, truth revision and run 5 ([#376](https://github.com/schaurian/taldro/issues/376)) ([#451](https://github.com/schaurian/taldro/issues/451)) ([3eba31e](https://github.com/schaurian/taldro/commit/3eba31e5501ee002f04ffb9685d89432dc028453))
+* **eval:** bulk truth coverage rule, prompt rev. 2, run 6 ([#376](https://github.com/schaurian/taldro/issues/376)) ([#453](https://github.com/schaurian/taldro/issues/453)) ([50e0057](https://github.com/schaurian/taldro/commit/50e00574603de1521357b5173f8e18a9a0360a7f))
+* label printers -- the printable area, the hyphen break, docs/printing.md ([#437](https://github.com/schaurian/taldro/issues/437)) ([c12d9bb](https://github.com/schaurian/taldro/commit/c12d9bbae77b914655675a1bf59a8b34742ecc4e))
+* **print-agent:** taldro-print -- pairs, reports its CUPS queues and their media, prints each job once ([#433](https://github.com/schaurian/taldro/issues/433)) ([e8aedaf](https://github.com/schaurian/taldro/commit/e8aedafa781b0237c8648b28ad52bf85c0b2d8e5))
+* **ui:** duplicate hints on New item ([#378](https://github.com/schaurian/taldro/issues/378), P3) ([#452](https://github.com/schaurian/taldro/issues/452)) ([8a7abee](https://github.com/schaurian/taldro/commit/8a7abee7d17da6455aa474e147bae16a3c357182))
+* **ui:** label printers -- the Printers page, Print label on New item, Send to, the notes ([#432](https://github.com/schaurian/taldro/issues/432)) ([126b72f](https://github.com/schaurian/taldro/commit/126b72f255ac426d0fca4ad9f2c2cb39c8ae7b0e))
+
+
+### Bug Fixes
+
+* **api:** a deleted account reserving under access = all gets 401, not 500 ([#430](https://github.com/schaurian/taldro/issues/430)) ([5eeeb87](https://github.com/schaurian/taldro/commit/5eeeb870b91eee5cbebfc18d88d990a16373af28))
+* **e2e:** flow 24 scrolls back up to the plan line before asserting it ([#455](https://github.com/schaurian/taldro/issues/455)) ([511d8d6](https://github.com/schaurian/taldro/commit/511d8d63eeae9201cf18873b06eabb96684d2259))
+* **e2e:** wipe a full AVD, wait out slow boots, reach Downloads reliably in flow 23 ([#444](https://github.com/schaurian/taldro/issues/444)) ([b2498a9](https://github.com/schaurian/taldro/commit/b2498a98aa3b15102826bf8e178b748b82956e32))
+* **printing:** label printers adversary findings ([#439](https://github.com/schaurian/taldro/issues/439)) ([9b546c2](https://github.com/schaurian/taldro/commit/9b546c2b2e9ae870f012c484dd50f27c2628aea6))
+* **web:** AA contrast for filled controls in the dark scheme ([#443](https://github.com/schaurian/taldro/issues/443)) ([0708c28](https://github.com/schaurian/taldro/commit/0708c28e28c39434f26a7e8afead844103df88d0))
+* **web:** subtle and light buttons read as the accent in dark mode ([#431](https://github.com/schaurian/taldro/issues/431)) ([196349b](https://github.com/schaurian/taldro/commit/196349b3573c5fc7b3dd45a9977a8ee711483db1))
+
 ## [0.17.2](https://github.com/schaurian/taldro/compare/v0.17.1...v0.17.2) (2026-09-28)
 
 
