@@ -184,9 +184,9 @@ const RETURNS: [&str; 74] = [
     "POST   /inventories/{inv}/ai/find            bad_request unauthorized forbidden not_found payload_too_large unsupported_media_type rate_limited bad_gateway",
     "GET    /inventories/{inv}/search             bad_request unauthorized not_found validation_failed",
     "POST   /inventories/{inv}/placement          bad_request unauthorized forbidden not_found payload_too_large",
-    // Duplicate detection (docs/superpowers/plans/2026-10-01-duplicate-detection.md). P1 publishes
-    // it answering 501 after the role check; P5 takes the 501 out.
-    "POST   /inventories/{inv}/duplicates         bad_request unauthorized forbidden not_found payload_too_large validation_failed not_implemented",
+    // Duplicate detection (docs/superpowers/plans/2026-10-01-duplicate-detection.md). P1 published
+    // it answering 501; P2 implemented it and P5 took the 501 out of the document.
+    "POST   /inventories/{inv}/duplicates         bad_request unauthorized forbidden not_found payload_too_large validation_failed",
     "POST   /inventories/{inv}/ai/ask             bad_request unauthorized forbidden not_found payload_too_large validation_failed rate_limited bad_gateway",
     "GET    /inventories/{inv}/ai/threads         bad_request unauthorized not_found",
     "DELETE /inventories/{inv}/ai/threads         bad_request unauthorized not_found",

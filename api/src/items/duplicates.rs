@@ -591,14 +591,12 @@ pub struct DuplicateMatch {
               (status = 403, description = "forbidden: editor or owner required", body = ErrorBody),
               (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
               (status = 413, description = "payload_too_large: the body exceeds the default body limit", body = ErrorBody),
-              (status = 422, description = "validation_failed: probes is empty or holds more than 50, or a probe's field (probes.<i>.<field>) breaks the create rules", body = ErrorBody),
-              (status = 501, description = "not_implemented: published ahead of its implementation", body = ErrorBody)))]
+              (status = 422, description = "validation_failed: probes is empty or holds more than 50, or a probe's field (probes.<i>.<field>) breaks the create rules", body = ErrorBody)))]
 pub async fn find_duplicates(
     State(state): State<AppState>,
     m: Member<Editor>,
     AppJson(req): AppJson<DuplicateRequest>,
 ) -> AppResult<Json<DuplicateAnswer>> {
-    // The 501 stays in the document until P5 (both clients read any failure as "no hint").
     let probes = validate(req)?;
     let results = check(&state, m.inventory_id, &probes).await?;
     Ok(Json(DuplicateAnswer { results }))

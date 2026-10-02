@@ -69,7 +69,15 @@ export function DuplicateHints({
                 </Text>{' '}
                 <span>{dupWhere(m.name, m.path)}</span>
               </Text>
-              <Anchor size="sm" href={`/inv/${inv}/items/${m.id}`} target="_blank" rel="noopener">
+              {/* `flex: none` on the actions: in a `nowrap` row the words shrink, never **Add**'s
+                  label (a 1280 px capture showed "Add 1 to i" before this). */}
+              <Anchor
+                size="sm"
+                href={`/inv/${inv}/items/${m.id}`}
+                target="_blank"
+                rel="noopener"
+                style={{ flex: 'none' }}
+              >
                 {DUP_OPEN}
               </Anchor>
               {n === null ? null : (
@@ -77,6 +85,7 @@ export function DuplicateHints({
                   type="button"
                   size="compact-sm"
                   variant="default"
+                  style={{ flex: 'none' }}
                   loading={add.isPending && add.variables.id === m.id}
                   disabled={add.isPending}
                   onClick={() => {

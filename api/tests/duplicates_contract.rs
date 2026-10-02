@@ -66,12 +66,17 @@ async fn the_document_publishes_the_route_and_its_answer(pool: PgPool) {
         .json();
     let route = &doc["paths"]["/api/v1/inventories/{inv}/duplicates"]["post"];
     assert!(route.is_object(), "the route is not in the document");
-    for status in ["200", "400", "401", "403", "404", "413", "422", "501"] {
+    for status in ["200", "400", "401", "403", "404", "413", "422"] {
         assert!(
             route["responses"][status].is_object(),
             "no {status} documented"
         );
     }
+    // P5 took the 501 out: the handler answers since P2, so the document promises none.
+    assert!(
+        route["responses"]["501"].is_null(),
+        "the route still documents a 501"
+    );
     let request_ref = route["requestBody"]["content"]["application/json"]["schema"]["$ref"]
         .as_str()
         .unwrap_or_default();

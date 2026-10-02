@@ -368,6 +368,21 @@ Captures `WB01`–`WB04`, both clients, both schemes (`web-parity-shots/placemen
 | WB-6 | asks after 500 ms, 3 characters | the same | = | — | 11, 15 |
 | WB-7 | one like in the singular: *The thing most like this is in it* | the same | = | — | 18 |
 
+## Duplicate detection — `DraftScreen.kt` (`DuplicateRow`) / `ItemScreen.kt` (`ItemAddedLine`) ↔ `ui/web/src/routes/items/DuplicateHints.tsx` (`DuplicateHints`, `AddedLine`)
+
+Issue #378. The wording is decided question 1 of `docs/superpowers/plans/2026-10-01-duplicate-detection.md`,
+in `ui/web/src/routes/items/duplicateCopy.ts`; Android maps onto it in `vm/Duplicates.kt` (`DuplicateCopyMappingTest`).
+Captures `DU01`–`DU04`, both clients, both schemes (`web-parity-shots/duplicates.md`).
+
+| Row | Android | Web | Difference | Fix | Task |
+|---|---|---|---|---|---|
+| DU01 | `DuplicateRow` for a `tag` match: *You already have this:*, where, **Open**, ✕, no **Add** | `DuplicateHints` row, the same | intentional: Android puts **Open** / **Add** on a second line (phone width); the web keeps one row | — | 12, 15 |
+| DU02 | `DuplicateRow` for a `barcode` match: *You already have one of these:*, **Add 1 to it** | the same | = | — | 12, 15 |
+| DU03 | `DuplicateRow` for a `name` match: *You may already have this:*, **Add 1 to it** | the same; the actions never shrink (`flex: none`, P5) | = | — | 12, 15, 17 |
+| DU04 | `ItemAddedLine` under the name: *Added to Bohrmaschine*, **Undo** | `AddedLine` under the name, the same | = | — | 12, 15 |
+| DU-5 | **Open** pushes the item over the draft (its view model survives) | **Open** is a new tab (`target="_blank"`, `rel="noopener"`) | intentional: a tab keeps the form on the web; the back stack keeps it on Android | — | 12, 15 |
+| DU-6 | asks after 500 ms for words, at once for tags; any failure is no hint | the same | = | — | 11, 15 |
+
 ## Adversary pass
 
 Every row whose **Fix** column is a bare `intentional: …` is a claim for the owner to ratify. They are listed

@@ -2142,16 +2142,6 @@
                 }
               }
             }
-          },
-          "501": {
-            "description": "not_implemented: published ahead of its implementation",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
           }
         },
         "security": [
