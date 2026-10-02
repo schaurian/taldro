@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Download the find-verification photographs named in manifest.json (#408).
 #
-#   bash ai/eval/find/fetch.sh [dir]        # default ~/Pictures/taldro-eval/find
+#   bash ai/eval/find/fetch.sh [dir] [manifest]   # default ~/Pictures/taldro-eval/find, manifest.json
+#   bash ai/eval/find/fetch.sh ~/Pictures/taldro-eval/find-fresh ai/eval/find/fresh.json
 #
 # Every entry is fetched from Wikimedia Commons at its 1280 px rendition into <dir>/<file> unless it is
 # already there, flattened onto white (one source is a transparent PNG), cut to 1024 px on the long edge
@@ -11,7 +12,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-manifest="$here/manifest.json"
+manifest="${2:-$here/manifest.json}"
 dir="${1:-$HOME/Pictures/taldro-eval/find}"
 mkdir -p "$dir"
 

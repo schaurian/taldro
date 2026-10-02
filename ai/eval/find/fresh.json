@@ -1,0 +1,715 @@
+{
+  "version": 1,
+  "about": "Fresh confirmation set for the find absence gate (#408), written and committed before any run. Every photograph is new: none is in manifest.json. An absent photograph (truth null) is a thing neither calibration household holds and is run against both, Haushalt and e2e; a present one is a new photograph of a thing Haushalt holds, run against Haushalt, and `truth` lists the item names that are right for it (a cordless drill/driver is honestly either Bohrmaschine or Akkuschrauber). Unlike manifest.json, retrieval IS run: the real find call, the shipped terms, the shipped embedder (multilingual-e5-small, --e5) over the household's committed passages, find::decide; and only on a 'maybe' the single-pick verification over the floored top five names.",
+  "bar": {
+    "about": "Fixed before the run, over every case of both households: absent -> nothing at least 80 %; present kept (the gated answer is exactly the shipped rule's answer) at least 95 %; wrong sure (a sure on anything but a listed truth, or any sure on an absent case) exactly 0, counted on the gated answer whatever caused it. One run of claude-sonnet-5, no tuning after it.",
+    "absent_nothing_pct": 80,
+    "present_kept_pct": 95,
+    "wrong_sure": 0
+  },
+  "households": {
+    "haushalt": "find_calibration_alternatives.json",
+    "e2e": "find_calibration_e2e.json"
+  },
+  "photos": [
+    {
+      "file": "absent-hammer.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Claw_hammer-1.jpg/1280px-Claw_hammer-1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Claw_hammer-1.jpg",
+      "author": "Shakespeare at en.wikipedia",
+      "licence": "CC BY-SA 3.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-pliers.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8f/2023_Kombinerki_%281%29.jpg/1280px-2023_Kombinerki_%281%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:2023_Kombinerki_(1).jpg",
+      "author": "Jacek Halicki",
+      "licence": "CC BY-SA 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-tape.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f1/B%26Q_Tape_Measure.jpg/1280px-B%26Q_Tape_Measure.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:B%26Q_Tape_Measure.jpg",
+      "author": "多多123",
+      "licence": "CC BY 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-wrench.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/50/2023_Klucz_nastawny.jpg/1280px-2023_Klucz_nastawny.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:2023_Klucz_nastawny.jpg",
+      "author": "Jacek Halicki",
+      "licence": "CC BY-SA 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-brush.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Paint_brushes_%2830804%29.jpg/1280px-Paint_brushes_%2830804%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Paint_brushes_(30804).jpg",
+      "author": "Rhododendrites",
+      "licence": "CC BY-SA 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-vacuum.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/40/True_Hepa_Vacuum_Cleaner.jpg/1280px-True_Hepa_Vacuum_Cleaner.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:True_Hepa_Vacuum_Cleaner.jpg",
+      "author": "Infrogmation",
+      "licence": "CC BY 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-kettle.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/2023_Czajnik_elektryczny_N%27OVEEN.jpg/1280px-2023_Czajnik_elektryczny_N%27OVEEN.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:2023_Czajnik_elektryczny_N%27OVEEN.jpg",
+      "author": "Jacek Halicki",
+      "licence": "CC BY-SA 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-toaster.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/Toaster_with_molten_plastic_casing_2.jpg/1280px-Toaster_with_molten_plastic_casing_2.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Toaster_with_molten_plastic_casing_2.jpg",
+      "author": "Almanta",
+      "licence": "CC BY-SA 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-blender.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6d/Old_blender_on_shelf_in_New_Orleans_kitchen.jpg/1280px-Old_blender_on_shelf_in_New_Orleans_kitchen.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Old_blender_on_shelf_in_New_Orleans_kitchen.jpg",
+      "author": "Infrogmation of New Orleans",
+      "licence": "CC BY-SA 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-pan.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/ff/Frying_Pan_2_2019-03-21.jpg/1280px-Frying_Pan_2_2019-03-21.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Frying_Pan_2_2019-03-21.jpg",
+      "author": "FASTILY",
+      "licence": "CC BY-SA 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-scissors.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/76/Pair_of_scissors_with_black_handle%2C_2015-06-07.jpg/1280px-Pair_of_scissors_with_black_handle%2C_2015-06-07.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Pair_of_scissors_with_black_handle,_2015-06-07.jpg",
+      "author": "Crisco 1492",
+      "licence": "CC BY-SA 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-umbrella.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Folding_umbrella_01.jpg/1280px-Folding_umbrella_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Folding_umbrella_01.jpg",
+      "author": "Kritzolina",
+      "licence": "CC BY-SA 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-backpack.jpg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Plecak_Hiker_50_L_HiMountain.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "page": "https://commons.wikimedia.org/wiki/File:Plecak_Hiker_50_L_HiMountain.jpg",
+      "author": "WrS.tm.pl",
+      "licence": "CC0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-sunglasses.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/2008-07-27_Sunglasses.jpg/1280px-2008-07-27_Sunglasses.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:2008-07-27_Sunglasses.jpg",
+      "author": "Ildar Sagdejev (Specious)",
+      "licence": "CC BY-SA 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-watch.jpg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/1/1b/Montinari_Milano.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "page": "https://commons.wikimedia.org/wiki/File:Montinari_Milano.jpg",
+      "author": "André Karwath aka Aka",
+      "licence": "CC BY-SA 2.5",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-camera.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a9/2016_Sony_DSLR-A700.jpg/1280px-2016_Sony_DSLR-A700.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:2016_Sony_DSLR-A700.jpg",
+      "author": "Jacek Halicki",
+      "licence": "CC BY-SA 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-laptop.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a9/Laptop_der_Marke_exone_go_20240203_HOF06886_RAW-Export_000276.png/1280px-Laptop_der_Marke_exone_go_20240203_HOF06886_RAW-Export_000276.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Laptop_der_Marke_exone_go_20240203_HOF06886_RAW-Export_000276.png",
+      "author": "PantheraLeo1359531",
+      "licence": "CC BY 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-phone.jpg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/c/cc/Nokia_6630.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "page": "https://commons.wikimedia.org/wiki/File:Nokia_6630.png",
+      "author": "AnVuong1222004",
+      "licence": "CC BY-SA 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-football.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3d/Just_a_soccer_ball_%2834782492153%29.jpg/1280px-Just_a_soccer_ball_%2834782492153%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Just_a_soccer_ball_(34782492153).jpg",
+      "author": "bluesbby from Mountain View, USA",
+      "licence": "CC BY 2.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-racket.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Tennis_racket_and_ball.JPG/1280px-Tennis_racket_and_ball.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Tennis_racket_and_ball.JPG",
+      "author": "nao2g",
+      "licence": "CC BY 3.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-skateboard.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/73/Skateboard_upside.jpg/1280px-Skateboard_upside.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Skateboard_upside.jpg",
+      "author": "Cynroya",
+      "licence": "CC0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-bicycle.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/36/Parked_bicycle_with_graffitied_building_facade_and_doors_in_Amsterdam.jpg/1280px-Parked_bicycle_with_graffitied_building_facade_and_doors_in_Amsterdam.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Parked_bicycle_with_graffitied_building_facade_and_doors_in_Amsterdam.jpg",
+      "author": "Basile Morin",
+      "licence": "CC BY-SA 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-teddy.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/60/2023_Pluszowy_mi%C5%9B.jpg/1280px-2023_Pluszowy_mi%C5%9B.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:2023_Pluszowy_mi%C5%9B.jpg",
+      "author": "Jacek Halicki",
+      "licence": "CC BY-SA 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-clock.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b6/2023_Budzik_Perfect.jpg/1280px-2023_Budzik_Perfect.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:2023_Budzik_Perfect.jpg",
+      "author": "Jacek Halicki",
+      "licence": "CC BY-SA 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-stapler.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b1/2017_Zszywacz_biurowy.jpg/1280px-2017_Zszywacz_biurowy.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:2017_Zszywacz_biurowy.jpg",
+      "author": "Jacek Halicki",
+      "licence": "CC BY-SA 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-calculator.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f7/Citizen_SLD-100NR_calculator.jpg/1280px-Citizen_SLD-100NR_calculator.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Citizen_SLD-100NR_calculator.jpg",
+      "author": "LoMit",
+      "licence": "CC BY-SA 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-globe.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/Terrestrial_globe-BHM_5396a-P6141268-gradient.jpg/1280px-Terrestrial_globe-BHM_5396a-P6141268-gradient.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Terrestrial_globe-BHM_5396a-P6141268-gradient.jpg",
+      "author": "Rama",
+      "licence": "CC BY-SA 3.0 fr",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-violin.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8f/Ginger_Smock%27s_violin%2C_at_the_Smithsonian.jpg/1280px-Ginger_Smock%27s_violin%2C_at_the_Smithsonian.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Ginger_Smock%27s_violin,_at_the_Smithsonian.jpg",
+      "author": "unknown, released with CC0 license by Smithsonian",
+      "licence": "CC0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-wineglass.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/67/Wine_Glass_MET_19225.jpg/1280px-Wine_Glass_MET_19225.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Wine_Glass_MET_19225.jpg",
+      "author": "",
+      "licence": "CC0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-toothbrush.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Toothbrush_20050716_004.jpg/1280px-Toothbrush_20050716_004.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Toothbrush_20050716_004.jpg",
+      "author": "Jonas Bergsten",
+      "licence": "Public domain",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-hairdryer.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1f/HITACHI_HAIR_DRYER_HD-1650.jpg/1280px-HITACHI_HAIR_DRYER_HD-1650.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:HITACHI_HAIR_DRYER_HD-1650.jpg",
+      "author": "Dinkun Chen",
+      "licence": "CC BY-SA 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-iron.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/Electric_steam_iron.jpg/1280px-Electric_steam_iron.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Electric_steam_iron.jpg",
+      "author": "Colin",
+      "licence": "CC BY-SA 3.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "absent-chair.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Buerostuhl_%28fcm%29.jpg/1280px-Buerostuhl_%28fcm%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Buerostuhl_(fcm).jpg",
+      "author": "Photograph:  Frank C. Müller, Baden-Baden",
+      "licence": "CC BY-SA 4.0",
+      "truth": null,
+      "households": [
+        "haushalt",
+        "e2e"
+      ]
+    },
+    {
+      "file": "present-drill-1.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/77/Panasonic_Cordless_Drill_%26_Driver_EY1DD2%2C_Ottobrunn_%2820250410-P1046293%29.jpg/1280px-Panasonic_Cordless_Drill_%26_Driver_EY1DD2%2C_Ottobrunn_%2820250410-P1046293%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Panasonic_Cordless_Drill_%26_Driver_EY1DD2,_Ottobrunn_(20250410-P1046293).jpg",
+      "author": "Matti Blume",
+      "licence": "CC BY-SA 4.0",
+      "truth": [
+        "Bohrmaschine",
+        "Akkuschrauber"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-drill-2.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Cordless_electric_%28screw%29_drill.jpg/1280px-Cordless_electric_%28screw%29_drill.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Cordless_electric_(screw)_drill.jpg",
+      "author": "Fructibus",
+      "licence": "CC0",
+      "truth": [
+        "Bohrmaschine",
+        "Akkuschrauber"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-drill-3.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/CORDLESS_DRILL.jpg/1280px-CORDLESS_DRILL.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:CORDLESS_DRILL.jpg",
+      "author": "Abduldedysubhansyah",
+      "licence": "CC BY-SA 4.0",
+      "truth": [
+        "Bohrmaschine",
+        "Akkuschrauber"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-drill-4.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/80/Cordless_screwdriver_%282%29_%2812486969543%29.jpg/1280px-Cordless_screwdriver_%282%29_%2812486969543%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Cordless_screwdriver_(2)_(12486969543).jpg",
+      "author": "The EnergySmart Academy from Santa Fe, NM, United States of America",
+      "licence": "CC0",
+      "truth": [
+        "Bohrmaschine",
+        "Akkuschrauber"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-screwdriver-1.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/90/New_ixo_IMGP1648_smial_wp.jpg/1280px-New_ixo_IMGP1648_smial_wp.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:New_ixo_IMGP1648_smial_wp.jpg",
+      "author": "Smial (talk)",
+      "licence": "FAL",
+      "truth": [
+        "Akkuschrauber"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-saw-1.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3d/Hand_Saws.jpg/1280px-Hand_Saws.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Hand_Saws.jpg",
+      "author": "F. D. Richards",
+      "licence": "CC BY-SA 2.0",
+      "truth": [
+        "Handsaege"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-saw-2.jpg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Pily_rozne_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "page": "https://commons.wikimedia.org/wiki/File:Pily_rozne_01.jpg",
+      "author": "Mnemosine",
+      "licence": "Public domain",
+      "truth": [
+        "Handsaege"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-candles-1.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2c/Candle_light_projected_through_a_glass_orb.jpg/1280px-Candle_light_projected_through_a_glass_orb.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Candle_light_projected_through_a_glass_orb.jpg",
+      "author": "W.carter",
+      "licence": "CC BY-SA 4.0",
+      "truth": [
+        "Kerzen"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-candles-2.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/28/White_candle_%28transparent%29.png/1280px-White_candle_%28transparent%29.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:White_candle_(transparent).png",
+      "author": "Original image by: William WarbyExtended and background removal with Pixelcut/Pixa by: Perquirius",
+      "licence": "CC BY 2.0",
+      "truth": [
+        "Kerzen"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-candles-3.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/2019-08-09_N%E2%80%99Ostalgiemuseum_Leipzig_49.jpg/1280px-2019-08-09_N%E2%80%99Ostalgiemuseum_Leipzig_49.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:2019-08-09_N%E2%80%99Ostalgiemuseum_Leipzig_49.jpg",
+      "author": "Stefan Kühn",
+      "licence": "CC0",
+      "truth": [
+        "Kerzen"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-jars-1.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6f/Weckglas_mit_Apfelmus-5709.jpg/1280px-Weckglas_mit_Apfelmus-5709.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Weckglas_mit_Apfelmus-5709.jpg",
+      "author": "Raimond Spekking",
+      "licence": "CC BY-SA 4.0",
+      "truth": [
+        "Einweckglaeser"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-jars-2.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a7/Mason_Jar_with_Screw_Top.JPG/1280px-Mason_Jar_with_Screw_Top.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Mason_Jar_with_Screw_Top.JPG",
+      "author": "Dwight Burdette",
+      "licence": "CC BY 3.0",
+      "truth": [
+        "Einweckglaeser"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-folders-1.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/Compare_SpineLess_ringless_binder_with_comparable_Ring_binder_dimensions.jpg/1280px-Compare_SpineLess_ringless_binder_with_comparable_Ring_binder_dimensions.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Compare_SpineLess_ringless_binder_with_comparable_Ring_binder_dimensions.jpg",
+      "author": "Jacek",
+      "licence": "CC BY-SA 4.0",
+      "truth": [
+        "Aktenordner"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-folders-2.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/1976_Campaign_binder.JPG/1280px-1976_Campaign_binder.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:1976_Campaign_binder.JPG",
+      "author": "Unknown authorUnknown author",
+      "licence": "Public domain",
+      "truth": [
+        "Aktenordner"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-printer-1.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7a/RICOH_Aficio_MP_C3002_Color_Laser_Multifunction_Printer.jpg/1280px-RICOH_Aficio_MP_C3002_Color_Laser_Multifunction_Printer.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:RICOH_Aficio_MP_C3002_Color_Laser_Multifunction_Printer.jpg",
+      "author": "Dinkun Chen",
+      "licence": "CC BY-SA 4.0",
+      "truth": [
+        "Drucker"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-printer-2.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/78/Brother_HL-1050_02.jpg/1280px-Brother_HL-1050_02.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Brother_HL-1050_02.jpg",
+      "author": "Hubert Berberich (HubiB)",
+      "licence": "Public domain",
+      "truth": [
+        "Drucker"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-ladder-1.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/Ladder_2.jpg/1280px-Ladder_2.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Ladder_2.jpg",
+      "author": "rrafson",
+      "licence": "CC BY-SA 3.0",
+      "truth": [
+        "Leiter"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-torch-1.jpg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/4/4a/Flashlight.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "page": "https://commons.wikimedia.org/wiki/File:Flashlight.jpg",
+      "author": "KMJ at German Wikipedia",
+      "licence": "CC BY-SA 3.0",
+      "truth": [
+        "Taschenlampe"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-torch-2.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/LED_black_light_flashlight.jpg/1280px-LED_black_light_flashlight.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:LED_black_light_flashlight.jpg",
+      "author": "El Grafo",
+      "licence": "CC BY-SA 4.0",
+      "truth": [
+        "Taschenlampe"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-torch-3.jpg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/3/32/Fenix_P1D_LED_flashlight_%282739718566%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "page": "https://commons.wikimedia.org/wiki/File:Fenix_P1D_LED_flashlight_(2739718566).jpg",
+      "author": "Darron Birgenheier from Reno, NV, USA",
+      "licence": "CC BY 2.0",
+      "truth": [
+        "Taschenlampe"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-torch-4.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/14/High_power_torch.jpg/1280px-High_power_torch.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:High_power_torch.jpg",
+      "author": "fir0002  flagstaffotos [at] gmail.com\n\t\tCanon 20D + Canon 70-200mm f/2.8 L",
+      "licence": "GFDL 1.2",
+      "truth": [
+        "Taschenlampe"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-workbench-1.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/Haltern_am_See%2C_Sythen%2C_Werkzeughalle_der_Quarzwerke_--_2015_--_4990.jpg/1280px-Haltern_am_See%2C_Sythen%2C_Werkzeughalle_der_Quarzwerke_--_2015_--_4990.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Haltern_am_See,_Sythen,_Werkzeughalle_der_Quarzwerke_--_2015_--_4990.jpg",
+      "author": "Dietmar Rabich",
+      "licence": "CC BY-SA 4.0",
+      "truth": [
+        "Werkbank"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    },
+    {
+      "file": "present-workbench-2.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e6/CH.ZG.Zug_Museum-Burg-Zug_shoemaker%27s-workbench-around-1930.jpg/1280px-CH.ZG.Zug_Museum-Burg-Zug_shoemaker%27s-workbench-around-1930.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:CH.ZG.Zug_Museum-Burg-Zug_shoemaker%27s-workbench-around-1930.jpg",
+      "author": "Roy Egloff",
+      "licence": "CC BY-SA 4.0",
+      "truth": [
+        "Werkbank"
+      ],
+      "households": [
+        "haushalt"
+      ]
+    }
+  ]
+}
