@@ -353,6 +353,7 @@ export function DetailPage({ id }: { id: string }) {
             <>
               <ImagePicker
                 key={seeds}
+                alt={item.name}
                 current={item.image ?? null}
                 value={form.image}
                 onPicked={(w) => setForm({ ...form, image: w })}

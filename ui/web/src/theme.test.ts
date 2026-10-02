@@ -278,3 +278,39 @@ describe('a checked Switch', () => {
     expect(vars?.(merged, { color: '#123456' }, undefined).root).toEqual({})
   })
 })
+
+describe('accessibility in the theme (a11y audit, 2026-10-02)', () => {
+  /** A `var(--mantine-color-<palette>-<shade>)` the default resolver hands back, as its hex. */
+  function hex(value: string | undefined): string {
+    const m = /^var\(--mantine-color-([a-z]+)-(\d)\)$/.exec(value ?? '')
+    if (m === null) return value ?? ''
+    const merged = mergeMantineTheme(DEFAULT_THEME, theme)
+    return merged.colors[m[1] ?? '']?.[Number(m[2])] ?? ''
+  }
+
+  it('keeps dimmed text at 4.5:1 or better on every light surface', () => {
+    // Mantine's own `gray[6]` measured 4.46:1 on the body colour, on 39 screens.
+    // Mutation: drop `--mantine-color-dimmed` from the light resolver -> 4.47 < 4.5.
+    const dimmed = hex(effective().light['--mantine-color-dimmed'])
+    for (const surface of [
+      anchors.light.background,
+      anchors.light.surface,
+      anchors.light.surfaceVariant,
+    ]) {
+      expect(contrast(dimmed, surface), `${dimmed} on ${surface}`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('keeps dimmed text at 4.5:1 or better on every dark surface', () => {
+    const dimmed = hex(effective().dark['--mantine-color-dimmed'])
+    for (const surface of darkSurfaces) {
+      expect(contrast(dimmed, surface), `${dimmed} on ${surface}`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('makes Mantine’s own transitions respect "reduce motion"', () => {
+    // Mutation: `respectReducedMotion: false` -> fails. The CSS half is in reset.css and is
+    // measured by `npm run a11y` under `reducedMotion: 'reduce'`.
+    expect(theme.respectReducedMotion).toBe(true)
+  })
+})

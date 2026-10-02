@@ -24,7 +24,10 @@ import { useAddToQuantity } from './useItem'
  * Garage › Regal A*, with **Open**, **Add n to it** when that is the sensible outcome, and ✕.
  *
  * Quiet on purpose: dimmed text, no alert colour and no `role="alert"`. A hint interrupts nobody;
- * the person who is adding a second drill on purpose types on.
+ * the person who is adding a second drill on purpose types on. Quiet is not silent, though: the
+ * hint arrives while somebody is typing, so it is inside a POLITE live region that is on the page
+ * before the hint is -- a region that appears together with its text is not announced by most
+ * screen readers, which is why the empty wrapper is rendered too.
  *
  * **Add** raises the existing row's quantity by the form's quantity -- a RELATIVE delta, never an
  * absolute value -- creates nothing, and replaces this form with that item's screen, which shows
@@ -44,89 +47,92 @@ export function DuplicateHints({
   const add = useAddToQuantity(inv)
   const navigate = useNavigate()
   const [failed, setFailed] = useState<string | null>(null)
-  if (matches.length === 0) return null
   return (
-    <Stack gap={6} data-testid="new.duplicates">
-      {matches.map((m) => {
-        const n = addCount(m, quantity)
-        return (
-          <Stack key={m.id} gap={2}>
-            <Group gap="xs" wrap="nowrap" align="center">
-              {m.image == null ? null : (
-                <img
-                  src={m.image.thumb_url}
-                  alt=""
-                  width={32}
-                  height={32}
-                  loading="lazy"
-                  decoding="async"
-                  style={{ objectFit: 'cover', borderRadius: 4, flex: 'none' }}
-                />
-              )}
-              <Text size="sm" c="dimmed" style={{ flex: '1 1 auto', minWidth: 0 }}>
-                <Text span fw={600} inherit>
-                  {dupLead(m.signal)}
-                </Text>{' '}
-                <span>{dupWhere(m.name, m.path)}</span>
-              </Text>
-              {/* `flex: none` on the actions: in a `nowrap` row the words shrink, never **Add**'s
+    <div aria-live="polite" data-testid="new.duplicatesLive">
+      {matches.length === 0 ? null : (
+        <Stack gap={6} data-testid="new.duplicates">
+          {matches.map((m) => {
+            const n = addCount(m, quantity)
+            return (
+              <Stack key={m.id} gap={2}>
+                <Group gap="xs" wrap="nowrap" align="center">
+                  {m.image == null ? null : (
+                    <img
+                      src={m.image.thumb_url}
+                      alt={m.name}
+                      width={32}
+                      height={32}
+                      loading="lazy"
+                      decoding="async"
+                      style={{ objectFit: 'cover', borderRadius: 4, flex: 'none' }}
+                    />
+                  )}
+                  <Text size="sm" c="dimmed" style={{ flex: '1 1 auto', minWidth: 0 }}>
+                    <Text span fw={600} inherit>
+                      {dupLead(m.signal)}
+                    </Text>{' '}
+                    <span>{dupWhere(m.name, m.path)}</span>
+                  </Text>
+                  {/* `flex: none` on the actions: in a `nowrap` row the words shrink, never **Add**'s
                   label (a 1280 px capture showed "Add 1 to i" before this). */}
-              <Anchor
-                size="sm"
-                href={`/inv/${inv}/items/${m.id}`}
-                target="_blank"
-                rel="noopener"
-                style={{ flex: 'none' }}
-              >
-                {DUP_OPEN}
-              </Anchor>
-              {n === null ? null : (
-                <Button
-                  type="button"
-                  size="compact-sm"
-                  variant="default"
-                  style={{ flex: 'none' }}
-                  loading={add.isPending && add.variables.id === m.id}
-                  disabled={add.isPending}
-                  onClick={() => {
-                    setFailed(null)
-                    add.mutate(
-                      { id: m.id, delta: n },
-                      {
-                        onSuccess: () =>
-                          void navigate({
-                            to: '/inv/$inv/items/$id',
-                            params: { inv, id: m.id },
-                            replace: true,
-                            state: { added: n },
-                          }),
-                        onError: () => setFailed(m.id),
-                      },
-                    )
-                  }}
-                >
-                  {dupAdd(n)}
-                </Button>
-              )}
-              <ActionIcon
-                type="button"
-                variant="subtle"
-                color="gray"
-                aria-label={DUP_DISMISS}
-                onClick={() => onDismiss(m.id)}
-              >
-                ×
-              </ActionIcon>
-            </Group>
-            {failed === m.id ? (
-              <Text size="sm" c="danger">
-                {dupAddFailed(m.name)}
-              </Text>
-            ) : null}
-          </Stack>
-        )
-      })}
-    </Stack>
+                  <Anchor
+                    size="sm"
+                    href={`/inv/${inv}/items/${m.id}`}
+                    target="_blank"
+                    rel="noopener"
+                    style={{ flex: 'none' }}
+                  >
+                    {DUP_OPEN}
+                  </Anchor>
+                  {n === null ? null : (
+                    <Button
+                      type="button"
+                      size="compact-sm"
+                      variant="default"
+                      style={{ flex: 'none' }}
+                      loading={add.isPending && add.variables.id === m.id}
+                      disabled={add.isPending}
+                      onClick={() => {
+                        setFailed(null)
+                        add.mutate(
+                          { id: m.id, delta: n },
+                          {
+                            onSuccess: () =>
+                              void navigate({
+                                to: '/inv/$inv/items/$id',
+                                params: { inv, id: m.id },
+                                replace: true,
+                                state: { added: n },
+                              }),
+                            onError: () => setFailed(m.id),
+                          },
+                        )
+                      }}
+                    >
+                      {dupAdd(n)}
+                    </Button>
+                  )}
+                  <ActionIcon
+                    type="button"
+                    variant="subtle"
+                    color="gray"
+                    aria-label={DUP_DISMISS}
+                    onClick={() => onDismiss(m.id)}
+                  >
+                    ×
+                  </ActionIcon>
+                </Group>
+                {failed === m.id ? (
+                  <Text size="sm" c="danger">
+                    {dupAddFailed(m.name)}
+                  </Text>
+                ) : null}
+              </Stack>
+            )
+          })}
+        </Stack>
+      )}
+    </div>
   )
 }
 

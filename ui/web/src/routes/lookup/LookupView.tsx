@@ -622,7 +622,7 @@ function PlaceStrip({
               }
             >
               <Photo image={t.image ?? null} alt={t.name} size="thumb" />
-              <Text size="xs" lineClamp={2}>
+              <Text size="xs" lineClamp={2} aria-hidden>
                 {t.name}
               </Text>
               {isSelf ? (

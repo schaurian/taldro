@@ -29,6 +29,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { fieldError, useFieldErrors } from '@/components/FieldErrors'
 import { ImagePicker } from '@/components/ImagePicker'
+import { photoAlt } from '@/components/photoAlt'
 import { ItemPicker } from '@/components/ItemPicker'
 import { ItemNumberField } from '@/components/ItemNumber'
 import { PropertiesEditor } from '@/components/PropertiesEditor'
@@ -372,6 +373,7 @@ function NewItemForm({ parent, tags, number, draft: handed, duplicates = true }:
               the person already has in their hand, and it is what the AI action runs on. */}
           <Section title={SECTION_PHOTO}>
             <ImagePicker
+              alt={photoAlt(form.name)}
               framed={false}
               current={null}
               value={form.image}

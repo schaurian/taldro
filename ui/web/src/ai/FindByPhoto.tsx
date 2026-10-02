@@ -8,6 +8,7 @@ import { ImagePicker } from '@/components/ImagePicker'
 import { ItemNumberLine } from '@/components/ItemNumber'
 import { AnchorLink } from '@/components/links'
 import { Photo } from '@/components/Photo'
+import { FIND_PHOTO_ALT } from '@/components/photoAlt'
 import { offersPlanLink, planRefusalLine } from '@/plan/copy'
 import { PlanNotice } from '@/plan/PlanNotice'
 
@@ -138,6 +139,7 @@ export function FindByPhoto({
   return (
     <Stack gap="sm" data-testid="find.surface">
       <ImagePicker
+        alt={FIND_PHOTO_ALT}
         framed={false}
         current={null}
         value={photo}

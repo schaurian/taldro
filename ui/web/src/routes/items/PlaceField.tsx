@@ -45,11 +45,15 @@ export function PlaceField({
           {PLACE_CHANGE}
         </Button>
       </Group>
-      {place.reason === null ? null : (
-        <Text size="sm" c="dimmed" data-testid="new.placeReason" aria-live="polite">
-          {place.reason}
-        </Text>
-      )}
+      {/* The region is on the page before the reason is: one that appears together with its
+          text is not announced by most screen readers. */}
+      <div aria-live="polite" data-testid="new.placeLive">
+        {place.reason === null ? null : (
+          <Text size="sm" c="dimmed" data-testid="new.placeReason">
+            {place.reason}
+          </Text>
+        )}
+      </div>
     </Stack>
   )
 }

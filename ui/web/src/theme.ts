@@ -54,6 +54,13 @@ export const anchors = {
     onSurfaceVariant: '#5a5249',
     outline: '#d6cfc5',
     outlineStrong: '#7a7268',
+    /**
+     * Secondary text (`c="dimmed"`). Mantine's default is `gray[6]`, which is `outlineStrong`
+     * above and measured 4.46:1 on `background` -- short of WCAG 1.4.3's 4.5 on every page that
+     * sets a caption on the body colour (axe, 2026-10-02). This clears 4.5 on `background`,
+     * `surface` and `surfaceVariant`.
+     */
+    dimmed: '#6e665c',
     success: '#1f6f43',
     onSuccess: '#ffffff',
     warning: '#8a5a00',
@@ -92,6 +99,11 @@ export const theme: MantineThemeOverride = createTheme({
    * is too dark on black or too pale on white.
    */
   primaryShade: { light: 7, dark: 4 },
+  /**
+   * Mantine's own transitions (menus, popovers, the burger) go instant under the OS "reduce
+   * motion" setting; `reset.css` does the same for every CSS transition and animation.
+   */
+  respectReducedMotion: true,
 
   /**
    * A filled control's text reads a per-palette variable instead of Mantine's hard-coded white,
@@ -270,6 +282,9 @@ export const theme: MantineThemeOverride = createTheme({
     }),
     Radio: { defaultProps: { size: 'md' } },
     Anchor: { defaultProps: { underline: 'hover' } },
+    // A modal's title bar is a `<header>`, which a browser exposes as a SECOND banner landmark
+    // next to the app shell's while the dialog is open. The dialog is already its own landmark.
+    ModalHeader: { defaultProps: { component: 'div' } },
     // One box treatment on a form, not three. A `Fieldset` and the `Paper` beside it hold the
     // same kind of content and were rendering at different radii and different padding, which
     // read as two unrelated widgets on one screen.
@@ -302,6 +317,7 @@ export const cssVariablesResolver: CSSVariablesResolver = (resolved) => ({
     ...lightFilledText(resolved),
     ...lightSwitchTrack(resolved),
     '--mantine-color-body': anchors.light.background,
+    '--mantine-color-dimmed': anchors.light.dimmed,
     // Mantine's own disabled palette is derived from `gray`, and this app's `gray` is a warm
     // near-white -- which produced beige text on a beige fill. Set explicitly, and both pairs
     // clear 5:1 against the fill they sit on.
