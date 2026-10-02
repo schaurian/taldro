@@ -5,7 +5,7 @@ node = "22.23.3"
 helm = "3.19.0"
 kubeconform = "0.7.0"
 lefthook = "1.13.6"
-uv = "0.9.30"
+uv = "0.12.22"
 actionlint = "1.7.12"
 # actionlint shells out to shellcheck for every `run:` block when it finds one on PATH, and
 # silently skips it when it does not. Pinning it makes `workflows:lint` deterministic instead of
