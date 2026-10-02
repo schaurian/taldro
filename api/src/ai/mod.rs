@@ -20,6 +20,7 @@ pub mod limit;
 pub mod openai;
 pub mod prompt;
 pub mod provider;
+pub mod receipt;
 pub mod retrieve;
 pub mod schema;
 pub mod threads;
