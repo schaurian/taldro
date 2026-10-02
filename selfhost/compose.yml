@@ -25,7 +25,7 @@ services:
     # without the extension fails to migrate and the API never opens its listener. The same image
     # and the same pgvector version the developer stack uses (../compose.yml), which is in turn the
     # pgvector of the CloudNativePG image staging and prod run. There is no alpine pgvector build.
-    image: pgvector/pgvector:pg18-trixie@sha256:78bf48b801e792f99e3ac62b5036fd3876e9be48afda16c1e331af1c75ceb2ff
+    image: pgvector/pgvector:pg18-trixie@sha256:9d9c930220cb9bf2f956d10a8f909cf9973d9672ca0278aef2c1e6facccad2e0
     restart: unless-stopped
     environment:
       POSTGRES_USER: taldro
