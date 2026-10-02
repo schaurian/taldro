@@ -1,0 +1,1961 @@
+{
+  "version": 1,
+  "class": "container",
+  "photos": [
+    {
+      "file": "ct-01.jpg",
+      "source": "commons",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Red_tool_box_-_Flickr_-_ali_edwards.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "page": "https://commons.wikimedia.org/wiki/File:Red_tool_box_-_Flickr_-_ali_edwards.jpg",
+      "author": "Ali Edwards",
+      "licence": "CC BY 2.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Marker pen",
+          "quantity": 20,
+          "box": [
+            320,
+            470,
+            600,
+            670
+          ]
+        },
+        {
+          "name": "Pen",
+          "quantity": 8,
+          "box": [
+            120,
+            420,
+            300,
+            580
+          ]
+        },
+        {
+          "name": "Glue bottle",
+          "quantity": 1,
+          "box": [
+            280,
+            170,
+            365,
+            500
+          ]
+        },
+        {
+          "name": "Scissors",
+          "quantity": 1,
+          "box": [
+            240,
+            450,
+            305,
+            570
+          ]
+        },
+        {
+          "name": "Washi tape roll",
+          "quantity": 8,
+          "box": [
+            360,
+            260,
+            620,
+            400
+          ]
+        },
+        {
+          "name": "Ribbon spool",
+          "quantity": 1,
+          "box": [
+            770,
+            290,
+            905,
+            460
+          ]
+        },
+        {
+          "name": "Glue bottle",
+          "quantity": 1,
+          "box": [
+            735,
+            410,
+            795,
+            590
+          ]
+        },
+        {
+          "name": "Bone folder",
+          "quantity": 3,
+          "box": [
+            800,
+            510,
+            870,
+            690
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-02.jpg",
+      "source": "commons",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/b/bf/Tool_Box.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "page": "https://commons.wikimedia.org/wiki/File:Tool_Box.jpg",
+      "author": "Vinnie4568",
+      "licence": "CC BY-SA 4.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Screwdriver",
+          "quantity": 1,
+          "box": [
+            370,
+            240,
+            455,
+            620
+          ]
+        },
+        {
+          "name": "Metal file",
+          "quantity": 1,
+          "box": [
+            615,
+            40,
+            700,
+            670
+          ]
+        },
+        {
+          "name": "Hex key",
+          "quantity": 1,
+          "box": [
+            225,
+            290,
+            505,
+            800
+          ]
+        },
+        {
+          "name": "Wrench",
+          "quantity": 1,
+          "box": [
+            320,
+            640,
+            560,
+            740
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-03.jpg",
+      "source": "commons",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/7/7a/Tray_tool_box_DSC_2391.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "page": "https://commons.wikimedia.org/wiki/File:Tray_tool_box_DSC_2391.jpg",
+      "author": "el cajon yacht club",
+      "licence": "CC BY-SA 4.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Screwdriver",
+          "quantity": 5,
+          "box": [
+            210,
+            250,
+            500,
+            560
+          ]
+        },
+        {
+          "name": "Socket",
+          "quantity": 9,
+          "box": [
+            500,
+            490,
+            800,
+            720
+          ]
+        },
+        {
+          "name": "Ratchet wrench",
+          "quantity": 1,
+          "box": [
+            445,
+            620,
+            730,
+            815
+          ]
+        },
+        {
+          "name": "Pliers",
+          "quantity": 1,
+          "box": [
+            200,
+            420,
+            310,
+            560
+          ]
+        },
+        {
+          "name": "Hammer",
+          "quantity": 1,
+          "box": [
+            130,
+            350,
+            450,
+            610
+          ]
+        },
+        {
+          "name": "Sharpening stone",
+          "quantity": 1,
+          "box": [
+            320,
+            100,
+            680,
+            300
+          ]
+        },
+        {
+          "name": "Utility knife",
+          "quantity": 1,
+          "box": [
+            680,
+            290,
+            870,
+            410
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-04.jpg",
+      "source": "commons",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/82/Board_games_rn.jpg/1920px-Board_games_rn.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Board_games_rn.jpg",
+      "author": "Rruunnaa",
+      "licence": "CC BY 4.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Chess set",
+          "quantity": 1,
+          "box": [
+            45,
+            630,
+            445,
+            750
+          ]
+        },
+        {
+          "name": "Board game tin",
+          "quantity": 1,
+          "box": [
+            175,
+            530,
+            400,
+            610
+          ]
+        },
+        {
+          "name": "Chess board game",
+          "quantity": 1,
+          "box": [
+            415,
+            270,
+            770,
+            620
+          ]
+        },
+        {
+          "name": "Compendium board game",
+          "quantity": 1,
+          "box": [
+            495,
+            360,
+            735,
+            600
+          ]
+        },
+        {
+          "name": "Travel Scrabble game",
+          "quantity": 1,
+          "box": [
+            575,
+            470,
+            825,
+            730
+          ]
+        },
+        {
+          "name": "Plastic jar",
+          "quantity": 1,
+          "box": [
+            485,
+            620,
+            725,
+            740
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-05.jpg",
+      "source": "commons",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/c/c2/Light_bulbs_bulk.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "page": "https://commons.wikimedia.org/wiki/File:Light_bulbs_bulk.JPG",
+      "author": "Lumpytrout",
+      "licence": "CC BY-SA 4.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Light bulb",
+          "quantity": 15,
+          "box": [
+            0,
+            0,
+            980,
+            1000
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-06.jpg",
+      "source": "commons",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/92/Kitchen_drawer_with_remote_controls.jpg/1920px-Kitchen_drawer_with_remote_controls.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Kitchen_drawer_with_remote_controls.jpg",
+      "author": "Mirko Meznaric",
+      "licence": "CC BY-SA 4.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Teaspoon",
+          "quantity": 5,
+          "box": [
+            145,
+            95,
+            395,
+            240
+          ]
+        },
+        {
+          "name": "Tablespoon",
+          "quantity": 3,
+          "box": [
+            610,
+            20,
+            945,
+            240
+          ]
+        },
+        {
+          "name": "Dessert fork",
+          "quantity": 4,
+          "box": [
+            165,
+            260,
+            395,
+            440
+          ]
+        },
+        {
+          "name": "Fork",
+          "quantity": 12,
+          "box": [
+            600,
+            265,
+            900,
+            440
+          ]
+        },
+        {
+          "name": "Bottle opener",
+          "quantity": 1,
+          "box": [
+            455,
+            60,
+            510,
+            230
+          ]
+        },
+        {
+          "name": "Candle",
+          "quantity": 1,
+          "box": [
+            445,
+            260,
+            490,
+            440
+          ]
+        },
+        {
+          "name": "Lighter",
+          "quantity": 1,
+          "box": [
+            500,
+            265,
+            540,
+            440
+          ]
+        },
+        {
+          "name": "Remote control",
+          "quantity": 1,
+          "box": [
+            230,
+            485,
+            415,
+            560
+          ]
+        },
+        {
+          "name": "Car key",
+          "quantity": 1,
+          "box": [
+            450,
+            470,
+            525,
+            565
+          ]
+        },
+        {
+          "name": "Corkscrew",
+          "quantity": 1,
+          "box": [
+            620,
+            500,
+            825,
+            560
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-07.jpg",
+      "source": "commons",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/A_basket_of_yarn.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "page": "https://commons.wikimedia.org/wiki/File:A_basket_of_yarn.jpg",
+      "author": "pixelverve.com",
+      "licence": "CC BY-SA 2.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Wool yarn skein",
+          "quantity": 1,
+          "box": [
+            240,
+            100,
+            670,
+            1000
+          ]
+        },
+        {
+          "name": "Yarn skein",
+          "quantity": 2,
+          "box": [
+            100,
+            30,
+            420,
+            760
+          ]
+        },
+        {
+          "name": "Chenille yarn skein",
+          "quantity": 3,
+          "box": [
+            595,
+            40,
+            905,
+            880
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-08.jpg",
+      "source": "commons",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/5/5b/The_image_displays_bobbins_%28or_pirns%29_loaded_with_yarn_and_weaving_shuttles_resting_in_a_plastic_basket.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "page": "https://commons.wikimedia.org/wiki/File:The_image_displays_bobbins_(or_pirns)_loaded_with_yarn_and_weaving_shuttles_resting_in_a_plastic_basket.jpg",
+      "author": "পাপৰি বৰা",
+      "licence": "CC BY-SA 4.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Thread bobbin",
+          "quantity": 10,
+          "box": [
+            320,
+            270,
+            715,
+            775
+          ]
+        },
+        {
+          "name": "Bamboo bobbin",
+          "quantity": 8,
+          "box": [
+            410,
+            260,
+            700,
+            700
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-09.jpg",
+      "source": "commons",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Selection_of_wood_chisels_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "page": "https://commons.wikimedia.org/wiki/File:Selection_of_wood_chisels_01.jpg",
+      "author": "Dave Catchpole",
+      "licence": "CC BY 2.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Wood chisel",
+          "quantity": 24,
+          "box": [
+            140,
+            120,
+            830,
+            580
+          ]
+        },
+        {
+          "name": "Tool handle",
+          "quantity": 5,
+          "box": [
+            65,
+            660,
+            580,
+            830
+          ]
+        },
+        {
+          "name": "Large chisel",
+          "quantity": 2,
+          "box": [
+            300,
+            680,
+            845,
+            845
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-10.jpg",
+      "source": "commons",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/Antique_pocket_watches_from_a_collection%2C_in_Kolkata.jpg/1920px-Antique_pocket_watches_from_a_collection%2C_in_Kolkata.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Antique_pocket_watches_from_a_collection,_in_Kolkata.jpg",
+      "author": "Billjones94",
+      "licence": "CC BY-SA 4.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            500,
+            50,
+            680,
+            300
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            365,
+            300,
+            520,
+            500
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            535,
+            350,
+            685,
+            550
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            105,
+            470,
+            270,
+            745
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            270,
+            480,
+            415,
+            705
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            410,
+            505,
+            575,
+            740
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            560,
+            550,
+            690,
+            845
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            125,
+            750,
+            330,
+            960
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            305,
+            700,
+            490,
+            910
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            465,
+            770,
+            625,
+            1000
+          ]
+        },
+        {
+          "name": "Cigarette case",
+          "quantity": 1,
+          "box": [
+            830,
+            420,
+            1000,
+            990
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-11.jpg",
+      "source": "commons",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/Collection_of_Vintage_Manual-Wind_Pocket_Watches_Featuring_Both_Open_Face_and_Hunter_Style_Cases_%288452100920%29.jpg/1920px-Collection_of_Vintage_Manual-Wind_Pocket_Watches_Featuring_Both_Open_Face_and_Hunter_Style_Cases_%288452100920%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Collection_of_Vintage_Manual-Wind_Pocket_Watches_Featuring_Both_Open_Face_and_Hunter_Style_Cases_(8452100920).jpg",
+      "author": "Joe Haupt from USA",
+      "licence": "CC BY-SA 2.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            60,
+            30,
+            225,
+            225
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            240,
+            70,
+            340,
+            225
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            345,
+            10,
+            500,
+            225
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            510,
+            60,
+            640,
+            210
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            650,
+            30,
+            760,
+            225
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            770,
+            30,
+            880,
+            225
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            45,
+            245,
+            215,
+            460
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            230,
+            255,
+            340,
+            460
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            355,
+            255,
+            470,
+            460
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            490,
+            250,
+            620,
+            460
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            660,
+            260,
+            800,
+            450
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            825,
+            250,
+            930,
+            345
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            840,
+            350,
+            945,
+            450
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            90,
+            520,
+            195,
+            700
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            230,
+            520,
+            340,
+            700
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            370,
+            490,
+            520,
+            650
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            520,
+            480,
+            650,
+            660
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            665,
+            475,
+            850,
+            690
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            850,
+            485,
+            955,
+            680
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            30,
+            750,
+            155,
+            960
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            205,
+            715,
+            340,
+            960
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            410,
+            740,
+            540,
+            950
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            545,
+            735,
+            660,
+            950
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            680,
+            715,
+            800,
+            940
+          ]
+        },
+        {
+          "name": "Pocket watch",
+          "quantity": 1,
+          "box": [
+            820,
+            720,
+            895,
+            840
+          ]
+        },
+        {
+          "name": "Watch chain",
+          "quantity": 6,
+          "box": [
+            30,
+            40,
+            990,
+            950
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-12.jpg",
+      "source": "commons",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/48/Small_Collection_Of_Vintage_Women%27s_Manual-Wind_Watches_%2815224806930%29.jpg/1920px-Small_Collection_Of_Vintage_Women%27s_Manual-Wind_Watches_%2815224806930%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Small_Collection_Of_Vintage_Women%27s_Manual-Wind_Watches_(15224806930).jpg",
+      "author": "Joe Haupt from USA",
+      "licence": "CC BY-SA 2.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Wristwatch",
+          "quantity": 1,
+          "box": [
+            25,
+            70,
+            115,
+            450
+          ]
+        },
+        {
+          "name": "Wristwatch",
+          "quantity": 1,
+          "box": [
+            130,
+            70,
+            220,
+            450
+          ]
+        },
+        {
+          "name": "Wristwatch",
+          "quantity": 1,
+          "box": [
+            230,
+            70,
+            320,
+            450
+          ]
+        },
+        {
+          "name": "Wristwatch",
+          "quantity": 1,
+          "box": [
+            335,
+            70,
+            425,
+            450
+          ]
+        },
+        {
+          "name": "Wristwatch",
+          "quantity": 1,
+          "box": [
+            450,
+            70,
+            540,
+            450
+          ]
+        },
+        {
+          "name": "Wristwatch",
+          "quantity": 1,
+          "box": [
+            560,
+            70,
+            650,
+            450
+          ]
+        },
+        {
+          "name": "Wristwatch",
+          "quantity": 1,
+          "box": [
+            665,
+            70,
+            755,
+            450
+          ]
+        },
+        {
+          "name": "Wristwatch",
+          "quantity": 1,
+          "box": [
+            775,
+            70,
+            865,
+            450
+          ]
+        },
+        {
+          "name": "Wristwatch",
+          "quantity": 1,
+          "box": [
+            880,
+            70,
+            970,
+            450
+          ]
+        },
+        {
+          "name": "Wristwatch",
+          "quantity": 1,
+          "box": [
+            20,
+            510,
+            120,
+            950
+          ]
+        },
+        {
+          "name": "Wristwatch",
+          "quantity": 1,
+          "box": [
+            125,
+            510,
+            225,
+            950
+          ]
+        },
+        {
+          "name": "Wristwatch",
+          "quantity": 1,
+          "box": [
+            225,
+            510,
+            325,
+            950
+          ]
+        },
+        {
+          "name": "Wristwatch",
+          "quantity": 1,
+          "box": [
+            330,
+            510,
+            430,
+            950
+          ]
+        },
+        {
+          "name": "Wristwatch",
+          "quantity": 1,
+          "box": [
+            445,
+            510,
+            545,
+            950
+          ]
+        },
+        {
+          "name": "Wristwatch",
+          "quantity": 1,
+          "box": [
+            555,
+            510,
+            655,
+            950
+          ]
+        },
+        {
+          "name": "Wristwatch",
+          "quantity": 1,
+          "box": [
+            660,
+            510,
+            760,
+            950
+          ]
+        },
+        {
+          "name": "Wristwatch",
+          "quantity": 1,
+          "box": [
+            770,
+            510,
+            870,
+            950
+          ]
+        },
+        {
+          "name": "Wristwatch",
+          "quantity": 1,
+          "box": [
+            875,
+            510,
+            975,
+            950
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-13.jpg",
+      "source": "commons",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/62/Set_of_frog_mugs.jpg/1920px-Set_of_frog_mugs.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Set_of_frog_mugs.jpg",
+      "author": "Geni",
+      "licence": "CC BY-SA 4.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Frog mug",
+          "quantity": 1,
+          "box": [
+            20,
+            40,
+            280,
+            420
+          ]
+        },
+        {
+          "name": "Frog mug",
+          "quantity": 1,
+          "box": [
+            275,
+            110,
+            470,
+            330
+          ]
+        },
+        {
+          "name": "Frog mug",
+          "quantity": 1,
+          "box": [
+            475,
+            90,
+            680,
+            330
+          ]
+        },
+        {
+          "name": "Frog mug",
+          "quantity": 1,
+          "box": [
+            680,
+            95,
+            860,
+            290
+          ]
+        },
+        {
+          "name": "Frog mug",
+          "quantity": 1,
+          "box": [
+            25,
+            280,
+            265,
+            590
+          ]
+        },
+        {
+          "name": "Frog mug",
+          "quantity": 1,
+          "box": [
+            275,
+            300,
+            460,
+            590
+          ]
+        },
+        {
+          "name": "Frog mug",
+          "quantity": 1,
+          "box": [
+            460,
+            295,
+            670,
+            620
+          ]
+        },
+        {
+          "name": "Frog mug",
+          "quantity": 1,
+          "box": [
+            685,
+            230,
+            890,
+            500
+          ]
+        },
+        {
+          "name": "Frog mug",
+          "quantity": 1,
+          "box": [
+            700,
+            450,
+            925,
+            700
+          ]
+        },
+        {
+          "name": "Frog mug",
+          "quantity": 1,
+          "box": [
+            0,
+            550,
+            280,
+            900
+          ]
+        },
+        {
+          "name": "Frog mug",
+          "quantity": 1,
+          "box": [
+            270,
+            560,
+            500,
+            930
+          ]
+        },
+        {
+          "name": "Frog mug",
+          "quantity": 1,
+          "box": [
+            505,
+            570,
+            750,
+            950
+          ]
+        },
+        {
+          "name": "Frog mug",
+          "quantity": 1,
+          "box": [
+            760,
+            650,
+            1000,
+            970
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-14.jpg",
+      "source": "commons",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/Kitchen_drawer.jpg/1920px-Kitchen_drawer.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Kitchen_drawer.jpg",
+      "author": "Iamhungey",
+      "licence": "CC0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Bamboo chopsticks",
+          "quantity": 14,
+          "box": [
+            90,
+            80,
+            300,
+            590
+          ]
+        },
+        {
+          "name": "Wooden chopsticks",
+          "quantity": 16,
+          "box": [
+            300,
+            80,
+            520,
+            560
+          ]
+        },
+        {
+          "name": "Metal chopsticks",
+          "quantity": 2,
+          "box": [
+            400,
+            200,
+            447,
+            530
+          ]
+        },
+        {
+          "name": "Fork",
+          "quantity": 8,
+          "box": [
+            515,
+            90,
+            730,
+            580
+          ]
+        },
+        {
+          "name": "Kitchen knife",
+          "quantity": 2,
+          "box": [
+            725,
+            85,
+            890,
+            560
+          ]
+        },
+        {
+          "name": "Kitchen knife",
+          "quantity": 5,
+          "box": [
+            30,
+            590,
+            1000,
+            830
+          ]
+        },
+        {
+          "name": "Kitchen scissors",
+          "quantity": 1,
+          "box": [
+            530,
+            850,
+            1000,
+            1000
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-15.jpg",
+      "source": "commons",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c9/Cutlery_drawer.jpg/1920px-Cutlery_drawer.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Cutlery_drawer.jpg",
+      "author": "Acabashi",
+      "licence": "CC BY-SA 4.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Table knife",
+          "quantity": 15,
+          "box": [
+            95,
+            40,
+            900,
+            960
+          ]
+        },
+        {
+          "name": "Spoon",
+          "quantity": 8,
+          "box": [
+            340,
+            30,
+            915,
+            950
+          ]
+        },
+        {
+          "name": "Fork",
+          "quantity": 5,
+          "box": [
+            170,
+            30,
+            830,
+            920
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-16.jpg",
+      "source": "commons",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Cutlery_drawer_in_an_Irish_dresser.jpg/1920px-Cutlery_drawer_in_an_Irish_dresser.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Cutlery_drawer_in_an_Irish_dresser.jpg",
+      "author": "Smirkybec",
+      "licence": "CC BY-SA 4.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Tablespoon",
+          "quantity": 10,
+          "box": [
+            70,
+            110,
+            375,
+            920
+          ]
+        },
+        {
+          "name": "Fork",
+          "quantity": 14,
+          "box": [
+            355,
+            20,
+            615,
+            570
+          ]
+        },
+        {
+          "name": "Table knife",
+          "quantity": 16,
+          "box": [
+            555,
+            20,
+            935,
+            555
+          ]
+        },
+        {
+          "name": "Teaspoon",
+          "quantity": 12,
+          "box": [
+            360,
+            630,
+            710,
+            860
+          ]
+        },
+        {
+          "name": "Steak knife",
+          "quantity": 3,
+          "box": [
+            700,
+            640,
+            945,
+            830
+          ]
+        },
+        {
+          "name": "Sugar tongs",
+          "quantity": 1,
+          "box": [
+            700,
+            690,
+            960,
+            820
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-17.jpg",
+      "source": "commons",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/3/39/In_our_storage_room_we_have_three_shelves_full_of_board_games.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "page": "https://commons.wikimedia.org/wiki/File:In_our_storage_room_we_have_three_shelves_full_of_board_games.jpg",
+      "author": "Steven Higgins",
+      "licence": "CC BY-SA 4.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Cranium board game",
+          "quantity": 1,
+          "box": [
+            0,
+            180,
+            510,
+            370
+          ]
+        },
+        {
+          "name": "Battleship board game",
+          "quantity": 1,
+          "box": [
+            0,
+            365,
+            490,
+            500
+          ]
+        },
+        {
+          "name": "Sorry! board game",
+          "quantity": 1,
+          "box": [
+            0,
+            470,
+            460,
+            580
+          ]
+        },
+        {
+          "name": "GuessWords game",
+          "quantity": 1,
+          "box": [
+            0,
+            560,
+            455,
+            720
+          ]
+        },
+        {
+          "name": "Monopoly board game",
+          "quantity": 1,
+          "box": [
+            10,
+            700,
+            465,
+            845
+          ]
+        },
+        {
+          "name": "Monopoly Disney edition",
+          "quantity": 1,
+          "box": [
+            25,
+            775,
+            475,
+            990
+          ]
+        },
+        {
+          "name": "Scrabble board game",
+          "quantity": 1,
+          "box": [
+            500,
+            85,
+            780,
+            160
+          ]
+        },
+        {
+          "name": "Trivial Pursuit DVD Pop Culture 2",
+          "quantity": 1,
+          "box": [
+            470,
+            155,
+            835,
+            300
+          ]
+        },
+        {
+          "name": "Trivial Pursuit DVD Pop Culture",
+          "quantity": 1,
+          "box": [
+            490,
+            295,
+            825,
+            445
+          ]
+        },
+        {
+          "name": "Trivial Pursuit Totally 80s",
+          "quantity": 1,
+          "box": [
+            455,
+            415,
+            835,
+            590
+          ]
+        },
+        {
+          "name": "Trivial Pursuit 20th Anniversary",
+          "quantity": 1,
+          "box": [
+            455,
+            535,
+            825,
+            755
+          ]
+        },
+        {
+          "name": "Trivial Pursuit SNL",
+          "quantity": 1,
+          "box": [
+            475,
+            690,
+            825,
+            890
+          ]
+        },
+        {
+          "name": "Family Business card game",
+          "quantity": 1,
+          "box": [
+            820,
+            145,
+            950,
+            220
+          ]
+        },
+        {
+          "name": "Rummy 21 game",
+          "quantity": 1,
+          "box": [
+            825,
+            215,
+            995,
+            345
+          ]
+        },
+        {
+          "name": "Board game",
+          "quantity": 1,
+          "box": [
+            825,
+            340,
+            1000,
+            480
+          ]
+        },
+        {
+          "name": "Catch Phrase game",
+          "quantity": 1,
+          "box": [
+            825,
+            480,
+            1000,
+            595
+          ]
+        },
+        {
+          "name": "Channel Surfing game",
+          "quantity": 1,
+          "box": [
+            820,
+            600,
+            1000,
+            800
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-18.jpg",
+      "source": "commons",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/f/f4/20060513_toolbox.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "page": "https://commons.wikimedia.org/wiki/File:20060513_toolbox.jpg",
+      "author": "Per Erik Strandberg sv:User:PER9000",
+      "licence": "CC BY-SA 2.5",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Scissors",
+          "quantity": 1,
+          "box": [
+            40,
+            40,
+            235,
+            520
+          ]
+        },
+        {
+          "name": "Combination pliers",
+          "quantity": 1,
+          "box": [
+            40,
+            380,
+            165,
+            850
+          ]
+        },
+        {
+          "name": "Utility knife",
+          "quantity": 1,
+          "box": [
+            210,
+            60,
+            345,
+            455
+          ]
+        },
+        {
+          "name": "Screwdriver",
+          "quantity": 2,
+          "box": [
+            135,
+            330,
+            305,
+            880
+          ]
+        },
+        {
+          "name": "Precision screwdriver",
+          "quantity": 2,
+          "box": [
+            495,
+            45,
+            725,
+            125
+          ]
+        },
+        {
+          "name": "Screwdriver",
+          "quantity": 1,
+          "box": [
+            515,
+            165,
+            560,
+            540
+          ]
+        },
+        {
+          "name": "Hacksaw",
+          "quantity": 1,
+          "box": [
+            305,
+            40,
+            445,
+            800
+          ]
+        },
+        {
+          "name": "Water pump pliers",
+          "quantity": 1,
+          "box": [
+            440,
+            180,
+            610,
+            910
+          ]
+        },
+        {
+          "name": "Claw hammer",
+          "quantity": 1,
+          "box": [
+            535,
+            135,
+            775,
+            925
+          ]
+        },
+        {
+          "name": "Adjustable wrench",
+          "quantity": 1,
+          "box": [
+            670,
+            210,
+            810,
+            830
+          ]
+        },
+        {
+          "name": "Tape measure",
+          "quantity": 1,
+          "box": [
+            790,
+            700,
+            950,
+            900
+          ]
+        },
+        {
+          "name": "T-handle awl",
+          "quantity": 1,
+          "box": [
+            800,
+            225,
+            915,
+            500
+          ]
+        },
+        {
+          "name": "Screw assortment box",
+          "quantity": 1,
+          "box": [
+            750,
+            65,
+            920,
+            195
+          ]
+        },
+        {
+          "name": "Hex key set",
+          "quantity": 1,
+          "box": [
+            560,
+            585,
+            655,
+            720
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-19.jpg",
+      "source": "commons",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e3/Toolbox-vintage-werkzeugkiste-alt-01.jpg/1920px-Toolbox-vintage-werkzeugkiste-alt-01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Toolbox-vintage-werkzeugkiste-alt-01.jpg",
+      "author": "Ctsu",
+      "licence": "CC BY-SA 4.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Hammer",
+          "quantity": 4,
+          "box": [
+            180,
+            135,
+            860,
+            680
+          ]
+        },
+        {
+          "name": "Chisel",
+          "quantity": 1,
+          "box": [
+            580,
+            355,
+            720,
+            455
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-20.jpg",
+      "source": "commons",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/03/Drinking_glasses_and_plates_in_kitchen_cupboard_20170903.jpg/1920px-Drinking_glasses_and_plates_in_kitchen_cupboard_20170903.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Drinking_glasses_and_plates_in_kitchen_cupboard_20170903.jpg",
+      "author": "Santeri Viinamäki",
+      "licence": "CC BY-SA 4.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Drinking glass",
+          "quantity": 8,
+          "box": [
+            185,
+            320,
+            580,
+            852
+          ]
+        },
+        {
+          "name": "Bowl",
+          "quantity": 7,
+          "box": [
+            565,
+            480,
+            980,
+            940
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-21.jpg",
+      "source": "commons",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/82/Selection_of_Mormyshka_fishing_lures_for_ice_fishing.jpg/1920px-Selection_of_Mormyshka_fishing_lures_for_ice_fishing.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Selection_of_Mormyshka_fishing_lures_for_ice_fishing.jpg",
+      "author": "R. Henrik Nilsson",
+      "licence": "CC BY 4.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Ice fishing lure",
+          "quantity": 22,
+          "box": [
+            290,
+            60,
+            1000,
+            670
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-22.jpg",
+      "source": "commons",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e8/Box_of_crayons_IMG_0009.jpg/1920px-Box_of_crayons_IMG_0009.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Box_of_crayons_IMG_0009.jpg",
+      "author": "Collin Anderson",
+      "licence": "CC BY 2.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Crayon",
+          "quantity": 60,
+          "box": [
+            165,
+            470,
+            840,
+            800
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-23.jpg",
+      "source": "commons",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Crayons_de_couleur_dans_une_bo%C3%AEte_bleue.jpg/1920px-Crayons_de_couleur_dans_une_bo%C3%AEte_bleue.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Crayons_de_couleur_dans_une_bo%C3%AEte_bleue.jpg",
+      "author": "Mickael Denet",
+      "licence": "CC BY-SA 3.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Colored pencil",
+          "quantity": 150,
+          "box": [
+            130,
+            200,
+            860,
+            827
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-24.jpg",
+      "source": "commons",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Alpaca_yarn.jpg/1920px-Alpaca_yarn.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "page": "https://commons.wikimedia.org/wiki/File:Alpaca_yarn.jpg",
+      "author": "Patrick Connelly",
+      "licence": "CC BY-SA 2.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Yarn ball",
+          "quantity": 7,
+          "box": [
+            65,
+            120,
+            880,
+            747
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ct-25.jpg",
+      "source": "commons",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/4/47/Teddy_bears_in_a_basket.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "page": "https://commons.wikimedia.org/wiki/File:Teddy_bears_in_a_basket.jpg",
+      "author": "Björn Láczay",
+      "licence": "CC BY-SA 2.0",
+      "provisional": true,
+      "things": [
+        {
+          "name": "Teddy bear",
+          "quantity": 13,
+          "box": [
+            50,
+            40,
+            965,
+            800
+          ]
+        }
+      ]
+    }
+  ]
+}

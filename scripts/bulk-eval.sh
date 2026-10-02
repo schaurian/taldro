@@ -10,6 +10,8 @@
 # for the run and DELETED when this script exits, whatever the exit. Any other model runs on the
 # OpenAI-compatible endpoint $BULK_EVAL_ENDPOINT (default the w0 lab model on :8080), no key.
 #
+# BULK_EVAL_SET=container scores `ai/eval/bulk/container.json` (one container of similar things,
+# 2026-10-02) instead of the shelf set `manifest.json`; pass `--prompt container` for its prompt.
 # BULK_EVAL_REPLAY=<answers dir> scores the answers a previous run kept, with no provider call and
 # no key; BULK_EVAL_TAG=<word> is added to the output name.
 #
@@ -64,7 +66,7 @@ answers="${BULK_EVAL_REPLAY:-$stem.answers}"
 cd "$root/api"
 cargo build --quiet --bin ai_eval
 status=0
-cargo run --quiet --bin ai_eval -- --bulk "$root/ai/eval/bulk/manifest.json" --photos "$photos" \
+cargo run --quiet --bin ai_eval -- --bulk "$root/ai/eval/bulk/${BULK_EVAL_SET:-manifest}.json" --photos "$photos" \
   --model "$model" --answers "$answers" --e5 "$BULK_EVAL_E5" "$@" >"$stem.tsv" 2>"$stem.log" || status=$?
 cat "$stem.tsv"
 cat "$stem.log"

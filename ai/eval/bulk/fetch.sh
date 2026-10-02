@@ -2,6 +2,7 @@
 # Download the bulk intake calibration photographs named in manifest.json.
 #
 #   bash ai/eval/bulk/fetch.sh [dir]        # default ~/Pictures/taldro-eval/bulk
+#   BULK_MANIFEST=container.json bash ai/eval/bulk/fetch.sh [dir]   # the container class
 #
 # Every entry with a `url` is fetched into <dir>/<file> unless it is already there, then its sha256
 # is printed. Entries without a url (the owner's household photos) are named and skipped. Exits
@@ -10,7 +11,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-manifest="$here/manifest.json"
+manifest="$here/${BULK_MANIFEST:-manifest.json}"
 dir="${1:-$HOME/Pictures/taldro-eval/bulk}"
 mkdir -p "$dir"
 

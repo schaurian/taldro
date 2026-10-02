@@ -100,6 +100,49 @@ so the box convention is measured rather than assumed.
 w0-build <ref> 'bash scripts/bulk-eval.sh claude-sonnet-5 --limit 5; echo "EXIT=$?"'
 ```
 
+### The container class (2026-10-02, #376)
+
+A second set, `ai/eval/bulk/container.json`, tests the narrowed question: one photograph of ONE
+container of similar things -- a box of tools, a drawer of cutlery, a basket of yarn or toys, a tray
+of watches, a shelf of board games. 25 Wikimedia Commons photographs (`ct-NN.jpg`, CC0 / CC BY /
+CC BY-SA / public domain, source and author per entry), fetched with
+`BULK_MANIFEST=container.json bash ai/eval/bulk/fetch.sh`, scored with
+`BULK_EVAL_SET=container bash scripts/bulk-eval.sh claude-sonnet-5 --units pixels --prompt container`.
+Open Images was not used: its search needs the full annotation index, and Commons alone gave 25
+fitting photographs. The scorer is the shelf set's, lenient and strict, unchanged.
+
+**The container truth rule**, written before any run and not changed after one:
+
+1. **Rows are the things IN the container.** The container itself (the box, drawer, basket, bin,
+   tray, case or shelf that holds them) is the place they go, not a row; neither are its dividers or
+   inserts, nor anything outside it (the table, the room, things beside it).
+2. **The shelf rule otherwise holds**: a row is a household thing a person would plausibly
+   catalogue, at least half visible; parts and inserts of a listed thing, food, consumable paper
+   (cards, sandpaper, labels) and packaging are not rows.
+3. **Grouping (decision 7): one row per entry a person would catalogue.**
+   - Things of one KIND side by side are ONE row with their count when a person would not catalogue
+     them apart: the same utility thing in different colours, patterns or sizes of one set --
+     crayons, pencils, yarn balls, light bulbs, sockets of a set, chisels, forks, teaspoons,
+     drinking glasses, plush bears. The kind is the name a person would give it ("Fork",
+     "Teaspoon", "Screwdriver"); a different kind is a different row ("Dessert fork" beside "Fork",
+     "Precision screwdriver" beside "Screwdriver").
+   - Things that are each individually distinct -- collected or valued one by one, or a title or
+     edition -- are one row EACH: every pocket watch, every wristwatch, every collectible mug, every
+     board game.
+   - The same kind in two places of the photo (not side by side) is two rows.
+4. **Box** around all the things of a counted row; **quantity** is the visible count, estimated
+   for a heap (quantity is a diagnostic, it does not gate).
+5. The truth is `provisional: true` (written by an AI assistant from the photographs, unreviewed).
+
+**The container prompt** (`ai_eval --prompt container`, not shipped) is the shelf prompt
+`BULK_SYSTEM` with its edits (`CONTAINER_EDITS` in `api/src/bin/ai_eval.rs`): the opening names one
+container of similar things and says to list the things inside it, *Skip* starts with the
+container itself, and (run 2's one adjustment) *Count* groups one kind across colour, pattern,
+size and finish and lists nothing beside the container. **The bar, fixed before the run:** lenient recall >= 0.70 AND lenient precision
+>= 0.80 on Sonnet 5 at cap 12; at most two runs, one prompt adjustment between them. The summary's
+`per kept item` line is the "charge per kept item" lens: the share of drafted rows a person would
+drop, and the run's cost per kept row.
+
 `scripts/bulk-eval.sh` holds the environment; for a `claude-*` model it reads the key from a
 mode-600 file on the build host and deletes that file when it exits. Results go in
 `ai/eval/results/<date>-bulk.md`. The gate (plan `2026-10-01-bulk-intake.md`, Task 3): micro

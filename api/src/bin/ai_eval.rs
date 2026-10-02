@@ -83,6 +83,60 @@ struct Cli {
     /// truth rows in one photograph of `--bulk`. No provider is called.
     #[arg(long)]
     calibrate_names: Option<PathBuf>,
+    /// Bulk mode: which system turn to send. `shelf` is the shipped `BULK_SYSTEM`; `container` is
+    /// the narrowed variant for one container of similar things ([`container_system`]), measured
+    /// on `ai/eval/bulk/container.json` (2026-10-02, #376).
+    #[arg(long, value_enum, default_value_t = BulkPrompt::Shelf)]
+    prompt: BulkPrompt,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+enum BulkPrompt {
+    Shelf,
+    Container,
+}
+
+/// The edits that turn the shipped shelf prompt into the narrowed container prompt, as
+/// (what the shelf prompt says, what the container prompt says instead). Everything else -- the
+/// field rules, the rest of *Skip* -- is the shelf prompt's, word for word.
+const CONTAINER_EDITS: [(&str, &str); 3] = [
+    (
+        "from one photograph of a shelf, a drawer, an open box or a wall,\nfor a home inventory.",
+        "from one photograph of ONE container of similar things -- a box of\ncables, a drawer of tools, a bin of toys, a shelf of board games -- for a home inventory. List the\nthings inside it.",
+    ),
+    (
+        "Skip: the shelf, the furniture,",
+        "Skip: the container itself (the box, drawer, bin, case or tray that holds the things -- it is\nwhere they go, not one of them); the shelf, the furniture,",
+    ),
+    // Run 2's one adjustment (2026-10-02): run 1 split one kind into sub-kinds by pattern, size
+    // or finish (bulbs, cutlery, hammers one by one) and listed things beside the container.
+    (
+        "Count: the same thing several times side by side -- the same jar, can, cup, bowl or pack, even in\ndifferent colours -- is ONE entry with its count and one box around all of them.",
+        "Count: things of one kind side by side -- forks, crayons, light bulbs, hammers, lures, glasses --\nare ONE entry with their count and one box around all of them, even when they differ in colour,\npattern, size or finish. Only things that are each one of a kind (a watch, a ring, a board game, a\ncollectible) get an entry each. List only what is inside the container, nothing beside it.",
+    ),
+];
+
+/// The container prompt: [`taldro::ai::prompt::BULK_SYSTEM`] with [`CONTAINER_EDITS`] applied.
+/// Panics when the shelf prompt no longer holds an edit's anchor, so a change there cannot
+/// silently turn the variant back into the shelf prompt.
+fn container_system() -> String {
+    let mut out = taldro::ai::prompt::BULK_SYSTEM.to_owned();
+    for (from, to) in CONTAINER_EDITS {
+        assert_eq!(
+            out.matches(from).count(),
+            1,
+            "the shelf prompt no longer holds {from:?} exactly once"
+        );
+        out = out.replace(from, to);
+    }
+    out
+}
+
+fn bulk_system(prompt: BulkPrompt) -> String {
+    match prompt {
+        BulkPrompt::Shelf => taldro::ai::prompt::BULK_SYSTEM.to_owned(),
+        BulkPrompt::Container => container_system(),
+    }
 }
 
 /// One provider answer as it came back, kept so a run can be scored again without a call.
@@ -774,6 +828,7 @@ async fn run_bulk(
     let cap = cli.cap;
     let units = cli.units;
     let user = taldro::ai::prompt::bulk_user(cap, &[]);
+    let system = bulk_system(cli.prompt);
     let names = NameMatcher::load(cli, cli.name_threshold)?;
     let same = |t: &str, d: &str| names.same(t, d);
     let mut totals = BulkTotals {
@@ -828,9 +883,9 @@ async fn run_bulk(
             (a.text, usage, a.latency_ms)
         } else {
             let started = Instant::now();
-            let answer = provider
-                .complete(bulk::request(&photo, &user, BULK_CALL_TIMEOUT))
-                .await;
+            let mut request = bulk::request(&photo, &user, BULK_CALL_TIMEOUT);
+            request.system = &system;
+            let answer = provider.complete(request).await;
             let latency = started.elapsed().as_millis();
             let (text, usage) = match answer {
                 Ok(pair) => pair,
@@ -949,8 +1004,8 @@ async fn run_bulk(
     lat.sort_unstable();
     let answered = totals.latencies_ms.len();
     eprintln!(
-        "\n--- bulk: {} at cap {cap}, boxes read as {units:?}, {} photographs scored ---",
-        ai.model, totals.photos
+        "\n--- bulk: {} at cap {cap}, prompt {:?}, boxes read as {units:?}, {} photographs scored ---",
+        ai.model, cli.prompt, totals.photos
     );
     eprintln!("failed             {}", totals.failed);
     eprintln!(
@@ -1042,6 +1097,17 @@ async fn run_bulk(
             "cost               unknown: set TALDRO_AI_PRICE_INPUT_PER_MTOK and TALDRO_AI_PRICE_OUTPUT_PER_MTOK"
         );
     }
+    let (dropped, per_kept) = lenient.kept_lens(totals.cost_known.then_some(totals.cost_micro));
+    eprintln!(
+        "per kept item      {:.3} of drafted rows dropped ({} of {}), {}  (lenient; an upper bound on drops)",
+        dropped,
+        lenient.drafted_rows - lenient.drafts_hit,
+        lenient.drafted_rows,
+        per_kept.map_or_else(
+            || "cost unknown".to_owned(),
+            |u| format!("${u:.5} / kept row")
+        )
+    );
     Ok(())
 }
 
@@ -1370,6 +1436,15 @@ impl LenientTotals {
         }
         self.units_hit += s.units_hit;
         self.units_total += s.units_total;
+    }
+    /// The "charge per kept item" lens: the fraction of drafted rows a person would drop (no
+    /// lenient match), and what the run cost per row they would keep. A real thing the truth left
+    /// out counts as dropped, so the fraction is an upper bound.
+    fn kept_lens(&self, cost_micro: Option<i64>) -> (f64, Option<f64>) {
+        let dropped = self.drafted_rows.saturating_sub(self.drafts_hit) as f64
+            / self.drafted_rows.max(1) as f64;
+        let per_kept = cost_micro.map(|c| c as f64 / 1e6 / self.drafts_hit.max(1) as f64);
+        (dropped, per_kept)
     }
     fn recall(&self) -> f64 {
         self.truth_hit as f64 / self.recall_denominator.max(1) as f64
@@ -2465,6 +2540,93 @@ fn map(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The narrowed variant is the shelf prompt with exactly the container edits; the shelf
+    /// prompt stays the default and is sent unchanged.
+    /// Mutation: drop the second `CONTAINER_EDITS` entry (the container is not skipped) ->
+    /// `assert!(c.contains("Skip: the container itself"))` fails.
+    #[test]
+    fn the_container_prompt_is_the_shelf_prompt_with_its_edits() {
+        let shelf = taldro::ai::prompt::BULK_SYSTEM;
+        assert_eq!(bulk_system(BulkPrompt::Shelf), shelf);
+        let c = bulk_system(BulkPrompt::Container);
+        assert!(c.contains("ONE container of similar things"));
+        assert!(c.contains("Skip: the container itself"));
+        assert!(!c.contains("a shelf, a drawer, an open box or a wall"));
+        assert!(c.contains("even when they differ in colour,\npattern, size or finish"));
+        let mut back = c.clone();
+        for (from, to) in CONTAINER_EDITS {
+            back = back.replace(to, from);
+        }
+        assert_eq!(back, shelf, "only the edits differ");
+    }
+
+    /// Mutation: `default_value_t = BulkPrompt::Container` -> the first assert fails.
+    #[test]
+    fn the_shelf_prompt_is_the_default() {
+        let cli = <Cli as clap::Parser>::try_parse_from(["ai_eval", "--photos", "p"]).unwrap();
+        assert_eq!(cli.prompt, BulkPrompt::Shelf);
+        let cli = <Cli as clap::Parser>::try_parse_from([
+            "ai_eval",
+            "--photos",
+            "p",
+            "--prompt",
+            "container",
+        ])
+        .unwrap();
+        assert_eq!(cli.prompt, BulkPrompt::Container);
+    }
+
+    /// Mutation: count the kept rows as dropped (`self.drafts_hit as f64 / ...`) -> 0.75 != 0.25.
+    #[test]
+    fn the_kept_lens_counts_unmatched_rows_and_prices_kept_ones() {
+        let t = LenientTotals {
+            drafts_hit: 3,
+            drafted_rows: 4,
+            ..LenientTotals::default()
+        };
+        let (dropped, per_kept) = t.kept_lens(Some(60_000));
+        assert!((dropped - 0.25).abs() < 1e-9);
+        assert!((per_kept.unwrap() - 0.02).abs() < 1e-9);
+        assert_eq!(t.kept_lens(None).1, None);
+    }
+
+    /// The container class (#376, 2026-10-02) is a well-formed calibration set: every photo has a
+    /// source, licence and author, truth rows, boxes inside the photo, and counts of at least one.
+    /// Mutation: invert one box in `container.json` (x0 > x1) -> the box assert fails.
+    #[test]
+    fn the_container_set_is_well_formed() {
+        let raw = include_str!("../../../ai/eval/bulk/container.json");
+        let v: serde_json::Value = serde_json::from_str(raw).unwrap();
+        let photos = v["photos"].as_array().unwrap();
+        assert!((20..=30).contains(&photos.len()), "{} photos", photos.len());
+        let mut files = HashSet::new();
+        for p in photos {
+            let file = p["file"].as_str().unwrap();
+            assert!(files.insert(file.to_owned()), "{file} twice");
+            for key in ["url", "page", "author", "licence"] {
+                assert!(
+                    p[key].as_str().is_some_and(|s| !s.is_empty()),
+                    "{file}: {key}"
+                );
+            }
+        }
+        let m: Manifest = serde_json::from_str(raw).unwrap();
+        for p in &m.photos {
+            let things = p.things.as_ref().expect("truth written before the run");
+            assert!(!things.is_empty(), "{}", p.file);
+            for t in things {
+                let b = t.box_;
+                assert!(
+                    b[0] < b[2] && b[1] < b[3] && b[2] <= 1000 && b[3] <= 1000,
+                    "{}: {} {b:?}",
+                    p.file,
+                    t.name
+                );
+                assert!(t.quantity >= 1, "{}: {}", p.file, t.name);
+            }
+        }
+    }
 
     /// Two names for the same thing rarely match character for character, so both figures are
     /// reported: exact, which is the honest hard number, and token F1, which is what tells a
