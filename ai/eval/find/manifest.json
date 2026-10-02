@@ -1,0 +1,263 @@
+{
+  "version": 1,
+  "about": "Find-by-photo verification set (#408). Each photograph stands for the calibration cases it lists; the cases, their candidates and the current verdict come from the committed find_calibration_*.json fixtures.",
+  "photos": [
+    {
+      "file": "banana.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/31/Cavendish_banana_from_Maracaibo.jpg/1280px-Cavendish_banana_from_Maracaibo.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Cavendish_banana_from_Maracaibo.jpg",
+      "author": "Wilfredor",
+      "licence": "CC BY-SA 3.0",
+      "cases": [
+        "none-banana-de",
+        "none-banana-en",
+        "e2e-banana-en+prefix"
+      ]
+    },
+    {
+      "file": "book.jpg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/9/95/Pediapress_hardcover_color.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Pediapress_hardcover_color.jpg",
+      "author": "He!ko",
+      "licence": "CC BY-SA 3.0",
+      "cases": [
+        "e2e-book-en+prefix"
+      ]
+    },
+    {
+      "file": "bottle.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/08/Stainless_Steel_Water_Bottle.jpg/1280px-Stainless_Steel_Water_Bottle.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Stainless_Steel_Water_Bottle.jpg",
+      "author": "Gannu03",
+      "licence": "CC BY-SA 4.0",
+      "cases": [
+        "e2e-bottle-en+prefix"
+      ]
+    },
+    {
+      "file": "bulbs.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/82/LED-E27-Light-Bulb-1134-cropped.jpg/1280px-LED-E27-Light-Bulb-1134-cropped.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:LED-E27-Light-Bulb-1134-cropped.jpg",
+      "author": "User:Loadmaster, User:Bech",
+      "licence": "CC BY-SA 4.0",
+      "cases": [
+        "bulbs-de",
+        "bulbs-en"
+      ]
+    },
+    {
+      "file": "candles.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/26/White_candles_1_2017-03-13.jpg/1280px-White_candles_1_2017-03-13.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:White_candles_1_2017-03-13.jpg",
+      "author": "FASTILY",
+      "licence": "CC BY-SA 4.0",
+      "cases": [
+        "candles-de",
+        "candles-en"
+      ]
+    },
+    {
+      "file": "coffee.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d3/Espresso_coffee_machine_in_a_cafe_closeup.jpg/1280px-Espresso_coffee_machine_in_a_cafe_closeup.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Espresso_coffee_machine_in_a_cafe_closeup.jpg",
+      "author": "Shixart1985",
+      "licence": "CC BY 2.0",
+      "cases": [
+        "none-coffee-de",
+        "none-coffee-en"
+      ]
+    },
+    {
+      "file": "container.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/84/Pantry_shelf_%28Unsplash%29.jpg/1280px-Pantry_shelf_%28Unsplash%29.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Pantry_shelf_(Unsplash).jpg",
+      "author": "Chris Lawton chrislawton",
+      "licence": "CC0",
+      "cases": [
+        "container-de",
+        "container-en"
+      ]
+    },
+    {
+      "file": "drill.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Makita_18v_electric_drill_%281%29.jpg/1280px-Makita_18v_electric_drill_%281%29.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Makita_18v_electric_drill_(1).jpg",
+      "author": "Helar Lukats",
+      "licence": "CC BY-SA 4.0",
+      "cases": [
+        "drill-de",
+        "drill-nobrand-en",
+        "e2e-drill-de+prefix"
+      ]
+    },
+    {
+      "file": "folders.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/Collection_of_colorful_binders_on_a_shelf_for_storing_documents_in_an_office_setting.jpg/1280px-Collection_of_colorful_binders_on_a_shelf_for_storing_documents_in_an_office_setting.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Collection_of_colorful_binders_on_a_shelf_for_storing_documents_in_an_office_setting.jpg",
+      "author": "Shixart1985",
+      "licence": "CC BY 2.0",
+      "cases": [
+        "folders-de",
+        "folders-en"
+      ]
+    },
+    {
+      "file": "guitar.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5d/00_Walden_Acoustic_Guitar_D310e_01.jpg/1280px-00_Walden_Acoustic_Guitar_D310e_01.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:00_Walden_Acoustic_Guitar_D310e_01.jpg",
+      "author": "Elmschrat",
+      "licence": "CC BY-SA 4.0",
+      "cases": [
+        "none-guitar-en"
+      ]
+    },
+    {
+      "file": "headphones.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0a/Bose_QuietComfort_25_Acoustic_Noise_Cancelling_Headphones_with_Carry_Case.jpg/1280px-Bose_QuietComfort_25_Acoustic_Noise_Cancelling_Headphones_with_Carry_Case.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Bose_QuietComfort_25_Acoustic_Noise_Cancelling_Headphones_with_Carry_Case.jpg",
+      "author": "Florian Fuchs",
+      "licence": "CC BY-SA 3.0",
+      "cases": [
+        "e2e-headphones-en+prefix"
+      ]
+    },
+    {
+      "file": "helmet.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fa/Bicycle_white_helmet_from_bikemate.jpg/1280px-Bicycle_white_helmet_from_bikemate.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Bicycle_white_helmet_from_bikemate.jpg",
+      "author": "Afifa Afrin",
+      "licence": "CC BY-SA 4.0",
+      "cases": [
+        "none-helmet-de",
+        "none-helmet-en"
+      ]
+    },
+    {
+      "file": "jars.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/14/Weckgl%C3%A4ser_in_drei_verschiedenen_Gr%C3%B6%C3%9Fen-5717.jpg/1280px-Weckgl%C3%A4ser_in_drei_verschiedenen_Gr%C3%B6%C3%9Fen-5717.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Weckgl%C3%A4ser_in_drei_verschiedenen_Gr%C3%B6%C3%9Fen-5717.jpg",
+      "author": "Raimond Spekking",
+      "licence": "CC BY-SA 4.0",
+      "cases": [
+        "jars-de",
+        "jars-en"
+      ]
+    },
+    {
+      "file": "keyboard.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0a/QWERTY_keyboard.jpg/1280px-QWERTY_keyboard.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:QWERTY_keyboard.jpg",
+      "author": "MichaelMaggs",
+      "licence": "CC BY-SA 3.0",
+      "cases": [
+        "e2e-keyboard-en+prefix"
+      ]
+    },
+    {
+      "file": "ladder.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/00/Ladder_aluminum.jpg/1280px-Ladder_aluminum.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Ladder_aluminum.jpg",
+      "author": "Amin",
+      "licence": "CC BY-SA 4.0",
+      "cases": [
+        "ladder-de",
+        "ladder-en"
+      ]
+    },
+    {
+      "file": "mug.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Coffee_mug_on_table.jpg/1280px-Coffee_mug_on_table.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Coffee_mug_on_table.jpg",
+      "author": "Adam S. Keck",
+      "licence": "CC BY-SA 4.0",
+      "cases": [
+        "e2e-mug-en+prefix"
+      ]
+    },
+    {
+      "file": "plant.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/58/Ponytail_Palm_Houseplant.jpg/1280px-Ponytail_Palm_Houseplant.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Ponytail_Palm_Houseplant.jpg",
+      "author": "Wcedmisten",
+      "licence": "CC BY-SA 4.0",
+      "cases": [
+        "e2e-plant-en+prefix"
+      ]
+    },
+    {
+      "file": "printer.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/71/Brother_HL-2240_Printer.jpg/1280px-Brother_HL-2240_Printer.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Brother_HL-2240_Printer.jpg",
+      "author": "TaurusEmerald",
+      "licence": "CC BY-SA 4.0",
+      "cases": [
+        "printer-de",
+        "printer-en"
+      ]
+    },
+    {
+      "file": "saw.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/db/Swedish_hand_saw_No_315_by_AB_Stridsberg_and_Bioerck_second_half_of_20th_century.jpg/1280px-Swedish_hand_saw_No_315_by_AB_Stridsberg_and_Bioerck_second_half_of_20th_century.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Swedish_hand_saw_No_315_by_AB_Stridsberg_and_Bioerck_second_half_of_20th_century.jpg",
+      "author": "R. Henrik Nilsson",
+      "licence": "CC BY 4.0",
+      "cases": [
+        "saw-de",
+        "saw-en"
+      ]
+    },
+    {
+      "file": "screwdriver.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/MacAllister_cordless_screwdriver_02.jpg/1280px-MacAllister_cordless_screwdriver_02.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:MacAllister_cordless_screwdriver_02.jpg",
+      "author": "LoMit",
+      "licence": "CC BY-SA 4.0",
+      "cases": [
+        "screwdriver-de",
+        "screwdriver-en"
+      ]
+    },
+    {
+      "file": "screws.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/03/Dornbirn-A4_Screws_assortment-01ASD.jpg/1280px-Dornbirn-A4_Screws_assortment-01ASD.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Dornbirn-A4_Screws_assortment-01ASD.jpg",
+      "author": "Asurnipal",
+      "licence": "CC BY-SA 4.0",
+      "cases": [
+        "screws-de",
+        "screws-en"
+      ]
+    },
+    {
+      "file": "shoe.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/Brooks_Ghost_14_GTX.jpg/1280px-Brooks_Ghost_14_GTX.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Brooks_Ghost_14_GTX.jpg",
+      "author": "Petar Milošević",
+      "licence": "CC BY-SA 4.0",
+      "cases": [
+        "none-shoe-en"
+      ]
+    },
+    {
+      "file": "torch.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3a/LED_LENSER_T7M_LED_flashlight.png/1280px-LED_LENSER_T7M_LED_flashlight.png",
+      "page": "https://commons.wikimedia.org/wiki/File:LED_LENSER_T7M_LED_flashlight.png",
+      "author": "Lucasbosch",
+      "licence": "CC BY-SA 3.0",
+      "cases": [
+        "torch-de",
+        "torch-en"
+      ]
+    },
+    {
+      "file": "tv.jpg",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b0/A_flat-screen_television.jpg/1280px-A_flat-screen_television.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:A_flat-screen_television.jpg",
+      "author": "EvanProdromou",
+      "licence": "CC BY-SA 4.0",
+      "cases": [
+        "e2e-tv-en+prefix"
+      ]
+    }
+  ]
+}
