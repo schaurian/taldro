@@ -101,6 +101,19 @@ jobs:
       # cargo-mutants builds the crate in a copy of the tree, many times over; see the `api` job in
       # ci.yml for what full debuginfo costs this runner's disk.
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      # Three rustc/link jobs, not one per thread. This runner's slice has MemoryHigh 5 GiB, and the
+      # cold build at full width (dozens of test binaries linking at once) pushed it past
+      # systemd-oomd's 50% pressure limit: oomd killed the runner mid-build on 2026-09-29 03:44
+      # and 2026-10-02 00:21 local (runs 36506015608, 36932033688 -- "the self-hosted runner lost
+      # communication"). The build is about 10 of the step's 160 minutes; slower is cheaper than dead.
+      # cargo-mutants also hands cargo a jobserver of its own, NCPUS tasks wide by default, which
+      # cargo obeys over this; `--jobserver-tasks 3` below narrows that one too.
+      CARGO_BUILD_JOBS: "3"
+      # Incremental ON, explicitly: dtolnay/rust-toolchain writes CARGO_INCREMENTAL=0 into the job
+      # unless it is already set, which is right for a one-shot CI build and wrong here. Every mutant
+      # changes the lib, so all 77 integration test crates rebuild, and from scratch each one took
+      # 18m51s at three jobs (run 36935862525). Incremental reuses each crate's unchanged codegen.
+      CARGO_INCREMENTAL: "1"
       DIFF: ${{ github.workspace }}/mutants.diff
       OUT: ${{ github.workspace }}/mutants-out
     steps:
@@ -220,16 +233,23 @@ jobs:
           # 160 minutes of the job's 180: cargo-mutants appends to missed.txt as it goes, so a run
           # that runs out of budget still has its survivors on disk and the step below still reports
           # them. Being killed by `timeout-minutes` instead would throw them away.
+          #
+          # `|| code=$?`, not a bare `code=$?` after the command: GitHub runs `shell: bash` as
+          # `bash -eo pipefail`, and `set -uo pipefail` above does not clear that -e. A bare call
+          # exits the step on 2 (survivors) or 124 (budget) before the case below sees either, and
+          # the survivors issue is never written (run 36943116496 died exactly so, after its baseline).
+          code=0
           timeout --signal=INT --kill-after=2m 160m \
             cargo mutants \
               --in-diff "$DIFF" \
               --in-place \
+              --jobserver-tasks 3 \
               --test-tool nextest \
               --timeout-multiplier 2 \
               --minimum-test-timeout 300 \
               --shuffle \
-              --output "$OUT"
-          code=$?
+              --output "$OUT" \
+            || code=$?
           echo "cargo mutants exited ${code}"
           echo "code=${code}" >> "$GITHUB_OUTPUT"
           out="$OUT/mutants.out"
