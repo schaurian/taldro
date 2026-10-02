@@ -157,13 +157,20 @@ export const handlers = [
   http.post(`${base}/inventories/:inv/items`, async ({ request }) =>
     HttpResponse.json({ ...item(999), ...((await request.json()) as object) }, { status: 201 }),
   ),
-  http.patch(`${base}/inventories/:inv/items/:id`, async ({ params, request }) =>
-    HttpResponse.json({
-      ...item(0),
+  // A `quantity_delta` (#378) is applied to the stored quantity, the way the API applies it in
+  // SQL, and is not echoed back: the response is an ItemDto, which has no such field.
+  http.patch(`${base}/inventories/:inv/items/:id`, async ({ params, request }) => {
+    const { quantity_delta: delta, ...body } = (await request.json()) as {
+      quantity_delta?: number
+    }
+    const was = item(0)
+    return HttpResponse.json({
+      ...was,
       id: params.id as string,
-      ...((await request.json()) as object),
-    }),
-  ),
+      ...(delta === undefined ? {} : { quantity: was.quantity + delta }),
+      ...body,
+    })
+  }),
   http.delete(`${base}/inventories/:inv/items/:id`, () => new HttpResponse(null, { status: 204 })),
 
   // --- task 08 ---
@@ -261,6 +268,12 @@ export const handlers = [
   // box in this inventory", which draws Top level -- the form as it was before this feature. A
   // test about the suggestion answers with `placementAnswer()` through `server.use`.
   http.post(`${base}/inventories/:inv/placement`, () => HttpResponse.json({ suggestion: null })),
+  // #378. Every open New item form asks whether the item is already here once a name or a tag is
+  // typed; nothing matches by default, which draws nothing -- the form as it was before. A test
+  // about a hint answers with `dupMatch()` through `server.use`.
+  http.post(`${base}/inventories/:inv/duplicates`, () =>
+    HttpResponse.json({ results: [{ matches: [] }] }),
+  ),
   http.post(`${base}/inventories/:inv/ai/ask`, () => HttpResponse.json(askAnswer())),
   http.get(`${base}/inventories/:inv/ai/threads`, () =>
     HttpResponse.json({ threads: [threadSummary()] }),

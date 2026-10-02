@@ -105,6 +105,28 @@ const FIND_ANSWER = {
   sure: false,
   matched: 'meaning',
 }
+/**
+ * Duplicate detection (#378): the drill already in the garage, as the New item form is told
+ * about it once a name is typed. The second page **Open** opens asks for it by id.
+ */
+const DRILL = {
+  id: '33333333-3333-7333-8333-000000000042',
+  inventory_id: INV.id,
+  name: 'Bohrmaschine',
+  description: '',
+  quantity: 1,
+  tags: [],
+  properties: {},
+  child_count: 0,
+  parent_id: null,
+  image: null,
+  number: null,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+}
+const DUPLICATES = {
+  results: [{ matches: [{ ...DRILL, path: [], signal: 'name', add_offer: true }] }],
+}
 const FREE = {
   plan: 'free',
   source: 'none',
@@ -151,8 +173,21 @@ const SIGNED_IN_API = new Map([
   [`POST /api/v1/inventories/${INV.id}/ai/find`, FIND_ANSWER],
   ['GET /api/v1/me/plan', FREE],
   ['POST /api/v1/me/plan/redeem', TEAMS],
+  // The New item form (#374, #378, #420): where it goes, whether it is already here, and the
+  // printers its Print label switch asks about.
+  [`POST /api/v1/inventories/${INV.id}/placement`, { suggestion: null }],
+  [`POST /api/v1/inventories/${INV.id}/duplicates`, DUPLICATES],
+  [`GET /api/v1/inventories/${INV.id}/printers`, { printers: [], agents: [], setup_url: null }],
+  // The item screen **Open** opens: the item, and what is filed inside it.
+  [`GET /api/v1/inventories/${INV.id}/items/${DRILL.id}`, { ...DRILL, path: [] }],
+  [`GET /api/v1/inventories/${INV.id}/items`, { items: [], next_cursor: null }],
 ])
-const SIGNED_IN_PAGES = ['/account', '/account/plan', `/inv/${INV.id}/lookup`]
+const SIGNED_IN_PAGES = [
+  '/account',
+  '/account/plan',
+  `/inv/${INV.id}/lookup`,
+  `/inv/${INV.id}/items/new`,
+]
 
 let signedIn = false
 const unexpected = []
@@ -467,6 +502,34 @@ async function findUnderPolicy(page, at, logged, requests) {
   if (logged.some((t) => t.includes(mark))) at('the photograph reached the console')
 }
 
+/**
+ * New item under the real policy (#378): type a name, let the hint arrive, and press **Open**.
+ * The row has to mount with no violation, and **Open** has to open a SECOND page at the item --
+ * `target="_blank"` with `rel="noopener"`, which no jsdom test can follow.
+ */
+async function duplicatesUnderPolicy(page, at) {
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Bohrmaschine')
+  await page.getByText('You may already have this:').waitFor({ timeout: 5000 })
+  const [opened] = await Promise.all([
+    page.context().waitForEvent('page'),
+    page.getByRole('link', { name: 'Open' }).click(),
+  ])
+  await opened.waitForLoadState('networkidle')
+  const want = `/inv/${INV.id}/items/${DRILL.id}`
+  if (new URL(opened.url()).pathname !== want) at(`Open opened ${opened.url()}, not ${want}`)
+  await opened.getByRole('heading', { level: 1, name: 'Bohrmaschine' }).waitFor({ timeout: 5000 })
+  const seen = await Promise.all(
+    [page, opened].map((p) => p.evaluate(() => window.__cspViolations ?? [])),
+  )
+  const opener = await opened.evaluate(() => window.opener === null)
+  console.log(`duplicates: ${JSON.stringify({ opened: opened.url(), violations: seen, opener })}`)
+  if (!opener) at('the opened item page can reach its opener (rel="noopener" missing)')
+  if (seen.flat().length > 0) {
+    at(`CSP violations fired around the hint: ${[...new Set(seen.flat())].join(', ')}`)
+  }
+  await opened.close()
+}
+
 const browser = await chromium.launch()
 
 async function visit(path, act) {
@@ -484,7 +547,8 @@ async function visit(path, act) {
       body: r.postData() ?? '',
     })
   })
-  await page.addInitScript(() => {
+  // On the context, so a page the app opens itself (**Open**, #378) is measured too.
+  await page.context().addInitScript(() => {
     window.__cspViolations = []
     document.addEventListener('securitypolicyviolation', (e) => {
       window.__cspViolations.push(e.effectiveDirective)
@@ -502,6 +566,7 @@ signedIn = true
 const ACTS = new Map([
   ['/account/plan', redeemAndLook],
   [`/inv/${INV.id}/lookup`, findUnderPolicy],
+  [`/inv/${INV.id}/items/new`, duplicatesUnderPolicy],
 ])
 for (const path of SIGNED_IN_PAGES) {
   await visit(path, ACTS.get(path))

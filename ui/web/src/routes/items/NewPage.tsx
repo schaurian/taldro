@@ -41,9 +41,12 @@ import { setNote } from '@/routes/printers/printNotes'
 import { usePrintOnSave } from '@/routes/printers/printPrefs'
 import { reasonOf, useDefaultPrinter, usePrintItem } from '@/routes/printers/usePrinters'
 
+import { DuplicateHints } from './DuplicateHints'
+import { duplicateProbe, probeKey, visibleMatches } from './duplicateState'
 import { applySuggestion, choose, initialPlace, placementBody } from './place'
 import { PLACE_PICK_CONFIRM, PLACE_PICK_TITLE } from './placeCopy'
 import { PlaceField } from './PlaceField'
+import { useDuplicates } from './useDuplicates'
 import { usePlacement } from './usePlacement'
 import { useCreateItem } from './useItem'
 
@@ -108,6 +111,11 @@ type NewPageProps = {
    * arrives separately, in memory -- `ai/photoHandoff.ts` says why.
    */
   draft?: AiDraft
+  /**
+   * Whether this form asks if the item is already here (#378). Default on; bulk intake's review
+   * passes `false`, because its rows carry the server's own answer -- one hint source per row.
+   */
+  duplicates?: boolean
 }
 
 /**
@@ -127,7 +135,7 @@ export function NewPage(props: NewPageProps) {
   return <NewItemForm {...props} />
 }
 
-function NewItemForm({ parent, tags, number, draft: handed }: NewPageProps) {
+function NewItemForm({ parent, tags, number, draft: handed, duplicates = true }: NewPageProps) {
   const { inventory, caps } = useInventory()
   const inv = inventory.id
   const create = useCreateItem(inv)
@@ -232,6 +240,12 @@ function NewItemForm({ parent, tags, number, draft: handed }: NewPageProps) {
   const [picking, setPicking] = useState(false)
   const placement = usePlacement(inv, placementBody(form), !chosen.pinned && caps.write)
   const place = applySuggestion(chosen, placement.data)
+
+  /** Already here? (#378). Dismissal is per form, in memory (ruling 1). */
+  const probe = duplicateProbe(form)
+  const hint = useDuplicates(inv, probe, duplicates && caps.write)
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set())
+  const dupRows = probe === null ? [] : visibleMatches(hint, probeKey(probe), dismissed)
 
   const runDraft = (image: ImageWrite) => {
     // A previous failure's line belongs to a previous attempt. Clearing it here is what makes
@@ -401,6 +415,12 @@ function NewItemForm({ parent, tags, number, draft: handed }: NewPageProps) {
               onChange={(e) => update({ ...form, name: e.target.value })}
               {...fieldError(errors, 'name')}
               {...draftedChip(marks, 'name', 'Name', () => clearDrafted('name'))}
+            />
+            <DuplicateHints
+              inv={inv}
+              matches={dupRows}
+              quantity={form.quantity}
+              onDismiss={(id) => setDismissed((d) => new Set(d).add(id))}
             />
 
             <Textarea

@@ -4,6 +4,8 @@ import type {
   AllowanceDto,
   AskAnswer,
   CreatedTokenDto,
+  DuplicateMatch,
+  DuplicateSignal,
   ErrorBody,
   FindAnswer,
   FindCandidate,
@@ -530,6 +532,26 @@ export function placementBox(over: Partial<PlacementBox> = {}): PlacementBox {
 /** "7 of the 8 things most like this are in it", unless the test says otherwise. */
 export function placementAnswer(over: Partial<Placement> = {}): PlacementAnswer {
   return { suggestion: { rule: 'likes', place: placementBox(), likes: 7, of: 8, ...over } }
+}
+
+/**
+ * A drill in the garage that a new item may duplicate (#378). Add is offered for the signals the
+ * API offers it for -- name, meaning, barcode -- unless the test says otherwise.
+ */
+export function dupMatch(
+  signal: DuplicateSignal,
+  over: Partial<DuplicateMatch> = {},
+): DuplicateMatch {
+  return {
+    ...item(42, { name: 'Bohrmaschine', quantity: 1 }),
+    path: [
+      { id: '33333333-3333-7333-8333-000000000076', name: 'Garage' },
+      { id: '33333333-3333-7333-8333-000000000077', name: 'Regal A' },
+    ],
+    signal,
+    add_offer: signal !== 'tag' && signal !== 'serial',
+    ...over,
+  }
 }
 
 export const roll62: Media = { width_mm: 62, length_mm: null, kind: 'continuous' }

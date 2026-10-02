@@ -832,3 +832,48 @@ describe('printing labels', () => {
     )
   })
 })
+
+/** After **Add** on a duplicate hint (#378): the added line and its relative Undo. */
+describe('DetailPage — the added line', () => {
+  const DRILL = detail(0, { name: 'Bohrmaschine', quantity: 3 })
+
+  async function arriveAdded(n: number) {
+    getReturns(DRILL)
+    const { router } = await wrapAs('owner', <DetailPage id={DRILL.id} />)
+    await act(() => router.navigate({ to: '/', state: { added: n } }))
+    return router
+  }
+
+  it('added line undoes with a negative delta', async () => {
+    const bodies: unknown[] = []
+    server.use(patchRecorder(bodies))
+    const router = await arriveAdded(2)
+    expect(await screen.findByText('Added to Bohrmaschine')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(await screen.findByText('Bohrmaschine is back as it was')).toBeInTheDocument()
+    expect(bodies).toEqual([{ quantity_delta: -2 }])
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+    // Back to this entry cannot offer the same Undo twice.
+    await vi.waitFor(() => expect(router.state.location.state.added).toBeUndefined())
+  })
+
+  it('undo failure says so', async () => {
+    server.use(
+      http.patch(`${base}/inventories/:inv/items/:id`, () =>
+        HttpResponse.json(envelope('validation_failed', 'no'), { status: 422 }),
+      ),
+    )
+    await arriveAdded(2)
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+    expect(
+      await screen.findByText('Could not undo. Bohrmaschine keeps the new quantity.'),
+    ).toBeInTheDocument()
+  })
+
+  it('no line without an add', async () => {
+    getReturns(DRILL)
+    await wrapAs('owner', <DetailPage id={DRILL.id} />)
+    await screen.findByRole('heading', { level: 1, name: 'Bohrmaschine' })
+    expect(screen.queryByText('Added to Bohrmaschine')).toBeNull()
+  })
+})

@@ -1,5 +1,7 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
 
+import type { DuplicateProbe } from './types'
+
 export const qk = {
   me: () => ['me'] as const,
   /**
@@ -23,6 +25,12 @@ export const qk = {
    * goes stale with the words, not with the data.
    */
   placement: (inv: string, words: string) => ['placement', inv, words] as const,
+  /**
+   * What this inventory already holds that a new item with this probe would duplicate (#378).
+   * Like `placement`: about words nobody has saved, so it goes stale with the words, never with
+   * the data, and is not in `contentKeys`.
+   */
+  duplicates: (inv: string, probe: DuplicateProbe) => ['duplicates', inv, probe] as const,
   /** This person's conversations about one inventory. */
   threads: (inv: string) => ['askThreads', inv] as const,
   /** One conversation, with its turns. */

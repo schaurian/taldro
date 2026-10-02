@@ -38,6 +38,7 @@ import { formatDate, formatRelative } from '@/lib/format'
 import { useInfiniteItems } from '@/lib/useInfiniteItems'
 import { PrintNote } from '@/routes/printers/PrintNote'
 
+import { AddedLine } from './DuplicateHints'
 import { useItemQuery, useTrashItem, useUpdateItem } from './useItem'
 
 /**
@@ -267,6 +268,8 @@ export function DetailPage({ id }: { id: string }) {
       </Group>
       {/* After a save with Print label on: what became of the label (#420). */}
       <PrintNote inv={inv} item={id} />
+      {/* After **Add** on a duplicate hint (#378): what was added, and its Undo. */}
+      <AddedLine inv={inv} id={id} name={item.name} />
       <ErrorBanner error={banner} />
       {cycle ? (
         <Text size="sm" c="danger" role="alert">

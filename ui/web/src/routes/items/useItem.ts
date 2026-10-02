@@ -95,6 +95,28 @@ export function useAttachTag(
   })
 }
 
+/**
+ * Add to (or, with a negative delta, take from) an item's quantity RELATIVELY (#378, ruling 2):
+ * `PATCH { quantity_delta }`, applied in SQL as `quantity + delta`, so two people adding at once
+ * both count. **Add** on a duplicate hint and **Undo** on the item's screen both go through here,
+ * and neither ever sends an absolute `quantity`.
+ */
+export function useAddToQuantity(
+  inv: string,
+): UseMutationResult<ItemDto, ApiError, { id: string; delta: number }> {
+  const qc = useQueryClient()
+  return useMutation<ItemDto, ApiError, { id: string; delta: number }>({
+    mutationFn: ({ id, delta }) =>
+      unwrap(
+        api.PATCH('/api/v1/inventories/{inv}/items/{id}', {
+          params: { path: { inv, id } },
+          body: { quantity_delta: delta },
+        }),
+      ),
+    onSuccess: async () => invalidateInventory(qc, inv),
+  })
+}
+
 export function useTrashItem(inv: string): UseMutationResult<void, ApiError, string> {
   const qc = useQueryClient()
   return useMutation<void, ApiError, string>({

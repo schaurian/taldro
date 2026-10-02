@@ -18,6 +18,14 @@ export type PlacementAnswer = S['PlacementAnswer']
 export type Placement = S['Placement']
 export type PlacementBox = S['PlacementBox']
 export type PlacementRule = S['PlacementRule']
+/** Duplicate detection (#378): free and local, no provider, no AI action. */
+export type DuplicateProbe = S['DuplicateProbe']
+export type DuplicateRequest = S['DuplicateRequest']
+export type DuplicateAnswer = S['DuplicateAnswer']
+/** An `ItemDto` plus `path`, `signal` and `add_offer`. No score: nothing ranks two answers. */
+export type DuplicateMatch = S['DuplicateMatch']
+/** Strongest first: `tag`, `serial`, `barcode`, `name`, `meaning`. */
+export type DuplicateSignal = S['DuplicateSignal']
 export type TrashEntry = S['TrashEntry']
 export type LookupMatch = S['LookupMatch']
 export type GeneratedTag = S['GeneratedTag']
