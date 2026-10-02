@@ -18,6 +18,11 @@ env:
     visible:
       id: "browse.createConfirm"
     timeout: 10000
+# #374: the panel says where **Add** files the item, on Cancel's line, with its **Change**.
+- assertVisible:
+    id: "home.placeName"
+- assertVisible:
+    id: "home.placeChange"
 - tapOn:
     id: "browse.createName"
 - inputText: "e2e untagged ${RUN_ID}"

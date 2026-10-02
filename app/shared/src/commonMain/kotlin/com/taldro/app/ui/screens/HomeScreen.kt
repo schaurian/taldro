@@ -51,7 +51,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -65,6 +67,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -112,6 +115,7 @@ import com.taldro.app.ui.theme.extended
 import com.taldro.app.vm.HomeEvent
 import com.taldro.app.vm.HomeUiState
 import com.taldro.app.vm.HomeViewModel
+import com.taldro.app.vm.PlaceCopy
 import com.taldro.app.vm.ScanViewModel
 import kotlin.math.roundToInt
 
@@ -132,6 +136,7 @@ import kotlin.math.roundToInt
  * be read from across a garage now that the inventory fills it.
  */
 @Composable
+@OptIn(ExperimentalComposeUiApi::class) // BackHandler, as `DraftScreen` uses it.
 @Suppress("LongParameterList", "LongMethod")
 fun HomeScreen(
     vm: HomeViewModel,
@@ -325,6 +330,26 @@ fun HomeScreen(
             stripTopPx = stripTopPx,
             stripHeightPx = stripHeightPx,
         )
+        // #374: the draft form's picker, drawn over Home while the create panel's **Change** has it open. In
+        // this composition and not a sheet, for the reason `PlacePicker` records (one Compose root for Maestro).
+        state.placePicker?.let { picker ->
+            BackHandler { vm.closePlacePicker() }
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                PlacePicker(
+                    picker,
+                    PlacePickerActions(
+                        setQuery = vm::setPlaceQuery,
+                        pick = vm::pickPlace,
+                        confirm = vm::confirmPlace,
+                        cancel = vm::closePlacePicker,
+                    ),
+                    Modifier.statusBarsPadding().navigationBarsPadding().imePadding(),
+                )
+            }
+        }
         lookup?.let { initial ->
             LookupPanel(
                 initial = initial,
@@ -1003,16 +1028,41 @@ private fun HomeBar(
         if (queued) QueuedChip()
         if (state.canShowCreate) {
             if (state.creating) {
-                // One node and one tag for both halves of the control: the panel adds no second cancel node.
-                TextButton(
-                    onClick = vm::toggleCreate,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = SECONDARY_TARGET_DP.dp)
-                            .testTag(Tags.BROWSE_CREATE),
-                ) { Text("Cancel") }
+                // #374: **Goes in** shares Cancel's line rather than adding one -- `ThumbBar` caps at 45 % of the
+                // screen and a fourth stacked row pushed **Add** off the bottom edge before (see below). The draft
+                // form's reason and path lines do not fit here; the place's name and **Change** do.
+                Row(
+                    modifier = Modifier.fillMaxWidth().testTag(Tags.HOME_PLACE),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(PlaceCopy.LABEL, style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            state.placeName ?: PlaceCopy.TOP,
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier =
+                                Modifier
+                                    .testTag(Tags.HOME_PLACE_NAME)
+                                    .semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
+                    TextButton(
+                        onClick = vm::openPlacePicker,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.heightIn(min = SECONDARY_TARGET_DP.dp).testTag(Tags.HOME_PLACE_CHANGE),
+                    ) { Text(PlaceCopy.CHANGE) }
+                    // One node and one tag for both halves of the control: the panel adds no second cancel node.
+                    TextButton(
+                        onClick = vm::toggleCreate,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier =
+                            Modifier
+                                .heightIn(min = SECONDARY_TARGET_DP.dp)
+                                .testTag(Tags.BROWSE_CREATE),
+                    ) { Text("Cancel") }
+                }
                 // ONE row, not two. The `ThumbBar` caps at 45 % of the screen and this panel already stacks
                 // Cancel, a field and the 56 dp primary; a second full-width field pushed **Add** off the
                 // bottom edge — the bar's end-anchored scroll is remembered from before the panel opened, so

@@ -8,6 +8,9 @@ import com.taldro.app.api.generated.models.InventorySummary
 import com.taldro.app.api.generated.models.ItemDto
 import com.taldro.app.api.generated.models.ItemsPage
 import com.taldro.app.api.generated.models.Numbering
+import com.taldro.app.api.generated.models.PathEntry
+import com.taldro.app.api.generated.models.Placement
+import com.taldro.app.api.generated.models.PlacementRequest
 import com.taldro.app.auth.ActiveInventory
 import com.taldro.app.auth.role
 import com.taldro.app.index.TagIndex
@@ -36,6 +39,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -86,6 +90,18 @@ data class HomeUiState(
     /** Its counter's next value, so the helper line can name the number this create will get. */
     val nextNumber: Int = 0,
     val busy: Boolean = false,
+    /** #374 on Home's panel: where **Add** files the item. Null is the top level, the panel's old only answer. */
+    val createParentId: String? = null,
+    /** The box's name for the panel's **Goes in** line; null draws **Top level**. */
+    val placeName: String? = null,
+    /** The box's ancestors, root first; only a suggestion carries them. */
+    val placePath: List<PathEntry> = emptyList(),
+    /** Why this place, in words; only a suggestion has one. */
+    val placeReason: String? = null,
+    /** Picked by the person: no later answer replaces it (MA2, as on the draft form). */
+    val placePinned: Boolean = false,
+    /** The picker while it is open, drawn over Home; null while closed. */
+    val placePicker: PlacePickerState? = null,
 ) {
     val searching: Boolean get() = query.isNotBlank()
 
@@ -174,6 +190,12 @@ class HomeViewModel(
 
     private val query = MutableStateFlow("")
 
+    /** #374: the words to ask about, or null for "ask nothing". Debounced in `init`. */
+    private val placeWords = MutableStateFlow<PlacementRequest?>(null)
+
+    /** The picker's search, or null while it is closed. */
+    private val pickerQueries = MutableStateFlow<String?>(null)
+
     /** Everything loaded so far for the current (scope, query), in the server's order. */
     private var loaded: List<ItemDto> = emptyList()
 
@@ -215,6 +237,21 @@ class HomeViewModel(
         // The locate lines are snapshot reads, so they are stale until the index publishes. Re-render on every
         // index transition: Empty -> Loading -> Ready is exactly the skeleton -> chain sequence of 4.3.
         viewModelScope.launch { index.state.collect { render() } }
+        // #374, the draft form's rule on Home's panel: one request per settled pause, the latest name only. A
+        // failure -- an older server's 404 -- is no suggestion and no notice; a closed or pinned panel takes none.
+        viewModelScope.launch {
+            placeWords.debounce(PLACE_DEBOUNCE_MS).distinctUntilChanged().collectLatest { body ->
+                if (body == null) return@collectLatest
+                val result = items.suggestPlacement(body)
+                if (result is ApiResult.Ok) {
+                    val suggestion = result.value.suggestion ?: return@collectLatest
+                    _state.update { it.withSuggestion(suggestion) }
+                }
+            }
+        }
+        viewModelScope.launch {
+            pickerQueries.debounce(PICK_DEBOUNCE_MS).collectLatest { q -> if (q != null) loadPickRows(q) }
+        }
     }
 
     // --- steering ---
@@ -422,7 +459,8 @@ class HomeViewModel(
     // --- new item ---
 
     fun toggleCreate() {
-        _state.update { it.copy(creating = !it.creating, createName = "", createNumber = "", error = null) }
+        _state.update { it.closedCreate().copy(creating = !it.creating, error = null) }
+        placeWords.value = null
         // The switch shows only while this inventory has a printer, so ask as the panel opens (#420).
         if (_state.value.creating) viewModelScope.launch { autoPrint?.refresh() }
     }
@@ -434,13 +472,69 @@ class HomeViewModel(
         autoPrint?.setOn(on)
     }
 
-    fun setCreateName(name: String) = _state.update { it.copy(createName = name) }
+    fun setCreateName(name: String) {
+        _state.update { it.copy(createName = name) }
+        placeChanged()
+    }
 
     fun setCreateNumber(number: String) = _state.update { it.copy(createNumber = number) }
 
+    // --- the place (#374) ---
+
+    private fun placeChanged() {
+        val st = _state.value
+        placeWords.value = if (st.placePinned || !st.creating) null else placementBody(st.createName, "", emptyList())
+    }
+
+    fun openPlacePicker() {
+        _state.update { it.copy(placePicker = PlacePickerState()) }
+        pickerQueries.value = ""
+    }
+
+    fun setPlaceQuery(q: String) {
+        _state.update { st -> st.copy(placePicker = st.placePicker?.copy(query = q, loading = true)) }
+        pickerQueries.value = q
+    }
+
+    fun pickPlace(pick: PlacePick) = _state.update { st -> st.copy(placePicker = st.placePicker?.copy(picked = pick)) }
+
+    /** The person's choice: it pins the place, so no later answer replaces it (MA2). */
+    fun confirmPlace() {
+        val pick = _state.value.placePicker?.picked ?: return
+        _state.update {
+            it.copy(
+                createParentId = pick.id,
+                placeName = pick.id?.let { pick.name },
+                placePath = emptyList(),
+                placeReason = null,
+                placePinned = true,
+                placePicker = null,
+            )
+        }
+        pickerQueries.value = null
+        placeWords.value = null
+    }
+
+    fun closePlacePicker() {
+        _state.update { it.copy(placePicker = null) }
+        pickerQueries.value = null
+    }
+
+    /** Empty: the top level's first page, as Browse shows it. Otherwise the whole inventory's matches. */
+    private suspend fun loadPickRows(q: String) {
+        val result = if (q.isBlank()) items.children(null) else items.search(q.trim())
+        _state.update { st ->
+            val picker = st.placePicker ?: return@update st
+            when (result) {
+                is ApiResult.Ok -> st.copy(placePicker = picker.copy(rows = result.value.items, loading = false))
+                is ApiResult.Err -> st.copy(placePicker = picker.copy(loading = false))
+            }
+        }
+    }
+
     /**
-     * **New item** from Home creates at the TOP LEVEL — Home has no level of its own, and an item created from
-     * the flat listing has nowhere else to go. Creating inside a box is Place's **New item here**.
+     * **New item** from Home creates where the panel's **Goes in** line says (#374): the top level until the
+     * name earns a suggestion or the person picks a place. Creating inside a box is also Place's **New item here**.
      */
     fun create() {
         val st = _state.value
@@ -456,11 +550,12 @@ class HomeViewModel(
                 CreateItem(
                     name = st.createName.trim(),
                     number = st.createNumber.trim().ifBlank { null },
-                    parentId = null,
+                    parentId = st.createParentId,
                 )
             when (val r = items.create(body)) {
                 is ApiResult.Ok -> {
-                    _state.update { it.copy(creating = false, createName = "", createNumber = "", busy = false) }
+                    _state.update { it.closedCreate().copy(creating = false, busy = false) }
+                    placeWords.value = null
                     setQuery("")
                     // Push before the reload, so the screen changes at once; this entry stays on the stack and
                     // the refetch below completes behind it.
@@ -476,6 +571,9 @@ class HomeViewModel(
 
     companion object {
         const val SEARCH_DEBOUNCE_MS = 250L
+
+        /** The picker's search settles faster than the placement ask, as on the draft form. */
+        const val PICK_DEBOUNCE_MS = 250L
 
         /**
          * One page. Fifty, not the level listing's thousand: Home is the first screen after launch and a first
@@ -543,4 +641,30 @@ internal fun sorted(
             items.sortedWith(
                 compareByDescending<ItemDto> { it.quantity }.thenBy { it.name.lowercase() },
             )
+    }
+
+/** The panel emptied: no name, no number, back to the top level with nothing pinned and no picker. */
+private fun HomeUiState.closedCreate(): HomeUiState =
+    copy(
+        createName = "",
+        createNumber = "",
+        createParentId = null,
+        placeName = null,
+        placePath = emptyList(),
+        placeReason = null,
+        placePinned = false,
+        placePicker = null,
+    )
+
+/** An answer, applied -- unless the person picked a place or closed the panel since it was asked (MA1, MA2). */
+private fun HomeUiState.withSuggestion(s: Placement): HomeUiState =
+    if (placePinned || !creating) {
+        this
+    } else {
+        copy(
+            createParentId = s.place?.id,
+            placeName = s.place?.name,
+            placePath = s.place?.path.orEmpty(),
+            placeReason = PlaceCopy.reason(s),
+        )
     }
