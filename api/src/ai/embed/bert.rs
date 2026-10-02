@@ -130,4 +130,9 @@ impl Embedder for BertEmbedder {
             .pop()
             .expect("one in, one out"))
     }
+    /// One forward pass per `BATCH`. Padding does not move a vector: the pooled sum is masked, and
+    /// `tests/embed_model.rs::padding_does_not_change_a_vector` holds the real model to that.
+    fn embed_queries(&self, texts: &[String]) -> anyhow::Result<Vec<Vec<f32>>> {
+        self.forward(texts)
+    }
 }

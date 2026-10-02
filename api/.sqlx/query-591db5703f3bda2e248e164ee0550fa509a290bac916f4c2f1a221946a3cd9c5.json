@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select q.ord as \"ord!\",\n                  n.id as \"id!\",\n                  n.score as \"score!\"\n             from unnest($2::text[]) with ordinality as q(vec, ord)\n             cross join lateral (\n                   select e.item_id as id,\n                          (1 - (e.text_vec <=> q.vec::vector))::float4 as score,\n                          e.text_vec <=> q.vec::vector as distance\n                     from item_embeddings e\n                     join items i on i.id = e.item_id\n                    where e.inventory_id = $1\n                      and i.inventory_id = $1\n                      and i.deleted_at is null\n                      and e.text_vec is not null\n                      and e.model = $4\n                    order by e.text_vec <=> q.vec::vector\n                    limit $3\n             ) n\n            order by q.ord, n.distance",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ord!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "score!",
+        "type_info": "Float4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "591db5703f3bda2e248e164ee0550fa509a290bac916f4c2f1a221946a3cd9c5"
+}

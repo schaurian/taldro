@@ -373,8 +373,9 @@ pub async fn candidates_by_id(
 /// intake calls; the route validates first and then calls this. Writes nothing.
 ///
 /// One exact statement for the whole batch. Meaning only when this server has embeddings AND
-/// `DUP_FLOOR` ships: one blocking task embeds every probe with words, in a loop; a probe whose
-/// embedding fails is answered from the exact signals alone.
+/// `DUP_FLOOR` ships: every probe with words is embedded in one batch, and every embedded probe's
+/// nearest neighbours are read in one statement (#456); a probe whose embedding fails is answered
+/// from the exact signals alone.
 pub async fn check(
     state: &AppState,
     inventory_id: Uuid,
@@ -407,38 +408,61 @@ pub async fn check(
                 })
                 .collect();
             let embedder = embeddings.embedder_arc();
-            let vectors = tokio::task::spawn_blocking(move || {
-                texts
-                    .iter()
-                    .map(|t| t.as_ref().map(|t| embedder.embed_query(t)))
-                    .collect::<Vec<_>>()
+            let vectors: Vec<Option<Vec<f32>>> = tokio::task::spawn_blocking(move || {
+                let wanted: Vec<String> = texts.iter().flatten().cloned().collect();
+                if wanted.is_empty() {
+                    return vec![None; texts.len()];
+                }
+                match embedder.embed_queries(&wanted) {
+                    Ok(batch) if batch.len() == wanted.len() => {
+                        let mut batch = batch.into_iter();
+                        texts
+                            .iter()
+                            .map(|t| t.as_ref().and_then(|_| batch.next()))
+                            .collect()
+                    }
+                    // The batch failed as a whole: one probe at a time, so a probe that cannot be
+                    // embedded is a narrower answer for that probe and not for the batch.
+                    batch => {
+                        if let Err(err) = batch {
+                            tracing::warn!(error = %err, "embedding the duplicate batch failed; one probe at a time");
+                        }
+                        texts
+                            .iter()
+                            .map(|t| {
+                                t.as_ref().and_then(|t| match embedder.embed_query(t) {
+                                    Ok(v) => Some(v),
+                                    Err(err) => {
+                                        tracing::warn!(error = %err, "embedding a duplicate probe failed; exact signals only");
+                                        metrics::counter!("taldro_embedding_failures_total").increment(1);
+                                        None
+                                    }
+                                })
+                            })
+                            .collect()
+                    }
+                }
             })
             .await
             .map_err(|e| AppError::Internal(e.into()))?;
-            let model = embeddings.embedder().model();
-            let mut out = Vec::with_capacity(n);
-            for vector in vectors {
-                out.push(match vector {
+            // Every embedded probe's neighbours in one statement, then back to its own slot.
+            let embedded: Vec<Vec<f32>> = vectors.iter().flatten().cloned().collect();
+            let mut found = retrieve::meaning_scored_many(
+                &state.pool,
+                inventory_id,
+                &embedded,
+                embeddings.embedder().model(),
+                MEANING_NEIGHBOURS,
+            )
+            .await?
+            .into_iter();
+            vectors
+                .iter()
+                .map(|v| match v {
+                    Some(_) => found.next().unwrap_or_default(),
                     None => Vec::new(),
-                    Some(Ok(v)) => {
-                        retrieve::meaning_scored(
-                            &state.pool,
-                            inventory_id,
-                            &v,
-                            model,
-                            MEANING_NEIGHBOURS,
-                        )
-                        .await?
-                    }
-                    // One probe that failed to embed is a narrower answer, not a failed batch.
-                    Some(Err(err)) => {
-                        tracing::warn!(error = %err, "embedding a duplicate probe failed; exact signals only");
-                        metrics::counter!("taldro_embedding_failures_total").increment(1);
-                        Vec::new()
-                    }
-                });
-            }
-            out
+                })
+                .collect()
         }
         _ => vec![Vec::new(); n],
     };

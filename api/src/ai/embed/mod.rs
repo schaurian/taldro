@@ -28,6 +28,12 @@ pub trait Embedder: Send + Sync + 'static {
     fn model(&self) -> &str;
     fn embed_passages(&self, texts: &[String]) -> anyhow::Result<Vec<Vec<f32>>>;
     fn embed_query(&self, text: &str) -> anyhow::Result<Vec<f32>>;
+    /// Several queries, one vector each, in order. The default is one `embed_query` per text; a
+    /// model that can batch overrides it with one forward pass (#456: a 50-probe duplicate check
+    /// spent most of its 2 s budget on 50 single-text passes).
+    fn embed_queries(&self, texts: &[String]) -> anyhow::Result<Vec<Vec<f32>>> {
+        texts.iter().map(|t| self.embed_query(t)).collect()
+    }
 }
 
 /// What an item is, for the purpose of being found: what it is called, what it is, what it is

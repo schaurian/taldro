@@ -121,6 +121,17 @@ impl Embedder for FakeEmbedder {
             .push(text.to_owned());
         Ok(self.vector(text))
     }
+
+    /// One call however many texts, as the real model's batch is one forward pass: what lets a
+    /// test count that a batch was embedded once and not once per text.
+    fn embed_queries(&self, texts: &[String]) -> anyhow::Result<Vec<Vec<f32>>> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.queries
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .extend(texts.iter().cloned());
+        Ok(texts.iter().map(|t| self.vector(t)).collect())
+    }
 }
 
 #[cfg(test)]
