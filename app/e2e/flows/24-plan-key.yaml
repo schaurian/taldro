@@ -45,6 +45,15 @@ env:
     when:
       platform: iOS
     file: subflows/ios-settle.yaml
+# The scroll stops wherever its last step lands once the anchor shows, and on an account with one device
+# token that step carries `settings.planAbout` off the top: runs 20261002T045124Z and 20261002T053449Z
+# (#429) failed here with the Plan card's link on screen and its line just above it. Scrolling back UP to
+# the line is a no-op when it is already visible, and leaves `settings.planOpen` whole under it.
+- scrollUntilVisible:
+    element:
+      id: "settings.planAbout"
+    direction: UP
+    timeout: 20000
 - assertVisible:
     id: "settings.planAbout"
     text: "Free, for personal use"
