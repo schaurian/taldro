@@ -265,7 +265,39 @@ device_free_mb() {
   adb_run -s "$ANDROID_SERIAL" shell df -k /data 2>/dev/null | tr -d '\r' | awk 'NR == 2 && $4 ~ /^[0-9]+$/ { print int($4 / 1024) }'
 }
 
-# prepare_device: a device fit to drive -- no stale ANR dialog in front (see [hide_error_dialogs]), new ones
+# reset_display_settings: font scale 1.0, no forced density, the image's navigation mode. They live in the
+# AVD's /data, so whatever another run or a manual session left (the accessibility lane left font_scale 2.0
+# on 2026-10-02) outlives reboots and silently changes every layout a flow taps through. Each one is put
+# back on every run and logged when it was off. A wiped device has the image defaults, gestural navigation
+# (navigation_mode 2) on the API 36 Play image; TALDRO_E2E_NAV_MODE overrides that (0 three-button,
+# 1 two-button). An unreadable value is left alone, and a failed reset is logged, never fatal.
+E2E_NAV_MODE="${TALDRO_E2E_NAV_MODE:-2}"
+device_setting() { # <namespace> <key> -> value ("null" when unset), empty when adb gives no answer
+  adb_run -s "$ANDROID_SERIAL" shell settings get "$1" "$2" 2>/dev/null | tr -d '\r' | head -n1
+}
+reset_display_settings() {
+  local old overlay
+  old="$(device_setting system font_scale)"
+  case "$old" in '' | null | 1 | 1.0) ;; *) log "font_scale was ${old}; resetting it to 1.0" ;; esac
+  adb_run -s "$ANDROID_SERIAL" shell settings put system font_scale 1.0 >/dev/null 2>&1 ||
+    log "could not reset font_scale; layouts may not match the flows"
+  old="$(device_setting secure display_density_forced)"
+  if [ -n "$old" ] && [ "$old" != null ]; then
+    log "display_density_forced was ${old}; resetting the density"
+    adb_run -s "$ANDROID_SERIAL" shell wm density reset >/dev/null 2>&1 ||
+      log "could not reset the display density; layouts may not match the flows"
+  fi
+  old="$(device_setting secure navigation_mode)"
+  if [ -n "$old" ] && [ "$old" != null ] && [ "$old" != "$E2E_NAV_MODE" ]; then
+    case "$E2E_NAV_MODE" in 0) overlay=threebutton ;; 1) overlay=twobutton ;; *) overlay=gestural ;; esac
+    log "navigation_mode was ${old}; switching it back to ${E2E_NAV_MODE} (${overlay})"
+    adb_run -s "$ANDROID_SERIAL" shell cmd overlay enable-exclusive --category \
+      "com.android.internal.systemui.navbar.${overlay}" >/dev/null 2>&1 ||
+      log "could not switch the navigation mode; flows may swipe the wrong way"
+  fi
+}
+
+# prepare_device: a device fit to drive -- default display settings (see [reset_display_settings]), no stale ANR dialog in front (see [hide_error_dialogs]), new ones
 # hidden, and room on /data. The AVD's /data only ever grows. Nothing in a run wipes it, every run leaves an
 # export in Downloads, and the Play-enabled image updates its own apps in the background; by 2026-09-30 it
 # was 5.0 of 5.8 GiB with 627 MiB free, and `installDebug` died with INSTALL_FAILED_INSUFFICIENT_STORAGE
@@ -277,6 +309,7 @@ prepare_device() {
   adb_run -s "$ANDROID_SERIAL" shell \
     'rm -f /storage/emulated/0/Download/e2e-*.zip /storage/emulated/0/Download/taldro-import-fixture.zip' \
     >/dev/null 2>&1 || log "could not clear earlier runs' files from Downloads; continuing"
+  reset_display_settings
   if anr_dialog_focused; then
     log "an ANR dialog left over from an earlier run holds the device's focus; cold booting ${AVD_NAME}"
     kill_emulator
