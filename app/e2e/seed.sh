@@ -3,6 +3,7 @@
 #   seed.sh pass1      e2e-<RUN_ID> and e2e-<RUN_ID>-other, two invites, throwaway user a, the fixtures, env.pass1
 #   seed.sh pass2      e2e-<RUN_ID>-p2 with the same fixtures for the FORCE_NO_INDEX pass, env.pass2
 #   seed.sh teardown   deletes what the run created, including user b from flow 02
+#   seed.sh prune      only the stale e2e-* sweep pass1 starts with (below); RUN_ID may be any label
 # Environment: TALDRO_E2E_BASE_URL, TALDRO_E2E_SEED_TOKEN, RUN_ID, OUT_DIR (run.sh exports all four), and
 # optionally TALDRO_E2E_OWNER_EMAIL / TALDRO_E2E_OWNER_PASSWORD for flows 21 and 22 (see below). Neither
 # needs anything seeded of its own: the owner owns every e2e-<RUN_ID> inventory this script creates, so the
@@ -287,20 +288,29 @@ seed_place() {
   echo "E2E_PLACE_INVENTORY_ID=$inv"
 }
 
-# Inventories named e2e-* older than a day, from a run that failed and left its fixtures behind.
+# Inventories named e2e-* from ANY earlier run, not just this one, older than E2E_PRUNE_AGE_HOURS (6 by
+# default): failed runs leave their fixtures behind, and 43 of them on staging made the flows scroll. 6 h is
+# far longer than a run, so a concurrent Android or iOS run's inventories are never touched. The age is
+# compared in epoch seconds inside jq, which reads the API's RFC 3339 created_at (fraction and offset
+# stripped) the same way on GNU and BSD. A delete that fails is logged and skipped, never fatal: pruning
+# is housekeeping, and the run it precedes must still start.
+E2E_PRUNE_AGE_HOURS="${E2E_PRUNE_AGE_HOURS:-6}"
 prune_old() {
-  local cutoff id
-  # GNU date and BSD date spell "a day ago" differently and neither accepts the other's flag, and
-  # the iOS e2e run is on macOS. `date -u -v-1d` is BSD's; `date -u -d` is GNU's.
-  cutoff="$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null ||
-    date -u -v-1d +%Y-%m-%dT%H:%M:%SZ)"
-  api GET /inventories "$SEED_TOKEN" |
-    jq -r --arg cutoff "$cutoff" \
-      '.[] | select(.role == "owner") | select(.name | startswith("e2e-")) | select(.created_at < $cutoff) | .id' |
-    while read -r id; do
-      log "pruning stale inventory $id"
-      api DELETE "/inventories/$id" "$SEED_TOKEN" >/dev/null
-    done
+  local cutoff id list kept pruned=0
+  cutoff=$(($(date -u +%s) - E2E_PRUNE_AGE_HOURS * 3600))
+  list="$(api GET /inventories "$SEED_TOKEN")"
+  for id in $(printf '%s' "$list" | jq -r --argjson cutoff "$cutoff" '
+      .[] | select(.role == "owner") | select(.name | startswith("e2e-"))
+      | select((.created_at | sub("\\.[0-9]+"; "") | sub("(\\+00:00|Z)$"; "Z") | fromdateiso8601) < $cutoff)
+      | .id'); do
+    if api_try DELETE "/inventories/$id" "$SEED_TOKEN" >/dev/null; then
+      pruned=$((pruned + 1))
+    else
+      log "prune: could not delete stale inventory $id (HTTP ${HTTP_STATUS:-none})"
+    fi
+  done
+  kept="$(printf '%s' "$list" | jq '[.[] | select(.role == "owner") | select(.name | startswith("e2e-"))] | length')"
+  log "prune: deleted $pruned stale e2e-* inventories older than ${E2E_PRUNE_AGE_HOURS}h; $((kept - pruned)) e2e-* left"
 }
 
 pass1() {
@@ -415,9 +425,12 @@ teardown() {
   log "teardown: done"
 }
 
+# Sourced (by test-lib.sh), it only defines the functions.
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 case "${1:-}" in
+  prune) prune_old ;;
   pass1) pass1 ;;
   pass2) pass2 ;;
   teardown) teardown ;;
-  *) die "usage: seed.sh pass1|pass2|teardown" ;;
+  *) die "usage: seed.sh prune|pass1|pass2|teardown" ;;
 esac
