@@ -37,6 +37,20 @@ button {
   font-size: max(1rem, 16px);
 }
 
+/* "Reduce motion" (WCAG 2.3.3): every CSS transition and animation becomes instant. Not `none`:
+   a component that waits for `transitionend` still gets one. Mantine's JS-driven transitions are
+   `respectReducedMotion` in `theme.ts`. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* `<main>` takes focus on every route change (see `AppShell`) and must not draw a ring for it. */
 main:focus {
   outline: none;

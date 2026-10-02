@@ -19,6 +19,7 @@ export function ImagePicker({
   disabled = false,
   framed = true,
   note = DEFAULT_NOTE,
+  alt,
 }: {
   /** The photo the server has stored, if any. */
   current: ImageInfo | null
@@ -44,6 +45,11 @@ export function ImagePicker({
    * first read as a second widget rather than as one section (spec, *New item*).
    */
   framed?: boolean
+  /**
+   * What the photo shows, for a screen reader: the item's name where there is one. Required,
+   * because an empty `alt` on the one picture of a thing hides it from anybody not looking.
+   */
+  alt: string
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
@@ -95,9 +101,9 @@ export function ImagePicker({
   const body = (
     <Stack gap="sm" align="flex-start">
       {shown === null ? (
-        <Photo image={showing} alt="" size="full" />
+        <Photo image={showing} alt={alt} size="full" />
       ) : (
-        <img className="hero" src={shown} alt="" decoding="async" />
+        <img className="hero" src={shown} alt={alt} decoding="async" />
       )}
 
       {/* A real `<input type="file">`, driven by the Mantine `Button` that LABELS it.

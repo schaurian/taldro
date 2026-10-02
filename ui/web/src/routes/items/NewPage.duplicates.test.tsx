@@ -7,7 +7,7 @@ import { InventoryContext, caps } from '@/api/roles'
 import type { DuplicateMatch } from '@/api/types'
 import { NewPage } from '@/routes/items/NewPage'
 import { DUPLICATE_DEBOUNCE_MS } from '@/routes/items/duplicateState'
-import { dupMatch, inventory, item } from '../../../test/fixtures'
+import { dupMatch, imageInfo, inventory, item } from '../../../test/fixtures'
 import { base } from '../../../test/handlers'
 import { renderWithRouter } from '../../../test/renderWithRouter'
 import { server } from '../../../test/server'
@@ -53,6 +53,24 @@ describe('NewPage — already here? (#378)', () => {
     expect(screen.getByText('Bohrmaschine, in Garage › Regal A')).toBeInTheDocument()
     // Quiet: nothing on it is an alert.
     expect(within(screen.getByTestId('new.duplicates')).queryByRole('alert')).toBeNull()
+  })
+
+  it('announces the hint through a polite region that was on the page before it', async () => {
+    // A live region that appears together with its text is not announced by most screen
+    // readers (a11y audit, 2026-10-02). Mutation: render the region only when there are matches
+    // -> the first `getByTestId` throws; drop `aria-live` -> the attribute assertion fails.
+    server.use(answers([dupMatch('name', { image: imageInfo(item(42).id) })]))
+    await mount()
+    const live = screen.getByTestId('new.duplicatesLive')
+    expect(live).toHaveAttribute('aria-live', 'polite')
+    expect(live).toBeEmptyDOMElement()
+    await userEvent.type(nameBox(), 'Bohrmaschine')
+    await screen.findByText('You may already have this:', {}, HINT)
+    expect(screen.getByTestId('new.duplicatesLive')).toBe(live)
+    expect(live).toHaveTextContent('Bohrmaschine, in Garage › Regal A')
+    // The thumbnail is the existing item's photo, named after it.
+    // Mutation: `alt=""` on the thumbnail -> no image by that name.
+    expect(within(live).getByRole('img', { name: 'Bohrmaschine' })).toBeInTheDocument()
   })
 
   it('leads with same for a tag answer', async () => {

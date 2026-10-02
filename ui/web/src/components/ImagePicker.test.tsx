@@ -46,6 +46,7 @@ function Form({
   return (
     <>
       <ImagePicker
+        alt="Cordless drill"
         current={current}
         value={image}
         onPicked={(w) => {
@@ -88,6 +89,25 @@ describe('ImagePicker', () => {
       ),
     )
     expect(picked).toEqual([{ base64: 'AQID', mime: 'image/jpeg' }])
+  })
+
+  it('names the photo after the item, stored or freshly picked', async () => {
+    // An empty `alt` hid the one picture of a thing from a screen reader (a11y audit,
+    // 2026-10-02). Mutation: `alt=""` on either branch -> the matching query finds no image.
+    decodesTo([1, 2, 3])
+    render(<Form current={imageInfo()} />)
+    expect(screen.getByRole('img', { name: 'Cordless drill' })).toHaveAttribute(
+      'src',
+      imageInfo().url,
+    )
+
+    await userEvent.upload(screen.getByLabelText(/replace the photo/i), pickable())
+    await waitFor(() =>
+      expect(screen.getByRole('img', { name: 'Cordless drill' })).toHaveAttribute(
+        'src',
+        'data:image/jpeg;base64,AQID',
+      ),
+    )
   })
 
   it('names the camera setting that fixes an image the browser cannot read', async () => {
@@ -144,6 +164,7 @@ describe('ImagePicker', () => {
   it('disables both controls while the form around it is saving', () => {
     render(
       <ImagePicker
+        alt="Cordless drill"
         current={imageInfo()}
         value={undefined}
         onPicked={() => undefined}

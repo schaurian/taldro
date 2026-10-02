@@ -510,6 +510,16 @@ jobs:
           npm run typecheck
           npm run test
           npm run build
+      # Accessibility, against the bundle just built: axe on every route in both colour schemes at
+      # 1280 and 390 px, the keyboard walks (sign in, New item, find, Printers, Labels: reachable,
+      # operable, a visible focus indicator) and reduced motion. Fails on a serious or critical
+      # axe violation or on any of the scripted checks. `--with-deps` installs Chromium's system
+      # libraries; both persist on a w0 runner after its first run, so this is ~1 min warm.
+      - name: Accessibility audit of the SPA
+        working-directory: ui/web
+        run: |
+          npx playwright-core install --with-deps chromium-headless-shell
+          npm run a11y
       - uses: dtolnay/rust-toolchain@d1031067263f94b142dd6c0ce24c5eb9d02d52a0 # master 2026-09-03
         with:
           toolchain: "1.94"

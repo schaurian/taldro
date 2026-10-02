@@ -101,10 +101,35 @@ img.thumb {
 
    The specificity is deliberate and is why this is a stylesheet rather than a theme value.
    Mantine sets `--input-bd` from `[data-mantine-color-scheme='…'] .m_<hash>:where(…)`, which is
-   (0,2,0); `:root[…]` plus the class is (0,3,0) and wins wherever it lands in the cascade. The
-   variable, rather than `border-color` directly: `:focus` swaps in `--input-bd-focus`, and a
-   colour hard-set here would outrank it and take the focus ring with it. */
-:root[data-mantine-color-scheme='light'] .mantine-Input-input,
-:root[data-mantine-color-scheme='dark'] .mantine-Input-input {
+   (0,2,0); `:root[…]` plus the classes is more and wins wherever it lands in the cascade. The
+   variable, rather than `border-color` directly, so the focus and error rules below can swap it. */
+:root[data-mantine-color-scheme='light']
+  .mantine-Input-wrapper:not([data-error])
+  .mantine-Input-input,
+:root[data-mantine-color-scheme='dark']
+  .mantine-Input-wrapper:not([data-error])
+  .mantine-Input-input {
   --input-bd: var(--taldro-outline-strong);
+}
+
+/* That rule outranks two more of Mantine's own swaps, so it leaves them alone (the `:not`) or
+   makes them itself. A field in error keeps Mantine's red border, which lives on the wrapper's
+   `[data-error]`; a focused field gets the focus colour, and a 2px ring rather than a 1px border
+   change so it reads as plainly as a button's outline. Before this, a focused text field, textarea
+   or select looked exactly like an unfocused one (the a11y keyboard walk, 2026-10-02). */
+:root[data-mantine-color-scheme]
+  .mantine-Input-wrapper:not([data-error])
+  .mantine-Input-input:is(:focus, :focus-within) {
+  --input-bd: var(--input-bd-focus);
+}
+:root[data-mantine-color-scheme] .mantine-Input-input:is(:focus, :focus-within) {
+  box-shadow: 0 0 0 1px var(--input-bd);
+}
+
+/* A link inside a sentence is underlined: its colour alone is not 3:1 against the dimmed text
+   around it (WCAG 1.4.1, axe `link-in-text-block`). A link that stands alone keeps
+   `underline="hover"` from the theme. */
+p .mantine-Anchor-root {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
