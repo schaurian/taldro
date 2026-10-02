@@ -101,6 +101,8 @@ data class ItemUiState(
     val tagDraft: String = "",
     val error: TaldroError? = null,
     val fieldErrors: Map<String, String> = emptyMap(),
+    /** #378: the line after **Add n to it** on a new-item form, with **Undo**; null when this visit has none. */
+    val added: AddedLine? = null,
 ) {
     val trashed: Boolean get() = item?.deletedAt != null
 
@@ -596,6 +598,35 @@ class ItemViewModel(
 
     fun clearError() {
         _state.update { it.copy(error = null) }
+    }
+
+    // --- added from a new-item form (#378) ---
+
+    /** The route said [n] were just added here. Once per visit: a recomposition does not bring **Undo** back. */
+    fun showAdded(n: Int) {
+        if (n > 0) _state.update { if (it.added == null) it.copy(added = AddedLine(n)) else it }
+    }
+
+    /** **Undo**: the same relative change, negated -- never the old quantity written back over someone else's. */
+    fun undoAdd() {
+        val line = _state.value.added ?: return
+        if (line.phase != AddedLine.Phase.OFFERED) return
+        _state.update { it.copy(added = line.copy(phase = AddedLine.Phase.UNDOING)) }
+        viewModelScope.launch {
+            when (val result = items.addToQuantity(itemId, -line.n)) {
+                is ApiResult.Ok -> {
+                    haptics.play(Feedback.CORRECTED)
+                    _state.update {
+                        it.copy(item = result.value, added = line.copy(phase = AddedLine.Phase.UNDONE))
+                    }
+                }
+
+                is ApiResult.Err -> {
+                    haptics.play(Feedback.ERROR)
+                    _state.update { it.copy(added = line.copy(phase = AddedLine.Phase.UNDO_FAILED)) }
+                }
+            }
+        }
     }
 
     // --- shared write tail ---

@@ -54,6 +54,17 @@ class Navigator(
     }
 
     /**
+     * #378: after **Add n to it** the form is gone (the caller popped it) and the existing item opens with the
+     * added line. Not [sameItem]-guarded: the form was on top, so no item is.
+     */
+    fun pushItemAdded(
+        id: String,
+        added: Int,
+    ) {
+        nav.navigate(ItemRoute(id, added = added))
+    }
+
+    /**
      * From a crumb on Item: never pushes onto an Item. Pops to the existing entry when the ancestor is on the stack;
      * otherwise pops every Item entry above the nearest non-Item entry and pushes the ancestor in their place.
      */

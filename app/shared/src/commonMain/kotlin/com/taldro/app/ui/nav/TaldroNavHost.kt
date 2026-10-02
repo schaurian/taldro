@@ -161,6 +161,7 @@ fun MainNavHost(
                     images = graph.images,
                     codeScanner = graph.codeScanner,
                     debug = graph.debug,
+                    added = route.added,
                 )
             }
             composable<LabelsRoute> { entry ->
@@ -209,6 +210,13 @@ fun MainNavHost(
                         navigator.back()
                         navigator.pushItem(id)
                     },
+                    // #378: the same order for **Add n to it** -- the form goes, the existing item opens.
+                    onAdded = { id, n ->
+                        navigator.back()
+                        navigator.pushItemAdded(id, n)
+                    },
+                    // **Open** goes OVER the form; Back returns to it, its view model kept on the back stack.
+                    onOpenItem = navigator::pushItem,
                 )
             }
             composable<InventoriesRoute> {

@@ -1,6 +1,9 @@
 package com.taldro.app.repo
 
 import com.taldro.app.api.generated.models.CreateItem
+import com.taldro.app.api.generated.models.DuplicateAnswer
+import com.taldro.app.api.generated.models.DuplicateProbe
+import com.taldro.app.api.generated.models.DuplicateRequest
 import com.taldro.app.api.generated.models.GeneratedTag
 import com.taldro.app.api.generated.models.ImageWrite
 import com.taldro.app.api.generated.models.ItemDetail
@@ -103,6 +106,12 @@ class ItemRepository(
         return client.call { items.suggestPlacement(inv, body) }
     }
 
+    /** #378: is any of these already here? Asking writes nothing; never stored. */
+    suspend fun findDuplicates(probes: List<DuplicateProbe>): ApiResult<DuplicateAnswer> {
+        val inv = active.id ?: return noInventory()
+        return client.call { items.findDuplicates(inv, DuplicateRequest(probes = probes)) }
+    }
+
     /**
      * One page of `q` inside one level: `parent` AND `q` in the same request, which the server has always
      * accepted (its two predicates compose) and no caller sent together before. [parentId] null is the top
@@ -192,6 +201,15 @@ class ItemRepository(
         id: String,
         quantity: Int,
     ): ApiResult<ItemDto> = patch(id, UpdateItem(quantity = quantity.coerceIn(0, MAX_QUANTITY)))
+
+    /**
+     * #378: **Add n to it** and its **Undo**. A RELATIVE change, applied by the server as `quantity + delta` in
+     * one statement, so two people adding at once both count -- never a quantity read here and written back.
+     */
+    suspend fun addToQuantity(
+        id: String,
+        delta: Int,
+    ): ApiResult<ItemDto> = patch(id, UpdateItem(quantityDelta = delta))
 
     suspend fun addTag(
         id: String,

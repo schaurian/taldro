@@ -10,6 +10,8 @@ import com.taldro.app.ai.FindHandoff
 import com.taldro.app.ai.autoDraftEnabled
 import com.taldro.app.api.generated.models.AiDraft
 import com.taldro.app.api.generated.models.CreateItem
+import com.taldro.app.api.generated.models.DuplicateMatch
+import com.taldro.app.api.generated.models.DuplicateProbe
 import com.taldro.app.api.generated.models.ImageWrite
 import com.taldro.app.api.generated.models.MyAi
 import com.taldro.app.api.generated.models.PathEntry
@@ -35,6 +37,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
@@ -93,7 +96,28 @@ data class DraftUiState(
     val placeFixed: Boolean = false,
     /** Non-null while the in-screen picker is open. */
     val placePicker: PlacePickerState? = null,
+    /** #378: the last answer, with the probe it answers; any failure is null, which is no hint. */
+    val duplicates: DuplicateAnswerFor? = null,
+    /** #378: the rows the person said are not the same, for this form (a retake keeps them). */
+    val dismissed: Set<String> = emptySet(),
+    /** #378: the match whose **Add** is in flight, so a second tap is inert. */
+    val dupAdding: String? = null,
+    /** #378: the match whose **Add** failed; its row says so and the form is untouched. */
+    val dupAddFailed: String? = null,
 ) {
+    /** #378: what the form holds now, as a probe. The draft form has no number field. */
+    val dupProbe get() =
+        duplicateProbe(
+            name,
+            description,
+            properties.filter { it.key.isNotBlank() }.associate { it.key.trim() to it.value },
+            tags,
+            null,
+        )
+
+    /** #378: the rows to draw -- only for an answer to exactly what the form holds now. */
+    val duplicateRows: List<DuplicateMatch> get() = visibleMatches(duplicates, dupProbe, dismissed)
+
     val canSave: Boolean get() = photo != null && name.isNotBlank() && !busy
 
     /**
@@ -117,6 +141,12 @@ sealed interface DraftEvent {
     /** The create landed: the screen pops and the caller opens the item it made. */
     data class Created(
         val itemId: String,
+    ) : DraftEvent
+
+    /** #378: **Add n to it** landed on an existing item: the form closes and that item opens, with **Undo**. */
+    data class Added(
+        val itemId: String,
+        val n: Int,
     ) : DraftEvent
 }
 
@@ -162,6 +192,10 @@ class DraftViewModel(
 
     /** The words to ask about, or null for "ask nothing". Debounced in `init`. */
     private val placeWords = MutableStateFlow<PlacementRequest?>(null)
+
+    /** #378: the words of the duplicate ask (debounced) and its tags (not debounced), beside [placeWords]. */
+    private val dupWords = MutableStateFlow(DuplicateProbe(name = ""))
+    private val dupTags = MutableStateFlow<List<String>>(emptyList())
 
     /** The picker's search, or null while it is closed. */
     private val pickerQueries = MutableStateFlow<String?>(null)
@@ -219,6 +253,27 @@ class DraftViewModel(
                     val suggestion = result.value.suggestion ?: return@collectLatest
                     mutable.update { it.withSuggestion(suggestion) }
                 }
+            }
+        }
+        // #378. The words settle for 500 ms, a tag asks at once; the latest probe only. Any failure -- an older
+        // server's 404, the contract's 501 -- is no hint, and no notice.
+        viewModelScope.launch {
+            combine(dupWords.debounce(DUP_DEBOUNCE_MS), dupTags) { w, tags ->
+                duplicateProbe(w.name, w.description.orEmpty(), w.properties.orEmpty(), tags, null)
+            }.distinctUntilChanged().collectLatest { probe ->
+                if (probe == null) return@collectLatest
+                val result = items.findDuplicates(listOf(probe))
+                val answer =
+                    (result as? ApiResult.Ok)?.let { ok ->
+                        DuplicateAnswerFor(
+                            probe,
+                            ok.value.results
+                                .firstOrNull()
+                                ?.matches
+                                .orEmpty(),
+                        )
+                    }
+                mutable.update { it.copy(duplicates = answer) }
             }
         }
         viewModelScope.launch {
@@ -388,17 +443,22 @@ class DraftViewModel(
         placeChanged()
     }
 
-    fun acceptTag(tag: String) =
+    fun acceptTag(tag: String) {
         mutable.update { it.copy(tags = it.tags + tag, suggestedTags = it.suggestedTags - tag) }
+        dupChanged()
+    }
 
     fun dismissTag(tag: String) = mutable.update { it.copy(suggestedTags = it.suggestedTags - tag) }
 
-    fun removeTag(tag: String) = mutable.update { it.copy(tags = it.tags - tag) }
+    fun removeTag(tag: String) {
+        mutable.update { it.copy(tags = it.tags - tag) }
+        dupChanged()
+    }
 
     fun clearError() = mutable.update { it.copy(error = null) }
 
     /** A new photograph is a new item: everything the old one produced goes, the ambient facts stay. */
-    fun retake() =
+    fun retake() {
         mutable.update {
             DraftUiState(
                 parentId = it.parentId,
@@ -412,8 +472,13 @@ class DraftViewModel(
                 placeReason = it.placeReason,
                 placePinned = it.placePinned,
                 placeFixed = it.placeFixed,
+                // #378: what the person said is not the same stays not the same for this form.
+                duplicates = it.duplicates,
+                dismissed = it.dismissed,
             )
         }
+        dupChanged()
+    }
 
     /**
      * The confirmation. One `POST …/items` with everything on screen, the photograph included. Nothing was
@@ -491,6 +556,44 @@ class DraftViewModel(
     private fun placeChanged() {
         val st = mutable.value
         placeWords.value = if (st.placePinned) null else placementBody(st.name, st.description, st.properties)
+        // The same words feed the duplicate ask (#378), pinned place or not.
+        dupChanged()
+    }
+
+    // --- already here? (#378) ---
+
+    private fun dupChanged() {
+        val st = mutable.value
+        val props = st.properties.filter { it.key.isNotBlank() }.associate { it.key.trim() to it.value }
+        dupWords.value = DuplicateProbe(name = st.name, description = st.description, properties = props)
+        dupTags.value = st.tags
+    }
+
+    /** **Not the same**: this row is gone for the rest of this form. */
+    fun dismissDuplicate(id: String) = mutable.update { it.copy(dismissed = it.dismissed + id) }
+
+    /**
+     * **Add n to it**: ONE relative PATCH on the existing item, and no create -- the draft's photograph is not
+     * attached. Success closes the form and opens that item with **Undo**; a failure keeps the form.
+     */
+    fun addToDuplicate(match: DuplicateMatch) {
+        val n = addCount(match, DRAFT_QUANTITY) ?: return
+        if (mutable.value.dupAdding != null) return
+        mutable.update { it.copy(dupAdding = match.id, dupAddFailed = null) }
+        viewModelScope.launch {
+            when (items.addToQuantity(match.id, n)) {
+                is ApiResult.Ok -> {
+                    haptics.play(Feedback.ADDED)
+                    mutable.update { it.copy(dupAdding = null) }
+                    channel.tryEmit(DraftEvent.Added(match.id, n))
+                }
+
+                is ApiResult.Err -> {
+                    haptics.play(Feedback.ERROR)
+                    mutable.update { it.copy(dupAdding = null, dupAddFailed = match.id) }
+                }
+            }
+        }
     }
 
     /** Empty: the top level's first page, as Browse shows it. Otherwise the whole inventory's matches. */

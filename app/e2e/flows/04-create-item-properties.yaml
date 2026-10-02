@@ -97,3 +97,128 @@ env:
 - assertVisible:
     id: "scan.state"
     text: "Idle"
+
+# #378, duplicate detection: a second New item with the same name says "You may already have this:", and
+# **Add 1 to it** raises the existing item's quantity instead of making a second one. Android only: the hint
+# lives on the photo form, and an iOS simulator has no camera. Its way in is flow 22's: **New item** -> the
+# camera control -> the shutter. The automatic draft is switched OFF first (Settings, through the Hub): the
+# throwaway user's draft runs for real on staging (run 20261002T073654Z: it appended "Flat-screen TV" to the
+# typed name), and a typed name is what this asserts on -- with no provider call spent on it.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: "home.hub"
+      - extendedWaitUntil:
+          visible:
+            id: "hub.root"
+          timeout: 10000
+      - tapOn:
+          id: "hub.settings"
+      - extendedWaitUntil:
+          visible:
+            id: "settings.root"
+          timeout: 10000
+      - scrollUntilVisible:
+          element:
+            id: "settings.aiAutodraft"
+          direction: DOWN
+          timeout: 15000
+      - runFlow:
+          when:
+            visible:
+              id: "settings.aiAutodraft"
+              checked: true
+          commands:
+            - tapOn:
+                id: "settings.aiAutodraft"
+      - assertVisible:
+          id: "settings.aiAutodraft"
+          checked: false
+      - back
+      - extendedWaitUntil:
+          visible:
+            id: "hub.root"
+          timeout: 10000
+      - back
+      - extendedWaitUntil:
+          visible:
+            id: "scan.root"
+          timeout: 10000
+      - tapOn:
+          id: "browse.create"
+      - extendedWaitUntil:
+          visible:
+            id: "browse.createPhoto"
+          timeout: 10000
+      - tapOn:
+          id: "browse.createPhoto"
+      - extendedWaitUntil:
+          notVisible:
+            id: "browse.createPhoto"
+          timeout: 10000
+      - runFlow:
+          when:
+            visible:
+              id: "com.android.permissioncontroller:id/permission_allow_foreground_only_button"
+          commands:
+            - tapOn:
+                id: "com.android.permissioncontroller:id/permission_allow_foreground_only_button"
+      - runFlow:
+          when:
+            visible:
+              id: "com.android.permissioncontroller:id/permission_allow_button"
+          commands:
+            - tapOn:
+                id: "com.android.permissioncontroller:id/permission_allow_button"
+      - extendedWaitUntil:
+          visible:
+            id: "draft.shutter"
+          timeout: 20000
+      - tapOn:
+          id: "draft.shutter"
+      - extendedWaitUntil:
+          visible:
+            id: "draft.name"
+          timeout: 20000
+      - tapOn:
+          id: "draft.name"
+      - inputText: "e2e created ${RUN_ID}"
+      # The keyboard first, as flow 13 does: `hideKeyboard` with no keyboard up is a BACK, which would close
+      # the form.
+      - extendedWaitUntil:
+          visible:
+            id: "com.google.android.inputmethod.latin:id/.*"
+          timeout: 10000
+      - hideKeyboard
+      # 30 s: the 500 ms debounce, one request on staging and a hierarchy dump under load.
+      - extendedWaitUntil:
+          visible:
+            id: "dup.lead"
+            text: "You may already have this:"
+          timeout: 30000
+      - assertVisible:
+          id: "dup.where"
+          text: "e2e created ${RUN_ID}.*"
+      - takeScreenshot: app/e2e/out/${RUN_ID}/draft-duplicate
+      # The button's tag and its label are two nodes to Maestro (the label is the child), so: the words, then
+      # the tap by tag -- the same split `draft.save` gets in flow 22.
+      - assertVisible: "Add 1 to it"
+      - tapOn:
+          id: "dup.add"
+      # The form is gone and the existing item is open, saying what happened, with **Undo**.
+      - extendedWaitUntil:
+          visible:
+            id: "item.added"
+            text: "Added to e2e created ${RUN_ID}"
+          timeout: 15000
+      - assertVisible:
+          id: "item.addedUndo"
+      - assertVisible:
+          id: "item.quantity"
+          text: "2×"
+      - takeScreenshot: app/e2e/out/${RUN_ID}/item-added
+      - back
+      - assertVisible:
+          id: "scan.root"

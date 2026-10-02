@@ -12,6 +12,8 @@ object ScanRoute
 @Serializable
 data class ItemRoute(
     val id: String,
+    /** #378: how many **Add n to it** just added here from a new-item form; the screen offers **Undo**. */
+    val added: Int = 0,
 )
 
 @Serializable

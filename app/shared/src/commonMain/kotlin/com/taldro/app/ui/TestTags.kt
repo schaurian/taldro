@@ -583,6 +583,17 @@ object Tags {
     const val DRAFT_ERROR = "draft.error"
     const val DRAFT_ERROR_CODE = "draft.errorCode"
 
+    // Duplicate detection (#378): the rows under the draft's name, and the added line on the item.
+    const val DUP_ROW = "dup.row"
+    const val DUP_LEAD = "dup.lead"
+    const val DUP_WHERE = "dup.where"
+    const val DUP_OPEN = "dup.open"
+    const val DUP_ADD = "dup.add"
+    const val DUP_ADD_FAILED = "dup.addFailed"
+    const val DUP_DISMISS = "dup.dismiss"
+    const val ITEM_ADDED = "item.added"
+    const val ITEM_ADDED_UNDO = "item.addedUndo"
+
     // --- find by photo (#342): the option on Look up, and the surface it opens ---
 
     /** The **AI photo** option on the look-up panel. Composed only where `GET /server` said `ai.find`. */
@@ -1209,6 +1220,15 @@ object Tags {
             PLACE_PICKER_CANCEL,
             DRAFT_ERROR,
             DRAFT_ERROR_CODE,
+            DUP_ROW,
+            DUP_LEAD,
+            DUP_WHERE,
+            DUP_OPEN,
+            DUP_ADD,
+            DUP_ADD_FAILED,
+            DUP_DISMISS,
+            ITEM_ADDED,
+            ITEM_ADDED_UNDO,
             BROWSE_CREATE_PHOTO,
             FIND_OPTION,
             FIND_HINT,

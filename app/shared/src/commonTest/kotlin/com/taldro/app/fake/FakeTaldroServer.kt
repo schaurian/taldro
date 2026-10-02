@@ -1485,6 +1485,8 @@ class FakeTaldroServer(
         obj["name"]?.jsonPrimitive?.contentOrNull?.let { row.name = it }
         obj["description"]?.jsonPrimitive?.contentOrNull?.let { row.description = it }
         obj["quantity"]?.jsonPrimitive?.int?.let { row.quantity = it }
+        // #378: relative, as the API applies it (`quantity + delta` in one statement).
+        obj["quantity_delta"]?.jsonPrimitive?.int?.let { row.quantity += it }
         if (obj.containsKey("image")) row.image = obj["image"] !is JsonNull
         row.updatedAt = clock.now()
         clock.advance(1.milliseconds)

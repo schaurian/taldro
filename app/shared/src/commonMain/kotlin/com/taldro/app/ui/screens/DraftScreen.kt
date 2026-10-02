@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.taldro.app.ai.AiCopy
 import com.taldro.app.ai.AiCounter
+import com.taldro.app.api.generated.models.DuplicateMatch
 import com.taldro.app.platform.ImageSource
 import com.taldro.app.print.PrintLabelSwitch
 import com.taldro.app.scan.CameraPreview
@@ -65,6 +66,7 @@ import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.components.TagBadges
 import com.taldro.app.ui.components.ThumbBar
 import com.taldro.app.ui.components.draftedField
+import com.taldro.app.vm.DRAFT_QUANTITY
 import com.taldro.app.vm.DraftEvent
 import com.taldro.app.vm.DraftStage
 import com.taldro.app.vm.DraftUiState
@@ -72,6 +74,7 @@ import com.taldro.app.vm.DraftViewModel
 import com.taldro.app.vm.PlaceCopy
 import com.taldro.app.vm.PlacePick
 import com.taldro.app.vm.PlacePickerState
+import com.taldro.app.vm.addCount
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.decodeToImageBitmap
@@ -94,13 +97,22 @@ fun DraftScreen(
     onClose: () -> Unit,
     onCreated: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** #378: **Add n to it** landed; the host closes the form and opens that item. */
+    onAdded: (String, Int) -> Unit = { _, _ -> },
+    /** #378: **Open** on a row pushes the item over the form. */
+    onOpenItem: (String) -> Unit = {},
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val cameraState = codeScanner?.state?.collectAsState()?.value
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(vm) {
-        vm.events.collect { event -> if (event is DraftEvent.Created) onCreated(event.itemId) }
+        vm.events.collect { event ->
+            when (event) {
+                is DraftEvent.Created -> onCreated(event.itemId)
+                is DraftEvent.Added -> onAdded(event.itemId, event.n)
+            }
+        }
     }
     // Back closes the in-screen picker before it leaves the screen (#374).
     BackHandler(enabled = state.placePicker != null) { vm.closePlacePicker() }
@@ -153,6 +165,9 @@ fun DraftScreen(
                             retake = vm::retake,
                             draftNow = vm::draftNow,
                             changePlace = vm::openPlacePicker,
+                            openDuplicate = onOpenItem,
+                            addToDuplicate = vm::addToDuplicate,
+                            dismissDuplicate = vm::dismissDuplicate,
                         ),
                     modifier = Modifier.weight(1f),
                 )
@@ -262,6 +277,10 @@ class DraftFormActions(
     val draftNow: () -> Unit = {},
     /** #374: **Change** on the Goes in row opens the in-screen picker. */
     val changePlace: () -> Unit = {},
+    /** #378: a row's **Open**, **Add n to it** and ✕. */
+    val openDuplicate: (String) -> Unit = {},
+    val addToDuplicate: (DuplicateMatch) -> Unit = {},
+    val dismissDuplicate: (String) -> Unit = {},
 )
 
 /**
@@ -357,6 +376,18 @@ fun DraftForm(
             markTag = Tags.DRAFT_MARK_NAME,
             onClearDrafted = actions.clearDraftedName,
         )
+        // #378: directly under the name, the web's place for it.
+        state.duplicateRows.forEach { match ->
+            DuplicateRow(
+                match = match,
+                addCount = addCount(match, DRAFT_QUANTITY),
+                failed = state.dupAddFailed == match.id,
+                adding = state.dupAdding != null,
+                onOpen = { actions.openDuplicate(match.id) },
+                onAdd = { actions.addToDuplicate(match) },
+                onDismiss = { actions.dismissDuplicate(match.id) },
+            )
+        }
         MarkedField(
             value = state.description,
             onValueChange = actions.setDescription,

@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -161,8 +162,11 @@ fun ItemScreen(
     codeScanner: CodeScanner? = null,
     modifier: Modifier = Modifier,
     debug: Boolean = false,
+    /** #378: `ItemRoute.added` -- this visit follows **Add n to it**, so the screen offers **Undo**. */
+    added: Int = 0,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(vm, added) { vm.showAdded(added) }
 
     // 4.5: the QR fill of the tag field. Task 11 composed item.tagCamera with an inert onClick.
     var tagCameraOpen by rememberSaveable { mutableStateOf(false) }
@@ -413,6 +417,8 @@ private fun NameBlock(
     }
     // What the last print of this item says (#420): under the name, gone once the label is out.
     ItemPrintNote(note = vm.printNote.collectAsState().value, onPrintAgain = vm::printAgain)
+    // #378: "Added to …" with **Undo**, after **Add n to it** on a new-item form.
+    ItemAddedLine(line = state.added, name = state.item?.name.orEmpty(), onUndo = vm::undoAdd)
     // Its OWN row, under the name, not beside it. A `Row` measures its unweighted children against the full
     // width first, so a badge holding a 64-character custom number — "the label someone already printed", which
     // is the case the feature exists for — starved the `weight(1f)` name and wrapped it to four lines. On its
