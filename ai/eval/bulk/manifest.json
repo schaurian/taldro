@@ -62,13 +62,8 @@
         },
         {
           "name": "Glass storage jar",
-          "quantity": 1,
-          "box": [143, 536, 271, 793]
-        },
-        {
-          "name": "Glass storage jar",
-          "quantity": 1,
-          "box": [257, 530, 421, 879]
+          "quantity": 2,
+          "box": [143, 530, 421, 879]
         },
         {
           "name": "Fruit bowl",
@@ -97,38 +92,8 @@
         },
         {
           "name": "Marmite jar",
-          "quantity": 1,
-          "box": [15, 780, 118, 965]
-        },
-        {
-          "name": "Marmite jar",
-          "quantity": 1,
-          "box": [122, 815, 200, 965]
-        },
-        {
-          "name": "Marmite jar",
-          "quantity": 1,
-          "box": [205, 785, 312, 965]
-        },
-        {
-          "name": "Marmite jar",
-          "quantity": 1,
-          "box": [318, 785, 415, 965]
-        },
-        {
-          "name": "Marmite jar",
-          "quantity": 1,
-          "box": [420, 785, 525, 965]
-        },
-        {
-          "name": "Marmite jar",
-          "quantity": 1,
-          "box": [527, 785, 628, 965]
-        },
-        {
-          "name": "Marmite jar",
-          "quantity": 1,
-          "box": [630, 783, 702, 960]
+          "quantity": 7,
+          "box": [15, 780, 702, 965]
         },
         {
           "name": "Marmite jar",
@@ -178,28 +143,8 @@
         },
         {
           "name": "Glass jar",
-          "quantity": 1,
-          "box": [535, 340, 610, 520]
-        },
-        {
-          "name": "Glass jar",
-          "quantity": 1,
-          "box": [607, 280, 675, 490]
-        },
-        {
-          "name": "Glass jar",
-          "quantity": 1,
-          "box": [675, 260, 750, 450]
-        },
-        {
-          "name": "Glass jar",
-          "quantity": 1,
-          "box": [750, 250, 810, 420]
-        },
-        {
-          "name": "Glass jar",
-          "quantity": 1,
-          "box": [800, 240, 870, 390]
+          "quantity": 5,
+          "box": [535, 240, 870, 520]
         },
         {
           "name": "Storage jar",
@@ -716,13 +661,8 @@
         },
         {
           "name": "Glass bottle",
-          "quantity": 1,
-          "box": [385, 370, 415, 505]
-        },
-        {
-          "name": "Glass bottle",
-          "quantity": 1,
-          "box": [425, 385, 460, 500]
+          "quantity": 2,
+          "box": [385, 370, 460, 505]
         },
         {
           "name": "Wooden spoon",
@@ -1238,99 +1178,9 @@
       "things": [
         {
           "name": "Tin can",
-          "quantity": 1,
-          "box": [121, 38, 288, 142],
-          "box_from": "openimages"
-        },
-        {
-          "name": "Tin can",
-          "quantity": 1,
-          "box": [142, 784, 290, 875],
-          "box_from": "openimages"
-        },
-        {
-          "name": "Tin can",
-          "quantity": 1,
-          "box": [148, 539, 294, 650],
-          "box_from": "openimages"
-        },
-        {
-          "name": "Tin can",
-          "quantity": 1,
-          "box": [154, 308, 294, 394],
-          "box_from": "openimages"
-        },
-        {
-          "name": "Tin can",
-          "quantity": 1,
-          "box": [338, 705, 485, 836],
-          "box_from": "openimages"
-        },
-        {
-          "name": "Tin can",
-          "quantity": 1,
-          "box": [340, 322, 490, 386],
-          "box_from": "openimages"
-        },
-        {
-          "name": "Tin can",
-          "quantity": 1,
-          "box": [352, 514, 494, 623],
-          "box_from": "openimages"
-        },
-        {
-          "name": "Tin can",
-          "quantity": 1,
-          "box": [356, 102, 494, 150],
-          "box_from": "openimages"
-        },
-        {
-          "name": "Tin can",
-          "quantity": 1,
-          "box": [517, 47, 675, 152],
-          "box_from": "openimages"
-        },
-        {
-          "name": "Tin can",
-          "quantity": 1,
-          "box": [521, 242, 660, 377],
-          "box_from": "openimages"
-        },
-        {
-          "name": "Tin can",
-          "quantity": 1,
-          "box": [533, 680, 669, 812],
-          "box_from": "openimages"
-        },
-        {
-          "name": "Tin can",
-          "quantity": 1,
-          "box": [535, 489, 660, 605],
-          "box_from": "openimages"
-        },
-        {
-          "name": "Tin can",
-          "quantity": 1,
-          "box": [667, 94, 802, 166],
-          "box_from": "openimages"
-        },
-        {
-          "name": "Tin can",
-          "quantity": 1,
-          "box": [667, 322, 798, 375],
-          "box_from": "openimages"
-        },
-        {
-          "name": "Tin can",
-          "quantity": 1,
-          "box": [671, 692, 800, 791],
-          "box_from": "openimages"
-        },
-        {
-          "name": "Tin can",
-          "quantity": 1,
-          "box": [683, 458, 808, 589],
-          "box_from": "openimages"
+          "quantity": 16,
+          "box": [121, 38, 808, 875],
+          "box_from": "eye"
         }
       ]
     },
@@ -1472,21 +1322,9 @@
         },
         {
           "name": "Small pitcher",
-          "quantity": 1,
-          "box": [753, 78, 804, 157],
-          "box_from": "openimages"
-        },
-        {
-          "name": "Small pitcher",
-          "quantity": 1,
-          "box": [810, 82, 870, 157],
-          "box_from": "openimages"
-        },
-        {
-          "name": "Small pitcher",
-          "quantity": 1,
-          "box": [866, 80, 928, 173],
-          "box_from": "openimages"
+          "quantity": 3,
+          "box": [753, 78, 928, 173],
+          "box_from": "eye"
         }
       ]
     },

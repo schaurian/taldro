@@ -1,0 +1,437 @@
+{
+ "_note": "Hand-written synonym pairs for names in the bulk truth: a truth name, and another name a careful person uses for the same thing. Written from the truth alone, never from a model's answer. The positives of ai_eval --calibrate-names.",
+ "positives": [
+  [
+   "Mug",
+   "Coffee cup"
+  ],
+  [
+   "Ceramic mug",
+   "Tea mug"
+  ],
+  [
+   "Teddy bear",
+   "Plush teddy"
+  ],
+  [
+   "Plush bunny",
+   "Toy rabbit"
+  ],
+  [
+   "Plush dog",
+   "Soft toy dog"
+  ],
+  [
+   "Spanners",
+   "Wrenches"
+  ],
+  [
+   "Wrenches",
+   "Spanner set"
+  ],
+  [
+   "Toolbox",
+   "Tool chest"
+  ],
+  [
+   "Job site tool chest",
+   "Site storage chest"
+  ],
+  [
+   "Pitcher",
+   "Jug"
+  ],
+  [
+   "Stoneware crock",
+   "Ceramic pot"
+  ],
+  [
+   "Aquarium",
+   "Fish tank"
+  ],
+  [
+   "Wooden cabinet",
+   "Display cabinet"
+  ],
+  [
+   "Small chest of drawers",
+   "Mini drawer unit"
+  ],
+  [
+   "Glass storage jar",
+   "Mason jar"
+  ],
+  [
+   "Glass jar",
+   "Canning jar"
+  ],
+  [
+   "Spice jar",
+   "Seasoning jar"
+  ],
+  [
+   "Mustard jar",
+   "Pot of mustard"
+  ],
+  [
+   "Black pepper jar",
+   "Ground pepper"
+  ],
+  [
+   "Soda maker",
+   "Sparkling water maker"
+  ],
+  [
+   "Stand mixer",
+   "Kitchen mixer"
+  ],
+  [
+   "French press",
+   "Coffee press"
+  ],
+  [
+   "Coffee grinder",
+   "Coffee mill"
+  ],
+  [
+   "Saucepan",
+   "Cooking pot"
+  ],
+  [
+   "Frying pan",
+   "Skillet"
+  ],
+  [
+   "Kitchen knife",
+   "Chef's knife"
+  ],
+  [
+   "Cutting board",
+   "Chopping board"
+  ],
+  [
+   "Moka pot",
+   "Stovetop espresso maker"
+  ],
+  [
+   "Salt and pepper shakers",
+   "Cruet set"
+  ],
+  [
+   "Paintbrush",
+   "Paint brush"
+  ],
+  [
+   "Power drill",
+   "Electric drill"
+  ],
+  [
+   "Cordless drill",
+   "Battery drill"
+  ],
+  [
+   "Spirit level",
+   "Bubble level"
+  ],
+  [
+   "Tape roll",
+   "Adhesive tape"
+  ],
+  [
+   "Duct tape",
+   "Gaffer tape"
+  ],
+  [
+   "Oven mitt",
+   "Oven glove"
+  ],
+  [
+   "Pot holder",
+   "Potholder"
+  ],
+  [
+   "Can cooler",
+   "Can sleeve"
+  ],
+  [
+   "Matchboxes",
+   "Boxes of matches"
+  ],
+  [
+   "Hand sanitizer",
+   "Sanitising gel"
+  ],
+  [
+   "Laptop",
+   "Notebook computer"
+  ],
+  [
+   "Trackpad",
+   "Touchpad"
+  ],
+  [
+   "Keyboard",
+   "Computer keyboard"
+  ],
+  [
+   "Wristwatch",
+   "Watch"
+  ],
+  [
+   "Ring",
+   "Finger ring"
+  ],
+  [
+   "First aid bag",
+   "Medical kit"
+  ],
+  [
+   "Disposable gloves box",
+   "Box of gloves"
+  ],
+  [
+   "Bandage rolls",
+   "Gauze rolls"
+  ],
+  [
+   "Interdental brushes",
+   "Dental brushes"
+  ],
+  [
+   "Storage bin",
+   "Storage box"
+  ],
+  [
+   "Pipe wrench",
+   "Plumbing wrench"
+  ],
+  [
+   "Adjustable wrench",
+   "Crescent wrench"
+  ],
+  [
+   "Leather tool belt",
+   "Tool pouch"
+  ],
+  [
+   "Engraving tools",
+   "Gravers"
+  ],
+  [
+   "Wooden box",
+   "Wooden chest"
+  ],
+  [
+   "Monopoly board game",
+   "Monopoly"
+  ],
+  [
+   "Plastic cups",
+   "Party cups"
+  ],
+  [
+   "Wine glasses",
+   "Stemware"
+  ],
+  [
+   "Framed certificate",
+   "Framed diploma"
+  ],
+  [
+   "Mirror",
+   "Wall mirror"
+  ],
+  [
+   "Potted plant",
+   "House plant"
+  ],
+  [
+   "Figurine",
+   "Small statue"
+  ],
+  [
+   "Wine rack",
+   "Bottle rack"
+  ],
+  [
+   "Bicycle wheel",
+   "Bike wheel"
+  ],
+  [
+   "Bicycle tire",
+   "Bike tyre"
+  ],
+  [
+   "Jumper cables",
+   "Booster cables"
+  ],
+  [
+   "Wheel truing stand",
+   "Truing stand"
+  ],
+  [
+   "Wall clock",
+   "Clock"
+  ],
+  [
+   "Decorative plate",
+   "Wall plate"
+  ],
+  [
+   "Cast iron ladle",
+   "Iron ladle"
+  ],
+  [
+   "Wooden spoon",
+   "Cooking spoon"
+  ],
+  [
+   "Tea tin",
+   "Tea caddy"
+  ],
+  [
+   "Basket",
+   "Wicker basket"
+  ],
+  [
+   "Paper towel roll",
+   "Kitchen roll"
+  ],
+  [
+   "Ice tongs",
+   "Block tongs"
+  ],
+  [
+   "Water bottle",
+   "Drinking bottle"
+  ],
+  [
+   "Fork",
+   "Dinner fork"
+  ],
+  [
+   "Tablespoon",
+   "Soup spoon"
+  ],
+  [
+   "Teaspoon",
+   "Coffee spoon"
+  ],
+  [
+   "Table knife",
+   "Butter knife"
+  ],
+  [
+   "Wire egg basket",
+   "Egg basket"
+  ],
+  [
+   "Wall thermometer",
+   "Thermometer"
+  ],
+  [
+   "Glass decanter",
+   "Carafe"
+  ],
+  [
+   "Wine bottle",
+   "Bottle of wine"
+  ],
+  [
+   "Pillar candle",
+   "Candle"
+  ],
+  [
+   "Picture frame",
+   "Photo frame"
+  ],
+  [
+   "Fruit bowl",
+   "Bowl"
+  ],
+  [
+   "Dish rack",
+   "Dish drainer"
+  ],
+  [
+   "Party balloons",
+   "Balloons"
+  ],
+  [
+   "Cloth napkin",
+   "Napkin"
+  ],
+  [
+   "Pens and pencils",
+   "Writing utensils"
+  ],
+  [
+   "Screwdriver",
+   "Screw driver"
+  ],
+  [
+   "Carpenter pencils",
+   "Pencils"
+  ],
+  [
+   "Red bag",
+   "Pouch"
+  ],
+  [
+   "Chain",
+   "Metal chain"
+  ],
+  [
+   "Wrench set",
+   "Combination wrenches"
+  ],
+  [
+   "Parts organizer",
+   "Small parts box"
+  ],
+  [
+   "Plastic crate",
+   "Plastic tub"
+  ],
+  [
+   "Flashlight",
+   "Torch"
+  ],
+  [
+   "Padlock",
+   "Lock"
+  ],
+  [
+   "Canvas tool roll",
+   "Tool wrap"
+  ],
+  [
+   "Micrometer",
+   "Measuring gauge"
+  ],
+  [
+   "Vacuum tube box",
+   "Valve box"
+  ],
+  [
+   "Rag",
+   "Cloth"
+  ],
+  [
+   "Books",
+   "Book collection"
+  ],
+  [
+   "Kitchen knife",
+   "Knife"
+  ],
+  [
+   "Frying pan",
+   "Pan"
+  ],
+  [
+   "Food color markers",
+   "Edible markers"
+  ]
+ ]
+}

@@ -52,6 +52,8 @@ else
   unset TALDRO_AI_API_KEY TALDRO_AI_PRICE_INPUT_PER_MTOK TALDRO_AI_PRICE_OUTPUT_PER_MTOK
 fi
 export TALDRO_AI_MODEL="$model"
+# The lenient score's name match reads the API's own embedding model.
+export BULK_EVAL_E5="${BULK_EVAL_E5:-/mnt/build/taldro-eval/models/multilingual-e5-small}"
 # The client's own ceiling; the bulk call sets 60 s per request on top of it.
 export TALDRO_AI_TIMEOUT="${TALDRO_AI_TIMEOUT:-25s}"
 
@@ -63,7 +65,7 @@ cd "$root/api"
 cargo build --quiet --bin ai_eval
 status=0
 cargo run --quiet --bin ai_eval -- --bulk "$root/ai/eval/bulk/manifest.json" --photos "$photos" \
-  --model "$model" --answers "$answers" "$@" >"$stem.tsv" 2>"$stem.log" || status=$?
+  --model "$model" --answers "$answers" --e5 "$BULK_EVAL_E5" "$@" >"$stem.tsv" 2>"$stem.log" || status=$?
 cat "$stem.tsv"
 cat "$stem.log"
 echo "written: $stem.tsv $stem.log"

@@ -43,4 +43,9 @@ mutate MT-anthropic src/ai/anthropic.rs 's/builder = builder\.timeout\(t\);/let 
 mutate MT-openai src/ai/openai.rs 's/request = request\.timeout\(t\);/let _ = t;/' \
   --test fake_provider a_per_call_timeout_overrides_the_openai_clients_deadline
 
+mutate ML1 src/bin/ai_eval.rs 's/s\.drafted_rows -= parts\.len\(\) - 1;//' \
+  --bin ai_eval tests::a_split_group_is_one_hit_and_one_drafted_row
+mutate ML2 src/bin/ai_eval.rs 's/fn fold_word\(w: &str\) -> String \{\n    let mut w = w\.to_lowercase\(\);/fn fold_word(w: &str) -> String {\n    let mut w = w.to_lowercase();\n    return w;/' \
+  --bin ai_eval tests::plurals_and_case_fold
+
 exit "$survived"

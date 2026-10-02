@@ -83,7 +83,11 @@ the dataset's own human boxes (`openimages`) and which were added by eye (`eye`)
 IoU >= 0.3, matched one-to-one, best IoU first. Recall's denominator per photograph is
 `min(|truth|, cap)`, so a dense shelf that drafts `cap` right things of twenty scores full recall;
 `more honest` counts the photographs with more than `cap` things that answered `more: true`.
-Precision is over every drafted row. The other box reading (pixels vs thousandths) is scored too,
+Precision is over every drafted row. That is the STRICT score, kept as the plan wrote it. The
+**lenient** score is the gate since 2026-10-02: names fold case and plurals and also match at a
+multilingual-e5-small cosine >= 0.91 (`--calibrate-names` derives it from the truth and
+`name-pairs.json`), a counted group the model split into rows is one hit and one drafted row, and
+`unit recall` counts `min(drafted, true)` things per hit. It needs `--e5 <model dir>`. The other box reading (pixels vs thousandths) is scored too,
 so the box convention is measured rather than assumed.
 
 ```bash

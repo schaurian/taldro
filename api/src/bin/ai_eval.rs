@@ -56,6 +56,19 @@ struct Cli {
     /// box reading, a fixed truth -- then costs nothing.
     #[arg(long)]
     answers: Option<PathBuf>,
+    /// Bulk mode: the local embedding model (multilingual-e5-small, as `scripts/
+    /// fetch-embedding-model.sh` lays it out) the lenient score's name match reads.
+    #[arg(long)]
+    e5: Option<PathBuf>,
+    /// The cosine at or above which two names are the same thing in the lenient score. The default
+    /// is the calibrated one; see `--calibrate-names`.
+    #[arg(long, default_value_t = NAME_COSINE_MIN)]
+    name_threshold: f64,
+    /// Calibrate the name threshold on the TRUTH alone, then exit: the positives are the synonym
+    /// pairs in this file (`ai/eval/bulk/name-pairs.json`), the negatives every pair of different
+    /// truth rows in one photograph of `--bulk`. No provider is called.
+    #[arg(long)]
+    calibrate_names: Option<PathBuf>,
 }
 
 /// One provider answer as it came back, kept so a run can be scored again without a call.
@@ -346,6 +359,13 @@ fn photo_files(dir: &Path, limit: Option<usize>) -> anyhow::Result<Vec<PathBuf>>
 async fn main() -> anyhow::Result<()> {
     let _ = dotenvy::dotenv();
     let cli = <Cli as clap::Parser>::parse();
+    if let Some(pairs) = &cli.calibrate_names {
+        let manifest = cli
+            .bulk
+            .as_deref()
+            .ok_or_else(|| anyhow::anyhow!("--calibrate-names needs --bulk <manifest>"))?;
+        return calibrate_names(&cli, manifest, pairs);
+    }
     let mut ai: AiConfig = taldro::config::ai_from_env()?.ok_or_else(|| {
         anyhow::anyhow!("set TALDRO_AI_PROVIDER and the rest of the TALDRO_AI_* block")
     })?;
@@ -726,12 +746,15 @@ async fn run_bulk(
     let cap = cli.cap;
     let units = cli.units;
     let user = taldro::ai::prompt::bulk_user(cap, &[]);
+    let names = NameMatcher::load(cli, cli.name_threshold)?;
+    let same = |t: &str, d: &str| names.same(t, d);
     let mut totals = BulkTotals {
         cost_known: true,
         ..BulkTotals::default()
     };
+    let mut lenient = LenientTotals::default();
     println!(
-        "photo\ttruth\tdrafted\tmatches\trecall\tprecision\tquantity_exact\tmean_iou\tcrop_contains\tother_unit_matches\tother_unit_mean_iou\tmore\tlatency_ms\tinput_tokens\toutput_tokens\tcost_micro_usd"
+        "photo\ttruth\tdrafted\tlenient_recall\tlenient_precision\tunit_recall\tmatches\trecall\tprecision\tquantity_exact\tmean_iou\tcrop_contains\tother_unit_matches\tother_unit_mean_iou\tmore\tlatency_ms\tinput_tokens\toutput_tokens\tcost_micro_usd"
     );
     let mut done = 0usize;
     for entry in &manifest.photos {
@@ -838,6 +861,8 @@ async fn run_bulk(
         let score = score_photo(truth, &norm.detections, cap, (sent.width, sent.height));
         let other_score = score_photo(truth, &other.detections, cap, (sent.width, sent.height));
         totals.add(&score);
+        let len = score_lenient(truth, &norm.detections, cap, &same);
+        lenient.add(&len);
         totals.other_matches += other_score.matches;
         totals.box_only_matches += box_only_matches(truth, &norm.detections);
         totals.other_iou_sum += other_score.iou_sum;
@@ -847,10 +872,14 @@ async fn run_bulk(
         }
         let mean = |sum: f64, n: usize| if n == 0 { 0.0 } else { sum / n as f64 };
         println!(
-            "{}\t{}\t{}\t{}\t{:.3}\t{}\t{}\t{:.3}\t{}\t{}\t{:.3}\t{}\t{}\t{}\t{}\t{}",
+            "{}\t{}\t{}\t{:.3}\t{}\t{:.3}\t{}\t{:.3}\t{}\t{}\t{:.3}\t{}\t{}\t{:.3}\t{}\t{}\t{}\t{}\t{}",
             entry.file,
             score.truth,
             score.drafted,
+            len.recall(),
+            len.precision()
+                .map_or("-".to_owned(), |p| format!("{p:.3}")),
+            len.units_hit as f64 / len.units_total.max(1) as f64,
             score.matches,
             score.recall(),
             score
@@ -867,12 +896,9 @@ async fn run_bulk(
             usage.output_tokens,
             cost.map_or("-".to_owned(), |c| c.to_string()),
         );
-        // What the ladder reads: the misses and the false positives, by name and box.
-        let matched = match_rows(truth, &norm.detections);
-        let (mt, md): (HashSet<usize>, HashSet<usize>) = (
-            matched.iter().map(|m| m.0).collect(),
-            matched.iter().map(|m| m.1).collect(),
-        );
+        // What the ladder reads: the misses and the false positives of the LENIENT score, by name
+        // and box.
+        let (mt, md) = (&len.truth_hit, &len.drafts_hit);
         for (i, d) in norm.detections.iter().enumerate() {
             if !md.contains(&i) {
                 eprintln!(
@@ -905,7 +931,29 @@ async fn run_bulk(
         totals.skipped.join(", ")
     );
     eprintln!(
-        "micro recall       {:.3}  ({} of {})",
+        "LENIENT recall     {:.3}  ({} of {})  -- the gate",
+        lenient.recall(),
+        lenient.truth_hit,
+        lenient.recall_denominator
+    );
+    eprintln!(
+        "LENIENT precision  {:.3}  ({} of {} drafted rows, a split group counted once)",
+        lenient.precision(),
+        lenient.drafts_hit,
+        lenient.drafted_rows
+    );
+    eprintln!(
+        "unit recall        {:.3}  ({} of {} things, min(drafted, true) per match; diagnostic)",
+        lenient.units_hit as f64 / lenient.units_total.max(1) as f64,
+        lenient.units_hit,
+        lenient.units_total
+    );
+    eprintln!(
+        "name threshold     cosine >= {:.3} (multilingual-e5-small), or folded word F1 >= {MATCH_NAME_F1}",
+        names.threshold
+    );
+    eprintln!(
+        "micro recall       {:.3}  ({} of {})  -- strict, as in the plan",
         totals.recall(),
         totals.matches,
         totals.recall_denominator
@@ -965,6 +1013,435 @@ async fn run_bulk(
         eprintln!(
             "cost               unknown: set TALDRO_AI_PRICE_INPUT_PER_MTOK and TALDRO_AI_PRICE_OUTPUT_PER_MTOK"
         );
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// The lenient score (coordinator ruling on B0, 2026-10-02). The strict score above stays the
+// plan's and is reported beside it; the gate reads this one.
+//
+// * Names: case and the English plural are folded word by word ("Teaspoons" = "teaspoon"), and two
+//   names are the same thing when their folded word F1 is >= 0.5 OR their multilingual-e5-small
+//   cosine is >= the calibrated threshold (`NAME_COSINE_MIN`, from `--calibrate-names` on the
+//   truth alone). Boxes still have to overlap: IoU >= 0.3, as the plan defines.
+// * Quantity (decision 8): identical things are ONE row with a count. A row is a hit when the
+//   thing is right; its count adds `min(drafted, true)` units to the unit recall. A group the
+//   model split into single rows (or single truth rows it drafted as one group) is ONE hit when
+//   the split rows lie inside the group's box and their union overlaps it by IoU >= 0.3; the split
+//   rows count as ONE drafted row for precision.
+// ---------------------------------------------------------------------------------------------
+
+/// Calibrated 2026-10-02 by `--calibrate-names` (ai/eval/results/2026-10-01-bulk.md): the lowest
+/// cosine that at most 2% of the different-thing pairs in the truth reach.
+const NAME_COSINE_MIN: f64 = 0.91;
+/// A split row belongs to a group when this much of its own box lies inside the group's box.
+const INSIDE_GROUP: f64 = 0.5;
+/// The share of different-thing pairs the threshold may let through.
+const NEGATIVE_PASS_RATE: f64 = 0.02;
+
+/// One word with its case and English plural folded away. Both sides go through the same rule,
+/// so a crude stem is enough: "knives" and "knife" are both "knif", "boxes" and "box" "box".
+fn fold_word(w: &str) -> String {
+    let mut w = w.to_lowercase();
+    if w.len() > 4 && w.ends_with("ies") {
+        w.truncate(w.len() - 3);
+        w.push('y');
+    } else if w.len() > 3 && w.ends_with("ves") {
+        w.truncate(w.len() - 3);
+        w.push('f');
+    } else if w.len() > 3 && w.ends_with("es") {
+        w.truncate(w.len() - 2);
+    } else if w.len() > 2 && w.ends_with('s') && !w.ends_with("ss") {
+        w.pop();
+    }
+    if w.ends_with("fe") {
+        w.pop();
+    }
+    if w.len() > 3 && w.ends_with('e') {
+        w.pop();
+    }
+    w
+}
+
+/// Bag-of-words F1 over folded words.
+fn folded_f1(truth: &str, drafted: &str) -> f64 {
+    let fold = |s: &str| words(s).iter().map(|w| fold_word(w)).collect::<Vec<_>>();
+    let (truth, drafted) = (fold(truth), fold(drafted));
+    if truth.is_empty() || drafted.is_empty() {
+        return 0.0;
+    }
+    let mut remaining = truth.clone();
+    let mut hits = 0.0;
+    for word in &drafted {
+        if let Some(i) = remaining.iter().position(|w| w == word) {
+            remaining.remove(i);
+            hits += 1.0;
+        }
+    }
+    if hits == 0.0 {
+        return 0.0;
+    }
+    let (p, r) = (hits / drafted.len() as f64, hits / truth.len() as f64);
+    2.0 * p * r / (p + r)
+}
+
+fn cosine(a: &[f32], b: &[f32]) -> f64 {
+    let (mut ab, mut aa, mut bb) = (0.0f64, 0.0f64, 0.0f64);
+    for (x, y) in a.iter().zip(b) {
+        ab += f64::from(*x) * f64::from(*y);
+        aa += f64::from(*x) * f64::from(*x);
+        bb += f64::from(*y) * f64::from(*y);
+    }
+    if aa == 0.0 || bb == 0.0 {
+        0.0
+    } else {
+        ab / (aa.sqrt() * bb.sqrt())
+    }
+}
+
+/// The name half of the lenient match: folded words, or the local embedding model.
+struct NameMatcher {
+    embedder: taldro::ai::embed::bert::BertEmbedder,
+    cache: std::cell::RefCell<std::collections::HashMap<String, Vec<f32>>>,
+    threshold: f64,
+}
+
+impl NameMatcher {
+    fn load(cli: &Cli, threshold: f64) -> anyhow::Result<NameMatcher> {
+        let dir = cli.e5.as_deref().ok_or_else(|| {
+            anyhow::anyhow!("the lenient score needs --e5 <multilingual-e5-small dir>")
+        })?;
+        Ok(NameMatcher {
+            embedder: taldro::ai::embed::bert::BertEmbedder::load(dir)?,
+            cache: Default::default(),
+            threshold,
+        })
+    }
+
+    /// Both names as e5 queries: a symmetric comparison of two short labels.
+    fn vector(&self, name: &str) -> Vec<f32> {
+        use taldro::ai::embed::Embedder;
+        let key = name.trim().to_lowercase();
+        if let Some(v) = self.cache.borrow().get(&key) {
+            return v.clone();
+        }
+        let v = self
+            .embedder
+            .embed_query(&taldro::ai::embed::query_text(&key))
+            .expect("the embedder runs");
+        self.cache.borrow_mut().insert(key, v.clone());
+        v
+    }
+
+    fn similarity(&self, a: &str, b: &str) -> f64 {
+        cosine(&self.vector(a), &self.vector(b))
+    }
+
+    fn same(&self, truth: &str, drafted: &str) -> bool {
+        folded_f1(truth, drafted) >= MATCH_NAME_F1
+            || self.similarity(truth, drafted) >= self.threshold
+    }
+}
+
+fn union(boxes: &[[u16; 4]]) -> [u16; 4] {
+    let mut u = boxes[0];
+    for b in &boxes[1..] {
+        u = [
+            u[0].min(b[0]),
+            u[1].min(b[1]),
+            u[2].max(b[2]),
+            u[3].max(b[3]),
+        ];
+    }
+    u
+}
+
+/// How much of `inner`'s own area lies inside `outer`.
+fn inside(inner: [u16; 4], outer: [u16; 4]) -> f64 {
+    let a = area(inner);
+    if a <= 0.0 {
+        0.0
+    } else {
+        intersection(inner, outer) / a
+    }
+}
+
+#[derive(Debug, Default)]
+struct LenientScore {
+    truth: usize,
+    recall_denominator: usize,
+    /// Truth rows found.
+    truth_hits: usize,
+    /// Drafted rows that are a real thing, a split group counted once.
+    draft_hits: usize,
+    /// Drafted rows, a split group counted once.
+    drafted_rows: usize,
+    units_hit: i64,
+    units_total: i64,
+    truth_hit: HashSet<usize>,
+    drafts_hit: HashSet<usize>,
+}
+
+impl LenientScore {
+    fn recall(&self) -> f64 {
+        if self.recall_denominator == 0 {
+            1.0
+        } else {
+            (self.truth_hits as f64 / self.recall_denominator as f64).min(1.0)
+        }
+    }
+    fn precision(&self) -> Option<f64> {
+        match (self.drafted_rows, self.truth) {
+            (0, 0) => Some(1.0),
+            (0, _) => None,
+            (d, _) => Some(self.draft_hits as f64 / d as f64),
+        }
+    }
+}
+
+fn score_lenient(
+    truth: &[TruthThing],
+    drafted: &[Detected],
+    cap: u16,
+    same: &dyn Fn(&str, &str) -> bool,
+) -> LenientScore {
+    let mut s = LenientScore {
+        truth: truth.len(),
+        recall_denominator: truth.len().min(usize::from(cap)),
+        drafted_rows: drafted.len(),
+        units_total: truth.iter().map(|t| i64::from(t.quantity)).sum(),
+        ..LenientScore::default()
+    };
+    // Groups first where a count says so (decision 8), then one to one, then any group left.
+    group_truth(&mut s, truth, drafted, same, true);
+    group_drafts(&mut s, truth, drafted, same, true);
+    // One to one, best IoU first.
+    let mut pairs = Vec::new();
+    for (t, tt) in truth.iter().enumerate() {
+        for (d, dd) in drafted.iter().enumerate() {
+            let Some(b) = dd.bbox else { continue };
+            let iou = iou(tt.box_, b);
+            if iou >= MATCH_IOU && same(&tt.name, &dd.draft.name) {
+                pairs.push((t, d, iou));
+            }
+        }
+    }
+    pairs.sort_by(|a, b| b.2.total_cmp(&a.2));
+    for (t, d, _) in pairs {
+        if !s.truth_hit.contains(&t) && !s.drafts_hit.contains(&d) {
+            s.truth_hit.insert(t);
+            s.drafts_hit.insert(d);
+            s.truth_hits += 1;
+            s.draft_hits += 1;
+            s.units_hit += i64::from(truth[t].quantity.min(drafted[d].quantity));
+        }
+    }
+    group_truth(&mut s, truth, drafted, same, false);
+    group_drafts(&mut s, truth, drafted, same, false);
+    s
+}
+
+/// A truth group the model drafted as several rows: one hit, the rows counted once. With
+/// `counted_only`, only truth rows with a quantity above one.
+fn group_truth(
+    s: &mut LenientScore,
+    truth: &[TruthThing],
+    drafted: &[Detected],
+    same: &dyn Fn(&str, &str) -> bool,
+    counted_only: bool,
+) {
+    for (t, tt) in truth.iter().enumerate() {
+        if s.truth_hit.contains(&t) || (counted_only && tt.quantity < 2) {
+            continue;
+        }
+        let parts: Vec<usize> = (0..drafted.len())
+            .filter(|d| !s.drafts_hit.contains(d))
+            .filter(|&d| {
+                drafted[d]
+                    .bbox
+                    .is_some_and(|b| inside(b, tt.box_) >= INSIDE_GROUP)
+                    && same(&tt.name, &drafted[d].draft.name)
+            })
+            .collect();
+        if parts.len() < 2 {
+            continue;
+        }
+        let boxes: Vec<[u16; 4]> = parts.iter().filter_map(|&d| drafted[d].bbox).collect();
+        if iou(union(&boxes), tt.box_) < MATCH_IOU {
+            continue;
+        }
+        let q: i64 = parts.iter().map(|&d| i64::from(drafted[d].quantity)).sum();
+        s.truth_hit.insert(t);
+        s.drafts_hit.extend(parts.iter().copied());
+        s.truth_hits += 1;
+        s.draft_hits += 1;
+        s.drafted_rows -= parts.len() - 1;
+        s.units_hit += q.min(i64::from(tt.quantity));
+    }
+}
+
+/// Single truth rows the model drafted as one group: every row found, one drafted row. With
+/// `counted_only`, only drafted rows with a quantity above one.
+fn group_drafts(
+    s: &mut LenientScore,
+    truth: &[TruthThing],
+    drafted: &[Detected],
+    same: &dyn Fn(&str, &str) -> bool,
+    counted_only: bool,
+) {
+    for (d, dd) in drafted.iter().enumerate() {
+        let Some(db) = dd.bbox else { continue };
+        if s.drafts_hit.contains(&d) || (counted_only && dd.quantity < 2) {
+            continue;
+        }
+        let parts: Vec<usize> = (0..truth.len())
+            .filter(|t| !s.truth_hit.contains(t))
+            .filter(|&t| {
+                inside(truth[t].box_, db) >= INSIDE_GROUP && same(&truth[t].name, &dd.draft.name)
+            })
+            .collect();
+        if parts.len() < 2 {
+            continue;
+        }
+        let boxes: Vec<[u16; 4]> = parts.iter().map(|&t| truth[t].box_).collect();
+        if iou(union(&boxes), db) < MATCH_IOU {
+            continue;
+        }
+        let q: i64 = parts.iter().map(|&t| i64::from(truth[t].quantity)).sum();
+        s.truth_hit.extend(parts.iter().copied());
+        s.drafts_hit.insert(d);
+        s.truth_hits += parts.len();
+        s.draft_hits += 1;
+        s.units_hit += q.min(i64::from(dd.quantity));
+    }
+}
+
+#[derive(Default)]
+struct LenientTotals {
+    truth_hit: usize,
+    recall_denominator: usize,
+    drafts_hit: usize,
+    drafted_rows: usize,
+    units_hit: i64,
+    units_total: i64,
+}
+
+impl LenientTotals {
+    fn add(&mut self, s: &LenientScore) {
+        self.truth_hit += s.truth_hits.min(s.recall_denominator);
+        self.recall_denominator += s.recall_denominator;
+        if s.precision().is_some() {
+            if s.drafted_rows == 0 {
+                self.drafts_hit += 1;
+                self.drafted_rows += 1;
+            } else {
+                self.drafts_hit += s.draft_hits;
+                self.drafted_rows += s.drafted_rows;
+            }
+        }
+        self.units_hit += s.units_hit;
+        self.units_total += s.units_total;
+    }
+    fn recall(&self) -> f64 {
+        self.truth_hit as f64 / self.recall_denominator.max(1) as f64
+    }
+    fn precision(&self) -> f64 {
+        self.drafts_hit as f64 / self.drafted_rows.max(1) as f64
+    }
+}
+
+/// `--calibrate-names`: the name threshold, from the truth alone. Positives: hand-written synonym
+/// pairs for names in the truth (`name-pairs.json`). Negatives: every pair of DIFFERENT truth rows
+/// in one photograph -- the confusion that matters, because only things in the same photograph
+/// can share a box. The threshold is the lowest cosine (in steps of 0.005) that at most
+/// `NEGATIVE_PASS_RATE` of the negatives reach.
+fn calibrate_names(cli: &Cli, manifest: &Path, pairs: &Path) -> anyhow::Result<()> {
+    #[derive(serde::Deserialize)]
+    struct Pairs {
+        positives: Vec<[String; 2]>,
+    }
+    let manifest: Manifest = serde_json::from_str(&std::fs::read_to_string(manifest)?)?;
+    let pairs: Pairs = serde_json::from_str(&std::fs::read_to_string(pairs)?)?;
+    let names = NameMatcher::load(cli, NAME_COSINE_MIN)?;
+    let mut negatives = Vec::new();
+    for photo in &manifest.photos {
+        let Some(things) = &photo.things else {
+            continue;
+        };
+        let mut distinct: Vec<String> = things
+            .iter()
+            .map(|t| t.name.trim().to_lowercase())
+            .collect();
+        distinct.sort();
+        distinct.dedup();
+        for i in 0..distinct.len() {
+            for j in i + 1..distinct.len() {
+                negatives.push((distinct[i].clone(), distinct[j].clone()));
+            }
+        }
+    }
+    let neg: Vec<f64> = negatives
+        .iter()
+        .map(|(a, b)| names.similarity(a, b))
+        .collect();
+    let pos: Vec<f64> = pairs
+        .positives
+        .iter()
+        .map(|[a, b]| names.similarity(a, b))
+        .collect();
+    let rate =
+        |v: &[f64], th: f64| v.iter().filter(|&&c| c >= th).count() as f64 / v.len().max(1) as f64;
+    let mut threshold = 1.0;
+    let mut step = 1000;
+    while step >= 500 {
+        let th = f64::from(step) / 1000.0;
+        if rate(&neg, th) > NEGATIVE_PASS_RATE {
+            break;
+        }
+        threshold = th;
+        step -= 5;
+    }
+    let words_neg = negatives
+        .iter()
+        .filter(|(a, b)| folded_f1(a, b) >= MATCH_NAME_F1)
+        .count();
+    let words_pos = pairs
+        .positives
+        .iter()
+        .filter(|[a, b]| folded_f1(a, b) >= MATCH_NAME_F1)
+        .count();
+    eprintln!("negatives (different things, same photo): {}", neg.len());
+    eprintln!("positives (synonyms of truth names):      {}", pos.len());
+    for th in [0.80, 0.85, 0.88, 0.90, 0.92, 0.95] {
+        eprintln!(
+            "cosine >= {th:.2}: negatives through {:.3}, positives found {:.3}",
+            rate(&neg, th),
+            rate(&pos, th)
+        );
+    }
+    eprintln!("folded words alone: negatives through {words_neg}, positives found {words_pos}");
+    let both = pairs
+        .positives
+        .iter()
+        .filter(|[a, b]| folded_f1(a, b) >= MATCH_NAME_F1 || names.similarity(a, b) >= threshold)
+        .count();
+    eprintln!(
+        "CALIBRATED threshold {threshold:.3}: negatives through {:.3}, positives found by words or cosine {both} of {}",
+        rate(&neg, threshold),
+        pos.len()
+    );
+    let mut worst: Vec<(f64, &(String, String))> =
+        neg.iter().copied().zip(negatives.iter()).collect();
+    worst.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for (c, (a, b)) in worst.iter().take(8) {
+        eprintln!("  closest different things: {c:.3}  {a} / {b}");
+    }
+    let mut missed: Vec<(f64, &[String; 2])> =
+        pos.iter().copied().zip(pairs.positives.iter()).collect();
+    missed.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (c, [a, b]) in missed.iter().take(8) {
+        eprintln!("  farthest synonyms:        {c:.3}  {a} / {b}");
     }
     Ok(())
 }
@@ -1217,5 +1694,108 @@ mod tests {
         assert_eq!(percentile(&v, 0.5), 10);
         assert_eq!(percentile(&v, 0.95), 19);
         assert_eq!(percentile(&[], 0.5), 0);
+    }
+    #[test]
+    fn plurals_and_case_fold() {
+        for (a, b) in [
+            ("Teaspoons", "teaspoon"),
+            ("knives", "Knife"),
+            ("boxes", "box"),
+            ("glasses", "glass"),
+            ("spices", "spice"),
+            ("batteries", "battery"),
+        ] {
+            assert_eq!(fold_word(a), fold_word(b), "{a} / {b}");
+        }
+        assert_ne!(fold_word("glass"), fold_word("gas"));
+        assert!((folded_f1("Teaspoon", "teaspoons") - 1.0).abs() < 1e-9);
+        // The strict score does not fold: the lenient one is the change.
+        assert_eq!(token_f1("Teaspoon", "teaspoons", None), 0.0);
+    }
+
+    fn by_words(t: &str, d: &str) -> bool {
+        folded_f1(t, d) >= MATCH_NAME_F1
+    }
+
+    fn row(name: &str, quantity: i32, b: [u16; 4]) -> TruthThing {
+        TruthThing {
+            name: name.to_owned(),
+            quantity,
+            box_: b,
+        }
+    }
+
+    /// Decision 8: one row with its count. Right thing, right count: one hit, all its units.
+    /// Mutation: units from the truth's quantity alone -> 8 of 8 for a draft of 5.
+    #[test]
+    fn a_group_is_one_hit_and_its_count_is_units() {
+        let truth = [row("Jar", 8, [0, 0, 800, 100])];
+        let raw: RawBulk = serde_json::from_value(serde_json::json!({
+            "detections": [{"name": "jars", "quantity": 5, "bbox": [0, 0, 790, 100]}]
+        }))
+        .unwrap();
+        let d =
+            bulk::normalise(raw, 12, BoxUnits::Thousandths, (1000, 1000), "m", false).detections;
+        let s = score_lenient(&truth, &d, 12, &by_words);
+        assert_eq!((s.truth_hits, s.draft_hits, s.drafted_rows), (1, 1, 1));
+        assert_eq!((s.units_hit, s.units_total), (5, 8));
+        assert_eq!(s.precision(), Some(1.0));
+    }
+
+    /// A group the model split into single rows is ONE hit, and the split rows are ONE drafted row.
+    /// Mutation: drop `s.drafted_rows -= parts.len() - 1` -> precision 1/4.
+    #[test]
+    fn a_split_group_is_one_hit_and_one_drafted_row() {
+        let truth = [
+            row("Jar", 4, [0, 0, 400, 100]),
+            row("Hammer", 1, [500, 500, 900, 900]),
+        ];
+        let rows: Vec<(&str, [u16; 4])> = vec![
+            ("glass jar", [0, 0, 100, 100]),
+            ("glass jar", [100, 0, 200, 100]),
+            ("glass jar", [200, 0, 300, 100]),
+            ("glass jar", [300, 0, 400, 100]),
+        ];
+        let s = score_lenient(&truth, &drafts(&rows), 12, &by_words);
+        assert_eq!((s.truth_hits, s.draft_hits, s.drafted_rows), (1, 1, 1));
+        assert_eq!(s.units_hit, 4);
+        assert!((s.recall() - 0.5).abs() < 1e-9);
+        // And the other way round: single truth rows drafted as one group.
+        let truth = [
+            row("Jar", 1, [0, 0, 100, 100]),
+            row("Jar", 1, [100, 0, 200, 100]),
+        ];
+        let raw: RawBulk = serde_json::from_value(serde_json::json!({
+            "detections": [{"name": "jars", "quantity": 2, "bbox": [0, 0, 200, 100]}]
+        }))
+        .unwrap();
+        let d =
+            bulk::normalise(raw, 12, BoxUnits::Thousandths, (1000, 1000), "m", false).detections;
+        let s = score_lenient(&truth, &d, 12, &by_words);
+        assert_eq!((s.truth_hits, s.draft_hits, s.drafted_rows), (2, 1, 1));
+    }
+
+    /// A name the words miss is still the thing when the names mean the same; the box still has to
+    /// overlap. Mutation: ignore `same` in pass 1 -> the hammer matches the mug's box.
+    #[test]
+    fn a_synonym_matches_only_in_its_box() {
+        let truth = [
+            row("Spanners", 6, [0, 0, 100, 100]),
+            row("Mug", 1, [500, 500, 600, 600]),
+        ];
+        let synonyms = |t: &str, d: &str| by_words(t, d) || (t == "Spanners" && d == "wrench set");
+        let d = drafts(&[
+            ("wrench set", [0, 0, 100, 100]),
+            ("hammer", [500, 500, 600, 600]),
+        ]);
+        let s = score_lenient(&truth, &d, 12, &synonyms);
+        assert_eq!((s.truth_hits, s.draft_hits), (1, 1));
+        let s = score_lenient(
+            &truth,
+            &drafts(&[("wrench set", [500, 500, 600, 600])]),
+            12,
+            &synonyms,
+        );
+        assert_eq!(s.truth_hits, 0);
     }
 }
