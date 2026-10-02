@@ -57,6 +57,10 @@ dotenvy = "0.15"
 # so the `write_all` that streams `inventory.json` comes from here. async_zip already depends on it,
 # so it is in the lock file and adds no package.
 futures-lite = "2"
+# Inflates every PDF stream of a receipt under one budget (receipts::pdf), so no decompression
+# in lopdf or pdf-extract is ever unbounded. Already in the lock file (tower-http's gzip); it was a
+# dev dependency only.
+flate2 = "1"
 http = "1"
 http-body = "1"
 http-body-util = "0.1"
@@ -69,6 +73,10 @@ kamadak-exif = "0.6"
 lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "builder", "tokio1", "tokio1-rustls", "ring", "webpki-roots"] }
 # `mallopt`, once at startup: see `capacity::return_large_frees_to_the_os`. Already in the lock file.
 libc = "0.2"
+# The PDF object model under `pdf-extract`, the same version it depends on, so a receipt PDF is
+# parsed once and its streams defused before any text is read (receipts::pdf). No default
+# features: no chrono, jiff, rayon or time. MIT.
+lopdf = { version = "0.42", default-features = false }
 metrics = "0.24"
 metrics-exporter-prometheus = { version = "0.18", default-features = false }
 # Only so `error::json_content_type` can be the exact copy of axum's private one that it is: the
@@ -79,6 +87,8 @@ mime = "0.3"
 # One PDF page per label (label printers plan, decided question 7): rectangles and filled paths,
 # nothing else. typst's low-level writer; MIT OR Apache-2.0, no dependencies of note.
 pdf-writer = "0.13"
+# The text layer of a receipt PDF (#377). Pure Rust; MIT.
+pdf-extract = "0.12"
 # The label's QR code. No default features: without `image` and `svg` it depends on nothing.
 # MIT OR Apache-2.0.
 qrcode = { version = "0.14", default-features = false }
@@ -142,10 +152,6 @@ base64 = "0.22"
 # which is in the lock file already.
 hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
 bytes = "1"
-# Only to un-gzip a response in `tests/middleware.rs`: asserting that a body is compressed is
-# worth little unless the test also reads what is inside it. Already in the lock file -- it is
-# what `tower-http`'s `compression-gzip` compresses with -- so this adds no new package.
-flate2 = "1"
 # Validates `inventory.json` against the schema shipped in tests/fixtures, so the document this API
 # promises and the document it writes cannot drift. Dev only: nothing in the binary reads it.
 # `default-features = false` keeps the HTTP and file reference resolvers -- and reqwest with them --

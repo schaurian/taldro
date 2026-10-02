@@ -14,6 +14,7 @@ pub mod metrics;
 pub mod openapi;
 pub mod plan;
 pub mod printing;
+pub mod receipts;
 pub mod search;
 pub mod tasks;
 pub mod validate;

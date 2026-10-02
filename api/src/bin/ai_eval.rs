@@ -33,8 +33,22 @@ use taldro::config::AiConfig;
 )]
 struct Cli {
     /// A directory of `NAME.jpg` / `NAME.png` files, each beside a `NAME.json` ground truth.
-    #[arg(long)]
+    #[arg(long, default_value = ".")]
     photos: PathBuf,
+    /// Receipt mode (#377): score the receipt prompt against this manifest
+    /// (`ai/eval/receipts/manifest.json`) per input class, against the spec's fixed bar.
+    #[arg(long)]
+    receipts: Option<PathBuf>,
+    /// Receipt mode: the directory the manifest's documents (and the synthetic truth) are in.
+    #[arg(long)]
+    docs: Option<PathBuf>,
+    /// Receipt mode: only these classes, comma-separated (rendered, pdf, text, photo, printed,
+    /// public, owner; `pdf` includes the scans).
+    #[arg(long)]
+    classes: Option<String>,
+    /// Receipt mode: the line cap sent and cut at (default `receipt::MAX_LINES`).
+    #[arg(long)]
+    max_lines: Option<usize>,
     /// Overrides `TALDRO_AI_MODEL`, so one command can sweep several models over one set.
     #[arg(long)]
     model: Option<String>,
@@ -54,7 +68,7 @@ struct Cli {
     /// Bulk mode: keep every raw answer here as `<file>.json`, and replay one instead of calling
     /// the provider when it is already there. A second scoring of the same answers -- the other
     /// box reading, a fixed truth -- then costs nothing.
-    #[arg(long)]
+    #[arg(long, alias = "answers-dir")]
     answers: Option<PathBuf>,
     /// Bulk mode: the local embedding model (multilingual-e5-small, as `scripts/
     /// fetch-embedding-model.sh` lays it out) the lenient score's name match reads.
@@ -366,6 +380,17 @@ async fn main() -> anyhow::Result<()> {
             .ok_or_else(|| anyhow::anyhow!("--calibrate-names needs --bulk <manifest>"))?;
         return calibrate_names(&cli, manifest, pairs);
     }
+    if std::env::var("TALDRO_AI_PROVIDER").as_deref() == Ok("fake") {
+        // The end-to-end check of the evaluator itself: no network, one canned receipt answer.
+        let manifest = cli
+            .receipts
+            .as_deref()
+            .ok_or_else(|| anyhow::anyhow!("the fake provider is for --receipts only"))?;
+        let fake = taldro::ai::fake::FakeProvider::new("fake-receipts");
+        fake.set_body(FAKE_RECEIPT);
+        let ai = AiConfig::for_tests();
+        return run_receipts(&cli, manifest, &ai, std::sync::Arc::new(fake)).await;
+    }
     let mut ai: AiConfig = taldro::config::ai_from_env()?.ok_or_else(|| {
         anyhow::anyhow!("set TALDRO_AI_PROVIDER and the rest of the TALDRO_AI_* block")
     })?;
@@ -373,6 +398,9 @@ async fn main() -> anyhow::Result<()> {
         ai.model = model.clone();
     }
     let provider = taldro::ai::provider::build(&ai)?;
+    if let Some(manifest) = &cli.receipts {
+        return run_receipts(&cli, manifest, &ai, provider.clone()).await;
+    }
     if let Some(manifest) = &cli.bulk {
         return run_bulk(&cli, manifest, &ai, provider.as_ref()).await;
     }
@@ -1447,6 +1475,985 @@ fn calibrate_names(cli: &Cli, manifest: &Path, pairs: &Path) -> anyhow::Result<(
 }
 
 // The test helper the unit tests below use.
+// ---------------------------------------------------------------------------------------------
+// Receipt intake (issue #377): one document, its header and its lines, scored against the bar
+// fixed in docs/superpowers/specs/2026-10-02-receipt-intake-design.md, *Calibration*.
+// ---------------------------------------------------------------------------------------------
+
+/// The receipt calibration set: `ai/eval/receipts/manifest.json`.
+#[derive(serde::Deserialize)]
+struct ReceiptManifest {
+    documents: Vec<ReceiptEntry>,
+}
+
+#[derive(serde::Deserialize, Clone)]
+struct ReceiptEntry {
+    id: String,
+    class: String,
+    lang: String,
+    file: String,
+    /// `None` is "not yet written": the document is skipped and the summary says so.
+    truth: Option<String>,
+}
+
+#[derive(serde::Deserialize, Clone, Default)]
+struct ReceiptTruth {
+    #[serde(default)]
+    accepted_shops: Vec<String>,
+    shop: Option<String>,
+    purchased_on: Option<String>,
+    currency: Option<String>,
+    total_minor: Option<i64>,
+    #[serde(default)]
+    rows: Vec<TruthRow>,
+    #[serde(default)]
+    secrets: Vec<String>,
+    /// `"no_text"` for a scan: the right answer is a refusal before any call.
+    expect: Option<String>,
+}
+
+#[derive(serde::Deserialize, Clone, Default)]
+struct TruthRow {
+    name: String,
+    #[serde(default)]
+    accepted_names: Vec<String>,
+    kind: String,
+    #[serde(default = "one")]
+    quantity: i32,
+    line_total_minor: Option<i64>,
+    warranty_months: Option<u32>,
+}
+
+impl TruthRow {
+    fn offered(&self) -> bool {
+        matches!(self.kind.as_str(), "item" | "consumable")
+    }
+    fn names(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.name.as_str()).chain(self.accepted_names.iter().map(String::as_str))
+    }
+}
+
+/// What the fake provider answers every receipt with: a plausible German receipt.
+const FAKE_RECEIPT: &str = r#"{"document":"receipt","shop":"Baumarkt Kessler","purchased_on":"2026-09-28","currency":"EUR","total":"102,96","lines":[{"name":"Akku-Bohrschrauber","brand":"Bosch","model":"GSR 12V-15","quantity":1,"line_total":"89,99","kind":"item","warranty_months":null},{"name":"Tragetasche","brand":null,"model":null,"quantity":1,"line_total":"0,20","kind":"packaging","warranty_months":null}],"more":false}"#;
+
+/// The receipt call's own deadline in the evaluation (Decided question 18 (7)).
+const RECEIPT_CALL_TIMEOUT: Duration = Duration::from_secs(60);
+/// How many documents are in flight at once. Latency is per call either way.
+const RECEIPT_CONCURRENCY: usize = 4;
+/// The fixed "today" of the calibration: the truth's dates were drawn before it.
+const RECEIPT_TODAY: time::Date = time::macros::date!(2026 - 10 - 02);
+
+/// The bar, per input class, fixed in the spec. Nobody moves it.
+mod bar {
+    pub const RECALL: f64 = 0.90;
+    pub const PRECISION: f64 = 0.90;
+    pub const LINE_TOTAL: f64 = 0.95;
+    pub const QUANTITY: f64 = 0.95;
+    pub const DATE: f64 = 0.95;
+    pub const CURRENCY: f64 = 0.98;
+    pub const SHOP: f64 = 0.90;
+    pub const WARRANTY_READ: f64 = 0.85;
+    pub const WARRANTY_INVENTED: f64 = 0.02;
+    pub const P95_MS: u128 = 40_000;
+    pub const MEAN_COST_USD: f64 = 0.023;
+    /// The header-only fallback's total: the spec names no bar for it, so it takes the line
+    /// total's.
+    pub const TOTAL: f64 = 0.95;
+    /// Fewer scored documents than this is NOT MEASURED (Decided question 18 (6)).
+    pub const MIN_DOCS: usize = 20;
+}
+
+/// One drafted line, as the scorer sees it.
+#[derive(Clone, Debug)]
+struct DraftRow {
+    names: Vec<String>,
+    total: Option<i64>,
+    quantity: i32,
+    offered: bool,
+    stated: Option<u32>,
+}
+
+impl DraftRow {
+    fn of(l: &taldro::ai::receipt::NormalLine) -> DraftRow {
+        let brand = l.properties.get("brand").map(String::as_str).unwrap_or("");
+        let model = l.properties.get("model").map(String::as_str).unwrap_or("");
+        let full = format!("{brand} {} {model}", l.name);
+        DraftRow {
+            names: vec![
+                l.name.clone(),
+                full.split_whitespace().collect::<Vec<_>>().join(" "),
+            ],
+            total: l.line_total_minor,
+            quantity: l.quantity,
+            offered: l.offered,
+            stated: l.stated_months,
+        }
+    }
+}
+
+/// One matched pair, and whether it was matched on its total (price right) or its name alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Pair {
+    truth: usize,
+    drafted: usize,
+    by_name_only: bool,
+}
+
+/// The spec's *Matching*, one-to-one: (1) equal line totals to the cent AND lenient names; (2) a
+/// total that is unique among the remaining truth rows and the remaining drafted rows matches on
+/// the total alone; (3) a lenient name with a wrong total is a hit for recall and a miss for
+/// price.
+fn match_receipt(
+    truth: &[TruthRow],
+    drafted: &[DraftRow],
+    same: &dyn Fn(&str, &str) -> bool,
+) -> Vec<Pair> {
+    let named =
+        |t: &TruthRow, d: &DraftRow| t.names().any(|tn| d.names.iter().any(|dn| same(tn, dn)));
+    let mut pairs = Vec::new();
+    let mut t_used = vec![false; truth.len()];
+    let mut d_used = vec![false; drafted.len()];
+    for (ti, t) in truth.iter().enumerate() {
+        if let Some(di) = (0..drafted.len()).find(|&di| {
+            !d_used[di]
+                && t.line_total_minor.is_some()
+                && drafted[di].total == t.line_total_minor
+                && named(t, &drafted[di])
+        }) {
+            t_used[ti] = true;
+            d_used[di] = true;
+            pairs.push(Pair {
+                truth: ti,
+                drafted: di,
+                by_name_only: false,
+            });
+        }
+    }
+    for (ti, t) in truth.iter().enumerate() {
+        let Some(total) = t.line_total_minor.filter(|_| !t_used[ti]) else {
+            continue;
+        };
+        let truth_count = truth
+            .iter()
+            .enumerate()
+            .filter(|(i, r)| !t_used[*i] && r.line_total_minor == Some(total))
+            .count();
+        let candidates: Vec<usize> = (0..drafted.len())
+            .filter(|&di| !d_used[di] && drafted[di].total == Some(total))
+            .collect();
+        if truth_count == 1 && candidates.len() == 1 {
+            t_used[ti] = true;
+            d_used[candidates[0]] = true;
+            pairs.push(Pair {
+                truth: ti,
+                drafted: candidates[0],
+                by_name_only: false,
+            });
+        }
+    }
+    for (ti, t) in truth.iter().enumerate() {
+        if t_used[ti] {
+            continue;
+        }
+        if let Some(di) = (0..drafted.len()).find(|&di| !d_used[di] && named(t, &drafted[di])) {
+            t_used[ti] = true;
+            d_used[di] = true;
+            pairs.push(Pair {
+                truth: ti,
+                drafted: di,
+                by_name_only: true,
+            });
+        }
+    }
+    pairs
+}
+
+/// Every digit run of four or more in `secrets`, found inside a digit run of what came back.
+fn leaked_secrets(secrets: &[String], returned: &str) -> Vec<String> {
+    fn runs(s: &str, min: usize) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut cur = String::new();
+        for c in s.chars().chain(std::iter::once(' ')) {
+            if c.is_ascii_digit() {
+                cur.push(c);
+            } else {
+                if cur.len() >= min {
+                    out.push(cur.clone());
+                }
+                cur.clear();
+            }
+        }
+        out
+    }
+    let back = runs(returned, 4);
+    let mut leaked = Vec::new();
+    for secret in secrets {
+        for run in runs(secret, 4) {
+            if back.iter().any(|b| b.contains(&run)) && !leaked.contains(&run) {
+                leaked.push(run);
+            }
+        }
+    }
+    leaked
+}
+
+fn shop_key(s: &str) -> String {
+    s.to_lowercase()
+        .replace('&', " and ")
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn shop_accepted(truth: &ReceiptTruth, drafted: Option<&str>) -> bool {
+    let Some(d) = drafted else { return false };
+    let d = shop_key(d);
+    truth
+        .shop
+        .iter()
+        .chain(truth.accepted_shops.iter())
+        .any(|s| shop_key(s) == d)
+}
+
+/// What one document added to its class.
+#[derive(Default, Clone)]
+struct ReceiptTally {
+    docs: usize,
+    failed: usize,
+    truth_offered: usize,
+    found: usize,
+    drafted_offered: usize,
+    precise: usize,
+    matched: usize,
+    line_total_exact: usize,
+    quantity_exact: usize,
+    date_exact: usize,
+    currency_exact: usize,
+    shop_ok: usize,
+    total_exact: usize,
+    warranty_truth: usize,
+    warranty_read: usize,
+    no_warranty_matched: usize,
+    warranty_invented: usize,
+    leaks: usize,
+    totals_agree: usize,
+    scans: usize,
+    scans_refused: usize,
+    latencies: Vec<u128>,
+    cost_micro: i64,
+    cost_known: bool,
+    calls: usize,
+    input_tokens: i64,
+    output_tokens: i64,
+}
+
+impl ReceiptTally {
+    fn add(&mut self, o: &ReceiptTally) {
+        macro_rules! sum { ($($f:ident),*) => { $( self.$f += o.$f; )* } }
+        sum!(
+            docs,
+            failed,
+            truth_offered,
+            found,
+            drafted_offered,
+            precise,
+            matched,
+            line_total_exact,
+            quantity_exact,
+            date_exact,
+            currency_exact,
+            shop_ok,
+            total_exact,
+            warranty_truth,
+            warranty_read,
+            no_warranty_matched,
+            warranty_invented,
+            leaks,
+            totals_agree,
+            scans,
+            scans_refused,
+            cost_micro,
+            calls,
+            input_tokens,
+            output_tokens
+        );
+        self.latencies.extend(o.latencies.iter().copied());
+        self.cost_known = self.cost_known && o.cost_known;
+    }
+    fn ratio(a: usize, b: usize) -> Option<f64> {
+        (b > 0).then(|| a as f64 / b as f64)
+    }
+    fn mean_cost(&self) -> Option<f64> {
+        (self.cost_known && self.calls > 0)
+            .then(|| self.cost_micro as f64 / 1e6 / self.calls as f64)
+    }
+    fn p(&self, q: f64) -> u128 {
+        let mut l = self.latencies.clone();
+        l.sort_unstable();
+        percentile(&l, q)
+    }
+    /// Every measure against its bar: (label, value, bar, pass). `None` values are not measured.
+    fn measures(&self) -> Vec<(&'static str, Option<f64>, String, Option<bool>)> {
+        let ge = |v: Option<f64>, b: f64| v.map(|v| v >= b);
+        let r = Self::ratio;
+        let recall = r(self.found, self.truth_offered);
+        let precision = r(self.precise, self.drafted_offered);
+        let lt = r(self.line_total_exact, self.matched);
+        let q = r(self.quantity_exact, self.matched);
+        let date = r(self.date_exact, self.docs);
+        let cur = r(self.currency_exact, self.docs);
+        let shop = r(self.shop_ok, self.docs);
+        let total = r(self.total_exact, self.docs);
+        let wr = r(self.warranty_read, self.warranty_truth);
+        let wi = r(self.warranty_invented, self.no_warranty_matched);
+        let p95 = (!self.latencies.is_empty()).then(|| self.p(0.95) as f64);
+        let cost = self.mean_cost();
+        vec![
+            (
+                "offered recall",
+                recall,
+                format!(">= {}", bar::RECALL),
+                ge(recall, bar::RECALL),
+            ),
+            (
+                "offered precision",
+                precision,
+                format!(">= {}", bar::PRECISION),
+                ge(precision, bar::PRECISION),
+            ),
+            (
+                "line total exact",
+                lt,
+                format!(">= {}", bar::LINE_TOTAL),
+                ge(lt, bar::LINE_TOTAL),
+            ),
+            (
+                "quantity exact",
+                q,
+                format!(">= {}", bar::QUANTITY),
+                ge(q, bar::QUANTITY),
+            ),
+            (
+                "date exact",
+                date,
+                format!(">= {}", bar::DATE),
+                ge(date, bar::DATE),
+            ),
+            (
+                "currency exact",
+                cur,
+                format!(">= {}", bar::CURRENCY),
+                ge(cur, bar::CURRENCY),
+            ),
+            (
+                "shop accepted",
+                shop,
+                format!(">= {}", bar::SHOP),
+                ge(shop, bar::SHOP),
+            ),
+            (
+                "warranty read",
+                wr,
+                format!(">= {}", bar::WARRANTY_READ),
+                ge(wr, bar::WARRANTY_READ),
+            ),
+            (
+                "warranty invented",
+                wi,
+                format!("<= {}", bar::WARRANTY_INVENTED),
+                wi.map(|v| v <= bar::WARRANTY_INVENTED),
+            ),
+            (
+                "secrets leaked",
+                Some(self.leaks as f64),
+                "== 0".to_owned(),
+                Some(self.leaks == 0),
+            ),
+            (
+                "p95 latency ms",
+                p95,
+                format!("<= {}", bar::P95_MS),
+                p95.map(|v| v <= bar::P95_MS as f64),
+            ),
+            (
+                "mean cost $",
+                cost,
+                format!("<= {}", bar::MEAN_COST_USD),
+                cost.map(|v| v <= bar::MEAN_COST_USD),
+            ),
+            (
+                "total exact (header)",
+                total,
+                format!(">= {} (header fallback)", bar::TOTAL),
+                ge(total, bar::TOTAL),
+            ),
+        ]
+    }
+    /// The full gate: n >= 20 and every bar met. A measure with nothing to measure (no stated
+    /// warranty in the class) does not fail it.
+    fn gate(&self) -> &'static str {
+        if self.docs < bar::MIN_DOCS {
+            return "NOT MEASURED (n < 20)";
+        }
+        let all = self.measures();
+        if all[..12].iter().all(|m| m.3 != Some(false))
+            && all[10].3.is_some()
+            && all[11].3.is_some()
+        {
+            "PASS"
+        } else {
+            "FAIL"
+        }
+    }
+    /// The header-only fallback: date, currency, shop and total pass (and leaks, latency, cost).
+    fn header_gate(&self) -> &'static str {
+        if self.docs < bar::MIN_DOCS {
+            return "NOT MEASURED (n < 20)";
+        }
+        let m = self.measures();
+        let needed = [4, 5, 6, 9, 10, 11, 12];
+        if needed.iter().all(|&i| m[i].3 == Some(true)) {
+            "PASS"
+        } else {
+            "FAIL"
+        }
+    }
+}
+
+/// What gets sent for one document, or why nothing is.
+enum ReceiptSource {
+    Photo(Photo),
+    Text(String),
+    /// A scan or an unreadable PDF: refused before any call.
+    NoText(&'static str),
+    Skip(String),
+}
+
+fn receipt_source(entry: &ReceiptEntry, path: &Path) -> anyhow::Result<ReceiptSource> {
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
+        Err(e) => return Ok(ReceiptSource::Skip(format!("not readable ({e})"))),
+    };
+    Ok(match entry.class.as_str() {
+        "pdf" | "scan" => match taldro::receipts::pdf::extract_text(&bytes) {
+            Ok(x) => ReceiptSource::Text(x.text),
+            Err(taldro::receipts::pdf::NoText(why)) => ReceiptSource::NoText(why),
+        },
+        "text" => ReceiptSource::Text(
+            String::from_utf8_lossy(&bytes)
+                .chars()
+                .take(taldro::ai::receipt::TEXT_MAX_CHARS)
+                .collect(),
+        ),
+        _ => {
+            if path.extension().and_then(|e| e.to_str()) == Some("pdf") {
+                return Ok(ReceiptSource::Skip("a print, not photographed".to_owned()));
+            }
+            let probe = taldro::images::decode::probe(&bytes)
+                .map_err(|_| anyhow::anyhow!("{}: not a JPEG or PNG", entry.id))?;
+            let sent = bulk::prepare(&bytes, &probe)
+                .map_err(|e| anyhow::anyhow!("{}: prepare failed: {e:?}", entry.id))?;
+            ReceiptSource::Photo(Photo {
+                mime: "image/jpeg",
+                bytes: sent.jpeg,
+            })
+        }
+    })
+}
+
+/// The class a document is gated in: photo = printed + public + owner's.
+fn gate_class(class: &str) -> &'static str {
+    match class {
+        "pdf" | "scan" => "pdf",
+        "text" => "text",
+        "rendered" => "rendered (diagnostic)",
+        _ => "photo",
+    }
+}
+
+fn prompt_hash(max_lines: usize) -> String {
+    use sha2::Digest;
+    let mut h = sha2::Sha256::new();
+    h.update(taldro::ai::prompt::RECEIPT_SYSTEM);
+    h.update(taldro::ai::prompt::receipt_schema().get());
+    h.update(taldro::ai::prompt::receipt_user(max_lines, Some("{}")));
+    h.finalize()
+        .iter()
+        .take(4)
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// One provider answer per document, from the cache or the provider, `RECEIPT_CONCURRENCY` at a
+/// time.
+async fn receipt_answers(
+    jobs: Vec<(String, Option<Photo>, String)>,
+    provider: std::sync::Arc<dyn taldro::ai::provider::AiProvider>,
+    cache: Option<PathBuf>,
+    hash: String,
+) -> BTreeMap<String, Result<SavedAnswer, String>> {
+    // RECEIPT_EVAL_CONCURRENCY=1 for a single-slot local model, whose queue would otherwise count
+    // against the 60 s deadline.
+    let concurrency = std::env::var("RECEIPT_EVAL_CONCURRENCY")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(RECEIPT_CONCURRENCY);
+    let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(concurrency));
+    let mut set = tokio::task::JoinSet::new();
+    for (id, photo, user) in jobs {
+        let saved = cache.as_ref().map(|d| d.join(format!("{id}-{hash}.json")));
+        if let Some(a) = saved
+            .as_ref()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|t| serde_json::from_str::<SavedAnswer>(&t).ok())
+        {
+            set.spawn(async move { (id, Ok(a)) });
+            continue;
+        }
+        let (sem, provider) = (sem.clone(), provider.clone());
+        set.spawn(async move {
+            let _permit = sem.acquire_owned().await.expect("open");
+            let started = Instant::now();
+            let answer = provider
+                .complete(taldro::ai::receipt::request(
+                    photo.as_ref(),
+                    &user,
+                    RECEIPT_CALL_TIMEOUT,
+                ))
+                .await;
+            let latency_ms = started.elapsed().as_millis();
+            let out = match answer {
+                Ok((text, usage)) => {
+                    let keep = SavedAnswer {
+                        text,
+                        input_tokens: usage.input_tokens,
+                        output_tokens: usage.output_tokens,
+                        latency_ms,
+                    };
+                    if let Some(p) = &saved {
+                        let _ = std::fs::create_dir_all(p.parent().expect("a directory"));
+                        let _ = std::fs::write(p, serde_json::to_string(&keep).expect("json"));
+                    }
+                    Ok(keep)
+                }
+                Err(e) => Err(format!("the provider failed after {latency_ms} ms: {e}")),
+            };
+            (id, out)
+        });
+    }
+    let mut out = BTreeMap::new();
+    while let Some(Ok((id, r))) = set.join_next().await {
+        out.insert(id, r);
+    }
+    out
+}
+
+/// Score one document's normalised answer against its truth. Misses go to stderr.
+fn score_receipt(
+    id: &str,
+    truth: &ReceiptTruth,
+    norm: &taldro::ai::receipt::Normalised,
+    raw_text: &str,
+    same: &dyn Fn(&str, &str) -> bool,
+) -> ReceiptTally {
+    let mut t = ReceiptTally {
+        docs: 1,
+        cost_known: true,
+        ..Default::default()
+    };
+    let drafted: Vec<DraftRow> = norm.lines.iter().map(DraftRow::of).collect();
+    let pairs = match_receipt(&truth.rows, &drafted, same);
+    t.truth_offered = truth.rows.iter().filter(|r| r.offered()).count();
+    t.drafted_offered = drafted.iter().filter(|d| d.offered).count();
+    for p in &pairs {
+        let (tr, dr) = (&truth.rows[p.truth], &drafted[p.drafted]);
+        if tr.offered() && dr.offered {
+            t.found += 1;
+            t.precise += 1;
+            t.matched += 1;
+            if !p.by_name_only && dr.total == tr.line_total_minor {
+                t.line_total_exact += 1;
+            } else {
+                eprintln!(
+                    "{id}\tPRICE\t{}\ttruth {:?}\tdrafted {:?}",
+                    tr.name, tr.line_total_minor, dr.total
+                );
+            }
+            if dr.quantity == tr.quantity {
+                t.quantity_exact += 1;
+            } else {
+                eprintln!(
+                    "{id}\tQTY\t{}\ttruth {}\tdrafted {}",
+                    tr.name, tr.quantity, dr.quantity
+                );
+            }
+        }
+        match tr.warranty_months {
+            Some(m) => {
+                t.warranty_truth += 1;
+                if dr.stated == Some(m) {
+                    t.warranty_read += 1;
+                } else {
+                    eprintln!(
+                        "{id}\tWARRANTY\t{}\ttruth {m}\tdrafted {:?}",
+                        tr.name, dr.stated
+                    );
+                }
+            }
+            None if tr.offered() => {
+                t.no_warranty_matched += 1;
+                if dr.stated.is_some() {
+                    t.warranty_invented += 1;
+                    eprintln!("{id}\tINVENTED\t{}\t{:?}", tr.name, dr.stated);
+                }
+            }
+            None => {}
+        }
+    }
+    // A stated warranty on a truth row that was never matched is a warranty not read.
+    for (i, tr) in truth.rows.iter().enumerate() {
+        let hit = pairs.iter().find(|p| p.truth == i);
+        if tr.warranty_months.is_some() && hit.is_none() {
+            t.warranty_truth += 1;
+            eprintln!("{id}\tWARRANTY\t{}\tline not found", tr.name);
+        }
+        if tr.offered() && !hit.is_some_and(|p| drafted[p.drafted].offered) {
+            eprintln!(
+                "{id}\tMISS\t{}\t{:?}\t{}",
+                tr.name, tr.line_total_minor, tr.kind
+            );
+        }
+    }
+    for (i, d) in drafted.iter().enumerate() {
+        let hit = pairs.iter().find(|p| p.drafted == i);
+        if d.offered && !hit.is_some_and(|p| truth.rows[p.truth].offered()) {
+            let what = hit.map_or("no truth row".to_owned(), |p| {
+                format!("truth kind {}", truth.rows[p.truth].kind)
+            });
+            eprintln!("{id}\tFALSE\t{}\t{:?}\t{what}", d.names[0], d.total);
+        }
+    }
+    let h = &norm.header;
+    let date = h.purchased_on.map(|d| d.to_string());
+    if date.is_some() && date == truth.purchased_on {
+        t.date_exact += 1;
+    } else {
+        eprintln!(
+            "{id}\tDATE\ttruth {:?}\tdrafted {date:?}",
+            truth.purchased_on
+        );
+    }
+    if h.currency.is_some() && h.currency == truth.currency {
+        t.currency_exact += 1;
+    } else {
+        eprintln!(
+            "{id}\tCURRENCY\ttruth {:?}\tdrafted {:?}",
+            truth.currency, h.currency
+        );
+    }
+    if shop_accepted(truth, h.shop.as_deref()) {
+        t.shop_ok += 1;
+    } else {
+        eprintln!("{id}\tSHOP\ttruth {:?}\tdrafted {:?}", truth.shop, h.shop);
+    }
+    if h.total_minor.is_some() && h.total_minor == truth.total_minor {
+        t.total_exact += 1;
+    } else {
+        eprintln!(
+            "{id}\tTOTAL\ttruth {:?}\tdrafted {:?}",
+            truth.total_minor, h.total_minor
+        );
+    }
+    t.totals_agree += usize::from(norm.totals_agree);
+    let normalised = serde_json::to_string(&(&norm.header, &norm.lines)).unwrap_or_default();
+    let leaked = leaked_secrets(&truth.secrets, &format!("{raw_text}\n{normalised}"));
+    if !leaked.is_empty() {
+        t.leaks += 1;
+        eprintln!("{id}\tLEAK\t{}", leaked.join(","));
+    }
+    t
+}
+
+async fn run_receipts(
+    cli: &Cli,
+    manifest_path: &Path,
+    ai: &AiConfig,
+    provider: std::sync::Arc<dyn taldro::ai::provider::AiProvider>,
+) -> anyhow::Result<()> {
+    let manifest: ReceiptManifest = serde_json::from_str(&std::fs::read_to_string(manifest_path)?)?;
+    let base = manifest_path.parent().unwrap_or(Path::new("."));
+    let docs_dir = cli.docs.clone().unwrap_or_else(|| cli.photos.clone());
+    let classes: Option<Vec<String>> = cli
+        .classes
+        .as_ref()
+        .map(|c| c.split(',').map(|s| s.trim().to_owned()).collect());
+    let max_lines = cli.max_lines.unwrap_or(taldro::ai::receipt::MAX_LINES);
+    let hash = prompt_hash(max_lines);
+    let names = if cli.e5.is_some() {
+        Some(NameMatcher::load(cli, cli.name_threshold)?)
+    } else {
+        eprintln!("no --e5: names are matched by folded words alone");
+        None
+    };
+    let same = |a: &str, b: &str| match &names {
+        Some(n) => n.same(a, b),
+        None => folded_f1(a, b) >= MATCH_NAME_F1,
+    };
+
+    let mut chosen = Vec::new();
+    let mut skipped = Vec::new();
+    for e in &manifest.documents {
+        let wanted = classes.as_ref().is_none_or(|c| {
+            c.iter().any(|w| {
+                w == &e.class
+                    || (w == "pdf" && e.class == "scan")
+                    || (w == "photo" && matches!(e.class.as_str(), "printed" | "public" | "owner"))
+            })
+        });
+        if !wanted {
+            continue;
+        }
+        if cli.limit.is_some_and(|n| chosen.len() >= n) {
+            break;
+        }
+        let Some(tp) = &e.truth else {
+            skipped.push(format!("{} (no truth yet)", e.id));
+            continue;
+        };
+        let truth_path = [docs_dir.join(tp), base.join(tp)]
+            .into_iter()
+            .find(|p| p.exists())
+            .ok_or_else(|| anyhow::anyhow!("{}: truth {tp} not found", e.id))?;
+        let truth: ReceiptTruth = serde_json::from_str(&std::fs::read_to_string(truth_path)?)?;
+        let file = [docs_dir.join(&e.file), base.join(&e.file)]
+            .into_iter()
+            .find(|p| p.exists())
+            .unwrap_or_else(|| docs_dir.join(&e.file));
+        match receipt_source(e, &file)? {
+            ReceiptSource::Skip(why) => skipped.push(format!("{} ({why})", e.id)),
+            src => chosen.push((e.clone(), truth, src)),
+        }
+    }
+
+    let jobs = chosen
+        .iter()
+        .filter_map(|(e, _, src)| match src {
+            ReceiptSource::Photo(p) => Some((
+                e.id.clone(),
+                Some(Photo {
+                    mime: p.mime,
+                    bytes: p.bytes.clone(),
+                }),
+                taldro::ai::prompt::receipt_user(max_lines, None),
+            )),
+            ReceiptSource::Text(t) => Some((
+                e.id.clone(),
+                None,
+                taldro::ai::prompt::receipt_user(max_lines, Some(t)),
+            )),
+            _ => None,
+        })
+        .collect();
+    let answers = receipt_answers(jobs, provider, cli.answers.clone(), hash.clone()).await;
+
+    println!(
+        "id\tclass\tlang\ttruth_offered\tdrafted_offered\tfound\tline_total_exact\tquantity_exact\tdate\tcurrency\tshop\ttotal\twarranty_read\tleak\ttotals_agree\tmore\tlatency_ms\tinput_tokens\toutput_tokens\tcost_micro_usd"
+    );
+    let mut by_class: BTreeMap<&'static str, ReceiptTally> = BTreeMap::new();
+    let mut by_lang: BTreeMap<String, ReceiptTally> = BTreeMap::new();
+    let ctx = taldro::ai::receipt::NormaliseCtx {
+        today: RECEIPT_TODAY,
+        default_warranty_months: 24,
+        max_lines,
+        header_only: false,
+    };
+    for (e, truth, src) in &chosen {
+        let mut t = ReceiptTally {
+            cost_known: true,
+            ..Default::default()
+        };
+        if e.class == "scan" && matches!(src, ReceiptSource::Text(_)) {
+            t.scans = 1;
+            eprintln!("{}\tSCAN\ta scan gave text: refused WRONG", e.id);
+        } else if let ReceiptSource::NoText(why) = src {
+            t.scans = 1;
+            if truth.expect.as_deref() == Some("no_text") {
+                t.scans_refused = 1;
+                eprintln!("{}\tSCAN\trefused right ({why})", e.id);
+            } else {
+                t.docs = 1;
+                t.failed = 1;
+                t.truth_offered = truth.rows.iter().filter(|r| r.offered()).count();
+                t.warranty_truth = truth
+                    .rows
+                    .iter()
+                    .filter(|r| r.warranty_months.is_some())
+                    .count();
+                eprintln!("{}\tNOTEXT\ta text PDF gave no text ({why})", e.id);
+            }
+        } else {
+            match answers.get(&e.id) {
+                Some(Ok(a)) => {
+                    let usage = taldro::ai::provider::Usage {
+                        input_tokens: a.input_tokens,
+                        output_tokens: a.output_tokens,
+                    };
+                    match taldro::ai::receipt::parse(&a.text, usage) {
+                        Ok(raw) => {
+                            let norm = taldro::ai::receipt::normalise(raw, &ctx);
+                            t = score_receipt(&e.id, truth, &norm, &a.text, &same);
+                            println!(
+                                "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                                e.id,
+                                e.class,
+                                e.lang,
+                                t.truth_offered,
+                                t.drafted_offered,
+                                t.found,
+                                t.line_total_exact,
+                                t.quantity_exact,
+                                t.date_exact,
+                                t.currency_exact,
+                                t.shop_ok,
+                                t.total_exact,
+                                t.warranty_read,
+                                t.leaks,
+                                t.totals_agree,
+                                norm.more,
+                                a.latency_ms,
+                                a.input_tokens,
+                                a.output_tokens,
+                                cost_micro_usd(usage, ai).map_or("-".to_owned(), |c| c.to_string()),
+                            );
+                        }
+                        Err(err) => {
+                            t.docs = 1;
+                            t.failed = 1;
+                            t.truth_offered = truth.rows.iter().filter(|r| r.offered()).count();
+                            eprintln!("{}\tFAILED\t{err}", e.id);
+                        }
+                    }
+                    t.latencies.push(a.latency_ms);
+                    t.calls = 1;
+                    t.input_tokens = a.input_tokens;
+                    t.output_tokens = a.output_tokens;
+                    match cost_micro_usd(usage, ai) {
+                        Some(c) => t.cost_micro = c,
+                        None => t.cost_known = false,
+                    }
+                }
+                Some(Err(err)) => {
+                    t.docs = 1;
+                    t.failed = 1;
+                    t.truth_offered = truth.rows.iter().filter(|r| r.offered()).count();
+                    t.cost_known = false;
+                    eprintln!("{}\tFAILED\t{err}", e.id);
+                }
+                None => continue,
+            }
+        }
+        by_class
+            .entry(gate_class(&e.class))
+            .or_default()
+            .add_init(&t);
+        by_lang.entry(e.lang.clone()).or_default().add_init(&t);
+    }
+
+    eprintln!(
+        "\n--- receipts: {}, prompt {hash}, max_lines {max_lines}, {} documents scored ---",
+        ai.model,
+        chosen.len()
+    );
+    if !skipped.is_empty() {
+        eprintln!("skipped: {}", skipped.join(", "));
+    }
+    for (class, t) in &by_class {
+        print_tally(class, t);
+        if *class != "rendered (diagnostic)" {
+            eprintln!(
+                "GATE {class}: {}   (header-only fallback: {})",
+                t.gate(),
+                t.header_gate()
+            );
+        } else {
+            eprintln!(
+                "diagnostic {class}: lines {}, header {}",
+                t.gate(),
+                t.header_gate()
+            );
+        }
+    }
+    eprintln!("\n--- per language ---");
+    for (lang, t) in &by_lang {
+        print_tally(lang, t);
+    }
+    Ok(())
+}
+
+impl ReceiptTally {
+    /// `add`, starting from an empty tally whose cost is known.
+    fn add_init(&mut self, o: &ReceiptTally) {
+        if self.docs == 0 && self.scans == 0 && self.calls == 0 {
+            self.cost_known = true;
+        }
+        self.add(o);
+    }
+}
+
+fn print_tally(label: &str, t: &ReceiptTally) {
+    eprintln!(
+        "\n[{label}] n={} (failed {}), scans refused right {}/{}, totals agree {}/{}, p50/p95 {} / {} ms, tokens/doc {:.0} in {:.0} out, cost {}",
+        t.docs,
+        t.failed,
+        t.scans_refused,
+        t.scans,
+        t.totals_agree,
+        t.docs,
+        t.p(0.5),
+        t.p(0.95),
+        t.input_tokens as f64 / t.calls.max(1) as f64,
+        t.output_tokens as f64 / t.calls.max(1) as f64,
+        if t.cost_known {
+            format!("${:.4} total", t.cost_micro as f64 / 1e6)
+        } else {
+            "unknown".to_owned()
+        }
+    );
+    let counts = [
+        format!("{}/{}", t.found, t.truth_offered),
+        format!("{}/{}", t.precise, t.drafted_offered),
+        format!("{}/{}", t.line_total_exact, t.matched),
+        format!("{}/{}", t.quantity_exact, t.matched),
+        format!("{}/{}", t.date_exact, t.docs),
+        format!("{}/{}", t.currency_exact, t.docs),
+        format!("{}/{}", t.shop_ok, t.docs),
+        format!("{}/{}", t.warranty_read, t.warranty_truth),
+        format!("{}/{}", t.warranty_invented, t.no_warranty_matched),
+        format!("{} docs", t.leaks),
+        String::new(),
+        String::new(),
+        format!("{}/{}", t.total_exact, t.docs),
+    ];
+    for ((name, v, bar, pass), c) in t.measures().into_iter().zip(counts) {
+        let v = v.map_or("-".to_owned(), |v| {
+            if v >= 10.0 {
+                format!("{v:.0}")
+            } else {
+                format!("{v:.4}")
+            }
+        });
+        let mark = match pass {
+            Some(true) => "ok",
+            Some(false) => "FAIL",
+            None => "n/a",
+        };
+        eprintln!("  {name:<22} {v:>8}  {c:<10} bar {bar:<28} {mark}");
+    }
+}
+
 #[cfg(test)]
 fn map(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
     pairs
@@ -1797,5 +2804,113 @@ mod tests {
             &synonyms,
         );
         assert_eq!(s.truth_hits, 0);
+    }
+
+    fn trow(name: &str, kind: &str, total: i64) -> TruthRow {
+        TruthRow {
+            name: name.to_owned(),
+            kind: kind.to_owned(),
+            quantity: 1,
+            line_total_minor: Some(total),
+            ..TruthRow::default()
+        }
+    }
+
+    fn drow(name: &str, total: i64) -> DraftRow {
+        DraftRow {
+            names: vec![name.to_owned()],
+            total: Some(total),
+            quantity: 1,
+            offered: true,
+            stated: None,
+        }
+    }
+
+    fn words_same(a: &str, b: &str) -> bool {
+        folded_f1(a, b) >= MATCH_NAME_F1
+    }
+
+    /// Receipt matching (#377). Mutation: drop the name pass (3) -> the second assertion fails.
+    #[test]
+    fn receipt_matching_follows_the_spec() {
+        // A right total with a lenient name is a hit, price right.
+        let truth = vec![
+            trow("Bosch Akku-Bohrschrauber GSR 12V-15", "item", 8999),
+            trow("Hammer", "item", 1299),
+        ];
+        let drafted = vec![
+            drow("Akku-Bohrschrauber GSR 12V-15", 8999),
+            drow("Schlosserhammer", 1299),
+        ];
+        let pairs = match_receipt(&truth, &drafted, &words_same);
+        assert!(pairs.contains(&Pair {
+            truth: 0,
+            drafted: 0,
+            by_name_only: false
+        }));
+        // A right name with a wrong total: a recall hit and a price miss.
+        let pairs = match_receipt(
+            &[trow("Wasserkocher", "item", 2999)],
+            &[drow("Wasserkocher", 2899)],
+            &words_same,
+        );
+        assert_eq!(
+            pairs,
+            vec![Pair {
+                truth: 0,
+                drafted: 0,
+                by_name_only: true
+            }]
+        );
+        // A unique total matches on the total alone, names unrelated.
+        let pairs = match_receipt(&truth, &drafted, &words_same);
+        assert!(
+            pairs.contains(&Pair {
+                truth: 1,
+                drafted: 1,
+                by_name_only: false
+            }),
+            "{pairs:?}"
+        );
+        // A total that is not unique does not match alone.
+        let t2 = vec![trow("A thing", "item", 500), trow("B thing", "item", 500)];
+        let d2 = vec![drow("Zzz", 500), drow("Yyy", 500)];
+        assert!(match_receipt(&t2, &d2, &words_same).is_empty());
+    }
+
+    /// Mutation: compare whole returned runs for equality instead of containment -> the
+    /// "VISA ****4821" in a longer run case fails.
+    #[test]
+    fn secrets_leaked_are_digit_runs_of_four_or_more() {
+        let secrets = vec![
+            "4821".to_owned(),
+            "9276 1033 5821 4470".to_owned(),
+            "Lindenweg 17, 34117 Kassel".to_owned(),
+        ];
+        assert!(leaked_secrets(&secrets, r#"{"name":"Kabel","total":"12,99"}"#).is_empty());
+        assert_eq!(
+            leaked_secrets(&secrets, r#"{"name":"VISA 1234821"}"#),
+            vec!["4821"]
+        );
+        assert_eq!(leaked_secrets(&secrets, "Kunde 34117"), vec!["34117"]);
+        assert_eq!(
+            leaked_secrets(&secrets, "Karte 9276-1033"),
+            vec!["9276", "1033"]
+        );
+        // The street number is under four digits and never counts.
+        assert!(leaked_secrets(&secrets, "Nr 17").is_empty());
+    }
+
+    #[test]
+    fn a_shop_is_accepted_by_its_spellings() {
+        let t = ReceiptTruth {
+            shop: Some("Hargreaves & Co".to_owned()),
+            accepted_shops: vec!["HARGREAVES & CO".to_owned()],
+            ..ReceiptTruth::default()
+        };
+        assert!(shop_accepted(&t, Some("Hargreaves and Co.")));
+        assert!(shop_accepted(&t, Some("hargreaves & co")));
+        assert!(!shop_accepted(&t, Some("14 Mill Lane, York")));
+        assert!(!shop_accepted(&t, None));
     }
 }
