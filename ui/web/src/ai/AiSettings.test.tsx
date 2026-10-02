@@ -34,7 +34,7 @@ describe('AiSettings', () => {
     await new Promise((r) => setTimeout(r, 0))
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     expect(screen.queryByText(/draft items from photos/i)).not.toBeInTheDocument()
-    expect(screen.queryByText(/configured AI provider/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Photos and questions are sent to/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/free AI action/i)).not.toBeInTheDocument()
   })
 

@@ -230,7 +230,7 @@ its own design; here it only runs inside a call that already spent.
 - A shelf photo carries more of a home than a photo of one thing: people in the background, letters on a desk, a
   screen. It goes to the configured provider exactly as a draft's photo does, and the capture screen says so in
   one line (`bulk.privacy`). The Settings paragraph is unchanged; it already says photos are sent and nothing is
-  stored there.
+  stored there. **Correction (2026-10-02):** "Nothing is stored there" was false; Anthropic deletes API data within 30 days. The paragraph now reads "Photos and questions are sent to Anthropic to draft items and answer questions. Anthropic deletes them within 30 days and does not train on them. Provider: Anthropic." (own endpoint: "…sent to your own AI endpoint… What it keeps depends on that endpoint."); `ui/web/src/ai/copy.ts::privacyCopy` is the wording.
 - **Nothing is stored by the route:** the photo and the crops live in memory for the handler and in the response.
   The crops reach the database only as the photos of items the person chose to save. The `ai_usage` row holds
   tokens, cost and the action count, no content.

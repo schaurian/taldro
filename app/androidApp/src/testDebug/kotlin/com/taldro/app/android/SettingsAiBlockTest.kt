@@ -62,8 +62,8 @@ class SettingsAiBlockTest {
         compose.onNodeWithText("12 free AI actions left").assertIsDisplayed()
         compose
             .onNodeWithText(
-                "Photos and questions are sent to the configured AI provider to draft items and answer " +
-                    "questions. Nothing is stored there. Provider: Anthropic.",
+                "Photos and questions are sent to Anthropic to draft items and answer questions. " +
+                    "Anthropic deletes them within 30 days and does not train on them. Provider: Anthropic.",
             ).assertIsDisplayed()
         compose.onNodeWithTag(Tags.SETTINGS_AI_GENERIC).assertDoesNotExist()
     }
@@ -80,8 +80,8 @@ class SettingsAiBlockTest {
         compose.onNodeWithText("generic model").assertIsDisplayed()
         compose
             .onNodeWithText(
-                "Photos and questions are sent to the configured AI provider to draft items and answer " +
-                    "questions. Nothing is stored there. Provider: your own endpoint.",
+                "Photos and questions are sent to your own AI endpoint to draft items and answer questions. " +
+                    "What it keeps depends on that endpoint. Provider: your own endpoint.",
             ).assertIsDisplayed()
     }
 

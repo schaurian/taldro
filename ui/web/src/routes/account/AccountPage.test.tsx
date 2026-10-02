@@ -396,6 +396,6 @@ describe('parity with the Android account block', () => {
     await mountAccount()
     await screen.findByRole('button', { name: 'Save name' })
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
-    expect(screen.queryByText(/configured AI provider/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Photos and questions are sent to/i)).not.toBeInTheDocument()
   })
 })

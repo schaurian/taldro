@@ -471,7 +471,8 @@ Stand: `[[OWNER: Datum der Veröffentlichung]]`
 | On-device speech | AI design "Ask taldro"; `app/shared/src/androidMain/.../SpeechRecogniser.android.kt` |
 | No analytics or crash reporting | no such dependency in `app/`, `ui/web/package.json`, `api/Cargo.toml` (checked 2026-10-02) |
 
-**One mismatch to fix in the apps:** the Settings sentence "Photos and questions are sent to the configured AI
-provider … Nothing is stored there." (AI design, "Privacy copy") is not quite true for Anthropic, which deletes
-API data within 30 days rather than not storing it. Suggested wording: "… The provider deletes them within 30
-days and does not train on them."
+**Fixed 2026-10-02:** the apps' Settings sentence used to say "Nothing is stored there", which was not true for
+Anthropic. It now reads "Photos and questions are sent to Anthropic to draft items and answer questions. Anthropic
+deletes them within 30 days and does not train on them." (`ui/web/src/ai/copy.ts::privacyCopy`, Android
+`AiCopy.privacy`), matching this notice; on a self-hoster's own endpoint it says what is kept depends on that
+endpoint. Training source: privacy.claude.com, "Is my data used for model training?" (read 2026-10-02).

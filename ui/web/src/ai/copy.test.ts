@@ -89,16 +89,17 @@ describe('the two answerable refusals', () => {
 
 describe('privacyCopy', () => {
   /**
-   * The spec's paragraph, word for word, with the one substitution it allows. An operator
-   * pointing the server at their own Ollama must not read "Provider: Anthropic".
+   * The paragraph, word for word. An operator pointing the server at their own Ollama must not
+   * read "Provider: Anthropic", and neither form may claim the provider stores nothing.
    * Mutation: drop the `generic` branch -> the second assertion fails.
+   * Mutation: restore "Nothing is stored there." -> the first assertion fails.
    */
   it('names the provider the server is actually configured with', () => {
     expect(privacyCopy(false)).toBe(
-      'Photos and questions are sent to the configured AI provider to draft items and answer questions. Nothing is stored there. Provider: Anthropic.',
+      'Photos and questions are sent to Anthropic to draft items and answer questions. Anthropic deletes them within 30 days and does not train on them. Provider: Anthropic.',
     )
     expect(privacyCopy(true)).toBe(
-      'Photos and questions are sent to the configured AI provider to draft items and answer questions. Nothing is stored there. Provider: your own endpoint.',
+      'Photos and questions are sent to your own AI endpoint to draft items and answer questions. What it keeps depends on that endpoint. Provider: your own endpoint.',
     )
   })
 })
