@@ -31,7 +31,12 @@ jobs:
   # area is untouched, a push to main runs everything, and anything shared (workflows, the tool
   # versions, the hook config) turns every area back on. Skipping wrongly is the only failure mode
   # that matters, so every ambiguous case resolves to running.
+  # Never for a fork's pull request: every job here runs on a self-hosted runner, and ci-fork.yml
+  # gives forks a reduced set on GitHub-hosted ones (security audit C1). Jobs that `need: changes`
+  # are skipped with it. This `if:` is defence in depth only -- a fork can edit this file; the
+  # runners' job-started guard and fork-PR approval are what actually hold.
   changes:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
     timeout-minutes: 5
     permissions:
@@ -150,7 +155,7 @@ jobs:
           if echo "$files" | grep -Eq '^(selfhost/|deploy/Dockerfile|README\.md$|docs/self-hosting\.md$)'; then on selfhost; else off selfhost; fi
 
   pr-title:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
     timeout-minutes: 5
     permissions:
@@ -173,6 +178,7 @@ jobs:
           requireScope: false
 
   workflows:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, w0] # every taldro job runs on the w0 runners; the k8s-infra pool is not used (owner, 2026-09-14)
     timeout-minutes: 10
     permissions:
