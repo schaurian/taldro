@@ -11,7 +11,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,6 +30,7 @@ import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.HoldToConfirm
 import com.taldro.app.ui.components.ROW_ACTION_MAX_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
+import com.taldro.app.ui.components.ToggleRow
 import com.taldro.app.ui.text.tokenBadges
 import com.taldro.app.ui.text.tokenSubtitle
 import com.taldro.app.vm.TokenExpiry
@@ -161,7 +163,7 @@ private fun CreatePanel(
     state: TokensUiState,
     actions: TokensActions,
 ) {
-    Text(AuthCopy.CREATE_TOKEN_TITLE, style = MaterialTheme.typography.titleMedium)
+    Text(AuthCopy.CREATE_TOKEN_TITLE, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
     OutlinedTextField(
         value = state.name,
         onValueChange = actions.setName,
@@ -197,18 +199,14 @@ private fun CreatePanel(
             Text(if (state.expiry == option) "${AuthCopy.TOKEN_EXPIRY_LABEL}: ${option.label}" else option.label)
         }
     }
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = SECONDARY_TARGET_DP.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(AuthCopy.READ_ONLY_LABEL, style = MaterialTheme.typography.bodyLarge)
-        Switch(
-            checked = state.readOnly,
-            onCheckedChange = actions.setReadOnly,
-            modifier = Modifier.testTag(Tags.SETTINGS_TOKEN_READ_ONLY),
-        )
-    }
+    ToggleRow(
+        label = AuthCopy.READ_ONLY_LABEL,
+        checked = state.readOnly,
+        onCheckedChange = actions.setReadOnly,
+        tag = Tags.SETTINGS_TOKEN_READ_ONLY,
+        modifier = Modifier.fillMaxWidth(),
+        labelFirst = true,
+    )
     Text(
         AuthCopy.READ_ONLY_HELP,
         style = MaterialTheme.typography.bodySmall,
@@ -244,7 +242,7 @@ private fun SecretPanel(
 ) {
     val secret = state.secret ?: return
     SecureSurface()
-    Text(AuthCopy.TOKEN_SECRET_LABEL, style = MaterialTheme.typography.titleMedium)
+    Text(AuthCopy.TOKEN_SECRET_LABEL, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
     Text(state.secretName, style = MaterialTheme.typography.bodyMedium)
     Text(
         // `reveal()` has exactly two callers, this one and the clipboard below; the value class is what makes

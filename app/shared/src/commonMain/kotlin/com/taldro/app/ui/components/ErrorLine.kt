@@ -7,6 +7,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import com.taldro.app.net.TaldroError
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.theme.body
@@ -62,7 +65,7 @@ fun ErrorLine(
     Column(modifier) {
         Text(
             text = message ?: error.message,
-            modifier = Modifier.testTag(tag),
+            modifier = Modifier.testTag(tag).semantics { liveRegion = LiveRegionMode.Polite },
             color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.body,
         )

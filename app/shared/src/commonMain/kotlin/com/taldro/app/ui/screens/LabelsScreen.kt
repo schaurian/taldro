@@ -31,6 +31,8 @@ import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.components.ThumbBar
+import com.taldro.app.ui.components.ToggleKind
+import com.taldro.app.ui.components.ToggleRow
 import com.taldro.app.ui.labels.LabelLayout
 import com.taldro.app.ui.labels.LabelSheet
 import com.taldro.app.ui.labels.Placed
@@ -126,13 +128,14 @@ fun LabelsScreen(
         // A part-used sheet is the normal case after the first print: the labels already peeled off are cells
         // this one has to skip, or every label lands on a hole.
         StartAtRow(state.spec.startAt, onStartAt)
-        Row(
+        ToggleRow(
+            label = "Show logo",
+            checked = state.spec.showLogo,
+            onCheckedChange = onShowLogo,
+            tag = null,
             modifier = Modifier.padding(horizontal = SHEET_GUTTER_DP.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(checked = state.spec.showLogo, onCheckedChange = onShowLogo)
-            Text("Show logo")
-        }
+            kind = ToggleKind.Checkbox,
+        )
         LazyColumn(
             modifier = Modifier.weight(1f).padding(horizontal = SHEET_GUTTER_DP.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

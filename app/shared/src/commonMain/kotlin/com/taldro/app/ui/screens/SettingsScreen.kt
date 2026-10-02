@@ -41,6 +41,8 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +63,7 @@ import com.taldro.app.ui.components.PRIMARY_TARGET_DP
 import com.taldro.app.ui.components.SECONDARY_TARGET_DP
 import com.taldro.app.ui.components.ScreenHeader
 import com.taldro.app.ui.components.ThumbBar
+import com.taldro.app.ui.components.ToggleRow
 import com.taldro.app.ui.nav.Sections
 import com.taldro.app.ui.text.COUNTER_EXHAUSTED
 import com.taldro.app.ui.theme.body
@@ -208,6 +211,7 @@ private fun SettingsGroup(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             heading,
+            Modifier.semantics { heading() },
             style = MaterialTheme.typography.labelMedium,
             color = if (headingColor == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else headingColor,
         )
@@ -606,13 +610,15 @@ private fun SwitchRow(
     tag: String,
     onChange: (Boolean) -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = SECONDARY_TARGET_DP.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.body)
-        Switch(checked = checked, onCheckedChange = onChange, modifier = Modifier.testTag(tag))
-    }
+    ToggleRow(
+        label = label,
+        checked = checked,
+        onCheckedChange = onChange,
+        tag = tag,
+        modifier = Modifier.fillMaxWidth(),
+        labelFirst = true,
+        labelStyle = MaterialTheme.typography.body,
+    )
 }
 
 /**

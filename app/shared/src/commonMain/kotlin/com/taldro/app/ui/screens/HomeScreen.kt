@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -64,7 +66,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -485,7 +489,10 @@ fun ScanStrip(
             Text(
                 text = statusLine(state, scanner, status),
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
+                // Two lines and an ellipsis, not one line clipped: at 200 % "Hold a tag to the back of the
+                // phone" was cut to "Hold a tag to the" with nothing to say more had been there.
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             TextButton(
@@ -574,6 +581,7 @@ fun SearchField(
  * Takes its three gestures rather than the view model, the way `BrowseScopeSortRow` does: the sort menu is a
  * control with a state of its own now, and a Compose test drives it from a fixed [HomeUiState] with no server.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScopeSortRow(
     state: HomeUiState,
@@ -585,20 +593,26 @@ fun ScopeSortRow(
     // inventory, it does not survive leaving Home, and nothing else on the screen needs to know.
     var menuOpen by remember { mutableStateOf(false) }
     Column {
-        Row(
+        // Two groups in a FlowRow, spread apart: one line at the default font, exactly as the Row with a
+        // weighted spacer was, and the sort/layout pair drops to a second line at large font scales instead of
+        // being squeezed to nothing -- at 200 % the Row gave "As added" one letter per line and **Cards** 0 dp.
+        FlowRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            ScopeButton(HomeScope.EVERYTHING, state.scope, Tags.HOME_SCOPE_ALL) {
-                onScope(HomeScope.EVERYTHING)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                ScopeButton(HomeScope.EVERYTHING, state.scope, Tags.HOME_SCOPE_ALL) {
+                    onScope(HomeScope.EVERYTHING)
+                }
+                ScopeButton(HomeScope.LEVEL, state.scope, Tags.HOME_SCOPE_LEVEL) { onScope(HomeScope.LEVEL) }
             }
-            ScopeButton(HomeScope.LEVEL, state.scope, Tags.HOME_SCOPE_LEVEL) { onScope(HomeScope.LEVEL) }
-            Box(modifier = Modifier.weight(1f))
-            // The chip keeps the CURRENT sort's name, as it did when it cycled: the control says what the
-            // list is in, and the menu is how it is changed.
-            CompactButton(label = state.sort.label, tag = Tags.HOME_SORT) { menuOpen = !menuOpen }
-            CompactButton(label = state.layout.label, tag = Tags.HOME_LAYOUT, onClick = onLayout)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                // The chip keeps the CURRENT sort's name, as it did when it cycled: the control says what the
+                // list is in, and the menu is how it is changed.
+                CompactButton(label = state.sort.label, tag = Tags.HOME_SORT) { menuOpen = !menuOpen }
+                CompactButton(label = state.layout.label, tag = Tags.HOME_LAYOUT, onClick = onLayout)
+            }
         }
         if (menuOpen) {
             SortMenu(current = state.sort) { sort ->
@@ -674,7 +688,8 @@ private fun ScopeButton(
     tag: String,
     onClick: () -> Unit,
 ) {
-    val modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).testTag(tag)
+    // `selected`, as Browse's scope buttons have: filled-versus-outlined is otherwise the only sign of which is on.
+    val modifier = Modifier.heightIn(min = COMPACT_TARGET_DP.dp).semantics { selected = scope == current }.testTag(tag)
     // A filled button for the chosen half and an outlined one for the other: the selection is carried by the
     // fill AND by which of the two words is filled, never by colour alone (section 10).
     if (scope == current) {
@@ -858,7 +873,7 @@ private fun MeaningHeader(state: HomeUiState) {
     }
     Text(
         AiCopy.MEANING_HEADING,
-        Modifier.padding(horizontal = GUTTER_DP.dp, vertical = 8.dp).testTag(Tags.HOME_MEANING),
+        Modifier.padding(horizontal = GUTTER_DP.dp, vertical = 8.dp).testTag(Tags.HOME_MEANING).semantics { heading() },
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

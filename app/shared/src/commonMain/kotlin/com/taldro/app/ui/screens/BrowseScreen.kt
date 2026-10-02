@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -277,6 +280,7 @@ private fun IdentityRow(
                 style = MaterialTheme.typography.headlineMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
             )
             // Null while searching and on an empty level: the result set is not the place, and the empty panel
             // below already says so. The row then carries the name alone rather than a counted falsehood.
@@ -352,6 +356,7 @@ private fun SearchRow(
  * Public (like `SearchField` on Home) so an instrumented test can lay the row out; it takes the state and three
  * lambdas rather than a view model for the same reason.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BrowseScopeSortRow(
     state: BrowseUiState,
@@ -359,30 +364,35 @@ fun BrowseScopeSortRow(
     onSort: () -> Unit,
     onView: () -> Unit,
 ) {
-    Row(
+    // Two groups in a FlowRow, as Home's row: one line at the default font, two at 200 % instead of the
+    // view chip being squeezed to 0 dp.
+    FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = GUTTER_DP.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        ScopeButton("Everything", state.scope == BrowseScope.Everywhere, Tags.BROWSE_SCOPE_ALL) {
-            onScope(BrowseScope.Everywhere)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ScopeButton("Everything", state.scope == BrowseScope.Everywhere, Tags.BROWSE_SCOPE_ALL) {
+                onScope(BrowseScope.Everywhere)
+            }
+            ScopeButton("This level", state.scope == BrowseScope.ThisLevel, Tags.BROWSE_SCOPE_LEVEL) {
+                onScope(BrowseScope.ThisLevel)
+            }
         }
-        ScopeButton("This level", state.scope == BrowseScope.ThisLevel, Tags.BROWSE_SCOPE_LEVEL) {
-            onScope(BrowseScope.ThisLevel)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ValueChip(
+                value = state.sort.label,
+                affordance = SORT_AFFORDANCE,
+                tag = Tags.BROWSE_SORT,
+                onClick = onSort,
+            )
+            ValueChip(
+                value = if (state.view == BrowseView.Cards) "Cards" else "Rows",
+                affordance = VIEW_AFFORDANCE,
+                tag = Tags.BROWSE_VIEW,
+                onClick = onView,
+            )
         }
-        Box(Modifier.weight(1f))
-        ValueChip(
-            value = state.sort.label,
-            affordance = SORT_AFFORDANCE,
-            tag = Tags.BROWSE_SORT,
-            onClick = onSort,
-        )
-        ValueChip(
-            value = if (state.view == BrowseView.Cards) "Cards" else "Rows",
-            affordance = VIEW_AFFORDANCE,
-            tag = Tags.BROWSE_VIEW,
-            onClick = onView,
-        )
     }
 }
 

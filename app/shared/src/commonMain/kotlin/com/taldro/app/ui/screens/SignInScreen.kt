@@ -18,9 +18,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -45,6 +47,7 @@ import com.taldro.app.net.OriginKind
 import com.taldro.app.ui.Tags
 import com.taldro.app.ui.components.ErrorRequestId
 import com.taldro.app.ui.components.TaldroMark
+import com.taldro.app.ui.components.ToggleRow
 import com.taldro.app.vm.SignInMode
 import com.taldro.app.vm.SignInUiState
 import com.taldro.app.vm.SignInViewModel
@@ -173,7 +176,11 @@ fun SignInScreen(
         )
         PlainHttpNotice(state, actions)
         if (state.mode == SignInMode.Forgot) {
-            Text(text = AuthCopy.FORGOT_TITLE, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = AuthCopy.FORGOT_TITLE,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
+            )
             Text(text = AuthCopy.FORGOT_BODY, style = MaterialTheme.typography.bodyMedium)
         }
         OutlinedTextField(
@@ -217,15 +224,13 @@ private fun PlainHttpNotice(
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.testTag(Tags.SIGNIN_PLAIN_HTTP_WARNING),
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(
-                    checked = state.plainHttpAccepted,
-                    onCheckedChange = actions.setPlainHttpAccepted,
-                    modifier = Modifier.testTag(Tags.SIGNIN_PLAIN_HTTP),
-                )
-                Spacer(Modifier.width(12.dp))
-                Text(text = AuthCopy.PLAIN_HTTP_CONFIRM)
-            }
+            ToggleRow(
+                label = AuthCopy.PLAIN_HTTP_CONFIRM,
+                checked = state.plainHttpAccepted,
+                onCheckedChange = actions.setPlainHttpAccepted,
+                tag = Tags.SIGNIN_PLAIN_HTTP,
+                labelStyle = LocalTextStyle.current,
+            )
         }
         // No switch, on purpose: there is no version of this the app will do, so offering a control would be
         // offering something that does not exist.

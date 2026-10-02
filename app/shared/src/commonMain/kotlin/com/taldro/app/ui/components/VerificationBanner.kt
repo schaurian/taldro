@@ -14,6 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.taldro.app.auth.AuthCopy
 import com.taldro.app.auth.VerificationState
@@ -62,7 +65,15 @@ fun VerificationBanner(
                 ) { Text(AuthCopy.RESEND) }
             }
             state.notice?.let {
-                Text(text = it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag(noticeTag))
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier =
+                        Modifier.testTag(noticeTag).semantics {
+                            liveRegion =
+                                LiveRegionMode.Polite
+                        },
+                )
             }
         }
     }

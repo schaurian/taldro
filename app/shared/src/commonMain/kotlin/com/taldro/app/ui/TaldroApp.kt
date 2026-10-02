@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -304,6 +305,9 @@ fun ResolveSheetHost(
                 Modifier
                     .fillMaxSize()
                     .testTag(Tags.RESOLVE_SCRIM)
+                    // Not a control a screen reader should land on: a full-screen nameless target. The panel's
+                    // own Close (and Back) are the accessible way out.
+                    .semantics { hideFromAccessibility() }
                     .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },

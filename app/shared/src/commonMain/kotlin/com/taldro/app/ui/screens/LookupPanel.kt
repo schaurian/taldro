@@ -37,6 +37,8 @@ import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.taldro.app.ai.AiCopy
@@ -113,6 +115,9 @@ fun LookupPanel(
                 Modifier
                     .fillMaxSize()
                     .testTag(Tags.SCAN_LOOKUP_SCRIM)
+                    // Not a control a screen reader should land on: a full-screen nameless target. The panel's
+                    // own Close (and Back) are the accessible way out.
+                    .semantics { hideFromAccessibility() }
                     .background(MaterialTheme.colorScheme.scrim.copy(alpha = SCRIM_ALPHA))
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                         onDirtyChanged(false)

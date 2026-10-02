@@ -312,7 +312,7 @@ private fun TurnView(
                 VoiceCopy.SPEAK_TAP_TO_STOP,
                 Modifier
                     .clickable(onClick = onStopSpeaking)
-                    .heightIn(min = COMPACT_TARGET_DP.dp)
+                    .heightIn(min = SECONDARY_TARGET_DP.dp)
                     .testTag(Tags.ASK_SPEAK_STOP),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
