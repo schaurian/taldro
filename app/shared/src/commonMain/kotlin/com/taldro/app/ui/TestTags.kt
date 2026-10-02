@@ -573,6 +573,11 @@ object Tags {
     const val DRAFT_PLACE_REASON = "draft.placeReason"
     const val DRAFT_PLACE_CHANGE = "draft.placeChange"
 
+    /** #374 on Home's create panel: the **Goes in** line, its place's name and its **Change**. */
+    const val HOME_PLACE = "home.place"
+    const val HOME_PLACE_NAME = "home.placeName"
+    const val HOME_PLACE_CHANGE = "home.placeChange"
+
     /** The in-screen picker (not a sheet: Maestro reaches one Compose root only). */
     const val PLACE_PICKER = "place.picker"
     const val PLACE_PICKER_SEARCH = "place.pickerSearch"
@@ -1212,6 +1217,9 @@ object Tags {
             DRAFT_PLACE_NAME,
             DRAFT_PLACE_REASON,
             DRAFT_PLACE_CHANGE,
+            HOME_PLACE,
+            HOME_PLACE_NAME,
+            HOME_PLACE_CHANGE,
             PLACE_PICKER,
             PLACE_PICKER_SEARCH,
             PLACE_PICKER_TOP,
