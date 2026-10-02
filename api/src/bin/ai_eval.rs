@@ -52,6 +52,20 @@ struct Cli {
     /// Overrides `TALDRO_AI_MODEL`, so one command can sweep several models over one set.
     #[arg(long)]
     model: Option<String>,
+    /// Overrides `TALDRO_AI_TIMEOUT` for this run only, past the API's 30 s request ceiling, so a
+    /// slow local model's real latency is measured instead of cut off (e.g. `300s`). The deployed
+    /// API still refuses anything at or over 30 s.
+    #[arg(long, value_parser = humantime_like)]
+    timeout: Option<Duration>,
+    /// Score find-by-photo's draft step instead of the draft: the find prompt and schema, with
+    /// the photograph's own true name and the next eleven of the set as the inventory's sample.
+    #[arg(long)]
+    find: bool,
+    /// Score ask taldro on this question set (`ai/eval/ask/questions.json`): its inventory goes in
+    /// the prompt as the three blocks, and a question is right when the answer cites an item it
+    /// expects. `--photos` is ignored.
+    #[arg(long)]
+    ask: Option<PathBuf>,
     /// Stop after this many photographs. A sweep costs real money; this is the brake.
     #[arg(long)]
     limit: Option<usize>,
@@ -137,6 +151,16 @@ fn bulk_system(prompt: BulkPrompt) -> String {
         BulkPrompt::Shelf => taldro::ai::prompt::BULK_SYSTEM.to_owned(),
         BulkPrompt::Container => container_system(),
     }
+}
+
+/// `300s` or `300`: whole seconds, as `--timeout` takes them.
+fn humantime_like(raw: &str) -> Result<Duration, String> {
+    let secs = raw.trim().trim_end_matches('s');
+    secs.parse::<u64>()
+        .ok()
+        .filter(|s| *s > 0)
+        .map(Duration::from_secs)
+        .ok_or_else(|| format!("expected whole seconds like 300s, got {raw}"))
 }
 
 /// One provider answer as it came back, kept so a run can be scored again without a call.
@@ -361,6 +385,8 @@ struct Totals {
     input_tokens: i64,
     output_tokens: i64,
     cost_micro: Option<i64>,
+    /// Wall time of every provider call, answered or failed: a timeout is a latency too.
+    latencies_ms: Vec<u128>,
 }
 
 impl Totals {
@@ -451,6 +477,9 @@ async fn main() -> anyhow::Result<()> {
     if let Some(model) = &cli.model {
         ai.model = model.clone();
     }
+    if let Some(timeout) = cli.timeout {
+        ai.timeout = timeout;
+    }
     let provider = taldro::ai::provider::build(&ai)?;
     if let Some(manifest) = &cli.receipts {
         return run_receipts(&cli, manifest, &ai, provider.clone()).await;
@@ -458,7 +487,21 @@ async fn main() -> anyhow::Result<()> {
     if let Some(manifest) = &cli.bulk {
         return run_bulk(&cli, manifest, &ai, provider.as_ref()).await;
     }
+    if let Some(set) = &cli.ask {
+        return run_ask(&cli, set, &ai, provider.as_ref()).await;
+    }
     let files = photo_files(&cli.photos, cli.limit)?;
+    // `--find`: every true name of the set, in file order, for the inventory sample.
+    let set_names: Vec<String> = if cli.find {
+        photo_files(&cli.photos, None)?
+            .iter()
+            .filter_map(|f| std::fs::read_to_string(f.with_extension("json")).ok())
+            .filter_map(|t| serde_json::from_str::<Truth>(&t).ok())
+            .map(|t| t.name)
+            .collect()
+    } else {
+        Vec::new()
+    };
     anyhow::ensure!(
         !files.is_empty(),
         "no .jpg or .png files in {}",
@@ -466,7 +509,7 @@ async fn main() -> anyhow::Result<()> {
     );
 
     println!(
-        "photo\tname_exact\tname_f1\tkey_recall\tvalue_exact\tbrand\tinput_tokens\toutput_tokens\tcost_micro_usd\tdrafted_name\tdrafted_brand"
+        "photo\tname_exact\tname_f1\tkey_recall\tvalue_exact\tbrand\tinput_tokens\toutput_tokens\tcost_micro_usd\tlatency_ms\tdrafted_name\tdrafted_brand\tdrafted_tags"
     );
     let mut totals = Totals::default();
     for file in files {
@@ -490,7 +533,26 @@ async fn main() -> anyhow::Result<()> {
             mime: probe.mime,
             bytes,
         };
-        match provider.complete(taldro::ai::draft::request(&photo)).await {
+        let started = Instant::now();
+        let answer = if cli.find {
+            let at = set_names.iter().position(|n| *n == truth.name).unwrap_or(0);
+            let names: Vec<String> = set_names
+                .iter()
+                .cycle()
+                .skip(at)
+                .take(taldro::ai::find::SAMPLE_NAMES.min(set_names.len()))
+                .cloned()
+                .collect();
+            let user = taldro::ai::find::user_turn(&names);
+            provider
+                .complete(taldro::ai::find::request(&photo, &user))
+                .await
+        } else {
+            provider.complete(taldro::ai::draft::request(&photo)).await
+        };
+        let latency_ms = started.elapsed().as_millis();
+        totals.latencies_ms.push(latency_ms);
+        match answer {
             Ok((text, usage)) => {
                 let raw = match taldro::ai::draft::parse(&text, usage) {
                     Ok(r) => r,
@@ -520,7 +582,7 @@ async fn main() -> anyhow::Result<()> {
                 let brand_hit = brand_score(brand, drafted_brand);
                 let cost = cost_micro_usd(usage, &ai);
                 println!(
-                    "{stem}\t{name_exact:.0}\t{name_f1:.3}\t{:.3}\t{:.3}\t{}\t{}\t{}\t{}\t{}\t{}",
+                    "{stem}\t{name_exact:.0}\t{name_f1:.3}\t{:.3}\t{:.3}\t{}\t{}\t{}\t{}\t{latency_ms}\t{}\t{}\t{}",
                     props.key_recall,
                     props.value_exact,
                     u8::from(brand_hit.right),
@@ -529,6 +591,7 @@ async fn main() -> anyhow::Result<()> {
                     cost.map_or("-".to_owned(), |c| c.to_string()),
                     draft.name,
                     drafted_brand.unwrap_or("-"),
+                    draft.tags.join(","),
                 );
                 totals.name_exact += name_exact;
                 totals.name_f1 += name_f1;
@@ -576,6 +639,15 @@ async fn main() -> anyhow::Result<()> {
         "brand, truth none  {} of {} drafts name a brand the truth does not",
         totals.brand_unexpected, totals.no_brand_photos
     );
+    let mut latencies = totals.latencies_ms.clone();
+    latencies.sort_unstable();
+    if !latencies.is_empty() {
+        eprintln!(
+            "latency p50 / p95  {} ms / {} ms (every call, failed ones too)",
+            percentile(&latencies, 0.50),
+            percentile(&latencies, 0.95)
+        );
+    }
     eprintln!("mean input tokens  {:.0}", totals.mean_input());
     eprintln!("mean output tokens {:.0}", totals.mean_output());
     match totals.mean_cost_usd() {
@@ -3075,4 +3147,200 @@ mod tests {
         assert!(!shop_accepted(&t, Some("14 Mill Lane, York")));
         assert!(!shop_accepted(&t, None));
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ask taldro: a fixed small inventory and questions whose answer must cite an expected item.
+// ---------------------------------------------------------------------------------------------
+
+#[derive(serde::Deserialize)]
+struct AskSet {
+    items: Vec<AskSetItem>,
+    questions: Vec<AskSetQuestion>,
+}
+
+#[derive(serde::Deserialize)]
+struct AskSetItem {
+    name: String,
+    #[serde(default)]
+    description: String,
+    #[serde(default)]
+    parent: Option<String>,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default)]
+    properties: BTreeMap<String, String>,
+}
+
+#[derive(serde::Deserialize)]
+struct AskSetQuestion {
+    question: String,
+    /// Names of the items a right answer cites; any one of them is a hit.
+    expect: Vec<String>,
+}
+
+/// The inventory as `Candidate`s, the way `retrieve` hands them to the prompt. A set this small is
+/// returned whole by the meaning search (k nearest, whatever the distance), so every item is a
+/// match, the recent block is the set in reverse order, and the roots are the items with no parent.
+fn ask_candidates(set: &AskSet) -> anyhow::Result<Vec<taldro::ai::retrieve::Candidate>> {
+    use taldro::ai::retrieve::{Candidate, Match};
+    use taldro::items::model::{ItemDto, PathEntry};
+    let inventory = uuid::Uuid::now_v7();
+    let ids: Vec<uuid::Uuid> = set.items.iter().map(|_| uuid::Uuid::now_v7()).collect();
+    let id_of = |name: &str| -> anyhow::Result<usize> {
+        set.items
+            .iter()
+            .position(|i| i.name == name)
+            .ok_or_else(|| anyhow::anyhow!("ask set: no item named {name}"))
+    };
+    let now = time::OffsetDateTime::now_utc();
+    let mut out = Vec::with_capacity(set.items.len());
+    for (n, item) in set.items.iter().enumerate() {
+        let mut path = Vec::new();
+        let mut parent = item.parent.clone();
+        while let Some(p) = parent {
+            let at = id_of(&p)?;
+            path.insert(
+                0,
+                PathEntry {
+                    id: ids[at],
+                    name: p.clone(),
+                },
+            );
+            parent = set.items[at].parent.clone();
+        }
+        let parent_id = match &item.parent {
+            Some(p) => Some(ids[id_of(p)?]),
+            None => None,
+        };
+        let child_count = set
+            .items
+            .iter()
+            .filter(|c| c.parent.as_deref() == Some(item.name.as_str()))
+            .count() as i64;
+        let at = now - time::Duration::hours((set.items.len() - n) as i64);
+        out.push(Candidate {
+            item: ItemDto {
+                id: ids[n],
+                inventory_id: inventory,
+                parent_id,
+                name: item.name.clone(),
+                description: item.description.clone(),
+                quantity: 1,
+                number: None,
+                tags: item.tags.clone(),
+                properties: item.properties.clone(),
+                image: None,
+                child_count,
+                deleted_at: None,
+                created_at: at,
+                updated_at: at,
+            },
+            path,
+            score: 1.0,
+            matched: Match::Meaning,
+        });
+    }
+    Ok(out)
+}
+
+async fn run_ask(
+    cli: &Cli,
+    set_path: &Path,
+    ai: &AiConfig,
+    provider: &dyn taldro::ai::provider::AiProvider,
+) -> anyhow::Result<()> {
+    use taldro::ai::ask;
+    use taldro::ai::provider::Completion;
+    use taldro::ai::retrieve::Blocks;
+    let set: AskSet = serde_json::from_str(&std::fs::read_to_string(set_path)?)?;
+    let candidates = ask_candidates(&set)?;
+    let mut recent = candidates.clone();
+    recent.reverse();
+    let roots: Vec<_> = candidates
+        .iter()
+        .filter(|c| c.item.parent_id.is_none())
+        .cloned()
+        .collect();
+    let blocks = Blocks::new(candidates.clone(), recent, roots);
+    let name_of = |id: &uuid::Uuid| {
+        candidates
+            .iter()
+            .find(|c| c.id() == *id)
+            .map_or("?", |c| c.item.name.as_str())
+    };
+
+    println!("question\thit\tcited\tlatency_ms\tinput_tokens\toutput_tokens\tanswer");
+    let (mut asked, mut hits, mut failed) = (0u32, 0u32, 0u32);
+    let mut latencies = Vec::new();
+    let (mut input, mut output) = (0i64, 0i64);
+    for q in set.questions.iter().take(cli.limit.unwrap_or(usize::MAX)) {
+        asked += 1;
+        let user = ask::user_turn(&q.question, &[], &blocks, time::OffsetDateTime::now_utc());
+        let started = Instant::now();
+        let answer = provider
+            .complete(Completion {
+                system: ask::SYSTEM,
+                user: &user,
+                photo: None,
+                schema: ask::schema(),
+                schema_name: "answer",
+                max_tokens: ask::MAX_TOKENS,
+                timeout: None,
+            })
+            .await;
+        let ms = started.elapsed().as_millis();
+        latencies.push(ms);
+        let (text, usage) = match answer {
+            Ok(pair) => pair,
+            Err(e) => {
+                eprintln!("{}: the provider failed: {e}", q.question);
+                failed += 1;
+                continue;
+            }
+        };
+        input += usage.input_tokens;
+        output += usage.output_tokens;
+        let raw: ask::RawAnswer = match serde_json::from_str(&text) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("{}: not the answer schema ({e})", q.question);
+                failed += 1;
+                continue;
+            }
+        };
+        let (prose, ids) = match ask::normalise_answer(raw, &candidates) {
+            Ok(pair) => pair,
+            Err(d) => {
+                eprintln!("{}: degenerate answer {:?}", q.question, d.answer);
+                failed += 1;
+                continue;
+            }
+        };
+        let cited: Vec<&str> = ids.iter().map(name_of).collect();
+        let hit = cited.iter().any(|c| q.expect.iter().any(|e| e == c));
+        hits += u32::from(hit);
+        println!(
+            "{}\t{}\t{}\t{ms}\t{}\t{}\t{}",
+            q.question,
+            u8::from(hit),
+            cited.join(", "),
+            usage.input_tokens,
+            usage.output_tokens,
+            prose.replace(['\t', '\n'], " "),
+        );
+    }
+    latencies.sort_unstable();
+    let answered = (asked - failed).max(1) as f64;
+    eprintln!("\n--- ask: {} on {asked} questions ---", ai.model);
+    eprintln!("cites an expected item  {hits} of {asked}");
+    eprintln!("failed                  {failed}");
+    eprintln!(
+        "latency p50 / p95       {} ms / {} ms",
+        percentile(&latencies, 0.5),
+        percentile(&latencies, 0.95)
+    );
+    eprintln!("mean input tokens       {:.0}", input as f64 / answered);
+    eprintln!("mean output tokens      {:.0}", output as f64 / answered);
+    Ok(())
 }
