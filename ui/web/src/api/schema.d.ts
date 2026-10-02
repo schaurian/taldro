@@ -1707,7 +1707,9 @@ export interface components {
         MediaSource: "printer" | "cups" | "manual";
         MemberDto: {
             display_name: string;
-            email: string;
+            /** @description The member's address, for an editor or an owner asking; `null` for a viewer, who sees
+             *     names and roles only (security audit L7). */
+            email?: string | null;
             /** Format: date-time */
             joined_at: string;
             role: components["schemas"]["Role"];
@@ -5052,7 +5054,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The inventory's members */
+            /** @description The inventory's members; `email` is null when the caller is a viewer */
             200: {
                 headers: {
                     [name: string]: unknown;

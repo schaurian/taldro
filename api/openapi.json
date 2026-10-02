@@ -3611,7 +3611,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The inventory's members",
+            "description": "The inventory's members; `email` is null when the caller is a viewer",
             "content": {
               "application/json": {
                 "schema": {
@@ -7954,7 +7954,6 @@
         "type": "object",
         "required": [
           "user_id",
-          "email",
           "display_name",
           "role",
           "joined_at"
@@ -7964,7 +7963,11 @@
             "type": "string"
           },
           "email": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The member's address, for an editor or an owner asking; `null` for a viewer, who sees\nnames and roles only (security audit L7)."
           },
           "joined_at": {
             "type": "string",

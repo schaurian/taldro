@@ -9,7 +9,7 @@ import { qk } from '@/api/queryKeys'
 import { InventoryContext, caps } from '@/api/roles'
 import type { InventorySummary, Role } from '@/api/types'
 import { ToastProvider } from '@/components/Toasts'
-import { MembersPage } from '@/routes/members/MembersPage'
+import { MembersPage, memberLine } from '@/routes/members/MembersPage'
 
 import { render } from '../../../test/render'
 
@@ -314,5 +314,16 @@ describe('parity with the Android Members screen', () => {
     expect(screen.getByText('Owner')).toBeInTheDocument()
     expect(screen.getByText('Can edit')).toBeInTheDocument()
     expect(screen.getByText('Can view')).toBeInTheDocument()
+  })
+})
+
+/**
+ * A viewer gets `email: null` for every member (security audit L7). Mutation: render
+ * `${email} · joined` unconditionally -> "null · joined 4 Mar 2026".
+ */
+describe('memberLine', () => {
+  it('shows the address when the API sends one, and only the date when it does not', () => {
+    expect(memberLine('ana@example.com', '4 Mar 2026')).toBe('ana@example.com · joined 4 Mar 2026')
+    expect(memberLine(null, '4 Mar 2026')).toBe('joined 4 Mar 2026')
   })
 })

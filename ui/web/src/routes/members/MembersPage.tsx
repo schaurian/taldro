@@ -49,6 +49,14 @@ export function memberCountLine(n: number, admin: boolean): string {
   return `${people} · ${admin ? 'you are the owner' : 'only an owner can change this'}`
 }
 
+/**
+ * "ana@example.com · joined 4 Mar 2026", or "joined 4 Mar 2026" alone for a viewer, who is not
+ * shown other members' addresses (security audit L7: the API sends `email: null` to a viewer).
+ */
+export function memberLine(email: string | null | undefined, joined: string): string {
+  return email ? `${email} · joined ${joined}` : `joined ${joined}`
+}
+
 export function MembersPage({ onLeft }: { onLeft: () => void }) {
   const { inventory, caps } = useInventory()
   const session = useSession()
@@ -114,7 +122,7 @@ export function MembersPage({ onLeft }: { onLeft: () => void }) {
                   ) : null}
                 </Group>
                 <Text size="sm" c="dimmed">
-                  {m.email} · joined {formatDate(m.joined_at)}
+                  {memberLine(m.email, formatDate(m.joined_at))}
                 </Text>
               </div>
               {caps.admin ? (

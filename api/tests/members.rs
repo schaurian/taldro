@@ -21,8 +21,8 @@ async fn members_are_listed_with_roles(pool: PgPool) {
     let list = list.as_array().unwrap();
     assert_eq!(list.len(), 2);
     let owner = list.iter().find(|m| m["role"] == "owner").unwrap();
-    assert_eq!(owner["email"], "owner@example.com");
     assert_eq!(owner["user_id"], s.user_id.to_string());
+    assert_eq!(owner["display_name"], "Owner");
     let viewer = list.iter().find(|m| m["role"] == "viewer").unwrap();
     assert_eq!(viewer["user_id"], v.user_id.to_string());
     // Oldest membership first, and both timestamps are RFC 3339.
@@ -372,4 +372,48 @@ async fn deleting_an_account_sees_an_inventory_it_was_promoted_into(pool: PgPool
         res.text()
     );
     assert_eq!(owner_count(&pool, loft).await, 1);
+}
+
+/// Security audit L7: a viewer sees every member's name and role but no address; an editor and an
+/// owner see the addresses. MUST-RUN mutation: select `u.email` unconditionally in `list_members`
+/// -> the viewer reads "owner@example.com".
+#[sqlx::test]
+async fn a_viewer_sees_names_and_roles_but_no_addresses(pool: PgPool) {
+    let app = App::new(pool.clone());
+    let s = bootstrap(&app).await;
+    let inv = s.inventory_id;
+    let v = direct_member(&pool, inv, "v@example.com", "viewer").await;
+    let e = direct_member(&pool, inv, "e@example.com", "editor").await;
+    let emails = |token: String| {
+        let app = &app;
+        async move {
+            let list = app
+                .get(&format!("/inventories/{inv}/members"), &token)
+                .await
+                .expect(StatusCode::OK)
+                .json();
+            list.as_array()
+                .unwrap()
+                .iter()
+                .map(|m| {
+                    assert!(m["display_name"].is_string() && m["role"].is_string());
+                    m["email"].clone()
+                })
+                .collect::<Vec<_>>()
+        }
+    };
+    let seen = emails(v.token.clone()).await;
+    assert_eq!(seen.len(), 3);
+    assert!(seen.iter().all(serde_json::Value::is_null), "{seen:?}");
+    for token in [e.token.clone(), s.token.clone()] {
+        let seen = emails(token).await;
+        assert_eq!(
+            seen,
+            vec![
+                json!("owner@example.com"),
+                json!("v@example.com"),
+                json!("e@example.com")
+            ]
+        );
+    }
 }

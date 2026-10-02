@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, inventory_id, role as \"role: Role\", expires_at, max_uses, uses\n           from invites where code = $1 and inventory_id = $2 for update",
+  "query": "select id, inventory_id, role as \"role: Role\", expires_at, max_uses, uses, created_at\n           from invites where code = $1 and inventory_id = $2 for update",
   "describe": {
     "columns": [
       {
@@ -32,6 +32,11 @@
         "ordinal": 5,
         "name": "uses",
         "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamptz"
       }
     ],
     "parameters": {
@@ -46,8 +51,9 @@
       false,
       true,
       true,
+      false,
       false
     ]
   },
-  "hash": "e24510a2ac07f0c3b64ff8891eae79cbfd28b78024f7960d601f50b8624a2231"
+  "hash": "5cd436ea2598fd3ca3a7f1b27be14de068f97511651665d87a7dcd7c1ee0b650"
 }

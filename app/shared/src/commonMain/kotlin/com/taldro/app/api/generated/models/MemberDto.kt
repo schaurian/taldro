@@ -25,10 +25,10 @@ import kotlinx.serialization.encoding.*
  * 
  *
  * @param displayName 
- * @param email 
  * @param joinedAt 
  * @param role 
  * @param userId 
+ * @param email The member's address, for an editor or an owner asking; `null` for a viewer, who sees names and roles only (security audit L7).
  */
 @Serializable
 
@@ -36,13 +36,14 @@ data class MemberDto (
 
     @SerialName(value = "display_name") @Required val displayName: kotlin.String,
 
-    @SerialName(value = "email") @Required val email: kotlin.String,
-
     @SerialName(value = "joined_at") @Required val joinedAt: kotlinx.datetime.Instant,
 
     @SerialName(value = "role") @Required val role: Role,
 
-    @SerialName(value = "user_id") @Required val userId: kotlin.String
+    @SerialName(value = "user_id") @Required val userId: kotlin.String,
+
+    /* The member's address, for an editor or an owner asking; `null` for a viewer, who sees names and roles only (security audit L7). */
+    @SerialName(value = "email") val email: kotlin.String? = null
 
 ) {
 
