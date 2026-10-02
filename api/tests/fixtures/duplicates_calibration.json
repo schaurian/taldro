@@ -1,0 +1,2791 @@
+{
+ "model": "intfloat/multilingual-e5-small@614241f6",
+ "households": [
+  {
+   "id": "haushalt",
+   "items": [
+    {
+     "key": "garage",
+     "name": "Garage",
+     "description": "Die Garage neben dem Haus.",
+     "properties": {},
+     "box": true
+    },
+    {
+     "key": "regal-b",
+     "name": "Regal B",
+     "description": "Das zweite Regal links, Werkzeug.",
+     "properties": {},
+     "box": true
+    },
+    {
+     "key": "werkbank",
+     "name": "Werkbank",
+     "description": "Werkbank an der Rueckwand.",
+     "properties": {},
+     "box": true
+    },
+    {
+     "key": "keller",
+     "name": "Keller",
+     "description": "Der Keller unter dem Haus.",
+     "properties": {},
+     "box": true
+    },
+    {
+     "key": "regal-a",
+     "name": "Regal A",
+     "description": "Vorratsregal im Keller.",
+     "properties": {},
+     "box": true
+    },
+    {
+     "key": "buero",
+     "name": "Buero",
+     "description": "Arbeitszimmer im ersten Stock.",
+     "properties": {},
+     "box": true
+    },
+    {
+     "key": "bohrmaschine",
+     "name": "Bohrmaschine",
+     "description": "Bosch Akku-Bohrmaschine, 18 V, im blauen Koffer.",
+     "properties": {
+      "brand": "Bosch"
+     },
+     "box": false
+    },
+    {
+     "key": "akkuschrauber",
+     "name": "Akkuschrauber",
+     "description": "Kleiner Akkuschrauber mit Bitsatz.",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "handsaege",
+     "name": "Handsaege",
+     "description": "Fuchsschwanz, 500 mm.",
+     "properties": {
+      "länge": "500 mm"
+     },
+     "box": false
+    },
+    {
+     "key": "schraubenbox",
+     "name": "Schraubenbox",
+     "description": "Sortimentskasten mit Schrauben und Duebeln.",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "gluehbirnen-e27",
+     "name": "Gluehbirnen E27",
+     "description": "LED, warmweiss, 9 W.",
+     "properties": {
+      "sockel": "E27"
+     },
+     "box": false
+    },
+    {
+     "key": "kerzen",
+     "name": "Kerzen",
+     "description": "Haushaltskerzen, weiss.",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "einweckglaeser",
+     "name": "Einweckglaeser",
+     "description": "1 Liter, mit Gummiringen.",
+     "properties": {
+      "volumen": "1 Liter"
+     },
+     "box": false
+    },
+    {
+     "key": "aktenordner",
+     "name": "Aktenordner",
+     "description": "Breite Ordner, schwarz.",
+     "properties": {
+      "breite": "breit"
+     },
+     "box": false
+    },
+    {
+     "key": "drucker",
+     "name": "Drucker",
+     "description": "Brother Laserdrucker, schwarzweiss.",
+     "properties": {
+      "farbe": "schwarzweiss"
+     },
+     "box": false
+    },
+    {
+     "key": "leiter",
+     "name": "Leiter",
+     "description": "Aluleiter, 3 Stufen.",
+     "properties": {
+      "stufen": "3"
+     },
+     "box": false
+    },
+    {
+     "key": "taschenlampe",
+     "name": "Taschenlampe",
+     "description": "LED-Taschenlampe, rot.",
+     "properties": {
+      "farbe": "rot"
+     },
+     "box": false
+    }
+   ]
+  },
+  {
+   "id": "e2e",
+   "items": [
+    {
+     "key": "e2e-box-a",
+     "name": "e2e box A",
+     "description": "e2e-box-a",
+     "properties": {},
+     "box": true
+    },
+    {
+     "key": "e2e-box-b",
+     "name": "e2e box B",
+     "description": "e2e-box-b",
+     "properties": {},
+     "box": true
+    },
+    {
+     "key": "e2e-in-b",
+     "name": "e2e in B",
+     "description": "e2e-item-in-b",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "e2e-item-a",
+     "name": "e2e item A",
+     "description": "e2e-item-a",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "e2e-item-c",
+     "name": "e2e item C",
+     "description": "e2e-item-c",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "e2e-item-d",
+     "name": "e2e item D",
+     "description": "e2e-item-d",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "e2e-qr",
+     "name": "e2e qr",
+     "description": "TALDRO/e2e?run=20260927T101500Z",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "e2e-created-20260927t101500z",
+     "name": "e2e created 20260927T101500Z",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "e2e-photo-20260927t101500z",
+     "name": "e2e photo 20260927T101500Z",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "e2e-numbered-20260927t101500z",
+     "name": "e2e numbered 20260927T101500Z",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "e2e-untagged-20260927t101500z",
+     "name": "e2e untagged 20260927T101500Z",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "e2e-import-one",
+     "name": "e2e import one",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "e2e-import-two",
+     "name": "e2e import two",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "e2e-import-three",
+     "name": "e2e import three",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "e2e-link-04a1b2c3d4e5f6",
+     "name": "e2e link 04A1B2C3D4E5F6",
+     "description": "04A1B2C3D4E5F6",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "e2e-drag-04f6e5d4c3b2a1",
+     "name": "e2e drag 04F6E5D4C3B2A1",
+     "description": "04F6E5D4C3B2A1",
+     "properties": {},
+     "box": false
+    }
+   ]
+  },
+  {
+   "id": "six",
+   "items": [
+    {
+     "key": "kiste-12-videokabel",
+     "name": "Kiste 12 – Videokabel",
+     "description": "",
+     "properties": {},
+     "box": true
+    },
+    {
+     "key": "hdmi-kabel-2-m",
+     "name": "HDMI-Kabel 2 m",
+     "description": "",
+     "properties": {
+      "länge": "2 m"
+     },
+     "box": false
+    },
+    {
+     "key": "hdmi-kabel-5-m",
+     "name": "HDMI-Kabel 5 m",
+     "description": "",
+     "properties": {
+      "länge": "5 m"
+     },
+     "box": false
+    },
+    {
+     "key": "displayport-kabel",
+     "name": "DisplayPort-Kabel",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "vga-kabel",
+     "name": "VGA-Kabel",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "mini-hdmi-adapter",
+     "name": "Mini-HDMI-Adapter",
+     "description": "",
+     "properties": {
+      "typ": "Mini"
+     },
+     "box": false
+    },
+    {
+     "key": "usb-c-auf-hdmi-adapter",
+     "name": "USB-C-auf-HDMI-Adapter",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "kiste-3-batterien",
+     "name": "Kiste 3 – Batterien",
+     "description": "",
+     "properties": {},
+     "box": true
+    },
+    {
+     "key": "aa-batterien",
+     "name": "AA-Batterien",
+     "description": "",
+     "properties": {
+      "größe": "AA"
+     },
+     "box": false
+    },
+    {
+     "key": "aaa-batterien",
+     "name": "AAA-Batterien",
+     "description": "",
+     "properties": {
+      "größe": "AAA"
+     },
+     "box": false
+    },
+    {
+     "key": "9-volt-block",
+     "name": "9-Volt-Block",
+     "description": "",
+     "properties": {
+      "spannung": "9 V"
+     },
+     "box": false
+    },
+    {
+     "key": "knopfzellen-cr2032",
+     "name": "Knopfzellen CR2032",
+     "description": "",
+     "properties": {
+      "typ": "CR2032"
+     },
+     "box": false
+    },
+    {
+     "key": "akku-ladegeraet",
+     "name": "Akku-Ladegerät",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "werkzeugkoffer",
+     "name": "Werkzeugkoffer",
+     "description": "",
+     "properties": {},
+     "box": true
+    },
+    {
+     "key": "hammer",
+     "name": "Hammer",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "schraubendreher-satz",
+     "name": "Schraubendreher-Satz",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "kombizange",
+     "name": "Kombizange",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "massband",
+     "name": "Maßband",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "wasserwaage",
+     "name": "Wasserwaage",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "inbusschluessel",
+     "name": "Inbusschlüssel",
+     "description": "",
+     "properties": {
+      "profil": "Innensechskant"
+     },
+     "box": false
+    },
+    {
+     "key": "kuechenschublade",
+     "name": "Küchenschublade",
+     "description": "",
+     "properties": {},
+     "box": true
+    },
+    {
+     "key": "dosenoeffner",
+     "name": "Dosenöffner",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "korkenzieher",
+     "name": "Korkenzieher",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "schneebesen",
+     "name": "Schneebesen",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "kartoffelschaeler",
+     "name": "Kartoffelschäler",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "pfannenwender",
+     "name": "Pfannenwender",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "erste-hilfe-kasten",
+     "name": "Erste-Hilfe-Kasten",
+     "description": "",
+     "properties": {},
+     "box": true
+    },
+    {
+     "key": "pflaster",
+     "name": "Pflaster",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "mullbinde",
+     "name": "Mullbinde",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "desinfektionsspray",
+     "name": "Desinfektionsspray",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "fieberthermometer",
+     "name": "Fieberthermometer",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "verbandschere",
+     "name": "Verbandschere",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "weihnachtskiste",
+     "name": "Weihnachtskiste",
+     "description": "",
+     "properties": {},
+     "box": true
+    },
+    {
+     "key": "lichterkette",
+     "name": "Lichterkette",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "christbaumkugeln",
+     "name": "Christbaumkugeln",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "weihnachtsstern",
+     "name": "Weihnachtsstern",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "adventskerzen",
+     "name": "Adventskerzen",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "staubsauger",
+     "name": "Staubsauger",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "buegeleisen",
+     "name": "Bügeleisen",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "trittleiter",
+     "name": "Trittleiter",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "laserdrucker",
+     "name": "Laserdrucker",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "waeschestaender",
+     "name": "Wäscheständer",
+     "description": "",
+     "properties": {},
+     "box": false
+    }
+   ]
+  },
+  {
+   "id": "two",
+   "items": [
+    {
+     "key": "kuechenschrank",
+     "name": "Küchenschrank",
+     "description": "",
+     "properties": {},
+     "box": true
+    },
+    {
+     "key": "kochtopf",
+     "name": "Kochtopf",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "bratpfanne",
+     "name": "Bratpfanne",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "schneebesen",
+     "name": "Schneebesen",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "werkzeugkiste",
+     "name": "Werkzeugkiste",
+     "description": "",
+     "properties": {},
+     "box": true
+    },
+    {
+     "key": "hammer",
+     "name": "Hammer",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "zange",
+     "name": "Zange",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "schraubendreher",
+     "name": "Schraubendreher",
+     "description": "",
+     "properties": {},
+     "box": false
+    }
+   ]
+  },
+  {
+   "id": "shelf",
+   "items": [
+    {
+     "key": "regal-b",
+     "name": "Regal B",
+     "description": "",
+     "properties": {},
+     "box": true
+    },
+    {
+     "key": "bohrmaschine",
+     "name": "Bohrmaschine",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "akkuschrauber",
+     "name": "Akkuschrauber",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "stichsaege",
+     "name": "Stichsäge",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "kleiderschrank",
+     "name": "Kleiderschrank",
+     "description": "",
+     "properties": {},
+     "box": true
+    },
+    {
+     "key": "winterjacke",
+     "name": "Winterjacke",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "schal",
+     "name": "Schal",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "handschuhe",
+     "name": "Handschuhe",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "vorratsschrank",
+     "name": "Vorratsschrank",
+     "description": "",
+     "properties": {},
+     "box": true
+    },
+    {
+     "key": "mehl",
+     "name": "Mehl",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "zucker",
+     "name": "Zucker",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "nudeln",
+     "name": "Nudeln",
+     "description": "",
+     "properties": {},
+     "box": false
+    },
+    {
+     "key": "staubsauger",
+     "name": "Staubsauger",
+     "description": "",
+     "properties": {},
+     "box": false
+    }
+   ]
+  }
+ ],
+ "probes": [
+  {
+   "household": "haushalt",
+   "class": "A",
+   "lang": "de",
+   "name": "Bohrmaschine",
+   "properties": {
+    "brand": "Bosch"
+   },
+   "description": "Akku-Bohrmaschine, 18 V",
+   "target": "bohrmaschine"
+  },
+  {
+   "household": "haushalt",
+   "class": "A",
+   "lang": "de",
+   "name": "akkuschrauber",
+   "properties": {},
+   "description": "",
+   "target": "akkuschrauber"
+  },
+  {
+   "household": "haushalt",
+   "class": "A",
+   "lang": "de",
+   "name": "Handsaege",
+   "properties": {},
+   "description": "Fuchsschwanz",
+   "target": "handsaege"
+  },
+  {
+   "household": "haushalt",
+   "class": "A",
+   "lang": "de",
+   "name": "Schraubenbox",
+   "properties": {},
+   "description": "",
+   "target": "schraubenbox"
+  },
+  {
+   "household": "haushalt",
+   "class": "A",
+   "lang": "de",
+   "name": "Gluehbirnen  E27",
+   "properties": {},
+   "description": "",
+   "target": "gluehbirnen-e27"
+  },
+  {
+   "household": "haushalt",
+   "class": "A",
+   "lang": "de",
+   "name": "Kerzen",
+   "properties": {},
+   "description": "weiss",
+   "target": "kerzen"
+  },
+  {
+   "household": "haushalt",
+   "class": "A",
+   "lang": "de",
+   "name": "EINWECKGLAESER",
+   "properties": {},
+   "description": "",
+   "target": "einweckglaeser"
+  },
+  {
+   "household": "haushalt",
+   "class": "A",
+   "lang": "de",
+   "name": "Aktenordner",
+   "properties": {},
+   "description": "",
+   "target": "aktenordner"
+  },
+  {
+   "household": "haushalt",
+   "class": "A",
+   "lang": "de",
+   "name": "Drucker",
+   "properties": {
+    "brand": "Brother"
+   },
+   "description": "Laserdrucker",
+   "target": "drucker"
+  },
+  {
+   "household": "haushalt",
+   "class": "A",
+   "lang": "de",
+   "name": " Leiter ",
+   "properties": {},
+   "description": "",
+   "target": "leiter"
+  },
+  {
+   "household": "haushalt",
+   "class": "A",
+   "lang": "de",
+   "name": "Taschenlampe",
+   "properties": {
+    "farbe": "rot"
+   },
+   "description": "",
+   "target": "taschenlampe"
+  },
+  {
+   "household": "six",
+   "class": "A",
+   "lang": "de",
+   "name": "HDMI-Kabel 2 m",
+   "properties": {},
+   "description": "",
+   "target": "hdmi-kabel-2-m"
+  },
+  {
+   "household": "six",
+   "class": "A",
+   "lang": "de",
+   "name": "DisplayPort-Kabel",
+   "properties": {},
+   "description": "",
+   "target": "displayport-kabel"
+  },
+  {
+   "household": "six",
+   "class": "A",
+   "lang": "de",
+   "name": "VGA-Kabel",
+   "properties": {},
+   "description": "",
+   "target": "vga-kabel"
+  },
+  {
+   "household": "six",
+   "class": "A",
+   "lang": "de",
+   "name": "AA-Batterien",
+   "properties": {},
+   "description": "",
+   "target": "aa-batterien"
+  },
+  {
+   "household": "six",
+   "class": "A",
+   "lang": "de",
+   "name": "9-Volt-Block",
+   "properties": {},
+   "description": "",
+   "target": "9-volt-block"
+  },
+  {
+   "household": "six",
+   "class": "A",
+   "lang": "de",
+   "name": "Knopfzellen CR2032",
+   "properties": {},
+   "description": "",
+   "target": "knopfzellen-cr2032"
+  },
+  {
+   "household": "six",
+   "class": "A",
+   "lang": "de",
+   "name": "Hammer",
+   "properties": {},
+   "description": "",
+   "target": "hammer"
+  },
+  {
+   "household": "six",
+   "class": "A",
+   "lang": "de",
+   "name": "Kombizange",
+   "properties": {},
+   "description": "",
+   "target": "kombizange"
+  },
+  {
+   "household": "six",
+   "class": "A",
+   "lang": "de",
+   "name": "maßband",
+   "properties": {},
+   "description": "",
+   "target": "massband"
+  },
+  {
+   "household": "six",
+   "class": "A",
+   "lang": "de",
+   "name": "Wasserwaage",
+   "properties": {},
+   "description": "",
+   "target": "wasserwaage"
+  },
+  {
+   "household": "six",
+   "class": "A",
+   "lang": "de",
+   "name": "Dosenöffner",
+   "properties": {},
+   "description": "",
+   "target": "dosenoeffner"
+  },
+  {
+   "household": "six",
+   "class": "A",
+   "lang": "de",
+   "name": "Korkenzieher",
+   "properties": {},
+   "description": "",
+   "target": "korkenzieher"
+  },
+  {
+   "household": "six",
+   "class": "A",
+   "lang": "de",
+   "name": "Pflaster",
+   "properties": {},
+   "description": "",
+   "target": "pflaster"
+  },
+  {
+   "household": "six",
+   "class": "A",
+   "lang": "de",
+   "name": "Fieberthermometer",
+   "properties": {},
+   "description": "",
+   "target": "fieberthermometer"
+  },
+  {
+   "household": "six",
+   "class": "A",
+   "lang": "de",
+   "name": "Lichterkette",
+   "properties": {},
+   "description": "",
+   "target": "lichterkette"
+  },
+  {
+   "household": "six",
+   "class": "A",
+   "lang": "de",
+   "name": "Staubsauger",
+   "properties": {},
+   "description": "",
+   "target": "staubsauger"
+  },
+  {
+   "household": "six",
+   "class": "A",
+   "lang": "de",
+   "name": "Laserdrucker",
+   "properties": {},
+   "description": "",
+   "target": "laserdrucker"
+  },
+  {
+   "household": "two",
+   "class": "A",
+   "lang": "de",
+   "name": "Kochtopf",
+   "properties": {},
+   "description": "",
+   "target": "kochtopf"
+  },
+  {
+   "household": "two",
+   "class": "A",
+   "lang": "de",
+   "name": "bratpfanne",
+   "properties": {},
+   "description": "",
+   "target": "bratpfanne"
+  },
+  {
+   "household": "shelf",
+   "class": "A",
+   "lang": "de",
+   "name": "Winterjacke",
+   "properties": {},
+   "description": "",
+   "target": "winterjacke"
+  },
+  {
+   "household": "shelf",
+   "class": "A",
+   "lang": "de",
+   "name": "Mehl",
+   "properties": {},
+   "description": "",
+   "target": "mehl"
+  },
+  {
+   "household": "e2e",
+   "class": "A",
+   "lang": "en",
+   "name": "e2e item A",
+   "properties": {},
+   "description": "",
+   "target": "e2e-item-a"
+  },
+  {
+   "household": "e2e",
+   "class": "A",
+   "lang": "en",
+   "name": "e2e import one",
+   "properties": {},
+   "description": "",
+   "target": "e2e-import-one"
+  },
+  {
+   "household": "e2e",
+   "class": "A",
+   "lang": "en",
+   "name": "e2e item C",
+   "properties": {},
+   "description": "",
+   "target": "e2e-item-c"
+  },
+  {
+   "household": "e2e",
+   "class": "A",
+   "lang": "en",
+   "name": "E2E  item D",
+   "properties": {},
+   "description": "",
+   "target": "e2e-item-d"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "de",
+   "name": "Akku-Bohrschrauber",
+   "properties": {
+    "brand": "Bosch"
+   },
+   "description": "Akkubohrer mit zwei Gängen",
+   "target": "bohrmaschine"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "en",
+   "name": "Cordless drill",
+   "properties": {
+    "brand": "Bosch"
+   },
+   "description": "A blue 18 V cordless drill in a carrying case.",
+   "target": "bohrmaschine"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "de",
+   "name": "Bohrmashine",
+   "properties": {},
+   "description": "",
+   "target": "bohrmaschine"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "de",
+   "name": "Akkuschrauber Bosch",
+   "properties": {},
+   "description": "",
+   "target": "akkuschrauber"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "en",
+   "name": "Cordless screwdriver",
+   "properties": {},
+   "description": "A small cordless screwdriver with a set of bits.",
+   "target": "akkuschrauber"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "de",
+   "name": "Handsäge",
+   "properties": {},
+   "description": "",
+   "target": "handsaege"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "en",
+   "name": "Hand saw",
+   "properties": {},
+   "description": "About half a metre long.",
+   "target": "handsaege"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "de",
+   "name": "Fuchsschwanz",
+   "properties": {},
+   "description": "",
+   "target": "handsaege"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "de",
+   "name": "Schraubenkiste",
+   "properties": {},
+   "description": "Schrauben und Dübel sortiert",
+   "target": "schraubenbox"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "en",
+   "name": "Screw assortment box",
+   "properties": {},
+   "description": "",
+   "target": "schraubenbox"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "de",
+   "name": "Glühbirnen E27",
+   "properties": {},
+   "description": "",
+   "target": "gluehbirnen-e27"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "en",
+   "name": "E27 light bulbs",
+   "properties": {},
+   "description": "Warm white LED bulbs.",
+   "target": "gluehbirnen-e27"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "de",
+   "name": "Haushaltskerzen",
+   "properties": {},
+   "description": "",
+   "target": "kerzen"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "en",
+   "name": "Candles",
+   "properties": {},
+   "description": "Plain white household candles.",
+   "target": "kerzen"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "de",
+   "name": "Einmachgläser",
+   "properties": {},
+   "description": "",
+   "target": "einweckglaeser"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "en",
+   "name": "Preserving jars",
+   "properties": {},
+   "description": "Glass jars with rubber seals.",
+   "target": "einweckglaeser"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "de",
+   "name": "Ordner",
+   "properties": {},
+   "description": "schwarz",
+   "target": "aktenordner"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "en",
+   "name": "Lever arch files",
+   "properties": {},
+   "description": "",
+   "target": "aktenordner"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "de",
+   "name": "Laserdrucker Brother",
+   "properties": {},
+   "description": "",
+   "target": "drucker"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "en",
+   "name": "Laser printer",
+   "properties": {
+    "brand": "Brother"
+   },
+   "description": "",
+   "target": "drucker"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "de",
+   "name": "Alu-Leiter",
+   "properties": {},
+   "description": "drei Stufen",
+   "target": "leiter"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "en",
+   "name": "Step ladder",
+   "properties": {},
+   "description": "Aluminium, three steps.",
+   "target": "leiter"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "de",
+   "name": "LED-Taschenlampe",
+   "properties": {},
+   "description": "",
+   "target": "taschenlampe"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "en",
+   "name": "Torch",
+   "properties": {},
+   "description": "A red LED flashlight.",
+   "target": "taschenlampe"
+  },
+  {
+   "household": "haushalt",
+   "class": "B",
+   "lang": "en",
+   "name": "Flashlight",
+   "properties": {},
+   "description": "",
+   "target": "taschenlampe"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "de",
+   "name": "HDMI Kabel 2m",
+   "properties": {},
+   "description": "",
+   "target": "hdmi-kabel-2-m"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "en",
+   "name": "2 m HDMI cable",
+   "properties": {},
+   "description": "",
+   "target": "hdmi-kabel-2-m"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "de",
+   "name": "Displayport Kabel",
+   "properties": {},
+   "description": "",
+   "target": "displayport-kabel"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "en",
+   "name": "DisplayPort cable",
+   "properties": {},
+   "description": "",
+   "target": "displayport-kabel"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "de",
+   "name": "Mignon-Batterien",
+   "properties": {},
+   "description": "",
+   "target": "aa-batterien"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "en",
+   "name": "AA batteries",
+   "properties": {},
+   "description": "",
+   "target": "aa-batterien"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "en",
+   "name": "9 volt battery",
+   "properties": {},
+   "description": "",
+   "target": "9-volt-block"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "de",
+   "name": "Knopfzelle CR2032",
+   "properties": {},
+   "description": "",
+   "target": "knopfzellen-cr2032"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "en",
+   "name": "CR2032 coin cells",
+   "properties": {},
+   "description": "",
+   "target": "knopfzellen-cr2032"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "en",
+   "name": "Claw hammer",
+   "properties": {},
+   "description": "",
+   "target": "hammer"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "en",
+   "name": "Spirit level",
+   "properties": {},
+   "description": "",
+   "target": "wasserwaage"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "de",
+   "name": "Massband",
+   "properties": {},
+   "description": "",
+   "target": "massband"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "en",
+   "name": "Tape measure",
+   "properties": {},
+   "description": "",
+   "target": "massband"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "en",
+   "name": "Corkscrew",
+   "properties": {},
+   "description": "",
+   "target": "korkenzieher"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "en",
+   "name": "Can opener",
+   "properties": {},
+   "description": "",
+   "target": "dosenoeffner"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "de",
+   "name": "Dosenoeffner",
+   "properties": {},
+   "description": "",
+   "target": "dosenoeffner"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "en",
+   "name": "Sticking plasters",
+   "properties": {},
+   "description": "",
+   "target": "pflaster"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "en",
+   "name": "Clinical thermometer",
+   "properties": {},
+   "description": "",
+   "target": "fieberthermometer"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "en",
+   "name": "Fairy lights",
+   "properties": {},
+   "description": "",
+   "target": "lichterkette"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "en",
+   "name": "Vacuum cleaner",
+   "properties": {},
+   "description": "",
+   "target": "staubsauger"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "de",
+   "name": "Staubsauger Dyson",
+   "properties": {
+    "brand": "Dyson"
+   },
+   "description": "",
+   "target": "staubsauger"
+  },
+  {
+   "household": "six",
+   "class": "B",
+   "lang": "en",
+   "name": "Clothes iron",
+   "properties": {},
+   "description": "",
+   "target": "buegeleisen"
+  },
+  {
+   "household": "shelf",
+   "class": "B",
+   "lang": "de",
+   "name": "Bohrmaschine Bosch",
+   "properties": {},
+   "description": "",
+   "target": "bohrmaschine"
+  },
+  {
+   "household": "shelf",
+   "class": "B",
+   "lang": "en",
+   "name": "Winter jacket",
+   "properties": {},
+   "description": "",
+   "target": "winterjacke"
+  },
+  {
+   "household": "two",
+   "class": "B",
+   "lang": "en",
+   "name": "Frying pan",
+   "properties": {},
+   "description": "",
+   "target": "bratpfanne"
+  },
+  {
+   "household": "two",
+   "class": "B",
+   "lang": "de",
+   "name": "Kochtöpfe",
+   "properties": {},
+   "description": "",
+   "target": "kochtopf"
+  },
+  {
+   "household": "e2e",
+   "class": "B",
+   "lang": "en",
+   "name": "e2e import 1",
+   "properties": {},
+   "description": "",
+   "target": "e2e-import-one"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "de",
+   "name": "HDMI-Kabel",
+   "properties": {
+    "länge": "10 m"
+   },
+   "description": "",
+   "target": "hdmi-kabel-5-m"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "de",
+   "name": "HDMI-Kabel 10 m",
+   "properties": {},
+   "description": "",
+   "target": "hdmi-kabel-5-m"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "de",
+   "name": "Batterien",
+   "properties": {
+    "größe": "C"
+   },
+   "description": "",
+   "target": "aa-batterien"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "de",
+   "name": "Batterien Typ C",
+   "properties": {},
+   "description": "",
+   "target": "aa-batterien"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "de",
+   "name": "Batterien",
+   "properties": {
+    "größe": "D"
+   },
+   "description": "",
+   "target": "aa-batterien"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "de",
+   "name": "D-Batterien",
+   "properties": {},
+   "description": "",
+   "target": "aa-batterien"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "de",
+   "name": "Knopfzellen",
+   "properties": {
+    "typ": "CR2025"
+   },
+   "description": "",
+   "target": "knopfzellen-cr2032"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "de",
+   "name": "Knopfzellen CR2025",
+   "properties": {},
+   "description": "",
+   "target": "knopfzellen-cr2032"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "de",
+   "name": "HDMI-Adapter",
+   "properties": {
+    "typ": "Micro"
+   },
+   "description": "",
+   "target": "mini-hdmi-adapter"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "de",
+   "name": "Micro-HDMI-Adapter",
+   "properties": {},
+   "description": "",
+   "target": "mini-hdmi-adapter"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "de",
+   "name": "Flachbatterie",
+   "properties": {
+    "spannung": "4,5 V"
+   },
+   "description": "",
+   "target": "9-volt-block"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "de",
+   "name": "4,5-Volt-Flachbatterie",
+   "properties": {},
+   "description": "",
+   "target": "9-volt-block"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "de",
+   "name": "Schlüsselsatz",
+   "properties": {
+    "profil": "Torx"
+   },
+   "description": "",
+   "target": "inbusschluessel"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "de",
+   "name": "Torx-Schlüssel",
+   "properties": {},
+   "description": "",
+   "target": "inbusschluessel"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "de",
+   "name": "Gluehbirnen",
+   "properties": {
+    "sockel": "E14"
+   },
+   "description": "",
+   "target": "gluehbirnen-e27"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "de",
+   "name": "Gluehbirnen E14",
+   "properties": {},
+   "description": "",
+   "target": "gluehbirnen-e27"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "de",
+   "name": "Einweckglaeser",
+   "properties": {
+    "volumen": "0,5 Liter"
+   },
+   "description": "",
+   "target": "einweckglaeser"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "de",
+   "name": "Einweckglaeser 0,5 Liter",
+   "properties": {},
+   "description": "",
+   "target": "einweckglaeser"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "de",
+   "name": "Leiter",
+   "properties": {
+    "stufen": "6"
+   },
+   "description": "",
+   "target": "leiter"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "de",
+   "name": "Leiter 6 Stufen",
+   "properties": {},
+   "description": "",
+   "target": "leiter"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "de",
+   "name": "Handsaege",
+   "properties": {
+    "länge": "300 mm"
+   },
+   "description": "",
+   "target": "handsaege"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "de",
+   "name": "Handsaege 300 mm",
+   "properties": {},
+   "description": "",
+   "target": "handsaege"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "de",
+   "name": "Laserdrucker",
+   "properties": {
+    "farbe": "farbig"
+   },
+   "description": "",
+   "target": "drucker"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "de",
+   "name": "Farblaserdrucker",
+   "properties": {},
+   "description": "",
+   "target": "drucker"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "de",
+   "name": "Aktenordner",
+   "properties": {
+    "breite": "schmal"
+   },
+   "description": "",
+   "target": "aktenordner"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "de",
+   "name": "Aktenordner schmal",
+   "properties": {},
+   "description": "",
+   "target": "aktenordner"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "de",
+   "name": "Taschenlampe",
+   "properties": {
+    "farbe": "blau"
+   },
+   "description": "",
+   "target": "taschenlampe"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "de",
+   "name": "Taschenlampe blau",
+   "properties": {},
+   "description": "",
+   "target": "taschenlampe"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "en",
+   "name": "HDMI cable",
+   "properties": {
+    "length": "10 m"
+   },
+   "description": "",
+   "target": "hdmi-kabel-5-m"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "en",
+   "name": "HDMI cable 10 m",
+   "properties": {},
+   "description": "",
+   "target": "hdmi-kabel-5-m"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "en",
+   "name": "Batteries",
+   "properties": {
+    "size": "C"
+   },
+   "description": "",
+   "target": "aa-batterien"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "en",
+   "name": "C batteries",
+   "properties": {},
+   "description": "",
+   "target": "aa-batterien"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "en",
+   "name": "Coin cells",
+   "properties": {
+    "type": "CR2025"
+   },
+   "description": "",
+   "target": "knopfzellen-cr2032"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "en",
+   "name": "CR2025 coin cells",
+   "properties": {},
+   "description": "",
+   "target": "knopfzellen-cr2032"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "en",
+   "name": "Flat battery",
+   "properties": {
+    "voltage": "4.5 V"
+   },
+   "description": "",
+   "target": "9-volt-block"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "en",
+   "name": "4.5 V flat battery",
+   "properties": {},
+   "description": "",
+   "target": "9-volt-block"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "en",
+   "name": "Key set",
+   "properties": {
+    "profile": "Torx"
+   },
+   "description": "",
+   "target": "inbusschluessel"
+  },
+  {
+   "household": "six",
+   "class": "C",
+   "lang": "en",
+   "name": "Torx key set",
+   "properties": {},
+   "description": "",
+   "target": "inbusschluessel"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "en",
+   "name": "Light bulbs",
+   "properties": {
+    "base": "E14"
+   },
+   "description": "",
+   "target": "gluehbirnen-e27"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "en",
+   "name": "E14 light bulbs",
+   "properties": {},
+   "description": "",
+   "target": "gluehbirnen-e27"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "en",
+   "name": "Laser printer",
+   "properties": {
+    "colour": "colour"
+   },
+   "description": "",
+   "target": "drucker"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "en",
+   "name": "Colour laser printer",
+   "properties": {},
+   "description": "",
+   "target": "drucker"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "en",
+   "name": "Lever arch files",
+   "properties": {
+    "width": "narrow"
+   },
+   "description": "",
+   "target": "aktenordner"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "en",
+   "name": "Narrow lever arch files",
+   "properties": {},
+   "description": "",
+   "target": "aktenordner"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "en",
+   "name": "Torch",
+   "properties": {
+    "colour": "blue"
+   },
+   "description": "",
+   "target": "taschenlampe"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "en",
+   "name": "Blue torch",
+   "properties": {},
+   "description": "",
+   "target": "taschenlampe"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "en",
+   "name": "Glass jars",
+   "properties": {
+    "volume": "0.5 litre"
+   },
+   "description": "",
+   "target": "einweckglaeser"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "en",
+   "name": "Glass jars 0.5 litre",
+   "properties": {},
+   "description": "",
+   "target": "einweckglaeser"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "en",
+   "name": "Step ladder",
+   "properties": {
+    "steps": "6"
+   },
+   "description": "",
+   "target": "leiter"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "en",
+   "name": "6-step ladder",
+   "properties": {},
+   "description": "",
+   "target": "leiter"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "en",
+   "name": "Hand saw",
+   "properties": {
+    "length": "300 mm"
+   },
+   "description": "",
+   "target": "handsaege"
+  },
+  {
+   "household": "haushalt",
+   "class": "C",
+   "lang": "en",
+   "name": "300 mm hand saw",
+   "properties": {},
+   "description": "",
+   "target": "handsaege"
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "de",
+   "name": "Wasserpumpenzange",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "de",
+   "name": "Seitenschneider",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "de",
+   "name": "Schraubenschlüssel",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "de",
+   "name": "Zollstock",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "de",
+   "name": "Flaschenöffner",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "de",
+   "name": "Kartoffelstampfer",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "de",
+   "name": "Pinzette",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "de",
+   "name": "Christbaumständer",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "de",
+   "name": "Lametta",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "de",
+   "name": "USB-Kabel",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "de",
+   "name": "Netzwerkkabel",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "de",
+   "name": "Powerbank",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "de",
+   "name": "Reibe",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "en",
+   "name": "Pipe wrench",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "en",
+   "name": "Wire cutters",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "en",
+   "name": "Bottle opener",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "en",
+   "name": "Tweezers",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "en",
+   "name": "Ethernet cable",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "en",
+   "name": "USB charger",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "en",
+   "name": "Socket wrench",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "en",
+   "name": "Potato masher",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "en",
+   "name": "Disposable gloves",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "en",
+   "name": "Christmas tree stand",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "en",
+   "name": "Tinsel",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "D",
+   "lang": "en",
+   "name": "Grater",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "two",
+   "class": "D",
+   "lang": "de",
+   "name": "Suppentopf",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "two",
+   "class": "D",
+   "lang": "de",
+   "name": "Sieb",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "two",
+   "class": "D",
+   "lang": "de",
+   "name": "Schneidebrett",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "two",
+   "class": "D",
+   "lang": "en",
+   "name": "Colander",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "shelf",
+   "class": "D",
+   "lang": "de",
+   "name": "Kreissäge",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "shelf",
+   "class": "D",
+   "lang": "de",
+   "name": "Mütze",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "shelf",
+   "class": "D",
+   "lang": "de",
+   "name": "Reis",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "shelf",
+   "class": "D",
+   "lang": "en",
+   "name": "Circular saw",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "shelf",
+   "class": "D",
+   "lang": "en",
+   "name": "Rice",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "haushalt",
+   "class": "D",
+   "lang": "de",
+   "name": "Stichsäge",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "haushalt",
+   "class": "D",
+   "lang": "de",
+   "name": "Teelichter",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "haushalt",
+   "class": "D",
+   "lang": "de",
+   "name": "Schreibtischlampe",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "haushalt",
+   "class": "D",
+   "lang": "en",
+   "name": "Desk lamp",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "haushalt",
+   "class": "D",
+   "lang": "en",
+   "name": "Jigsaw",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "haushalt",
+   "class": "D",
+   "lang": "en",
+   "name": "Tea lights",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "haushalt",
+   "class": "E",
+   "lang": "de",
+   "name": "Kaffeevollautomat",
+   "properties": {
+    "brand": "DeLonghi",
+    "farbe": "silber"
+   },
+   "description": "Silberner Kaffeevollautomat mit Milchaufschaeumer.",
+   "target": null
+  },
+  {
+   "household": "haushalt",
+   "class": "E",
+   "lang": "en",
+   "name": "Coffee machine",
+   "properties": {
+    "brand": "DeLonghi",
+    "colour": "silver"
+   },
+   "description": "A silver bean-to-cup coffee machine with a milk frother.",
+   "target": null
+  },
+  {
+   "household": "haushalt",
+   "class": "E",
+   "lang": "de",
+   "name": "Fahrradhelm",
+   "properties": {
+    "brand": "Abus",
+    "farbe": "weiss"
+   },
+   "description": "Weisser Fahrradhelm mit Verstellrad am Hinterkopf.",
+   "target": null
+  },
+  {
+   "household": "haushalt",
+   "class": "E",
+   "lang": "en",
+   "name": "Bicycle helmet",
+   "properties": {
+    "brand": "Abus",
+    "colour": "white"
+   },
+   "description": "A white bicycle helmet with an adjustment dial at the back.",
+   "target": null
+  },
+  {
+   "household": "haushalt",
+   "class": "E",
+   "lang": "de",
+   "name": "Banane",
+   "properties": {
+    "farbe": "gelb"
+   },
+   "description": "Eine reife gelbe Banane.",
+   "target": null
+  },
+  {
+   "household": "haushalt",
+   "class": "E",
+   "lang": "en",
+   "name": "Banana",
+   "properties": {
+    "colour": "yellow"
+   },
+   "description": "A ripe yellow banana.",
+   "target": null
+  },
+  {
+   "household": "haushalt",
+   "class": "E",
+   "lang": "en",
+   "name": "Running shoe",
+   "properties": {
+    "brand": "Nike",
+    "colour": "blue"
+   },
+   "description": "A blue running shoe with a mesh upper.",
+   "target": null
+  },
+  {
+   "household": "haushalt",
+   "class": "E",
+   "lang": "en",
+   "name": "Acoustic guitar",
+   "properties": {
+    "brand": "Yamaha",
+    "material": "wood"
+   },
+   "description": "A wooden acoustic guitar with steel strings.",
+   "target": null
+  },
+  {
+   "household": "e2e",
+   "class": "E",
+   "lang": "en",
+   "name": "Flat-screen TV",
+   "properties": {
+    "brand": "Samsung",
+    "colour": "black"
+   },
+   "description": "A black flat-screen television on a stand.",
+   "target": null
+  },
+  {
+   "household": "e2e",
+   "class": "E",
+   "lang": "en",
+   "name": "Banana",
+   "properties": {
+    "colour": "yellow"
+   },
+   "description": "A ripe yellow banana.",
+   "target": null
+  },
+  {
+   "household": "e2e",
+   "class": "E",
+   "lang": "en",
+   "name": "Coffee mug",
+   "properties": {
+    "colour": "white",
+    "material": "ceramic"
+   },
+   "description": "A white ceramic coffee mug with a handle.",
+   "target": null
+  },
+  {
+   "household": "e2e",
+   "class": "E",
+   "lang": "en",
+   "name": "Computer keyboard",
+   "properties": {
+    "brand": "Logitech",
+    "colour": "black"
+   },
+   "description": "A black wireless computer keyboard.",
+   "target": null
+  },
+  {
+   "household": "e2e",
+   "class": "E",
+   "lang": "en",
+   "name": "Houseplant",
+   "properties": {
+    "colour": "green"
+   },
+   "description": "A green potted plant in a terracotta pot.",
+   "target": null
+  },
+  {
+   "household": "e2e",
+   "class": "E",
+   "lang": "en",
+   "name": "Headphones",
+   "properties": {
+    "brand": "Sony",
+    "colour": "black"
+   },
+   "description": "Black over-ear wireless headphones.",
+   "target": null
+  },
+  {
+   "household": "e2e",
+   "class": "E",
+   "lang": "en",
+   "name": "Water bottle",
+   "properties": {
+    "material": "steel"
+   },
+   "description": "A steel water bottle with a screw cap.",
+   "target": null
+  },
+  {
+   "household": "e2e",
+   "class": "E",
+   "lang": "en",
+   "name": "Paperback book",
+   "properties": {
+    "colour": "blue"
+   },
+   "description": "A paperback novel with a blue cover.",
+   "target": null
+  },
+  {
+   "household": "e2e",
+   "class": "E",
+   "lang": "de",
+   "name": "Akku-Bohrmaschine",
+   "properties": {
+    "brand": "Bosch",
+    "farbe": "blau"
+   },
+   "description": "Blaue Akku-Bohrmaschine mit Schnellspannfutter, liegt im Koffer.",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "E",
+   "lang": "de",
+   "name": "Teddybär",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "E",
+   "lang": "de",
+   "name": "Fahrradhelm",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "E",
+   "lang": "de",
+   "name": "Kopfkissen",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "E",
+   "lang": "de",
+   "name": "Gitarre",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "E",
+   "lang": "de",
+   "name": "Blumenvase",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "E",
+   "lang": "de",
+   "name": "Reisepass",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "two",
+   "class": "E",
+   "lang": "de",
+   "name": "Teddybär",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "two",
+   "class": "E",
+   "lang": "de",
+   "name": "Fahrradhelm",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "two",
+   "class": "E",
+   "lang": "de",
+   "name": "Reisepass",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "shelf",
+   "class": "E",
+   "lang": "de",
+   "name": "Teddybär",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "shelf",
+   "class": "E",
+   "lang": "de",
+   "name": "Gitarre",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "E",
+   "lang": "en",
+   "name": "Teddy bear",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "E",
+   "lang": "en",
+   "name": "Pillow",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "E",
+   "lang": "en",
+   "name": "Vase",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "E",
+   "lang": "en",
+   "name": "Football",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "six",
+   "class": "E",
+   "lang": "en",
+   "name": "Umbrella",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "two",
+   "class": "E",
+   "lang": "en",
+   "name": "Passport",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "two",
+   "class": "E",
+   "lang": "en",
+   "name": "Bicycle helmet",
+   "properties": {},
+   "description": "",
+   "target": null
+  },
+  {
+   "household": "shelf",
+   "class": "E",
+   "lang": "en",
+   "name": "Guitar",
+   "properties": {},
+   "description": "",
+   "target": null
+  }
+ ]
+}
