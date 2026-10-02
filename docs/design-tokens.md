@@ -178,6 +178,31 @@ Disabled **text** measures **5.73:1** on its fill in light and **5.63:1** in dar
 than overlooked — WCAG 1.4.11 exempts disabled controls, and a disabled control that draws as
 hard an edge as a live one is the wrong signal. See the measured table below for the rest.
 
+## Control variants in the dark scheme
+
+Mantine derives a control's text from `primaryShade`, assuming its own dark default of 8. With
+this palette's `primaryShade.dark` of 4 that put subtle and light text on shade 0, a near-white,
+and filled text white on a bright accent. Four rules replace it, for every palette (this theme's
+and Mantine's stock ones), in `ui/web/src/theme.ts` (`darkVariantText`, `darkFilledText`); the
+light scheme is untouched, because there Mantine already uses shade 7 for all of them.
+
+| Variant | Dark-scheme rule | Measured |
+| --- | --- | --- |
+| `subtle`, `light` text | shade **3** (`--mantine-color-<name>-light-color`) | ≥ 4.72:1 on every dark surface and on a `light` control's tinted fill, all four palettes |
+| `outline` text and edge | shade **4**, the accent (`--mantine-color-<name>-outline`) | ≥ 5.54:1 on every dark surface |
+| `filled` text | the palette's **"on" colour** (`--taldro-on-filled-<name>`) | `onPrimary` 5.57:1, `onSuccess` 5.63:1, `onWarning` 6.81:1, `onError` 5.19:1 |
+| `filled` hover | **lighter**: shade 3, not Mantine's darker shade 5 | 6.30–8.37:1 with the "on" text |
+
+- Shade 3 and not the accent for subtle and light: shade 4 falls to 3.89:1 on a `light` fill
+  over the surface variant (#431).
+- White on the shade-4 fills measures 2.12–2.71:1, so a filled control carries the dark "on"
+  anchor instead — what the Android dark scheme already does with `onPrimary` on `primary`
+  (#443). A Mantine stock palette has no anchor and takes the dark `background`; a palette whose
+  filled shade already carries white at 4.5:1 (`dark`) keeps white.
+- Dark text on a darker hover would drop to 3.5–4.8:1, so the hover moves the other way.
+- A bare `Badge` and a filled `Checkbox` paint from Mantine's stylesheet, not from the variant
+  resolver; `theme.components` points both at the same filled-text variable.
+
 ## Measured contrast
 
 Every pair, computed from the sRGB relative luminances of the hex values in this file rather
