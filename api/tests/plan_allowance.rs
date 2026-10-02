@@ -1,7 +1,7 @@
 //! A plan's AI allowance: counted from the ledger per customer, paused when spent, Home seats by
 //! spending, the taste only where no plan covers, and plan_expired after a lapse.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

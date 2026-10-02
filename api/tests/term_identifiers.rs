@@ -5,7 +5,7 @@
 //! Mutation (MA4, MUST-RUN): drop the `SERIAL_KEY`/`BARCODE_KEY` skip in `term` -> both tests
 //! fail at the `assert_eq!` on the last query, which then ends in `4006381333931 SN-1`.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

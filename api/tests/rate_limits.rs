@@ -1,6 +1,6 @@
 //! The per-IP limit on the four mail-triggering routes (design, "Rate limits").
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

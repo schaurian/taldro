@@ -10,6 +10,7 @@ publish = false
 # more than one: `scripts/check-openapi-fresh.sh` and the `api:openapi` / `api:serve` tasks all
 # invoke it without `--bin`. Naming the default here keeps every one of them meaning the server.
 default-run = "taldro"
+autotests = false
 
 [lib]
 path = "src/lib.rs"
@@ -17,6 +18,16 @@ path = "src/lib.rs"
 [[bin]]
 name = "taldro"
 path = "src/main.rs"
+
+# ONE integration-test binary, not one per file. Every `tests/*.rs` used to be its own crate, so a
+# CI run and every cargo-mutants mutant linked ~85 test binaries against the whole library; the
+# mutants nightly measured ~16 min per mutant under load. `tests/it.rs` declares each former file
+# as a module, so a test's name is `<file>::<test>` and `--test it -E 'test(/^<file>::/)'` runs one
+# file's worth. `autotests = false` (in [package]) stops cargo making a binary of every file again;
+# `it::every_test_file_is_a_module_of_this_binary` fails when a new file is not declared there.
+[[test]]
+name = "it"
+path = "tests/it.rs"
 
 [dependencies]
 anyhow = "1"

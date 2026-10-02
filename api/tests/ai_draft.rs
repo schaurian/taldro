@@ -1,7 +1,7 @@
 //! `POST /inventories/{inv}/ai/draft`: who may ask, what the image rules are, what a provider
 //! failure looks like, and the ledger row every call leaves behind.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

@@ -1,7 +1,7 @@
 //! The one rule here whose failure is a disclosure and not a bug: a candidate can only ever be
 //! an item of the inventory that was asked about.
 
-mod common;
+use crate::common;
 
 use common::*;
 use sqlx::PgPool;

@@ -4,7 +4,7 @@
 //! The fake embedder is a bag of hashed words: "HDMI cable" against "HDMI cable" is a similarity
 //! of 1, against "Cables" or "Spoon" 0. That is all these tests need of it.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

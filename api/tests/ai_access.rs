@@ -5,7 +5,7 @@
 //! is decided BEFORE a provider is dialled, and the one that can be raced is proved against a
 //! lock rather than against a stopwatch. What a PLAN pays for is `plan_allowance.rs`.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

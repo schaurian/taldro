@@ -1,7 +1,7 @@
 //! `quantity_delta` on `PATCH /inventories/{inv}/items/{id}` (#378, coordinator ruling 2): a
 //! relative change applied in SQL, so two people adding at once both count.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

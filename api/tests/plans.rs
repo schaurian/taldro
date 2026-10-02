@@ -1,7 +1,7 @@
 //! Plans: the published contract (PR 1), then resolution, instance mode and `GET /me/plan` (PR 3).
 //! Redemption and release are `plan_redeem.rs` (PR 4).
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

@@ -3,7 +3,7 @@
 //! A thread is what one person asked about one inventory. Another member cannot see it, deleting
 //! the account takes it, and the hourly job sweeps what nobody has touched for the retention.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

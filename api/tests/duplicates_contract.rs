@@ -1,7 +1,7 @@
 //! The contract of `POST /inventories/{inv}/duplicates` (#378, P1), as a client reads it: who may
 //! ask, and what the document promises.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

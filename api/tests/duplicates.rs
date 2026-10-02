@@ -6,7 +6,7 @@
 //! a cosine of 1, with none in common 0. A synonym table is how a test says "Akkubohrer is a
 //! Bohrmaschine".
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

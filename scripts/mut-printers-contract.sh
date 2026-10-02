@@ -26,11 +26,11 @@ PY
 }
 
 run_api() {
-  if ! (cd api && cargo nextest run --no-run --test "$1" >/dev/null 2>&1); then
+  if ! (cd api && cargo nextest run --no-run --test it >/dev/null 2>&1); then
     echo "DID NOT BUILD (BAD)"; fail=1; return
   fi
   local out
-  if out=$(cd api && cargo nextest run --test "$1" -E "test($2)" 2>&1); then
+  if out=$(cd api && cargo nextest run --test it -E "test(/^$1::/) & test($2)" 2>&1); then
     echo "GREEN (BAD)"; fail=1
   elif grep -q "panicked at" <<<"$out"; then
     echo "RED (good)"; grep -A3 "panicked at" <<<"$out" | head -4 | sed 's/^/    /'

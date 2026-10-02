@@ -5,7 +5,7 @@
 //! bash scripts/fetch-embedding-model.sh
 //! cd api && TALDRO_CALIBRATION_MODEL_DIR=models/multilingual-e5-small \
 //!   TALDRO_DUP_SCORES_OUT=tests/fixtures/duplicates_scores.json \
-//!   cargo nextest run --test duplicates_calibrate --run-ignored all --no-capture
+//!   cargo nextest run --test it -E 'test(/^duplicates_calibrate::/)' --run-ignored all --no-capture
 //! ```
 //!
 //! Through the handler's own embedding path: every household item as `passage_text`, every probe

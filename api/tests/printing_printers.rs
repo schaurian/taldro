@@ -1,6 +1,6 @@
 //! Printers and agents (spec *Setup and pairing*, *Revocation*; label printers plan, task 10).
 
-mod common;
+use crate::common;
 
 use common::printing::*;
 use common::*;

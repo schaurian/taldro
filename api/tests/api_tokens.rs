@@ -1,7 +1,7 @@
 //! API tokens (design, "API tokens"): the extractor's rules and the sweep in this task; creation
 //! in Task 11.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

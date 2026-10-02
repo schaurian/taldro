@@ -1,6 +1,6 @@
 //! Pairing (spec *Setup and pairing*, *Security and limits*; label printers plan, task 9).
 
-mod common;
+use crate::common;
 
 use common::printing::*;
 use common::*;

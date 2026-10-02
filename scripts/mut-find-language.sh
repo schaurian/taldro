@@ -37,7 +37,7 @@ PY
 fail=0
 run() { # run <label> <test binary> <test name>
   echo -n "$1: "
-  if (cd api && cargo nextest run --test "$2" -E "test($3)" --no-fail-fast) >"$LOG" 2>&1; then
+  if (cd api && cargo nextest run --test it -E "test(/^$2::/) & test($3)" --no-fail-fast) >"$LOG" 2>&1; then
     echo "GREEN (BAD)"
     fail=1
   else

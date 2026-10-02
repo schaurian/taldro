@@ -2,7 +2,7 @@
 //! none of them, and with embeddings on a meaning search reads `item_embeddings` alone -- so
 //! before the catch-up an imported copy of an inventory answered every photograph with nothing.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

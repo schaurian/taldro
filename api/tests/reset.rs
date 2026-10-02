@@ -1,6 +1,6 @@
 //! Password reset (design, "Password reset"): who gets a mail, and what the link does.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

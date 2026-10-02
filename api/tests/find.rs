@@ -10,7 +10,7 @@
 //! draft becoming a search term, this inventory's own vectors answering it, and the shape of what
 //! comes back.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

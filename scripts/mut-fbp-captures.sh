@@ -38,7 +38,7 @@ git checkout ui/web/src/ai/FindByPhoto.tsx
 echo -n "F5-501 the find route documents a 501 again:     "
 perl -0pi -e 's/(              \(status = 502, description = "bad_gateway with details\.reason ai_provider)/              (status = 501, description = "not_implemented", body = ErrorBody),\n$1/' api/src/ai/find.rs
 git diff --quiet api/src/ai/find.rs && echo -n "(perl DID NOT APPLY) "
-(cd api && cargo nextest run --test openapi ask_is_true_where_its_route_answers) >/tmp/mut-f5-api.log 2>&1
+(cd api && cargo nextest run --test it openapi::ask_is_true_where_its_route_answers) >/tmp/mut-f5-api.log 2>&1
 verdict $? /tmp/mut-f5-api.log 'still documents a 501'
 git checkout api/src/ai/find.rs
 

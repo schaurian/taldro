@@ -2,7 +2,7 @@
 //! inventories A and B of one owner; nothing above the statement filters by inventory or by
 //! trash here, so each assertion is the statement's own.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

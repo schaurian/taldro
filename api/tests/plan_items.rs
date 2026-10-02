@@ -1,6 +1,6 @@
 //! The item limit: one guard in `Member`, a route table, the Free limit and each plan's own.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

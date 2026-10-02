@@ -1,6 +1,6 @@
 //! Print jobs (spec *Printing*, *Security and limits*; label printers plan, tasks 11 and 12).
 
-mod common;
+use crate::common;
 
 use common::printing::*;
 use common::*;

@@ -14,7 +14,7 @@
 //! beside the `ChangePasswordRequest`, `LoginRequest` and `UpdateMeRequest` copies. Probing one
 //! of a pair would read like coverage and leave the other free to drift.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

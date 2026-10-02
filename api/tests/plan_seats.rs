@@ -1,6 +1,6 @@
 //! Teams seats: a member who can write, counted once per plan; the count gates growth only.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

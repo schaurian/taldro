@@ -1,7 +1,7 @@
 //! Email verification (design, "Email verification and change"): the link, its single use, its
 //! expiry, and the resend with its cooldown.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

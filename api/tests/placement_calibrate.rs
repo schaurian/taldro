@@ -4,7 +4,7 @@
 //! ```bash
 //! bash scripts/fetch-embedding-model.sh
 //! TALDRO_CALIBRATION_MODEL_DIR=api/models/multilingual-e5-small \
-//!   cargo nextest run --test placement_calibrate --run-ignored all --no-capture
+//!   cargo nextest run --test it -E 'test(/^placement_calibrate::/)' --run-ignored all --no-capture
 //! ```
 //!
 //! Two kinds of probe, both through the handler's own embedding path (`query: ` + `find::term` for

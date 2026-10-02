@@ -1,7 +1,7 @@
 //! Changing the login address (design, "Email verification and change"): the account moves only
 //! when the new address confirms, and only with the password.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

@@ -1,6 +1,6 @@
 //! What a client asks before it draws an AI button, and what it shows beside one.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

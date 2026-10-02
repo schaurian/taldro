@@ -4,7 +4,7 @@
 //! Every run here gets exactly one setting that matters, `DATABASE_URL` (see [`command`]), so a
 //! command that came to need more -- or to load the embedding model -- fails every test at once.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

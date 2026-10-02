@@ -39,9 +39,9 @@ mutate MB2 src/ai/bulk.rs 's/draft\.serial = None;//' \
 mutate MB4 src/bin/ai_eval.rs 's/if ut\.insert\(t\) && ud\.insert\(d\)/if { ut.insert(t); true } \&\& ud.insert(d)/' \
   --bin ai_eval tests::two_drafts_of_one_thing_count_once
 mutate MT-anthropic src/ai/anthropic.rs 's/builder = builder\.timeout\(t\);/let _ = t;/' \
-  --test fake_provider a_per_call_timeout_overrides_the_anthropic_clients_deadline
+  --test it fake_provider::a_per_call_timeout_overrides_the_anthropic_clients_deadline
 mutate MT-openai src/ai/openai.rs 's/request = request\.timeout\(t\);/let _ = t;/' \
-  --test fake_provider a_per_call_timeout_overrides_the_openai_clients_deadline
+  --test it fake_provider::a_per_call_timeout_overrides_the_openai_clients_deadline
 
 mutate ML1 src/bin/ai_eval.rs 's/s\.drafted_rows -= parts\.len\(\) - 1;//' \
   --bin ai_eval tests::a_split_group_is_one_hit_and_one_drafted_row

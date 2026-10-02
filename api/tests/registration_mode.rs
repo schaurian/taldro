@@ -1,7 +1,7 @@
 //! `TALDRO_REGISTRATION` (design, "Registration") and `GET /server`, which tells a client which
 //! mode it is looking at.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

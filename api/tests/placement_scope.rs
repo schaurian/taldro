@@ -2,7 +2,7 @@
 //! from several of them at once, so deleting one predicate can change nothing anybody sees; here
 //! each is alone and one assertion goes red per predicate.
 
-mod common;
+use crate::common;
 
 use common::*;
 use sqlx::PgPool;
