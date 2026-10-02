@@ -16,7 +16,7 @@
 //! request is parked; `POST /auth/reset` needs the budget itself and has to be let through first
 //! (see [`across_reset`]).
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

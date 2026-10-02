@@ -11,7 +11,7 @@
 //! starts the writer, waits until it queues, and asks from a third connection whether the
 //! customer's lock is free. It must be: the writer is waiting for the row, not holding class 3.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

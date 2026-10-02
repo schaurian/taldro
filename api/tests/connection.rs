@@ -12,7 +12,7 @@
 //! the header: it is the contract with the client, and it is what stops the pool from reusing a
 //! socket the server is about to drop.
 
-mod common;
+use crate::common;
 
 use common::*;
 use sqlx::PgPool;

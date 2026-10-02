@@ -1,6 +1,6 @@
 //! Whose money a find spends, and when it is handed back. The rule of #293, on a second route.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

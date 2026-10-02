@@ -1,7 +1,7 @@
 //! The photograph is looked at and dropped. Nothing writes it -- and of the inventory itself,
 //! exactly a dozen item NAMES leave this server and nothing more.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

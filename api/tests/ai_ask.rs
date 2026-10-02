@@ -7,7 +7,7 @@
 //! recency block keeps its order when every item matched the question. And #304: a reply that is
 //! not the answer schema at all is never free either, and is called what it is.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

@@ -5,7 +5,7 @@
 //! the fuzz job feeds it thousands of random bodies for exactly that reason -- and so is a 4xx
 //! that leaves a row behind.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

@@ -11,7 +11,7 @@
 //! completed email change (tests/credential_change.rs, tests/credential_race.rs) -- the link
 //! still in the mail when one of them completes included.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

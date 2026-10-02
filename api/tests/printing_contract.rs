@@ -2,7 +2,7 @@
 //! printing route answers its role or credential check before anything else. PR P1 proved it
 //! against 501 stubs; since PR P2 the same checks stand in front of the real handlers.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

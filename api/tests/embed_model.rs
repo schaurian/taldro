@@ -2,7 +2,7 @@
 //! container image, not in a checkout: run it where they exist.
 //!
 //!     mise run api:model
-//!     cargo nextest run --test embed_model --run-ignored all
+//!     cargo nextest run --test it -E 'test(/^embed_model::/)' --run-ignored all
 //!
 //! **What this model does and does not promise.** Measured here on 2026-09-19, six items (a
 //! drill, a stockpot and a bicycle pump, each written once in German and once in English) against

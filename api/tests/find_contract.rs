@@ -7,7 +7,7 @@
 //! PR F5 took the `501` out of the document once both client lanes had merged; the document
 //! test below asserts it is gone.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

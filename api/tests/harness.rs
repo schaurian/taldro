@@ -11,7 +11,7 @@
 //! quantity under test is "does the harness outlast the pool's own deadline", not how long either
 //! one is.
 
-mod common;
+use crate::common;
 
 use common::*;
 use sqlx::PgPool;

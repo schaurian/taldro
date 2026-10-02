@@ -6,7 +6,7 @@
 //!
 //! Each test names, in its doc comment, the change to the implementation it exists to catch.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

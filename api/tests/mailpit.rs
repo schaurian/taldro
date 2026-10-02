@@ -1,7 +1,7 @@
 //! The SMTP sink the mail tests read from. No database: this is the precondition of every test
 //! that reads a mail back, checked on its own so a missing sink fails here with its own name.
 
-mod common;
+use crate::common;
 
 use taldro::config::{MailConfig, SmtpTls};
 use taldro::mail::smtp::SmtpMailer;

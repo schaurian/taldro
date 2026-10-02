@@ -8,7 +8,7 @@
 //! behaves exactly like a REMOVED member: it keeps the seat it sat in for the period it spent in,
 //! and hands it back at the period boundary like everybody else.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

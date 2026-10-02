@@ -23,7 +23,7 @@
 //! is printed — and it sits on the tag assertion in particular, because tags are the field this
 //! file exists to lock down.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

@@ -4,13 +4,13 @@
 //!
 //! ```bash
 //! TALDRO_CALIBRATION_MODEL_DIR=/mnt/build/taldro-models/multilingual-e5-small \
-//!   cargo nextest run --test placement_real_model --run-ignored all --no-capture
+//!   cargo nextest run --test it -E 'test(/^placement_real_model::/)' --run-ignored all --no-capture
 //! ```
 //!
 //! The inventory is the one staging answered `newest` for on 2026-09-28 (sha-edd5d62): a kitchen
 //! cupboard and a toolbox, three short German names each, and probes typed as a person types them.
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

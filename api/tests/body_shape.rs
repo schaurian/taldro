@@ -20,7 +20,7 @@
 //! error, which names the line and column the parse broke at. Every test below asserts the
 //! message, never only the status, because the status alone cannot tell the two apart.
 
-mod common;
+use crate::common;
 
 use axum::body::Body;
 use common::*;

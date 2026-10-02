@@ -2,7 +2,7 @@
 //! operation and image decode draws from, and the database waits that answer 503 instead of
 //! hanging or failing as a 500. Spec sections 10, 11 and 12.
 
-mod common;
+use crate::common;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;

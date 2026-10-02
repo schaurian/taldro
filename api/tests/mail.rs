@@ -1,6 +1,6 @@
 //! The verification mail at registration, the sink the tests read, and what a failed send does.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

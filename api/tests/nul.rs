@@ -11,7 +11,7 @@
 //! deserialisation. `serde_json::json!` re-encodes `\u{0}` to `\u0000` on the wire, so these
 //! bodies are byte-for-byte what a client sends.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

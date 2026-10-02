@@ -1,7 +1,7 @@
 //! The four printing tables (label printers plan, task 5): an inventory takes all of its printing
 //! with it, and an inventory has at most one default printer.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

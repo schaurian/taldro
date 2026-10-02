@@ -1,7 +1,7 @@
 //! `POST /me/plan/redeem` and `DELETE /me/plan`: a key becomes a claim, a renewal replaces its
 //! predecessor, and no account can take a customer another account holds.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

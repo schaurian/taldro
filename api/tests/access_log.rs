@@ -11,7 +11,7 @@
 //! own process, so the file may hold more than one; `try_init` keeps a plain `cargo test` from
 //! panicking on the second.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

@@ -9,7 +9,7 @@
 //! ```bash
 //! FIND_CALIBRATION_OUT=api/tests/fixtures/find_calibration.json \
 //! TALDRO_CALIBRATION_MODEL_DIR=api/models/multilingual-e5-small \
-//!   cargo nextest run --test find_calibrate --run-ignored all
+//!   cargo nextest run --test it -E 'test(/^find_calibrate::/)' --run-ignored all
 //! ```
 //!
 //! **With alternative names (#342's follow-up).** `FIND_CALIBRATION_ALTERNATIVES` names a JSON
@@ -25,7 +25,7 @@
 //! FIND_CALIBRATION_OUT=api/tests/fixtures/find_calibration_alternatives.json \
 //! FIND_CALIBRATION_ALTERNATIVES=/path/to/alternatives.json \
 //! TALDRO_CALIBRATION_MODEL_DIR=api/models/multilingual-e5-small \
-//!   cargo nextest run --test find_calibrate --run-ignored all
+//!   cargo nextest run --test it -E 'test(/^find_calibrate::/)' --run-ignored all
 //! ```
 //!
 //! The 17 passages are staging's smoke inventory `Haushalt (AI slice 2 smoke)`
@@ -50,7 +50,7 @@
 //! FIND_CALIBRATION_INVENTORY=e2e \
 //! FIND_CALIBRATION_OUT=api/tests/fixtures/find_calibration_e2e.json \
 //! TALDRO_CALIBRATION_MODEL_DIR=api/models/multilingual-e5-small \
-//!   cargo nextest run --test find_calibrate --run-ignored all
+//!   cargo nextest run --test it -E 'test(/^find_calibrate::/)' --run-ignored all
 //! ```
 //!
 //! The score is the cosine similarity of two L2-normalised vectors, which is exactly what

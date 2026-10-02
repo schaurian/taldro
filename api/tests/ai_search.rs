@@ -3,7 +3,7 @@
 //! Not an AI route. No provider is dialled, nothing leaves this server and nothing is billed --
 //! which is exactly why `TALDRO_EMBEDDINGS=off` narrows it rather than breaking it.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

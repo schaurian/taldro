@@ -6,7 +6,7 @@
 //! password -- used to leave that link alive, so the thief could spend it afterwards, move the
 //! account onto their address and reset it from there.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

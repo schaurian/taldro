@@ -4,7 +4,7 @@
 //! `export::archive::write` into a `Vec<u8>`, because an importer that only accepts archives a
 //! test hand-rolled is an importer that does not accept exports.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

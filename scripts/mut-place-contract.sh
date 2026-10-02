@@ -29,7 +29,7 @@ PY
 }
 
 run_api() {
-  if (cd api && cargo nextest run --test "$1" -E "test($2)" >"$BAK/out.log" 2>&1); then
+  if (cd api && cargo nextest run --test it -E "test(/^$1::/) & test($2)" >"$BAK/out.log" 2>&1); then
     echo "GREEN (BAD)"; fail=1
   elif grep -q 'panicked at' "$BAK/out.log"; then
     echo "RED (good)"

@@ -1,7 +1,7 @@
 //! The contract of `POST /inventories/{inv}/placement` (#374), as a client reads it: who may ask,
 //! that the 501 window is closed, and what the document promises.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

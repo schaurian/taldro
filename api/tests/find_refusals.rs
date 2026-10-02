@@ -1,6 +1,6 @@
 //! Every way this route says no, and the one way it must not.
 
-mod common;
+use crate::common;
 
 use common::*;
 use http::StatusCode;

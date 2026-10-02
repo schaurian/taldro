@@ -38,10 +38,10 @@ open(path, "w").write(s.replace(old, new))
 PY
 }
 
-# `--test <name> -E test(<name>)` and not the whole suite: a batch that ran the whole suite seven
+# `--test it -E test(/^<file>::/) & test(<name>)` and not the whole suite: a batch that ran the whole suite seven
 # times would take hours, and the assertion each mutation must break is named beside it.
 run_api() {
-  if (cd api && cargo nextest run --test "$1" -E "test($2)" >/dev/null 2>&1); then
+  if (cd api && cargo nextest run --test it -E "test(/^$1::/) & test($2)" >/dev/null 2>&1); then
     # A mutation the suite survives is a rule with no test, and the batch says so with its exit
     # code as well as its word: a lane reading only `EXIT=0` must not read it as six REDs.
     echo "GREEN (BAD)"

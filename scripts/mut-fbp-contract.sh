@@ -24,10 +24,10 @@ restore() { cp "$BAK/$1" "$1"; }
 # A mutation that no longer applies is a silent pass, so every substitution is checked.
 edited() { ! diff -q "$BAK/$1" "$1" >/dev/null; }
 
-# `--test <name>` and not the whole suite: a batch that ran 746 tests three times would take an
+# `--test it` filtered to one file and not the whole suite: a batch that ran 746 tests three times would take an
 # hour, and the assertion each mutation must break is named beside it.
 run_api() {
-  if (cd api && cargo nextest run --test "$1" -E "test($2)" >/dev/null 2>&1); then
+  if (cd api && cargo nextest run --test it -E "test(/^$1::/) & test($2)" >/dev/null 2>&1); then
     echo "GREEN (BAD)"
   else
     echo "RED (good)"
