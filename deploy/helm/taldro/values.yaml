@@ -81,7 +81,12 @@ config:
     endpoint: ""
     # Empty means claude-sonnet-5 for anthropic; required for openai-compatible.
     model: ""
+    # Per provider call, 1s to 300s. The AI routes' deadlines follow it, in the API and in the UI
+    # proxy (which this chart hands the same value when ui.enabled). Raise it for a slow local model.
     timeout: 25s
+    # openai-compatible only: a JSON object merged into every request body, as a string. For a
+    # Qwen-style model on llama.cpp or vLLM: '{"chat_template_kwargs":{"enable_thinking":false}}'.
+    extraBody: ""
     # Empty leaves the binary's per-provider default: false for anthropic, true otherwise.
     generic: ""
     draftsPerMin: 20

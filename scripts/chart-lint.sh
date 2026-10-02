@@ -156,6 +156,11 @@ for env in staging prod; do
       want_in "$env" configmap '^  TALDRO_AI_DRAFTS_PER_MIN: "20"$' 'a literal TALDRO_AI_DRAFTS_PER_MIN'
       want_in "$env" configmap '^  TALDRO_AI_ASKS_PER_MIN: "10"$' 'a literal TALDRO_AI_ASKS_PER_MIN'
       want_in "$env" configmap '^  TALDRO_AI_THREAD_RETENTION_DAYS: "30"$' 'the ask thread retention'
+      # The UI proxy derives its deadline for the three AI routes from the API's provider timeout
+      # (#379): one value, two readers, so a raised timeout cannot leave the proxy answering 504.
+      block=$(grep -E -A1 '^ {12}- name: TALDRO_AI_TIMEOUT$' "$tmp/$env.ui-deployment.yaml") || true
+      grep -qE '^ {14}value: "25s"$' <<<"$block" \
+        || { echo "chart-lint: ui-deployment in the $env render does not hand the proxy TALDRO_AI_TIMEOUT" >&2; exit 1; }
       # The key comes from the same SOPS Secret as DATABASE_URL, under its own key. Without this
       # the pod sits in CreateContainerConfigError and ArgoCD reports Progressing for ever.
       block=$(grep -E -A4 '^ {12}- name: TALDRO_AI_API_KEY$' "$tmp/$env.deployment.yaml") || true

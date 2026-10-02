@@ -18,6 +18,7 @@ import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.HttpTimeoutConfig
+import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.logging.DEFAULT
@@ -38,6 +39,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentType
+import io.ktor.http.encodedPath
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.utils.io.ByteWriteChannel
@@ -107,6 +109,7 @@ class TaldroClient(
                 requestTimeoutMillis = REQUEST_TIMEOUT_MS
                 connectTimeoutMillis = CONNECT_TIMEOUT_MS
             }
+            install(AiDeadline)
             // GET only, one retry, no back-off: every write goes through the serial pipeline and must not double.
             install(HttpRequestRetry) {
                 maxRetries = 1
@@ -325,6 +328,30 @@ class TaldroClient(
     private fun signedOut(): ApiResult.Err = ApiResult.Err(TaldroError.Unauthorized(null, "Signed out", null))
 
     companion object {
+        /**
+         * `POST …/ai/draft`, `…/ai/ask` and `…/ai/find` get [AI_TIMEOUT_MS] instead of [REQUEST_TIMEOUT_MS]. The
+         * server's deadline for those three follows its `TALDRO_AI_TIMEOUT` (#379), up to 300 s + 15 s for a slow
+         * model on a self-hoster's own card, and an app that gave up at 30 s would show a timeout for a draft the
+         * server was still writing -- after the AI action had been spent.
+         */
+        private val AiDeadline =
+            createClientPlugin("AiDeadline") {
+                onRequest { request, _ ->
+                    if (request.method == HttpMethod.Post && AI_PATH.containsMatchIn(request.url.encodedPath)) {
+                        request.timeout { requestTimeoutMillis = AI_TIMEOUT_MS }
+                    }
+                }
+            }
+
+        private val AI_PATH = Regex("/api/v1/inventories/[^/]+/ai/(draft|ask|find)$")
+
+        /**
+         * Outside the server's longest AI deadline (`TALDRO_AI_TIMEOUT` at its 300 s ceiling + the API's 15 s for
+         * find), so the server's own answer -- a 502 with its reason -- is always the one the person sees. Public
+         * because the test that pins it reads it.
+         */
+        const val AI_TIMEOUT_MS = 330_000L
+
         const val API_PREFIX = "/api/v1"
         private const val REQUEST_ID = "x-request-id"
         private const val REQUEST_TIMEOUT_MS = 30_000L

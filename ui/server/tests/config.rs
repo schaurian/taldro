@@ -245,3 +245,40 @@ fn replaced(var: &'static str, value: &'static str) -> Vec<(&'static str, &'stat
         .map(|(k, v)| if *k == var { (*k, value) } else { (*k, *v) })
         .collect()
 }
+
+/// `TALDRO_AI_TIMEOUT` is read here too, in the API's grammar and range (#379): unset or blank is
+/// the API's 25 s default, `60s` and `2m` parse, and nothing outside 1 s to 300 s starts.
+/// Mutation: drop the `d > MAX_AI_TIMEOUT` bound -> `301s` starts and the last refusal fails.
+/// Mutation: ignore the variable (always the default) -> the `60s` assertion fails.
+#[test]
+fn the_ai_timeout_is_read_like_the_api_reads_it() {
+    use std::time::Duration;
+    let c = Config::from_source(env(MINIMAL)).expect("minimal config");
+    assert_eq!(c.ai_timeout, Duration::from_secs(25));
+    let at = |v: &'static str| Config::from_source(env(&with("TALDRO_AI_TIMEOUT", v)));
+    assert_eq!(at("").expect("blank").ai_timeout, Duration::from_secs(25));
+    assert_eq!(at("60s").expect("60s").ai_timeout, Duration::from_secs(60));
+    assert_eq!(at("2m").expect("2m").ai_timeout, Duration::from_secs(120));
+    for bad in ["0s", "soon", "60", "301s", "1h"] {
+        let err = at(bad)
+            .err()
+            .unwrap_or_else(|| panic!("{bad} must be refused"));
+        assert!(
+            matches!(
+                err,
+                ConfigError::Invalid {
+                    var: "TALDRO_AI_TIMEOUT",
+                    ..
+                }
+            ),
+            "{bad}: {err}"
+        );
+    }
+}
+
+/// MINIMAL with one more variable.
+fn with(var: &'static str, value: &'static str) -> Vec<(&'static str, &'static str)> {
+    let mut pairs = MINIMAL.to_vec();
+    pairs.push((var, value));
+    pairs
+}

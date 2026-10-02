@@ -59,7 +59,7 @@ fn config(kind: AiProviderKind, endpoint: String, key: Option<&str>) -> AiConfig
         // loaded CI runner once took 38-66 s to schedule these few milliseconds of work; a 5 s
         // deadline then failed the Anthropic ask with `Timeout(5s)` and turned the 404 test's
         // `Refused` into a `Timeout`. None of this changes production: `TALDRO_AI_TIMEOUT` still
-        // defaults to 25 s and is still bounded below `REQUEST_TIMEOUT` by `config::ai_config`.
+        // defaults to 25 s.
         timeout: Duration::from_secs(120),
         ..AiConfig::for_tests()
     }
@@ -197,6 +197,58 @@ async fn the_openai_client_sends_a_data_url_and_no_bearer_without_a_key() {
         body["messages"][1]["content"][1]["image_url"]["url"],
         "data:image/jpeg;base64,AQID"
     );
+}
+
+/// `TALDRO_AI_EXTRA_BODY` reaches the wire: its members sit beside taldro's own at the top of the
+/// body, and nothing taldro writes is lost. Without it the body carries no such member (#379).
+/// Mutation: drop `extra` from `request_body`'s `Request` -> the `chat_template_kwargs`
+/// assertion fails on `Null`.
+#[tokio::test]
+async fn the_openai_client_merges_the_extra_body_into_every_request() {
+    let (base, seen) = serve(
+        "/v1/chat/completions",
+        json!({"choices":[{"message":{"content":"{\"name\":\"Hammer\"}"}}],
+               "usage":{"prompt_tokens":10,"completion_tokens":4}}),
+    )
+    .await;
+    let mut cfg = config(
+        AiProviderKind::OpenAiCompatible,
+        format!("{base}/v1/chat/completions"),
+        None,
+    );
+    cfg.extra_body = match json!({"chat_template_kwargs":{"enable_thinking":false},"top_k":20}) {
+        Value::Object(map) => Some(map),
+        _ => unreachable!(),
+    };
+    let provider = taldro::ai::openai::OpenAiProvider::new(&cfg).expect("a provider");
+    let photo = photo();
+    provider
+        .complete(taldro::ai::draft::request(&photo))
+        .await
+        .expect("a draft");
+    let (_headers, body) = seen.lock().unwrap().clone().expect("the server was called");
+    assert_eq!(
+        body["chat_template_kwargs"],
+        json!({"enable_thinking": false}),
+        "{body}"
+    );
+    assert_eq!(body["top_k"], 20);
+    assert_eq!(body["model"], "test-model");
+    assert_eq!(body["response_format"]["type"], "json_object");
+    assert_eq!(body["messages"][1]["content"][1]["type"], "image_url");
+
+    let plain = config(
+        AiProviderKind::OpenAiCompatible,
+        format!("{base}/v1/chat/completions"),
+        None,
+    );
+    taldro::ai::openai::OpenAiProvider::new(&plain)
+        .expect("a provider")
+        .complete(taldro::ai::draft::request(&photo))
+        .await
+        .expect("a draft");
+    let (_headers, body) = seen.lock().unwrap().clone().expect("the server was called");
+    assert!(body.get("chat_template_kwargs").is_none(), "{body}");
 }
 
 /// A provider that answers a non-2xx never accepted the request: nothing of its body reaches the

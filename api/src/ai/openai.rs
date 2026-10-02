@@ -19,6 +19,9 @@ pub struct OpenAiProvider {
     api_key: Option<String>,
     model: String,
     timeout: Duration,
+    /// `TALDRO_AI_EXTRA_BODY`, merged into every request body. Validated at boot to name no
+    /// member [`Request`] writes (`config::AI_BODY_RESERVED`), so it adds and never overrides.
+    extra_body: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
 impl OpenAiProvider {
@@ -29,6 +32,7 @@ impl OpenAiProvider {
             api_key: cfg.api_key.clone(),
             model: cfg.model.clone(),
             timeout: cfg.timeout,
+            extra_body: cfg.extra_body.clone(),
         })
     }
 }
@@ -39,6 +43,10 @@ struct Request<'a> {
     max_tokens: u32,
     response_format: ResponseFormat,
     messages: [Message; 2],
+    /// The operator's own members, after taldro's: `chat_template_kwargs` for a Qwen-style model
+    /// on llama.cpp or vLLM, say. Flattened, so they sit beside `model` and not under a key.
+    #[serde(flatten)]
+    extra: Option<&'a serde_json::Map<String, serde_json::Value>>,
 }
 
 #[derive(Serialize)]
@@ -78,7 +86,11 @@ struct ImageUrl {
     url: String,
 }
 
-fn request_body<'a>(model: &'a str, req: &Completion<'_>) -> Request<'a> {
+fn request_body<'a>(
+    model: &'a str,
+    extra: Option<&'a serde_json::Map<String, serde_json::Value>>,
+    req: &Completion<'_>,
+) -> Request<'a> {
     // The schema rides in the system turn for an OpenAI-compatible host, because `json_object` is
     // the one response format every such host understands and it constrains the SHAPE and not the
     // FIELDS. It is appended rather than interpolated, so the prompt constants stay constants.
@@ -118,6 +130,7 @@ fn request_body<'a>(model: &'a str, req: &Completion<'_>) -> Request<'a> {
                 content,
             },
         ],
+        extra,
     }
 }
 
@@ -198,10 +211,11 @@ impl AiProvider for OpenAiProvider {
 
     fn complete<'a>(&'a self, req: Completion<'a>) -> CompleteFuture<'a> {
         Box::pin(async move {
-            let mut request = self
-                .http
-                .post(&self.endpoint)
-                .json(&request_body(&self.model, &req));
+            let mut request = self.http.post(&self.endpoint).json(&request_body(
+                &self.model,
+                self.extra_body.as_ref(),
+                &req,
+            ));
             if let Some(key) = &self.api_key {
                 request = request.bearer_auth(key);
             }
@@ -256,7 +270,7 @@ mod tests {
             bytes: vec![1, 2, 3],
         };
         let req = completion(Some(&photo));
-        let v = serde_json::to_value(request_body("llava", &req)).unwrap();
+        let v = serde_json::to_value(request_body("llava", None, &req)).unwrap();
         assert_eq!(v["model"], "llava");
         assert_eq!(v["max_tokens"], crate::ai::prompt::MAX_TOKENS);
         assert_eq!(v["response_format"]["type"], "json_object");
@@ -281,7 +295,7 @@ mod tests {
     /// Mutation: always push the image part -> the length assertion fails.
     #[test]
     fn a_question_carries_one_content_part() {
-        let v = serde_json::to_value(request_body("llava", &completion(None))).unwrap();
+        let v = serde_json::to_value(request_body("llava", None, &completion(None))).unwrap();
         let content = v["messages"][1]["content"].as_array().unwrap();
         assert_eq!(content.len(), 1, "no photograph, no data URL: {content:?}");
         assert_eq!(content[0]["type"], "text");

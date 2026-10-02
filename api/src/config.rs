@@ -213,10 +213,17 @@ pub struct AiConfig {
     pub endpoint: String,
     pub api_key: Option<String>,
     pub model: String,
-    /// Per provider call. Bounded strictly below [`REQUEST_TIMEOUT`]: at or above it the outer
-    /// timeout layer fires first, and a hung provider becomes a 408 with no reason and -- worse --
-    /// no settled ledger row, because the handler was dropped.
+    /// Per provider call, 1 s to [`MAX_AI_TIMEOUT`], [`DEFAULT_AI_TIMEOUT`] when unset. The AI
+    /// routes' deadlines are derived from it (`crate::deadline_for`), always above it: were the
+    /// outer timeout layer to fire first, a hung provider would become a 408 with no reason and --
+    /// worse -- no settled ledger row, because the handler was dropped. The UI proxy reads the
+    /// same variable and derives its own, longer, deadline for the same routes (#379).
     pub timeout: Duration,
+    /// `TALDRO_AI_EXTRA_BODY`: a JSON object merged into every request body, `openai-compatible`
+    /// only. What it is for: `{"chat_template_kwargs":{"enable_thinking":false}}`, the switch
+    /// llama.cpp and vLLM read to turn a Qwen-style model's thinking off per request (#379). It
+    /// may not name a member taldro writes itself ([`AI_BODY_RESERVED`]).
+    pub extra_body: Option<serde_json::Map<String, serde_json::Value>>,
     pub generic: bool,
     pub drafts_per_min: u32,
     /// Per user, in memory, per replica, on `POST /inventories/{inv}/ai/ask`. Its own counter and
@@ -239,7 +246,8 @@ impl AiConfig {
             endpoint: "http://ai.invalid/v1/chat/completions".to_owned(),
             api_key: None,
             model: "fake-vision".to_owned(),
-            timeout: Duration::from_secs(25),
+            timeout: DEFAULT_AI_TIMEOUT,
+            extra_body: None,
             generic: true,
             drafts_per_min: 20,
             asks_per_min: 10,
@@ -336,6 +344,21 @@ pub struct Config {
 
 /// The backstop against a handler that never returns: the timeout layer answers 408 after it.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// `TALDRO_AI_TIMEOUT` when unset: a hosted model answers in a few seconds, and 25 s keeps the
+/// draft and ask routes inside the plain [`REQUEST_TIMEOUT`].
+pub const DEFAULT_AI_TIMEOUT: Duration = Duration::from_secs(25);
+
+/// The longest `TALDRO_AI_TIMEOUT` accepted. A model on one consumer card with part of it
+/// offloaded to the processor takes a minute or two per photograph (2026-09-28); past five
+/// minutes nobody is still holding the phone, and the UI proxy's AI deadline stays well inside
+/// the 620 s an ingress in front of it allows.
+pub const MAX_AI_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// The request-body members the `openai-compatible` provider writes itself, which
+/// `TALDRO_AI_EXTRA_BODY` may therefore not name: overriding one would silently change the
+/// contract with the model (the schema rides in `messages`, the JSON mode in `response_format`).
+pub const AI_BODY_RESERVED: [&str; 4] = ["model", "max_tokens", "response_format", "messages"];
 
 /// How often a waiting `GET /agent/jobs/next` looks for a job by itself, beside the in-process
 /// wake (label printers plan, decided question 4): the latency a second replica would add.
@@ -585,19 +608,25 @@ fn ai_config(get: &impl Fn(&str) -> Option<String>) -> Result<Option<AiConfig>, 
         ));
     }
 
-    let timeout = {
-        let raw = get("TALDRO_AI_TIMEOUT").unwrap_or_else(|| "25s".to_owned());
-        let d = parse_duration(&raw).map_err(|e| ConfigError::Invalid("TALDRO_AI_TIMEOUT", e))?;
-        if d.is_zero() || d >= REQUEST_TIMEOUT {
-            return Err(ConfigError::Invalid(
-                "TALDRO_AI_TIMEOUT",
-                format!(
-                    "must be at least 1s and under the {} s request timeout",
-                    REQUEST_TIMEOUT.as_secs()
-                ),
-            ));
+    let timeout = match get("TALDRO_AI_TIMEOUT") {
+        None => DEFAULT_AI_TIMEOUT,
+        Some(raw) => {
+            let d =
+                parse_duration(&raw).map_err(|e| ConfigError::Invalid("TALDRO_AI_TIMEOUT", e))?;
+            if d.is_zero() || d > MAX_AI_TIMEOUT {
+                return Err(ConfigError::Invalid(
+                    "TALDRO_AI_TIMEOUT",
+                    format!("must be 1s to {}s, got {raw}", MAX_AI_TIMEOUT.as_secs()),
+                ));
+            }
+            d
         }
-        d
+    };
+    let extra_body = match non_empty("TALDRO_AI_EXTRA_BODY") {
+        None => None,
+        Some(raw) => Some(
+            parse_extra_body(&raw).map_err(|e| ConfigError::Invalid("TALDRO_AI_EXTRA_BODY", e))?,
+        ),
     };
     let drafts_per_min = positive("TALDRO_AI_DRAFTS_PER_MIN", 20)?;
     let asks_per_min = positive("TALDRO_AI_ASKS_PER_MIN", 10)?;
@@ -666,6 +695,14 @@ fn ai_config(get: &impl Fn(&str) -> Option<String>) -> Result<Option<AiConfig>, 
         }
     };
     let api_key = non_empty("TALDRO_AI_API_KEY");
+    // The Messages API refuses a member it does not know with a 400 on every draft; the variable
+    // exists for the local hosts, so on Anthropic it is a mistake to say out loud at boot.
+    if provider == AiProviderKind::Anthropic && extra_body.is_some() {
+        return Err(ConfigError::Invalid(
+            "TALDRO_AI_EXTRA_BODY",
+            "is for TALDRO_AI_PROVIDER=openai-compatible only".to_owned(),
+        ));
+    }
     let (endpoint, model) = match provider {
         AiProviderKind::Anthropic => {
             // A Messages call with no key is a 401 on every draft, discovered by the first person
@@ -689,6 +726,7 @@ fn ai_config(get: &impl Fn(&str) -> Option<String>) -> Result<Option<AiConfig>, 
         api_key,
         model,
         timeout,
+        extra_body,
         // A frontier vision model is not what the apps label "generic"; anything else is, unless
         // the operator says otherwise, because only they know what their endpoint runs.
         generic: generic_set.unwrap_or(provider != AiProviderKind::Anthropic),
@@ -700,6 +738,22 @@ fn ai_config(get: &impl Fn(&str) -> Option<String>) -> Result<Option<AiConfig>, 
         price_input,
         price_output,
     }))
+}
+
+/// `TALDRO_AI_EXTRA_BODY`: one JSON object, none of whose members is one taldro writes.
+fn parse_extra_body(raw: &str) -> Result<serde_json::Map<String, serde_json::Value>, String> {
+    let value: serde_json::Value =
+        serde_json::from_str(raw).map_err(|e| format!("expected a JSON object: {e}"))?;
+    let serde_json::Value::Object(map) = value else {
+        return Err(format!("expected a JSON object, got {raw}"));
+    };
+    if let Some(key) = map.keys().find(|k| AI_BODY_RESERVED.contains(&k.as_str())) {
+        return Err(format!(
+            "may not set {key:?}, which taldro writes itself ({})",
+            AI_BODY_RESERVED.join(", ")
+        ));
+    }
+    Ok(map)
 }
 
 /// The `TALDRO_PLAN_*` block (plans design, *Configuration*; issue #186).
@@ -1612,11 +1666,13 @@ mod tests {
         assert!(c.ai.expect("a provider").generic);
     }
 
-    /// The timeout has to fire before the request timeout does, or a hung provider is a 408 with
-    /// no reason and no ledger row instead of the 502 the spec asks for.
-    /// Mutation: drop the upper bound -> `30s` parses and the last assertion fails.
+    /// A slow local model needs longer than the request timeout (#379): anything from 1 s to
+    /// [`MAX_AI_TIMEOUT`] is accepted, and the AI routes' deadlines follow it (`deadline_for`).
+    /// Unset is the hosted default, unchanged.
+    /// Mutation: keep the old `d >= REQUEST_TIMEOUT` bound -> `60s` is refused and the second
+    /// assertion fails. Mutation: drop the upper bound -> `301s` parses and the last one fails.
     #[test]
-    fn the_provider_timeout_stays_below_the_request_timeout() {
+    fn the_provider_timeout_runs_from_one_second_to_five_minutes() {
         let ok = |v: &str| {
             Config::from_lookup(lookup(&[
                 ("DATABASE_URL", "postgres://x"),
@@ -1629,11 +1685,75 @@ mod tests {
             ok("29s").unwrap().ai.unwrap().timeout,
             Duration::from_secs(29)
         );
+        assert_eq!(
+            ok("60s").unwrap().ai.unwrap().timeout,
+            Duration::from_secs(60),
+            "a slow local model may take longer than the plain request timeout"
+        );
+        assert_eq!(ok("5m").unwrap().ai.unwrap().timeout, MAX_AI_TIMEOUT);
+        let unset = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("TALDRO_AI_PROVIDER", "anthropic"),
+            ("TALDRO_AI_API_KEY", "k"),
+        ]))
+        .unwrap();
+        assert_eq!(unset.ai.unwrap().timeout, Duration::from_secs(25));
         assert!(ok("0s").is_err());
         assert!(ok("1h").is_err());
+        assert!(ok("301s").is_err(), "past MAX_AI_TIMEOUT");
+    }
+
+    /// `TALDRO_AI_EXTRA_BODY` is one JSON object that names nothing taldro writes itself, and it
+    /// is refused on Anthropic, whose API answers an unknown member with a 400 on every draft.
+    /// Mutation: drop the `AI_BODY_RESERVED` check -> `{"model":"x"}` parses and the
+    /// `reserved` assertion fails. Mutation: drop the Anthropic refusal -> the last one fails.
+    #[test]
+    fn the_extra_body_is_one_object_of_members_taldro_does_not_write() {
+        let with = |provider: &'static str, v: &'static str| {
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://x"),
+                ("TALDRO_AI_PROVIDER", provider),
+                ("TALDRO_AI_API_KEY", "k"),
+                (
+                    "TALDRO_AI_ENDPOINT",
+                    "http://llama:8080/v1/chat/completions",
+                ),
+                ("TALDRO_AI_MODEL", "qwen"),
+                ("TALDRO_AI_EXTRA_BODY", v),
+            ]))
+        };
+        let ok = with(
+            "openai-compatible",
+            r#"{"chat_template_kwargs":{"enable_thinking":false}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::Value::Object(ok.ai.unwrap().extra_body.expect("parsed")),
+            serde_json::json!({"chat_template_kwargs":{"enable_thinking":false}})
+        );
         assert!(
-            ok("30s").is_err(),
-            "equal to REQUEST_TIMEOUT is a 408, not a 502"
+            with("openai-compatible", "  ")
+                .unwrap()
+                .ai
+                .unwrap()
+                .extra_body
+                .is_none(),
+            "blank is unset"
+        );
+        let refused = |provider: &'static str, v: &'static str| {
+            let err = with(provider, v).expect_err(&format!("{v} must be refused"));
+            assert!(
+                matches!(err, ConfigError::Invalid("TALDRO_AI_EXTRA_BODY", _)),
+                "{err}"
+            );
+        };
+        refused("openai-compatible", "enable_thinking=false");
+        refused("openai-compatible", r#"["chat_template_kwargs"]"#);
+        refused("openai-compatible", r#"{"model":"x"}"#); // reserved
+        refused("openai-compatible", r#"{"messages":[]}"#);
+        refused(
+            "anthropic",
+            r#"{"chat_template_kwargs":{"enable_thinking":false}}"#,
         );
     }
 
@@ -1728,6 +1848,7 @@ mod tests {
         assert!(bad("TALDRO_AI_PROVIDER", "openai"));
         assert!(bad("TALDRO_AI_ENDPOINT", "ollama:11434"));
         assert!(bad("TALDRO_AI_TIMEOUT", "soon"));
+        assert!(bad("TALDRO_AI_EXTRA_BODY", "{"));
         assert!(bad("TALDRO_AI_GENERIC", "sometimes"));
         assert!(bad("TALDRO_AI_DRAFTS_PER_MIN", "0"));
         assert!(bad("TALDRO_AI_ASKS_PER_MIN", "0"));

@@ -80,6 +80,12 @@ services:
       TALDRO_AI_ENDPOINT: ${TALDRO_AI_ENDPOINT:-}
       TALDRO_AI_MODEL: ${TALDRO_AI_MODEL:-}
       TALDRO_AI_API_KEY: ${TALDRO_AI_API_KEY:-}
+      # Per provider call, 1s to 300s; a model on your own card may want 60s. The UI below reads
+      # the same value, so its deadline for the AI routes follows. Parsed: empty is refused.
+      TALDRO_AI_TIMEOUT: ${TALDRO_AI_TIMEOUT:-25s}
+      # openai-compatible only: a JSON object merged into every request, e.g. thinking off for a
+      # Qwen-style model. See ../docs/self-hosting.md, "Your own model".
+      TALDRO_AI_EXTRA_BODY: ${TALDRO_AI_EXTRA_BODY:-}
       # Matched exhaustively, so an empty value is refused at startup and it carries a default.
       TALDRO_AI_ACCESS: ${TALDRO_AI_ACCESS:-all}
       # A paid plan: the one line from the mail it came in. Unset (or blank) is Free, or keys
@@ -120,6 +126,8 @@ services:
       TALDRO_UI_PUBLIC_ORIGIN: ${TALDRO_PUBLIC_URL:-http://localhost:8080}
       TALDRO_UI_COOKIE_KEY: ${TALDRO_UI_COOKIE_KEY:?run ./setup.sh first - it writes .env with a generated key}
       TALDRO_UI_COOKIE_TTL_DAYS: ${TALDRO_UI_COOKIE_TTL_DAYS:-30}
+      # The API's provider timeout: the proxy's deadline for the AI routes is derived from it.
+      TALDRO_AI_TIMEOUT: ${TALDRO_AI_TIMEOUT:-25s}
       TALDRO_UI_LOG_FORMAT: ${TALDRO_LOG_FORMAT:-json}
       RUST_LOG: ${RUST_LOG:-info}
     ports:

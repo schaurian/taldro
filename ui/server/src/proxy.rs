@@ -105,17 +105,37 @@ pub const IMPORT_PATH: &str = "/api/v1/inventories/import";
 /// with its code and its request id, rather than by this proxy's bare 504.
 pub const IMPORT_UPSTREAM_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(620);
 
-/// The upstream deadline for one request: the import's for a `POST` to the import path, the
-/// configured one for everything else. Keyed on the exact method and path: 620 s on every route
-/// would let one wedged upstream hold a browser connection for ten minutes, which is the thing the
-/// configured timeout exists to stop. The body ceiling is no longer per path -- every request,
-/// the import included, has `max_body_bytes`.
+/// What the proxy gives the three AI routes over `TALDRO_AI_TIMEOUT`. The API gives them 5 s
+/// (draft, ask) or 15 s (find) over the same value (`api/src/lib.rs`, `deadline_for`); 20 s keeps
+/// this one the outer deadline, so a slow model is the API's own 502, not this proxy's bare 504.
+/// At the default 25 s it is the 45 s every route has.
+pub const AI_PROXY_MARGIN: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// The upstream deadline for one request: the import's for a `POST` to the import path, the AI
+/// timeout plus [`AI_PROXY_MARGIN`] (never less than the configured one) for a `POST` to an
+/// inventory's `ai/draft`, `ai/ask` or `ai/find`, the configured one for everything else. Keyed on
+/// the exact method and path: 620 s on every route would let one wedged upstream hold a browser
+/// connection for ten minutes, which is the thing the configured timeout exists to stop. The body
+/// ceiling is no longer per path -- every request, the import included, has `max_body_bytes`.
 pub fn deadline_for(method: &Method, path: &str, cfg: &Config) -> std::time::Duration {
     if method == Method::POST && path == IMPORT_PATH {
         IMPORT_UPSTREAM_TIMEOUT
+    } else if method == Method::POST && is_ai_path(path) {
+        cfg.upstream_timeout.max(cfg.ai_timeout + AI_PROXY_MARGIN)
     } else {
         cfg.upstream_timeout
     }
+}
+
+/// `/api/v1/inventories/<one segment>/ai/{draft,ask,find}`, and nothing longer or shorter.
+fn is_ai_path(path: &str) -> bool {
+    let Some(rest) = path.strip_prefix("/api/v1/inventories/") else {
+        return false;
+    };
+    ["/ai/draft", "/ai/ask", "/ai/find"].iter().any(|tail| {
+        rest.strip_suffix(tail)
+            .is_some_and(|inv| !inv.is_empty() && !inv.contains('/'))
+    })
 }
 
 /// `api_url` + the request's path and query, concatenated. Never parsed apart, never re-encoded.
