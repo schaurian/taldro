@@ -249,21 +249,41 @@ fn only_a_post_to_the_import_path_gets_the_long_deadline() {
     let configured = Duration::from_secs(30);
 
     assert_eq!(
-        taldro::deadline_for(&Method::POST, import::IMPORT_PATH, configured),
+        taldro::deadline_for(
+            &Method::POST,
+            import::IMPORT_PATH,
+            configured,
+            taldro::config::DEFAULT_AI_TIMEOUT
+        ),
         import::IMPORT_TIMEOUT
     );
     // Every other request keeps the configured one.
     assert_eq!(
-        taldro::deadline_for(&Method::GET, import::IMPORT_PATH, configured),
+        taldro::deadline_for(
+            &Method::GET,
+            import::IMPORT_PATH,
+            configured,
+            taldro::config::DEFAULT_AI_TIMEOUT
+        ),
         configured,
         "a GET of that path is not an import"
     );
     assert_eq!(
-        taldro::deadline_for(&Method::POST, "/api/v1/inventories", configured),
+        taldro::deadline_for(
+            &Method::POST,
+            "/api/v1/inventories",
+            configured,
+            taldro::config::DEFAULT_AI_TIMEOUT
+        ),
         configured
     );
     assert_eq!(
-        taldro::deadline_for(&Method::POST, "/api/v1/inventories/import/x", configured),
+        taldro::deadline_for(
+            &Method::POST,
+            "/api/v1/inventories/import/x",
+            configured,
+            taldro::config::DEFAULT_AI_TIMEOUT
+        ),
         configured,
         "a prefix is not the path"
     );

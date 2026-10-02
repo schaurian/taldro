@@ -320,6 +320,24 @@ fn the_api_and_the_proxy_read_one_public_url() {
     );
 }
 
+/// One variable, two readers, again (#379): the UI proxy's deadline for the AI routes is derived
+/// from the API's provider timeout, so both containers must read `TALDRO_AI_TIMEOUT` with the
+/// same default -- a raised timeout the proxy never sees is a 504 after the allowance was spent.
+///
+/// Mutation: drop `TALDRO_AI_TIMEOUT` from the `ui` service -> the `ui` lookup panics.
+/// Mutation: give the `ui` service `${TALDRO_AI_TIMEOUT:-30s}` -> the equality fails.
+#[test]
+fn the_api_and_the_proxy_read_one_ai_timeout() {
+    let api = environment_of("api");
+    let ui = environment_of("ui");
+    assert_eq!(api["TALDRO_AI_TIMEOUT"], "${TALDRO_AI_TIMEOUT:-25s}");
+    assert_eq!(
+        ui.get("TALDRO_AI_TIMEOUT")
+            .expect("the ui service reads TALDRO_AI_TIMEOUT"),
+        &api["TALDRO_AI_TIMEOUT"]
+    );
+}
+
 /// Mutation: drop the `@sha256:` from the Postgres image -> the first assertion fails.
 #[test]
 fn every_image_is_pinned_and_none_is_latest_or_bitnami() {

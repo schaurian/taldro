@@ -67,6 +67,12 @@ spec:
               value: {{ .Values.ui.config.rustLog | quote }}
             - name: TALDRO_UI_COOKIE_TTL_DAYS
               value: {{ .Values.ui.config.cookieTtlDays | int64 | quote }}
+            {{- /* The API's provider timeout, which the proxy's deadline for the three AI routes is
+            derived from (#379). Only with a provider, like every TALDRO_AI_ key in the ConfigMap. */}}
+            {{- if .Values.config.ai.provider }}
+            - name: TALDRO_AI_TIMEOUT
+              value: {{ .Values.config.ai.timeout | quote }}
+            {{- end }}
             {{- /* Rotating this value in the Secret signs every browser out -- but it revokes
             nothing. The cookie seals a raw API bearer and the API never expires one, so whoever
             holds this key plus a captured cookie still has a working token after the rotation.

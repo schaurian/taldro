@@ -6,6 +6,7 @@ import com.taldro.app.images.absoluteImageUrl
 import com.taldro.app.images.thumbRef
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -65,6 +66,43 @@ class TaldroClientTest {
                 listOf("https://one.example.test/api/v1/me", "https://two.example.test/api/v1/me"),
                 seen,
             )
+        }
+
+    /**
+     * The three AI routes wait as long as a slow self-hosted model may take (#379); every other request keeps the
+     * plain 30 s. Mutation: drop `install(AiDeadline)` -> the draft's timeout reads 30 000 and the first assertion
+     * fails. Mutation: match GET as well -> the GET row fails.
+     */
+    @Test
+    fun only_a_post_to_an_ai_route_gets_the_long_deadline() =
+        runTest {
+            val seen = mutableMapOf<String, Long?>()
+            val engine =
+                MockEngine { request ->
+                    seen["${request.method.value} ${request.url.encodedPath}"] =
+                        request.getCapabilityOrNull(HttpTimeoutCapability)?.requestTimeoutMillis
+                    respond(
+                        content = "{}",
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                    )
+                }
+            val subject =
+                TaldroClient(MutableStateFlow("https://api.example.test"), { "tal_test" }, engine, debug = false)
+            val inv = "inventories/0194e7c2-0000-7000-8000-000000000000"
+            for (route in listOf("draft", "ask", "find")) {
+                subject.raw({ post("$inv/ai/$route") }, JsonObject.serializer())
+            }
+            subject.raw({ get("$inv/ai/ask") }, JsonObject.serializer())
+            subject.raw({ post("$inv/ai/threads") }, JsonObject.serializer())
+            subject.raw({ post("$inv/items") }, JsonObject.serializer())
+            val p = "/api/v1/$inv"
+            for (route in listOf("draft", "ask", "find")) {
+                assertEquals(TaldroClient.AI_TIMEOUT_MS, seen["POST $p/ai/$route"], route)
+            }
+            assertEquals(30_000L, seen["GET $p/ai/ask"])
+            assertEquals(30_000L, seen["POST $p/ai/threads"])
+            assertEquals(30_000L, seen["POST $p/items"])
         }
 
     @Test

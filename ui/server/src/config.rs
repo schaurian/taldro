@@ -36,6 +36,13 @@ pub const API_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_s
 /// person will sit through before reloading.
 pub const DEFAULT_UPSTREAM_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(45);
 
+/// `TALDRO_AI_TIMEOUT` when unset: the API's own default (`api/src/config.rs`,
+/// `DEFAULT_AI_TIMEOUT`).
+pub const DEFAULT_AI_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(25);
+
+/// The longest `TALDRO_AI_TIMEOUT` either reader accepts (the API's `MAX_AI_TIMEOUT`).
+pub const MAX_AI_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogFormat {
     Json,
@@ -60,9 +67,14 @@ pub struct Config {
     pub public_origin: String,
     pub max_body_bytes: usize,
     /// `TALDRO_UI_UPSTREAM_TIMEOUT_SECS`, 1 to 120, default [`DEFAULT_UPSTREAM_TIMEOUT`]. The
-    /// only reason to set it is an API configured with an unusually long `TALDRO_AI_TIMEOUT`;
-    /// the default is correct for both taldro environments, which is why no chart value sets it.
+    /// default is correct for both taldro environments, which is why no chart value sets it; a
+    /// long `TALDRO_AI_TIMEOUT` no longer needs it, see `ai_timeout`.
     pub upstream_timeout: std::time::Duration,
+    /// `TALDRO_AI_TIMEOUT`, the SAME variable the API reads, in the same grammar and range: the
+    /// three AI routes' deadline here is derived from it (`proxy::deadline_for`), so a self-hoster
+    /// who gives a slow local model a minute sets one variable and the proxy follows (#379).
+    /// [`DEFAULT_AI_TIMEOUT`] when unset or blank.
+    pub ai_timeout: std::time::Duration,
     pub log_format: LogFormat,
     /// `<TeamID>.<bundle id>`, e.g. `ABCDE12345.com.taldro.app`. `None` means this deployment serves
     /// no Apple app-site-association document at all, which is what an iPhone should conclude from a
@@ -97,6 +109,7 @@ impl std::fmt::Debug for Config {
             .field("apple_app_id", &self.apple_app_id)
             .field("max_body_bytes", &self.max_body_bytes)
             .field("upstream_timeout", &self.upstream_timeout)
+            .field("ai_timeout", &self.ai_timeout)
             .field("log_format", &self.log_format)
             .field("cookie_key", &"<redacted>")
             .field("cookie_ttl_days", &self.cookie_ttl_days)
@@ -163,6 +176,23 @@ impl Config {
             }
         };
 
+        let ai_timeout = match get("TALDRO_AI_TIMEOUT").filter(|v| !v.trim().is_empty()) {
+            None => DEFAULT_AI_TIMEOUT,
+            Some(raw) => {
+                let d = parse_duration(&raw).map_err(|why| ConfigError::Invalid {
+                    var: "TALDRO_AI_TIMEOUT",
+                    why,
+                })?;
+                if d.is_zero() || d > MAX_AI_TIMEOUT {
+                    return Err(ConfigError::Invalid {
+                        var: "TALDRO_AI_TIMEOUT",
+                        why: format!("must be 1s to {}s, got {raw}", MAX_AI_TIMEOUT.as_secs()),
+                    });
+                }
+                d
+            }
+        };
+
         let log_format = match get("TALDRO_UI_LOG_FORMAT").as_deref() {
             None | Some("json") => LogFormat::Json,
             Some("text") => LogFormat::Text,
@@ -219,11 +249,35 @@ impl Config {
             apple_app_id,
             max_body_bytes,
             upstream_timeout,
+            ai_timeout,
             log_format,
             cookie_key,
             cookie_ttl_days,
         })
     }
+}
+
+/// `25s`, `2m`: whole seconds, minutes, hours or days -- the API's `parse_duration`, so one value
+/// means the same to both readers of `TALDRO_AI_TIMEOUT`.
+pub fn parse_duration(raw: &str) -> Result<std::time::Duration, String> {
+    let raw = raw.trim();
+    let split = raw
+        .find(|c: char| !c.is_ascii_digit())
+        .ok_or_else(|| format!("expected a number with a unit (s, m, h, d), got {raw:?}"))?;
+    let (digits, unit) = raw.split_at(split);
+    let n: u64 = digits
+        .parse()
+        .map_err(|_| format!("expected a number before the unit, got {raw:?}"))?;
+    let per_unit = match unit {
+        "s" => 1,
+        "m" => 60,
+        "h" => 3600,
+        "d" => 86_400,
+        other => return Err(format!("unknown unit {other:?}; use s, m, h or d")),
+    };
+    n.checked_mul(per_unit)
+        .map(std::time::Duration::from_secs)
+        .ok_or_else(|| format!("{raw:?} is too long to represent"))
 }
 
 /// Accepts `http://host[:port]` and `https://host[:port]`, with at most a trailing slash.

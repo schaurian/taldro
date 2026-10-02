@@ -597,6 +597,62 @@ async fn a_configured_timeout_still_turns_a_wedged_upstream_into_a_504() {
     assert!(text.contains(r#""code":"timeout""#), "{text}");
 }
 
+// --- the AI routes: their deadline follows TALDRO_AI_TIMEOUT (#379) -------------------------
+
+/// The hosted default is the 45 s every route has; a self-hoster's `TALDRO_AI_TIMEOUT=60s`
+/// moves the three AI routes to 80 s, past the API's own 65 s and 75 s for them, and moves
+/// nothing else.
+///
+/// Mutation: drop the AI arm in `deadline_for` -> the 80 s assertion fails on 45 s. Mutation:
+/// `AI_PROXY_MARGIN` 20 s -> 10 s -> the find row fails on 70 s (under the API's 75 s). Mutation:
+/// drop `cfg.upstream_timeout.max(..)` -> the 2-minute row fails on 45 s.
+#[test]
+fn the_ai_routes_deadline_follows_the_ai_timeout() {
+    use axum::http::Method;
+    use std::time::Duration;
+    let inv = "/api/v1/inventories/0194e7c2-0000-7000-8000-000000000000";
+    let hosted = test_config();
+    for tail in ["/ai/draft", "/ai/ask", "/ai/find"] {
+        assert_eq!(
+            taldro_ui::proxy::deadline_for(&Method::POST, &format!("{inv}{tail}"), &hosted),
+            Duration::from_secs(45),
+            "{tail}"
+        );
+    }
+    let slow = taldro_ui::config::Config {
+        ai_timeout: Duration::from_secs(60),
+        ..test_config()
+    };
+    for tail in ["/ai/draft", "/ai/ask", "/ai/find"] {
+        let d = taldro_ui::proxy::deadline_for(&Method::POST, &format!("{inv}{tail}"), &slow);
+        assert_eq!(d, Duration::from_secs(80), "{tail}");
+        // The API's deadline for find is the AI timeout + 15 s: the proxy stays outside it.
+        assert!(d > slow.ai_timeout + Duration::from_secs(15), "{tail}");
+    }
+    for (method, path) in [
+        (Method::GET, format!("{inv}/ai/ask")),
+        (Method::POST, format!("{inv}/ai/threads")),
+        (Method::POST, format!("{inv}/items")),
+        (Method::POST, "/api/v1/inventories//ai/draft".to_owned()),
+        (Method::POST, format!("{inv}/x/ai/draft")),
+    ] {
+        assert_eq!(
+            taldro_ui::proxy::deadline_for(&method, &path, &slow),
+            slow.upstream_timeout,
+            "{method} {path}"
+        );
+    }
+    let long_upstream = taldro_ui::config::Config {
+        upstream_timeout: Duration::from_secs(120),
+        ..test_config()
+    };
+    assert_eq!(
+        taldro_ui::proxy::deadline_for(&Method::POST, &format!("{inv}/ai/draft"), &long_upstream),
+        Duration::from_secs(120),
+        "never under the configured upstream timeout"
+    );
+}
+
 // --- the import route: one path, one exception ---------------------------------------------
 
 /// One path, and only one, gets the import's deadline (import plan of 2026-09-21, decided

@@ -66,6 +66,9 @@ data:
   {{- with .Values.config.ai.priceOutputPerMtok }}
   TALDRO_AI_PRICE_OUTPUT_PER_MTOK: {{ . | quote }}
   {{- end }}
+  {{- with .Values.config.ai.extraBody }}
+  TALDRO_AI_EXTRA_BODY: {{ . | quote }}
+  {{- end }}
   {{- end }}
   TMPDIR: /tmp
   {{- /* NOT a TALDRO_AI_ key, and deliberately outside the provider block: embeddings need no

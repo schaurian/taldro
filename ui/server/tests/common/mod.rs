@@ -44,6 +44,7 @@ pub fn test_config() -> Config {
         apple_app_id: None,
         max_body_bytes: DEFAULT_MAX_BODY_BYTES,
         upstream_timeout: taldro_ui::config::DEFAULT_UPSTREAM_TIMEOUT,
+        ai_timeout: taldro_ui::config::DEFAULT_AI_TIMEOUT,
         log_format: LogFormat::Text,
         cookie_key: vec![7u8; 64],
         cookie_ttl_days: 30,

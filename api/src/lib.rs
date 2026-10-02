@@ -483,15 +483,24 @@ impl HttpBody for WatchedBody {
 /// string that says so, and `the_import_path_constant_is_the_route_the_document_publishes` ties
 /// it to what the router serves and the document publishes.
 ///
-/// `POST /inventories/{inv}/ai/find` gets [`FIND_TIMEOUT`]: its budget holds the photograph's
-/// upload, the provider call (`TALDRO_AI_TIMEOUT`, at most 25 s) and the search after it, and at
-/// the configured 30 s a slow upload plus a slow provider answered 408 for a find whose action was
-/// already spent.
-pub fn deadline_for(method: &Method, path: &str, configured: Duration) -> Duration {
+/// The three routes that call the provider derive theirs from `ai_timeout` (`TALDRO_AI_TIMEOUT`,
+/// [`crate::config::DEFAULT_AI_TIMEOUT`] when no provider is configured), so the provider's own
+/// timeout always fires first and a slow model is a 502 with a settled ledger row, never a 408
+/// with none (#379): `ai/draft` and `ai/ask` get [`AI_ROUTE_MARGIN`] over it, `ai/find`
+/// [`FIND_MARGIN`], because its budget also holds the search after the call. Never less than
+/// `configured`. At the default 25 s that is the plain 30 s and find's 40 s, as before.
+pub fn deadline_for(
+    method: &Method,
+    path: &str,
+    configured: Duration,
+    ai_timeout: Duration,
+) -> Duration {
     if method == Method::POST && path == crate::inventories::import::IMPORT_PATH {
         crate::inventories::import::IMPORT_TIMEOUT
-    } else if method == Method::POST && is_find_path(path) {
-        FIND_TIMEOUT.max(configured)
+    } else if method == Method::POST && is_ai_path(path, "find") {
+        configured.max(ai_timeout + FIND_MARGIN)
+    } else if method == Method::POST && (is_ai_path(path, "draft") || is_ai_path(path, "ask")) {
+        configured.max(ai_timeout + AI_ROUTE_MARGIN)
     } else if method == Method::GET && path == crate::printing::agent::NEXT_JOB_PATH {
         // The print agent's long-poll holds up to 25 s by design (label printers plan).
         configured + crate::printing::agent::LONG_POLL_EXTRA
@@ -500,21 +509,36 @@ pub fn deadline_for(method: &Method, path: &str, configured: Duration) -> Durati
     }
 }
 
-/// The find route's deadline. Above the API's own 30 s, for the reason [`deadline_for`] gives,
-/// and under the UI proxy's 45 s upstream timeout (`ui/server/src/config.rs`,
-/// `DEFAULT_UPSTREAM_TIMEOUT`), so the API still writes the answer a browser sees rather than the
-/// proxy deciding it with a 504.
-pub const FIND_TIMEOUT: Duration = Duration::from_secs(40);
+/// What `ai/draft` and `ai/ask` get over the provider's timeout: the photograph's decode, the
+/// retrieval before an answer and the writes after it.
+pub const AI_ROUTE_MARGIN: Duration = Duration::from_secs(5);
 
-/// `/api/v1/inventories/<one segment>/ai/find`, and nothing longer or shorter.
-fn is_find_path(path: &str) -> bool {
+/// What `ai/find` gets over the provider's timeout: a slow upload of the photograph and the
+/// search after the call. At the default 25 s that is 40 s, under the UI proxy's 45 s for the same
+/// route (`ui/server/src/proxy.rs`, `AI_PROXY_MARGIN`, 20 s over the same variable), so the API
+/// still writes the answer a browser sees rather than the proxy deciding it with a 504.
+pub const FIND_MARGIN: Duration = Duration::from_secs(15);
+
+/// `/api/v1/inventories/<one segment>/ai/<route>`, and nothing longer or shorter.
+fn is_ai_path(path: &str, route: &str) -> bool {
     path.strip_prefix("/api/v1/inventories/")
-        .and_then(|rest| rest.strip_suffix("/ai/find"))
+        .and_then(|rest| rest.strip_suffix(route))
+        .and_then(|rest| rest.strip_suffix("/ai/"))
         .is_some_and(|inv| !inv.is_empty() && !inv.contains('/'))
 }
 
 async fn timeout_layer(State(state): State<AppState>, req: Request, next: Next) -> Response {
-    let deadline = deadline_for(req.method(), req.uri().path(), state.config.request_timeout);
+    let ai_timeout = state
+        .config
+        .ai
+        .as_ref()
+        .map_or(crate::config::DEFAULT_AI_TIMEOUT, |ai| ai.timeout);
+    let deadline = deadline_for(
+        req.method(),
+        req.uri().path(),
+        state.config.request_timeout,
+        ai_timeout,
+    );
     match tokio::time::timeout(deadline, next.run(req)).await {
         Ok(res) => res,
         Err(_) => {
@@ -611,21 +635,79 @@ mod version_tests {
 mod deadline_tests {
     use super::*;
 
+    const AI: Duration = crate::config::DEFAULT_AI_TIMEOUT;
+
+    /// The hosted default is what it was before #379: draft and ask the plain 30 s, find 40 s.
+    /// A self-hoster's `TALDRO_AI_TIMEOUT=60s` moves all three past the provider's own timeout,
+    /// and moves nothing else.
+    /// Mutation: return `configured` for draft and ask (drop their arm) -> the 65 s assertion
+    /// fails on 30 s. Mutation: `FIND_MARGIN` 15 s -> 5 s -> the 40 s assertion fails on 30 s.
+    /// Mutation: `configured.max(..)` -> `ai_timeout + ..` alone for find -> the configured
+    /// 3600 s assertion fails.
+    #[test]
+    fn the_ai_routes_follow_the_provider_timeout() {
+        let configured = Duration::from_secs(30);
+        let inv = "/api/v1/inventories/0194e7c2-0000-7000-8000-000000000000";
+        let at = |method: &Method, tail: &str, ai: Duration| {
+            deadline_for(method, &format!("{inv}{tail}"), configured, ai)
+        };
+        // The hosted default, unchanged.
+        assert_eq!(at(&Method::POST, "/ai/draft", AI), Duration::from_secs(30));
+        assert_eq!(at(&Method::POST, "/ai/ask", AI), Duration::from_secs(30));
+        assert_eq!(at(&Method::POST, "/ai/find", AI), Duration::from_secs(40));
+        // A slow local model.
+        let slow = Duration::from_secs(60);
+        assert_eq!(
+            at(&Method::POST, "/ai/draft", slow),
+            Duration::from_secs(65)
+        );
+        assert_eq!(at(&Method::POST, "/ai/ask", slow), Duration::from_secs(65));
+        assert_eq!(at(&Method::POST, "/ai/find", slow), Duration::from_secs(75));
+        // Nothing else moves: not a GET, not the threads, not another inventory route.
+        assert_eq!(at(&Method::GET, "/ai/ask", slow), configured);
+        assert_eq!(at(&Method::POST, "/ai/threads", slow), configured);
+        assert_eq!(at(&Method::POST, "/items", slow), configured);
+        assert_eq!(
+            deadline_for(
+                &Method::POST,
+                "/api/v1/inventories//ai/draft",
+                configured,
+                slow
+            ),
+            configured
+        );
+        assert_eq!(
+            deadline_for(
+                &Method::POST,
+                "/api/v1/inventories/a/b/ai/draft",
+                configured,
+                slow
+            ),
+            configured
+        );
+        // Never below what the configuration asks for (a test's hour, say).
+        let hour = Duration::from_secs(3600);
+        assert_eq!(
+            deadline_for(&Method::POST, &format!("{inv}/ai/find"), hour, slow),
+            hour
+        );
+    }
+
     /// Mutation (MP21): drop the `NEXT_JOB_PATH` arm of `deadline_for` -> the long-poll gets the
     /// plain 30 s and the first assertion fails.
     #[test]
     fn the_long_poll_outlives_the_request_timeout() {
         let configured = Duration::from_secs(30);
         assert_eq!(
-            deadline_for(&Method::GET, "/api/v1/agent/jobs/next", configured),
+            deadline_for(&Method::GET, "/api/v1/agent/jobs/next", configured, AI),
             Duration::from_secs(60)
         );
         assert_eq!(
-            deadline_for(&Method::GET, "/api/v1/agent/printers", configured),
+            deadline_for(&Method::GET, "/api/v1/agent/printers", configured, AI),
             configured
         );
         assert_eq!(
-            deadline_for(&Method::POST, "/api/v1/agent/jobs/next", configured),
+            deadline_for(&Method::POST, "/api/v1/agent/jobs/next", configured, AI),
             configured
         );
     }
