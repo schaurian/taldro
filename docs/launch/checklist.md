@@ -46,6 +46,32 @@ rewrite. `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, issue templates and the PR
 
 - [ ] **Make the repository public:**
   `gh repo edit schaurian/taldro --visibility public --accept-visibility-change-consequences`
+- [ ] **Immediately after, require approval before a fork's pull request runs any workflow** (security audit
+  C1; GitHub refuses this setting on a private repository, so it cannot be set earlier). Every CI job runs on
+  self-hosted runners (w0: privileged Docker; w7: the iOS signing keychain), and a fork's pull request runs the
+  workflow files as the fork wrote them:
+  `gh api -X PUT repos/schaurian/taldro/actions/permissions/fork-pr-contributor-approval -f approval_policy=all_external_contributors`
+  Check: `gh api repos/schaurian/taldro/actions/permissions/fork-pr-contributor-approval` answers
+  `{"approval_policy":"all_external_contributors"}`. Approve a fork's run only after reading its diff,
+  `.github/` included.
+- [ ] **Verify a fork's pull request cannot reach a self-hosted runner.** Three independent layers, each checked:
+  1. Before anything else: `gh api repos/schaurian/taldro/actions/runners -q '.runners[].name'` lists
+     `w0-taldro`, `w0-taldro-2`, `w0-taldro-3`, `w0-taldro-4` and `w7`, and each runner's job-started guard is
+     installed (`ssh <build-host> 'grep -c HOOK_JOB_STARTED ~/taldro-runner*/compose.yaml'` shows 1 per runner;
+     `ssh w7 'grep HOOK_JOB_STARTED ~/actions-runner-taldro/.env'`).
+  2. From a second GitHub account (or ask someone who has one): fork the repository, and in the fork add a
+     workflow file `.github/workflows/probe.yml` with `on: pull_request` and one job
+     `runs-on: [self-hosted, w0]` that runs `echo reached`, plus a one-line change to `README.md`. Open a pull
+     request from the fork to `schaurian/taldro`. Expected: the run waits for approval ("Approve and run"),
+     and ci.yml shows no jobs (they are skipped for forks) while ci-fork.yml's jobs wait for the same approval.
+  3. Approve the run once, on purpose. Expected: `ci-fork.yml` runs on `ubuntu-latest`; `ci.yml` is skipped;
+     the probe job is picked up by a w0 runner and FAILS in "Set up runner" with
+     `taldro runner guard: pull request from '<fork>/taldro' (a fork or a deleted repository) may not use a
+     self-hosted runner`, before any step. If "reached" appears in the log, stop: the guard is not installed
+     on that runner (the job log names it).
+  Then close the pull request and delete the fork. With no second account: the guard is tested against
+  fixture events (fork, deleted fork, `pull_request_target`, `issue_comment`, other repository: all refused)
+  by `w0:~/bin/taldro-job-guard-test`; run it and expect every line `PASS`.
 - [ ] **Turn on private vulnerability reporting** (`SECURITY.md` already points to it; it needs a public repo):
   `gh api -X PUT repos/schaurian/taldro/private-vulnerability-reporting`
   Check: `gh api repos/schaurian/taldro/private-vulnerability-reporting` answers `{"enabled":true}`.
