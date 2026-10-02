@@ -1,0 +1,8 @@
+
+--- find absence gate, fresh confirmation: claude-sonnet-5 at K = 5, 89 cases, 0 find calls failed ---
+e2e       absent->nothing 33/33 (100.0%, shipped 0/33)  present kept 0/0 (0.0%, shipped right 0/0)  wrong sure 0  verify calls 33 (0 failed)  MEETS
+haushalt  absent->nothing 33/33 (100.0%, shipped 1/33)  present kept 23/23 (100.0%, shipped right 23/23)  wrong sure 0  verify calls 55 (0 failed)  MEETS
+ALL       absent->nothing 66/66 (100.0%, shipped 1/66)  present kept 23/23 (100.0%, shipped right 23/23)  wrong sure 0  verify calls 88 (0 failed)  MEETS
+find call      89 calls, 2618 in / 191 out tokens, $0.00714 / call, latency p50 3064 ms p95 4547 ms
+verify call    88 calls, 1454 in / 8 out tokens, $0.00299 / call, latency p50 1488 ms p95 1843 ms
+BAR: PASS

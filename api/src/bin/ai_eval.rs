@@ -121,6 +121,13 @@ struct Cli {
     /// none) instead of one entry or none.
     #[arg(long)]
     verify_several: bool,
+    /// Fresh confirmation mode (#408): this manifest (`ai/eval/find/fresh.json`) names new
+    /// photographs in `--photos`, each with its truth and the households it is run against. Unlike
+    /// `--find-verify`, retrieval IS run -- the real find call, the shipped terms, the shipped
+    /// embedder (`--e5`) over each household's committed passages and `find::decide` -- and only a
+    /// "maybe" is verified, the way the absence gate would ship.
+    #[arg(long)]
+    find_fresh: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
@@ -527,6 +534,10 @@ async fn main() -> anyhow::Result<()> {
     }
     if let Some(manifest) = &cli.find_verify {
         return run_find_verify(&cli, manifest, &ai, provider.as_ref()).await;
+    }
+    if let Some(manifest) = &cli.find_fresh {
+        let passed = run_find_fresh(&cli, manifest, &ai, provider.as_ref()).await?;
+        std::process::exit(if passed { 0 } else { 1 });
     }
     let files = photo_files(&cli.photos, cli.limit)?;
     // `--find`: every true name of the set, in file order, for the inventory sample.
@@ -2240,6 +2251,324 @@ async fn run_find_verify(
         call_summary(&maybe_calls, ai)
     );
     Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// The absence gate's fresh confirmation (#408): new photographs, the whole find path, one run.
+//
+// `--find-verify` replayed committed retrieval for the photographs the gate was chosen on. This
+// mode runs everything a find runs on photographs nobody has scored before: the find call with the
+// household's own sample of names, `find::terms_of`, the shipped embedder over the household's
+// committed passages (each item keeping its best score across the terms, as `find::search` does),
+// `find::decide`, and -- only where that says "maybe" -- the single-pick verification. A failed
+// verification keeps the "maybe", which is what the gate does when it ships.
+// ---------------------------------------------------------------------------------------------
+
+#[derive(serde::Deserialize)]
+struct FreshManifest {
+    households: BTreeMap<String, String>,
+    photos: Vec<FreshPhoto>,
+}
+
+#[derive(serde::Deserialize)]
+struct FreshPhoto {
+    file: String,
+    /// The item names that are right for it; `None` for a thing no household holds.
+    truth: Option<Vec<String>>,
+    households: Vec<String>,
+}
+
+/// One fresh case graded against the bar in `fresh.json`.
+#[derive(Debug, Default, PartialEq)]
+struct FreshGraded {
+    absent_nothing: bool,
+    /// Present: the gated answer is exactly the shipped rule's answer.
+    present_kept: bool,
+    /// A `sure` on anything but a listed truth, counted on the gated answer whatever caused it.
+    wrong_sure: bool,
+    /// Present: the shipped answer holds a right item (`sure` on it, or "maybe" with it). Not on
+    /// the bar; it says how much of a miss is retrieval's and not the gate's.
+    shipped_right: bool,
+}
+
+fn fresh_grade(truth: Option<&[String]>, shipped: &Verdict, gated: &Verdict) -> FreshGraded {
+    let right = |n: &String| truth.is_some_and(|t| t.contains(n));
+    FreshGraded {
+        absent_nothing: truth.is_none() && *gated == Verdict::Nothing,
+        present_kept: truth.is_some() && gated == shipped,
+        wrong_sure: matches!(gated, Verdict::Sure(n) if !right(n)),
+        shipped_right: match shipped {
+            Verdict::Sure(n) => right(n),
+            Verdict::Maybe(names) => names.iter().any(right),
+            Verdict::Nothing => false,
+        },
+    }
+}
+
+#[derive(Default)]
+struct FreshTotals {
+    absent: usize,
+    absent_nothing: usize,
+    present: usize,
+    present_kept: usize,
+    shipped_right: usize,
+    wrong_sure: usize,
+    shipped_absent_nothing: usize,
+    verify_calls: usize,
+    verify_failed: usize,
+}
+
+impl FreshTotals {
+    fn add(&mut self, truth: Option<&[String]>, shipped: &Verdict, gated: &Verdict) {
+        let g = fresh_grade(truth, shipped, gated);
+        if truth.is_none() {
+            self.absent += 1;
+            self.shipped_absent_nothing += usize::from(*shipped == Verdict::Nothing);
+        } else {
+            self.present += 1;
+        }
+        self.absent_nothing += usize::from(g.absent_nothing);
+        self.present_kept += usize::from(g.present_kept);
+        self.shipped_right += usize::from(g.shipped_right);
+        self.wrong_sure += usize::from(g.wrong_sure);
+    }
+
+    /// The bar `fresh.json` fixed before the run: absent "nothing" in at least 80 %, present kept
+    /// in at least 95 %, and not one wrong `sure`.
+    fn meets_bar(&self) -> bool {
+        self.absent_nothing * 100 >= self.absent * 80
+            && self.present_kept * 100 >= self.present * 95
+            && self.wrong_sure == 0
+    }
+
+    fn line(&self, name: &str) -> String {
+        let pct = |a: usize, b: usize| 100.0 * a as f64 / b.max(1) as f64;
+        format!(
+            "{name:<9} absent->nothing {}/{} ({:.1}%, shipped {}/{})  present kept {}/{} ({:.1}%, shipped right {}/{})  wrong sure {}  verify calls {} ({} failed)  {}",
+            self.absent_nothing,
+            self.absent,
+            pct(self.absent_nothing, self.absent),
+            self.shipped_absent_nothing,
+            self.absent,
+            self.present_kept,
+            self.present,
+            pct(self.present_kept, self.present),
+            self.shipped_right,
+            self.present,
+            self.wrong_sure,
+            self.verify_calls,
+            self.verify_failed,
+            if self.meets_bar() { "MEETS" } else { "misses" },
+        )
+    }
+}
+
+/// One household: its item names in passage order and their passage vectors.
+struct FreshHousehold {
+    names: Vec<String>,
+    vectors: Vec<Vec<f32>>,
+}
+
+/// Every item's best cosine across the terms, best first, cut to what `find::search` keeps.
+fn fresh_scores(names: &[String], passages: &[Vec<f32>], queries: &[Vec<f32>]) -> Vec<Hit> {
+    let mut top: Vec<Hit> = names
+        .iter()
+        .zip(passages)
+        .map(|(name, p)| Hit {
+            name: name.clone(),
+            score: queries
+                .iter()
+                .map(|q| q.iter().zip(p).map(|(a, b)| a * b).sum::<f32>())
+                .fold(f32::MIN, f32::max),
+        })
+        .collect();
+    top.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.name.cmp(&b.name)));
+    top.truncate(taldro::ai::find::CANDIDATES * 2);
+    top
+}
+
+async fn run_find_fresh(
+    cli: &Cli,
+    manifest: &Path,
+    ai: &AiConfig,
+    provider: &dyn taldro::ai::provider::AiProvider,
+) -> anyhow::Result<bool> {
+    use taldro::ai::embed::Embedder;
+    let manifest: FreshManifest = serde_json::from_str(&std::fs::read_to_string(manifest)?)?;
+    let dir = cli
+        .e5
+        .as_deref()
+        .ok_or_else(|| anyhow::anyhow!("--find-fresh needs --e5 <multilingual-e5-small dir>"))?;
+    let embedder = taldro::ai::embed::bert::BertEmbedder::load(dir)?;
+    let mut households: BTreeMap<String, FreshHousehold> = BTreeMap::new();
+    for (key, file) in &manifest.households {
+        let fixture: CalibrationFixture =
+            serde_json::from_str(&std::fs::read_to_string(cli.find_fixtures.join(file))?)?;
+        households.insert(
+            key.clone(),
+            FreshHousehold {
+                names: fixture
+                    .passages
+                    .iter()
+                    .map(|p| passage_name(p).to_owned())
+                    .collect(),
+                vectors: embedder.embed_passages(&fixture.passages)?,
+            },
+        );
+    }
+    if let Some(dir) = &cli.answers {
+        std::fs::create_dir_all(dir)?;
+    }
+    let saved = |name: String| cli.answers.as_ref().map(|d| d.join(name));
+
+    println!("photo\thousehold\ttruth\ttop\tshipped\tpick\tgated\tkept\twrong_sure");
+    let mut totals: BTreeMap<String, FreshTotals> = BTreeMap::new();
+    let mut all = FreshTotals::default();
+    let (mut find_calls, mut verify_calls) = (Vec::new(), Vec::new());
+    let mut failed_finds = 0usize;
+    for entry in manifest.photos.iter().take(cli.limit.unwrap_or(usize::MAX)) {
+        let bytes = std::fs::read(cli.photos.join(&entry.file))?;
+        let probe = taldro::images::decode::probe(&bytes)
+            .map_err(|_| anyhow::anyhow!("{}: not a JPEG or PNG", entry.file))?;
+        let photo = Photo {
+            mime: probe.mime,
+            bytes,
+        };
+        let truth = entry.truth.as_deref();
+        for key in &entry.households {
+            let house = households
+                .get(key)
+                .ok_or_else(|| anyhow::anyhow!("{}: unknown household {key}", entry.file))?;
+            let sample: Vec<String> = house
+                .names
+                .iter()
+                .take(taldro::ai::find::SAMPLE_NAMES)
+                .cloned()
+                .collect();
+            let user = taldro::ai::find::user_turn(&sample);
+            let answer = match call_or_replay(
+                provider,
+                taldro::ai::find::request(&photo, &user),
+                saved(format!("{}.{key}.find.json", entry.file)),
+            )
+            .await
+            {
+                Ok(a) => a,
+                Err(e) => {
+                    eprintln!("{} {key}: find call failed: {e}", entry.file);
+                    failed_finds += 1;
+                    continue;
+                }
+            };
+            let draft = serde_json::from_str::<taldro::ai::draft::RawDraft>(&answer.text)
+                .map_err(|e| e.to_string())
+                .and_then(|raw| taldro::ai::draft::normalise(raw, &ai.model, ai.generic));
+            let alternatives: Vec<String> = serde_json::from_str::<serde_json::Value>(&answer.text)
+                .ok()
+                .and_then(|v| v.get("alternatives").cloned())
+                .and_then(|v| v.as_array().cloned())
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect();
+            find_calls.push(answer);
+            let draft = match draft {
+                Ok(d) => d,
+                Err(e) => {
+                    eprintln!("{} {key}: unusable draft: {e}", entry.file);
+                    failed_finds += 1;
+                    continue;
+                }
+            };
+            let alternatives = taldro::ai::find::normalise_alternatives(alternatives, &draft.name);
+            let terms = taldro::ai::find::terms_of(&draft, &alternatives);
+            let queries = terms
+                .iter()
+                .map(|t| embedder.embed_query(&taldro::ai::embed::query_text(t)))
+                .collect::<anyhow::Result<Vec<_>>>()?;
+            let top = fresh_scores(&house.names, &house.vectors, &queries);
+            let shipped = current_verdict(&top);
+            let candidates = verify_candidates(&top);
+            let tally = totals.entry(key.clone()).or_default();
+            let mut pick = "-".to_owned();
+            let gated = if matches!(shipped, Verdict::Maybe(_)) && !candidates.is_empty() {
+                let user = verify_user(&candidates, false);
+                let req = taldro::ai::provider::Completion {
+                    system: VERIFY_SYSTEM,
+                    user: &user,
+                    photo: Some(&photo),
+                    schema: verify_schema(false),
+                    schema_name: "find_verify",
+                    max_tokens: VERIFY_MAX_TOKENS,
+                    timeout: None,
+                };
+                tally.verify_calls += 1;
+                all.verify_calls += 1;
+                let saved_to = saved(format!("{}.{key}.verify.json", entry.file));
+                match call_or_replay(provider, req, saved_to).await.and_then(|a| {
+                    let picks = read_picks(&a.text, candidates.len(), false);
+                    verify_calls.push(a);
+                    picks
+                }) {
+                    Ok(picks) => {
+                        pick = picks
+                            .iter()
+                            .map(|i| (i + 1).to_string())
+                            .collect::<Vec<_>>()
+                            .join(",");
+                        if pick.is_empty() {
+                            pick = "0".to_owned();
+                        }
+                        absence_gate_verdict(&shipped, &picks)
+                    }
+                    Err(e) => {
+                        eprintln!("{} {key}: verification failed, maybe kept: {e}", entry.file);
+                        tally.verify_failed += 1;
+                        all.verify_failed += 1;
+                        shipped.clone()
+                    }
+                }
+            } else {
+                shipped.clone()
+            };
+            tally.add(truth, &shipped, &gated);
+            all.add(truth, &shipped, &gated);
+            let g = fresh_grade(truth, &shipped, &gated);
+            println!(
+                "{}\t{key}\t{}\t{}\t{}\t{pick}\t{}\t{}\t{}",
+                entry.file,
+                truth.map_or_else(|| "(none)".to_owned(), |t| t.join("|")),
+                top.iter()
+                    .take(3)
+                    .map(|h| format!("{} {:.3}", h.name, h.score))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                shipped.label(),
+                gated.label(),
+                if truth.is_some() {
+                    if g.present_kept { "yes" } else { "NO" }
+                } else {
+                    "-"
+                },
+                if g.wrong_sure { "WRONG" } else { "-" },
+            );
+        }
+    }
+    eprintln!(
+        "\n--- find absence gate, fresh confirmation: {} at K = {}, {} cases, {failed_finds} find calls failed ---",
+        ai.model,
+        taldro::ai::find::CANDIDATES,
+        all.absent + all.present
+    );
+    for (key, t) in &totals {
+        eprintln!("{}", t.line(key));
+    }
+    eprintln!("{}", all.line("ALL"));
+    eprintln!("find call      {}", call_summary(&find_calls, ai));
+    eprintln!("verify call    {}", call_summary(&verify_calls, ai));
+    let passed = failed_finds == 0 && all.meets_bar();
+    eprintln!("BAR: {}", if passed { "PASS" } else { "FAIL" });
+    Ok(passed)
 }
 
 // The test helper the unit tests below use.
@@ -4728,6 +5057,125 @@ mod tests {
             }
         }
         assert_eq!(n, 41);
+    }
+
+    /// The fresh grade: "nothing" only counts for an absent thing, kept means the gated answer IS
+    /// the shipped one, and any `sure` off the listed truths is wrong whatever made it.
+    /// Mutation: `present_kept: truth.is_some() && gated == shipped` -> `... && gated != Verdict::Nothing`.
+    #[test]
+    fn the_fresh_grade_keeps_only_the_shipped_answer() {
+        let t = vec!["Bohrmaschine".to_owned(), "Akkuschrauber".to_owned()];
+        let maybe = Verdict::Maybe(vec!["Bohrmaschine".into(), "Regal B".into()]);
+        let narrowed = Verdict::Maybe(vec!["Bohrmaschine".into()]);
+        assert!(fresh_grade(None, &maybe, &Verdict::Nothing).absent_nothing);
+        assert!(!fresh_grade(Some(&t), &maybe, &Verdict::Nothing).present_kept);
+        assert!(fresh_grade(Some(&t), &maybe, &maybe).present_kept);
+        assert!(!fresh_grade(Some(&t), &maybe, &narrowed).present_kept);
+        let sure = Verdict::Sure("Akkuschrauber".into());
+        assert!(!fresh_grade(Some(&t), &sure, &sure).wrong_sure);
+        assert!(fresh_grade(Some(&t), &sure, &sure).shipped_right);
+        assert!(fresh_grade(None, &sure, &sure).wrong_sure);
+        let other = Verdict::Sure("Leiter".into());
+        assert!(fresh_grade(Some(&t), &other, &other).wrong_sure);
+    }
+
+    /// The bar `fresh.json` fixed: 80 % absent nothing, 95 % present kept, zero wrong `sure`.
+    /// Mutation: `>= self.absent * 80` -> `> self.absent * 80`.
+    #[test]
+    fn the_fresh_bar_is_eighty_ninety_five_and_zero() {
+        let at = |nothing, kept, wrong| FreshTotals {
+            absent: 20,
+            absent_nothing: nothing,
+            present: 20,
+            present_kept: kept,
+            wrong_sure: wrong,
+            ..FreshTotals::default()
+        };
+        assert!(at(16, 19, 0).meets_bar());
+        assert!(!at(15, 20, 0).meets_bar());
+        assert!(!at(20, 18, 0).meets_bar());
+        assert!(!at(20, 20, 1).meets_bar());
+    }
+
+    /// Each item keeps its best score across the terms, best first, at most ten.
+    /// Mutation: `.fold(f32::MIN, f32::max)` -> `.fold(0.0, |a, b| a + b)`.
+    #[test]
+    fn a_fresh_item_keeps_its_best_term() {
+        let names: Vec<String> = (0..12).map(|i| format!("n{i}")).collect();
+        let mut passages = vec![vec![0.0f32, 0.0]; 12];
+        passages[0] = vec![1.0, 0.0];
+        passages[1] = vec![0.0, 1.0];
+        let top = fresh_scores(&names, &passages, &[vec![0.9, 0.0], vec![0.0, 0.5]]);
+        assert_eq!(top.len(), 10);
+        assert_eq!((top[0].name.as_str(), top[0].score), ("n0", 0.9));
+        assert_eq!((top[1].name.as_str(), top[1].score), ("n1", 0.5));
+    }
+
+    /// The fresh set is what it says: at least 30 absent and 20 present photographs, none of them
+    /// one of `manifest.json`'s, every truth an item of Haushalt, and every household known.
+    /// Mutation: point one fresh entry's `page` at a `manifest.json` page -> "reused".
+    #[test]
+    fn the_fresh_set_is_new_and_names_real_items() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let read = |p: &str| std::fs::read_to_string(dir.join(p)).unwrap();
+        let fresh: serde_json::Value =
+            serde_json::from_str(&read("../ai/eval/find/fresh.json")).unwrap();
+        let old: serde_json::Value =
+            serde_json::from_str(&read("../ai/eval/find/manifest.json")).unwrap();
+        let old_pages: Vec<&str> = old["photos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["page"].as_str().unwrap())
+            .collect();
+        let parsed: FreshManifest =
+            serde_json::from_str(&read("../ai/eval/find/fresh.json")).unwrap();
+        let haushalt: CalibrationFixture =
+            serde_json::from_str(&read("tests/fixtures/find_calibration_alternatives.json"))
+                .unwrap();
+        let items: Vec<&str> = haushalt.passages.iter().map(|p| passage_name(p)).collect();
+        let (mut absent, mut present) = (0, 0);
+        for (photo, raw) in parsed
+            .photos
+            .iter()
+            .zip(fresh["photos"].as_array().unwrap())
+        {
+            assert!(
+                !old_pages.contains(&raw["page"].as_str().unwrap()),
+                "{}: reused",
+                photo.file
+            );
+            assert!(
+                raw["licence"].as_str().is_some_and(|l| !l.is_empty()),
+                "{}: no licence",
+                photo.file
+            );
+            for h in &photo.households {
+                assert!(
+                    parsed.households.contains_key(h),
+                    "{}: household {h}",
+                    photo.file
+                );
+            }
+            match &photo.truth {
+                None => {
+                    absent += 1;
+                    assert_eq!(photo.households, ["haushalt", "e2e"]);
+                }
+                Some(t) => {
+                    present += 1;
+                    assert!(
+                        t.iter().all(|n| items.contains(&n.as_str())),
+                        "{}: {t:?}",
+                        photo.file
+                    );
+                }
+            }
+        }
+        assert!(
+            absent >= 30 && present >= 20,
+            "{absent} absent, {present} present"
+        );
     }
 }
 
