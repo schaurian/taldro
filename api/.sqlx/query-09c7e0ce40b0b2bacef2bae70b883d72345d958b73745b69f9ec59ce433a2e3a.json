@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select mime, bytes, purchased_on, created_at from receipts\n         where id = $1 and inventory_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "mime",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "bytes",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 2,
+        "name": "purchased_on",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "09c7e0ce40b0b2bacef2bae70b883d72345d958b73745b69f9ec59ce433a2e3a"
+}

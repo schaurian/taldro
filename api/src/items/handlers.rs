@@ -25,9 +25,6 @@ fn validate_number(v: &mut Validator, raw: &str, tags: Option<&[String]>) -> Str
     number
 }
 
-/// P1 of #377: what a write carrying `purchase` is told until P2 stores purchases.
-const PURCHASE_NOT_YET: &str = "is not stored by this server yet";
-
 /// Create an item.
 #[utoipa::path(post, path = "/inventories/{inv}/items", tag = "items", security(("bearer" = [])),
     params(("inv" = Uuid, Path)), request_body = CreateItem,
@@ -35,11 +32,11 @@ const PURCHASE_NOT_YET: &str = "is not stored by this server yet";
               (status = 400, description = "bad_request: the inventory id is not a UUID, or the body is not valid JSON", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 403, description = "forbidden: editor or owner required; with details.reason plan_items_exceeded the covering plan is at its item limit (details.limit, details.used)", body = ErrorBody),
-              (status = 404, description = "not_found: no such inventory, or the caller is not a member", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory, or the caller is not a member; with details.resource receipt, purchase.receipt_id names no receipt of this inventory", body = ErrorBody),
               (status = 409, description = "tag_taken: another LIVE item holds the tag or the number, and details names it; a trashed holder yields it to the created item instead. number_retired: the tag or number belonged to a purged item and the inventory does not reuse numbers. numbers_exhausted: the inventory numbers automatically and has no number left up to 999-999", body = ErrorBody),
               (status = 413, description = "payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height)", body = ErrorBody),
               (status = 415, description = "unsupported_media_type: the image is not a PNG or JPEG", body = ErrorBody),
-              (status = 422, description = "validation_failed; on purchase while this server does not store purchases yet (nothing is written)", body = ErrorBody),
+              (status = 422, description = "validation_failed; on purchase.<field> when the purchase breaks its rules", body = ErrorBody),
               (status = 503, description = "unavailable: the memory budget for image decoding is exhausted, or the database is at capacity", body = ErrorBody,
                headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]
 pub async fn create_item(
@@ -47,13 +44,14 @@ pub async fn create_item(
     m: Member<Editor>,
     AppJson(req): AppJson<CreateItem>,
 ) -> AppResult<(StatusCode, Json<ItemDto>)> {
-    // P1 of #377: the purchase is published ahead of its write. Refused before anything else, so
-    // a client cannot believe it was stored. A 422 and not a 501: these are core writes, and the
-    // fuzz job reads any 5xx on them as a crash (scripts/fuzz.sh).
-    if req.purchase.is_some() {
-        return Err(AppError::field("purchase", PURCHASE_NOT_YET));
-    }
     let mut v = Validator::new();
+    let today = time::OffsetDateTime::now_utc().date();
+    let purchase = match &req.purchase {
+        Some(w) => Patch::Value(crate::items::purchase::validate(
+            &mut v, "purchase", w, today,
+        )),
+        None => Patch::Absent,
+    };
     let name = req
         .name
         .required(&mut v, "name")
@@ -134,6 +132,7 @@ pub async fn create_item(
     if let Some(img) = &image {
         crate::images::store(&mut tx, id, img).await?;
     }
+    crate::items::purchase::write(&mut tx, m.inventory_id, id, &purchase).await?;
     let item = queries::get_item(&mut *tx, m.inventory_id, id, false).await?;
     tx.commit().await?;
     // After the commit, and not awaited: the forward pass belongs to a background worker, because
@@ -304,7 +303,7 @@ pub async fn list_items(
                   quantity as "quantity!", properties as "properties!: SqlJson<BTreeMap<String, String>>",
                   deleted_at, deletion_id, created_at as "created_at!", updated_at as "updated_at!",
                   tags as "tags!", child_count as "child_count!",
-                  image_mime, image_size, image_width, image_height, image_updated_at, number
+                  image_mime, image_size, image_width, image_height, image_updated_at, number, has_purchase as "has_purchase!", purchase_price_minor, purchase_currency, purchase_purchased_on, purchase_shop, purchase_warranty_until, purchase_warranty_source, purchase_receipt_id
            from items_view
            where inventory_id = $1 and deleted_at is null
              and (not $2 or parent_id is null)
@@ -340,11 +339,11 @@ pub async fn list_items(
               (status = 400, description = "bad_request: a path segment is not a UUID, or the body is not valid JSON", body = ErrorBody),
               (status = 401, description = "unauthorized", body = ErrorBody),
               (status = 403, description = "forbidden: editor or owner required; with details.reason plan_items_exceeded the inventory is over the covering plan's item limit and is read-only until the count is back under (details.limit, details.used)", body = ErrorBody),
-              (status = 404, description = "not_found: no such inventory or item", body = ErrorBody),
+              (status = 404, description = "not_found: no such inventory or item; with details.resource receipt, purchase.receipt_id names no receipt of this inventory", body = ErrorBody),
               (status = 409, description = "tag_taken: another LIVE item holds the tag or the number, and details names it (a trashed holder yields it to this item instead); number_retired when the tag or number belonged to a purged item and the inventory does not reuse numbers; or cycle when the new parent is the item's own descendant", body = ErrorBody),
               (status = 413, description = "payload_too_large: the body or the inline image exceeds the byte limit, or the image is over 8 000 000 pixels (width times height)", body = ErrorBody),
               (status = 415, description = "unsupported_media_type: the image is not a PNG or JPEG", body = ErrorBody),
-              (status = 422, description = "validation_failed; on quantity_delta when it is sent with quantity, or when it would take the quantity outside 0 to 1000000; on purchase while this server does not store purchases yet (nothing is written)", body = ErrorBody),
+              (status = 422, description = "validation_failed; on quantity_delta when it is sent with quantity, or when it would take the quantity outside 0 to 1000000; on purchase.<field> when the purchase breaks its rules", body = ErrorBody),
               (status = 503, description = "unavailable: the memory budget for image decoding is exhausted, or the database is at capacity", body = ErrorBody,
                headers(("Retry-After" = u32, description = "Seconds to wait before retrying")))))]
 pub async fn update_item(
@@ -353,12 +352,15 @@ pub async fn update_item(
     AppPath(p): AppPath<ItemPath>,
     AppJson(req): AppJson<UpdateItem>,
 ) -> AppResult<Json<ItemDto>> {
-    // P1 of #377: the purchase is published ahead of its write. Refused before anything else, so
-    // the rest of the body (a new name, say) is not written either.
-    if !matches!(req.purchase, Patch::Absent) {
-        return Err(AppError::field("purchase", PURCHASE_NOT_YET));
-    }
     let mut v = Validator::new();
+    let today = time::OffsetDateTime::now_utc().date();
+    let purchase = match &req.purchase {
+        Patch::Absent => Patch::Absent,
+        Patch::Null => Patch::Null,
+        Patch::Value(w) => Patch::Value(crate::items::purchase::validate(
+            &mut v, "purchase", w, today,
+        )),
+    };
     let name = req
         .name
         .required(&mut v, "name")
@@ -478,6 +480,7 @@ pub async fn update_item(
         Some(None) => crate::images::remove(&mut tx, p.id).await?,
         Some(Some(img)) => crate::images::store(&mut tx, p.id, img).await?,
     }
+    crate::items::purchase::write(&mut tx, m.inventory_id, p.id, &purchase).await?;
     let item = queries::get_item(&mut *tx, m.inventory_id, p.id, false).await?;
     tx.commit().await?;
     // Enqueued on every update, not only on the ones that touched the text: what an item IS spans

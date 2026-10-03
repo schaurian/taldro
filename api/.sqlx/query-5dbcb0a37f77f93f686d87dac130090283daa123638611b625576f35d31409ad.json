@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into receipts (id, inventory_id, created_by, document_kind, mime, bytes, size,\n                                 shop, purchased_on, currency, total_minor)\n           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)\n           returning id, inventory_id, document_kind, mime, size, shop, purchased_on,\n                     currency, total_minor, created_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "inventory_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "document_kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "mime",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "size",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "shop",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "purchased_on",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 7,
+        "name": "currency",
+        "type_info": "Bpchar"
+      },
+      {
+        "ordinal": 8,
+        "name": "total_minor",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 9,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Bytea",
+        "Int4",
+        "Text",
+        "Date",
+        "Bpchar",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "5dbcb0a37f77f93f686d87dac130090283daa123638611b625576f35d31409ad"
+}

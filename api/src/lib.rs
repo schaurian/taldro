@@ -501,6 +501,8 @@ pub fn deadline_for(
         configured.max(ai_timeout + FIND_MARGIN)
     } else if method == Method::POST && (is_ai_path(path, "draft") || is_ai_path(path, "ask")) {
         configured.max(ai_timeout + AI_ROUTE_MARGIN)
+    } else if method == Method::POST && is_ai_path(path, "receipt") {
+        configured.max(crate::config::receipt_timeout(ai_timeout) + RECEIPT_MARGIN)
     } else if method == Method::GET && path == crate::printing::agent::NEXT_JOB_PATH {
         // The print agent's long-poll holds up to 25 s by design (label printers plan).
         configured + crate::printing::agent::LONG_POLL_EXTRA
@@ -518,6 +520,11 @@ pub const AI_ROUTE_MARGIN: Duration = Duration::from_secs(5);
 /// route (`ui/server/src/proxy.rs`, `AI_PROXY_MARGIN`, 20 s over the same variable), so the API
 /// still writes the answer a browser sees rather than the proxy deciding it with a 504.
 pub const FIND_MARGIN: Duration = Duration::from_secs(15);
+
+/// What `ai/receipt` gets over its provider call ([`crate::config::receipt_timeout`]): a PDF's
+/// text extraction (bounded at 5 s) before the call and the duplicate check after it. 70 s at the
+/// default 25 s, under the UI proxy's 75 s for the same route (`RECEIPT_PROXY_MARGIN`).
+pub const RECEIPT_MARGIN: Duration = Duration::from_secs(10);
 
 /// `/api/v1/inventories/<one segment>/ai/<route>`, and nothing longer or shorter.
 fn is_ai_path(path: &str, route: &str) -> bool {
@@ -692,6 +699,42 @@ mod deadline_tests {
             deadline_for(&Method::POST, &format!("{inv}/ai/find"), hour, slow),
             hour
         );
+    }
+
+    /// The receipt route (#377): 70 s at the default AI timeout, the provider's own receipt
+    /// timeout plus [`RECEIPT_MARGIN`] for a slow model, never under the configured deadline.
+    /// Mutation: drop the receipt arm -> the 70 s assertion fails on 30 s. Mutation:
+    /// `RECEIPT_EXTRA` 35 s -> 25 s -> it fails on 60 s.
+    #[test]
+    fn deadline_for_receipt_is_70s() {
+        let configured = Duration::from_secs(30);
+        let path = "/api/v1/inventories/0194e7c2-0000-7000-8000-000000000000/ai/receipt";
+        assert_eq!(
+            deadline_for(&Method::POST, path, configured, AI),
+            Duration::from_secs(70)
+        );
+        // The provider's timeout fires first, so a slow model is a settled 502, never a 408.
+        assert!(crate::config::receipt_timeout(AI) < Duration::from_secs(70));
+        let slow = Duration::from_secs(60);
+        assert_eq!(
+            deadline_for(&Method::POST, path, configured, slow),
+            Duration::from_secs(105)
+        );
+        assert_eq!(
+            deadline_for(&Method::GET, path, configured, slow),
+            configured
+        );
+        assert_eq!(
+            deadline_for(
+                &Method::POST,
+                "/api/v1/inventories/a/b/ai/receipt",
+                configured,
+                slow
+            ),
+            configured
+        );
+        let hour = Duration::from_secs(3600);
+        assert_eq!(deadline_for(&Method::POST, path, hour, AI), hour);
     }
 
     /// Mutation (MP21): drop the `NEXT_JOB_PATH` arm of `deadline_for` -> the long-poll gets the

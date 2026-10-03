@@ -111,6 +111,12 @@ pub const IMPORT_UPSTREAM_TIMEOUT: std::time::Duration = std::time::Duration::fr
 /// At the default 25 s it is the 45 s every route has.
 pub const AI_PROXY_MARGIN: std::time::Duration = std::time::Duration::from_secs(20);
 
+/// What the proxy gives `ai/receipt` over `TALDRO_AI_TIMEOUT` (#377). The API calls the provider
+/// for a receipt with the AI timeout plus 35 s (a whole document is read, not one photograph) and
+/// gives the route 10 s more (`api/src/lib.rs`, `RECEIPT_MARGIN`); 50 s keeps this one 5 s
+/// outside it. At the default 25 s that is 75 s against the API's 70 s.
+pub const RECEIPT_PROXY_MARGIN: std::time::Duration = std::time::Duration::from_secs(50);
+
 /// The upstream deadline for one request: the import's for a `POST` to the import path, the AI
 /// timeout plus [`AI_PROXY_MARGIN`] (never less than the configured one) for a `POST` to an
 /// inventory's `ai/draft`, `ai/ask` or `ai/find`, the configured one for everything else. Keyed on
@@ -122,6 +128,9 @@ pub fn deadline_for(method: &Method, path: &str, cfg: &Config) -> std::time::Dur
         IMPORT_UPSTREAM_TIMEOUT
     } else if method == Method::POST && is_ai_path(path) {
         cfg.upstream_timeout.max(cfg.ai_timeout + AI_PROXY_MARGIN)
+    } else if method == Method::POST && is_inventory_route(path, "/ai/receipt") {
+        cfg.upstream_timeout
+            .max(cfg.ai_timeout + RECEIPT_PROXY_MARGIN)
     } else {
         cfg.upstream_timeout
     }
@@ -136,6 +145,13 @@ fn is_ai_path(path: &str) -> bool {
         rest.strip_suffix(tail)
             .is_some_and(|inv| !inv.is_empty() && !inv.contains('/'))
     })
+}
+
+/// `/api/v1/inventories/<one segment><tail>`, and nothing longer or shorter.
+fn is_inventory_route(path: &str, tail: &str) -> bool {
+    path.strip_prefix("/api/v1/inventories/")
+        .and_then(|rest| rest.strip_suffix(tail))
+        .is_some_and(|inv| !inv.is_empty() && !inv.contains('/'))
 }
 
 /// `api_url` + the request's path and query, concatenated. Never parsed apart, never re-encoded.

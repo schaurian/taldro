@@ -1,9 +1,10 @@
-//! Receipts (#377): the stored document and its text. R0 added the bounded PDF text extraction;
-//! P1 publishes the routes that store, read and delete a document, answering 501 until P2.
+//! Receipts (#377): the stored document and its text -- the bounded PDF text extraction, the
+//! routes that store, read and delete a document, and the hourly sweep of the ones nobody kept.
 
 pub mod handlers;
 pub mod model;
 pub mod pdf;
+pub mod sweep;
 
 use axum::extract::DefaultBodyLimit;
 use utoipa_axum::router::OpenApiRouter;

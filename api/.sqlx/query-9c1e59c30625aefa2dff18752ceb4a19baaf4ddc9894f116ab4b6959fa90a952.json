@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        select i.id, i.name, m.role as \"role: Role\", i.created_at, i.updated_at,\n               (select count(*) from items x where x.inventory_id = i.id and x.deleted_at is null) as \"item_count!\",\n               i.numbering as \"numbering: Numbering\", i.next_number, i.reuse_numbers\n        from inventories i\n        join memberships m on m.inventory_id = i.id and m.user_id = $1\n        where $2::uuid is null or i.id = $2\n        order by i.name, i.id\n        ",
+  "query": "\n        select i.id, i.name, m.role as \"role: Role\", i.created_at, i.updated_at,\n               (select count(*) from items x where x.inventory_id = i.id and x.deleted_at is null) as \"item_count!\",\n               i.numbering as \"numbering: Numbering\", i.next_number, i.reuse_numbers,\n               i.default_warranty_months\n        from inventories i\n        join memberships m on m.inventory_id = i.id and m.user_id = $1\n        where $2::uuid is null or i.id = $2\n        order by i.name, i.id\n        ",
   "describe": {
     "columns": [
       {
@@ -47,6 +47,11 @@
         "ordinal": 8,
         "name": "reuse_numbers",
         "type_info": "Bool"
+      },
+      {
+        "ordinal": 9,
+        "name": "default_warranty_months",
+        "type_info": "Int2"
       }
     ],
     "parameters": {
@@ -64,8 +69,9 @@
       null,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "fe15c9d5c44f6ff0b3296ca61c2b090ad36ed516c59505660ee6fdabf16b308a"
+  "hash": "9c1e59c30625aefa2dff18752ceb4a19baaf4ddc9894f116ab4b6959fa90a952"
 }

@@ -22,6 +22,7 @@ use uuid::Uuid;
 use crate::error::{AppError, AppResult};
 use crate::inventories::import::document::ImportDocument;
 use crate::inventories::model::create_owned;
+use crate::items::model::Patch;
 use crate::items::{numbers, queries, tags};
 use crate::validate::Validator;
 use sqlx::PgTransaction;
@@ -181,6 +182,7 @@ pub async fn inventory_and_items(
     // wrong the day someone adds a second writer.
     queries::lock_inventory(tx, inventory_id, crate::config::LOCK_TIMEOUT).await?;
 
+    let today = time::OffsetDateTime::now_utc().date();
     let mut ids = BTreeMap::new();
     let mut items = 0i64;
     let mut trashed = 0i64;
@@ -210,6 +212,20 @@ pub async fn inventory_and_items(
         }
         let tag_list = tags::validate_tags(&mut v, &item.tags);
         let properties = queries::validate_properties(&mut v, item.properties.clone());
+        // The purchase under the rules a PATCH obeys, with no receipt: the archive's receipt is
+        // uploaded after the manifest and pointed at then (#377).
+        let purchase = item.purchase.as_ref().map(|p| {
+            let write = crate::items::purchase::PurchaseWrite {
+                price_minor: p.price_minor,
+                currency: p.currency.clone(),
+                purchased_on: p.purchased_on,
+                shop: p.shop.clone(),
+                warranty_until: p.warranty_until,
+                warranty_source: p.warranty_source,
+                receipt_id: None,
+            };
+            crate::items::purchase::validate(&mut v, &field("purchase"), &write, today)
+        });
         v.finish()?;
 
         let new_id = Uuid::now_v7();
@@ -263,6 +279,10 @@ pub async fn inventory_and_items(
                 highest_number =
                     highest_number.max(i32::try_from(n).unwrap_or(0).saturating_add(1));
             }
+        }
+
+        if let Some(p) = purchase {
+            crate::items::purchase::write(tx, inventory_id, new_id, &Patch::Value(p)).await?;
         }
 
         ids.insert(item.id, new_id);
@@ -520,6 +540,7 @@ mod tests {
                 updated_at: d.inventory.created_at,
                 deleted_at: None,
                 image: None,
+                purchase: None,
             })
             .collect();
 

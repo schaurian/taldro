@@ -28,6 +28,15 @@ pub struct ItemRow {
     pub image_height: Option<i32>,
     pub image_updated_at: Option<OffsetDateTime>,
     pub number: Option<String>,
+    // The purchase (#377, migration 0021), appended to the view.
+    pub has_purchase: bool,
+    pub purchase_price_minor: Option<i64>,
+    pub purchase_currency: Option<String>,
+    pub purchase_purchased_on: Option<time::Date>,
+    pub purchase_shop: Option<String>,
+    pub purchase_warranty_until: Option<time::Date>,
+    pub purchase_warranty_source: Option<String>,
+    pub purchase_receipt_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
@@ -102,6 +111,17 @@ impl From<ItemRow> for ItemDto {
             }
             _ => None,
         };
+        let purchase = crate::items::purchase::PurchaseColumns {
+            has_purchase: r.has_purchase,
+            price_minor: r.purchase_price_minor,
+            currency: r.purchase_currency,
+            purchased_on: r.purchase_purchased_on,
+            shop: r.purchase_shop,
+            warranty_until: r.purchase_warranty_until,
+            warranty_source: r.purchase_warranty_source,
+            receipt_id: r.purchase_receipt_id,
+        }
+        .into_purchase(r.inventory_id);
         ItemDto {
             id: r.id,
             inventory_id: r.inventory_id,
@@ -117,8 +137,7 @@ impl From<ItemRow> for ItemDto {
             deleted_at: r.deleted_at,
             created_at: r.created_at,
             updated_at: r.updated_at,
-            // P1 (#377): published, never filled; P2 reads it off `items_view`.
-            purchase: None,
+            purchase,
         }
     }
 }

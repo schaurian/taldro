@@ -21,7 +21,7 @@ import kotlinx.serialization.descriptors.*
 import kotlinx.serialization.encoding.*
 
 /**
- * The document, tagged by `kind`: `image` carries `base64` (a JPEG or PNG, and the advisory `mime`), `pdf` carries `base64` (a PDF with a text layer, at most 5 MiB), `text` carries `text` (pasted, cut at 20 000 characters). A `kind` without its field is refused.
+ * The document, tagged by `kind`: `image` carries `base64` (a JPEG or PNG, and the advisory `mime`), `pdf` carries `base64` (a PDF with a text layer, at most 5 MiB), `text` carries `text` (pasted, 1 to 20 000 characters). A `kind` without its field is refused.
  *
  * @param kind 
  * @param base64 Standard base64 of the image or the PDF; `image` and `pdf` only.

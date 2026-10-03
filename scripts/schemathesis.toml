@@ -206,6 +206,15 @@ phases.stateful.enabled = false
 include-operation-id = "find"
 phases.stateful.enabled = false
 
+# The fourth operation that calls a provider (#377), held out of the stateful phase for the reason
+# `draft`, `ask` and `find` are: a chain that reads, reads again and reads again spends an
+# allowance, hits the per-minute limit `draft` shares with it, or -- on a real provider -- spends
+# money. The other phases still reach the 200 with pasted text, where the ledger row, the
+# normalised receipt and the duplicate check run against scripts/fake-ai/server.py's RECEIPT.
+[[operations]]
+include-operation-id = "read_receipt"
+phases.stateful.enabled = false
+
 # Deleting every thread of an inventory is terminal for the resources the two thread reads above
 # depend on: a chain that clears them and then reads one is a 404 the API promises, and a scenario
 # that expected the 200 it saw a moment ago fails on the API working as designed.

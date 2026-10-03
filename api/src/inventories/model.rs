@@ -89,13 +89,10 @@ pub struct InventorySummary {
     #[schema(required = false)]
     pub reuse_numbers: bool,
     /// The warranty, in months, an item from a receipt gets when the receipt states none: 0
-    /// (none) to 120. 24 until owners can change it (#377).
+    /// (none) to 120, 24 unless the owner changed it (#377).
     #[schema(required = false, minimum = 0, maximum = 120)]
     pub default_warranty_months: i16,
 }
-
-/// The term every inventory has until the column lands (#377, P2): the spec's D7 default.
-const DEFAULT_WARRANTY_MONTHS: i16 = 24;
 
 /// The inventories one member can see, name-ordered; `only` narrows the result to a single one.
 ///
@@ -107,13 +104,12 @@ pub async fn summaries(
     user_id: Uuid,
     only: Option<Uuid>,
 ) -> AppResult<Vec<InventorySummary>> {
-    // `query!` rather than `query_as!`: the same statement (and the same offline cache entry),
-    // mapped by hand while `default_warranty_months` has no column to read (#377, P1).
     let rows = sqlx::query!(
         r#"
         select i.id, i.name, m.role as "role: Role", i.created_at, i.updated_at,
                (select count(*) from items x where x.inventory_id = i.id and x.deleted_at is null) as "item_count!",
-               i.numbering as "numbering: Numbering", i.next_number, i.reuse_numbers
+               i.numbering as "numbering: Numbering", i.next_number, i.reuse_numbers,
+               i.default_warranty_months
         from inventories i
         join memberships m on m.inventory_id = i.id and m.user_id = $1
         where $2::uuid is null or i.id = $2
@@ -136,7 +132,7 @@ pub async fn summaries(
             numbering: r.numbering,
             next_number: r.next_number,
             reuse_numbers: r.reuse_numbers,
-            default_warranty_months: DEFAULT_WARRANTY_MONTHS,
+            default_warranty_months: r.default_warranty_months,
         })
         .collect())
 }

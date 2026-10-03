@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select v.id as \"id!\", v.inventory_id as \"inventory_id!\", v.parent_id, v.name as \"name!\", v.description as \"description!\",\n                  v.quantity as \"quantity!\", v.properties as \"properties!: SqlJson<BTreeMap<String, String>>\",\n                  v.deleted_at, v.deletion_id, v.created_at as \"created_at!\", v.updated_at as \"updated_at!\",\n                  v.tags as \"tags!\", v.child_count as \"child_count!\",\n                  v.image_mime, v.image_size, v.image_width, v.image_height, v.image_updated_at, v.number\n           from items_view v\n           where v.inventory_id = $1 and v.deleted_at is not null\n             and (v.parent_id is null or exists (\n                   select 1 from items p where p.id = v.parent_id\n                     and (p.deleted_at is null or p.deletion_id is distinct from v.deletion_id)))\n           order by v.deleted_at desc, v.id\n           limit 1000",
+  "query": "select v.id as \"id!\", v.inventory_id as \"inventory_id!\", v.parent_id, v.name as \"name!\", v.description as \"description!\",\n                  v.quantity as \"quantity!\", v.properties as \"properties!: SqlJson<BTreeMap<String, String>>\",\n                  v.deleted_at, v.deletion_id, v.created_at as \"created_at!\", v.updated_at as \"updated_at!\",\n                  v.tags as \"tags!\", v.child_count as \"child_count!\",\n                  v.image_mime, v.image_size, v.image_width, v.image_height, v.image_updated_at, v.number, v.has_purchase as \"has_purchase!\", v.purchase_price_minor, v.purchase_currency, v.purchase_purchased_on, v.purchase_shop, v.purchase_warranty_until, v.purchase_warranty_source, v.purchase_receipt_id\n           from items_view v\n           where v.inventory_id = $1 and v.deleted_at is not null\n             and (v.parent_id is null or exists (\n                   select 1 from items p where p.id = v.parent_id\n                     and (p.deleted_at is null or p.deletion_id is distinct from v.deletion_id)))\n           order by v.deleted_at desc, v.id\n           limit 1000",
   "describe": {
     "columns": [
       {
@@ -97,6 +97,46 @@
         "ordinal": 18,
         "name": "number",
         "type_info": "Text"
+      },
+      {
+        "ordinal": 19,
+        "name": "has_purchase!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 20,
+        "name": "purchase_price_minor",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 21,
+        "name": "purchase_currency",
+        "type_info": "Bpchar"
+      },
+      {
+        "ordinal": 22,
+        "name": "purchase_purchased_on",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 23,
+        "name": "purchase_shop",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 24,
+        "name": "purchase_warranty_until",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 25,
+        "name": "purchase_warranty_source",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 26,
+        "name": "purchase_receipt_id",
+        "type_info": "Uuid"
       }
     ],
     "parameters": {
@@ -123,8 +163,16 @@
       true,
       true,
       true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "62b493dfd2bde73c646f6896c25277b5793bdfb759ae9f20a03875b0af8a02e4"
+  "hash": "3211346a929ac842e09bf089bce1c3a57fe457a8ae4c8ccc45018bc4cc447132"
 }

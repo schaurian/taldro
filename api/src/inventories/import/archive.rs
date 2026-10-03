@@ -23,7 +23,9 @@ use futures_lite::io::AsyncReadExt;
 
 use crate::error::{AppError, AppResult};
 use crate::inventories::import::entry::{self, Entry, MANIFEST};
-use crate::inventories::import::{MAX_MANIFEST_BYTES, PHOTOGRAPHS_GO_SEPARATELY};
+use crate::inventories::import::{
+    MAX_MANIFEST_BYTES, PHOTOGRAPHS_GO_SEPARATELY, RECEIPTS_GO_SEPARATELY,
+};
 
 /// What the central directory said, once it has been believed as far as it may be.
 pub struct Census {
@@ -146,6 +148,9 @@ async fn census(file: tokio::fs::File) -> AppResult<(Archive, Census)> {
             // thousand entries costs no more than two (decided question 19).
             Entry::Image { .. } => {
                 return Err(AppError::field(&name, PHOTOGRAPHS_GO_SEPARATELY));
+            }
+            Entry::Receipt { .. } => {
+                return Err(AppError::field(&name, RECEIPTS_GO_SEPARATELY));
             }
         }
     }

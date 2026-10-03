@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update inventories\n           set name = $2,\n               numbering = coalesce($3, numbering),\n               next_number = coalesce($4, next_number),\n               reuse_numbers = coalesce($5, reuse_numbers),\n               default_warranty_months = coalesce($6, default_warranty_months),\n               updated_at = now()\n           where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Int4",
+        "Bool",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "499969968fde90ee3af962ef2c475075baeebd868da00e6608e232b4bea3e356"
+}

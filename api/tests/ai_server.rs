@@ -52,7 +52,7 @@ async fn with_a_provider_drafts_and_ask_are_on(pool: PgPool) {
     assert_eq!(
         info["ai"],
         json!({ "drafts": true, "find": true, "ask": true,
-                "smart_search": false, "generic": true, "receipts": false,
+                "smart_search": false, "generic": true, "receipts": true,
                 "receipt_inputs": { "photo": "off", "pdf": true, "text": true, "max_lines": 40 },
                 "actions": false })
     );

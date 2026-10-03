@@ -1,6 +1,5 @@
-//! The contract of receipt intake (#377, P1), as a client reads it: every new route answering 501
-//! after its role check, purchases and the default warranty refused before anything is written,
-//! and what `GET /server` and the document promise.
+//! The contract of receipt intake (#377), as a client reads it: the role and scope checks every
+//! route makes, and what `GET /server` and the document promise.
 
 use crate::common;
 
@@ -26,129 +25,12 @@ fn document_path(inv: Uuid, id: Uuid) -> String {
     format!("/inventories/{inv}/receipts/{id}/document")
 }
 
-fn purchase() -> Value {
-    json!({ "price_minor": 12900, "currency": "EUR", "purchased_on": "2026-09-30",
-            "shop": "Baumarkt Kessler", "warranty_until": "2028-09-30",
-            "warranty_source": "default", "receipt_id": null })
-}
-
-fn expect_501(res: Resp, what: &str) {
-    assert_eq!(
-        res.status,
-        StatusCode::NOT_IMPLEMENTED,
-        "{what}: {}",
-        res.text()
-    );
-    assert_eq!(res.code(), "not_implemented", "{what}");
-}
-
-/// The core writes refuse the new fields with a 422 on the field rather than a 501, so the fuzz
-/// job, which reads any 5xx on them as a crash, stays meaningful for the rest of their bodies.
-fn expect_not_yet(res: Resp, field: &str, what: &str) {
-    assert_eq!(
-        res.status,
-        StatusCode::UNPROCESSABLE_ENTITY,
-        "{what}: {}",
-        res.text()
-    );
-    expect_field_message(&res, field, "is not stored by this server yet");
-}
-
-/// Every receipt route answers an editor with 501, and every write carrying the new fields is
-/// refused -- with nothing written: the item create made no item.
-#[sqlx::test]
-async fn the_501_window_is_open(pool: PgPool) {
-    let app = App::new(pool.clone());
-    let owner = bootstrap(&app).await;
-    let inv = owner.inventory_id;
-    let editor = direct_member(&pool, inv, "editor@example.com", "editor").await;
-    let id = Uuid::now_v7();
-    let t = &editor.token;
-
-    // Each `kind` with its field, as the flat schema publishes it, reaches the handler.
-    for source in [
-        text_source(),
-        json!({ "kind": "pdf", "base64": "JVBERi0xLjQ=" }),
-        json!({ "kind": "image", "base64": png_base64(), "mime": "image/png" }),
-    ] {
-        expect_501(
-            app.post(
-                &read_path(inv),
-                t,
-                json!({ "source": source, "item_id": null }),
-            )
-            .await,
-            "ai/receipt",
-        );
-    }
-    expect_501(
-        app.post(&receipts_path(inv), t, json!({ "source": text_source() }))
-            .await,
-        "POST receipts",
-    );
-    expect_501(
-        app.get(&format!("{}/{id}", receipts_path(inv)), t).await,
-        "GET receipt",
-    );
-    expect_501(app.get(&document_path(inv, id), t).await, "GET document");
-    expect_501(
-        app.delete(&format!("{}/{id}", receipts_path(inv)), t).await,
-        "DELETE receipt",
-    );
-
-    let items = format!("/inventories/{inv}/items");
-    expect_not_yet(
-        app.post(
-            &items,
-            t,
-            json!({ "name": "Bohrer", "purchase": purchase() }),
-        )
-        .await,
-        "purchase",
-        "item create with a purchase",
-    );
-    let page = app.get(&items, t).await.expect(StatusCode::OK).json();
-    assert_eq!(page["items"], json!([]), "the create wrote an item");
-
-    expect_not_yet(
-        app.patch(
-            &format!("/inventories/{inv}"),
-            &owner.token,
-            json!({ "name": "Renamed", "default_warranty_months": 36 }),
-        )
-        .await,
-        "default_warranty_months",
-        "inventory PATCH with a default warranty",
-    );
-    let after = app
-        .get(&format!("/inventories/{inv}"), &owner.token)
-        .await
-        .expect(StatusCode::OK)
-        .json();
-    assert_eq!(
-        after["name"],
-        json!("Home"),
-        "the PATCH renamed the inventory"
-    );
-    expect_not_yet(
-        app.post(
-            "/inventories",
-            &owner.token,
-            json!({ "name": "Garage", "default_warranty_months": 12 }),
-        )
-        .await,
-        "default_warranty_months",
-        "inventory create with a default warranty",
-    );
-}
-
 /// Only an editor reads a receipt.
-/// Mutation (MC1, MUST-RUN): `Member<Viewer>` in `read_receipt` -> the viewer reaches the handler
-/// and gets the 501, and `expect(StatusCode::FORBIDDEN)` fails. Decisive because the 501 comes
-/// after the extractor: only the role makes it a 403.
+/// Mutation (MC1): `Member<Viewer>` in `read_receipt` -> the viewer reaches the handler and gets
+/// the provider's answer, and `expect(StatusCode::FORBIDDEN)` fails.
 #[sqlx::test]
 async fn a_viewer_cannot_read_a_receipt(pool: PgPool) {
-    let app = App::new(pool.clone());
+    let app = App::with_ai(pool.clone());
     let owner = bootstrap(&app).await;
     let viewer = direct_member(&pool, owner.inventory_id, "viewer@example.com", "viewer").await;
     let e = app
@@ -163,8 +45,9 @@ async fn a_viewer_cannot_read_a_receipt(pool: PgPool) {
 }
 
 /// Only an editor opens a stored document: it is kept unredacted (D6).
-/// Mutation (MC2, MUST-RUN): `Member<Viewer>` in `receipt_document` -> the viewer gets the 501,
-/// and `expect(StatusCode::FORBIDDEN)` fails.
+/// Mutation (MC2): `Member<Viewer>` in `receipt_document` -> the viewer gets a 404 for the
+/// unknown id, and `expect(StatusCode::FORBIDDEN)` fails. (`receipts::a_viewer_gets_403_even_
+/// with_the_url` is the same rule with a real document.)
 #[sqlx::test]
 async fn a_viewer_cannot_open_a_document(pool: PgPool) {
     let app = App::new(pool.clone());
@@ -203,44 +86,10 @@ async fn a_stranger_gets_404(pool: PgPool) {
     }
 }
 
-/// In the contract window a purchase writes nothing, and nothing else in the same body is written.
-/// Mutation (MC3, MUST-RUN): delete the `purchase` guard in `update_item` -> the handler ignores
-/// `purchase`, answers 200 and writes the name, and the 422 assertion fails. (Moving the guard
-/// after the update would not be decisive: the refusal rolls the transaction back.)
+/// A server with a provider reads receipts; the inputs are R0's verdict. Items without a purchase
+/// carry `purchase: null`, inventories the default 24 months.
 #[sqlx::test]
-async fn a_patch_with_a_purchase_changes_nothing_yet(pool: PgPool) {
-    let app = App::new(pool.clone());
-    let s = bootstrap(&app).await;
-    let id = create_item(&app, &s, s.inventory_id, json!({ "name": "Alt" })).await;
-    let item = format!("/inventories/{}/items/{id}", s.inventory_id);
-    let res = app
-        .patch(
-            &item,
-            &s.token,
-            json!({ "name": "Neu", "purchase": purchase() }),
-        )
-        .await;
-    expect_not_yet(res, "purchase", "PATCH with a purchase");
-    let res = app
-        .patch(&item, &s.token, json!({ "name": "Neu", "purchase": null }))
-        .await;
-    expect_not_yet(res, "purchase", "PATCH with a null purchase");
-    let got = app.get(&item, &s.token).await.expect(StatusCode::OK).json();
-    assert_eq!(got["name"], json!("Alt"));
-    assert_eq!(got["purchase"], Value::Null);
-    // A PATCH without the field is untouched by the window.
-    let ok = app
-        .patch(&item, &s.token, json!({ "name": "Neu" }))
-        .await
-        .expect(StatusCode::OK)
-        .json();
-    assert_eq!(ok["name"], json!("Neu"));
-}
-
-/// No client may offer receipts until the route answers; the inputs are R0's verdict. Items carry
-/// `purchase: null`, inventories the default 24 months.
-#[sqlx::test]
-async fn server_says_no_receipts_yet(pool: PgPool) {
+async fn server_says_receipts(pool: PgPool) {
     let app = App::with_ai(pool);
     let info = app
         .req("GET", "/api/v1/server", None, None)
@@ -248,7 +97,7 @@ async fn server_says_no_receipts_yet(pool: PgPool) {
         .expect(StatusCode::OK)
         .json();
     assert_eq!(info["ai"]["drafts"], json!(true), "the provider is on");
-    assert_eq!(info["ai"]["receipts"], json!(false));
+    assert_eq!(info["ai"]["receipts"], json!(true));
     assert_eq!(
         info["ai"]["receipt_inputs"],
         json!({ "photo": "off", "pdf": true, "text": true, "max_lines": 40 })
@@ -274,6 +123,18 @@ async fn server_says_no_receipts_yet(pool: PgPool) {
     assert_eq!(inv["default_warranty_months"], json!(24));
 }
 
+/// Without a provider there is nothing to read with.
+#[sqlx::test]
+async fn no_provider_no_receipts(pool: PgPool) {
+    let app = App::new(pool);
+    let info = app
+        .req("GET", "/api/v1/server", None, None)
+        .await
+        .expect(StatusCode::OK)
+        .json();
+    assert_eq!(info["ai"]["receipts"], json!(false));
+}
+
 /// What the clients generate from, read off the running document.
 #[sqlx::test]
 async fn the_document_publishes_the_contract(pool: PgPool) {
@@ -294,8 +155,8 @@ async fn the_document_publishes_the_contract(pool: PgPool) {
         let op = &paths[path][method];
         assert!(op.is_object(), "{method} {path} is not in the document");
         assert!(
-            op["responses"]["501"].is_object(),
-            "{method} {path} documents no 501"
+            op["responses"]["501"].is_null(),
+            "{method} {path} still documents a 501"
         );
         assert!(
             op["responses"]["403"].is_object(),
