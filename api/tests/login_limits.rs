@@ -99,9 +99,17 @@ async fn five_wrong_passwords_for_one_email_lock_it_alike_known_or_not(pool: PgP
         assert!((1..=900).contains(&secs), "{secs}");
         let mut body = res.json();
         body["error"]["request_id"] = Value::Null;
-        // The wait, in the details and in the message, moves with the clock between the two.
+        // The wait (Retry-After, details, message; `retry_after` checked the first two agree and
+        // the range above) moves with the clock between the two -- it ticked under load in CI. So
+        // it is masked, and everything else -- code, wording, shape -- must match byte for byte.
         body["error"]["details"]["retry_after_seconds"] = Value::Null;
-        body["error"]["message"] = Value::Null;
+        let message = body["error"]["message"]
+            .as_str()
+            .expect("message")
+            .to_owned();
+        assert!(message.contains(&format!("{secs}s")), "{message}");
+        body["error"]["message"] =
+            Value::String(message.replace(|c: char| c.is_ascii_digit(), "#"));
         refusals.push(body);
     }
     assert_eq!(refusals[0], refusals[1], "known and unknown refused alike");

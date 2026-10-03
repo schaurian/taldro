@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -221,6 +222,15 @@ class InventoriesViewModelTest {
                 "invite_expired",
                 vm.uiState.value.error
                     ?.code,
+            )
+            // The web's words, not the server's (one table), and the preview went with the bearer: signed in, the
+            // API refuses a removed member's preview with this same 410 (M3 follow-up).
+            // Mutation: `previewInvite` back to `auth = false` -> the bearer assertion fails.
+            assertEquals(InviteCopy.EXPIRED, vm.uiState.value.errorMessage)
+            assertNotNull(
+                g.server.requests
+                    .single { it.path == "/invites/GONE" }
+                    .bearer,
             )
 
             g.server.fail("POST", "/invites/GONE/accept", 410, "invite_expired")

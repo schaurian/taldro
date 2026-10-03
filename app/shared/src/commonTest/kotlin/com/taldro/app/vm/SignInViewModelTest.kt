@@ -211,8 +211,8 @@ class SignInViewModelTest {
                 vm.state.value.error
                     ?.code,
             )
-            assertEquals("That invite is used up", vm.state.value.errorMessage)
-            assertEquals("That invite is used up", vm.state.value.inviteMessage)
+            assertEquals(InviteCopy.EXPIRED, vm.state.value.errorMessage)
+            assertEquals(InviteCopy.EXPIRED, vm.state.value.inviteMessage)
             g.close()
         }
 

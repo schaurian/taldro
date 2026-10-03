@@ -3,6 +3,7 @@ pub mod extract;
 pub mod handlers;
 pub mod import;
 pub mod invites;
+pub mod mailbox;
 pub mod members;
 pub mod model;
 

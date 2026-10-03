@@ -533,7 +533,10 @@ class InventoriesViewModel(
     private fun InventoriesUiState.withError(
         error: TaldroError,
         context: PlanContext = PlanContext.NONE,
-    ) = copy(error = error, errorMessage = PlanCopy.planRefusalLine(error, context) ?: error.message)
+    ) = copy(
+        error = error,
+        errorMessage = PlanCopy.planRefusalLine(error, context) ?: InviteCopy.line(error) ?: error.message,
+    )
 
     /**
      * The client-side twin of the 404 the server would have answered: [InventoryGone] is raised without a request,

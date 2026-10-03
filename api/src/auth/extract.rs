@@ -91,3 +91,24 @@ impl FromRequestParts<AppState> for CurrentUser {
         Ok(user)
     }
 }
+
+/// `Option<CurrentUser>`: for the public routes that answer a signed-in caller differently. No
+/// `Authorization` header is `None`, and so is one that names no live token -- a stale bearer on a
+/// public page is an anonymous visit, not a 401. Anything else (a database error) still fails.
+impl axum::extract::OptionalFromRequestParts<AppState> for CurrentUser {
+    type Rejection = AppError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Option<Self>, AppError> {
+        if !parts.headers.contains_key(AUTHORIZATION) {
+            return Ok(None);
+        }
+        match <CurrentUser as FromRequestParts<AppState>>::from_request_parts(parts, state).await {
+            Ok(user) => Ok(Some(user)),
+            Err(AppError::Unauthorized | AppError::TokenExpired) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+}

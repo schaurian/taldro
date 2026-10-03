@@ -401,7 +401,7 @@ class SignInViewModel(
         code: String,
     ): String? =
         when (error) {
-            is TaldroError.InviteExpired -> "That invite is used up"
+            is TaldroError.InviteExpired -> InviteCopy.EXPIRED
             is TaldroError.NotFound -> "Unknown code"
             // No code sent, and the instance already has users: 422 with an `invite_code` field error, not a 404.
             is TaldroError.Validation ->

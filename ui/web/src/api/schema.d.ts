@@ -7580,7 +7580,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description invite_expired */
+            /** @description invite_expired: expired, used up, or -- with a bearer -- the caller was removed from the inventory after the invite was made (the same answer the accept gives) */
             410: {
                 headers: {
                     [name: string]: unknown;

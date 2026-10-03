@@ -6355,7 +6355,7 @@
             }
           },
           "410": {
-            "description": "invite_expired",
+            "description": "invite_expired: expired, used up, or -- with a bearer -- the caller was removed from the inventory after the invite was made (the same answer the accept gives)",
             "content": {
               "application/json": {
                 "schema": {

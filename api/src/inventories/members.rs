@@ -204,6 +204,17 @@ pub async fn remove_member(
         )
         .execute(&mut *tx)
         .await?;
+        // And the mailbox, which outlives the account: deleting it and registering again on the
+        // same address must not wipe the removal. A keyed hash, never the address.
+        let mailbox = super::mailbox::of_user(&mut tx, &state.config, p.user).await?;
+        sqlx::query!(
+            "insert into member_removal_mailboxes (inventory_id, mailbox_hmac) values ($1, $2)
+             on conflict (inventory_id, mailbox_hmac) do update set removed_at = now()",
+            m.inventory_id,
+            mailbox
+        )
+        .execute(&mut *tx)
+        .await?;
     }
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)

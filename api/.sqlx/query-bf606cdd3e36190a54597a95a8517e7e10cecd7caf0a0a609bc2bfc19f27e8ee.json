@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into member_removal_mailboxes (inventory_id, mailbox_hmac) values ($1, $2)\n             on conflict (inventory_id, mailbox_hmac) do update set removed_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bf606cdd3e36190a54597a95a8517e7e10cecd7caf0a0a609bc2bfc19f27e8ee"
+}

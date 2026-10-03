@@ -4,6 +4,7 @@ import { HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 
 import { InvitePage } from '@/auth/InvitePage'
+import { INVITE_EXPIRED } from '@/auth/inviteCopy'
 import { SEATS_JOIN_REFUSED } from '@/plan/copy'
 import { INVITE_CODE, envelope, inventory } from '../../test/fixtures'
 import { base } from '../../test/handlers'
@@ -60,6 +61,21 @@ describe('InvitePage', () => {
     await renderWithRouter(<InvitePage code={INVITE_CODE} />)
     expect(await screen.findByText(/no longer valid/i)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /join/i })).not.toBeInTheDocument()
+  })
+
+  it('refuses a signed-in removed member on the preview in the table wording, offering no join', async () => {
+    // The API answers a removed member's preview with the accept's own 410; the page words it from
+    // `inviteCopy.ts`, the table Android maps onto, never from the server's message.
+    // Mutation: render `e.message` for invite_expired -> the exact-text assertion fails.
+    server.use(
+      http.get(`${base}/invites/:code`, () =>
+        HttpResponse.json(envelope('invite_expired', 'server words'), { status: 410 }),
+      ),
+    )
+    await renderWithRouter(<InvitePage code={INVITE_CODE} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(INVITE_EXPIRED)
+    expect(screen.queryByText('server words')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /join/i })).not.toBeInTheDocument()
   })
 
