@@ -14,6 +14,8 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::ai::actions::dto::ProposalView;
+use crate::ai::actions::{Dest, store, view};
 use crate::ai::ask::{self, AskItem};
 use crate::ai::retrieve;
 use crate::error::{AppError, AppResult, ErrorBody};
@@ -89,6 +91,26 @@ pub struct Turn<'a> {
     pub question: &'a str,
     pub answer: &'a str,
     pub item_ids: &'a [Uuid],
+    /// What the answer proposed (#460), stored with the assistant message in the same
+    /// transaction.
+    pub proposal: Option<&'a crate::ai::actions::store::NewProposal>,
+}
+
+/// A thread opened for one more question.
+pub struct Opened {
+    pub id: Uuid,
+    /// The last turns, oldest first, each answer followed by its proposal's outcome line.
+    pub history: Vec<(String, String)>,
+    pub is_new: bool,
+    /// The turn before this one, for retrieval: a follow-up like "no, the other one" names
+    /// nothing, so the items of the last turn are looked up again (#460, ruling 5a).
+    pub previous: Option<Previous>,
+}
+
+pub struct Previous {
+    pub question: String,
+    /// The items the last answer cited, and every item and place its proposal named.
+    pub ids: Vec<Uuid>,
 }
 
 /// The thread this question belongs to, and the turns already in it.
@@ -102,9 +124,14 @@ pub async fn open_or_load(
     user_id: Uuid,
     inventory_id: Uuid,
     thread_id: Option<Uuid>,
-) -> AppResult<(Uuid, Vec<(String, String)>, bool)> {
+) -> AppResult<Opened> {
     let Some(id) = thread_id else {
-        return Ok((Uuid::now_v7(), Vec::new(), true));
+        return Ok(Opened {
+            id: Uuid::now_v7(),
+            history: Vec::new(),
+            is_new: true,
+            previous: None,
+        });
     };
     let found = sqlx::query_scalar!(
         "select id from ai_threads where id = $1 and user_id = $2 and inventory_id = $3",
@@ -120,8 +147,8 @@ pub async fn open_or_load(
     // The last `2 * TURNS` rows, oldest first: a question and its answer are two rows, and the
     // window the prompt carries is counted in turns.
     let rows = sqlx::query!(
-        r#"select role as "role!", body as "body!" from (
-               select role, body, created_at, id from ai_messages
+        r#"select id as "id!", role as "role!", body as "body!", item_ids as "item_ids!" from (
+               select id, role, body, item_ids, created_at from ai_messages
                 where thread_id = $1 order by created_at desc, id desc limit $2
            ) recent order by created_at, id"#,
         id,
@@ -129,7 +156,14 @@ pub async fn open_or_load(
     )
     .fetch_all(pool)
     .await?;
+    let assistant: Vec<Uuid> = rows
+        .iter()
+        .filter(|r| r.role != "user")
+        .map(|r| r.id)
+        .collect();
+    let proposals = store::for_messages(pool, &assistant).await?;
     let mut history: Vec<(String, String)> = Vec::with_capacity(rows.len() / 2);
+    let mut previous: Option<Previous> = None;
     let mut pending: Option<String> = None;
     for r in rows {
         match r.role.as_str() {
@@ -138,21 +172,37 @@ pub async fn open_or_load(
                 // An assistant turn with no question before it cannot happen -- they are written
                 // in one transaction -- but a half pair must not shift every later turn by one.
                 if let Some(q) = pending.take() {
-                    history.push((q, r.body));
+                    let mut answer = r.body;
+                    let mut ids = r.item_ids;
+                    if let Some((p, undone)) = proposals.get(&r.id) {
+                        answer.push('\n');
+                        answer.push_str(&store::history_line(&p.ops, p.state, *undone));
+                        for op in &p.ops {
+                            ids.extend(op.items.iter().map(|s| s.id));
+                            match &op.to {
+                                Dest::Item(d) => ids.push(*d),
+                                Dest::Choices(list) => ids.extend(list.iter().copied()),
+                                Dest::None | Dest::Top => {}
+                            }
+                        }
+                    }
+                    previous = Some(Previous {
+                        question: q.clone(),
+                        ids,
+                    });
+                    history.push((q, answer));
                 }
             }
         }
     }
-    Ok((id, history, false))
+    Ok(Opened {
+        id,
+        history,
+        is_new: false,
+        previous,
+    })
 }
 
-/// One turn, written in one transaction: the thread row when it is new, the two messages, and the
-/// thread's `updated_at`.
-///
-/// `body` holds the question as typed and the answer as returned, and nothing else -- not the
-/// assembled prompt, not the candidate list, not the system turn. That is the sentence the
-/// clients' privacy copy makes about this server, and `api/tests/ai_ask.rs` reads it back out of
-/// the database to prove it.
 pub async fn record(pool: &PgPool, turn: Turn<'_>) -> AppResult<()> {
     let mut tx = pool.begin().await?;
     if turn.is_new {
@@ -174,16 +224,28 @@ pub async fn record(pool: &PgPool, turn: Turn<'_>) -> AppResult<()> {
     )
     .execute(&mut *tx)
     .await?;
+    let message_id = Uuid::now_v7();
     sqlx::query!(
         "insert into ai_messages (id, thread_id, role, body, item_ids)
          values ($1, $2, 'assistant', $3, $4)",
-        Uuid::now_v7(),
+        message_id,
         turn.thread_id,
         turn.answer,
         turn.item_ids
     )
     .execute(&mut *tx)
     .await?;
+    if let Some(p) = turn.proposal {
+        store::insert(
+            &mut tx,
+            p,
+            turn.inventory_id,
+            turn.thread_id,
+            message_id,
+            turn.user_id,
+        )
+        .await?;
+    }
     sqlx::query!(
         "update ai_threads set updated_at = now() where id = $1",
         turn.thread_id
@@ -269,6 +331,24 @@ pub async fn get_thread(
     // this inventory is simply absent -- it cannot come back as a chip that opens nothing.
     let ids: Vec<Uuid> = rows.iter().flat_map(|r| r.item_ids.clone()).collect();
     let by_id = retrieve::cited_items(&state.pool, m.inventory_id, &ids).await?;
+    // A proposal is drawn as it is now: re-validated while open, with its change once confirmed.
+    let assistant: Vec<Uuid> = rows
+        .iter()
+        .filter(|r| r.role != "user")
+        .map(|r| r.id)
+        .collect();
+    let mut proposals: std::collections::HashMap<Uuid, ProposalView> =
+        std::collections::HashMap::new();
+    let stored = store::for_messages(&state.pool, &assistant).await?;
+    if !stored.is_empty() {
+        let mut conn = state.pool.acquire().await?;
+        for (message, (loaded, _)) in &stored {
+            proposals.insert(
+                *message,
+                view::build(&mut conn, m.inventory_id, loaded).await?,
+            );
+        }
+    }
     let messages = rows
         .into_iter()
         .map(|r| ThreadMessage {
@@ -285,7 +365,7 @@ pub async fn get_thread(
                 })
                 .collect(),
             body: r.body,
-            proposal: None,
+            proposal: proposals.remove(&r.id),
             created_at: r.created_at,
         })
         .collect();

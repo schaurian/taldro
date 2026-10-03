@@ -12,7 +12,7 @@ use crate::db::begin_snapshot_read;
 use crate::error::{AppError, AppPath, AppResult, ErrorBody};
 use crate::inventories::extract::{Editor, Member, Viewer};
 use crate::items::model::{ItemDto, ItemPath, ItemRow};
-use crate::items::{queries, tree};
+use crate::items::queries;
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct TrashEntry {
@@ -37,21 +37,7 @@ pub async fn delete_item(
     let mut tx = state.pool.begin().await?;
     queries::lock_inventory(&mut tx, m.inventory_id, state.config.lock_timeout).await?;
     queries::ensure_live_item(&mut *tx, m.inventory_id, p.id).await?;
-    let deletion_id = Uuid::now_v7();
-    sqlx::query!(
-        r#"with recursive sub as (
-               select id from items where id = $2 and inventory_id = $1 and deleted_at is null
-               union all
-               select c.id from items c join sub on c.parent_id = sub.id where c.deleted_at is null
-           )
-           update items set deleted_at = now(), deletion_id = $3, updated_at = now()
-           where id in (select id from sub)"#,
-        m.inventory_id,
-        p.id,
-        deletion_id
-    )
-    .execute(&mut *tx)
-    .await?;
+    crate::items::write::trash_subtree(&mut tx, m.inventory_id, p.id).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -92,34 +78,7 @@ pub async fn restore_item(
         time::OffsetDateTime::now_utc(),
     )
     .await?;
-    sqlx::query!(
-        r#"with recursive sub as (
-               select id from items where id = $2 and inventory_id = $1
-               union all
-               select c.id from items c join sub on c.parent_id = sub.id where c.deletion_id = $3
-           )
-           update items set deleted_at = null, deletion_id = null, updated_at = now()
-           where id in (select id from sub) and deletion_id = $3"#,
-        m.inventory_id,
-        p.id,
-        deletion_id
-    )
-    .execute(&mut *tx)
-    .await?;
-    // The parent may still be trashed under a different deletion, or gone entirely. The nearest
-    // live ancestor is the parent itself whenever the parent is live (`nearest_live_ancestor`
-    // starts at depth 1, so it never returns the restored row), and `null` when no ancestor
-    // survives — so one unconditional lookup covers every case without a separate probe that
-    // could find nothing. `is distinct from` keeps an unchanged parent from writing a row version.
-    let new_parent = tree::nearest_live_ancestor(&mut *tx, m.inventory_id, p.id).await?;
-    sqlx::query!(
-        "update items set parent_id = $3 where inventory_id = $1 and id = $2 and parent_id is distinct from $3",
-        m.inventory_id,
-        p.id,
-        new_parent
-    )
-    .execute(&mut *tx)
-    .await?;
+    crate::items::write::restore_deletion(&mut tx, m.inventory_id, p.id, deletion_id).await?;
     // The guard refused this at the limit; a subtree can still land past it -- a restore is the
     // one write that adds more than one item -- so the pool is counted again here, inside this
     // transaction, where the restored rows already count and a refusal rolls them back.

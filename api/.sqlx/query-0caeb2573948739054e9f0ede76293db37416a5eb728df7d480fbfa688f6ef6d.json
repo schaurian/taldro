@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update items set quantity = $3, updated_at = now()\n          where inventory_id = $1 and id = $2 returning updated_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0caeb2573948739054e9f0ede76293db37416a5eb728df7d480fbfa688f6ef6d"
+}

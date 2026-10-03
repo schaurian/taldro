@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update ai_action_changes set undone_at = now(), undo_left = $2 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "270c2c03a9bf862d488ce846c4926ceb52f7a7cb9d1ba9f427a3b209987d41b8"
+}

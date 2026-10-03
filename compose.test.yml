@@ -120,6 +120,10 @@ services:
       TALDRO_AI_ENDPOINT: http://fake-ai:8080/v1/chat/completions
       TALDRO_AI_MODEL: fake-vision
       TALDRO_AI_GENERIC: "true"
+      # Actions from Ask taldro (#460) default off on a generic model; the fuzz stack turns them on
+      # so confirm answers something other than 503, and the seeder makes proposals through the
+      # fake (a `zzproposezz` question). No other question gets an action from the fake.
+      TALDRO_AI_ACTIONS: "on"
       # Schemathesis fires hundreds of drafts from the one fuzzing account, and the default 20/min
       # would turn nearly all of them into 429s -- a status the operation documents, so the run
       # would stay green while testing nothing. The limiter's own behaviour is covered by

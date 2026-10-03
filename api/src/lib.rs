@@ -70,6 +70,9 @@ pub struct AppState {
     /// has not spent the photograph they are about to take, and one shared counter would let a
     /// chat window lock the camera button.
     pub ai_ask_limiter: Arc<ai::limit::UserLimiter>,
+    /// Confirm, cancel and undo of AI proposals (#460): free, and braked on their own so a loop
+    /// of them cannot become a write storm.
+    pub ai_action_limiter: Arc<ai::limit::UserLimiter>,
     /// What keeps `item_embeddings` current, or `None` when `TALDRO_EMBEDDINGS=off` and this
     /// server neither computes nor uses vectors. Unlike `ai`, it is not paired with a
     /// configuration field: `config.embeddings` says whether an operator asked for embeddings and
@@ -195,6 +198,7 @@ impl AppState {
         let ai_ask_limiter = Arc::new(ai::limit::UserLimiter::new(
             config.ai.as_ref().map_or(1, |a| a.asks_per_min),
         ));
+        let ai_action_limiter = Arc::new(ai::limit::UserLimiter::new(ai::actions::ACTIONS_PER_MIN));
         let plans = Arc::new(plan::state::Plans::new(&config));
         let plan_redeem_limiter = mail::limit::IpLimiter::new(config.plan_redeem_limit);
         let pairing_limiter = mail::limit::IpLimiter::new(config::IpLimit {
@@ -210,6 +214,7 @@ impl AppState {
             ai,
             ai_limiter,
             ai_ask_limiter,
+            ai_action_limiter,
             embeddings,
             import_slots: inventories::import::Slots::new(),
             export_slots: inventories::export::Slots::new(),

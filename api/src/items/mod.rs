@@ -10,6 +10,7 @@ pub mod queries;
 pub mod tags;
 pub mod trash;
 pub mod tree;
+pub mod write;
 
 use axum::extract::DefaultBodyLimit;
 use utoipa_axum::router::OpenApiRouter;

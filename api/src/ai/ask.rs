@@ -15,9 +15,10 @@ use crate::AppState;
 use crate::ai::ledger::{self, Kind};
 use crate::ai::provider::Completion;
 use crate::ai::schema::Node;
-use crate::ai::{retrieve, threads};
+use crate::ai::{actions, retrieve, threads};
 use crate::error::{AppError, AppJson, AppResult, ErrorBody};
 use crate::inventories::extract::{Member, Viewer};
+use crate::inventories::model::Role;
 use crate::items::model::PathEntry;
 use crate::validate::Validator;
 
@@ -679,17 +680,20 @@ pub async fn ask(
 
     // 404 before anything is spent: a thread_id that names nobody's thread is a client bug, and a
     // client bug must not cost the person an AI action.
-    let (thread_id, history, is_new) =
+    let opened =
         threads::open_or_load(&state.pool, m.user.id, m.inventory_id, req.thread_id).await?;
+    let (thread_id, history, is_new) = (opened.id, opened.history, opened.is_new);
 
     // Retrieval is local, free and scoped twice over. Three blocks, deduplicated and capped: see
-    // `retrieve::PROMPT_ITEM_CAP` for why forty.
-    let matched = retrieve::hits(
+    // `retrieve::PROMPT_ITEM_CAP` for why forty. A follow-up also reads the turn before it.
+    let previous = opened.previous.as_ref();
+    let matched = retrieve::hits_for_turn(
         &state.pool,
         state.embeddings.as_deref(),
         m.inventory_id,
         &question,
-        retrieve::TOP_K,
+        previous.map(|p| p.question.as_str()),
+        previous.map_or(&[][..], |p| p.ids.as_slice()),
     )
     .await?;
     let recent = retrieve::recent(&state.pool, m.inventory_id, retrieve::RECENT_K).await?;
@@ -697,13 +701,15 @@ pub async fn ask(
     let blocks = retrieve::blocks(&state.pool, m.inventory_id, matched, recent, roots).await?;
 
     let reservation = ledger::reserve(&state, m.user.id, Some(m.inventory_id), Kind::Ask).await?;
-    // Answer-only until the editor path lands (#460, PR A1); the fence is already on.
+    // Actions (#460) only for an editor, and only when the server has them on: a viewer's ask is
+    // sent today's answer-only prompt and schema, byte for byte.
+    let actions_on = m.role >= Role::Editor && ai.actions;
     let parts = prompt_parts(
         &question,
         &history,
         &blocks,
         time::OffsetDateTime::now_utc(),
-        false,
+        actions_on,
     );
     let completion = Completion {
         system: parts.system,
@@ -733,17 +739,35 @@ pub async fn ask(
     // provider answered, so the tokens were spent whatever this API makes of the answer -- prose
     // where the schema asked for JSON is `unparsed`, an answer with no words `degenerate`, and
     // both are counted exactly like `ok`.
-    let answered = ledger::settle_answer(
-        &state.pool,
-        reservation.id,
-        &raw,
-        usage,
-        ai,
-        |parsed: RawAnswer| normalise_answer(parsed, blocks.all()),
-    )
-    .await?;
-    let (answer, item_ids) = match answered {
-        ledger::Answered::Answer(pair) => pair,
+    let answered = if actions_on {
+        ledger::settle_answer(
+            &state.pool,
+            reservation.id,
+            &raw,
+            usage,
+            ai,
+            |parsed: RawEditorAnswer| {
+                normalise_answer(parsed.answer, blocks.all())
+                    .map(|(answer, ids)| (answer, ids, parsed.actions))
+            },
+        )
+        .await?
+    } else {
+        ledger::settle_answer(
+            &state.pool,
+            reservation.id,
+            &raw,
+            usage,
+            ai,
+            |parsed: RawAnswer| {
+                normalise_answer(parsed, blocks.all())
+                    .map(|(answer, ids)| (answer, ids, Vec::new()))
+            },
+        )
+        .await?
+    };
+    let (mut answer, item_ids, raw_actions) = match answered {
+        ledger::Answered::Answer(triple) => triple,
         ledger::Answered::Nothing(degenerate) => {
             // Never shown as an answer: the person gets the same "No answer this time" both
             // clients already say for a provider that failed, and the action stays spent.
@@ -764,6 +788,37 @@ pub async fn ask(
         }
     };
 
+    // The ops the answer proposed, through the one gate (`normalise_actions`), then expanded and
+    // capped against the database. A proposal changes nothing; it is stored with the turn.
+    let proposal = if raw_actions.is_empty() {
+        None
+    } else {
+        let n = actions::normalise_actions(raw_actions, blocks.all());
+        for why in &n.dropped {
+            metrics::counter!("taldro_ai_ops_dropped_total", "reason" => why.as_str()).increment(1);
+        }
+        if n.over_ops {
+            answer = actions::OVER_OPS.to_owned();
+            None
+        } else if n.ops.is_empty() {
+            None
+        } else {
+            match actions::store::expand(&state.pool, m.inventory_id, n.ops).await? {
+                actions::store::Expanded::OverItems => {
+                    answer = actions::OVER_ITEMS.to_owned();
+                    None
+                }
+                actions::store::Expanded::Ops(ops) if ops.is_empty() => None,
+                actions::store::Expanded::Ops(ops) => Some(actions::store::NewProposal {
+                    id: Uuid::now_v7(),
+                    action_id: reservation.id,
+                    ops,
+                    expires_at: time::OffsetDateTime::now_utc() + actions::PROPOSAL_TTL,
+                }),
+            }
+        }
+    };
+
     // Written last, and only what the person said and what they were told. The thread exists only
     // once there is an answer to put in it, which is why a failed call leaves no half thread.
     threads::record(
@@ -776,17 +831,31 @@ pub async fn ask(
             question: &question,
             answer: &answer,
             item_ids: &item_ids,
+            proposal: proposal.as_ref(),
         },
     )
     .await?;
 
+    let proposal = match proposal {
+        None => None,
+        Some(p) => {
+            metrics::counter!("taldro_ai_proposals_total", "state" => "proposed").increment(1);
+            let loaded = actions::store::Loaded {
+                id: p.id,
+                ops: p.ops,
+                state: actions::dto::ProposalState::Proposed,
+                expires_at: p.expires_at,
+            };
+            let mut conn = state.pool.acquire().await?;
+            Some(actions::view::build(&mut conn, m.inventory_id, &loaded).await?)
+        }
+    };
     let items = blocks.cited(&item_ids);
     Ok(Json(AskAnswer {
         thread_id,
         answer,
         items,
-        // The contract window (#460, C1): no proposal is made before the API lane lands.
-        proposal: None,
+        proposal,
     }))
 }
 

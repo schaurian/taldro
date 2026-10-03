@@ -516,6 +516,58 @@ pub async fn hits(
     Ok(fuse(&words, &meanings, limit))
 }
 
+/// How many of the previous question's hits a follow-up adds to its own.
+pub const FOLLOW_UP_K: usize = 10;
+
+/// An ask's "items that match the question": [`hits`] of the question, and on a follow-up the
+/// previous turn's items after them -- the ids it cited or proposed (`referenced`), then the hits
+/// of the previous question. "No, the other one" names nothing; the drill it means was a
+/// candidate of the turn before, and is one again (#460, ruling 5a).
+///
+/// The added ones rank below every hit of the question itself: they are context, not a match.
+/// `referenced` ids are only ever scoped later, by [`hydrate`]: one that is gone or belongs to
+/// another inventory is simply not a candidate.
+pub async fn hits_for_turn(
+    pool: &PgPool,
+    embeddings: Option<&crate::ai::embed::store::Embeddings>,
+    inventory_id: Uuid,
+    question: &str,
+    previous_question: Option<&str>,
+    referenced: &[Uuid],
+) -> AppResult<Vec<Hit>> {
+    let mut out = hits(pool, embeddings, inventory_id, question, TOP_K).await?;
+    if previous_question.is_none() && referenced.is_empty() {
+        return Ok(out);
+    }
+    let floor = out
+        .iter()
+        .map(|h| h.score)
+        .fold(1.0 / (RRF_K + 1.0), f32::min)
+        * 0.5;
+    let mut seen: std::collections::HashSet<Uuid> = out.iter().map(|h| h.id).collect();
+    for id in referenced {
+        if seen.insert(*id) {
+            out.push(Hit {
+                id: *id,
+                score: floor,
+                matched: Match::Word,
+            });
+        }
+    }
+    if let Some(q) = previous_question {
+        for h in hits(pool, embeddings, inventory_id, q, FOLLOW_UP_K).await? {
+            if seen.insert(h.id) {
+                out.push(Hit {
+                    id: h.id,
+                    score: h.score * floor,
+                    matched: h.matched,
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Reciprocal rank fusion. An id on both lists scores the sum and is labelled `Word`, because
 /// "the word you typed is in it" is the stronger statement to the person reading the list.
 ///
@@ -637,7 +689,7 @@ pub async fn roots(pool: &PgPool, inventory_id: Uuid, limit: i64) -> AppResult<V
 /// forty levels deep would otherwise be forty round trips to build a prompt nobody is waiting
 /// forty round trips for.
 pub async fn paths_for(
-    pool: &PgPool,
+    exec: impl sqlx::PgExecutor<'_>,
     inventory_id: Uuid,
     ids: &[Uuid],
 ) -> AppResult<HashMap<Uuid, Vec<PathEntry>>> {
@@ -658,7 +710,7 @@ pub async fn paths_for(
         inventory_id,
         ids
     )
-    .fetch_all(pool)
+    .fetch_all(exec)
     .await?;
     for r in rows {
         out.entry(r.leaf).or_default().push(PathEntry {
