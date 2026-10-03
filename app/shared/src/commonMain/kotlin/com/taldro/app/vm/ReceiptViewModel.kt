@@ -47,8 +47,24 @@ sealed interface SharedReceipt {
         val source: ReceiptSource,
     ) : SharedReceipt
 
-    /** Over the limits or not a receipt's kind of file: nothing is sent, and Home says so once. */
-    data object Refused : SharedReceipt
+    /** Over the limits or not a receipt's kind of file: nothing is sent, and Home says why, once. */
+    data class Refused(
+        val why: ShareRefusal = ShareRefusal.UNREADABLE,
+    ) : SharedReceipt
+}
+
+/** Why a shared receipt was refused before anything was sent, each with its sentence in the web's table. */
+enum class ShareRefusal(
+    val text: String,
+) {
+    /** Empty, or an image that would not decode: the generic sentence. */
+    UNREADABLE(ReceiptCopy.FAILED),
+    TOO_LARGE(ReceiptCopy.TOO_LARGE),
+    TOO_LONG(ReceiptCopy.TOO_LONG),
+    WRONG_FILE(ReceiptCopy.WRONG_FILE),
+    UNAVAILABLE(ReceiptCopy.UNAVAILABLE),
+    KIND_UNAVAILABLE(ReceiptCopy.KIND_UNAVAILABLE),
+    NO_INVENTORY(ReceiptCopy.NO_INVENTORY),
 }
 
 /**
@@ -84,14 +100,14 @@ suspend fun sharedReceipt(
     compress: suspend (ByteArray, Int, Int) -> ByteArray,
 ): SharedReceipt {
     if (bytes == null) {
-        val t = text?.takeIf { it.isNotBlank() } ?: return SharedReceipt.Refused
-        if (t.length > ReceiptLimits.TEXT_MAX_CHARS) return SharedReceipt.Refused
+        val t = text?.takeIf { it.isNotBlank() } ?: return SharedReceipt.Refused()
+        if (t.length > ReceiptLimits.TEXT_MAX_CHARS) return SharedReceipt.Refused(ShareRefusal.TOO_LONG)
         return SharedReceipt.Ready(ReceiptSource(kind = ReceiptSource.Kind.TEXT, text = t))
     }
     return when (sniff(bytes)) {
         Sniffed.PDF ->
             if (bytes.size > ReceiptLimits.DOCUMENT_MAX_BYTES) {
-                SharedReceipt.Refused
+                SharedReceipt.Refused(ShareRefusal.TOO_LARGE)
             } else {
                 SharedReceipt.Ready(ReceiptSource(kind = ReceiptSource.Kind.PDF, base64 = Base64.Default.encode(bytes)))
             }
@@ -106,8 +122,8 @@ suspend fun sharedReceipt(
                             mime = ReceiptViewModel.JPEG,
                         ),
                     )
-                } ?: SharedReceipt.Refused
-        Sniffed.OTHER -> SharedReceipt.Refused
+                } ?: SharedReceipt.Refused()
+        Sniffed.OTHER -> SharedReceipt.Refused(ShareRefusal.WRONG_FILE)
     }
 }
 
@@ -743,7 +759,9 @@ fun ActiveInventory.canWrite(): Boolean = current.value?.role()?.canEdit == true
 
 /** Where a shared receipt goes (#377 share target): refused, straight into one inventory, or a choice first. */
 sealed interface ShareDecision {
-    data object Refuse : ShareDecision
+    data class Refuse(
+        val why: ShareRefusal,
+    ) : ShareDecision
 
     data class Open(
         val inventoryId: String,
@@ -771,7 +789,11 @@ fun routeShare(
     val writable = inventories.filter { it.role().canEdit }
     val source = (shared as? SharedReceipt.Ready)?.source
     return when {
-        source == null || !receipts || inputs?.reads(source.kind) != true || writable.isEmpty() -> ShareDecision.Refuse
+        shared is SharedReceipt.Refused -> ShareDecision.Refuse(shared.why)
+        source == null -> ShareDecision.Refuse(ShareRefusal.UNREADABLE)
+        !receipts -> ShareDecision.Refuse(ShareRefusal.UNAVAILABLE)
+        inputs?.reads(source.kind) != true -> ShareDecision.Refuse(ShareRefusal.KIND_UNAVAILABLE)
+        writable.isEmpty() -> ShareDecision.Refuse(ShareRefusal.NO_INVENTORY)
         writable.size == 1 -> ShareDecision.Open(writable.single().id)
         else -> ShareDecision.Pick(writable, writable.firstOrNull { it.id == activeId }?.id ?: writable.first().id)
     }

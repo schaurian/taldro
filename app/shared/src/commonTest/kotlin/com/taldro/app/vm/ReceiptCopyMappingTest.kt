@@ -97,6 +97,12 @@ class ReceiptCopyMappingTest {
                 "purchase.remove" to "Remove purchase details",
                 "purchase.receiptFile" to "Receipt file",
                 "purchase.saveDefault" to "Save default warranty",
+                "receipt.unavailable" to "Receipts aren't available on this server.",
+                "receipt.kindUnavailable" to "This server doesn't read this kind of receipt.",
+                "receipt.tooLarge" to "This file is too large to read.",
+                "receipt.tooLong" to "This text is too long to read.",
+                "receipt.wrongFile" to "Only a photo, a PDF or text can be read as a receipt.",
+                "receipt.noInventory" to "There is no inventory you can add to.",
             ),
             RECEIPT_WORDS,
         )
@@ -236,6 +242,12 @@ class ReceiptCopyMappingTest {
                 "purchase.remove",
                 "purchase.receiptFile",
                 "purchase.saveDefault",
+                "receipt.unavailable",
+                "receipt.kindUnavailable",
+                "receipt.tooLarge",
+                "receipt.tooLong",
+                "receipt.wrongFile",
+                "receipt.noInventory",
             )
     }
 }

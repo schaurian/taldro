@@ -75,6 +75,12 @@ object ReceiptCopy {
     const val ADD: String = "Add {name}"
     const val LINES: String = "Lines on the receipt"
     const val IMPORT_MISSED: String = "{n} receipts could not be attached."
+    const val UNAVAILABLE: String = "Receipts aren't available on this server."
+    const val KIND_UNAVAILABLE: String = "This server doesn't read this kind of receipt."
+    const val TOO_LARGE: String = "This file is too large to read."
+    const val TOO_LONG: String = "This text is too long to read."
+    const val WRONG_FILE: String = "Only a photo, a PDF or text can be read as a receipt."
+    const val NO_INVENTORY: String = "There is no inventory you can add to."
 
     fun notAdded(n: Int): String = fill(NOT_ADDED, "n" to n)
 
@@ -236,6 +242,12 @@ val RECEIPT_WORDS: Map<String, String> =
         "purchase.remove" to PurchaseCopy.REMOVE,
         "purchase.receiptFile" to PurchaseCopy.RECEIPT_FILE,
         "purchase.saveDefault" to PurchaseCopy.SAVE_DEFAULT,
+        "receipt.unavailable" to ReceiptCopy.UNAVAILABLE,
+        "receipt.kindUnavailable" to ReceiptCopy.KIND_UNAVAILABLE,
+        "receipt.tooLarge" to ReceiptCopy.TOO_LARGE,
+        "receipt.tooLong" to ReceiptCopy.TOO_LONG,
+        "receipt.wrongFile" to ReceiptCopy.WRONG_FILE,
+        "receipt.noInventory" to ReceiptCopy.NO_INVENTORY,
     )
 
 /** The web's `words()`: each `{key}` replaced, an unknown key left as written. */

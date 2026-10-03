@@ -349,10 +349,10 @@ private fun RouteSharedReceipts(
         val inventories = graph.session.inventories.value
         val decision = routeShare(pending, ai.receipts, ai.receiptInputs, inventories, graph.activeInventory.id)
         when (decision) {
-            ShareDecision.Refuse -> {
+            is ShareDecision.Refuse -> {
                 graph.receiptInbox.clear()
                 navigator.popToScan()
-                graph.session.announce(SessionNotice.ReceiptRefused)
+                graph.session.announce(SessionNotice.ReceiptRefused(decision.why))
             }
             is ShareDecision.Open -> {
                 val id = decision.inventoryId

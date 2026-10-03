@@ -95,11 +95,32 @@ env:
     visible:
       id: "scan.root"
     timeout: 30000
-# The item changed last is one this save wrote.
+# The item changed last is one this save wrote. Home re-reads its list on resume while keeping the old rows up
+# (HomeViewModel.onResume): sorting before that answer lands sorts the seeded rows, and row 0 is then
+# `e2e-item-a` (P5's first staging run, 2026-10-03). Let the re-read land first, and again after the sort.
+- waitForAnimationToEnd:
+    timeout: 10000
 - tapOn:
     id: "home.sort"
 - tapOn:
     id: "home.sortOption.changed"
+- waitForAnimationToEnd:
+    timeout: 5000
+# Home comes back with New item's create panel still open and the list scrolled to its END (P5's staging run:
+# row 0 of what was visible was the oldest top-level item). Bring the list's top into view before row 0.
+- swipe:
+    start: 50%, 40%
+    end: 50%, 64%
+- swipe:
+    start: 50%, 40%
+    end: 50%, 64%
+- swipe:
+    start: 50%, 40%
+    end: 50%, 64%
+- swipe:
+    start: 50%, 40%
+    end: 50%, 64%
+- takeScreenshot: app/e2e/out/${RUN_ID}/receipt-home
 - tapOn:
     id: "browse.row.*"
     index: 0

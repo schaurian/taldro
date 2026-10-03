@@ -16,6 +16,7 @@ import com.taldro.app.ui.screens.InventoryPickSheet
 import com.taldro.app.ui.theme.TaldroTheme
 import com.taldro.app.vm.ReceiptCopy
 import com.taldro.app.vm.ReceiptLimits
+import com.taldro.app.vm.ShareRefusal
 import com.taldro.app.vm.SharedReceipt
 import com.taldro.app.vm.sharedReceipt
 import kotlinx.coroutines.runBlocking
@@ -81,7 +82,12 @@ class ShareTargetTest {
                 context,
                 Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, long),
             )!!
-        assertEquals(SharedReceipt.Refused, runBlocking { sharedReceipt(input.bytes, input.text, identity) })
+        assertEquals(
+            SharedReceipt.Refused(ShareRefusal.TOO_LONG),
+            runBlocking {
+                sharedReceipt(input.bytes, input.text, identity)
+            },
+        )
     }
 
     /** A stream past the read limit is never read whole: refused with nothing in memory beyond the cap. */
